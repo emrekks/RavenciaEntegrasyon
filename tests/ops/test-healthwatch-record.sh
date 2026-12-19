@@ -43,13 +43,14 @@ cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   ps) printf 'container-id\n' ;;
-  inspect) printf 'healthy\n' ;;
+  inspect) if [[ "$*" == *Config.Env* ]]; then printf '%b' "${WORKER_ENV:-}"; else printf 'healthy\n'; fi ;;
   volume) printf '%s\n' "$BACKUP_ROOT" ;;
   exec)
     sql="${*: -1}"
     case "$sql" in
       *max_connections*) printf '5 100\n' ;;
       *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
+      *walDeltaStaleSince*) printf '%s\n' "${DELTA_STATE:-}" ;;
       *offsite-backup-state*) printf '%s\n' "$DRIVE_STATE" ;;
     esac ;;
 esac
@@ -156,6 +157,44 @@ assert_eq "0" "$status" "a Drive that never copied is not judged here ($output)"
 status=0; output="$(RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS=1 DRIVE_STATE="$((2 * hours)) $((2 * hours))" watch)" || status=$?
 assert_eq "1" "$status" "the Drive limit is a named variable"
 
+# 5. The 15-minute WAL deltas (OPS-004), judged only while the worker's switch is on (read from its environment): archived WAL
+# that no delta took for an hour (the stub's volumes all point at the backup root, so its wal/ is the archive), and the stale
+# mark the worker keeps for the Drive side, when the worker refreshed it within the hour.
+delta_on='OffsiteBackup__WalDelta__Enabled=true\n'
+mkdir -p "$work/backup/wal" "$work/backup/offsite-extra/wal-delta"
+printf '000000010000000000000005\n' > "$work/backup/offsite-extra/wal-delta/.last-shipped"
+touch -d '2 hours ago' "$work/backup/wal/000000010000000000000005.gz" "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(watch)" || status=$?
+assert_eq "0" "$status" "switch unknown (the worker does not name it): the deltas are not judged ($output)"
+status=0; output="$(WORKER_ENV='OffsiteBackup__WalDelta__Enabled=false\n' watch)" || status=$?
+assert_eq "0" "$status" "switch off: not judged ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "1" "$status" "switch on, a segment after .last-shipped waiting two hours is a problem"
+assert_contains "$(last)" "archived WAL has waited 120 min for the 15-minute off-site delta (limit 60 min, ravencia-wal-delta)" "with how long it waited"
+touch -d '10 minutes ago' "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "0" "$status" "a segment waiting ten minutes is the normal turn ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES=5 watch)" || status=$?
+assert_eq "1" "$status" "the limit is a named variable"
+rm -f "$work/backup/offsite-extra/wal-delta/.last-shipped"
+touch -d '2 hours ago' "$work/backup/wal/000000010000000000000006.gz"
+status=0; output="$(WORKER_ENV="$delta_on" watch)" || status=$?
+assert_eq "0" "$status" "before the first delta the host side is not judged ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='2026-12-19T10:00:00+00:00|300|Google'"'"'a ulaşılamadı.' watch)" || status=$?
+assert_eq "1" "$status" "a stale mark the worker refreshed five minutes ago is a problem"
+assert_contains "$(last)" "the 15-minute WAL deltas have not reached Google Drive since 2026-12-19T10:00:00+00:00 (Google'a ulaşılamadı.)" "with its time and error"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='2026-12-19T10:00:00+00:00|7200|' watch)" || status=$?
+assert_eq "0" "$status" "a stale mark nobody refreshed for two hours is not judged here ($output)"
+status=0; output="$(WORKER_ENV="$delta_on" DELTA_STATE='|-1|' watch)" || status=$?
+assert_eq "0" "$status" "no stale mark: fine ($output)"
+status=0; output="$(DELTA_STATE='2026-12-19T10:00:00+00:00|300|' watch)" || status=$?
+assert_eq "0" "$status" "the stale mark is not judged while the switch is not on ($output)"
+assert_eq "" "$(wal_delta_host_problem "" 60)" "wal_delta_host_problem: unknown waiting is not judged"
+assert_eq "" "$(wal_delta_host_problem 3599 60)" "wal_delta_host_problem: under the limit"
+assert_contains "$(wal_delta_host_problem 3600 60)" "waited 60 min" "wal_delta_host_problem: at the limit"
+assert_contains "$(wal_delta_drive_problem 'x' 0 '')" "(no error recorded)" "wal_delta_drive_problem: without an error"
+rm -rf "$work/backup/wal" "$work/backup/offsite-extra/wal-delta"
+status=0; output="$(watch)" || status=$?
 
 # 5b. The fail2ban sshd jail: a failing --check is a problem line with the script's PROBLEM text; a passing one is silent;
 # no fail2ban-client at all is only a note.

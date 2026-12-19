@@ -137,7 +137,7 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
                 "WAL Artıkları Drive'a Gitmiyor",
                 $"15 dakikalık WAL artıkları {(int)Backups.WalDeltaRules.StaleAfter.TotalMinutes} dakikadan uzun süredir Google Drive'a gönderilemedi"
                     + (state.WalDeltaLastError is { Length: > 0 } error ? $": {error}" : "; sunucu artık yayımlamıyor olabilir (RUNBOOK-GERI-ALMA 9a).")
-                    + " Tam yedek seti günde iki kez gitmeye devam eder.",
+                    + " Tam yedek seti her gece gitmeye devam eder.",
                 Guid.Empty,
                 string.Empty,
                 "Google Drive Yedeği",

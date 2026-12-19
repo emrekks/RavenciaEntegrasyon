@@ -20,15 +20,29 @@
 #       migrations, API and Worker health). Everything it made (the decrypted files, the temporary volume, the drill's
 #       containers) is removed on every path.
 #
+#   offsite-drill.sh pitr COPY.tar.age WAL_DELTA_DIR AGE_IDENTITY_FILE [TIME|latest]
+#       The off-site WAL drill (OPS-004, docs/RUNBOOK-GERI-ALMA.md section 9a "Sunucu dışı WAL tatbikatı"): what a lost host
+#       leaves on Google Drive, replayed. COPY.tar.age is the newest set copy from Drive (it carries extra/wal/wal-archive.tar.age:
+#       the newest base backup and the WAL after it, shipped at 20:45 UTC; that file itself is taken too), WAL_DELTA_DIR the
+#       Drive folder "wal-delta" downloaded (the 15-minute deltas; other files in it are ignored). Every file is decrypted with
+#       the owner's key as in restore, every archive's paths are checked, the deltas are laid over the archive (a segment two
+#       files hold must be the same bytes; deltas that end before the base backup are not needed and skipped), the chain from
+#       the base backup's first segment must have no gap, and the result is replayed into throw-away containers with
+#       restore-drill-pitr.sh: to TIME, or ("latest", the default) as far as the WAL goes. The last replayed transaction it
+#       prints is the recovery point a host loss at the moment of the download would have kept. The decrypted files and the
+#       throw-away volumes are removed on every path.
+#
 # Exit 0 only when every check passed; any failure exits non-zero (the restore-drill unit's OnFailure alert fires).
 # Test hooks: RAVENCIA_OFFSITE_DRILL_RECORD (a record line instead of the database query), RAVENCIA_OFFSITE_DRILL_NOW
 # (epoch seconds), RAVENCIA_OFFSITE_DRILL_BACKUP_ROOT (a directory instead of the backup volume),
-# RAVENCIA_OFFSITE_DRILL_APP_IMAGE and RAVENCIA_OFFSITE_DRILL_RESTORE (the restore script to run).
+# RAVENCIA_OFFSITE_DRILL_APP_IMAGE, RAVENCIA_OFFSITE_DRILL_RESTORE (the restore script to run), RAVENCIA_OFFSITE_DRILL_AGE (an
+# age command run here instead of the application image's) and RAVENCIA_OFFSITE_DRILL_PITR (the point-in-time script to run).
 set -Eeuo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 backup_volume="marketplacehub_backup_staging"
+postgres_image="postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336"
 # One upload a night (21:00 UTC = 00:00 Istanbul since 18 Dec 2026): last night's copy is at most ~25 hours old here, so 36
 # hours means the last nightly copy was missed (a day without an off-site copy). Kept apart from the healthwatch limit (26 h).
 max_age_hours="${RAVENCIA_OFFSITE_MAX_AGE_HOURS:-36}"
@@ -41,6 +55,7 @@ alert_after_failures=3
 usage() {
   echo "usage: offsite-drill.sh record" >&2
   echo "       offsite-drill.sh restore COPY.tar.age AGE_IDENTITY_FILE" >&2
+  echo "       offsite-drill.sh pitr COPY.tar.age WAL_DELTA_DIR AGE_IDENTITY_FILE [TIME|latest]" >&2
   exit 2
 }
 
@@ -250,14 +265,220 @@ run_restore() {
   fi
   docker volume create "$drill_volume" >/dev/null
   # The postgres image restore-drill.sh uses also copies the set into the throw-away volume.
-  docker run --rm --network none -v "$work_dir/extract:/source:ro" -v "$drill_volume:/backup" \
-    "postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336" \
+  docker run --rm --network none -v "$work_dir/extract:/source:ro" -v "$drill_volume:/backup" "$postgres_image" \
     cp -R "/source/$set_name" /backup/
   rm -rf -- "$work_dir/extract"
 
   restore_script="${RAVENCIA_OFFSITE_DRILL_RESTORE:-$script_dir/restore-drill.sh}"
   bash "$restore_script" "$set_name" "$app_image" "$repository_root/deploy/secrets" "$drill_volume"
   echo "Off-site restore drill passed: set=$set_name sizeBytes=$size md5=$md5 decrypted=yes checksums=ok restore=ok."
+}
+
+# --- pitr: the WAL a lost host leaves on Drive, replayed ----------------------------------------------------------------
+
+delta_name_pattern='^([0-9]{8}T[0-9]{6}Z)-([0-9A-F]{24})-([0-9A-F]{24})\.tar\.age$'
+# The WAL file names the archive and the deltas hold: segments, timeline history files, and what PostgreSQL archives beside
+# them (a backup history file, a partial segment after a promotion).
+wal_name_pattern='([0-9A-F]{24}(\.partial|\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)\.gz'
+identity=""
+app_image=""
+
+# The decryption of file $1 on stdout, with the owner's key: inside the application image, without a network and with the key
+# mounted read-only (as restore does), or with RAVENCIA_OFFSITE_DRILL_AGE.
+decrypt_stream() {
+  if [[ -n "${RAVENCIA_OFFSITE_DRILL_AGE:-}" ]]; then
+    "$RAVENCIA_OFFSITE_DRILL_AGE" --decrypt --identity "$identity" < "$1"
+  else
+    docker run --rm -i --network none --user 0:0 --entrypoint age -v "$identity:/run/age-identity:ro" "$app_image" \
+      --decrypt --identity /run/age-identity < "$1"
+  fi
+}
+
+require_age() {
+  [[ "$(head -c 22 -- "$1")" == "age-encryption.org/v1" ]] || { echo "${1##*/} is not an age file." >&2; return 1; }
+}
+
+# A decrypted tar ($1, named $3 in messages) holds only regular files and directories (no link, device or FIFO), and every
+# member matches the extended regular expression $2 without "..".
+check_tar() {
+  local tar_file="$1" pattern="$2" label="$3" member
+  tar -tvf "$tar_file" > "$work_dir/types" 2>/dev/null || { echo "$label is not a readable tar." >&2; return 1; }
+  if grep -qv '^[-d]' "$work_dir/types"; then
+    echo "$label holds a member that is not a regular file or directory: '$(grep -v '^[-d]' "$work_dir/types" | head -n 1)'." >&2
+    return 1
+  fi
+  tar -tf "$tar_file" > "$work_dir/members" || { echo "$label is not a readable tar." >&2; return 1; }
+  while IFS= read -r member; do
+    if [[ ! "$member" =~ $pattern || "$member" == *..* ]]; then
+      echo "$label holds an unexpected path: '$member'." >&2
+      return 1
+    fi
+  done < "$work_dir/members"
+}
+
+# The WAL segment after $1 (16 MB segments, PostgreSQL's default and this server's: 256 to a log file).
+next_segment() {
+  local log=$((16#${1:8:8})) seg=$((16#${1:16:8}))
+  if (( seg == 255 )); then log=$((log + 1)); seg=0; else seg=$((seg + 1)); fi
+  printf '%s%08X%08X' "${1:0:8}" "$log" "$seg"
+}
+
+run_pitr() {
+  local copy="$1" delta_dir="$2" target="${4:-latest}" copy_name set_name="" archive_file member api_container
+  local bases base_stamp start name made first last file used=0 skipped=0 added=0 same=0 ignored newest=""
+  local seg expected last_seg="" gap="" later=0 other=0 pitr_script line
+  identity="$3"
+  [[ -s "$copy" ]] || { echo "Copy file '$copy' is missing or empty." >&2; exit 1; }
+  [[ -d "$delta_dir" ]] || { echo "WAL delta folder '$delta_dir' does not exist (the Drive folder wal-delta, downloaded and unpacked)." >&2; exit 1; }
+  [[ -s "$identity" ]] || { echo "Age identity file '$identity' is missing or empty." >&2; exit 1; }
+  grep -q '^AGE-SECRET-KEY-' "$identity" || { echo "Age identity file holds no age private key (AGE-SECRET-KEY-...)." >&2; exit 1; }
+  if [[ "$target" != latest ]] && ! date -u -d "$target" +%s >/dev/null 2>&1; then
+    echo "Not a time: $target (a time with its offset, e.g. '2026-12-19 14:37:00+03', or latest)." >&2
+    exit 2
+  fi
+  copy="$(cd -- "$(dirname -- "$copy")" && pwd -P)/${copy##*/}"
+  identity="$(cd -- "$(dirname -- "$identity")" && pwd -P)/${identity##*/}"
+  delta_dir="$(cd -- "$delta_dir" && pwd -P)"
+  copy_name="${copy##*/}"
+  if [[ "$copy_name" =~ ^([0-9]{8}T[0-9]{6}Z)\.tar\.age$ ]]; then
+    set_name="${BASH_REMATCH[1]}"
+  elif [[ "$copy_name" != wal-archive.tar.age ]]; then
+    echo "The copy must be a set copy named <set>.tar.age as on Drive (e.g. 20261219T203011Z.tar.age) or the wal-archive.tar.age taken out of one, got '$copy_name'." >&2
+    exit 1
+  fi
+  require_age "$copy" || exit 1
+  if [[ -z "${RAVENCIA_OFFSITE_DRILL_AGE:-}" ]]; then
+    if [[ -n "${RAVENCIA_OFFSITE_DRILL_APP_IMAGE:-}" ]]; then
+      app_image="$RAVENCIA_OFFSITE_DRILL_APP_IMAGE"
+    else
+      api_container="$(compose_container api)"
+      [[ -n "$api_container" ]] || { echo "The API container is not running; its image (which carries age) decrypts the files. Set RAVENCIA_OFFSITE_DRILL_APP_IMAGE elsewhere." >&2; exit 1; }
+      app_image="$(docker inspect --format '{{.Image}}' "$api_container")"
+    fi
+  fi
+
+  trap cleanup EXIT
+  trap 'exit 143' TERM INT
+  umask 077
+  work_dir="$(mktemp -d)"
+  mkdir -p "$work_dir/archive" "$work_dir/pick"
+  archive_file="$copy"
+  if [[ -n "$set_name" ]]; then
+    # Only the WAL archive is taken out of the set copy, straight from the decrypted stream: the set's database never lands here.
+    member="$set_name/extra/wal/wal-archive.tar.age"
+    # A failed decryption is told apart from a copy without the member (tar would only say "Not found" for an empty stream).
+    if ! { decrypt_stream "$copy" || echo failed > "$work_dir/decrypt-failed"; } \
+      | tar --no-same-owner -xf - -C "$work_dir/pick" -- "$member" 2>"$work_dir/tar-error" || [[ -e "$work_dir/decrypt-failed" ]]; then
+      if [[ -e "$work_dir/decrypt-failed" ]]; then
+        echo "Decrypting $copy_name failed: wrong key or a damaged copy." >&2
+      elif grep -q 'Not found in archive' "$work_dir/tar-error"; then
+        echo "The set copy $copy_name carries no WAL archive ($member): a copy sent before the WAL archive rode along, or the ship before it failed (ravencia-wal-ship)." >&2
+      else
+        echo "Decrypting $copy_name or taking the WAL archive out of it failed: wrong key or a damaged copy ($(head -n 1 "$work_dir/tar-error"))." >&2
+      fi
+      exit 1
+    fi
+    archive_file="$work_dir/pick/$member"
+    [[ -f "$archive_file" && ! -L "$archive_file" ]] || { echo "The WAL archive in $copy_name is not a regular file." >&2; exit 1; }
+    require_age "$archive_file" || exit 1
+    echo "Off-site PITR drill: the WAL archive taken out of the set copy $copy_name."
+  fi
+  decrypt_stream "$archive_file" > "$work_dir/wal-archive.tar" || { echo "Decrypting the WAL archive failed: wrong key or a damaged file." >&2; exit 1; }
+  rm -rf -- "$work_dir/pick"
+  check_tar "$work_dir/wal-archive.tar" "^(base/|base/[0-9]{8}T[0-9]{6}Z/([A-Za-z0-9._-]+)?|wal/|wal/$wal_name_pattern)\$" "The WAL archive" || exit 1
+  tar --no-same-owner -xf "$work_dir/wal-archive.tar" -C "$work_dir/archive"
+  rm -f -- "$work_dir/wal-archive.tar"
+  mapfile -t bases < <(find "$work_dir/archive/base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort)
+  (( ${#bases[@]} == 1 )) || { echo "The WAL archive must hold exactly one base backup; it holds ${#bases[@]}." >&2; exit 1; }
+  base_stamp="${bases[0]}"
+  [[ -s "$work_dir/archive/base/$base_stamp/base.tar.gz" ]] || { echo "The base backup $base_stamp has no base.tar.gz." >&2; exit 1; }
+  start="$(tar -xzOf "$work_dir/archive/base/$base_stamp/base.tar.gz" backup_label 2>/dev/null | sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]\{24\}\))$/\1/p')" || start=""
+  [[ "$start" =~ ^[0-9A-F]{24}$ ]] || { echo "No START WAL LOCATION in the base backup $base_stamp." >&2; exit 1; }
+  mkdir -p "$work_dir/archive/wal"
+  echo "Off-site PITR drill: base backup $base_stamp (WAL from $start), $(find "$work_dir/archive/wal" -maxdepth 1 -type f | wc -l | tr -d ' ') WAL file(s) in the archive."
+
+  # The deltas, in name (time) order, laid over the archive. One that ends before the base backup's first segment belongs to an
+  # older base backup's chain (Drive keeps it until a newer set copy is there) and is not needed.
+  ignored="$(find "$delta_dir" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | grep -cvE "$delta_name_pattern" || true)"
+  [[ "$ignored" != 0 ]] || ignored=""
+  while IFS= read -r name; do
+    [[ "$name" =~ $delta_name_pattern ]] || continue
+    made="${BASH_REMATCH[1]}"
+    first="${BASH_REMATCH[2]}"
+    last="${BASH_REMATCH[3]}"
+    if [[ "$last" < "$start" ]]; then skipped=$((skipped + 1)); continue; fi
+    [[ ! "$first" > "$last" ]] || { echo "Delta $name names its segments in the wrong order." >&2; exit 1; }
+    require_age "$delta_dir/$name" || exit 1
+    decrypt_stream "$delta_dir/$name" > "$work_dir/delta.tar" || { echo "Decrypting delta $name failed: wrong key or a damaged file." >&2; exit 1; }
+    check_tar "$work_dir/delta.tar" "^(wal/|wal/$wal_name_pattern)\$" "Delta $name" || exit 1
+    rm -rf -- "$work_dir/delta"
+    mkdir "$work_dir/delta"
+    tar --no-same-owner -xf "$work_dir/delta.tar" -C "$work_dir/delta"
+    rm -f -- "$work_dir/delta.tar"
+    if [[ ! -f "$work_dir/delta/wal/$first.gz" || ! -f "$work_dir/delta/wal/$last.gz" ]]; then
+      echo "Delta $name does not hold the segments its name gives ($first, $last)." >&2
+      exit 1
+    fi
+    for file in "$work_dir/delta/wal/"*; do
+      [[ -e "$file" ]] || continue
+      if [[ -e "$work_dir/archive/wal/${file##*/}" ]]; then
+        cmp -s -- "$file" "$work_dir/archive/wal/${file##*/}" \
+          || { echo "${file##*/} differs between delta $name and the archive or an earlier delta: two different files under one name." >&2; exit 1; }
+        same=$((same + 1))
+      else
+        mv -- "$file" "$work_dir/archive/wal/"
+        added=$((added + 1))
+      fi
+    done
+    used=$((used + 1))
+    newest="$made"
+  done < <(find "$delta_dir" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)
+  rm -rf -- "$work_dir/delta"
+  echo "Off-site PITR drill: $used delta(s) laid over the archive ($added WAL file(s) added, $same already there), $skipped older delta(s) not needed${ignored:+, $ignored other file(s) in the folder ignored}."
+  if (( used == 0 )); then
+    echo "Off-site PITR drill: no delta after the base backup; recovery ends with the WAL the set copy carries."
+  fi
+
+  # The chain from the base backup's first segment on its timeline must have no hole: recovery would stop quietly at the first
+  # missing segment, and everything after it would be lost without a word.
+  expected="$start"
+  while IFS= read -r seg; do
+    if [[ "${seg:0:8}" != "${start:0:8}" ]]; then other=$((other + 1)); continue; fi
+    if [[ "$seg" < "$start" ]]; then continue; fi
+    if [[ -n "$gap" ]]; then later=$((later + 1)); continue; fi
+    if [[ "$seg" == "$expected" ]]; then
+      last_seg="$seg"
+      expected="$(next_segment "$seg")"
+    else
+      gap="$expected"
+      later=1
+    fi
+  done < <(find "$work_dir/archive/wal" -maxdepth 1 -type f -name '*.gz' -printf '%f\n' | sed -n 's/^\([0-9A-F]\{24\}\)\.gz$/\1/p' | sort)
+  [[ -n "$last_seg" ]] || { echo "Off-site PITR drill FAILED: the first WAL segment the base backup needs ($start) is in neither the WAL archive nor a delta." >&2; exit 1; }
+  if [[ -n "$gap" ]]; then
+    echo "Off-site PITR drill FAILED: WAL gap, segment $gap is missing after $last_seg, so $later later segment(s) cannot be replayed. Download every file of the Drive folder wal-delta and the newest set copy." >&2
+    exit 1
+  fi
+  echo "Off-site PITR drill: WAL chain $start..$last_seg has no gap$( (( other == 0 )) || printf ' (%s segment(s) of another timeline: PostgreSQL follows its history file)' "$other")."
+
+  # Into a throw-away volume owned by the database user, for restore-drill-pitr.sh; the decrypted files leave this machine's disk.
+  drill_volume="marketplacehub_offsite_pitr_$(date -u +%Y%m%dt%H%M%S)"
+  if docker volume inspect "$drill_volume" >/dev/null 2>&1; then
+    drill_volume=""
+    echo "A volume marketplacehub_offsite_pitr_* of this second already exists; another drill may be running." >&2
+    exit 1
+  fi
+  docker volume create "$drill_volume" >/dev/null
+  docker run --rm --network none -v "$work_dir/archive:/source:ro" -v "$drill_volume:/wal-archive" "$postgres_image" \
+    sh -ceu 'cp -R /source/. /wal-archive/ && chown -R postgres:postgres /wal-archive && chmod -R go-rwx /wal-archive'
+  rm -rf -- "$work_dir/archive"
+
+  pitr_script="${RAVENCIA_OFFSITE_DRILL_PITR:-$script_dir/restore-drill-pitr.sh}"
+  RAVENCIA_WAL_ARCHIVE_VOLUME="$drill_volume" bash "$pitr_script" "$target" | tee "$work_dir/pitr.log" \
+    || { echo "Off-site PITR drill FAILED: the replay did not pass (see above)." >&2; exit 1; }
+  line="$(grep '^PITR drill passed:' "$work_dir/pitr.log" | tail -n 1 || true)"
+  [[ -n "$line" ]] || { echo "Off-site PITR drill FAILED: the replay printed no result line." >&2; exit 1; }
+  echo "Off-site PITR drill passed: copy=$copy_name deltas=$used walFrom=$start walTo=$last_seg newestDelta=${newest:-none} ${line#PITR drill passed: }"
 }
 
 case "${1:-}" in
@@ -268,6 +489,10 @@ case "${1:-}" in
   restore)
     [[ $# -eq 3 ]] || usage
     run_restore "$2" "$3"
+    ;;
+  pitr)
+    [[ $# -eq 4 || $# -eq 5 ]] || usage
+    run_pitr "$2" "$3" "$4" "${5:-latest}"
     ;;
   *)
     usage

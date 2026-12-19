@@ -22,7 +22,8 @@ public enum WalDeltaRunResult { NotConfigured, NotPublished, Done, Failed, Locke
 //   byte for byte (they are encrypted already): a plain file never leaves the host;
 // - a file goes once: the Drive copy recorded as sent (name, size and Drive's MD5) or a same-named Drive copy with exactly its
 //   bytes counts as sent; a same-named copy that does not match goes once a good one is there;
-// - retention: a Drive delta the host no longer holds (the host removes deltas that end before its newest base backup) gets
+// - retention: a Drive delta the host no longer holds (the host removes deltas that end before its newest base backup, six
+//   hours after they were made) gets
 //   a tombstone with the time it was first missing, and goes only once the newest set copy on Drive carries a WAL archive
 //   (extra/wal) shipped after that time, i.e. a base backup at least as new; only names this copier sent and that match the
 //   delta name pattern are ever deleted.

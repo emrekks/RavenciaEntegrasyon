@@ -7,7 +7,8 @@
 # every file is encrypted on the way in, to the owner's age PUBLIC key; the server cannot decrypt it.
 #
 # Test hooks: RAVENCIA_EXTRA_BACKUP_ROOT (a directory instead of the Docker volume), RAVENCIA_EXTRA_RECIPIENT (instead of
-# the lookup), RAVENCIA_EXTRA_ENCRYPT (a command reading plain stdin and writing ciphertext; default: age in the worker).
+# the lookup), RAVENCIA_EXTRA_ENCRYPT (a command reading plain stdin and writing ciphertext; default: age in the worker),
+# RAVENCIA_WAL_DELTA_SWITCH (on/off/unknown instead of the worker's switch).
 
 extra_reader_gid=1654
 
@@ -21,6 +22,24 @@ fi
 # line into the closed pipe fails the lookup of a container that is there.
 extra_service_container() {
   "${sudo_cmd[@]}" docker ps -q --filter status=running --filter label=com.docker.compose.project=marketplacehub --filter "label=com.docker.compose.service=$1" | sed -n 1p
+}
+
+# The 15-minute WAL delta stream's one switch, as the running worker has it: OffsiteBackup__WalDelta__Enabled (compose
+# MARKETPLACEHUB_WAL_DELTA_DRIVE, OffsiteWalDeltaWorkerService.IsEnabled). The host half (wal-archive.sh delta, the health
+# watch) follows the worker's value, so one setting switches both halves and nothing is set on the host. Read the way .NET
+# reads it: only "true" (any case, blanks ignored) is on, and OffsiteBackup__Enabled=false switches every off-site copy off.
+# Prints "on", "off", or "unknown" when no worker runs or its environment does not name the switch (a release from before
+# it): unknown is never taken for off. Test hook: RAVENCIA_WAL_DELTA_SWITCH (printed as it is).
+extra_wal_delta_switch() {
+  if [[ -n "${RAVENCIA_WAL_DELTA_SWITCH:-}" ]]; then printf '%s' "$RAVENCIA_WAL_DELTA_SWITCH"; return 0; fi
+  local worker environment value offsite
+  worker="$(extra_service_container worker)" || worker=""
+  if [[ -z "$worker" ]]; then printf unknown; return 0; fi
+  environment="$("${sudo_cmd[@]}" docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$worker" 2>/dev/null)" || environment=""
+  if ! grep -q '^OffsiteBackup__WalDelta__Enabled=' <<<"$environment"; then printf unknown; return 0; fi
+  value="$(sed -n 's/^OffsiteBackup__WalDelta__Enabled=//p' <<<"$environment" | tail -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  offsite="$(sed -n 's/^OffsiteBackup__Enabled=//p' <<<"$environment" | tail -n 1 | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  if [[ "$value" == true && "$offsite" != false ]]; then printf on; else printf off; fi
 }
 
 # The backup volume's directory on the host.

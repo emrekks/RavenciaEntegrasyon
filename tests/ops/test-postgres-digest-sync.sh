@@ -10,7 +10,7 @@ source "$tests_dir/assert.sh"
 
 echo "postgres digest sync"
 
-files=(deploy/compose/compose.yaml deploy/backup/restore-drill.sh)
+files=(deploy/compose/compose.yaml deploy/backup/restore-drill.sh deploy/backup/restore-drill-pitr.sh deploy/backup/offsite-drill.sh)
 for file in "${files[@]}"; do
   count="$(grep -cE 'postgres:[0-9.]+@sha256:[0-9a-f]{64}' "$repository_root/$file" || true)"
   if ((count > 0)); then pass "$file pins postgres by digest"; else fail "$file pins postgres by digest"; fi
