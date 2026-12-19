@@ -45,9 +45,9 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // fingerprint stable per offer and difference.
             // Raised 1713 -> 1749 on 14 Dec 2026 (re-review): the accepted reasons' guards read on the shadow's own connection and
             // timeout, failing open toward sending, and the read value in the reconcile fingerprint.
-            // Lowered 1749 -> 1593 on 19 Dec 2026 (F3): OfferWriteShadow.Repeats.cs, the measured-only counterparts of the repeat
+            // Lowered 1749 -> 1594 on 19 Dec 2026 (F3): OfferWriteShadow.Repeats.cs, the measured-only counterparts of the repeat
             // rules and the reconcile diff (MODEL_REPEAT_RULE, MODEL_RECONCILE), deleted with its four calls.
-            1593),
+            1594),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",

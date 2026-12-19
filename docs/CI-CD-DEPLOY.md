@@ -428,7 +428,7 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 
 ## Teklif yazma modeli aynası
 
-Anahtar `MarketplaceSync:OfferWriteModel:Mirror`: 19 Aralık 2026 (F3) itibarıyla kodda varsayılan AÇIK (`OfferWriteShadow.Mirror.cs`; canlıda 10 Aralık 2026'dan beri açıktı), compose'da satırı yoktur; `production.env` içindeki eski `MARKETPLACEHUB_OFFER_WRITE_MIRROR` satırı artık okunmaz ve silinebilir.
+Anahtar `MarketplaceSync:OfferWriteModel:Mirror`: 19 Aralık 2026 (F3) itibarıyla kodda varsayılan AÇIK (`OfferWriteShadow.Mirror.cs`; canlıda 10 Aralık 2026'dan beri açıktı), compose'da satırı yoktur; `production.env` içindeki eski ayna satırı artık okunmaz ve silinebilir.
 Kapatmak (acil geri dönüş) bir kod ya da yapılandırma değişikliğidir: `MarketplaceSync__OfferWriteModel__Mirror=false` ortam değişkenini compose'daki ortak listeye ekleyip yeniden deploy. Kapalıyken hiçbir platform modelden karar vermez (`DecideFrom` aynayı ister).
 
 Platform başına karar anahtarı `MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM>`, compose değişkeni `MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_<PLATFORM>`: boşken kodun varsayılanı (`OfferWriteShadow.Decision.cs` › `ModelByDefault`, 19 Aralık 2026'dan beri altı platformun hepsi), `LEGACY` o platformu eski karara döndürür. Değiştirmek sahibin onayladığı sunucu adımıdır: `production.env` satırı ve kapsayıcıların yeniden oluşturulması.
