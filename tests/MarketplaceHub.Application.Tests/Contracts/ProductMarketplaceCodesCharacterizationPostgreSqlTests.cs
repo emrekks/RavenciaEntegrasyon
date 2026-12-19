@@ -163,6 +163,8 @@ public sealed partial class ProductMarketplaceCodesCharacterizationPostgreSqlTes
             Assert.Equal(["HB-NEW-1-01"], saved.Value.Variants[0].Codes.Select(x => x.ExternalId));
             Assert.Equal(["HB-OLD-2-01"], saved.Value.Variants[1].Codes.Select(x => x.ExternalId));
             Assert.Equal(["HB-NEW-3-01", "4479100000013"], saved.Value.Variants[2].Codes.OrderBy(x => x.ExternalId, StringComparer.Ordinal).Select(x => x.ExternalId).Reverse());
+            // ARC-002 F5a: the service settled the links it removed itself (ChannelOfferSendMarks.SettleAsync); its saves fell back on nothing.
+            Assert.Equal(0, db.ReaddressedOfferMarksFallbacks);
         }
 
         var linksAfter = await LinksAsync(tenantId);

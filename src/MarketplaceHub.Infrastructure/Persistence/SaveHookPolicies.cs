@@ -58,7 +58,7 @@ internal static class SaveHookPolicies
         new(SaveHooks.OrderBuyerTypeCheck, SaveHookFailure.Rejects, Memory, "Throws for an order whose snapshots were written without OrderSnapshots.",
              "OrderBuyerTypeLabelTests.Every_save_of_a_new_order_or_a_changed_snapshot_keeps_the_kind_by_the_rule"),
         new(SaveHooks.OrderCustomerSearchNameCheck, SaveHookFailure.Rejects, Memory, "Throws for an order whose snapshots were written without OrderSnapshots."),
-        new(SaveHooks.ResetReaddressedOfferMarks, SaveHookFailure.Throws, OneQuery, "One query for the offers of a re-addressed link; a failure fails the save."),
+        new(SaveHooks.ReaddressedOfferMarksCheck, SaveHookFailure.Throws, OneQuery, "Reads the tracker only when every writer settled; its fallback (phase F5a) is the old step's one query, and a failure fails the save."),
         new(SaveHooks.SyncCursorProgress, SaveHookFailure.Throws, Memory, "Reads the tracker only."),
         new(SaveHooks.DataChangeOutbox, SaveHookFailure.Throws, Memory, "Adds events to the tracker; a failure fails the save (no event may be missed)."),
         new(SaveHooks.ReturnCardColumnsBefore, SaveHookFailure.ThrowsInTransactionElseLogged, Several, "Two reads; outside a transaction a failure is logged and the claim stays stale until the repair pass.",

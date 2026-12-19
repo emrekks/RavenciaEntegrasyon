@@ -31,7 +31,7 @@ internal sealed partial class OfferWriteShadow
     public long DecisionFellBack => Interlocked.Read(ref decisionFellBack);
     public long DecisionNoCode => Interlocked.Read(ref decisionNoCode);
     public long DecisionReadFailures => Interlocked.Read(ref decisionReadFailures);
-    // F3: reads of the send log's previous values (PriceStockSendLogRecorder) that failed or ran out of time: LastSent* was used.
+    // F3-F4: reads of "sent" (OfferConfirmedReader, PriceStockSendLogRecorder) that failed or ran out of time: LastSent* was used.
     public long ConfirmedReadFailures => Interlocked.Read(ref confirmedReadFailures);
 
     public bool DecidesFromModel(string? platformCode)
@@ -48,12 +48,15 @@ internal sealed partial class OfferWriteShadow
     }
 
     // Slice 2: MarketplaceSync:OfferWriteModel:Accept:<PLATFORM> = the reasons of parting for which the model's answer is used
-    // (a lane legacy would send is left out). Empty or missing: none (every parting falls back to legacy). Only
+    // (a lane legacy would send is left out). Empty or missing: AcceptByDefault (F4); NONE: none (every parting falls back to legacy). Only
     // OfferWriteDecision.AcceptableReasons count (VALUE_ALREADY_CONFIRMED on the price lane only, said in a start-up line); any other
     // name is ignored and named in a warning (at start-up, by
     // WarnAboutAcceptSwitches, and whenever the value read changes). Read like DecideFrom (every ten seconds; on live an
     // environment variable, read at process start).
     public const string AcceptKey = "MarketplaceSync:OfferWriteModel:Accept";
+    // F4 (owner, 20 Dec 2026: "Evet, göndermesin"): a value already on its way, or a price the marketplace already confirmed, is not sent again.
+    internal const string AcceptByDefault = OfferWriteDecision.InFlightCarriesValue + "," + OfferWriteDecision.ValueAlreadyConfirmed;
+    internal const string AcceptNone = "NONE";
     private readonly ConcurrentDictionary<string, (IReadOnlySet<string> Reasons, string? Value, long ReadAt)> accept = new(StringComparer.Ordinal);
     private long decisionAccepted;
 
@@ -68,8 +71,8 @@ internal sealed partial class OfferWriteShadow
         var platform = platformCode.Trim().ToUpperInvariant();
         var now = Environment.TickCount64;
         if (accept.TryGetValue(platform, out var cached) && now - cached.ReadAt < (long)switchRefresh.TotalMilliseconds) return cached.Reasons;
-        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"];
-        var (reasons, ignored) = OfferWriteDecision.ParseAccepted(value);
+        var value = configuration is null ? Accept.GetValueOrDefault(platform) : configuration[$"{AcceptKey}:{platform}"] is { } set && !string.IsNullOrWhiteSpace(set) ? set : AcceptByDefault;
+        var (reasons, ignored) = string.Equals(value?.Trim(), AcceptNone, StringComparison.OrdinalIgnoreCase) ? (EmptyReasons, (IReadOnlyList<string>)[]) : OfferWriteDecision.ParseAccepted(value);
         if (ignored.Count > 0 && !string.Equals(cached.Value, value, StringComparison.Ordinal))
             logger?.LogWarning("Offer write model: {Key}:{Platform} names reasons that cannot be accepted and are ignored: {Ignored} (acceptable: {Acceptable})",
                 AcceptKey, platform, string.Join(", ", ignored), string.Join(", ", OfferWriteDecision.AcceptableReasons));
@@ -88,9 +91,10 @@ internal sealed partial class OfferWriteShadow
         foreach (var platform in platformCodes) AcceptedReasons(platform);
     }
 
-    // The model rows of the given offers as they are committed now; null when they cannot be read in time. decision: a build's
-    // send decision asks (else the send log's previous values), counted and logged apart.
-    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken, bool decision = true)
+    // The model rows of the given offers as they are committed now; null when they cannot be read in time. reader: who reads them
+    // when it is not a build's send decision (a reader of "sent" that then uses LastSent*), named in the warning and counted in
+    // ConfirmedReadFailures; null: a send decision (DecisionReadFailures).
+    internal async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> ReadDecisionRowsAsync(AppDbContext db, Guid tenantId, Guid[] offerIds, CancellationToken cancellationToken, string? reader = null)
     {
         if (offerIds.Length == 0) return new Dictionary<Guid, OfferWriteState>();
         try
@@ -105,14 +109,42 @@ internal sealed partial class OfferWriteShadow
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Interlocked.Increment(ref decision ? ref decisionReadFailures : ref confirmedReadFailures);
-            if (decision) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
-            else logger?.LogWarning(exception, "Offer write model: the send log's previous values could not be read from the model rows; LastSent* is used");
+            Interlocked.Increment(ref reader is null ? ref decisionReadFailures : ref confirmedReadFailures);
+            if (reader is null) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
+            else logger?.LogWarning(exception, "Offer write model: {Reader} could not read the model rows; LastSent* is used", reader);
             return null;
         }
     }
 
-    // A test's hook: runs first in ReadAcceptGuardsAsync (a read that fails or hangs).
+    // F4b: the given offers' sends since the given moment, newest first (the send log: when, and the stock and sale price each carried),
+    // for the retry bound of a lane in doubt (OfferWriteModelDecider.DoubtResendsSpent); on the shadow's own connection and timeout; null
+    // when it cannot be read in time (counted as a failed model read, logged).
+    internal async Task<IReadOnlyDictionary<Guid, List<OfferSendTrace>>?> ReadSendTracesAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] offerIds, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(Timeout);
+            if (BeforeAcceptGuards is { } hook) await hook(timeout.Token);
+            await using var connection = Source(db)();
+            if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
+            await using var log = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connection).Options);
+            var from = since.ToUniversalTime();
+            var sent = await log.PriceStockSendLogs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.CreatedAt >= from)
+                .OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.OfferId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger }).ToListAsync(timeout.Token);
+            return sent.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Select(x => new OfferSendTrace(x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger)).ToList());
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Increment(ref decisionReadFailures);
+            logger?.LogWarning(exception, "Offer write model decision: the retry bound of the lanes in doubt could not be read; this build sends none for its doubt alone");
+            return null;
+        }
+    }
+
+    // A test's hook: runs first in ReadAcceptGuardsAsync and ReadSendTracesAsync (a read that fails or hangs).
     internal Func<CancellationToken, Task>? BeforeAcceptGuards { get; init; }
 
     // What an accepted reason needs besides the model rows: the variants whose price Trendyol refused (open marks) and which of the

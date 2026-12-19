@@ -377,6 +377,9 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             candidates.ToDictionary(x => x.VariantId, x => remoteByBarcode[approvalKey(x)!].RejectionCode), cancellationToken, payload.PayloadHash, states);
+        // ARC-002 F5a: a Trendyol placeholder link that took the approved variant id (UpsertMarketplaceVariantLink) is a new address
+        // (K-3); its offers are unsent right before the save.
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 

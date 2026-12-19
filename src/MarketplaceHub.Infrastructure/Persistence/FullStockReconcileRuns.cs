@@ -190,12 +190,15 @@ internal static class FullStockReconcileRuns
         var available = await db.InventoryItems.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .ToDictionaryAsync(x => x.VariantId, x => x.Available, cancellationToken);
+        // F4: the confirmed values and their time come from the offers' model rows (OfferConfirmed), LastSent* only without one.
+        var model = await OfferConfirmedReader.RowsAsync(db, tenantId, lines.Values.Select(line => line.OfferId), cancellationToken);
         var planned = lines.Values.Select(line =>
         {
             var offer = byVariant[line.VariantId];
+            var confirmed = model.TryGetValue(line.OfferId, out var row) ? OfferConfirmed.Model(row)
+                : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
-                line.Quantity, offer.LastSentQuantity, offer.LastSentAt, line.PriceOmitted ? null : line.SalePrice,
-                ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode));
+                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice, confirmed.SaleAt(line.Barcode));
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -316,17 +319,20 @@ internal static class FullStockReconcileRuns
         var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not (PlatformCodes.Hepsiburada or PlatformCodes.PttAvm);
         var priced = lines.Where(line => !line.PriceOmitted).ToList();
         var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
-        var confirmed = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
+        // F4: the confirmed prices are the offers' model rows (OfferConfirmed), LastSent* only for an offer without one.
+        var legacy = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
             .Select(x => new { x.Id, x.LastSentCode, x.LastSentSalePrice, x.LastSentListPrice }).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offerIds, cancellationToken);
+        var confirmed = legacy.Values.ToDictionary(x => x.Id, x => model.TryGetValue(x.Id, out var row) ? OfferConfirmed.Model(row)
+            : OfferConfirmed.Legacy(x.LastSentCode, null, x.LastSentSalePrice, x.LastSentListPrice, null));
         var maxShare = (decimal)ScheduledPriceChangeMaxShare(configuration);
         var bad = new HashSet<Guid>();
         var changed = new List<Guid>();
         foreach (var line in priced)
         {
             var offer = confirmed.GetValueOrDefault(line.OfferId);
-            if (offer is null || FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode)) { bad.Add(line.VariantId); continue; }
-            var before = ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode)!.Value;
-            var previousList = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentListPrice, line.Barcode);
+            if (offer?.SaleAt(line.Barcode) is not { } before) { bad.Add(line.VariantId); continue; }
+            var previousList = offer.ListAt(line.Barcode);
             if (takesListPrice && previousList is null) { bad.Add(line.VariantId); continue; }
             var saleChanged = before != line.SalePrice;
             var listChanged = takesListPrice && previousList != line.ListPrice;

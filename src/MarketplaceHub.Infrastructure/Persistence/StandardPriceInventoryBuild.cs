@@ -185,7 +185,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
         if (!force && !model.LineDue(row.Offer, row.Barcode.Trim(), desired, !(row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion), isTrendyol)) return BuildStep.Skip;
         var barcode = row.Barcode.Trim();
-        var firstPriceHeld = composer.FirstPriceHeld(row.Offer, barcode);
+        var firstPriceHeld = composer.FirstPriceHeld(row.Offer, barcode, model);
         var quantityOmitted = false;
         var priceOmitted = false;
         var priceRefused = false;

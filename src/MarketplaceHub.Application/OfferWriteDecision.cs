@@ -1,17 +1,15 @@
 namespace MarketplaceHub.Application;
 
-// Offer write model, phase F2 (owner's approval of 13 Dec 2026, Trendyol first). The send decision of an automatic price/stock
-// build ("does this offer's stock, its price need a send") answered from the model (OfferWriteStateMachine.NeedsSend over the
-// offer's lanes) instead of the legacy marks and LastSent* columns (PriceInventorySendPolicy.TrendyolFields, the line builds'
-// mark checks).
-// The rule: the model decides where its answer is the legacy one. Where the two part, or the model has no row it can read, the
-// legacy answer is the one used for that offer (never a guess) and the parting is recorded with its cause. Exceptions:
-// - an offer without a marketplace code is never due (NeedsSend), whatever the legacy answer says;
-// - slice 2: a lane legacy would send and the model holds idle for a reason the owner accepted for the platform
-//   (MarketplaceSync:OfferWriteModel:Accept:<PLATFORM>) is left out. Only AcceptableReasons can be accepted at all: the value is
-//   on its way in a send still out, or the marketplace confirmed it to the model itself. Never a lane the model would send,
-//   never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred), never
-//   without a readable model row.
+// Offer write model, phases F2-F4. The send decision of an automatic price/stock build ("does this offer's stock, its price need a
+// send") answered from the model (OfferWriteStateMachine.NeedsSend over the offer's lanes); the legacy marks and LastSent*
+// (PriceInventorySendPolicy.TrendyolFields, the line builds' mark checks) are only the fallback where the model has no answer.
+// F4 (owner, 20 Dec 2026: "Evet, göndermesin", the model is the one decision source):
+// - a lane the model holds due is sent, even where legacy would settle it (a confirmation not known is not a confirmation);
+// - a lane legacy would send and the model holds idle is left out when the reason is accepted (OfferWriteShadow.AcceptByDefault:
+//   the value is on its way in a send still out, or, on the PRICE lane only, the marketplace confirmed it to the model itself).
+//   Never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred);
+// - no readable model row: the legacy answer for that offer (never a guess); an offer without a marketplace code is never due.
+// Every parting is recorded with its cause (MODEL_DECISION).
 public static class OfferWriteDecision
 {
     public const string NoModelRow = "NO_MODEL_ROW";
@@ -65,10 +63,20 @@ public static class OfferWriteDecision
         if (model == legacy) return new(model, true, null, model);
         var stockAccepted = model.Stock != legacy.Stock && Accepts(StockLane, legacy.Stock, model.Stock, stock, code, accepted, barred);
         var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred);
-        var used = new Fields(stockAccepted ? model.Stock : legacy.Stock, priceAccepted ? model.Price : legacy.Price);
+        // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due for
+        // its doubt goes even where legacy would settle it (DoubtDue). A value on its way with another value is not sent beside it: the
+        // late answer's follow-up sends the panel's value then (PriceStockService.DecideFollowUp; PriceStockSupersededPostgreSqlTests).
+        var due = DoubtDue(model, stock, price, code);
+        var used = new Fields(stockAccepted ? model.Stock : legacy.Stock || due.Stock, priceAccepted ? model.Price : legacy.Price || due.Price);
         var skipped = new Fields(stockAccepted, priceAccepted);
         if (used == model)
-            return new(used, true, AcceptedPrefix + (stockAccepted ? Cause("STOCK", true, stock, code) : Cause("PRICE", true, price, code)), model) { Skipped = skipped };
+        {
+            // An accepted lane names the choice (ACCEPTED:...); else the lane the model sent where legacy would not.
+            var lead = stockAccepted ? AcceptedPrefix + Cause("STOCK", true, stock, code)
+                : priceAccepted ? AcceptedPrefix + Cause("PRICE", true, price, code)
+                : model.Stock != legacy.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
+            return new(used, true, lead, model) { Skipped = skipped };
+        }
         var cause = model.Stock != used.Stock ? Cause("STOCK", legacy.Stock, stock, code) : Cause("PRICE", legacy.Price, price, code);
         return new(used, false, cause, model) { Skipped = skipped };
     }
@@ -85,6 +93,8 @@ public static class OfferWriteDecision
         var model = new Fields(modelDue, modelDue);
         if (modelDue == legacyDue) return new(model, true, null, lanes);
         var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
+        // F4: the model holds a lane due where legacy would skip the line (a lane in doubt): the line goes.
+        if (!legacyDue) return DoubtDue(lanes, stock, price, code) is { Stock: false, Price: false } ? new(legacy, false, cause, lanes) : new(model, true, cause, lanes);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
         var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
@@ -105,6 +115,13 @@ public static class OfferWriteDecision
 
     // VALUE_ALREADY_CONFIRMED is a value the model itself confirmed (CONFIRMED) or a read verified (OBSERVED); a value the model
     // only took from LastSent* (LEGACY, seeded) is VALUE_EQUALS_LEGACY: legacy's own record, which legacy then judged not sent.
+    // F4b: a lane in doubt: nothing on its way, and the answer of its last send not known (UNKNOWN), or met by another send (AMBIGUOUS).
+    public static bool InDoubt(OfferLane lane, string code) =>
+        LaneReason(lane, code) is var reason && (reason == "UNTRUSTED_" + OfferConfirmedStates.Unknown || reason == "UNTRUSTED_" + OfferConfirmedStates.Ambiguous);
+
+    // The model's due lanes that go beyond legacy: those in doubt only.
+    public static Fields DoubtDue(Fields model, OfferLane stock, OfferLane price, string code) => new(model.Stock && InDoubt(stock, code), model.Price && InDoubt(price, code));
+
     public static string LaneReason(OfferLane lane, string code) =>
         lane.Mode != OfferLaneModes.Send ? $"MODE_{lane.Mode}"
         : lane.Desired is null ? "NO_DESIRED_VALUE"

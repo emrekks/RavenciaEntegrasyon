@@ -575,14 +575,14 @@ internal sealed partial class ProductJobService
         }
 
         await UnlinkMissingListingAsync(db, tenantId, connectionId, profile.ProductId, [.. listings.Select(x => x.VariantId)], cancellationToken);
-
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.Success();
     }
 
     // The card is not on the marketplace any more: its product and variant links on the connection go, and with them the
-    // listing's last known values (MarketplaceKnownListingValueStore). Marked for removal; the caller saves.
+    // listing's last known values (MarketplaceKnownListingValueStore). Marked for removal; the caller unsends their offers (K-3, ChannelOfferSendMarks.SettleAsync) and saves.
     internal static async Task UnlinkMissingListingAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid productId, Guid[] variantIds, CancellationToken cancellationToken)
     {
         var productLink = await db.MarketplaceProductLinks.SingleOrDefaultAsync(

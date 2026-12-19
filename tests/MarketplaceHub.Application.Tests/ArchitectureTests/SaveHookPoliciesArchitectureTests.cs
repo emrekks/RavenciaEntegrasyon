@@ -20,7 +20,7 @@ public sealed class SaveHookPoliciesArchitectureTests
         ("IntegrationJobMetadataCheck", SaveHookFailure.Rejects),
         ("OrderBuyerTypeCheck", SaveHookFailure.Rejects),
         ("OrderCustomerSearchNameCheck", SaveHookFailure.Rejects),
-        ("ResetReaddressedOfferMarks", SaveHookFailure.Throws),
+        ("ReaddressedOfferMarksCheck", SaveHookFailure.Throws),
         ("SyncCursorProgress", SaveHookFailure.Throws),
         ("DataChangeOutbox", SaveHookFailure.Throws),
         ("ReturnCardColumnsBefore", SaveHookFailure.ThrowsInTransactionElseLogged),
