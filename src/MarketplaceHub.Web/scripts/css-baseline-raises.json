@@ -36,6 +36,42 @@
       "commit": "ea0e31a21",
       "date": "2026-12-13",
       "reason": "Not given in the commit (notification detail); recorded afterwards by the seventh scoring."
+    },
+    {
+      "file": "src/features/catalog/products/filter-price-stock.css",
+      "metric": "unlayered",
+      "from": 0,
+      "to": 1,
+      "commit": "layer-states",
+      "date": "2026-12-19",
+      "reason": "One state rule (the flex of a field) back outside @layer, where it stood before the sheet was layered: inside the layer it lost to the unlayered rr-components rule of the same property (tests/visual/layer-states.mjs)."
+    },
+    {
+      "file": "src/features/catalog/products/publish-gaps/publish-gaps.css",
+      "metric": "unlayered",
+      "from": 0,
+      "to": 2,
+      "commit": "layer-states",
+      "date": "2026-12-19",
+      "reason": "Two state rules (the outline of a filled picker, the border of a hovered thumbnail) back outside @layer: inside the layer they lost to the unlayered value-picker and rr-components rules (tests/visual/layer-states.mjs)."
+    },
+    {
+      "file": "src/styles/design-system.css",
+      "metric": "unlayered",
+      "from": 1146,
+      "to": 1154,
+      "commit": "layer-states",
+      "date": "2026-12-19",
+      "reason": "Eight state or override rules (sign-in control focus, submit hover, variant trigger hover, active chips and tags, platform mark size) back outside @layer in the places they stood: layered they lost to the unlayered base rules of the same elements in this sheet (tests/visual/layer-states.mjs)."
+    },
+    {
+      "file": "src/styles/design-system.css",
+      "metric": "lines",
+      "from": 6736,
+      "to": 6748,
+      "commit": "layer-states",
+      "date": "2026-12-19",
+      "reason": "The same eight rules: the layer is closed and reopened around each one, which adds the lines."
     }
   ]
 }

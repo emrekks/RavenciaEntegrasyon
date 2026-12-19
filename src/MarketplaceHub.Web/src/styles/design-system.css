@@ -789,7 +789,10 @@
   .variant-table-head .variant-bulk-header { justify-content: flex-start; gap: 3px; white-space: nowrap; }
   .variant-table-head .variant-bulk-header > span:first-child { min-width: 0; overflow: visible; text-overflow: clip; white-space: nowrap; }
   .app-shell.stitch-shell main .variant-table-header-with-action .variant-bulk-edit-trigger { display: inline-grid; flex: 0 0 20px; width: 20px; min-width: 20px; height: 20px; min-height: 20px; place-items: center; margin: 0; padding: 0; color: var(--rv-color-muted); background: transparent; border: 0; border-radius: var(--rv-radius-sm); line-height: 0; }
-  .app-shell.stitch-shell main .variant-table-header-with-action .variant-bulk-edit-trigger:hover:not(:disabled), .app-shell.stitch-shell main .variant-table-header-with-action .variant-bulk-edit-trigger:focus-visible { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); outline: none; }
+}
+.app-shell.stitch-shell main .variant-table-header-with-action .variant-bulk-edit-trigger:hover:not(:disabled), .app-shell.stitch-shell main .variant-table-header-with-action .variant-bulk-edit-trigger:focus-visible { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); outline: none; }
+
+@layer features {
   .variant-bulk-edit-trigger > .ui-icon { display: block; width: 14px; height: 14px; }
   .variant-header-action:hover, .variant-media-button:hover { color: var(--rv-color-ink); background: var(--rv-color-primary); border-color: var(--rv-color-primary); }
   .variant-media-button > i { position: absolute; top: -5px; right: -5px; display: grid; min-width: 18px; height: 18px; place-items: center; padding: 0 3px; color: #fff; background: var(--rv-color-accent); border: 2px solid var(--rv-color-surface); border-radius: 999px; font-size: 9px; font-style: normal; font-weight: 800; }
@@ -869,7 +872,10 @@
   .rv-auth-field { display: grid; gap: var(--rv-space-2); min-width: 0; }
   .rv-auth-field label, .rv-auth-label-row label { color: var(--rv-auth-ink); font-size: var(--rv-font-size-sm); font-weight: 750; }
   .rv-auth-control { display: flex; min-width: 0; min-height: 50px; align-items: center; gap: var(--rv-space-3); padding: 0 var(--rv-space-3); background: color-mix(in srgb, var(--rv-auth-bg) 78%, transparent); border: 1px solid var(--rv-auth-border-strong); border-radius: 7px; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
-  .rv-auth-control:focus-within { background: color-mix(in srgb, var(--rv-auth-bg) 78%, transparent); border-color: var(--rv-auth-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rv-auth-primary) 14%, transparent), 0 0 24px color-mix(in srgb, var(--rv-auth-primary) 10%, transparent); }
+}
+.rv-auth-control:focus-within { background: color-mix(in srgb, var(--rv-auth-bg) 78%, transparent); border-color: var(--rv-auth-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rv-auth-primary) 14%, transparent), 0 0 24px color-mix(in srgb, var(--rv-auth-primary) 10%, transparent); }
+
+@layer features {
   .rv-auth-control > svg { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: var(--rv-auth-muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
   .rv-auth-control input { min-width: 0; min-height: 48px; flex: 1 1 auto; padding: 0; color: var(--rv-auth-ink); background: transparent; border: 0; outline: 0; }
   .rv-auth-control input::placeholder { color: var(--rv-auth-subtle); }
@@ -897,7 +903,10 @@
   .rv-auth-choice button:hover, .rv-auth-choice button.is-active { color: var(--rv-auth-ink); background: color-mix(in srgb, var(--rv-auth-primary) 18%, transparent); box-shadow: inset 0 0 0 1px var(--rv-auth-border); }
   .rv-auth-mfa-form { margin-top: var(--rv-space-4); }
   .rv-auth-submit { display: inline-flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: var(--rv-space-2); padding-inline: var(--rv-space-4); color: #fff; background: linear-gradient(105deg, var(--rv-auth-primary), var(--rv-auth-accent)); border: 0; border-radius: 7px; font-size: var(--rv-font-size-md); font-weight: 600; box-shadow: 0 14px 28px color-mix(in srgb, var(--rv-auth-accent) 20%, transparent); transition: filter .16s ease, transform .16s ease, box-shadow .16s ease; }
-  .rv-auth-submit:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 6px 14px color-mix(in srgb, var(--rv-auth-accent) 18%, transparent); transform: translateY(-1px); }
+}
+.rv-auth-submit:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 6px 14px color-mix(in srgb, var(--rv-auth-accent) 18%, transparent); transform: translateY(-1px); }
+
+@layer features {
   .rv-auth-submit:disabled { cursor: wait; opacity: .5; }
   .rv-auth-submit .ui-icon { width: 18px; height: 18px; }
   .rv-auth-submit > i { width: 15px; height: 15px; flex: 0 0 15px; border: 2px solid rgb(255 255 255 / 42%); border-top-color: #fff; border-radius: 50%; animation: rv-spin .8s linear infinite; }
@@ -1024,7 +1033,10 @@
   .category-library-search-toggle span { position: relative; display: block; width: 12px; height: 12px; border: 1.5px solid currentColor; border-radius: 50%; }
   .category-chip-list > span { display: inline-flex; align-items: center; max-width: 100%; overflow: hidden; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 999px; }
   .category-chip-list button { min-height: 30px; padding-inline: var(--rv-space-3); color: inherit; background: transparent; border: 0; white-space: nowrap; }
-  .category-chip-list > span.active .category-chip-remove { color: var(--rv-color-muted); border-left-color: color-mix(in srgb, var(--rv-color-primary) 36%, var(--rv-color-border)); }
+}
+.category-chip-list > span.active .category-chip-remove { color: var(--rv-color-muted); border-left-color: color-mix(in srgb, var(--rv-color-primary) 36%, var(--rv-color-border)); }
+
+@layer features {
   .panel-attribute-modal { position: fixed; inset: 0; z-index: var(--rv-z-modal); display: grid; place-items: center; padding: var(--rv-space-4); background: var(--rv-color-backdrop); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); }
   .panel-attribute-modal-card > header { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: var(--rv-space-4); padding: var(--rv-space-5) var(--rv-space-6); border-bottom: 1px solid var(--rv-color-border); }
   .panel-attribute-add-value { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--rv-space-2); align-items: center; padding: var(--rv-space-4) var(--rv-space-6); border-bottom: 1px solid var(--rv-color-border); }
@@ -4286,10 +4298,10 @@ small,
 .app-shell.stitch-shell main .platform-square-mark.platform-logo-trendyol-efaturam, .rr-layer.rr-layer .platform-square-mark.platform-logo-trendyol-efaturam { color: #1e1e1e; background: #ffc928; }
 
 /* Small mark for rows, chips and menus: 20 px, beside the platform name or alone with its name as the label. */
+ }
 .app-shell.stitch-shell main .platform-square-mark.is-sm, .rr-layer.rr-layer .platform-square-mark.is-sm { display: inline-grid; width: 20px; height: 20px; flex: 0 0 20px; margin-right: 2px; border-radius: 7px; vertical-align: -5px; }
 .app-shell.stitch-shell main .integration-filter-menu button .platform-square-mark.is-sm { margin-right: 0; vertical-align: baseline; }
 .app-shell.stitch-shell main .invoice-bulk-status-platform .platform-square-mark.is-sm { width: 24px; height: 24px; flex-basis: 24px; margin-right: 0; vertical-align: baseline; }
- }
 /* A mapped marketplace listing is connected, but not necessarily published. */
 
 .app-shell.stitch-shell main .integration-settings-modal > .integration-inline-workspace > .split {
@@ -5829,6 +5841,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   font-size: 12px;
   line-height: 1.2;
 }
+ }
 .app-shell.stitch-shell main .publish-platform-facts .publish-platform-status.active,
 .app-shell.stitch-shell main .publish-platform-fact-publication .publish-platform-status.status-success {
   min-width: 108px;
@@ -5837,7 +5850,6 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   border-color: var(--rv-good-border);
   justify-content: center;
 }
- }
 /* Keep status pills sized to their labels inside invoice detail cards. */
 .app-shell.stitch-shell main .invoice-detail-summary > div > .badge,
 .app-shell.stitch-shell main .invoice-detail-summary-facts > div > .badge,

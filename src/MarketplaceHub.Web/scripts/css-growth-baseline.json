@@ -95,6 +95,9 @@
     "classRepeats": 0,
     "unlayered": 16
   },
+  "src/features/catalog/products/filter-price-stock.css": {
+    "unlayered": 1
+  },
   "src/features/catalog/products/panel-price-fill.css": {
     "important": 0,
     "rootBumps": 0,
@@ -106,6 +109,9 @@
     "rootBumps": 0,
     "classRepeats": 17,
     "unlayered": 17
+  },
+  "src/features/catalog/products/publish-gaps/publish-gaps.css": {
+    "unlayered": 2
   },
   "src/features/catalog/products/quick-edit-matrix.css": {
     "important": 0,
@@ -585,8 +591,8 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1146,
-    "lines": 6736
+    "unlayered": 1154,
+    "lines": 6748
   },
   "src/styles/info-hover.css": {
     "important": 0,

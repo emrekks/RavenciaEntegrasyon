@@ -139,7 +139,10 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table th { height: 36px; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border);
   font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td { height: 44px; padding: 6px 10px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; white-space: nowrap; }
+}
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@layer features {
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pick { width: 1%; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-code { font-variant-numeric: tabular-nums; }
 /* The note under its row, across the table: one line where the row's cells are. */
@@ -177,7 +180,10 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td.mpc-edge-l { border-bottom-left-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td.mpc-edge-r { border-bottom-right-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head.is-level { cursor: pointer; }
+}
 .app-shell.stitch-shell main .jobs-reference-page .mpc-row.is-danger td.mpc-pick { box-shadow: inset 3px 0 0 var(--rv-color-danger); }
+
+@layer features {
 .app-shell.stitch-shell main .jobs-reference-page .mpc-variant small { line-height: 1.2; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-model-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-model-title { min-width: 0; max-width: 420px; overflow: hidden; color: var(--rv-color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

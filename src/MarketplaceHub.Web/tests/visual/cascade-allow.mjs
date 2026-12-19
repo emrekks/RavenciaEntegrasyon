@@ -155,8 +155,9 @@ export function allowDefects(allow, baseline) {
   for (const [at, rule] of rules.entries()) {
     const name = `rule #${at + 1}${text(rule?.id) ? ` (${rule.id})` : ''}`
     for (const key of Object.keys(rule ?? {})) if (!ruleFields.includes(key)) defects.push(`${name}: unknown field "${key}"`)
-    for (const field of ['id', 'file', 'to', 'what', 'why', 'verified', 'commit']) if (!text(rule?.[field])) defects.push(`${name}: "${field}" is missing`)
+    for (const field of ['id', 'file', 'what', 'why', 'verified', 'commit']) if (!text(rule?.[field])) defects.push(`${name}: "${field}" is missing`)
     if (!(rule?.from === null || text(rule?.from))) defects.push(`${name}: "from" must be a layer name or null (unlayered)`)
+    if (!(rule?.to === null || text(rule?.to))) defects.push(`${name}: "to" must be a layer name or null (back to unlayered)`)
     if (rule?.from === rule?.to) defects.push(`${name}: "from" and "to" are the same layer`)
     for (const field of ['file', 'from', 'to']) if (typeof rule?.[field] === 'string' && /[*?]/.test(rule[field])) defects.push(`${name}: "${field}" holds a wildcard`)
     if (typeof rule?.file === 'string' && !/^src\/.+\.css$/.test(rule.file)) defects.push(`${name}: "file" must be one stylesheet under src/`)
