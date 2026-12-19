@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   (SettingBlockCodes: writes off, a connection switched off, the Hepsiburada write evidence missing, invoice creation
 //   off; ReplacedCodes: a newer payload that replaced it). A real block (the connection gone, out of scope or missing,
 //   an invalid payload, a publish whose model family changed, a listing profile switched off) counts;
-// - not marked as seen in İşlem Takibi (JobAcknowledgements.Holds; a job that failed again after its mark counts again);
+// - not marked as seen in İşlem Takibi (SeenMarks.JobMarkHolds; a job that failed again after its mark counts again);
 // - not recovered from. Only a dead or blocked job can be recovered from, and only by a later success that covers the
 //   same target (the "Hedef" table below). A job awaiting review (MANUAL_REVIEW) is never recovered here: only the
 //   owner's mark takes it off, except a price/stock review the scheduler's sweep closes (CANCELLED) once later sends
@@ -106,7 +106,7 @@ public static class OpenJobFailures
             // The worker's own retests (trigger "scheduled") and the manual "Siparişleri Yenile" read count as before.
             .ExcludingInlineRuns();
         if (!includeAcknowledged)
-            jobs = jobs.Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)));
+            jobs = jobs.Where(SeenMarks.JobUnseen(db));
         return jobs
             .Where(x => !(recoverable.Contains(x.Status) && (
                 // Flow: the connection's stream ran successfully after the failure ended (the owner's own click is no run of the stream).

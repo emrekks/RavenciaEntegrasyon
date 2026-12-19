@@ -235,7 +235,7 @@ public sealed class OperationalIssue
     public Guid? AcknowledgedByUserId { get; set; }
     public string? AcknowledgedByName { get; set; }
     // The state the mark was made for: a missing listing's link HealthChangedAt at that moment. The mark holds while the link
-    // has not changed since (PriceStockMonitorService.MarkHolds); null on a job or sync kind.
+    // has not changed since (the Infrastructure SeenMarks.ListingMarkHolds); null on a job or sync kind.
     public DateTimeOffset? AcknowledgedStateAt { get; set; }
     // A failing read's mark (owner, 4 Dec 2026): the error class it was made for (OperationalProblemText.ErrorClass of the
     // read's last error). With AcknowledgedStateAt as the mark's time, the mark holds while the same class keeps failing,

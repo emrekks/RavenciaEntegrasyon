@@ -250,7 +250,7 @@ public static class DashboardIntegrationMatrix
     }
 
     // DISTINCT ON (connection, job type): one row each, the newest. A failed job the owner marked as seen in İşlem Takibi
-    // ("Görüldü Olarak İşaretle", JobAcknowledgements.Holds) is left out: the cell shows the newest failure nobody marked,
+    // ("Görüldü Olarak İşaretle", SeenMarks.JobMarkHolds) is left out: the cell shows the newest failure nobody marked,
     // a retry still running (a live state no mark hides) or nothing; a new failure is a new job and shows by itself.
     internal static IQueryable<ProblemRow> ProblemQuery(AppDbContext db, Guid tenantId, Guid?[] connectionIds, DateTimeOffset since, IReadOnlyCollection<string>? onlyJobTypes = null)
     {
@@ -268,7 +268,7 @@ public static class DashboardIntegrationMatrix
                     && !((normalCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_BUSY") || x.LastErrorCode.EndsWith("_RATE_LIMITED") || x.LastErrorCode.EndsWith("_LOCAL_QUOTA_WAIT")
                         || x.LastErrorCode.EndsWith("_REPEAT_REQUEST_WAIT") || x.LastErrorCode.EndsWith(LocalCircuitOpen.Suffix)) && (x.RetriedAt ?? x.CreatedAt) > waitingSince)))
                 && !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))));
-        query = query.Where(x => !(Failed.Contains(x.Status) && db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))));
+        query = query.Where(SeenMarks.JobUnseen(db));
         return query
             .GroupBy(x => new { x.ConnectionId, x.JobType })
             .Select(g => g.OrderByDescending(x => x.CreatedAt).Select(x => new ProblemRow(x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorSummary, x.LastErrorCode, x.Status == JobStatus.RetryScheduled ? x.AvailableAt : null)).First());
