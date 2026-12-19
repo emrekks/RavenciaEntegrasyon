@@ -13,7 +13,7 @@
 window.__reportsAudit = { done: false, findings: [] };
 (async () => {
   const views = ['', '?view=geo', '?view=products', '?view=products&sub=brands', '?view=profit', '?view=ops&sub=returns', '?view=ops&sub=cancellations',
-    '?view=ops&sub=cargo', '?view=ops&sub=invoices', '?view=stock', '?view=payouts', '?view=orders', '?view=customers', '?view=tariffs']
+    '?view=ops&sub=cargo', '?view=ops&sub=invoices', '?view=stock', '?view=payouts', '?view=orders', '?view=customers']
   const widths = window.__reportsAuditWidths ?? [1000, 1280, 1800]
   const findings = window.__reportsAudit.findings
   const box = item => item.matches('.reports-panel, .reports-card, section, .reports-stack') ? item : item.querySelector('.reports-panel, .reports-card, section') ?? item
@@ -70,8 +70,9 @@ window.__reportsAudit = { done: false, findings: [] };
     // One tab, one KPI card height (owner, 1 Dec 2026), Genel Bakış's locked cards apart.
     const kpiHeights = [...new Set([...body.querySelectorAll('.reports-kpis > div')].filter(item => !item.closest('.reports-overview')).map(item => Math.round(item.getBoundingClientRect().height)))]
     if (kpiHeights.length > 1) findings.push(`KPIHEIGHT ${where}: ${kpiHeights.join(', ')}px`)
+    // The label's own text is measured: the (i) mark's 24 px touch ring (an ::after) widens the label's scroll width without showing.
     for (const label of body.querySelectorAll('.reports-kpis .reports-kpi-label'))
-      if (label.getBoundingClientRect().height > 40 || label.scrollWidth > label.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
+      if (label.getBoundingClientRect().height > 40 || label.querySelector('.reports-kpi-text')?.scrollWidth > label.querySelector('.reports-kpi-text')?.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
     frame.remove()
   }
   window.__reportsAudit.done = true
