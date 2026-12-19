@@ -6,6 +6,7 @@ import { hubPoll } from './api'
 import type { ApiAnswer } from './api/api-answer'
 import { queryKeys } from './api/query-keys'
 import { scopedStorageKey } from './storage-scope'
+import { runningSendsPath, startedSendIds } from './started-sends'
 // The end notice's key (BackgroundRunPolicy.NoticeKeyPrefix), defined with the server's other notice keys.
 import { backgroundRunPrefix } from './notifications'
 export { backgroundRunPrefix }
@@ -17,6 +18,24 @@ export type BackgroundRunDetail = ApiAnswer<'getNotificationsBackgroundRunsById'
 export const backgroundRunsQuery = {
   queryKey: queryKeys.backgroundRuns(),
   queryFn: ({ signal }: { signal: AbortSignal }) => hubPoll<BackgroundRun[]>('/notifications/background-runs', { signal })
+}
+
+export type RunningSend = ApiAnswer<'getNotificationsRunningSends'>[number]
+
+/**
+ * The marketplace sends a person started that have not ended (owner, 19 Dec 2026: a product's publication, update or picture
+ * send, a "Stok ve Fiyatı Gönder", a "Satışa Aç / Kapat"; GET /notifications/running-sends, RunningSendPolicy), with the jobs
+ * this browser's screens follow (an automatic job a send got back: shared/started-sends.ts). Under the jobs root: a job's
+ * change announced in realtime reads them again, and so does any refresh of the job screens.
+ */
+export const runningSendsQuery = {
+  queryKey: queryKeys.jobs('running-sends'),
+  queryFn: ({ signal }: { signal: AbortSignal }) => hubPoll<RunningSend[]>(runningSendsPath(startedSendIds()), { signal })
+}
+
+/** The sends listed; a failed or odd answer (anything but a list) is none. */
+export function runningSendList(sends: unknown): readonly RunningSend[] {
+  return Array.isArray(sends) ? sends.filter((send): send is RunningSend => typeof send === 'object' && send !== null && typeof (send as RunningSend).key === 'string') : []
 }
 
 /** The runs that are going on now; a failed or odd answer (anything but a list) counts none. */
