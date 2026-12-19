@@ -61,20 +61,13 @@ internal sealed class VariantLinkBookkeeping(
     // the page was seen now, and a broken one is healthy again. Matching more codes than the link's own only errs
     // towards "seen", never towards a false break.
     // heal: false (an observing verification run) records only when the code was seen and leaves its health alone.
-    internal async Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true)
+    // fetchedAt: when the page was asked for (the sale state's read time); now when the caller does not say.
+    internal async Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null)
     {
-        var codes = page.SelectMany(product => product.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Sku, variant.Barcode }))
-            .Where(code => !string.IsNullOrWhiteSpace(code))
-            .Select(code => Short(code!.Trim(), 256))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (codes.Length == 0) return;
+        if (LinksNamedOn(db, tenantId, connectionId, page) is not { } seen) return;
         var now = timeProvider.GetUtcNow();
-        var seen = db.MarketplaceVariantLinks
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (codes.Contains(x.ExternalId) || x.ExternalSku != null && codes.Contains(x.ExternalSku) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode)));
         // The sale state is only read, so an observing run records it too.
-        await RecordVariantSaleStates(seen, page, now, cancellationToken);
+        await RecordVariantSaleStates(seen, page, fetchedAt ?? now, cancellationToken);
         if (!heal)
         {
             await seen.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAt, now), cancellationToken);
@@ -89,10 +82,47 @@ internal sealed class VariantLinkBookkeeping(
                 .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked ? MarketplaceVariantLinkHealth.Unlinked : null), cancellationToken);
     }
 
-    // The sale state the page gives each link it names (ListingSaleStateReads): what the marketplace says now, unknown
-    // when its answer does not say. One update per distinct state on the page; the publication state and everything
-    // price/stock sends check are left alone.
-    private static async Task RecordVariantSaleStates(IQueryable<MarketplaceVariantLink> seen, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset now, CancellationToken cancellationToken)
+    // The links whose code (their id, or the marketplace stock code or barcode beside it) is on the page; null when the page names none.
+    private static IQueryable<MarketplaceVariantLink>? LinksNamedOn(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page)
+    {
+        var codes = page.SelectMany(product => product.Variants.SelectMany(variant => new[] { variant.ExternalVariantId, variant.Sku, variant.Barcode }))
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => Short(code!.Trim(), 256))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (codes.Length == 0) return null;
+        return db.MarketplaceVariantLinks
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && (codes.Contains(x.ExternalId) || x.ExternalSku != null && codes.Contains(x.ExternalSku) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode)));
+    }
+
+    // A read that judges no link (Pazaryeri Karşılaştırması, the hourly and nightly reads of Stok ve Fiyat Kontrolü) records only the
+    // sale state its page names, by the same rule as the listing verification: no seen time, no health, nothing else a send checks.
+    // Before, a listing published during the day kept an unknown sale state until the next night's verification although the hourly
+    // read already listed it (live 18 Dec 2026, MZ048 on Hepsiburada: 24 variants read SAME at 21:50 UTC, none with a sale state).
+    // fetchedAt: when the page was asked for.
+    internal static async Task RecordSaleStatesOnly(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
+    {
+        if (LinksNamedOn(db, tenantId, connectionId, page) is { } named) await RecordVariantSaleStates(named, page, fetchedAt, cancellationToken);
+    }
+
+    // The sale state the page gives each link it names (ListingSaleStateReads), read at fetchedAt (when the page was asked for). One
+    // update per distinct state on the page; the publication state and everything price/stock sends check are left alone.
+    // The newest read wins (review of 19 Dec 2026, with the hourly reads beside the night's and the sale-status job's): a page asked for
+    // before the link's last read, or before the owner's last sale request (PanelSaleRequestedAt), writes nothing on it. An answer that
+    // names no state (the page does not say, or its matches disagree) never erases a known one: unknown stays unknown, known stays known.
+    // The same rule for a link held in memory (PTT AVM's model read, ListingVerificationService.MarkPttAvmModelLinksSeen): the read
+    // is written only when it names something and is not older than the link's last read or the owner's last sale request.
+    internal static void ApplySaleStateRead(MarketplaceVariantLink link, string? state, string? reason, DateTimeOffset fetchedAt)
+    {
+        if (state is null && reason is null) return;
+        if (link.SaleStateReadAt > fetchedAt || link.PanelSaleRequestedAt > fetchedAt) return;
+        link.SaleState = state;
+        link.SaleStateReason = reason;
+        link.SaleStateReadAt = state is null ? null : fetchedAt;
+    }
+
+    private static async Task RecordVariantSaleStates(IQueryable<MarketplaceVariantLink> seen, IReadOnlyList<RemoteCatalogProduct> page, DateTimeOffset fetchedAt, CancellationToken cancellationToken)
     {
         // A product on the pending-approval list says nothing about the sale of an approved listing of the same code
         // (Trendyol lists a product under review on both lists).
@@ -109,8 +139,11 @@ internal sealed class VariantLinkBookkeeping(
         {
             var ids = group.ToArray();
             var (state, reason) = (group.Key.State, group.Key.Reason);
-            DateTimeOffset? readAt = state is null ? null : now;
-            await seen.Where(x => ids.Contains(x.Id))
+            // (A product listed without a state whose own status names it active, Shopify ACTIVE, is a read: ListedActive.)
+            if (state is null && reason is null) continue;
+            DateTimeOffset? readAt = state is null ? null : fetchedAt;
+            await seen.Where(x => ids.Contains(x.Id) && (x.SaleStateReadAt == null || x.SaleStateReadAt <= fetchedAt)
+                    && (x.PanelSaleRequestedAt == null || x.PanelSaleRequestedAt <= fetchedAt))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(x => x.SaleState, state)
                     .SetProperty(x => x.SaleStateReason, reason)

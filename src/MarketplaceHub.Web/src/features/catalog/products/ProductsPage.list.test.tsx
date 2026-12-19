@@ -125,17 +125,18 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
-    expect(menu.querySelector('[role="menuitem"]')).toBeNull()
+    // The one action stays in its place, disabled while there is nothing it could change.
+    expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', true]])
     act(() => root.unmount())
     await render('OPERATOR')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
   })
 
   // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).
-  it('offers Pazaryerinde Satışa Aç ya da Kapat in the row menu, to the owner and administrators only', async () => {
+  it('offers Satış Durumunu Güncelle in the row menu, to the owner and administrators only', async () => {
     const item = () => {
       act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
-      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Pazaryerinde Satışa Aç ya da Kapat')!
+      return Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(button => button.textContent === 'Satış Durumunu Güncelle')!
     }
     await render('OWNER')
     expect(item().disabled).toBe(false)

@@ -22,40 +22,40 @@
 =11  Runs[scan-again].Calls[0]
 -        "products.ListCatalog key=listing-verify:verify-job:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
 =88  Tables[IntegrationJob].Rows[0].AvailableAt
-~          "AvailableAt": "T+00:02:15",
+~          "AvailableAt": "T+00:02:18",
 =4  Tables[IntegrationJob].Rows[0].CreatedAt
-~          "CreatedAt": "T+00:02:15",
+~          "CreatedAt": "T+00:02:18",
 =95  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
-~          "HealthChangedAt": "T+00:03:18",
+~          "HealthChangedAt": "T+00:03:21",
 =3  Tables[MarketplaceVariantLink].Rows[1].LastLookupAt
-~          "LastLookupAt": "T+00:03:18",
+~          "LastLookupAt": "T+00:03:21",
 =17  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
-~          "HealthChangedAt": "T+00:03:20",
+~          "HealthChangedAt": "T+00:03:23",
 =3  Tables[MarketplaceVariantLink].Rows[2].LastLookupAt
-~          "LastLookupAt": "T+00:03:20",
+~          "LastLookupAt": "T+00:03:23",
 =1  Tables[MarketplaceVariantLink].Rows[2].LastSeenAt
-~          "LastSeenAt": "T+00:03:20",
+~          "LastSeenAt": "T+00:03:23",
 =23  Tables[OperationalIssue].Rows[0].FirstSeenAt
-~          "FirstSeenAt": "T+00:03:22",
+~          "FirstSeenAt": "T+00:03:25",
 =3  Tables[OperationalIssue].Rows[0].LastSeenAt
-~          "LastSeenAt": "T+00:03:25",
+~          "LastSeenAt": "T+00:03:28",
 =264  Tables[SyncCursor].Rows[0].LastAttemptAt
-~          "LastAttemptAt": "T+00:02:09",
+~          "LastAttemptAt": "T+00:02:11",
 =9  Tables[SyncCursor].Rows[0].LastReceivedCount
 ~          "LastReceivedCount": 1,
 ~          "LastRequestCount": 1,
 =1  Tables[SyncCursor].Rows[0].LastSkippedCount
 ~          "LastSkippedCount": 1,
 =1  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:02:16",
+~          "LastSuccessAt": "T+00:02:19",
 =4  Tables[SyncCursor].Rows[0].Version
 ~          "Version": 5
 =7  Tables[SyncCursor].Rows[1].LastAttemptAt
-~          "LastAttemptAt": "T+00:03:24",
+~          "LastAttemptAt": "T+00:03:27",
 =14  Tables[SyncCursor].Rows[1].LastSuccessAt
-~          "LastSuccessAt": "T+00:03:26",
+~          "LastSuccessAt": "T+00:03:29",
 =29  Tables[SyncCursor].Rows[2].OpaqueCursor
-~          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:02:13+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:02:13+00:00\",\"shortRunsInRow\":0}",
+~          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:02:16+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:02:16+00:00\",\"shortRunsInRow\":0}",
 =2  Tables[SyncCursor].Rows[2].Version
 ~          "Version": 5
 =13

@@ -27,7 +27,7 @@ statements 115 sha 5639F6ED08CE892B
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 110 sha 65784CDA7302BC35
+statements 110 sha 7F41DD6B751E7AB6
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

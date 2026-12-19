@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // One run of Pazaryeri Karşılaştırması (MARKETPLACE_COMPARISON), started by the owner only. It reads the connection's
 // catalog through the adapter read the imports and the link verification use (IProductPort.ListCatalogAsync), in slices
 // that resume from the saved page, and stores per linked variant what the chosen fields say on both sides. It never writes
-// to a marketplace and never writes the panel's stock, prices, links or products.
+// to a marketplace and never writes the panel's stock, prices, links or products; of a link it records only the sale state the
+// read names, where the list names one per variant (MarketplaceComparisonPolicy.RecordsSaleState).
 internal sealed class MarketplaceComparisonJob(
     AppDbContext db,
     IProductPort products,
@@ -66,6 +67,7 @@ internal sealed class MarketplaceComparisonJob(
             if (await db.MarketplaceComparisonRuns.AsNoTracking().AnyAsync(x => x.Id == comparison.Id && x.CancelRequested, cancellationToken))
                 return await Finish(comparison, MarketplaceComparisonStatuses.Cancelled, null, cancellationToken);
             run.TrackRequest();
+            var fetchedAt = timeProvider.GetUtcNow();
             var result = await products.ListCatalogAsync(
                 new AdapterContext(tenantId, connectionId, correlationId, $"comparison:{comparison.Id:N}:{comparison.NextCursor ?? "0"}", timeProvider.GetUtcNow().AddMinutes(2)),
                 new(comparison.NextCursor, PageSize), new ProductReadFilter(null, InventoryLevels: connection.PlatformCode == PlatformCodes.Shopify && fields.Contains(MarketplaceComparisonFields.Stock)), cancellationToken);
@@ -98,6 +100,9 @@ internal sealed class MarketplaceComparisonJob(
             // cut has left nothing behind.
             same!.Flush(db, timeProvider.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
+            // The sale state the page names goes onto the links it names, as the listing verification records it; nothing else of a link.
+            if (MarketplaceComparisonPolicy.RecordsSaleState(connection.PlatformCode))
+                await VariantLinkBookkeeping.RecordSaleStatesOnly(db, tenantId, connectionId, page.Items, fetchedAt, cancellationToken);
             slicePages++;
             if (!page.HasMore) break;
             if (slicePages >= PagesPerSlice || timeProvider.GetUtcNow() - sliceStarted >= SliceTime)

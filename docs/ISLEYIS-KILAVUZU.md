@@ -52,7 +52,7 @@ belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, wor
   - [2.10 Platform profili ve pazaryeri kodları](kilavuz/02-baglantilar-ve-veri-esitleme.md#210-platform-profili-ve-pazaryeri-kodları)
   - [2.11 Teklif yazma modeli (gölge ve ayna)](kilavuz/02-baglantilar-ve-veri-esitleme.md#211-teklif-yazma-modeli-gölge-ve-ayna)
   - [2.12 Kiracı filtresi gölgesi](kilavuz/02-baglantilar-ve-veri-esitleme.md#212-kiracı-filtresi-gölgesi)
-  - [2.13 Ortak referans deposu (ARC-010, faz 1)](kilavuz/02-baglantilar-ve-veri-esitleme.md#213-ortak-referans-deposu-arc-010-faz-1)
+  - [2.13 Ortak referans deposu (ARC-010)](kilavuz/02-baglantilar-ve-veri-esitleme.md#213-ortak-referans-deposu-arc-010)
 - [3. Katalog ve Ürünler](kilavuz/03-katalog-ve-urunler.md)
   - [3.1 Model, renk kartı, varyant](kilavuz/03-katalog-ve-urunler.md#31-model-renk-kartı-varyant)
   - [3.2 Zorunlu alanlar, Taslak ve kaydetme](kilavuz/03-katalog-ve-urunler.md#32-zorunlu-alanlar-taslak-ve-kaydetme)

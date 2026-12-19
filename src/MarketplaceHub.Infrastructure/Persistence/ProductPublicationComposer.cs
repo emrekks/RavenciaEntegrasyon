@@ -24,6 +24,8 @@ internal sealed record ProductPublicationDraft(Guid ProfileId, string ExternalCa
     public IReadOnlyList<PublicationSkippedVariant> SkippedVariants { get; init; } = [];
     // The send adds barcodes to a card already on the marketplace (some of its variants are there).
     public bool AddsToListing { get; init; }
+    // Optional fields' values left out (no current Trendyol value), as refusals: an update sending the attribute list stops. Not stored.
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<string> LeftOutValues { get; init; } = [];
 }
 
 internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration)
@@ -98,6 +100,8 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         public Dictionary<string, Dictionary<string, object?>> AttributeDefaults { get; set; } = [];
         public IReadOnlyList<ProductFieldSources.FieldDefault> FieldDefaults { get; set; } = [];
         public List<ProductAttributeAssignment> Assignments { get; set; } = [];
+        // The assignments of an optional field whose value has no current Trendyol value, with the refusal that names it: left out of every item.
+        public Dictionary<Guid, string> LeftOutAssignments { get; } = [];
         public List<AttributeDefinition> MappedLocalAttributes { get; set; } = [];
         public List<AttributeValue> MappedLocalValues { get; set; } = [];
         public List<CatalogVariant> CardVariants { get; set; } = [];
@@ -202,11 +206,13 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 if (remote.AllowsCustomValue != true) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, CustomValue(assignment)));
                 continue;
             }
-            // Refused for an optional field too, as the publish check blocks it (PublicationValueRefusal).
+            // No current Trendyol value: a required field refuses the card, an optional one is left out (owner, 19 Dec 2026; PublicationValueRefusal).
             var valueScope = $"{categoryMapping.ExternalId}/{attributeMapping.ExternalId}";
             var valueMappings = await VerifiedValueMappingsAsync(tenantId, connectionId, valueScope, valueId, cancellationToken);
             var valueLabel = mappedLocalValues.FirstOrDefault(value => value.Id == valueId)?.Value ?? "seçili değer";
-            if (valueMappings.Usable.Count == 0) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0));
+            if (valueMappings.Usable.Count > 0) continue;
+            if (!requiredExternalIds.Contains(remote.ExternalId)) { state.LeftOutAssignments[assignment.Id] = PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0); continue; }
+            return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0));
         }
         return null;
     }
@@ -352,7 +358,8 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         {
             SalesDataIssue = state.SalesDataIssue,
             SkippedVariants = state.Skipped,
-            AddsToListing = state.AddsToListing
+            AddsToListing = state.AddsToListing,
+            LeftOutValues = [.. state.LeftOutAssignments.Values.Distinct(StringComparer.Ordinal)]
         });
     }
 
@@ -451,7 +458,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var mapping = SelectMappingForLocal(localMappings, remoteAttributes);
             var remote = remoteAttributes.Single(x => x.ExternalId == mapping.ExternalId);
             if (!long.TryParse(mapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteAttributeId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol özellik kimlikleri sayısal olmalıdır.");
-            var values = group.ToList();
+            // The values left out (an optional field's unmapped ones) are not sent; with none left the field goes empty and stays so:
+            // no connection default or product field fills a field the product did give a value.
+            var values = group.Where(value => !state.LeftOutAssignments.ContainsKey(value.Id)).ToList();
+            if (values.Count == 0) { emittedRemoteAttributeIds.Add(remoteAttributeId); continue; }
             var customColorValue = TrendyolColorValuePolicy.UsesCustomPanelColorValue(remote.Name);
             if (customColorValue && values.Count > 1) return Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{remote.Name}' için aynı varyantta tek renk değeri gönderilebilir.");
             if (values.Count > 1 && remote.AllowsMultipleValues != true) return Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{remote.Name}' birden fazla değer kabul etmiyor.");
@@ -809,7 +819,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
 
     public static bool IsPublicHttpsUrl(string value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || uri.IsLoopback || !IsPublicHost(uri.Host)) return false;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || uri.IsLoopback || !ProductMediaRules.IsPublicHost(uri.Host)) return false;
         return !IPAddress.TryParse(uri.Host, out var address) || IsPublicAddress(address);
     }
 
@@ -842,15 +852,6 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             .Select(url => url!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray(), limit, sizeChartUrl);
-
-    private static bool IsPublicHost(string host)
-    {
-        var normalized = host.TrimEnd('.');
-        return !string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase)
-            && !normalized.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-            && !normalized.EndsWith(".internal", StringComparison.OrdinalIgnoreCase)
-            && !normalized.EndsWith(".lan", StringComparison.OrdinalIgnoreCase);
-    }
 
     private static bool IsPublicAddress(IPAddress address)
     {

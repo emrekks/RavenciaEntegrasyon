@@ -2,15 +2,13 @@
 // The question, the bulk window and the result are in sale-flow-text.ts, loaded with ProductSaleFlow when the owner presses one. The
 // panel product's own Satışa Aç / Satışa Kapat (bulk-status-run.ts) is another action: it changes the card for every marketplace.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { dative, locative } from '../../../shared/job-outcome'
+import { dative } from '../../../shared/job-outcome'
 import { formatDate, formatIstanbul } from '../../../shared/format-date'
 import type { ProductPlatformStatus } from '../shared'
 
 export type SalePreview = ApiAnswer<'postProductsSaleStatusPreview'>
 export type SaleStore = SalePreview['connections'][number]
 export type SaleRequest = NonNullable<ProductPlatformStatus['saleRequest']>
-
-export const saleActionLabel = (platform: string, close: boolean) => `${locative(platform)} Satışa ${close ? 'Kapat' : 'Aç'}`
 
 // A model's colour cards each carry the request; the row says the one that still needs saying (the list disagrees, then being
 // checked, then not reported), the latest of them.

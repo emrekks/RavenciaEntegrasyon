@@ -966,19 +966,22 @@ yoksa içerir.
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 
-## 14. Ortak referans deposu, faz 1 (ARC-010; migration `20261214145023_AddSharedReferenceStore`)
+## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`)
 
-Faz 1 uykudadır: tablolar boş durur, kopya ve karşılaştırma kodda varsayılan kapalıdır (kılavuz §2.13: bugün açmanın bedeli ve
-ne zaman ödediği). Açıkken her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı işlemde pazaryerinin ortak listesine
-de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` › `CopyAsync`). Ortak depoyu hiçbir okuyucu
-kullanmaz; kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …").
+19 Aralık 2026'dan beri kopya (Writes) ve karşılaştırma (Verify) kodda varsayılan **açık**, marka okuyucusu (Reads) **kapalı**
+(kılavuz §2.13: bedeli, ne zaman ödediği, Reads'in açılma ölçütü). Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı
+işlemde pazaryerinin ortak listesine de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` ›
+`CopyAsync`); kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …"). Reads
+açıkken yalnız Eşleştirmeler'in marka seçicisi, ortak liste bağlantının listesini tam tuttuğunda ortak depodan okur
+(`SharedReferenceReads.cs`); diğer her okuyucu bağlantının listesini okur.
 
-**Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES=true`
-(karşılaştırma: `MARKETPLACEHUB_SHARED_REFERENCE_VERIFY=true`) ve yeniden deploy; kapatmak satırı silmek ya da `false` ve yeniden
-deploy. Compose ikisini de boş geçirir; boş ya da okunamayan değer kapalıdır, yalnız `true` açar. Doğrulama:
+**Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES`,
+`_VERIFY` ya da `_READS` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
+geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
-Kapatınca tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt
-okunur çalışır (`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+Bir sorunda ilk adım Reads'i `false` yapmaktır (marka seçici bağlantının listesine döner); sonra gerekirse Writes'ı. Kapatınca
+tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt okunur çalışır
+(`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
 şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene

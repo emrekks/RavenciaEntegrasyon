@@ -120,6 +120,10 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
 - Live reasons (import staging 2026-10-22, 2,590 listings): `StockIsLessThanOrEqualToZero` alone (1,634),
   `PriceIsLessThanOrEqualToZero`+stock (47), `ByMerchant`+stock (1); `isSalable=false` exactly when stock is 0.
   Code: `HepsiburadaJsonMapper.SaleStateReason`.
+- Who records it: the nightly LISTING_VERIFY (~01:00 UTC) and, since 19 Dec 2026, every comparison read too (the hourly Stok ve
+  Fiyat Kontrolü read, `MarketplaceComparisonPolicy.RecordsSaleState`). Live 18 Dec 2026: MZ048 published 13:42 UTC, matched
+  13:53 (links LISTING_PENDING), the 21:50 hourly read saw all 24 listings SAME, yet their sale state stayed null until the night.
+  A comparison records only the sale state: a LISTING_PENDING link still waits for the verification to heal it.
 
 ## Sale open/close from the panel (18 Dec 2026)
 - `POST listings/merchantid/{merchantId}/sku/{sku}/deactivate` closes a listing, `.../activate` opens it; path `sku` is the

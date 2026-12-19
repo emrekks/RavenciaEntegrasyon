@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { QueryClient } from '@tanstack/react-query'
 import { hubApi, loadAllPages } from '../../../shared/api'
-import { fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeIssues, type PublicationAttributeSelection, type PublicationValueMappingFix } from '../publication-attribute-readiness'
+import { blockLeftOutWhenAdding, fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeIssues, type PublicationAttributeSelection, type PublicationValueMappingFix } from '../publication-attribute-readiness'
 import { isPublicationLive, isPublicationStatusPending } from '../publication-status'
 import {
   connectionCapabilitiesQueryKey,
@@ -48,6 +48,8 @@ export type BulkProductReadiness = {
   // The list had no status for it here and the publication status says it is not out there (the editor's "Henüz
   // yayınlanmadı"): the card counts it as not published instead of unknown.
   notPublished?: boolean
+  // Some of its variants are on this store already: the send adds to a live card, where a left-out value blocks (blockLeftOutWhenAdding).
+  addsToListing?: boolean
   issues: BulkReadinessIssue[]
   // Optional attributes the store would get without a value: they do not block, the card lists them as warnings.
   warnings?: Array<BulkReadinessIssue & { fixable: boolean }>
@@ -163,7 +165,7 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
 export type ReadinessRun = { fresh?: (connectionId: string, categoryId: string) => boolean; missingLists: Map<string, unknown> }
 
 // One record's mapping check on a store, with the store's own gaps (Shopify's permissions).
-export async function checkRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean): Promise<BulkProductReadiness> {
+export async function checkRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean, addsToListing = false): Promise<BulkProductReadiness> {
   const { product, categoryId, categoryName, productChecks, selectedAttributes } = record
   const isShopify = connection.platformCode.trim().toUpperCase() === 'SHOPIFY'
   const cardName = connection.displayName
@@ -182,12 +184,12 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   // As the editor's card: every store needs its category mapping (Shopify its product type), nothing is checked without a category.
   if (categoryId && !mappingError) {
     try {
-      mapping = await client.query({
+      mapping = blockLeftOutWhenAdding(await client.query({
         queryKey: publicationReadinessQueryKey(connection.id, categoryId, selectedAttributes),
         queryFn: () => loadPublicationAttributeIssues(client, connection, cardName, categoryId, selectedAttributes, categoryName),
         staleTime: 15_000,
         retry: false
-      })
+      }), addsToListing)
     } catch (reason) {
       mappingError = reason
       if (isAttributeListFetching(reason)) run.missingLists.set(place, reason)
@@ -202,6 +204,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     title: product.title,
     skipped: false,
     notPublished,
+    addsToListing,
     issues: [
       ...publicationBlockingIssues(missingChecks, connectionGaps, mapping?.requiredIssues ?? [], waitingForFields ? null : mappingError, cardName),
       ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }] : [])
@@ -254,7 +257,7 @@ export async function checkProductReadiness(
     const standing = await marketplaceStanding(client, listRecord, productId, connection)
     results.set(connection.id, standing === 'skip'
       ? { productId, title: product.title, skipped: true, issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
-      : await checkRecordOnConnection(client, record, connection, run, standing === 'notPublished'))
+      : await checkRecordOnConnection(client, record, connection, run, standing === 'notPublished', (listRecord ? productConnectionStatus(listRecord, connection)?.matchedVariantCount ?? 0 : 0) > 0))
   }
   return results
 }

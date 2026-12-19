@@ -12,7 +12,7 @@ import type { PublicationProductCheck } from './publication-readiness'
 import { productGapHref } from './editor-gap-target'
 import { gapNeedText, type PublishGapIssue } from './publish-gap-issues'
 import type { PublishGapFix } from './use-publish-gap-fixes'
-import { fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeSelection } from '../publication-attribute-readiness'
+import { blockLeftOutWhenAdding, fixableValueMappings, type PublicationAttributeIssue, type PublicationAttributeSelection } from '../publication-attribute-readiness'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { CategoryMappingDialog } from '../CategoryMappingDialog'
 import { attributeListWaitedOutNote } from '../publication-readiness-wait'
@@ -254,7 +254,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const mappingReadinessEnabled = card.mode === 'PUBLISH' && (!productId || !publication.isPending)
     && (pttAvmRetry ? Boolean(categoryId) : shouldCheckPublicationAttributes(categoryId, selectionStatus, publication.data?.lastJobStatus))
   const readiness = useMappingReadiness(client, card, categoryId, categoryName, selectedAttributes, mappingReadinessEnabled, { selected, onDeselect })
-  const { query: mappingReadiness, data: readinessData, failed: mappingCheckFailed, pending: mappingCheckPending, fetching: mappingFetching, waitedOut: mappingWaitedOut, fetchingLine } = readiness
+  const { query: mappingReadiness, data: readinessRead, failed: mappingCheckFailed, pending: mappingCheckPending, fetching: mappingFetching, waitedOut: mappingWaitedOut, fetchingLine } = readiness
+  // Variants added to a card already on the store (some linked) cannot go without a left-out value: red there, yellow on a new card.
+  const readinessData = blockLeftOutWhenAdding(readinessRead, someLinked)
   const requiredMappingIssues = readinessData?.requiredIssues ?? []
   const optionalMappingWarnings = readinessData?.optionalWarnings ?? []
   // The card shows its state once, when everything it rests on is in: the publish statuses (also the colour family's), the

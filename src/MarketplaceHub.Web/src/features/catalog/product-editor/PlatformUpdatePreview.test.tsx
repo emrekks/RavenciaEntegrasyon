@@ -132,6 +132,18 @@ describe('platform update preview', () => {
     expect(text()).toContain('1 kart için özet hazırlanamadı')
   })
 
+  // A value Trendyol cannot take on an optional field: the first send goes without it, an update that sends the attribute list
+  // stops for that card (Trendyol replaces the whole list). Red, apart from the summaries that could not be prepared.
+  it('shows in red a card the update refuses for a value Trendyol cannot take', async () => {
+    const refused = { productId: 'p1', label: 'MZ048 · Siyah', code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', message: '\'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok.' }
+    hubApi.mockResolvedValue({ maxProducts: 50, connections: [{ ...trendyol, problems: [refused] }] })
+    await render([{ connectionId: 'ty', productIds: ['p1'] }])
+    await answered()
+    const alert = host!.querySelector('.platform-update-preview-note.is-error[role="alert"]')!
+    expect(alert.textContent).toBe('MZ048 · Siyah \'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok. Bu kart güncellenmez.')
+    expect(text()).not.toContain('özet hazırlanamadı')
+  })
+
   it('says when the summary failed, without holding anything back', async () => {
     hubApi.mockRejectedValue(new Error('Sunucuya ulaşılamadı.'))
     await render(everywhere(['p1']))

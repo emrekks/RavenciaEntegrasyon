@@ -121,8 +121,8 @@ internal sealed partial class CatalogImportService(
     private Task RekeyHepsiburadaVariantLinks(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken) =>
         variantLinks.RekeyHepsiburadaVariantLinks(tenantId, connectionId, snapshots, cancellationToken);
 
-    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true) =>
-        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal);
+    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null) =>
+        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal, fetchedAt);
 
     private Task MarkMissingVariantLinks(Guid tenantId, Guid connectionId, string platformCode, DateTimeOffset scanStartedAt, CancellationToken cancellationToken) =>
         variantLinks.MarkMissingVariantLinks(tenantId, connectionId, platformCode, scanStartedAt, cancellationToken);

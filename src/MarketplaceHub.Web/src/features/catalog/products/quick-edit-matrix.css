@@ -206,3 +206,6 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-apply { order: 5; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 6; }
 }
+
+/* Fewer than two variants selected: the apply row keeps its place, dimmed, so the window does not change size when a selection starts or ends. */
+:is(main .rr.rr-products, .rr-layer) .rr-qe-bar.is-idle { opacity: .5; pointer-events: none; user-select: none; }

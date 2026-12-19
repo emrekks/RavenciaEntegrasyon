@@ -33,7 +33,6 @@ MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceSto
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|8|2454
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductPublicationComposer|1|841
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductTransferService|1|1163
-MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceDataService|1|907
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|5|1039
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReportsService|1|1019
 MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|8|1809

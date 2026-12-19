@@ -228,11 +228,11 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
-  **Pazaryeri** (Yayınla, Güncelle, Stok ve Fiyatı Yeniden Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Pazaryerinde
-  Satışa Aç, Satışa Kapat, Pazaryerinde Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
+  **Pazaryeri** (Yayınla, Pazaryerinde Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
+  Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
-**Stok ve Fiyatı Yeniden Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
+**Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
 
 - **Ne Gönderilsin?**: Stok, Fiyat ya da Stok ve Fiyat; pencere her açılışta Stok'ta açılır. Fiyat, normal gönderimin fiyatıdır
@@ -247,9 +247,12 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
 **Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara, Hepsiburada, N11 ve Shopify 18 Ara 2026; Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
 
-- **Nereden**: Platform Durumu sütunundaki pazaryeri logosuna tıklayınca açılan menü (tek model), satırın İşlemler ›
-  **Pazaryerinde Satışa Aç/Kapat…** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
-  **Pazaryerinde Satışa Aç** / **Pazaryerinde Satışa Kapat** (pazaryeri seçilen pencere). Yalnız Sahip ve Yönetici; her istek onay ister.
+- **Nereden**: Platform Durumu sütunundaki pazaryeri logosuna tıklayınca açılan kart (tek model; 19 Ara 2026: başta logo, ad ve
+  durum rozeti, altında Varyant ve Satış Durumu satırları, tek işlem **Satış Durumunu Güncelle**: pencereyi o pazaryeriyle açar, yön
+  pencerede seçilir, mağaza seçili gelir; bilinmeyen satış durumu "henüz bildirmedi; panel tahmin etmez" diye yazılır,
+  `PlatformSaleMark.tsx`), satırın İşlemler ›
+  **Satış Durumunu Güncelle** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
+  **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
@@ -714,7 +717,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 18 Aralık 2026 (değer kuralı tek: isteğe bağlı alanın eşlenmemiş değeri de zorunlu eksik)._
+_Son doğrulama: 19 Aralık 2026 (değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -729,9 +732,21 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - **Değer kuralı tek** (sahip, 18 Ara 2026: "kırmızı hata yoktu ama gönderemedi"): üründe değeri olan bir özelliğin değeri o
   mağazada eşlenmemişse (ya da eşlemesi eski listedeyse) alan **isteğe bağlı olsa da** zorunlu eksiktir: kırmızı yazılır
   ("Ürün Detayı" çipi, "“Yıkamalı” değeri Trendyol’da eşlenmemiş."), Eksikleri Gider'in değer adımına düşer ve mağaza seçilemez;
-  çünkü yayın işi bu değeri gönderemez ve kartı reddeder. Mağazanın kabul etmediği serbest değer de öyledir. Üründe değeri
-  olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı yalnız eşlenmemiş
-  aynı adlı alan için kalır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
+  çünkü yayın işi bu değeri gönderemez ve kartı reddeder. Mağazanın kabul etmediği serbest değer de öyledir. **Trendyol'da**
+  (sahip, 19 Ara 2026: "pazaryerinde zorunlu değilse sarı olmalı") Trendyol'un kategori listesinde zorunlu olmayan alanın
+  eşlenmemiş ya da eski eşlemeli değeri sarı uyarıdır ("… eşlenmemiş. Alan zorunlu değil; eşlenene kadar bu değer
+  gönderilmez."), mağaza seçilebilir ve yayın işi o alanı göndermeden kartı gönderir (`ProductPublicationComposer.cs` ›
+  `LeftOutAssignments`); zorunlu alanda kırmızı kalır. Bu yalnız ilk yayın içindir: Trendyol güncellemede özellik listesinin
+  tamamını değiştirir ("Attribute'lardan herhangi biri güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden
+  özellik listesini gönderen güncelleme (onaylı üründe Özellikler seçiliyse, onaysız ürünün tam güncellemesi) böyle bir değerde
+  eskisi gibi durur; güncelleme penceresinin özeti o kartı kırmızı "Bu kart güncellenmez." diye yazar
+  (`ProductUpdateComposer.cs` › `LeftOutValueRefusal`). Yayındaki bir karta yeni varyant (ör. yeni beden) eklenirken de durur:
+  varyant canlı içeriğe katılır ve Trendyol'un o durumda dışarıda kalan değeri ne yaptığı belgelenmemiştir; yayın kartı ve toplu
+  yayın penceresi bunu kırmızı gösterir ("Yayındaki karta eklenen varyantlar bu değer eşlenmeden gönderilemez.";
+  `PublicationValueRefusal.cs` › `AddingToListing`, `publication-attribute-readiness.ts` › `blockLeftOutWhenAdding`). Sarı uyarı
+  yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
+  olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
+  aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
   (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar
   `publication-value-rule.cases.json`). Ret metni alanı ve değeri adlandırır: "'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol
   değer eşlemesi yok. …". Toplu yayın sonucunda her satır "MZ067 Kadın Roba Büzgülü… (Hepsiburada)" ve nedendir

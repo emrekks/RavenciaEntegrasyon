@@ -119,7 +119,7 @@ export function saleOutcomeFeedback(outcomes: readonly JobOutcome[], jobs: reado
   return jobs.some(note) ? { ...base, kind: 'info', title: `${where} İstek Kabul Edildi` } : { ...base, kind: 'success', title: `${where} Satışa ${close ? 'Kapandı' : 'Açıldı'}` }
 }
 
-/** One store's row before the owner picked a direction (a row's İşlemler › Pazaryerinde Satışa Aç ya da Kapat): both counts, nothing chosen. */
+/** One store's row before the owner picked a direction (a row's İşlemler › Satış Durumunu Güncelle): both counts, nothing chosen. */
 export function saleRowUnchosen(store: SaleStore): SaleRow {
   const [open, close] = [saleChanges(store, false), saleChanges(store, true)]
   const main = !store.ready ? store.notReadyReason ?? 'Mağaza şu anda istek almıyor.'

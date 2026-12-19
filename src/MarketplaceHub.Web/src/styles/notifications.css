@@ -13,5 +13,5 @@
    dimmed page behind it is below, and tapping it closes the card. */
 .rv-notification-dim { display: none; }
 @media (max-width: 760px) { .rv-notification-dim { position: fixed; inset: 0; z-index: calc(var(--rv-z-toast) - 1); display: block; background: var(--rv-color-backdrop, rgb(0 0 0 / 50%)); animation: rv-sheet-fade 260ms ease-out backwards; } }
-.rv-notification-history { animation: rv-motion-fade var(--rv-motion-menu) ease-out backwards, rv-motion-pop var(--rv-motion-menu) var(--rv-ease-menu) backwards; transform-origin: top right; }
+.rv-notification-history { animation: rv-motion-fade 120ms ease-out backwards; transform-origin: top right; }
 @media (prefers-reduced-motion: reduce) { .rv-notification-history { animation: none; } }

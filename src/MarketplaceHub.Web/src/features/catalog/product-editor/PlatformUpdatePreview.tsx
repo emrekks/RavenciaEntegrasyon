@@ -69,6 +69,9 @@ function PreviewStoreRows({ store }: { store: PreviewStore }) {
       </li>)}
       {store.unknownFields && <li className="is-unknown"><p className="platform-update-preview-line"><b>{store.unknownFields}</b><span>{unknownMarketplaceValue}</span></p></li>}
     </ul>}
+    {store.refused.map((problem, index) => <p key={`refused-${problem.label}-${index}`} className="platform-update-preview-note is-error" role="alert">
+      <UiIcon name="alert" size={14} /><span><b>{problem.label}</b> {problem.message} Bu kart güncellenmez.</span>
+    </p>)}
     {
       store.problems.length > 0 && <details className="platform-update-preview-problems">
         <summary><UiIcon name="alert" size={12} /><span>{store.problems.length.toLocaleString('tr-TR')} kart için özet hazırlanamadı</span><UiIcon name="chevronDown" size={12} /></summary>

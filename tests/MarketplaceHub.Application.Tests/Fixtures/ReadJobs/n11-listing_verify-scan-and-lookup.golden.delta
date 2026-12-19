@@ -9,9 +9,9 @@
 ~        "ErrorCode": "LISTING_LOOKUP_OBSERVED",
 ~        "ErrorSummary": "<message:LISTING_LOOKUP_OBSERVED>",
 =59  Tables[IntegrationJob].Rows[0].AvailableAt
-~          "AvailableAt": "T+00:00:12",
+~          "AvailableAt": "T+00:00:14",
 =4  Tables[IntegrationJob].Rows[0].CreatedAt
-~          "CreatedAt": "T+00:00:12",
+~          "CreatedAt": "T+00:00:14",
 =17  Tables[IntegrationJob].Rows[0].PayloadJson.ObserveOnly
 ~            "ObserveOnly": true,
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.NotFoundVariantIds
@@ -25,22 +25,22 @@
 ~          "HealthReason": null,
 ~          "HealthStatus": null,
 =1  Tables[MarketplaceVariantLink].Rows[1].LastLookupAt
-~          "LastLookupAt": "T+00:01:15",
+~          "LastLookupAt": "T+00:01:17",
 =17  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
 ~          "HealthChangedAt": "T-5.00:00:00",
 ~          "HealthReason": "Art arda iki tam ürün taramasında pazaryerinde bulunamadı.",
 ~          "HealthStatus": "NOT_FOUND",
 =1  Tables[MarketplaceVariantLink].Rows[2].LastLookupAt
-~          "LastLookupAt": "T+00:01:17",
+~          "LastLookupAt": "T+00:01:19",
 =1  Tables[MarketplaceVariantLink].Rows[2].LastSeenAt
 ~          "LastSeenAt": null,
 =20  Tables[OperationalIssue].Rows[0].Code
 ~          "Code": "LISTING_VERIFY_OBSERVE",
 =1  Tables[OperationalIssue].Rows[0].DedupeKey
 ~          "DedupeKey": "listing-verify-observe:connection",
-~          "FirstSeenAt": "T+00:00:11",
+~          "FirstSeenAt": "T+00:00:13",
 =3  Tables[OperationalIssue].Rows[0].LastSeenAt
-~          "LastSeenAt": "T+00:01:22",
+~          "LastSeenAt": "T+00:01:24",
 =1  Tables[OperationalIssue].Rows[0].OccurrenceCount
 ~          "OccurrenceCount": 3,
 =6  Tables[OperationalIssue].Rows[0].Summary
@@ -50,9 +50,9 @@
 =7  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "N11",
 =251  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:00:13",
+~          "LastSuccessAt": "T+00:00:15",
 =12  Tables[SyncCursor].Rows[1].LastAttemptAt
-~          "LastAttemptAt": "T+00:01:21",
+~          "LastAttemptAt": "T+00:01:23",
 =14  Tables[SyncCursor].Rows[1].LastSuccessAt
-~          "LastSuccessAt": "T+00:01:23",
+~          "LastSuccessAt": "T+00:01:25",
 =46

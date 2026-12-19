@@ -24,14 +24,14 @@ const oneModel = { ...pttStore, open: { ...pttStore.open, models: 1, cards: 4, v
 const shown: Array<{ kind: string; title: string; message?: string; lines?: string[] }> = []
 const refresh = vi.fn()
 
-function Harness({ close }: { close: boolean }) {
+function Harness({ close }: { close: boolean | undefined }) {
   const [intent, setIntent] = useState<SaleIntent | null>(null)
   return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], close, mark: { model: 'MZ036YNC', platformCode: 'PTTAVM' } })}>sor</button>
     {intent && <StrictMode><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></StrictMode>}</>
 }
-const mount = (close = false) => {
+const mount = (close: boolean | 'none' = false) => {
   const { host } = render(<QueryClientProvider client={new QueryClient()}>
-    <ToastStackContext.Provider value={{ show: (toast: object) => { shown.push(toast as (typeof shown)[number]) }, dismiss: () => undefined } as never}><Harness close={close} /></ToastStackContext.Provider>
+    <ToastStackContext.Provider value={{ show: (toast: object) => { shown.push(toast as (typeof shown)[number]) }, dismiss: () => undefined } as never}><Harness close={close === 'none' ? undefined : close} /></ToastStackContext.Provider>
   </QueryClientProvider>)
   return byText(host, 'button', 'sor')
 }
@@ -100,5 +100,18 @@ describe('opening one model on one marketplace', () => {
     click(mount())
     await waitFor(() => document.querySelectorAll('.rr-sale-stores > li').length === 2)
     expect(dialog()).toBeNull()
+  })
+
+  // A mark's card offers one action, Satış Durumunu Güncelle (owner, 19 Dec 2026): the window on that marketplace, its store ticked
+  // once the owner picks the direction, and nothing asked or sent before its own button.
+  it('opens the window on the mark’s marketplace when no direction was chosen', async () => {
+    server.preview = salePreview(oneModel, { ...oneModel, connectionId: 'c-pzr', platformCode: 'PAZARAMA', displayName: 'Pazarama' })
+    click(mount('none'))
+    await waitFor(() => document.querySelector('.rr-sale-stores > li'))
+    expect(dialog()).toBeNull()
+    expect(Array.from(document.querySelectorAll('.rr-sale-stores > li .rr-sale-name'), name => name.textContent)).toEqual(['PttAVM'])
+    click(byText(document.body, 'button', 'Satışa Aç1 model'))
+    expect(document.querySelector<HTMLInputElement>('.rr-sale-stores > li input')!.checked).toBe(true)
+    expect(sent()).toEqual([])
   })
 })

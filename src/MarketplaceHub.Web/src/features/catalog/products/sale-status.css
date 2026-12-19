@@ -4,11 +4,16 @@
 @layer features {
   .rr-sale-anchor { display: inline-grid; }
   .rr-sale-anchor > .rr-pm { cursor: pointer; }
-  .rr-sale-menu { text-align: left; }
-  .rr-sale-head { display: grid; gap: 2px; padding: 6px 10px 4px; line-height: 1.4; }
+  /* The mark's card: the marketplace and its state in one line, the facts as label and value rows, one action. */
+  .rr-sale-menu { max-width: 320px; text-align: left; }
+  .rr-sale-head, .rr-sale-row { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 10px; white-space: nowrap; }
+  .rr-sale-head .rr-logo { width: 20px; height: 20px; }
+  .rr-sale-state { margin-left: auto; font-weight: 600; }
+  .rr-sale-row { justify-content: space-between; color: var(--rr-muted); font-size: 12.5px; }
+  .rr-sale-row > :last-child { color: var(--rr-ink); font-weight: 600; white-space: normal; text-align: right; }
   .rr-sale-name { color: var(--rr-ink); font-size: 13px; font-weight: 600; }
   .rr-sale-line { color: var(--rr-muted); font-size: 12px; }
-  .rr-sale-why { padding: 6px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.45; }
+  .rr-sale-why { padding: 4px 10px; color: var(--rr-muted); font-size: 12px; line-height: 1.45; }
   .rr-sale-stores { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
   .rr-sale-stores > li { display: grid; gap: 8px; padding: 12px 14px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
   .rr-sale-pick { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 36px; cursor: pointer; }
