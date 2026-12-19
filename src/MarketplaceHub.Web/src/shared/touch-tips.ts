@@ -257,8 +257,29 @@ function onPointerUp(event: PointerEvent) {
   closeTouchTip()
 }
 
+// Reports: an explanation that opens from its "i" mark under the pointer or the focus (CSS only) is closed by Esc: its host carries
+// [data-tip-dismissed] until the pointer leaves the mark or the focus does, so the same mark can open it again afterwards.
+const MARK = '.reports-tip-mark'
+const DISMISSED = 'data-tip-dismissed'
+function dismissMarkTip() {
+  const active = document.activeElement
+  const marks = [document.querySelector<HTMLElement>(`${MARK}:hover`), active instanceof HTMLElement && active.matches(MARK) ? active : null]
+  for (const mark of marks) mark?.closest('.reports-tip-host')?.setAttribute(DISMISSED, '')
+}
+function releaseMarkTip(event: Event) {
+  const mark = event.target instanceof Element ? event.target.closest(MARK) : null
+  if (!mark) return
+  const host = mark.closest('.reports-tip-host')
+  if (!host?.hasAttribute(DISMISSED)) return
+  // The focus or the pointer may still be on the mark when the other one leaves: only a mark neither has gives the tip back.
+  if (mark.matches(':hover') || mark === document.activeElement) return
+  host.removeAttribute(DISMISSED)
+}
+
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && open) closeTouchTip()
+  if (event.key !== 'Escape') return
+  if (open) closeTouchTip()
+  dismissMarkTip()
 }
 
 function onScroll(event: Event) {
@@ -283,6 +304,8 @@ export function installTouchTips() {
     document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('pointercancel', onPointerCancel, true)
     document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerout', releaseMarkTip, true)
+    document.addEventListener('focusout', releaseMarkTip, true)
     document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('resize', onResize)
   }
@@ -293,6 +316,8 @@ export function installTouchTips() {
     document.removeEventListener('pointerup', onPointerUp, true)
     document.removeEventListener('pointercancel', onPointerCancel, true)
     document.removeEventListener('keydown', onKeyDown)
+    document.removeEventListener('pointerout', releaseMarkTip, true)
+    document.removeEventListener('focusout', releaseMarkTip, true)
     document.removeEventListener('scroll', onScroll, true)
     window.removeEventListener('resize', onResize)
   }

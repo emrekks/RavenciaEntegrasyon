@@ -267,7 +267,7 @@
 .app-shell.stitch-shell main .reports-page .reports-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .app-shell.stitch-shell main .reports-page .reports-panel { position: relative; }
 .app-shell.stitch-shell main .reports-page .reports-panel-title { flex: 1 1 160px; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-panel-title .reports-tip-trigger { display: inline; }
+.app-shell.stitch-shell main .reports-page .reports-panel-title .reports-tip-label { display: inline; }
 .app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-below] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-below] > .reports-hover-tip { top: calc(100% + 6px); bottom: auto; }
 .app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-end] > .reports-hover-tip { right: 0; left: auto; }
 .app-shell.stitch-shell main .reports-page .reports-more.is-compact { width: 32px; padding: 0; justify-content: center; }
@@ -399,7 +399,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-ledger > div:first-child, .rr-layer .reports-bridge-modal .reports-ledger > div:first-child { padding-top: 0; border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-ledger dt, .rr-layer .reports-bridge-modal .reports-ledger dt { display: grid; gap: 2px; min-width: 0; color: var(--rv-color-ink); font-size: 13.5px; }
 /* A long row name that does not fit beside its figure (a phone) wraps under itself instead of being cut. */
-.app-shell.stitch-shell main .reports-page .reports-ledger dt .reports-tip-trigger, .rr-layer .reports-bridge-modal .reports-ledger dt .reports-tip-trigger { overflow: visible; white-space: normal; padding-block: 4px; margin-block: -4px; }
+.app-shell.stitch-shell main .reports-page .reports-ledger dt .reports-tip-label, .rr-layer .reports-bridge-modal .reports-ledger dt .reports-tip-label { overflow: visible; white-space: normal; padding-block: 4px; margin-block: -4px; }
 .app-shell.stitch-shell main .reports-page .reports-ledger dt small, .rr-layer .reports-bridge-modal .reports-ledger dt small { color: var(--rv-color-subtle); font-size: 11.5px; line-height: 1.4; }
 .app-shell.stitch-shell main .reports-page .reports-ledger dd, .rr-layer .reports-bridge-modal .reports-ledger dd { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
   white-space: nowrap; }
@@ -518,7 +518,6 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail dt, .rr-layer .reports-bridge-modal .reports-bridge-detail dt { color: var(--rv-color-subtle); }
 .app-shell.stitch-shell main .reports-page .reports-bridge-detail dd, .rr-layer .reports-bridge-modal .reports-bridge-detail dd { margin: 0; color: var(--rv-color-ink); font-weight: 500; text-align: right;
   font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .reports-page .reports-bridge .reports-tip-trigger[aria-haspopup='dialog'] { cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-journey-modal .reports-journey-pane { padding-top: 0; border-top: 0; }
 .app-shell.stitch-shell main .reports-page .reports-journey-modal .reports-journey-pane h3 { display: none; }
 
@@ -628,7 +627,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
   align-content: start; gap: 6px; min-width: 0; padding: 16px 18px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label { color: var(--rv-color-muted); font-size: 13px; white-space: normal; }
 /* A summary card's label is one line: a long text ends in an ellipsis and the ? mark always stays right after it, on the same line. */
-.app-shell.stitch-shell main .reports-page .reports-kpis button.reports-tip-trigger.reports-kpi-label { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; max-width: 100%; overflow: visible; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-kpis span.reports-tip-label.reports-kpi-label { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; max-width: 100%; overflow: visible; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label .reports-kpi-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label .reports-qmark { flex: none; }
 .app-shell.stitch-shell main .reports-page .reports-kpi-change { display: flex; align-items: center; min-height: 22px; }
@@ -661,16 +660,21 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
   margin: 0; padding: 0; color: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; background: none; border: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > b, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > b { color: var(--rv-color-ink);
   font-weight: 600; }
-/* An explanation opens from the round "?" beside its name (or the keyboard focus on the name), not from the whole row. */
-.app-shell.stitch-shell main .reports-page .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host:has(.reports-qmark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
+/* An explanation opens from the round "i" beside its name (its own button: pointer on it, keyboard focus on it, a tap), never from the name's text or the whole row; Esc closes it (data-tip-dismissed, shared/touch-tips.ts). */
+.app-shell.stitch-shell main .reports-page .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
   visibility: visible; transform: none; }
 .app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top;
   color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-qmark:hover, .rr-layer .reports-bridge-modal .reports-qmark:hover { color: var(--rv-color-ink); }
-.app-shell.stitch-shell main .reports-page .reports-tip-trigger, .rr-layer .reports-bridge-modal .reports-tip-trigger { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden;
+.app-shell.stitch-shell main .reports-page .reports-tip-label, .rr-layer .reports-bridge-modal .reports-tip-label { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden;
   color: inherit; font: inherit; text-align: left; text-decoration: none; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; box-shadow: none;
-  cursor: default; }
-.app-shell.stitch-shell main .reports-page .reports-tip-trigger:focus-visible, .rr-layer .reports-bridge-modal .reports-tip-trigger:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+  cursor: auto; }
+.app-shell.stitch-shell main .reports-page .reports-tip-label:focus-visible, .rr-layer .reports-bridge-modal .reports-tip-label:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+/* The "i" is a button of its own: 14 px of glyph in the place the bare icon had, and a 24 px touch target (a ring that takes no room). */
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark { position: relative; top: -1px; flex: none; display: inline-block; box-sizing: border-box; width: 14px; min-width: 0; height: 14px; min-height: 0;
+  margin: 0 0 0 4px; padding: 0; overflow: visible; color: var(--rv-color-muted); font: inherit; line-height: 0; vertical-align: middle; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: default; }
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark::after { content: ""; position: absolute; inset: -5px; }
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark > .reports-qmark { display: block; margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card-bridge { grid-template-rows: auto 1fr auto; }
 /* What the bridge's estimate leaves out: a ruled block of name and content rows (the cost entered as a bar, the
    platforms not taken off as chips). */
@@ -727,7 +731,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 
 /* Siparişe Bağlı Olmayan Kesintiler: each category a soft tile, the total last, outlined and in bold; the "i" beside
    the card's title says they stay out of the profit. Tiles share the row's height, 12px apart. */
-.app-shell.stitch-shell main .reports-page .reports-card-title .reports-tip-trigger { display: inline; }
+.app-shell.stitch-shell main .reports-page .reports-card-title .reports-tip-label { display: inline; }
 .app-shell.stitch-shell main .reports-page .reports-unlinked { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: stretch; gap: 12px; margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-unlinked > div { display: grid; grid-template-rows: auto 1fr; align-content: start; gap: 6px; min-width: 0; padding: 12px 14px; background: var(--rv-color-surface-soft);
   border: 1px solid transparent; border-radius: 12px; }
@@ -747,10 +751,13 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-bridge-label { min-width: 0; overflow: hidden; color: var(--rv-color-ink); font-size: 13.5px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-minus .reports-bridge-label { color: var(--rv-color-muted); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li:is(.is-total, .is-end) .reports-bridge-label { font-weight: 600; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-label button { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit;
-  text-transform: none; background: transparent; border: 0; box-shadow: none; cursor: pointer; }
-.app-shell.stitch-shell main .reports-page .reports-bridge-label button:hover { color: var(--rv-color-primary); }
-.app-shell.stitch-shell main .reports-page .reports-bridge-label button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label :is(button:not(.reports-tip-mark), .reports-bridge-text) { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit;
+  text-transform: none; background: transparent; border: 0; box-shadow: none; }
+/* The name and its mark stay on one line and never run past the label, as the name's own button did. */
+.app-shell.stitch-shell main .reports-page .reports-bridge-label .reports-bridge-text { max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label button:not(.reports-tip-mark) { cursor: pointer; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label button:not(.reports-tip-mark):hover { color: var(--rv-color-primary); }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label button:not(.reports-tip-mark):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-track { position: relative; height: 18px; background: var(--rv-color-surface-soft); border-radius: 5px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in srgb, var(--rv-color-ink) 38%, transparent); border-radius: 5px;
   transition: width 1000ms cubic-bezier(.2, .7, .2, 1); }
@@ -772,9 +779,9 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 14px; container-type: inline-size; border-left: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div:first-child { padding-left: 0; border-left: 0; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div:last-child { padding-right: 0; }
-.app-shell.stitch-shell main .reports-page .reports-period-facts > div:has(dt .reports-tip-trigger:hover, dd:hover) > .reports-hover-tip { opacity: 1; visibility: visible; transform: none; }
+.app-shell.stitch-shell main .reports-page .reports-period-facts > div:has(dt .reports-tip-label:hover, dd:hover) > .reports-hover-tip { opacity: 1; visibility: visible; transform: none; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts dt { min-width: 0; overflow: hidden; color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .reports-page .reports-period-facts dt .reports-tip-trigger { font: inherit; color: inherit; white-space: nowrap; }
+.app-shell.stitch-shell main .reports-page .reports-period-facts dt .reports-tip-label { font: inherit; color: inherit; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts dd { display: flex; flex-direction: column; gap: 4px; margin: 0; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts strong { color: var(--rv-color-ink); font-size: min(18px, 100cqi / (var(--chars, 1) * .6)); font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums;
   white-space: nowrap; }
@@ -1276,7 +1283,6 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
    cards get a little less padding so the day names fit. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label { position: relative; display: block; width: fit-content; max-width: 100%; padding-right: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label > .reports-qmark { position: absolute; top: 0; right: 0; margin: 0; }
   .app-shell.stitch-shell main .reports-page .reports-time-days button { padding: 8px; }
   .app-shell.stitch-shell main .reports-page .reports-time-days span { font-size: 11.5px; }
 }
@@ -1388,7 +1394,7 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
    without moving anything (an invisible ring around the toggle, vertical padding cancelled by margin on the tips). */
 .app-shell.stitch-shell main .reports-page .reports-kpi-delta-toggle { position: relative; }
 .app-shell.stitch-shell main .reports-page .reports-kpi-delta-toggle::after { content: ""; position: absolute; inset: -7px -4px; }
-.app-shell.stitch-shell main .reports-page .reports-tip-trigger, .rr-layer .reports-bridge-modal .reports-tip-trigger { padding-block: 7px; margin-block: -7px; }
+.app-shell.stitch-shell main .reports-page .reports-tip-label, .rr-layer .reports-bridge-modal .reports-tip-label { padding-block: 7px; margin-block: -7px; }
 
 /* One full line when the card is wide (owner, 18 Nov 2026): the period buttons share the spare width equally, the custom
    range and the platform box grow with them up to a sensible size, and past that the leftover space falls between the
@@ -1460,5 +1466,5 @@ main .rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: not-
   /* The bridge's label cuts its text with an ellipsis (overflow: hidden), which would cut a hit area too: the label itself grows 4px
      of padding each way (cancelled by margin) and the button 4px inside it, so the tap area is 28px and nothing moves. */
   .app-shell.stitch-shell main .reports-page .reports-bridge-label { padding-block: 4px; margin-block: -4px; }
-  .app-shell.stitch-shell main .reports-page .reports-bridge-label button { padding-block: 4px; margin-block: -4px; }
+  .app-shell.stitch-shell main .reports-page .reports-bridge-label button:not(.reports-tip-mark) { padding-block: 4px; margin-block: -4px; }
 }

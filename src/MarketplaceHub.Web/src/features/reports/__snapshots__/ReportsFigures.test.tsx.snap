@@ -203,8 +203,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Net Ciro</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net Ciro hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -214,6 +215,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺765.920</span>
 <span class="reports-sr">₺765.920</span>
@@ -237,8 +239,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tahmini Net Kâr</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Net Kâr hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -248,6 +251,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺165.957</span>
 <span class="reports-sr">₺165.957</span>
@@ -271,8 +275,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kâr Marjı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kâr Marjı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -282,6 +287,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%21,7</span>
 <span class="reports-sr">%21,7</span>
@@ -305,8 +311,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Maliyete Göre Kâr</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Maliyete Göre Kâr hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -316,6 +323,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%46,4</span>
 <span class="reports-sr">%46,4</span>
@@ -341,8 +349,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -352,6 +361,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">778</span>
 <span class="reports-sr">778</span>
@@ -383,8 +393,9 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satılan Adet (İade Dahil)</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satılan Adet (İade Dahil) hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -394,6 +405,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1.013</span>
 <span class="reports-sr">1.013</span>
@@ -446,7 +458,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-cost" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Ürün Maliyeti<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Ürün Maliyeti<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Ürün Maliyeti hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -455,6 +468,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺357.428,89</b>
 <em>%59,6</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -465,7 +479,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-commission" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Komisyon<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Komisyon<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Komisyon hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -474,6 +489,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺160.843,00</b>
 <em>%26,8</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -484,7 +500,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-cargo" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -493,6 +510,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺56.016,00</b>
 <em>%9,3</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -503,7 +521,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-fee" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Hizmet Bedeli<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Hizmet Bedeli<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Hizmet Bedeli hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -512,6 +531,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺17.355,34</b>
 <em>%2,9</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -522,7 +542,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-ads" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Reklam<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Reklam<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Reklam hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -531,6 +552,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺5.000,00</b>
 <em>%0,8</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -541,7 +563,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host">
 <i class="is-stoppage" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Stopaj<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Stopaj<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stopaj hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -550,6 +573,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>₺3.320,21</b>
 <em>%0,6</em>
 <span role="tooltip" class="reports-hover-tip">
@@ -560,7 +584,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <li class="reports-tip-host is-zero">
 <i class="is-none" aria-hidden="true">
 </i>
-<button type="button" class="reports-tip-trigger">Net KDV<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Net KDV<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net KDV hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -569,6 +594,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 <b>—</b>
 <em>
 </em>
@@ -603,6 +629,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </path>
 </svg>
 </button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satış Tutarı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -611,6 +638,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <circle cx="12" cy="6.9" r="1.6" fill="currentColor" stroke="none">
 </circle>
 </svg>
+</button>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 0%; width: 100%; transition-delay: 0ms;">
@@ -624,7 +652,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− İade Edilen Tutar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− İade Edilen Tutar</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Edilen Tutar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -633,6 +664,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 92.59254781828689%; width: 7.407452181713118%; transition-delay: 80ms;">
@@ -646,7 +678,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− Kargo</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -655,6 +690,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 85.8207385450088%; width: 6.771809273278094%; transition-delay: 160ms;">
@@ -668,7 +704,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− Pazaryeri Masrafları<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− Pazaryeri Masrafları</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Pazaryeri Masrafları hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -677,6 +716,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 64.2782297743939%; width: 21.54250877061487%; transition-delay: 240ms;">
@@ -691,7 +731,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− Stopaj<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− Stopaj</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stopaj hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -700,6 +743,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 63.87684751098293%; width: 0.5%; transition-delay: 320ms;">
@@ -713,7 +757,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− Ürün Maliyeti<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− Ürün Maliyeti</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Ürün Maliyeti hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -722,6 +769,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 24.988025783552597%; width: 38.888821727430326%; transition-delay: 400ms;">
@@ -735,7 +783,8 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger">− Tahmini Ürün Maliyeti<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">− Tahmini Ürün Maliyeti<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Ürün Maliyeti hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -744,6 +793,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 20.667045457292975%; width: 4.320980326259622%; transition-delay: 480ms;">
@@ -757,7 +807,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-minus">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">− Reklam ve Diğer Kesintiler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">− Reklam ve Diğer Kesintiler</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Reklam ve Diğer Kesintiler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -766,6 +819,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 20.062592330215168%; width: 0.6044531270778076%; transition-delay: 560ms;">
@@ -779,7 +833,10 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </li>
 <li class="reports-tip-host is-end">
 <span class="reports-bridge-label">
-<button type="button" class="reports-tip-trigger" aria-haspopup="dialog">Tahmini Net Kâr<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-bridge-text">
+<button type="button" class="reports-bridge-open" aria-haspopup="dialog">Tahmini Net Kâr</button>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Net Kâr hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -788,6 +845,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </circle>
 </svg>
 </button>
+</span>
 </span>
 <span class="reports-bridge-track" aria-hidden="true">
 <i style="left: 0%; width: 20.062592330215153%; transition-delay: 640ms;">
@@ -980,7 +1038,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <dl class="reports-period-facts">
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">En İyi Gün</button>
+<button type="button" class="reports-tip-trigger reports-tip-label">En İyi Gün</button>
 </dt>
 <dd>
 <strong style="--chars: 7;">₺43.530</strong>
@@ -993,7 +1051,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Günlük Ortalama</button>
+<button type="button" class="reports-tip-trigger reports-tip-label">Günlük Ortalama</button>
 </dt>
 <dd>
 <strong style="--chars: 7;">₺25.531</strong>
@@ -1008,7 +1066,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Önceki Döneme Göre</button>
+<button type="button" class="reports-tip-trigger reports-tip-label">Önceki Döneme Göre</button>
 </dt>
 <dd>
 <strong style="--chars: 11;">12 gün önde</strong>
@@ -1035,7 +1093,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <em class="rv-change is-bad reports-delta" title="Önceki dönem: 1.023">▼ −%1</em>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 10;">1.013 adet</strong>
 </button>
 <span class="reports-hero-aside">608 farklı varyant</span>
@@ -1099,7 +1157,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </i>Sipariş ve Müşteri</h2>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 9;">₺1.063,23</strong>
 </button>
 <span class="reports-hero-aside">sepet ortalaması</span>
@@ -1153,7 +1211,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </i>Kârlılık</h2>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong class="is-good" style="--chars: 5;">%22,3</strong>
 </button>
 <span class="reports-hero-aside">reklam öncesi marj</span>
@@ -1208,7 +1266,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </i>Pazaryeri Kesintileri</h2>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 7;">₺233,31</strong>
 </button>
 <span class="reports-hero-aside">sipariş başına</span>
@@ -1262,7 +1320,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span class="reports-hero-badge">payı %1,1</span>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 6;">₺5.000</strong>
 </button>
 <span class="reports-hero-aside">sınır %5</span>
@@ -1311,7 +1369,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span class="reports-hero-badge">eşik %4</span>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 4;">%1,0</strong>
 </button>
 <span class="reports-hero-aside">7 paket gecikti</span>
@@ -1369,7 +1427,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <em class="rv-change is-good reports-delta" title="Önceki dönem: %4,0">▼ −0,1 puan</em>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong style="--chars: 4;">%3,9</strong>
 </button>
 <span class="reports-hero-aside">önceki dönem %4,0</span>
@@ -1475,7 +1533,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span class="reports-hero-badge is-warn">eşik %2</span>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong class="is-warn" style="--chars: 4;">%3,1</strong>
 </button>
 <span class="reports-hero-aside">31 sipariş iptal</span>
@@ -1523,7 +1581,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span class="reports-hero-badge">740 paket içinde</span>
 </div>
 <div class="reports-hero">
-<button type="button" class="reports-tip-trigger reports-hero-value">
+<button type="button" class="reports-tip-trigger reports-tip-label reports-hero-value">
 <strong class="is-warn" style="--chars: 2;">50</strong>
 </button>
 <span class="reports-hero-aside">30 günde faturasız paket</span>
@@ -1773,8 +1831,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Müşteri</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Müşteri hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -1784,6 +1843,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">669</span>
 <span class="reports-sr">669</span>
@@ -1804,9 +1864,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tekrar Gelen Müşteri</span>
-</button>
+</span>
 <strong>
 <span aria-hidden="true">60</span>
 <span class="reports-sr">60</span>
@@ -1826,8 +1886,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tekrar Gelme Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tekrar Gelme Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -1837,6 +1898,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%9,0</span>
 <span class="reports-sr">%9,0</span>
@@ -1859,8 +1921,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kişi Başı Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kişi Başı Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -1870,6 +1933,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1,16</span>
 <span class="reports-sr">1,16</span>
@@ -1892,8 +1956,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tanınmayan Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tanınmayan Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -1903,6 +1968,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">0</span>
 <span class="reports-sr">0</span>
@@ -1919,7 +1985,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Bir Kez Alan ve Tekrar Alan<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Bir Kez Alan ve Tekrar Alan<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Bir Kez Alan ve Tekrar Alan hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -1928,6 +1995,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Bir Kez Alan ve Tekrar Alan</b>
@@ -1960,7 +2028,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Gün ve Saate Göre Siparişler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Gün ve Saate Göre Siparişler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Gün ve Saate Göre Siparişler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -1969,6 +2038,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=customers as b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Gün ve Saate Göre Siparişler</b>
@@ -2718,7 +2788,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Satış Alan 15 İl<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Satış Alan 15 İl<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Satış Alan 15 İl hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -2727,6 +2798,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Satış Alan 15 İl</b>
@@ -2757,7 +2829,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok İade Gelen 15 İl<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok İade Gelen 15 İl<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok İade Gelen 15 İl hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -2766,6 +2839,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok İade Gelen 15 İl</b>
@@ -2799,7 +2873,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">İllere Göre Satış ve İade<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">İllere Göre Satış ve İade<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İllere Göre Satış ve İade hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -2808,6 +2883,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>İllere Göre Satış ve İade</b>
@@ -3217,8 +3293,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İptal Edilen Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İptal Edilen Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3228,6 +3305,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">31</span>
 <span class="reports-sr">31</span>
@@ -3254,8 +3332,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İptal Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İptal Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3265,6 +3344,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%3,1</span>
 <span class="reports-sr">%3,1</span>
@@ -3291,8 +3371,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İptal Edilen Adet</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İptal Edilen Adet hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3302,6 +3383,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">31</span>
 <span class="reports-sr">31</span>
@@ -3328,8 +3410,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İptal Edilen Tutar</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İptal Edilen Tutar hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3339,6 +3422,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺25.188</span>
 <span class="reports-sr">₺25.188</span>
@@ -3364,7 +3448,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">İptal Nedenleri<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">İptal Nedenleri<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İptal Nedenleri hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -3373,6 +3458,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>İptal Nedenleri</b>
@@ -3406,7 +3492,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Platformlara Göre İptal Oranı<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Platformlara Göre İptal Oranı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Platformlara Göre İptal Oranı hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -3415,6 +3502,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cancel
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Platformlara Göre İptal Oranı</b>
@@ -3747,8 +3835,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Paket</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Paket hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3758,6 +3847,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">740</span>
 <span class="reports-sr">740</span>
@@ -3782,8 +3872,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kargo Firması</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo Firması hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3793,6 +3884,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 <strong>Trendyol Express</strong>
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">Paketlerin %70,0 kadarı</span>
@@ -3814,8 +3906,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kargo Teslim Alma</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo Teslim Alma hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3825,6 +3918,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">19,1 sa</span>
 <span class="reports-sr">19,1 sa</span>
@@ -3849,8 +3943,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Teslimat</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Teslimat hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -3860,6 +3955,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">2,3 gün</span>
 <span class="reports-sr">2,3 gün</span>
@@ -3876,7 +3972,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kargo Firmalarının Payı<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kargo Firmalarının Payı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo Firmalarının Payı hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -3885,6 +3982,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kargo Firmalarının Payı</b>
@@ -3918,7 +4016,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kargo Firmaları<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kargo Firmaları<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo Firmaları hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -3927,6 +4026,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kargo Firmaları</b>
@@ -4279,8 +4379,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Faturalı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Faturalı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4290,6 +4391,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">690</span>
 <span class="reports-sr">690</span>
@@ -4310,8 +4412,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Faturasız</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Faturasız hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4321,6 +4424,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">50</span>
 <span class="reports-sr">50</span>
@@ -4343,8 +4447,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Bilinmiyor</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Bilinmiyor hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4354,6 +4459,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">0</span>
 <span class="reports-sr">0</span>
@@ -4370,7 +4476,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Fatura Durumu<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Fatura Durumu<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Fatura Durumu hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -4379,6 +4486,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=invoic
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Fatura Durumu</b>
@@ -4725,8 +4833,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Talebi</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Talebi hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4736,6 +4845,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">40</span>
 <span class="reports-sr">40</span>
@@ -4764,8 +4874,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Adedi</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Adedi hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4775,6 +4886,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">40</span>
 <span class="reports-sr">40</span>
@@ -4803,8 +4915,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4814,6 +4927,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%3,9</span>
 <span class="reports-sr">%3,9</span>
@@ -4842,8 +4956,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Liste Tutarı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Liste Tutarı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -4853,6 +4968,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺63.725</span>
 <span class="reports-sr">₺63.725</span>
@@ -4871,7 +4987,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">İade Nedenleri<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">İade Nedenleri<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Nedenleri hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -4880,6 +4997,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>İade Nedenleri</b>
@@ -4923,7 +5041,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">İade Gelen İller<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">İade Gelen İller<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Gelen İller hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -4932,6 +5051,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>İade Gelen İller</b>
@@ -5311,8 +5431,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5322,6 +5443,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">582</span>
 <span class="reports-sr">582</span>
@@ -5338,8 +5460,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Sipariş Tutarı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş Tutarı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5349,6 +5472,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺502.516,40</span>
 <span class="reports-sr">₺502.516,40</span>
@@ -5367,8 +5491,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Siparişlerin Kârı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Siparişlerin Kârı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5378,6 +5503,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺97.884,12</span>
 <span class="reports-sr">₺97.884,12</span>
@@ -5398,8 +5524,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Sipariş Kâr Marjı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş Kâr Marjı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5409,6 +5536,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%20,39</span>
 <span class="reports-sr">%20,39</span>
@@ -5427,8 +5555,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Maliyeti Eksik</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Maliyeti Eksik hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5438,6 +5567,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">23 sipariş</span>
 <span class="reports-sr">23 sipariş</span>
@@ -5456,8 +5586,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kargosu Bilinmeyen</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargosu Bilinmeyen hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -5467,6 +5598,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">4 sipariş</span>
 <span class="reports-sr">4 sipariş</span>
@@ -5990,8 +6122,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Toplam Güncel Bakiye</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Toplam Güncel Bakiye hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6001,6 +6134,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺412.867</span>
 <span class="reports-sr">₺412.867</span>
@@ -6025,8 +6159,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Teslim Bekleyen Sipariş</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Teslim Bekleyen Sipariş hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6036,6 +6171,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺98.313</span>
 <span class="reports-sr">₺98.313</span>
@@ -6058,8 +6194,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Sıradaki Ödeme</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sıradaki Ödeme hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6069,6 +6206,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺187.234</span>
 <span class="reports-sr">₺187.234</span>
@@ -6087,8 +6225,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Son Ödeme</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Son Ödeme hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6098,6 +6237,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺201.455</span>
 <span class="reports-sr">₺201.455</span>
@@ -6116,8 +6256,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Vadesi Geçmiş Bekleyen</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Vadesi Geçmiş Bekleyen hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6127,6 +6268,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺18.236</span>
 <span class="reports-sr">₺18.236</span>
@@ -6147,8 +6289,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Erken Ödeme</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Erken Ödeme hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6158,6 +6301,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺0</span>
 <span class="reports-sr">₺0</span>
@@ -6173,7 +6317,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Ödeme Özeti<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Ödeme Özeti<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Ödeme Özeti hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -6182,6 +6327,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Ödeme Özeti</b>
@@ -6863,8 +7009,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satılan Adet</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satılan Adet hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6874,6 +7021,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1.013</span>
 <span class="reports-sr">1.013</span>
@@ -6902,9 +7050,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Edilen Adet</span>
-</button>
+</span>
 <strong>
 <span aria-hidden="true">40</span>
 <span class="reports-sr">40</span>
@@ -6932,8 +7080,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6943,6 +7092,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%3,9</span>
 <span class="reports-sr">%3,9</span>
@@ -6961,8 +7111,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Adet Başına Satış</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Adet Başına Satış hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -6972,6 +7123,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺817</span>
 <span class="reports-sr">₺817</span>
@@ -6992,8 +7144,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satan Marka</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satan Marka hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -7003,6 +7156,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1</span>
 <span class="reports-sr">1</span>
@@ -7021,7 +7175,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Satanlar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Satanlar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Satanlar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7030,6 +7185,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Satanlar</b>
@@ -7116,7 +7272,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok İade Edilenler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok İade Edilenler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok İade Edilenler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7125,6 +7282,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok İade Edilenler</b>
@@ -7147,7 +7305,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Satışta Yükselen Ürünler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Satışta Yükselen Ürünler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satışta Yükselen Ürünler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7156,6 +7315,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Satışta Yükselen Ürünler</b>
@@ -7272,7 +7432,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Satışta Düşen Ürünler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Satışta Düşen Ürünler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satışta Düşen Ürünler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7281,6 +7442,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Satışta Düşen Ürünler</b>
@@ -7346,7 +7508,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Markalar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Markalar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Markalar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7355,6 +7518,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Markalar</b>
@@ -7377,7 +7541,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kategoriler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kategoriler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kategoriler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7386,6 +7551,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kategoriler</b>
@@ -7436,7 +7602,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Satan 20 Ürün<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Satan 20 Ürün<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Satan 20 Ürün hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -7445,6 +7612,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Satan 20 Ürün</b>
@@ -7982,8 +8150,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satılan Adet</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satılan Adet hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -7993,6 +8162,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1.013</span>
 <span class="reports-sr">1.013</span>
@@ -8021,9 +8191,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Edilen Adet</span>
-</button>
+</span>
 <strong>
 <span aria-hidden="true">40</span>
 <span class="reports-sr">40</span>
@@ -8051,8 +8221,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">İade Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -8062,6 +8233,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%3,9</span>
 <span class="reports-sr">%3,9</span>
@@ -8080,8 +8252,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Adet Başına Satış</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Adet Başına Satış hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -8091,6 +8264,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺817</span>
 <span class="reports-sr">₺817</span>
@@ -8111,8 +8285,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satan Marka</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satan Marka hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -8122,6 +8297,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1</span>
 <span class="reports-sr">1</span>
@@ -8140,7 +8316,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Satanlar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Satanlar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Satanlar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8149,6 +8326,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Satanlar</b>
@@ -8235,7 +8413,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok İade Edilenler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok İade Edilenler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok İade Edilenler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8244,6 +8423,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok İade Edilenler</b>
@@ -8266,7 +8446,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Satışta Yükselen Ürünler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Satışta Yükselen Ürünler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satışta Yükselen Ürünler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8275,6 +8456,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Satışta Yükselen Ürünler</b>
@@ -8391,7 +8573,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Satışta Düşen Ürünler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Satışta Düşen Ürünler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satışta Düşen Ürünler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8400,6 +8583,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Satışta Düşen Ürünler</b>
@@ -8465,7 +8649,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Markalar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Markalar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Markalar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8474,6 +8659,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Markalar</b>
@@ -8496,7 +8682,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kategoriler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kategoriler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kategoriler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8505,6 +8692,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kategoriler</b>
@@ -8555,7 +8743,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Markalar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Markalar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Markalar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -8564,6 +8753,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Markalar</b>
@@ -8931,8 +9121,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Net Ciro</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net Ciro hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -8942,6 +9133,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺765.920</span>
 <span class="reports-sr">₺765.920</span>
@@ -8960,8 +9152,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Maliyeti Olan Ciro</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Maliyeti Olan Ciro hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -8971,6 +9164,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺689.328</span>
 <span class="reports-sr">₺689.328</span>
@@ -8991,8 +9185,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tahmini Net Kâr</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Net Kâr hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -9002,6 +9197,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺165.957</span>
 <span class="reports-sr">₺165.957</span>
@@ -9024,8 +9220,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Net Kâr / Satış Fiyatı Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net Kâr / Satış Fiyatı Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -9035,6 +9232,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%21,7</span>
 <span class="reports-sr">%21,7</span>
@@ -9057,8 +9255,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Net Kâr / Ürün Maliyeti Oranı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Net Kâr / Ürün Maliyeti Oranı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -9068,6 +9267,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">%46,4</span>
 <span class="reports-sr">%46,4</span>
@@ -9086,7 +9286,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kâr Hesabı<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kâr Hesabı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kâr Hesabı hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9095,6 +9296,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kâr Hesabı</b>
@@ -9105,7 +9307,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <dl class="reports-ledger">
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Satış Tutarı<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Satış Tutarı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satış Tutarı hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9114,6 +9317,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺827.194,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9123,7 +9327,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">İade Edilen Tutar<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">İade Edilen Tutar<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="İade Edilen Tutar hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9132,6 +9337,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺61.274,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9142,7 +9348,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">Komisyon<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Komisyon<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Komisyon hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9151,6 +9358,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺160.843,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9161,7 +9369,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9170,6 +9379,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺56.016,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9180,7 +9390,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">Kesintiler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kesintiler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kesintiler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9189,6 +9400,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺20.675,55</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9199,7 +9411,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-total is-good">
 <dt>
-<button type="button" class="reports-tip-trigger">Masraflar Sonrası<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Masraflar Sonrası<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Masraflar Sonrası hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9208,6 +9421,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺528.385,45</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9218,7 +9432,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">Ürün Maliyeti<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Ürün Maliyeti<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Ürün Maliyeti hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9227,6 +9442,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺357.428,89</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9237,7 +9453,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-minus">
 <dt>
-<button type="button" class="reports-tip-trigger">Reklam ve Diğer Kesintiler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Reklam ve Diğer Kesintiler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Reklam ve Diğer Kesintiler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9246,6 +9463,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>− ₺5.000,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9256,7 +9474,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host is-result is-good">
 <dt>
-<button type="button" class="reports-tip-trigger">Tahmini Net Kâr<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Tahmini Net Kâr<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Net Kâr hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9265,6 +9484,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 <small>Net marj %21,7</small>
 </dt>
 <dd>₺165.956,56</dd>
@@ -9294,7 +9514,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Komisyon ve Trendyol Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Komisyon ve Trendyol Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Komisyon ve Trendyol Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9303,6 +9524,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Komisyon ve Trendyol Kargo</b>
@@ -9313,7 +9535,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <dl class="reports-ledger">
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Gerçek Komisyon<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Gerçek Komisyon<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Gerçek Komisyon hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9322,6 +9545,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺112.590,10</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9331,7 +9555,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Tahmini Komisyon<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Tahmini Komisyon<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Komisyon hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9340,6 +9565,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺48.252,90</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9349,7 +9575,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Hesap Kesimi Olan Sipariş<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Hesap Kesimi Olan Sipariş<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Hesap Kesimi Olan Sipariş hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9358,6 +9585,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>420 / 600</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9367,7 +9595,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Trendyol Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Trendyol Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Trendyol Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9376,6 +9605,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺56.016,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9385,7 +9615,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Sipariş Başına Kargo<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Sipariş Başına Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş Başına Kargo hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9394,6 +9625,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺72,00</dd>
 <span role="tooltip" class="reports-hover-tip">
@@ -9407,7 +9639,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Platformlara Göre Net Ciro<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Platformlara Göre Net Ciro<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Platformlara Göre Net Ciro hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9416,6 +9649,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Platformlara Göre Net Ciro</b>
@@ -9464,7 +9698,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Reklam ve Diğer Kesintiler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Reklam ve Diğer Kesintiler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Reklam ve Diğer Kesintiler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9473,6 +9708,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Reklam ve Diğer Kesintiler</b>
@@ -9483,7 +9719,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <dl class="reports-unlinked">
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Reklam<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Reklam<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Reklam hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9492,6 +9729,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </dt>
 <dd>₺5.000,00<small>1 kayıt</small>
 </dd>
@@ -9513,7 +9751,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Trendyol Cari Hesap Kalemleri<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Trendyol Cari Hesap Kalemleri<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Trendyol Cari Hesap Kalemleri hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -9522,6 +9761,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Trendyol Cari Hesap Kalemleri</b>
@@ -10003,8 +10243,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Stoktaki Sermaye</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stoktaki Sermaye hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10014,6 +10255,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺1.638.267</span>
 <span class="reports-sr">₺1.638.267</span>
@@ -10031,8 +10273,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Envanter Satış Değeri</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Envanter Satış Değeri hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10042,6 +10285,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺3.912.881</span>
 <span class="reports-sr">₺3.912.881</span>
@@ -10057,8 +10301,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Tahmini Kâr</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Tahmini Kâr hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10068,6 +10313,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">₺2.466.957</span>
 <span class="reports-sr">₺2.466.957</span>
@@ -10085,8 +10331,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Toplam Stok Adedi</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Toplam Stok Adedi hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10096,6 +10343,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">4.872</span>
 <span class="reports-sr">4.872</span>
@@ -10113,8 +10361,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Stok Gün</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stok Gün hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10124,6 +10373,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">209 gün</span>
 <span class="reports-sr">209 gün</span>
@@ -10141,8 +10391,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Stoklu Varyant</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stoklu Varyant hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10152,6 +10403,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1.104</span>
 <span class="reports-sr">1.104</span>
@@ -10173,8 +10425,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Stoksuz Varyant</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stoksuz Varyant hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10184,6 +10437,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">356</span>
 <span class="reports-sr">356</span>
@@ -10199,8 +10453,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Beden Kırığı</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Beden Kırığı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10210,6 +10465,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">37</span>
 <span class="reports-sr">37</span>
@@ -10225,8 +10481,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Maliyeti Eksik</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Maliyeti Eksik hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10236,6 +10493,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">41</span>
 <span class="reports-sr">41</span>
@@ -10251,8 +10509,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Fiyatı Eksik</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Fiyatı Eksik hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10262,6 +10521,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">12</span>
 <span class="reports-sr">12</span>
@@ -10281,8 +10541,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Kalan Günü 7'den Az</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kalan Günü 7'den Az hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10292,6 +10553,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">1</span>
 <span class="reports-sr">1</span>
@@ -10316,8 +10578,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </path>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Satıp Stoğu Biten</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Satıp Stoğu Biten hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10327,6 +10590,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">0</span>
 <span class="reports-sr">0</span>
@@ -10349,8 +10613,9 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </rect>
 </svg>
 </i>
-<button type="button" class="reports-tip-trigger reports-kpi-label">
+<span class="reports-tip-label reports-kpi-label">
 <span class="reports-kpi-text">Stoğu Bilinmeyen</span>
+<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stoğu Bilinmeyen hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10360,6 +10625,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 <strong>
 <span aria-hidden="true">0</span>
 <span class="reports-sr">0</span>
@@ -10377,7 +10643,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Satanların Stoğu<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Satanların Stoğu<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Satanların Stoğu hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10386,6 +10653,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Satanların Stoğu</b>
@@ -10495,7 +10763,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Kategori Bazlı Stok<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Kategori Bazlı Stok<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Kategori Bazlı Stok hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10504,6 +10773,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Kategori Bazlı Stok</b>
@@ -10588,7 +10858,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Renge Göre Adet<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Renge Göre Adet<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Renge Göre Adet hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10597,6 +10868,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Renge Göre Adet</b>
@@ -10629,7 +10901,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Bedene Göre Adet<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Bedene Göre Adet<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Bedene Göre Adet hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10638,6 +10911,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Bedene Göre Adet</b>
@@ -10671,7 +10945,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Stok Gün Dağılımı<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Stok Gün Dağılımı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Stok Gün Dağılımı hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10680,6 +10955,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Stok Gün Dağılımı</b>
@@ -10706,7 +10982,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Platformlara Göre Stok<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Platformlara Göre Stok<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Platformlara Göre Stok hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10715,6 +10992,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Platformlara Göre Stok</b>
@@ -10786,7 +11064,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Fiyat Bantları<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Fiyat Bantları<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Fiyat Bantları hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10795,6 +11074,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Fiyat Bantları</b>
@@ -10874,7 +11154,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">En Çok Sermaye Bağlayan Ürünler<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">En Çok Sermaye Bağlayan Ürünler<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Çok Sermaye Bağlayan Ürünler hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10883,6 +11164,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Çok Sermaye Bağlayan Ürünler</b>
@@ -10961,7 +11243,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <header>
 <div class="reports-tip-host reports-panel-title">
 <h2>
-<button type="button" class="reports-tip-trigger">Ölü Stok<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<span class="reports-tip-label">Ölü Stok<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Ölü Stok hakkında">
+<svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
 <path d="M12 11.2v6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
@@ -10970,6 +11253,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </circle>
 </svg>
 </button>
+</span>
 </h2>
 <span role="tooltip" class="reports-hover-tip">
 <b>Ölü Stok</b>

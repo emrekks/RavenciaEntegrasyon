@@ -136,7 +136,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
           date, the average with its change and the previous one, and how many buckets beat the same bucket of the
           previous period, drawn as a share of it. Money in whole liras here, to the kuruş in the explanation. */}
       <dl className="reports-period-facts">
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-best`}>En İyi {names.unit}</button></dt>
+        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-best`}>En İyi {names.unit}</button></dt>
           <dd><strong style={fitChars(hasBest && best ? short(best.value) : '—')}>{hasBest && best ? short(best.value) : '—'}</strong><small>{hasBest && best ? bestWhen(best) : noValue}</small></dd>
           <span role="tooltip"
             id={
@@ -146,7 +146,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
             <TipText title={`En İyi ${names.unit}`} text={`Dönemin ${measureOf[measure]} en yüksek ${names.its}${hasBest && best ? `: ${format(best.value)}` : ''}; grafikte mor sütunla gösterilir.`} />
           </span>
           </div>
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-average`}>{names.every} Ortalama</button></dt>
+        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-average`}>{names.every} Ortalama</button></dt>
           <dd><strong style={fitChars(noAmount || average === null ? '—' : short(average))}>{noAmount || average === null ? '—' : short(average)}</strong>
             <small>{!noAmount && average !== null && <Delta delta={change(average, previousAverage)} />}{previousAverage === null ? 'önceki dönem: —' : `önceki ${short(previousAverage)}`}</small></dd>
           <span role="tooltip"
@@ -162,7 +162,7 @@ function PeriodCard({ data }: { data: ReportSales }) {
             } />
           </span>
           </div>
-        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-ahead`}>Önceki Döneme Göre</button></dt>
+        <div className="reports-tip-host"><dt><button type="button" className="reports-tip-trigger reports-tip-label" aria-describedby={`${tip}-ahead`}>Önceki Döneme Göre</button></dt>
           <dd>
             <strong className={
               !noAmount && compared.length > 0 && ahead > compared.length - ahead ? 'is-good' : undefined
@@ -317,7 +317,7 @@ function CostLinesCard({ data, money, costHidden }: { data: ReportSales; money: 
       <ul className="reports-costlines">{lines.map(line => <li key={line.key} className={`reports-tip-host${line.value === null || line.value === 0 ? ' is-zero' : ''}${line.key === picked?.key ? ' is-active' : ''}`}
         onMouseEnter={() => pick(line.key)} onMouseLeave={() => setActive(null)}>
         <i className={`is-${line.value ? line.tone : 'none'}`} aria-hidden="true" />
-        <button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${line.key}`} onFocus={() => pick(line.key)} onBlur={() => setActive(null)}>{line.label}<TipMark /></button>
+        <span className="reports-tip-label">{line.label}<TipMark label={line.label} describes={`${tip}-${line.key}`} onFocus={() => pick(line.key)} onBlur={() => setActive(null)} /></span>
         <b>{line.value === null ? '—' : signedTl(line.value)}</b>
         <em>{line.value !== null && line.value > 0 && total > 0 ? formatPercent(line.value / total) : ''}</em>
         <span role="tooltip" id={`${tip}-${line.key}`} className="reports-hover-tip"><TipText title={line.label} text={line.note} /></span>
@@ -541,7 +541,7 @@ function HeroCard({ card, onMore }: { card: HeroCardDef; onMore: OpenDetail }) {
           : card.badge && <span className={`reports-hero-badge${card.badgeTone ? ` is-${card.badgeTone}` : ''}`}>{card.badge}</span>}
       </div>
       <div className="reports-hero">
-        <button type="button" className="reports-tip-trigger reports-hero-value" aria-describedby={`${tip}-hero`}>
+        <button type="button" className="reports-tip-trigger reports-tip-label reports-hero-value" aria-describedby={`${tip}-hero`}>
           <strong className={card.tone ? `is-${card.tone}` : undefined} style={fitChars(noSource ? noValue : card.value)}>{noSource ? noValue : card.value}</strong>
         </button>
         {card.aside && <span className="reports-hero-aside">{card.aside}</span>}

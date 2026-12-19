@@ -395,7 +395,7 @@ describe('ReportsPage', () => {
     expect(page.querySelector('.reports-kpis')?.textContent).not.toContain('Hakediş')
     // Kâr Hesabı: the deductions tied to no order on a line of their own before the result, which agrees with the strip.
     const ledger = [...page.querySelectorAll('.reports-ledger-panel .reports-ledger')][0]
-    const rows = [...ledger.querySelectorAll(':scope > div')].map(row => `${row.querySelector('dt button')?.textContent ?? ''} ${row.querySelector('dd')?.textContent ?? ''}`)
+    const rows = [...ledger.querySelectorAll(':scope > div')].map(row => `${row.querySelector('dt .reports-tip-label')?.textContent ?? ''} ${row.querySelector('dd')?.textContent ?? ''}`)
     expect(rows.slice(-2)).toEqual(['Reklam ve Diğer Kesintiler − ₺5.000,00', 'Tahmini Zarar − ₺6.639,23'])
     // The commission's rate and coverage, once in the strip, are under the account's commission row.
     expect(ledger.textContent).toContain('Ortalama komisyon oranı')
@@ -472,7 +472,7 @@ describe('ReportsPage', () => {
     // 7 Nov 2026: the ring's Stopaj held the 448,01 charged in the period tied to no order, the bridge's only the orders'
     // 1, so the same name showed two numbers. A carried-forward VAT is no slice of the ring and is added back.
     const page = await open('', { ...withFinance, costs: { ...withFinance.costs!, netVat: { salesVat: 22.73, productCostVat: 7.27, expenseVat: 68.63, net: -53.17 } } })
-    const ring = new Map([...page.querySelectorAll('.reports-costlines li')].map(line => [line.querySelector('button')?.textContent ?? '', line.querySelector('b')?.textContent ?? '']))
+    const ring = new Map([...page.querySelectorAll('.reports-costlines li')].map(line => [line.querySelector('.reports-tip-label')?.textContent ?? '', line.querySelector('b')?.textContent ?? '']))
     const bridge = new Map([...page.querySelectorAll('.reports-bridge > li')].map(row => [row.querySelector('.reports-bridge-label')?.textContent?.replace(/^[−+] /u, '') ?? '', row.querySelector('b')?.textContent?.replace(/^[−+] /u, '') ?? '']))
     for (const name of ['Stopaj', 'Kargo', 'Ürün Maliyeti']) expect(bridge.get(name), name).toBe(ring.get(name))
     // The returns are taken off the sales on the bridge, not drawn as a cost on the ring.
@@ -502,7 +502,7 @@ describe('ReportsPage', () => {
     for (const row of rows) {
       const label = row.querySelector('.reports-bridge-label')!.textContent!.replace(/^[−+] /u, '')
       const figure = Math.abs(tl(row.querySelector('b')?.textContent))
-      await act(async () => { row.querySelector<HTMLButtonElement>('.reports-tip-trigger')!.click() })
+      await act(async () => { row.querySelector<HTMLButtonElement>('.reports-bridge-open')!.click() })
       const modal = document.querySelector('.reports-bridge-modal')!
       expect(modal.querySelector('h2')?.textContent, label).toBe(label)
       // The short help is in the window's header.
@@ -531,7 +531,7 @@ describe('ReportsPage', () => {
     expect(lines('Reklam ve Diğer Kesintiler')).toEqual(['Reklam ₺5.000,00', 'Toplam ₺5.000,00'])
     expect(opened.get('Ürün Maliyeti')!.textContent).toContain('4 / 4 (%100,0)')
     // The result opens the whole account.
-    await act(async () => { page.querySelector<HTMLButtonElement>('.reports-bridge > li.is-end .reports-tip-trigger')!.click() })
+    await act(async () => { page.querySelector<HTMLButtonElement>('.reports-bridge > li.is-end .reports-bridge-open')!.click() })
     expect(document.querySelector('.reports-bridge-modal .reports-ledger')).not.toBeNull()
     await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     await settleWhileBusy(client, 1, 200)
@@ -542,7 +542,7 @@ describe('ReportsPage', () => {
     const page = await open('', { ...withFinance, costs: { ...withFinance.costs!, netVat: { salesVat: 22.73, productCostVat: 7.27, expenseVat: 68.63, net: -53.17 } } })
     const row = [...page.querySelectorAll('.reports-bridge > li')].find(item => item.textContent?.includes('Net KDV'))!
     expect(row.querySelector('b')?.textContent).toBe('+ ₺53,17')
-    await act(async () => { row.querySelector<HTMLButtonElement>('.reports-tip-trigger')!.click() })
+    await act(async () => { row.querySelector<HTMLButtonElement>('.reports-bridge-open')!.click() })
     const total = document.querySelector('.reports-bridge-modal li.is-total')!
     expect(total.textContent).toBe('Toplam (Kâra Eklenir)+ ₺53,17')
     expect([...document.querySelectorAll('.reports-bridge-modal li:not(.is-total) > b')].map(cell => cell.textContent)).toEqual(['₺22,73', '− ₺7,27', '− ₺68,63'])
@@ -792,13 +792,12 @@ describe('ReportsPage', () => {
     } finally { connectionsFixture.items = undefined }
   })
 
-  it('lists the Genel Bakış Sipariş figure per platform when the card is hovered', async () => {
-    const page = await open()
-    const card = Array.from(page.querySelectorAll<HTMLElement>('.reports-kpis > div')).find(cell => cell.querySelector('.reports-kpi-label')?.textContent === 'Sipariş')!
-    await act(async () => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
-    const rows = Array.from(page.querySelectorAll('.reports-hover-tip.is-floating .reports-tip-split > div'))
-    expect(rows.length).toBeGreaterThan(0)
-    expect(rows[0].querySelector('dt')?.textContent).toBeTruthy()
+  it('lists the Genel Bakış Sipariş figure per platform only while its (i) mark is hovered, never the card or label', async () => {
+    const page = await open(), card = Array.from(page.querySelectorAll<HTMLElement>('.reports-kpis > div')).find(cell => cell.querySelector('.reports-kpi-label')?.textContent === 'Sipariş')!
+    await act(async () => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); card.querySelector('.reports-kpi-text')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    const mark = card.querySelector<HTMLButtonElement>('button.reports-tip-mark')!; expect(page.querySelector('.reports-hover-tip.is-floating')).toBeNull(); expect(mark.getAttribute('aria-label')).toBe('Sipariş hakkında')
+    expect(page.querySelectorAll('.reports-qmark').length).toBe(page.querySelectorAll('button.reports-tip-mark > .reports-qmark').length)
+    await act(async () => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) }); expect(page.querySelectorAll('.reports-hover-tip.is-floating .reports-tip-split > div').length).toBeGreaterThan(0)
   })
 
   it('opens an older shared link on its tab and keeps the unknown city row last', async () => {

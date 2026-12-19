@@ -100,11 +100,13 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
         const start = Math.min(row.from, row.to)
         const width = Math.abs(row.to - row.from) / span * 100
         const opens = row.kind === 'end' || details.has(row.key)
+        const rowName = `${row.kind === 'minus' ? (row.to < row.from ? '+ ' : '− ') : ''}${row.label}`
         return <li key={row.key} className={`reports-tip-host is-${row.kind}${row.kind === 'end' && row.to < 0 ? ' is-negative' : ''}`}>
           <span className="reports-bridge-label">{row.key === 'sales'
-            ? <><button type="button" onClick={() => setOpen(true)} aria-label="Satış tutarı: platformlara göre aç" aria-describedby={`${tip}-${row.key}`}>{row.label}<UiIcon name="chevronRight" size={14} /></button><TipMark /></>
-            : <button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${row.key}`} aria-haspopup={opens ? 'dialog' : undefined}
-              onClick={opens ? () => setDetail(row.key) : undefined}>{`${row.kind === 'minus' ? (row.to < row.from ? '+ ' : '− ') : ''}${row.label}`}<TipMark /></button>}</span>
+            ? <><button type="button" onClick={() => setOpen(true)} aria-label="Satış tutarı: platformlara göre aç">{row.label}<UiIcon name="chevronRight" size={14} /></button><TipMark label={row.label} describes={`${tip}-${row.key}`} /></>
+            : <span className="reports-bridge-text">{opens
+              ? <button type="button" className="reports-bridge-open" aria-haspopup="dialog" onClick={() => setDetail(row.key)}>{rowName}</button>
+              : rowName}<TipMark label={row.label} describes={`${tip}-${row.key}`} /></span>}</span>
           <span className="reports-bridge-track" aria-hidden="true"><i style={{ left: `${(start - low) / span * 100}%`, width: shown ? `${Math.max(0.5, width)}%` : '0%', transitionDelay: `${index * 80}ms` }} /></span>
           <b>{row.kind === 'minus' ? `${row.to < row.from ? '+' : '−'} ${formatTl(Math.abs(row.to - row.from))}` : signedTl(row.to)}</b>
           <span role="tooltip" id={`${tip}-${row.key}`} className="reports-hover-tip"><TipText title={row.label} text={row.note} /></span>
@@ -287,7 +289,7 @@ export function ProfitLedger({ data, money, notes = {} }: { data: ReportSales; m
   const share = (value: number) => `Satış tutarının ${money.total > 0 ? formatPercent(Math.abs(value) / money.total) : '—'} kadarı.`
   const row = (key: string, className: string | undefined, label: string, value: string, note: string, extra?: ReactNode) =>
     <div key={key} className={`reports-tip-host${className ? ` ${className}` : ''}`}>
-      <dt><button type="button" className="reports-tip-trigger" aria-describedby={`${tip}-${key}`}>{label}<TipMark /></button>{extra}</dt>
+      <dt><span className="reports-tip-label">{label}<TipMark label={label} describes={`${tip}-${key}`} /></span>{extra}</dt>
       <dd>{value}</dd>
       <span role="tooltip" id={`${tip}-${key}`} className="reports-hover-tip"><TipText title={label} text={note} /></span>
     </div>
