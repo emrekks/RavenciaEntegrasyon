@@ -7,19 +7,17 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// ARC-010 / PRF-005, phase 1 (14 Dec 2026): the read-only comparison of the shared reference store (SharedReferenceStore)
-// with the per-connection lists it is copied from. For every current list of every connection of a shared marketplace
-// (SharedReferenceScopes) it finds the shared list of the same key and compares the two entry by entry on every content
-// column but SortOrder (a position the brand diff leaves as it was on purpose and no reader orders brands by): how many
-// entries only the connection holds as they are, and how many only the shared list does. A connection list without a shared
-// list yet is MISSING (a list not read again since the store exists: the field and value lists are read on demand); with
-// two connections of one marketplace a different count shows that their lists differ (the store holds the last one copied).
-// It reads only, in SQL (no tenant-scoped entity is queried through EF, so the tenant filter shadow sees nothing of it), and
-// decides nothing. It is measurement code with an exit condition (docs/ISLEYIS-KILAVUZU.md 2.13,
-// ShadowCodeRegistryArchitectureTests family "shared-reference-store").
+// ARC-010 / PRF-005, phase 1 (14 Dec 2026): the read-only comparison of the shared reference store (SharedReferenceStore) with
+// the per-connection lists it is copied from. For every current list of every connection of a shared marketplace it compares
+// the shared list of the same key entry by entry on every content column but SortOrder (a position the brand diff keeps and no
+// reader orders brands by): entries only the connection holds as they are, and only the shared list. A connection list without
+// a shared list yet is MISSING (not read again since the store exists); with two connections of one marketplace a different
+// count shows that their lists differ. It reads only, in SQL (the tenant filter shadow sees nothing of it), and decides nothing:
+// measurement code with an exit condition (docs/ISLEYIS-KILAVUZU.md 2.13, ShadowCodeRegistryArchitectureTests "shared-reference-store").
 internal static class SharedReferenceVerifier
 {
     public const string EnabledKey = "References:SharedStore:Verify";
+    public const bool OnByDefault = true; // since 19 Dec 2026 (off from 14 Dec): the readers move after it shows 0 different lists
 
     public enum Outcome
     {
@@ -103,8 +101,8 @@ internal static class SharedReferenceVerifier
     }
 }
 
-// Runs the comparison in the worker once a day while References:SharedStore:Verify is on (off by default, in production too:
-// the owner or the manager turns it on for the phase 2 measurement). Off, it returns at once and reads nothing. A pass that
+// Runs the comparison in the worker once a day while References:SharedStore:Verify is on (on by code default since 19 Dec 2026;
+// "false" in production.env turns it off). Off, it returns at once and reads nothing. A pass that
 // fails or runs past its limit is logged once and tried again the next day. A read-only pass, so two worker hosts only read twice.
 public sealed class SharedReferenceVerifierService(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider timeProvider,
     ILogger<SharedReferenceVerifierService> logger) : BackgroundService
@@ -115,7 +113,7 @@ public sealed class SharedReferenceVerifierService(IServiceScopeFactory scopes, 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!SharedReferenceStore.IsOn(configuration, SharedReferenceVerifier.EnabledKey)) return;
+        if (!SharedReferenceStore.IsOn(configuration, SharedReferenceVerifier.EnabledKey, SharedReferenceVerifier.OnByDefault)) return;
         try
         {
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
@@ -136,7 +134,9 @@ public sealed class SharedReferenceVerifierService(IServiceScopeFactory scopes, 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             limit.CancelAfter(Limit);
             await using var scope = scopes.CreateAsyncScope();
-            var results = await SharedReferenceVerifier.VerifyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Database.SetCommandTimeout(Limit); // one comparison of 825k brands is one statement: the pass's limit bounds it, not 120 s
+            var results = await SharedReferenceVerifier.VerifyAsync(db, limit.Token);
             SharedReferenceVerifier.Report(logger, results, watch.ElapsedMilliseconds);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)

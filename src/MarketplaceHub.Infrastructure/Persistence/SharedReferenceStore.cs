@@ -15,13 +15,15 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     entry count is checked against the snapshot's.
 // It can never fail the read: the copy runs inside a savepoint, and any error rolls the copy back to it (the connection's
 // own list, its mappings and the job's result stay exactly as without the store), logs a warning and the read goes on. A
-// cancellation still cancels the read, as it would one statement later. Nothing reads the store for a decision yet; the
-// per-connection lists stay the source of every reader (phase 3 moves the readers, kind by kind).
+// cancellation still cancels the read, as it would one statement later. Only the brand picker may read the store, and only
+// while References:SharedStore:Reads is on (SharedReferenceReads, phase 3; off by default); every other reader reads the connection.
 // Which lists are shared (SharedReferenceScopes): the lists of Trendyol, Hepsiburada, n11, Pazarama and PTT AVM, read
 // without a storefront (TrendyolHttpClient.ReadAsync sends none), are the marketplace's public catalogue. Shopify's
 // "categories" are the store's own product types, with the types a user typed on Eşleştirmeler (ReferenceDataService),
-// so they are not shared. The switch References:SharedStore:Writes turns the copy on; it is OFF by default (14 Dec 2026:
-// with one connection per marketplace the copy saves nothing yet and would add ~480 MB and an 824k-row insert to the brand job).
+// so they are not shared. The switch References:SharedStore:Writes turns the copy on. It was OFF by default from 14 Dec 2026
+// (one connection per marketplace: the copy saves nothing yet); ON by code default since 19 Dec 2026 (ARC-010 phase 2: the
+// store fills so the verifier can compare and the readers can move, SharedReferenceReads). Its price: ~930k shared brand rows
+// (~440 MB of table, ~300 MB of key and search indexes) and, on the first copy of a list, one insert of the whole list.
 internal static class SharedReferenceScopes
 {
     private static readonly HashSet<string> SharedPlatforms = new(StringComparer.Ordinal)
@@ -57,15 +59,23 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     public const string WritesKey = "References:SharedStore:Writes";
     private const string Savepoint = "shared_reference_copy";
 
-    // Both store switches (Writes here, SharedReferenceVerifier.EnabledKey) are off by code default; compose passes them
-    // empty unless production.env sets them (MARKETPLACEHUB_SHARED_REFERENCE_WRITES / _VERIFY). Only a readable "true" turns
-    // one on: missing, empty or unreadable is the code default, off.
-    internal static bool IsOn(IConfiguration configuration, string key) => bool.TryParse(configuration[key]?.Trim(), out var on) && on;
+    // The writes and the comparison are ON by code default since 19 Dec 2026, the readers' switch (SharedReferenceReads) OFF;
+    // compose passes them empty unless production.env sets them (MARKETPLACEHUB_SHARED_REFERENCE_WRITES / _VERIFY / _READS). A
+    // readable "true" or "false" decides; missing, empty or unreadable is the switch's code default.
+    public const bool WritesByDefault = true;
+
+    internal static bool IsOn(IConfiguration configuration, string key, bool byDefault) =>
+        bool.TryParse(configuration[key]?.Trim(), out var on) ? on : byDefault;
+
+    // The first copy of a list inserts the whole list in one statement: Trendyol's 825k brands, with the brand search
+    // indexes, measured 33 s on a developer machine; the default 120 s command timeout is too close for the live host.
+    // Only the store's statements get the longer limit, and it is set back when the copy ends.
+    internal static readonly TimeSpan CopyCommandTimeout = TimeSpan.FromMinutes(10);
 
     // The store of a job run, or null when the switch is off: then the read runs exactly as without the store (no
     // statement, savepoint, lock or read of the shared tables).
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
-        IsOn(configuration, WritesKey) ? new SharedReferenceStore(db, timeProvider, logger) : null;
+        IsOn(configuration, WritesKey, WritesByDefault) ? new SharedReferenceStore(db, timeProvider, logger) : null;
 
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
         int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
@@ -84,7 +94,11 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         await active.CreateSavepointAsync(Savepoint, cancellationToken);
         try
         {
-            var outcome = await CopyInSavepointAsync(tenantId, snapshotId, cancellationToken);
+            SharedReferenceCopy outcome;
+            var timeout = db.Database.GetCommandTimeout();
+            db.Database.SetCommandTimeout(CopyCommandTimeout);
+            try { outcome = await CopyInSavepointAsync(tenantId, snapshotId, cancellationToken); }
+            finally { db.Database.SetCommandTimeout(timeout); }
             await active.ReleaseSavepointAsync(Savepoint, cancellationToken);
             if (own is not null) await own.CommitAsync(cancellationToken);
             return outcome;

@@ -8417,6 +8417,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasKey("ListId", "ExternalId");
 
+                    b.HasIndex(new[] { "ListId", "NormalizedName" }, "IX_shared_reference_items_name_prefix");
+
+                    NpgsqlIndexBuilderExtensions.UseCollation(b.HasIndex(new[] { "ListId", "NormalizedName" }, "IX_shared_reference_items_name_prefix"), new[] { null, "C" });
+
+                    b.HasIndex(new[] { "NormalizedName" }, "IX_shared_reference_items_name_trigram");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "NormalizedName" }, "IX_shared_reference_items_name_trigram"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "NormalizedName" }, "IX_shared_reference_items_name_trigram"), new[] { "gin_trgm_ops" });
+
                     b.ToTable("shared_reference_items", "integration");
                 });
 

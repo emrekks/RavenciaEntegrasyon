@@ -211,24 +211,73 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
-    // Off (the default, and an empty or unreadable value as compose passes it), the three write paths of a reference read
-    // send exactly what they sent before the store existed: no statement names a shared table and no savepoint of the copy is
-    // taken. The same runs with the switch on show that the trace would see them.
+    // Off ("false" in production.env), the three write paths of a reference read send exactly what they sent before the store
+    // existed: no statement names a shared table and no savepoint of the copy is taken. Missing, empty or unreadable is the
+    // code default since 19 Dec 2026, on: the same as "true".
     [PostgreSqlFact]
     public async Task SwitchedOff_TheThreeReadPathsSendNoStatementSavepointOrLockOfTheStore()
     {
         var on = await TraceThreePathsAsync("true");
         Assert.Contains(on.Statements, x => x.Contains("FOR UPDATE", StringComparison.Ordinal) && x.Contains("shared_reference_lists", StringComparison.Ordinal));
-        foreach (var writes in new string?[] { null, "", "yes", "false" })
+        foreach (var byDefault in new string?[] { null, "", "yes" })
         {
-            var off = await TraceThreePathsAsync(writes);
-            Assert.DoesNotContain(off.Statements, x => x.Contains("shared_reference", StringComparison.OrdinalIgnoreCase));
-            // The statements are those of the run with the copy on, less exactly the copy's own (every one of which names a shared
-            // table), and the savepoints one fewer per read: the copy's savepoint, one per path (the category tree, the first brand
-            // list stored whole, the changed list on the diff path, the full copy again).
-            Assert.Equal(on.Statements.Where(x => !x.Contains("shared_reference", StringComparison.Ordinal)).Count(), off.Statements.Count);
-            Assert.Equal(on.Savepoints - 4, off.Savepoints);
+            var same = await TraceThreePathsAsync(byDefault);
+            Assert.Equal((on.Statements.Count, on.Savepoints), (same.Statements.Count, same.Savepoints));
         }
+        var off = await TraceThreePathsAsync("false");
+        Assert.DoesNotContain(off.Statements, x => x.Contains("shared_reference", StringComparison.OrdinalIgnoreCase));
+        // The statements are those of the run with the copy on, less exactly the copy's own (every one of which names a shared
+        // table), and the savepoints one fewer per read: the copy's savepoint, one per path (the category tree, the first brand
+        // list stored whole, the changed list on the diff path, the full copy again).
+        Assert.Equal(on.Statements.Where(x => !x.Contains("shared_reference", StringComparison.Ordinal)).Count(), off.Statements.Count);
+        Assert.Equal(on.Savepoints - 4, off.Savepoints);
+    }
+
+    // Phase 3, brands: with References:SharedStore:Reads on, the brand picker reads the shared list, but only while it holds
+    // exactly the connection's current list (same ContentHash and count); otherwise, and with the switch off, the connection's own.
+    // The answers name the connection's snapshot either way. A name changed in the shared rows alone shows which table answered.
+    [PostgreSqlFact]
+    public async Task ReadsOn_TheBrandPickerReadsTheSharedListOnlyWhileItHoldsTheConnectionsList()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-reads", PlatformCodes.Trendyol, environment));
+        var brands = Enumerable.Range(0, 30).Select(i => Brand($"B{i:D4}", $"Marka {i}")).Append(Brand("K1", "Koton")).Append(Brand("K2", "Kotonella")).ToList();
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands);
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == "BRANDS" && x.IsCurrent);
+
+        var off = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().Build());
+        var on = new ReferenceDataService(db, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [SharedReferenceReads.Key] = "true" }).Build());
+        async Task<string> Answers(ReferenceDataService service)
+        {
+            var summary = (await service.BrandSummaryAsync(tenant.Id, connection.Id, CancellationToken.None)).Value!;
+            var first = (await service.SearchBrandsAsync(tenant.Id, connection.Id, null, 5, CancellationToken.None)).Value!;
+            var prefix = (await service.SearchBrandsAsync(tenant.Id, connection.Id, "kot", 10, CancellationToken.None)).Value!;
+            var fragment = (await service.SearchBrandsAsync(tenant.Id, connection.Id, "ARKA 2", 10, CancellationToken.None)).Value!;
+            var id = (await service.SearchBrandsAsync(tenant.Id, connection.Id, "B0007", 10, CancellationToken.None)).Value!;
+            var lookup = (await service.LookupBrandsAsync(tenant.Id, connection.Id, ["K2", "B0003", "YOK"], CancellationToken.None)).Value!;
+            Assert.All(new[] { summary, first, prefix, fragment, id, lookup }, x => Assert.Equal((snapshot.Id, snapshot.ItemCount), (x.SnapshotId, x.ItemCount)));
+            return string.Join(" | ", new[] { first, prefix, fragment, id, lookup }.Select(x => string.Join(",", x.Items.Select(i => $"{i.ExternalId}={i.Name}"))));
+        }
+
+        // The store holds the connection's list: both switches give the same answers.
+        var own = await Answers(off);
+        Assert.Contains("K1=Koton,K2=Kotonella", own, StringComparison.Ordinal);
+        Assert.Equal(own, await Answers(on));
+
+        // A name changed in the shared rows only: Reads on answers from them, off from the connection.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE integration.shared_reference_items i SET "Name" = 'Koton Ortak'
+            FROM integration.shared_reference_lists l WHERE l."Id" = i."ListId" AND l."Environment" = {environment} AND i."ExternalId" = 'K1'
+            """);
+        Assert.Equal(own, await Answers(off));
+        Assert.Equal(own.Replace("K1=Koton,", "K1=Koton Ortak,", StringComparison.Ordinal), await Answers(on));
+
+        // The shared list no longer holds the connection's list (another hash): Reads on falls back to the connection's own.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.shared_reference_lists SET "ContentHash" = 'ANOTHER' WHERE "Environment" = {environment}""");
+        Assert.Equal(own, await Answers(on));
+        await transaction.RollbackAsync();
     }
 
     private async Task<StoreTrace> TraceThreePathsAsync(string? writes)
