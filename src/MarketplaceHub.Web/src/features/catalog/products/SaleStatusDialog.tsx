@@ -12,11 +12,13 @@ import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/
 import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
 import { saleChanges, saleRow, saleRowUnchosen, saleSendLabel } from './sale-flow-text'
 import type { SaleStore } from './sale-request'
+import type { BulkScope } from './bulk-actions'
 import './sale-status.css'
 
-type Props = { productIds: string[]; close?: boolean; platformCode?: string; onClose: () => void; onQueued: (queued: QueuedSale[], close: boolean) => void }
+// scope: over a filter (the list head's Toplu İşlemler) the line under the title says so.
+type Props = { productIds: string[]; close?: boolean; platformCode?: string; scope?: BulkScope; onClose: () => void; onQueued: (queued: QueuedSale[], close: boolean) => void }
 
-export function SaleStatusDialog({ productIds, close: asked, platformCode, onClose, onQueued }: Props) {
+export function SaleStatusDialog({ productIds, close: asked, platformCode, scope = 'selection', onClose, onQueued }: Props) {
   const windowId = useRef(newIdempotencyKey())
   // The stores the owner ticked off (from the selection bar every store that would change starts ticked) or, asked from a row
   // where nothing is chosen for him, the ones he ticked on.
@@ -68,7 +70,9 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, onClo
   const pick = (closing: boolean) => { if (closing !== picked) setToggled(new Set()); setPicked(closing); setFailures({}) }
 
   const title = direction === undefined ? 'Satış Durumunu Güncelle' : `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`
-  return <RrModal crumb="Ürünler" title={title} desc={preview.data ? `${preview.data.modelCount.toLocaleString('tr-TR')} model seçili` : 'Seçili modeller okunuyor…'} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
+  const modelCount = preview.data?.modelCount.toLocaleString('tr-TR')
+  const desc = scope === 'filter' ? (modelCount ? `Filtredeki ${modelCount} model` : 'Filtredeki modeller okunuyor…') : modelCount ? `${modelCount} model seçili` : 'Seçili modeller okunuyor…'
+  return <RrModal crumb="Ürünler" title={title} desc={desc} size="md" modalClass="rr-sale-modal" locked={sending} onClose={leave} foot={<>
     <span className="rr-note" role="status">{Object.keys(failures).length ? 'Gönderilemeyen mağazanın nedeni satırında yazıyor.' : 'Sonucu bildirimlerde görürsünüz.'}</span>
     <button type="button" className="rr-btn" onClick={leave} disabled={sending}>Vazgeç</button>
     <button type="button" className={`rr-btn ${direction ? 'rr-danger' : 'rr-primary'}`} onClick={() => void send()} disabled={sending || !chosen.length}>

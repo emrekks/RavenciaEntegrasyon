@@ -22,6 +22,7 @@ import './bulk-publish-window.css'
 import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import { queryKeys } from '../../../shared/api/query-keys'
+import type { BulkScope } from './bulk-actions'
 
 export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
@@ -39,9 +40,11 @@ const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 // with their reason.
 // Its second tab, "Eksikleri Gider", lists what holds the records back store by store, in numbered steps, and maps it in place
 // (publish-gaps). What was chosen there stays while the tabs change and is asked about before the window closes.
-export function BulkPublishDialog({ productIds, cardCount, connections, products, onClose, onDone }: {
+export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', connections, products, onClose, onDone }: {
   productIds: string[]
   cardCount: number
+  // Over a filter (the list head's Toplu İşlemler) the line under the title says "Filtredeki".
+  scope?: BulkScope
   connections: MarketplaceConnection[]
   products?: Product[]
   onClose: () => void
@@ -79,7 +82,8 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
   const checking = !readiness.done || readiness.rechecking.size > 0
   // A store the checks hold back entirely is not published to, also when it was picked before they said so.
   const connectionIds = pickedIds.filter(id => !allRecordsBlocked(readiness.byConnection.get(id)))
-  const models = modelCodesText(knownRecords)
+  const selectedModels = modelCodesText(knownRecords)
+  const models = scope === 'filter' && selectedModels ? `Filtredeki ${selectedModels.replace(' model seçili:', ' model:')}` : selectedModels
   // A record the list has no status for, and whose publication status says it is not out there, counts as not published.
   const summaries = useMemo(() => new Map(connections.map(connection => {
     if (!selectedRecords) return [connection.id, null]
@@ -172,7 +176,7 @@ export function BulkPublishDialog({ productIds, cardCount, connections, products
         <header>
           <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazar yerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
           <button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
-          <small title={models || undefined}>{models || `Seçili ${cardCount.toLocaleString('tr-TR')} ürün kartı (${productIds.length.toLocaleString('tr-TR')} katalog kaydı)`}</small>
+          <small title={models || undefined}>{models || `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ${cardCount.toLocaleString('tr-TR')} ürün kartı (${productIds.length.toLocaleString('tr-TR')} katalog kaydı)`}</small>
           {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gapSummary?.total ?? null : null} onChange={setTab} />}
         </header>
         {connections.length > 0 && <Suspense fallback={null}><PublishGapsTab active={tab === 'gaps'} readiness={readiness} connections={connections} products={knownRecords} filter={gapFilter}
