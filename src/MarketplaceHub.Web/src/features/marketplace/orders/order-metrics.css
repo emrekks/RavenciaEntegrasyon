@@ -43,7 +43,7 @@
 /* A card lists more from the (i) beside its title (countries, stores; hover or focus on the mark, Esc closes): a small panel under it. It must open over the tab bar and
    the filter card below (the tab bar sits at z-index 80): the row of cards is raised above it while one is open. */
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics article.rr-metric-tipped { position: relative; }
-:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics:has(.rr-metric-tipped:not([data-tip-dismissed]):has(.rr-tip-mark:is(:hover, :focus-visible))) { position: relative; z-index: 90; }
+:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics:has(.rr-metric-tipped .rr-tip-mark:is(:hover, :focus-visible)) { position: relative; z-index: 90; }
 /* Each card sits on its own layer (it lifts on hover), so a later card paints over an earlier one's panel: the card
    whose panel is open is raised above its neighbours. */
 :is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer) .rr-metrics article.rr-metric-tipped:not([data-tip-dismissed]):has(.rr-tip-mark:is(:hover, :focus-visible)) { z-index: 3; }

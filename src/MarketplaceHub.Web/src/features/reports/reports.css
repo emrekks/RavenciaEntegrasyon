@@ -951,7 +951,7 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 /* Günler: the columns take the card's height; the best, the average and the comparison under them. */
 /* Under the columns one row of three facts divided by hairlines, no boxes (owner, 7 Nov 2026): a short name (its
    explanation under the pointer), one figure and one short line, none of them wrapping. */
-.app-shell.stitch-shell main .reports-page .reports-period-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); margin: 0; padding-top: 14px; border-top: 1px solid var(--rv-color-border); }
+.app-shell.stitch-shell main .reports-page .reports-period-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(max-content, 1fr); margin: 0; padding-top: 14px; border-top: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 14px; container-type: inline-size; border-left: 1px solid var(--rv-color-border); }
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div:first-child { padding-left: 0; border-left: 0; }
 .app-shell.stitch-shell main .reports-page .reports-period-facts > div:last-child { padding-right: 0; }
