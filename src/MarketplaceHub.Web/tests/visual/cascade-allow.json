@@ -93,7 +93,7 @@
     },
     {
       "id": "unlayer-states-design-system",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/styles/design-system.css",
       "from": "features",
       "to": null,
@@ -106,7 +106,7 @@
     },
     {
       "id": "unlayer-states-filter-price-stock",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/catalog/products/filter-price-stock.css",
       "from": "features",
       "to": null,
@@ -119,7 +119,7 @@
     },
     {
       "id": "unlayer-states-stock-resend",
-      "commit": "layer-states",
+      "commit": "56d69c49f",
       "file": "src/features/catalog/products/stock-resend.css",
       "from": "features",
       "to": null,
@@ -132,7 +132,7 @@
     },
     {
       "id": "unlayer-states-publish-gaps",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/catalog/products/publish-gaps/publish-gaps.css",
       "from": "features",
       "to": null,
@@ -145,7 +145,7 @@
     },
     {
       "id": "unlayer-states-mapping-design-system",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/marketplace/mappings/mapping-design-system.css",
       "from": "features",
       "to": null,
@@ -158,7 +158,7 @@
     },
     {
       "id": "unlayer-states-value-picker",
-      "commit": "layer-states",
+      "commit": "56d69c49f",
       "file": "src/features/marketplace/mappings/value-picker.css",
       "from": "features",
       "to": null,
@@ -171,7 +171,7 @@
     },
     {
       "id": "unlayer-states-marketplace-comparison",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/operations/marketplace-comparison.css",
       "from": "features",
       "to": null,
@@ -184,7 +184,7 @@
     },
     {
       "id": "unlayer-states-marketplace-comparison-result",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/operations/marketplace-comparison-result.css",
       "from": "features",
       "to": null,
@@ -197,7 +197,7 @@
     },
     {
       "id": "unlayer-states-reports",
-      "commit": "layer-states",
+      "commit": "9a2a3c32d",
       "file": "src/features/reports/reports.css",
       "from": "features",
       "to": null,
