@@ -1,3 +1,17 @@
 {
-  "count": 21
+  "count": 21,
+  "reasons": {
+    "D3|reports": "Locked report design: the hero figure sizes itself to its card (container-query font-size, reports.css .reports-hero-value strong) so a long value is never cut; the size is fluid by design, not a scale step.",
+    "D9|reports": "Locked report design (rule 4): cards side by side share one height, so the shorter card keeps free space below its content instead of the cards differing in height.",
+    "D9|reports-geo": "Locked report design (rule 4): side-by-side panels share one height; the shorter one keeps free space.",
+    "D9|reports-ops": "Locked report design (rule 4): side-by-side panels share one height; the shorter one keeps free space.",
+    "D9|reports-products": "Locked report design (rule 4): side-by-side panels share one height; the shorter one keeps free space.",
+    "K9|reports-profit": "Locked report design (rule 10): a strip of 5 cards keeps one row only from the width where its widest card fits on one line; below that it is 3 + 2 (2 + 2 + 1 on a phone) and the last row fills the width so no empty cell is left.",
+    "K9|reports-products": "Locked report design (rule 10): a strip of 5 cards keeps one row only from the width where its widest card fits on one line; below that the last row fills the width (2 + 2 + 1 on a phone) so no empty cell is left.",
+    "K9|reports-stock": "Locked report design (rule 10): 13 figure cards cannot be equal rows at every width; the layouts are the approved 5+4+4, 4+3+3+3 and 3+3+3+2+2 and the short last row fills the width.",
+    "K1|reports-profit": "Wide data table (many money columns): it scrolls sideways inside its own box instead of cutting columns; the table is the content.",
+    "K1|reports-products": "Wide data table (about 1750 px of product, quantity and money columns): it scrolls sideways inside its own box instead of cutting columns.",
+    "K1|returns": "Wide returns table: sideways scroll is the owner's accepted behaviour (Iadeler table, owner 5 Dec).",
+    "K1|promotions": "Wide commission table (about 1250 px of tariff columns): it scrolls sideways inside its own box."
+  }
 }
