@@ -228,7 +228,7 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   aynı SQL listesi çalışır; bellek içi gruplama yalnız testlerde referanstır. Bağ denetiminin sonucu kiracı başına 15 sn tutulur,
   kart ya da varyant kaydedilince hemen düşer (`CatalogProductQueryService.cs` › `FamilyIdMatchesModelCodeRuleAsync`, `WithRuleModelsAsync`).
 - **Seçim çubuğu** (seçim varken açılır; `bulk-actions.ts` › `bulkActions`): **Düzenle** (Fiyat Düzenle, Stok Düzenle, Değer Ata),
-  **Pazaryeri** (Yayınla, Pazaryerinde Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
+  **Pazaryeri** (Yayınla, Ürün Bilgilerini Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
   Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
 
