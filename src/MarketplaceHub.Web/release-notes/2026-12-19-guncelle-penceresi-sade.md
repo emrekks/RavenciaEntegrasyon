@@ -1,1 +1,1 @@
-Ürün Bilgilerini Güncelle penceresi sadeleşti: üst yazı, açıklama ve nokta ayraçları kalktı
+Ürün Bilgilerini Güncelle penceresi sadeleşti, gereksiz yazılar ve nokta ayraçları kalktı
