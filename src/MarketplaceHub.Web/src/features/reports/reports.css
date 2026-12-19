@@ -99,6 +99,12 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
   margin: 0; padding: 0; color: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-align: left; text-transform: none; white-space: normal; background: none; border: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hover-tip.reports-hover-tip.reports-hover-tip > b, .rr-layer.rr-layer .reports-bridge-modal .reports-hover-tip.reports-hover-tip.reports-hover-tip > b { color: var(--rv-color-ink);
   font-weight: 600; }
+/* These three change what the unlayered .reports-hover-tip rule above sets (opacity, visibility, top, bottom, left, right), so they stay unlayered: in @layer features they lost to it and no explanation ever opened. */
+.app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-below] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-below] > .reports-hover-tip { top: calc(100% + 6px); bottom: auto; }
+.app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-end] > .reports-hover-tip { right: 0; left: auto; }
+/* An explanation opens from the round "i" beside its name (its own button: pointer on it, keyboard focus on it, a tap), never from the name's text or the whole row; Esc closes it (data-tip-dismissed, shared/touch-tips.ts). */
+.app-shell.stitch-shell main .reports-page .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
+  visibility: visible; transform: none; }
 .app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top;
   color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-tip-label, .rr-layer .reports-bridge-modal .reports-tip-label { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden;
@@ -528,8 +534,6 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 }
 .app-shell.stitch-shell main .reports-page .reports-panel { position: relative; }
 .app-shell.stitch-shell main .reports-page .reports-panel-title { flex: 1 1 160px; min-width: 0; }
-.app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-below] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-below] > .reports-hover-tip { top: calc(100% + 6px); bottom: auto; }
-.app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-end] > .reports-hover-tip { right: 0; left: auto; }
 
 /* Report cards: a plain card on the surface colour, its title row, actions and charts that grow from zero once, when
    the card first comes into view (the components set the final size then; these transitions animate the change). */
@@ -875,9 +879,6 @@ main .rr.rr.reports-payout-filters .reports-payout-range > span { display: grid;
 /* A row's explanation: a card over the row, what the figure is in bold on its first line and how it is worked out
    under it, in the body size; it fades and rises in a little. */
 /* The lines inside keep the card's own type whatever row they sit in (a row's amount is bold, right-aligned, on one line). */
-/* An explanation opens from the round "i" beside its name (its own button: pointer on it, keyboard focus on it, a tap), never from the name's text or the whole row; Esc closes it (data-tip-dismissed, shared/touch-tips.ts). */
-.app-shell.stitch-shell main .reports-page .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
-  visibility: visible; transform: none; }
 .app-shell.stitch-shell main .reports-page .reports-qmark:hover, .rr-layer .reports-bridge-modal .reports-qmark:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-tip-label:focus-visible, .rr-layer .reports-bridge-modal .reports-tip-label:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 /* What the bridge's estimate leaves out: a ruled block of name and content rows (the cost entered as a bar, the
