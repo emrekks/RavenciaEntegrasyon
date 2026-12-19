@@ -17,11 +17,12 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persi
 list_end="$(grep -n '^  api:' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
 line="$(grep -n 'MarketplaceSync__OfferWriteModel__Mirror' "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
-# F2: the per-platform decision switch (OfferWriteShadow.DecideFromKey) for all six platforms, default empty (LEGACY), in the same list.
+# F2-F3: the per-platform decision switch (OfferWriteShadow.DecideFromKey) for all six platforms, default empty (the code's
+# default, OfferWriteShadow.ModelByDefault; LEGACY turns a platform back), in the same list.
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.Decision.cs")" '"MarketplaceSync:OfferWriteModel:DecideFrom"' "decision key matches the compose variables"
 for platform in TRENDYOL HEPSIBURADA N11 PAZARAMA PTTAVM SHOPIFY; do
   # shellcheck disable=SC2016
-  assert_contains "$production" "MarketplaceSync__OfferWriteModel__DecideFrom__${platform}: \"\${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_${platform}:-}\"" "$platform decision switch default legacy"
+  assert_contains "$production" "MarketplaceSync__OfferWriteModel__DecideFrom__${platform}: \"\${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_${platform}:-}\"" "$platform decision switch default empty (code default)"
   line="$(grep -n "MarketplaceSync__OfferWriteModel__DecideFrom__${platform}:" "$repository_root/deploy/compose/compose.production.yaml" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$platform decision line is in the shared environment list"
 done

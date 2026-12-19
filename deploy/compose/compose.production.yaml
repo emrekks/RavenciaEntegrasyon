@@ -40,9 +40,10 @@ services:
       # Offer write model mirror (OfferWriteShadow.MirrorKey, owner go 10 Dec 2026): off unless set. Turned on with
       # MARKETPLACEHUB_OFFER_WRITE_MIRROR=true in production.env and a redeploy; compose passes only the variables named here.
       MarketplaceSync__OfferWriteModel__Mirror: "${MARKETPLACEHUB_OFFER_WRITE_MIRROR:-false}"
-      # Offer write model F2 (OfferWriteShadow.DecideFromKey, owner approval 13 Dec 2026): a platform's automatic send decision
-      # comes from the model only with MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_<PLATFORM>=MODEL in production.env and a redeploy
-      # (an owner step each way); empty = LEGACY. Read at process start only; compose passes only the variables named here.
+      # Offer write model F2-F3 (OfferWriteShadow.DecideFromKey, owner approval 13 Dec 2026): empty = the code's default
+      # (OfferWriteShadow.ModelByDefault: the platforms whose automatic send decision comes from the model); MODEL or LEGACY in
+      # MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_<PLATFORM> in production.env and a redeploy overrides it (LEGACY is the way back).
+      # Read at process start only; compose passes only the variables named here.
       MarketplaceSync__OfferWriteModel__DecideFrom__TRENDYOL: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_TRENDYOL:-}"
       MarketplaceSync__OfferWriteModel__DecideFrom__HEPSIBURADA: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_HEPSIBURADA:-}"
       MarketplaceSync__OfferWriteModel__DecideFrom__N11: "${MARKETPLACEHUB_OFFER_WRITE_DECIDE_FROM_N11:-}"

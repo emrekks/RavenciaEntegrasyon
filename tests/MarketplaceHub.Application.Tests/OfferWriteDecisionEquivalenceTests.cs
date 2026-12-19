@@ -253,7 +253,26 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         var configured = OfferWriteShadow.ForConfiguration(config, null);
         Assert.True(configured.DecidesFromModel("TRENDYOL"));
         Assert.False(configured.DecidesFromModel("N11"));
-        Assert.False(configured.DecidesFromModel("SHOPIFY"));
         Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).DecidesFromModel("TRENDYOL"));
+    }
+
+    // F3: an empty or missing switch is the code's default (OfferWriteShadow.ModelByDefault); LEGACY, or any other value, turns a
+    // platform back to the legacy decision.
+    [Fact]
+    public void An_empty_switch_takes_the_code_default_and_LEGACY_turns_a_platform_back()
+    {
+        foreach (var platform in PlatformProfile.All.Select(profile => profile.Code))
+        {
+            var mirrorOnly = new Dictionary<string, string?> { [OfferWriteShadow.MirrorKey] = "true" };
+            var empty = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = " " };
+            var legacy = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = "legacy" };
+            var typo = new Dictionary<string, string?>(mirrorOnly) { [$"{OfferWriteShadow.DecideFromKey}:{platform}"] = "MODLE" };
+            var byDefault = OfferWriteShadow.ModelByDefault.Contains(platform);
+            Assert.Equal(byDefault, OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(mirrorOnly).Build(), null).DecidesFromModel(platform));
+            Assert.Equal(byDefault, OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(empty).Build(), null).DecidesFromModel(platform));
+            Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(legacy).Build(), null).DecidesFromModel(platform));
+            Assert.False(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().AddInMemoryCollection(typo).Build(), null).DecidesFromModel(platform));
+        }
+        Assert.Equal(new[] { PlatformCodes.Trendyol }, OfferWriteShadow.ModelByDefault.Order(StringComparer.Ordinal));
     }
 }
