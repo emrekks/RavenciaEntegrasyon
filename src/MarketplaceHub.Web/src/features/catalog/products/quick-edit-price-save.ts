@@ -86,20 +86,21 @@ function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>,
 // so a resend of a lost answer replays it and the next Kaydet really runs again what did not succeed). A request that fails
 // as a whole fails each of its cells; an answer that is not the expected one (no body, no rows list, a shorter one) fails
 // the cells it does not answer in the same plain words, never with the browser's own error text.
-async function sendCells(planned: ReadonlyArray<Extract<PlannedCell, { kind: 'panel' | 'offer' }>>): Promise<PriceCellResult[]> {
-  const outcomes = await sendVariantBulkRows(planned.map(item => item.cell), quickPriceReason)
+async function sendCells(planned: ReadonlyArray<Extract<PlannedCell, { kind: 'panel' | 'offer' }>>, onProgress?: (done: number, total: number) => void): Promise<PriceCellResult[]> {
+  const outcomes = await sendVariantBulkRows(planned.map(item => item.cell), quickPriceReason, onProgress)
   return planned.map((item, index) => { const outcome = outcomes[index]; return outcome?.ok ? cellOutcome(item, outcome.result) : refused(outcome?.error) })
 }
 
-// Writes every draft in its order and answers each, as the window answered them one request at a time.
-export async function savePriceCells(drafts: ReadonlyArray<PriceCellDraft>): Promise<PriceCellResult[]> {
+// Writes every draft in its order and answers each, as the window answered them one request at a time. onProgress: the cells
+// of the bulk requests written so far (the filter-wide price change shows it).
+export async function savePriceCells(drafts: ReadonlyArray<PriceCellDraft>, onProgress?: (done: number, total: number) => void): Promise<PriceCellResult[]> {
   const planned = drafts.map(planPriceCell)
   const results: PriceCellResult[] = new Array(planned.length)
   let pending: number[] = []
   const flush = async () => {
     if (!pending.length) return
     const indexes = pending; pending = []
-    const outcomes = await sendCells(indexes.map(index => planned[index] as Extract<PlannedCell, { kind: 'panel' | 'offer' }>))
+    const outcomes = await sendCells(indexes.map(index => planned[index] as Extract<PlannedCell, { kind: 'panel' | 'offer' }>), onProgress)
     indexes.forEach((index, at) => { results[index] = outcomes[at] })
   }
   for (const [index, item] of planned.entries()) {

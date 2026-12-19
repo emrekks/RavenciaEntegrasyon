@@ -156,9 +156,9 @@ describe('the list head’s Toplu İşlemler over a filter', () => {
     const open = filter()
     expect(bulkMenu().flatMap(entry => entry.actions)).toHaveLength(bulkActions.length)
     const off = bulkActions.filter(action => !bulkItemState(action, open).enabled).map(action => action.id)
-    expect(off).toEqual(['edit.price', 'edit.stock', 'more.delete'])
+    expect(off).toEqual(['more.delete'])
     expect(state('more.delete', open).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
-    expect(state('edit.price', open).text).toBe('Filtrede yakında; şimdilik ürünleri seçerek kullanın')
+    expect(state('edit.price', open).text).toBe('Fiyatları tek seferde güncelle')
     // Not offered comes before a role's reason.
     expect(state('more.delete', filter({ deleteDenied: true })).text).toBe('Filtreyle silinmez; silmek için ürünleri seçin')
     expect(state('edit.field', filter({ elevatedDenied: true })).text).toBe('Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.')
