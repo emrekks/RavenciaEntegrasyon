@@ -215,7 +215,12 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     onClose={close}
     onSend={fields => void send(fields)}>
     {only && onlyState ? <section className="platform-update-section bulk-platform-update-products" aria-label="Güncellenecek ürün">
-      <ul><li><span><strong title={only.title}>{only.title}</strong>{only.modelCode && <small>{only.modelCode}</small>}</span><span className={`publish-platform-status status-${onlyState.tone}`}><i aria-hidden="true" />{onlyState.text}</span></li></ul>
+      <ul>
+        <li>
+          <span><strong title={only.title}>{only.title}</strong>{only.modelCode && <small>{only.modelCode}</small>}</span>
+          <span className={`publish-platform-status status-${onlyState.tone}`}><i aria-hidden="true" />{onlyState.text}</span>
+        </li>
+      </ul>
     </section> : <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
       <header className="platform-update-section-head">
         <div>
