@@ -166,6 +166,77 @@ public sealed class WalDeltaRulesTests
         Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.WalDeltaStaleNotice(new OffsiteBackupSettingsService.State(), now));
     }
 
+    // The nightly full copy's reserve (OPS-004): the last copy + 10 %, nothing without a copy; sizes as the panel shows them.
+    [Fact]
+    public void TheFullCopyReserveIsTheLastCopyPlusTenPercent()
+    {
+        Assert.Equal(0, OffsiteBackupRules.SetCopyReserve(null));
+        Assert.Equal(0, OffsiteBackupRules.SetCopyReserve(0));
+        Assert.Equal(1_100, OffsiteBackupRules.SetCopyReserve(1_000));
+        Assert.Equal(1_346_065_873, OffsiteBackupRules.SetCopyReserve(1_223_696_248));
+        Assert.Equal("1,1 GB", OffsiteBackupRules.FormatSize(1_223_696_248));
+        Assert.Equal("512 KB", OffsiteBackupRules.FormatSize(524_288));
+        Assert.Equal("0 B", OffsiteBackupRules.FormatSize(-5));
+    }
+
+    // Drive's about.storageQuota: figures are int64 strings; no limit means unlimited storage; an unreadable figure is no number.
+    [Fact]
+    public void TheStorageQuotaIsReadAsGoogleDocumentsIt()
+    {
+        var limited = GoogleDriveApi.ParseQuota(new() { Limit = "16106127360", Usage = "14500000000", UsageInDrive = "14000000000", UsageInDriveTrash = "200000000" });
+        Assert.Equal((16_106_127_360L, 14_500_000_000L, 14_000_000_000L, 200_000_000L), (limited.Limit!.Value, limited.Usage, limited.UsageInDrive, limited.UsageInDriveTrash));
+        Assert.Equal(1_606_127_360L, limited.Free);
+        var unlimited = GoogleDriveApi.ParseQuota(new() { Usage = "5" });
+        Assert.Null(unlimited.Limit);
+        Assert.Null(unlimited.Free);
+        Assert.Equal((long?)0, new DriveStorageQuota(10, 25, 0, 0).Free);
+        Assert.Throws<GoogleDriveException>(() => GoogleDriveApi.ParseQuota(null));
+        Assert.Throws<GoogleDriveException>(() => GoogleDriveApi.ParseQuota(new() { Limit = "", Usage = "5" }));
+        Assert.Throws<GoogleDriveException>(() => GoogleDriveApi.ParseQuota(new() { Limit = "10" }));
+    }
+
+    // A read marks Drive short while less is free than the next full copy needs; unlimited storage never is.
+    [Fact]
+    public void AStorageReadMarksDriveShortUntilThereIsRoomAgain()
+    {
+        var now = new DateTimeOffset(2026, 12, 19, 21, 5, 0, TimeSpan.Zero);
+        var state = new OffsiteBackupSettingsService.State { LastSize = 1_000 };
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(10_000, 9_000, 8_000, 100), now);
+        Assert.Equal((10_000L, 9_000L, 8_000L, 100L, now, now), (state.DriveQuotaLimit!.Value, state.DriveQuotaUsage!.Value, state.DriveQuotaUsageInDrive!.Value, state.DriveQuotaUsageInTrash!.Value, state.DriveQuotaCheckedAt!.Value, state.DriveSpaceShortSince!.Value));
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(10_000, 9_000, 8_000, 0), now.AddDays(1));
+        Assert.Equal(now, state.DriveSpaceShortSince);
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(10_000, 8_900, 8_000, 0), now.AddDays(2));
+        Assert.Null(state.DriveSpaceShortSince);
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(null, 99_999, 0, 0), now.AddDays(3));
+        Assert.Null(state.DriveSpaceShortSince);
+        Assert.Null(state.DriveQuotaLimit);
+    }
+
+    // The bell: deltas held for space while the worker still runs turns, or a recent storage read that is short; the stale
+    // notice gives way to it while the deltas are held.
+    [Fact]
+    public void TheDriveSpaceNoticeStandsWhileDeltasWaitOrDriveIsShort()
+    {
+        var now = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
+        var held = new OffsiteBackupSettingsService.State
+        {
+            WalDeltaSpaceHeldSince = now.AddHours(-2),
+            WalDeltaLastRunAt = now.AddMinutes(-5),
+            WalDeltaLastError = WalDeltaRules.SpaceHeldMessage(3, 300_000_000, 1_000_000_000, 1_346_065_873),
+        };
+        var notice = MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(held, now)!;
+        Assert.Equal(("offsite-backup-drive-space", "Drive Alanı Yetmiyor", AttentionNoticePolicy.OffsiteBackupFailingCode), (notice.Key, notice.Title, notice.Code));
+        Assert.Contains("3 WAL artığı", notice.Message, StringComparison.Ordinal);
+        Assert.Contains("tam yedek önceliklidir", notice.Message, StringComparison.Ordinal);
+        Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(held, now.AddHours(2)));
+
+        var shortOne = new OffsiteBackupSettingsService.State { LastSize = 1_223_696_248, DriveQuotaLimit = 16_106_127_360, DriveQuotaUsage = 15_000_000_000, DriveQuotaCheckedAt = now.AddHours(-15), DriveSpaceShortSince = now.AddDays(-1) };
+        notice = MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(shortOne, now)!;
+        Assert.Contains("gece tam yedeği yaklaşık 1,3 GB istiyor", notice.Message, StringComparison.Ordinal);
+        Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(shortOne, now.AddHours(12)));
+        Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(new OffsiteBackupSettingsService.State(), now));
+    }
+
     [Fact]
     public void AFolderBeingPublishedIsNotRead()
     {
@@ -522,6 +593,63 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
         {
             if (logLevel == Microsoft.Extensions.Logging.LogLevel.Error) Errors++;
         }
+    }
+
+    // The nightly full copy comes first (OPS-004): a delta goes only while the free space left after it still holds the full
+    // copy's reserve (the last copy + 10 %); the rest waits, in order, with the space notice's mark and the storage figures
+    // recorded. Room again sends them; a storage read that fails sends nothing.
+    [PostgreSqlFact]
+    public async Task Copier_HoldsDeltasBackWhileTheyWouldEatTheFullCopysReserve()
+    {
+        await using var db = fixture.CreateContext();
+        var (service, google, clock, tenantId) = await ConnectedAsync(db);
+        using var root = new TempBackupRoot();
+        var copier = Copier(service, google, root, clock);
+        await service.MutateStateAsync(tenantId, value => { value.LastSize = 1_000; return true; }, CancellationToken.None);
+        var first = WalDeltaHost.Name(9, 7, 0x12, 0x15);
+        var second = WalDeltaHost.Name(9, 22, 0x16, 0x16);
+        WalDeltaHost.Publish(root, [(first, WalDeltaHost.Age("delta one")), (second, WalDeltaHost.Age("delta two"))]);
+        long Size(string name) => new FileInfo(Path.Combine(WalDeltaHost.Directory(root), name)).Length;
+
+        // Room for the reserve (1 100 bytes) and the first delta, one byte short of the second.
+        var free = 1_100 + Size(first) + Size(second) - 1;
+        google.Quota = new DriveStorageQuota(100_000, 100_000 - free, 90_000, 0);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        var folder = google.ChildFolders[WalDeltaRules.DriveFolderName];
+        Assert.Equal([first], google.ChildFiles[folder].Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(1, google.QuotaCalls);
+        var state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        var heldSince = clock.Now;
+        Assert.Equal(heldSince, state.WalDeltaSpaceHeldSince);
+        Assert.Contains("Google Drive alanı yetmiyor: 1 WAL artığı", state.WalDeltaLastError, StringComparison.Ordinal);
+        Assert.Equal((100_000L, 100_000L - free, clock.Now), (state.DriveQuotaLimit!.Value, state.DriveQuotaUsage!.Value, state.DriveQuotaCheckedAt!.Value));
+        Assert.Null(state.WalDeltaLastSuccessAt);
+        Assert.True(state.WalDeltaSent!.ContainsKey(first));
+
+        // Still short: nothing more goes, the mark keeps its first time.
+        clock.Now = clock.Now.AddMinutes(15);
+        google.Quota = new DriveStorageQuota(100_000, 100_000 - (1_100 + Size(second) - 1), 90_000, 0);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.False(google.ChildFiles[folder].ContainsKey(second));
+        Assert.Equal(heldSince, (await service.LoadAsync(tenantId, CancellationToken.None)).State.WalDeltaSpaceHeldSince);
+
+        // Unlimited storage: the delta goes and the mark goes.
+        clock.Now = clock.Now.AddMinutes(15);
+        google.Quota = new DriveStorageQuota(null, 100_000, 90_000, 0);
+        Assert.Equal(WalDeltaRunResult.Done, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.ChildFiles[folder].ContainsKey(second));
+        state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal(((DateTimeOffset?)null, (string?)null, (DateTimeOffset?)clock.Now), (state.WalDeltaSpaceHeldSince, state.WalDeltaLastError, state.WalDeltaLastSuccessAt));
+        Assert.Null(state.DriveQuotaLimit);
+
+        // The storage cannot be read: nothing is sent (the full copy's room is unknown), the next turn tries again.
+        var third = WalDeltaHost.Name(9, 37, 0x17, 0x17);
+        WalDeltaHost.Publish(root, [(third, WalDeltaHost.Age("delta three"))]);
+        google.QuotaFails = new GoogleDriveException("DRIVE_HTTP_500", "Drive alanı okunamadı (HTTP 500).");
+        clock.Now = clock.Now.AddMinutes(15);
+        Assert.Equal(WalDeltaRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.False(google.ChildFiles[folder].ContainsKey(third));
+        Assert.Contains("Drive alanı okunamadı", (await service.LoadAsync(tenantId, CancellationToken.None)).State.WalDeltaLastError, StringComparison.Ordinal);
     }
 
     // The turn takes the off-site copy's advisory lock (OFFSITE1): while the full set copy (or another worker) holds it, the

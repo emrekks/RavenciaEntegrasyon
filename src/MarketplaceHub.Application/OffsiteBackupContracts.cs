@@ -167,6 +167,24 @@ public static partial class OffsiteBackupRules
     public static int ClampKeepDays(int? value) => Math.Clamp(value ?? DefaultKeepDays, MinimumKeepDays, MaximumKeepDays);
     public static int ClampKeepMonths(int? value) => Math.Clamp(value ?? DefaultKeepMonths, 0, MaximumKeepMonths);
 
+    // ── Drive space ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    // The nightly full copy comes first (OPS-004): the space it needs is kept free on Drive, the last copy's size plus 10 %
+    // (the sets grow, and a new copy is uploaded before retention deletes an old one). Nothing else the app sends (the WAL
+    // deltas) may eat into it. Without a copy yet nothing is reserved.
+    public const double SetCopyReserveFactor = 1.1;
+    public static long SetCopyReserve(long? lastCopySize) => lastCopySize is > 0 ? (long)Math.Ceiling(lastCopySize.Value * SetCopyReserveFactor) : 0;
+
+    // Bytes as the panel shows them (offsite-backup.ts formatBackupSize): 1024-based, Turkish decimals, one digit from MB on.
+    public static string FormatSize(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        double value = Math.Max(0, bytes);
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
+        return value.ToString(unit >= 2 ? "0.#" : "0", CultureInfo.GetCultureInfo("tr-TR")) + " " + units[unit];
+    }
+
     // ── backup sets and their copies ──────────────────────────────────────────────────────────────────────────────
 
     // A set directory is named by its UTC start time, YYYYMMDDTHHMMSSZ (backup.sh).

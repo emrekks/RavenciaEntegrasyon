@@ -8,7 +8,7 @@ fi
 
 usage() {
   echo "usage: restore-drill.sh [--escrow ESCROW.tar.age AGE_IDENTITY_FILE] [--migration-only] BACKUP_SET APP_IMAGE [SECRETS_ROOT] [BACKUP_VOLUME]" >&2
-  echo "       restore-drill.sh --pitr '<time with offset>'" >&2
+  echo "       restore-drill.sh --pitr '<time with offset>' | latest" >&2
   exit 2
 }
 
@@ -17,7 +17,7 @@ usage() {
 # volumes, API or Worker. Its resources use their own name prefix, so it never
 # collides with a monthly drill of the same backup set.
 migration_only=false
-# --pitr <time>: point-in-time drill from the WAL archive (restore-drill-pitr.sh, VERITABANI-DAGITIM-8).
+# --pitr <time>|latest: point-in-time drill from the WAL archive (restore-drill-pitr.sh, VERITABANI-DAGITIM-8).
 if [[ "${1:-}" == --pitr ]]; then
   exec bash "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/restore-drill-pitr.sh" "${@:2}"
 fi

@@ -18,18 +18,20 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
   3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; gecelik Drive kopyası (21:00) 20:45 paketini sete ekler (08:45 paketi sunucuda kalır, 20:45 paketi onu kapsar).
   4. Akşam paketi setten (20:30) ~15 dk SONRA kesilir, yani setten yalnız ~15 dk yeni WAL taşır; bu WAL'la geri dönüş tatbik edilmediği için sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 24-25 saattir (gecenin kopyası Drive'a yazılmadan hemen önce kayıp).
   5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ.
-  6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) yazıldı ama KAPALIDIR: `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılan `false`, sunucu bayrağı `deploy/secrets/wal_delta.enabled` konmamış.
-  7. Açılırsa Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur ve sunucu dışı kayıp saatlerden dakikalara iner.
+  6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) yazıldı ama KAPALIDIR: tek anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`); sunucu zamanlayıcısı her deploy'da kurulur ve worker'ın anahtarını izler, sunucuda ayrı bayrak yoktur (19 Aralık 2026).
+  7. Açılırsa Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur ve sunucu dışı kayıp saatlerden ~15-30 dakikaya iner (RUNBOOK-GERI-ALMA bölüm 9a).
   8. 10-11 Aralık 2026'da `ravencia-wal-ship` `RestrictSUIDSGID=yes` yüzünden düştüğünden o günlerde paket üretilmedi; ayar 12 Aralık 2026'da tüm birimlerden çıkarıldı (commit 19ca90f2c).
   9. Düzeltmeden sonra 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı).
   10. Yeniden doğrulamak için: `journalctl -u ravencia-wal-ship -n 20 --no-pager` (RUNBOOK-GERI-ALMA bölüm 9a).
   11. Pazaryeri siparişleri sonraki senkronda yeniden çekilir.
   12. Yedekten sonra kesilen faturalar ve pazaryerine gönderilen durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
-- **15 dakikalık WAL artıkları: artıklarla geri dönüş DENENMEDİ.** age özel anahtarıyla tatbikat yapılana kadar bu runbook'un
-  kurtarma noktası yukarıdaki Drive setidir ve adım 8 aynen uygulanır. Bilgi olarak: sunucu bayrağı `wal_delta.enabled` ve worker
-  ayarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` birlikte açıksa Drive yedek klasörünün `wal-delta` alt klasöründe son setten sonraki WAL
-  da durur; kullanılma sırası (taban + ship arşivi + artıklar) ve sınırları RUNBOOK-GERI-ALMA bölüm 9a "Geri yükleme"dedir.
-  Süresi ölçülmedi.
+- **15 dakikalık WAL artıkları: artıklarla geri dönüş sahibin anahtarıyla DENENMEDİ.** Yol CI'da her Validate'te gerçek
+  PostgreSQL'e karşı sahte bir anahtarla sınanır (`deploy/backup/offsite-drill.sh pitr`, `tests/ops/postgres-boot.sh` adım 7) ve
+  sahip gerçek anahtarıyla aynı komutu koşabilir (RUNBOOK-GERI-ALMA bölüm 9a, "Sunucu dışı WAL tatbikatı"); o prova yapılana kadar
+  bu runbook'un kurtarma noktası yukarıdaki Drive setidir ve adım 8 aynen uygulanır. Bilgi olarak: anahtar açıksa Drive yedek
+  klasörünün `wal-delta` alt klasöründe son setten sonraki WAL da durur; tatbikat betiği (`offsite-drill.sh pitr`) o set kopyası ve
+  artıklarla zincirin deliksiz olduğunu denetleyip son işlemin zamanını (`lastReplayed`) verir. Yeni sunucuda gerçek geri yükleme
+  adımları bu yolla henüz yazılmadı; süresi ölçülmedi.
 - **Sır emaneti açıksa** (`deploy/secrets/secrets_escrow.enabled`; RUNBOOK-GERI-ALMA bölüm 5) kayıp yoktur. **Kapalıysa**
   Data Protection sertifikası ve `credential_key.txt` gitmiştir: kayıtlı pazaryeri kimlik bilgileri ve TOTP sırları
   çözülemez, herkes yeniden giriş yapar (adım 5'in "Emanet yoksa" kolu).
@@ -305,7 +307,7 @@ curl -fsS https://panel.ravencia.com/health/live                           # DNS
 sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv FeatureFlags__ExternalWrites   # false
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory"'
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select \"Status\", \"LastErrorCode\", count(*) from integration.jobs where \"LastErrorCode\" = 'RESTORE_QUARANTINE' group by 1, 2"
-sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance, wal-basebackup, wal-ship
+sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance, wal-basebackup, wal-ship, wal-delta
 sudo bash deploy/backup/wal-archive.sh basebackup                          # WAL arşivi yeni makinede boş başlar: ilk taban yedek (RUNBOOK-GERI-ALMA bölüm 9a)
 ```
 

@@ -2,8 +2,8 @@
 Description=Ship the Ravencia WAL archive off the host every 15 minutes (age-encrypted deltas)
 
 [Timer]
-# Installed by install-backup-timer.sh only once the owner switched it on with deploy/secrets/wal_delta.enabled
-# (docs/RUNBOOK-GERI-ALMA.md section 9a). Minutes :07, :22, :37 and :52, on purpose not :00/:15/:30/:45: the worker's Drive copy
+# Installed by install-backup-timer.sh on every deploy; each run publishes only while the worker's switch is on
+# (MARKETPLACEHUB_WAL_DELTA_DRIVE, read from the running worker; docs/RUNBOOK-GERI-ALMA.md section 9a). Minutes :07, :22, :37 and :52, on purpose not :00/:15/:30/:45: the worker's Drive copy
 # runs at 21:00 UTC (once a night since 18 Dec 2026) and a delta leaves .verified missing for a few seconds while it publishes (the copy would skip
 # that delta), and the base backup (02:30), the WAL ship (08:45, 20:45) and the backup (08:59, 20:30) keep clear of the
 # runs too. A run that meets a held lock skips its turn.

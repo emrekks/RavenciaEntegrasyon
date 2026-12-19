@@ -10,6 +10,9 @@
 #   3. pg_stat_statements loads, and a WAL switch puts a valid gzip file into the archive volume without one failure;
 #   4. the repository's own scripts work on that server: wal-archive.sh basebackup and status, then restore-drill.sh --pitr
 #      recovers to a moment between two transactions and stops before the later one (the whole point-in-time path).
+#   5. the off-site path (OPS-004): wal-archive.sh ship and delta publish as on the host (a stand-in for age), and
+#      offsite-drill.sh pitr brings the rows back from the set copy's WAL archive and the deltas alone, with no hole across a
+#      new base backup, and refuses a chain with a missing delta.
 # Usage: bash tests/ops/postgres-boot.sh      (changes only Compose project "marketplacehub" on the machine: CI only)
 set -Eeuo pipefail
 
@@ -42,7 +45,8 @@ cleanup() {
   "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   if ((${#placeholders[@]})); then rm -f -- "${placeholders[@]}"; fi
   rmdir -- "$secrets_dir" 2>/dev/null || true
-  rm -rf -- "$work"
+  # Step 7 leaves root-owned files (the host side publishes as root): sudo, as step 6 uses it.
+  sudo rm -rf -- "$work" 2>/dev/null || rm -rf -- "$work" || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -246,5 +250,76 @@ while IFS= read -r wal_file; do
 done < <(sudo ls "$root/wal")
 sudo test -f "$root/wal/$start.gz" || die "the first WAL segment the oldest base backup needs ($start) is gone"
 echo "kept bases: ${bases[*]}; WAL from $start on"
+
+step "7. off-site WAL: the set copy's WAL archive and the 15-minute deltas alone bring the data back (the host lost)"
+# The host side as it runs (wal-archive.sh ship and delta, with the worker's switch on) through a stand-in for age that keeps
+# the header, then offsite-drill.sh pitr as the owner runs it, reading only what Drive would hold: the set copy and the deltas
+# the worker sent. Rows 10-12 reach Drive; row 11 lands in the segment archived just before a new base backup's start, which a
+# delta skipped before 19 Dec 2026 (OPS-004: a hole in the chain until the next night's copy); row 13 never left the host.
+offsite="$work/offsite"
+drive="$work/drive"
+mkdir -p "$offsite" "$drive/wal-delta" "$work/setcopy"
+printf '#!/usr/bin/env bash\nprintf "age-encryption.org/v1\\n"\ncat\n' > "$work/fake-age-encrypt"
+cat > "$work/fake-age" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1" == --decrypt && "$2" == --identity && -s "$3" ]] || exit 64
+tail -n +2
+FAKE
+chmod +x "$work/fake-age-encrypt" "$work/fake-age"
+printf 'AGE-SECRET-KEY-1POSTGRESBOOTONLY\n' > "$work/identity.txt"
+host=(env RAVENCIA_EXTRA_BACKUP_ROOT="$offsite" RAVENCIA_EXTRA_RECIPIENT="age1$(printf 'q%.0s' {1..58})"
+  RAVENCIA_EXTRA_ENCRYPT="$work/fake-age-encrypt" RAVENCIA_WAL_DELTA_SWITCH=on RAVENCIA_WAL_DELTA_DROP_GRACE_HOURS=0)
+archived_row() { # inserts row $1 and waits until the segment holding it is archived
+  local before after
+  q "insert into boot_proof_existing values ($1, 'off-site proof')" >/dev/null
+  before="$(q 'select archived_count from pg_stat_archiver')"
+  q 'select pg_switch_wal()' >/dev/null
+  for _ in $(seq 1 60); do
+    after="$(q 'select archived_count from pg_stat_archiver')"
+    if (( after > before )); then return 0; fi
+    sleep 1
+  done
+  die "the segment with row $1 was not archived"
+}
+# What the worker sends: every delta the host published, before a later run drops it.
+send_deltas() {
+  sudo find "$offsite/offsite-extra/wal-delta" -mindepth 1 -maxdepth 1 -name '*.tar.age' -exec cp -t "$drive/wal-delta" {} +
+  sudo chown -R "$(id -u):$(id -g)" "$drive"
+}
+"${host[@]}" bash deploy/backup/wal-archive.sh ship
+copy_set="$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$work/setcopy/$copy_set/extra/wal"
+# Read as root (the host published it), written as the runner: on purpose.
+# shellcheck disable=SC2024
+sudo cat "$offsite/offsite-extra/wal/wal-archive.tar.age" > "$work/setcopy/$copy_set/extra/wal/wal-archive.tar.age"
+printf 'the set itself is not part of this drill\n' > "$work/setcopy/$copy_set/database.dump"
+tar -C "$work/setcopy" -cf - "$copy_set" | "$work/fake-age-encrypt" > "$drive/$copy_set.tar.age"
+archived_row 10
+"${host[@]}" bash deploy/backup/wal-archive.sh delta
+send_deltas
+archived_row 11
+bash deploy/backup/wal-archive.sh basebackup
+archived_row 12
+"${host[@]}" bash deploy/backup/wal-archive.sh delta
+send_deltas
+q "insert into boot_proof_existing values (13, 'after the last delta')" >/dev/null
+ls -l "$drive/wal-delta"
+(( $(find "$drive/wal-delta" -name '*.tar.age' | wc -l) == 2 )) || die "expected the two deltas on the stand-in Drive"
+proof_sql="select string_agg(id::text, ',' order by id) from boot_proof_existing where id >= 10"
+drill="$(RAVENCIA_OFFSITE_DRILL_AGE="$work/fake-age" RAVENCIA_PITR_PROOF_SQL="$proof_sql" \
+  bash deploy/backup/offsite-drill.sh pitr "$drive/$copy_set.tar.age" "$drive/wal-delta" "$work/identity.txt" latest)"
+printf '%s\n' "$drill"
+[[ "$drill" == *"Off-site PITR drill passed:"* ]] || die "the off-site drill did not pass"
+[[ "$drill" == *"deltas=2"* ]] || die "the off-site drill did not use both deltas"
+[[ "$drill" == *"proof=10,11,12"* ]] || die "the off-site replay did not end with rows 10, 11 and 12 (row 13 never left the host)"
+# Without the first delta the chain has a hole: the drill refuses instead of replaying part of it.
+first_delta="$(find "$drive/wal-delta" -name '*.tar.age' -printf '%f\n' | sort | head -n 1)"
+mv "$drive/wal-delta/$first_delta" "$work/"
+status=0
+gap="$(RAVENCIA_OFFSITE_DRILL_AGE="$work/fake-age" bash deploy/backup/offsite-drill.sh pitr "$drive/$copy_set.tar.age" "$drive/wal-delta" "$work/identity.txt" 2>&1)" || status=$?
+(( status != 0 )) || die "a chain without its first delta passed the off-site drill"
+[[ "$gap" == *"WAL gap"* ]] || die "the missing delta was not reported as a WAL gap: $gap"
+sudo rm -rf -- "$offsite"
+echo "off-site drill: rows 10-12 back from the set copy and two deltas; a missing delta is refused as a gap"
 
 step "postgres-boot: all proofs passed"

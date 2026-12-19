@@ -1,3 +1,4 @@
+using System.Globalization;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -143,6 +144,7 @@ public sealed class OffsiteBackupCopier(
                     logger.LogWarning(exception, "Off-site backup of the archived pictures failed; the set's copy stands, the next run goes on");
                     await RecordMediaErrorAsync(context.TenantId, exception.Message);
                 }
+                await RecordDriveQuotaAsync(context.TenantId, accessToken, timeout.Token);
                 return result;
             }
         }
@@ -353,6 +355,29 @@ public sealed class OffsiteBackupCopier(
         : shipped > now ? (null, highWater)
         : highWater is { } high && shipped < high ? (null, high)
         : (shipped, shipped);
+
+    // Drive's storage after the copy, its retention and the pictures (the figure the panel's notice and the health watch judge:
+    // is there room for tomorrow's copy?). A read that fails never fails the copy; it is only logged.
+    private async Task RecordDriveQuotaAsync(Guid tenantId, string accessToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var quota = await google.GetStorageQuotaAsync(accessToken, cancellationToken);
+            var now = timeProvider.GetUtcNow();
+            await settingsService.MutateStateAsync(tenantId, state =>
+            {
+                OffsiteBackupSettingsService.RecordDriveQuota(state, quota, now);
+                return true;
+            }, CancellationToken.None);
+            logger.LogInformation("Google Drive storage: {Usage} bytes used of {Limit} ({InDrive} in Drive, {InTrash} in its trash)",
+                quota.Usage, quota.Limit?.ToString(CultureInfo.InvariantCulture) ?? "unlimited", quota.UsageInDrive, quota.UsageInDriveTrash);
+        }
+        catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or InvalidOperationException or DbUpdateException or NpgsqlException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "Google Drive storage could not be read after the copy; the copy stands");
+        }
+    }
 
     private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt)
     {

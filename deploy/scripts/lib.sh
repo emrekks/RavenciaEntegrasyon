@@ -446,3 +446,55 @@ drive_copy_problem() {
     printf 'the WAL archive in the last Google Drive copy is %sh old (limit %sh, ravencia-wal-ship)' "$(( wal_age / 3600 ))" "$limit"
   fi
 }
+
+# The 15-minute WAL deltas off the host (wal-archive.sh delta, then the worker's OffsiteWalDeltaCopier), judged only while the
+# worker's switch is on. Host side: how long the oldest archived segment newer than the deltas' .last-shipped has waited, in
+# seconds (0: none waits; nothing printed before the first delta, when the Drive side below judges). It catches a host that
+# stopped publishing without its unit failing (no age key any more, a lock held for hours).
+#   wal_delta_waiting_seconds <WAL archive root> <offsite-extra/wal-delta folder> <now epoch>
+wal_delta_waiting_seconds() {
+  local archive="$1" folder="$2" now="$3" last oldest="" stamp name
+  last="$("${sudo_cmd[@]}" head -n 1 "$folder/.last-shipped" 2>/dev/null | tr -d '[:space:]')" || last=""
+  [[ "$last" =~ ^[0-9A-F]{24}$ ]] || return 0
+  while read -r stamp name; do
+    [[ "$name" =~ ^[0-9A-F]{24}\.gz$ && "${name:0:24}" > "$last" ]] || continue
+    stamp="${stamp%%.*}"
+    if [[ -z "$oldest" ]] || (( stamp < oldest )); then oldest="$stamp"; fi
+  done < <("${sudo_cmd[@]}" find "$archive/wal" -mindepth 1 -maxdepth 1 -type f -name '*.gz' -printf '%T@ %f\n' 2>/dev/null || true)
+  if [[ -z "$oldest" ]]; then printf 0; else printf '%s' "$(( now - oldest ))"; fi
+}
+
+#   wal_delta_host_problem <waiting s or empty> <limit minutes>
+wal_delta_host_problem() {
+  local waiting="$1" limit="${2:-60}"
+  [[ "$waiting" =~ ^[0-9]+$ ]] || return 0
+  (( waiting >= limit * 60 )) || return 0
+  printf 'archived WAL has waited %s min for the 15-minute off-site delta (limit %s min, ravencia-wal-delta)' "$(( waiting / 60 ))" "$limit"
+}
+
+# Drive side: the worker marks the deltas stale after 90 minutes without a full turn (walDeltaStaleSince, OffsiteWalDeltaCopier
+# CheckFreshnessAsync; the panel's bell shows it too). Only a mark the worker refreshed within the last hour counts: one left
+# behind by a worker that stopped checking is not judged here (the worker's own health is).
+#   wal_delta_drive_problem <stale since or empty> <seconds since the worker checked, or -1> <last error or empty>
+wal_delta_drive_problem() {
+  local since="$1" checked="$2" error="$3"
+  [[ -n "$since" && "$checked" =~ ^[0-9]+$ ]] || return 0
+  (( checked <= 3600 )) || return 0
+  printf 'the 15-minute WAL deltas have not reached Google Drive since %s (%s)' "$since" "${error:-no error recorded}"
+}
+
+# Google Drive's storage as the last set copy or WAL delta turn read it (offsite-backup-state, about.storageQuota): less free
+# than the next full copy needs (the last copy + 10 %, OffsiteBackupRules.SetCopyReserve) is a problem before the nightly
+# copy fails on it. Not judged without a read, with unlimited storage (no limit) or with a read older than 26 hours (the set
+# copy reads it every night).
+#   drive_space_problem <limit bytes or empty> <usage bytes or empty> <last copy bytes or empty> <seconds since the read or -1>
+drive_space_problem() {
+  local limit="$1" usage="$2" last="$3" age="$4" free reserve
+  [[ "$limit" =~ ^[0-9]+$ && "$usage" =~ ^[0-9]+$ && "$last" =~ ^[0-9]+$ && "$age" =~ ^[0-9]+$ ]] || return 0
+  (( age <= 26 * 3600 )) || return 0
+  free=$(( limit > usage ? limit - usage : 0 ))
+  reserve=$(( (last * 11 + 9) / 10 ))
+  (( free < reserve )) || return 0
+  printf 'Google Drive has %s MiB free, less than the next full backup copy needs (~%s MiB: the last copy + 10%%); free space on Drive or shorten the retention' \
+    "$(( free / 1048576 ))" "$(( reserve / 1048576 ))"
+}
