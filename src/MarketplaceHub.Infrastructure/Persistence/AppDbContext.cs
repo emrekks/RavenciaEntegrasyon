@@ -213,7 +213,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             using (SaveHooks.Time(SaveHooks.OrderCustomerSearchNameCheck, this)) OrderCustomerSearchNames.Check(ChangeTracker);
         }
         finally { ChangeTracker.AutoDetectChangesEnabled = detectsChanges; }
-        using (SaveHooks.Time(SaveHooks.ResetReaddressedOfferMarks, this)) await ResetReaddressedOfferMarksAsync(cancellationToken);
+        // K-3: the writer unsent the offers of the links it re-addressed (ChannelOfferSendMarks.SettleAsync); this only checks it did.
+        using (SaveHooks.Time(SaveHooks.ReaddressedOfferMarksCheck, this)) await ChannelOfferSendMarks.CheckSettledAsync(this, cancellationToken);
         using (SaveHooks.Time(SaveHooks.SyncCursorProgress, this)) SyncCursorProgressTracker.Settle(ChangeTracker, _timeProvider.GetUtcNow());
         using (SaveHooks.Time(SaveHooks.DataChangeOutbox, this)) AppendDataChangeOutboxEvents();
         // SIPARIS-STOK-9: the Returns page's card columns of the return claims this save touches (the rule and its guard: ReturnCardColumns).
@@ -342,6 +343,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     // ARC-002: the steps a save runs, in order, when a test sets it (SaveHooks.Time adds each step as it starts); null in production.
     internal List<string>? SaveHookTrace { get; set; }
+
+    // ARC-002 phase F5a (K-3): the variant links a writer settled right before its save, with the address each carried then
+    // (ChannelOfferSendMarks.SettleAsync); the save's ReaddressedOfferMarksCheck compares. Weak keys: a link that leaves the tracker
+    // leaves nothing here, and a later change of the same link carries another address, so an old note never covers it.
+    internal System.Runtime.CompilerServices.ConditionalWeakTable<MarketplaceVariantLink, ChannelOfferSendMarks.SettledAddress> SettledReaddressedLinks { get; } = new();
+
+    // How many saves of this context found a re-addressed link no writer had settled and settled it themselves (tests read it).
+    internal int ReaddressedOfferMarksFallbacks { get; set; }
 
     // Whether the save running now (or last run) is the first of the process: set when its first step, ChangeDetection, starts
     // (SaveHooks.Time); its steps over budget log no warning (SaveHookBudget.Exceeded).
@@ -594,14 +603,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             foreach (var tenantId in models.Tenants.ToList()) await ProductModelLinks.RecordLinkFailureAsync(this, tenantId, exception, now);
         }
-    }
-
-    // K-3: offers of a variant link that now points elsewhere are unsent again (ChannelOfferSendMarks).
-    private async Task ResetReaddressedOfferMarksAsync(CancellationToken cancellationToken)
-    {
-        var targets = ChannelOfferSendMarks.ReaddressedTargets(ChangeTracker);
-        if (targets.Count == 0) return;
-        ChannelOfferSendMarks.ResetLoaded(this, await ChannelOfferSendMarks.Candidates(this, targets).ToListAsync(cancellationToken), targets);
     }
 
     private void AppendDataChangeOutboxEvents()

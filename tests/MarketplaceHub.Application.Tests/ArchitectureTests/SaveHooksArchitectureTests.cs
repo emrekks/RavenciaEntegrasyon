@@ -18,7 +18,7 @@ public sealed class SaveHooksArchitectureTests
     // the reasons for the order stand beside the list in SaveHooks.
     private static readonly string[] Expected =
     [
-        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ResetReaddressedOfferMarks", "SyncCursorProgress",
+        "ChangeDetection", "AppendOnlyGuard", "IntegrationJobMetadataCheck", "OrderBuyerTypeCheck", "OrderCustomerSearchNameCheck", "ReaddressedOfferMarksCheck", "SyncCursorProgress",
         "DataChangeOutbox", "ReturnCardColumnsBefore", "ProductModelLinkCapture", "CatalogListGenerationBump",
         "InvoiceProblemCapture", "ProductModelLock", "ProductModelGiveNewCards", "EntityFrameworkWrite", "CatalogListGenerationBumpAfter",
         "ReturnCardColumnsAfter", "ProductModelLinkAfterSave", "ProductModelSettleFresh", "DeferredModelValuesRefresh",

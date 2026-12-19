@@ -576,6 +576,8 @@ internal sealed partial class ProductJobService
 
         await UnlinkMissingListingAsync(db, tenantId, connectionId, profile.ProductId, [.. listings.Select(x => x.VariantId)], cancellationToken);
 
+        // ARC-002 F5a: the removed variant links unsend their offers (K-3) right before the save that removes them.
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.Success();

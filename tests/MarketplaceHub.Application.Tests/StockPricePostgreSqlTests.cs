@@ -1483,6 +1483,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // K-3: any save that points a link elsewhere (an import or rekey changing its id or a held code, or moving it to
     // another variant) makes the offers of the old and new variant unsent. A health update, a placeholder taking the
     // marketplace's own id, a first code recorded, and marks the same save writes itself all leave the marks.
+    // ARC-002 F5a: this writes the links by hand and never calls ChannelOfferSendMarks.SettleAsync, so it pins the save's transitional
+    // fallback: a link no writer settled is still settled by the save, as before (ReaddressedOfferMarksPostgreSqlTests pins the writer's call).
     [PostgreSqlFact]
     public async Task VariantLinkReaddressed_MakesTheOfferUnsentInTheSameSave()
     {
@@ -1526,6 +1528,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seededOffer.LastPriceHash = "SEEDED";
             seededOffer.LastStockProjectionVersion = 5;
             await db.SaveChangesAsync();
+            Assert.Equal(1, db.ReaddressedOfferMarksFallbacks);
         }
 
         await using var check = fixture.CreateContext();
@@ -1546,6 +1549,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         {
             db.MarketplaceVariantLinks.Remove(await db.MarketplaceVariantLinks.SingleAsync(x => x.TenantId == tenant.Id && x.VariantId == healthOnly.Id));
             await db.SaveChangesAsync();
+            Assert.Equal(1, db.ReaddressedOfferMarksFallbacks);
         }
         Assert.Null((await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.VariantId == healthOnly.Id)).LastPriceHash);
     }

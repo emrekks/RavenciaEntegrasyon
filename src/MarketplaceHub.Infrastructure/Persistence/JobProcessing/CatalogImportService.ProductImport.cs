@@ -845,6 +845,9 @@ internal sealed partial class CatalogImportService
         // focused price/stock run records the codes of the links it made alone: the links the panel had stay as
         // they were.
         if (!isPttAvm) await RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock);
+        // ARC-002 F5a: the links this model's mapping, variants and codes re-addressed (MapExistingCatalogProduct, the variant upsert,
+        // RecordVariantLinkCodes) unsend their offers right before the model's save (K-3); the save only checks it.
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // Model Kaydı Faz 2: the listing each model is on this marketplace, from the variant links just saved
         // (MarketplaceModelLinks.ModelListings: Shopify product, Trendyol productMainId, N11 main:, Pazarama group:, PTT AVM product).
