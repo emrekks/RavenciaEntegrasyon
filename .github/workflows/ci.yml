@@ -133,7 +133,8 @@ jobs:
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
       # A raised number in the web's css-growth-baseline.json needs an entry with its reason in css-baseline-raises.json, added in the
-      # same push (seventh scoring, 13 Dec 2026). Off main the branch is compared with its merge base on main.
+      # same push (seventh scoring, 13 Dec 2026). The gate reads the baseline with check:css's own rules (css-growth-rules.mjs), so only
+      # held numbers count. Off main the branch is compared with its merge base on main.
       - name: CSS baseline raises carry a reason
         env:
           CSS_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

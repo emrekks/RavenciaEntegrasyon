@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { compare, frozenSheets, importedIntoLayers, measureAll, raises, unlayeredRules } from '../../scripts/css-growth-lib.mjs'
+import { compare, declarationsAndSelectors, frozenSheets, importedIntoLayers, lowerBaseline, measureAll, raises, unlayeredRules } from '../../scripts/css-growth-lib.mjs'
 
 // ARC-015 / UX-007 (O4): new CSS is written inside an @layer and the old global stylesheets are frozen. This file tests the barrier
 // itself (scripts/check-css-growth.mjs runs the same comparison in CI): a frozen sheet that grows, a new stylesheet with an
-// unlayered rule and a baseline that would rise must all be caught, and a layered new file must pass.
+// unlayered rule and a baseline that would rise must all be caught, and a layered new file must pass. The check, the baseline
+// writer and Validate's raise gate read the baseline with the same rules (scripts/css-growth-rules.mjs).
 const web = resolve(import.meta.dirname, '../..')
 const baseline = JSON.parse(readFileSync(join(web, 'scripts', 'css-growth-baseline.json'), 'utf8'))
 
@@ -29,6 +30,9 @@ describe('unlayered rule counter', () => {
     expect(unlayeredRules('@media (min-width: 1px) { @layer features { .a { color: red; } } }')).toBe(0)
     expect(unlayeredRules('@layer reset, base; @import "x.css" layer(x);')).toBe(0)
   })
+  it('counts a frozen sheet\'s declarations and selectors, not its comments', () => {
+    expect(declarationsAndSelectors('/* why */\n.a, .b { color: red; margin: 0; }\n@media (min-width: 1px) { .c { color: blue; } }')).toEqual({ declarations: 3, selectors: 3 })
+  })
   it('does not count keyframes, font faces and properties (nothing to layer)', () => {
     expect(unlayeredRules('@keyframes spin { from { opacity: 0; } to { opacity: 1; } } @font-face { font-family: x; } @property --a { syntax: "*"; inherits: false; }')).toBe(0)
   })
@@ -38,12 +42,22 @@ describe('unlayered rule counter', () => {
 })
 
 describe('the frozen global stylesheets', () => {
-  it('are the old unlayered sheets: every one exists, holds unlayered rules, has a recorded line ceiling and none is a layered import', () => {
+  it('are the old unlayered sheets: every one exists, holds unlayered rules, has recorded declaration and selector ceilings and none is a layered import', () => {
     for (const sheet of frozenSheets) {
       expect(files[sheet], sheet).toBeDefined()
       expect(layered.has(sheet), sheet).toBe(false)
-      expect(baseline[sheet]?.lines, sheet).toBeGreaterThan(0)
+      expect(baseline[sheet]?.declarations, sheet).toBeGreaterThan(0)
+      expect(baseline[sheet]?.selectors, sheet).toBeGreaterThan(0)
       expect(baseline[sheet]?.unlayered, sheet).toBeGreaterThan(0)
+    }
+  })
+
+  it('the baseline is in the current format: no line counts, no unlayered record for a file that is not frozen (a legacy mark instead)', () => {
+    for (const [file, entry] of Object.entries(baseline)) {
+      expect(entry.lines, file).toBeUndefined()
+      if (frozenSheets.includes(file)) expect(entry.legacy, file).toBeUndefined()
+      else expect(entry.unlayered, file).toBeUndefined()
+      if (entry.legacy !== undefined) expect(entry.legacy, file).toBe(true)
     }
   })
 
@@ -52,11 +66,26 @@ describe('the frozen global stylesheets', () => {
     expect(failures).toEqual([])
   })
 
-  it('fail the check when one grows by a line (seeded: a patch appended to design-system.css)', () => {
+  it('fail the check when one gains a rule (seeded: a patch appended to design-system.css)', () => {
     const grown = measure({ 'src/styles/design-system.css': `${files['src/styles/design-system.css']}\n.rr-new-fix { color: red; }\n` })
     const { failures } = compare(grown, baseline)
-    expect(failures.some(message => message.startsWith('src/styles/design-system.css: satır'))).toBe(true)
+    expect(failures.some(message => message.startsWith('src/styles/design-system.css: bildirim'))).toBe(true)
+    expect(failures.some(message => message.startsWith('src/styles/design-system.css: seçici'))).toBe(true)
     expect(failures.some(message => message.startsWith('src/styles/design-system.css: katmansız kural'))).toBe(true)
+  })
+
+  it('fail the check when an existing rule gains a declaration or a selector (no new rule, no new line)', () => {
+    const text = files['src/styles/segments.css']
+    const firstRule = /^([^{}@/][^{}]*)\{/m
+    const withDeclaration = text.replace(firstRule, (rule, selector) => `${selector}{ outline: 0; `)
+    expect(compare(measure({ 'src/styles/segments.css': withDeclaration }), baseline).failures.map(message => message.replace(/ \d.*/, ''))).toEqual(['src/styles/segments.css: bildirim'])
+    const withSelector = text.replace(firstRule, (rule, selector) => `${selector.trimEnd()}, .rr-new-hook {`)
+    expect(compare(measure({ 'src/styles/segments.css': withSelector }), baseline).failures.map(message => message.replace(/ \d.*/, ''))).toEqual(['src/styles/segments.css: seçici'])
+  })
+
+  it('pass when one only gains a comment (the line count used to fail it)', () => {
+    const commented = `/* Bu kural neden burada: sekmeler tek satırda kalsın. */\n${files['src/styles/segments.css']}\n/* son */\n`
+    expect(compare(measure({ 'src/styles/segments.css': commented }), baseline).failures).toEqual([])
   })
 
   it('fail the check when a rule is added inside an existing line count (seeded: a rule on a line freed by joining two)', () => {
@@ -73,10 +102,18 @@ describe('the frozen global stylesheets', () => {
     expect(lowered.some(message => message.startsWith('src/styles/segments.css'))).toBe(true)
   })
 
-  it('cannot be written back higher: the baseline write refuses a raised ceiling', () => {
+  it('cannot be written back higher: --write-baseline keeps the old ceiling of a grown sheet, and the check still fails', () => {
     const grown = measure({ 'src/styles/responsive.css': `${files['src/styles/responsive.css']}\n.a { color: red; }\n` })
-    expect(raises(grown, baseline).some(message => message.startsWith('src/styles/responsive.css'))).toBe(true)
-    expect(raises(measure({}), baseline)).toEqual([])
+    const written = lowerBaseline(grown, baseline)
+    expect(written['src/styles/responsive.css']).toEqual(baseline['src/styles/responsive.css'])
+    expect(raises(baseline, written)).toEqual([])
+    expect(compare(grown, written).failures.some(message => message.startsWith('src/styles/responsive.css'))).toBe(true)
+  })
+
+  it('a hand-raised ceiling is what the raise gate demands a reason for', () => {
+    const raised = { ...baseline, 'src/styles/responsive.css': { ...baseline['src/styles/responsive.css'], declarations: baseline['src/styles/responsive.css'].declarations + 1 } }
+    expect(raises(baseline, raised)).toEqual([{ file: 'src/styles/responsive.css', metric: 'declarations', from: baseline['src/styles/responsive.css'].declarations, to: baseline['src/styles/responsive.css'].declarations + 1 }])
+    expect(raises(baseline, baseline)).toEqual([])
   })
 })
 
@@ -106,11 +143,35 @@ describe('new stylesheets', () => {
 })
 
 describe('the older feature stylesheets', () => {
-  it('keep their unlayered rule count only as a record: adding a rule to one is not held (the next step of O4, per feature)', () => {
-    const name = 'src/features/marketplace/orders-sade.css'
-    expect(baseline[name]?.unlayered).toBeGreaterThan(0)
+  const name = 'src/features/marketplace/orders-sade.css'
+
+  it('are marked legacy and keep no count of their unlayered rules: adding a rule to one is not held (the next step of O4, per feature)', () => {
+    expect(baseline[name]).toMatchObject({ legacy: true })
+    expect(baseline[name].unlayered).toBeUndefined()
     const { failures } = compare(measure({ [name]: `${files[name]}\n.rr-new-fix { color: red; }\n` }), baseline)
     expect(failures).toEqual([])
+  })
+
+  it('do not make --write-baseline raise anything after other work grew them (the four false alarms of 12-19 Dec 2026)', () => {
+    // Another branch grew a legacy file; this one lowers a frozen sheet and writes the baseline.
+    const lowered = files['src/styles/segments.css'].split('\n').slice(0, -10).join('\n')
+    const current = measure({ [name]: `${files[name]}\n${'.rr-other-branch { color: red; }\n'.repeat(20)}`, 'src/styles/segments.css': lowered })
+    const written = lowerBaseline(current, baseline)
+    expect(raises(baseline, written)).toEqual([])
+    expect(written[name]).toEqual(baseline[name])
+    expect(written['src/styles/segments.css'].declarations).toBeLessThan(baseline['src/styles/segments.css'].declarations)
+  })
+
+  it('lose the legacy mark once fully layered, and are then held at 0 like a new file', () => {
+    const layeredText = `@layer features {\n${files[name]}\n}\n`
+    const written = lowerBaseline(measure({ [name]: layeredText }), baseline)
+    expect(written[name]?.legacy).toBeUndefined()
+    expect(compare(measure({ [name]: `${layeredText}.rr-back { color: red; }\n` }), written).failures).toEqual([expect.stringContaining(`${name}: katmansız kural 1 > taban 0`)])
+  })
+
+  it('are never added by --write-baseline: a new file stays held to @layer', () => {
+    const current = measure({ 'src/features/new/new-screen.css': '.rr-new { color: red; }\n' })
+    expect(lowerBaseline(current, baseline)['src/features/new/new-screen.css']).toBeUndefined()
   })
 })
 
