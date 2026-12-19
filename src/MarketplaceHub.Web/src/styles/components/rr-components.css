@@ -322,7 +322,7 @@ main .rr, .rr-layer {
    rules and the global 44 px button without a repeated class. Phones: see the 760 px block below. */
 :is(main, .rr-layer) .rr.rr-pager { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; padding: 12px 0 0; color: var(--rr-muted); font-size: 13px; }
 /* The footer of a bordered list card (Ürünler, Siparişler, İadeler on a desktop) takes the card header's 16 px side inset and a bottom pad. */
-@media (min-width: 1025px) { main .rr-panel > .rr.rr-pager { padding: 12px 16px 16px; } }
+@media (min-width: 1025px) { main .rr-panel > .rr.rr-pager { padding: 12px 16px 16px; border-top: 1px solid var(--rr-line); } } /* the table drops its last row line, so the pager draws it (tablet and phone cards have their own borders) */
 @media (min-width: 761px) and (max-width: 1024px) { main .rr-returns > .rr-panel > .rr.rr-pager { padding: 12px 16px 16px; } } /* İadeler keeps its 16 px header inset on a tablet too (Ürünler and Siparişler drop the card there) */
 :is(main, .rr-layer) .rr.rr-pager > .rr-pager-sum { display: inline-flex; align-items: center; gap: 12px; margin-right: auto; color: var(--rr-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 :is(main, .rr-layer) .rr.rr-pager .rr-pager-busy { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { collect, workingTree } from './cascade.mjs'
-import { allowDefects, applyAllow, baselineFile, pairKey, readAllow } from './cascade-allow.mjs'
+import { allowDefects, applyAllow, baselineFile, pairKey, readAllow, readSettled, settledRules } from './cascade-allow.mjs'
 import { analyse } from './cascade-report.mjs'
 
 // The guard of cascade-allow.json: the file stays a short list of reviewed rules (it was 1,745 single pairs, 1,363 of
@@ -11,6 +11,8 @@ import { analyse } from './cascade-report.mjs'
 const web = resolve(import.meta.dirname, '../..')
 const allow = readAllow()
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
+// The rules main already holds with their move; only the others count against the rule ceiling.
+const settled = readSettled(allow)
 
 // An in-memory source: src/app.css imports the listed sheets unlayered; a sheet layers its own rules with @layer blocks.
 const source = (sheets, tsx = { 'View.tsx': 'export const View = () => <div className="page"><h2 className="title note">x</h2><p className="hint">y</p></div>' }) => {
@@ -30,11 +32,11 @@ const recorded = () => rulesOf(analyse(source({ 'feature.css': feature, 'shared.
 
 describe('cascade-allow.json', () => {
   it('is sound: every rule and entry complete, no wildcard, no duplicate, within the baseline', () => {
-    expect(allowDefects(allow, baseline)).toEqual([])
+    expect(allowDefects(allow, baseline, settled)).toEqual([])
   })
 
-  it('stays small: rules and single entries are counted by the baseline and the file is a fraction of the 1.6 MB it was', () => {
-    expect(allow.rules.length).toBeLessThanOrEqual(baseline.rules)
+  it('stays small: open rules and single entries are counted by the baseline and the file is a fraction of the 1.6 MB it was', () => {
+    expect(allow.rules.filter(rule => !settled.has(rule.id)).length).toBeLessThanOrEqual(baseline.rules)
     expect(allow.entries.length).toBeLessThanOrEqual(baseline.entries)
     expect(baseline.rules).toBeLessThanOrEqual(50)
     expect(readFileSync(resolve(import.meta.dirname, 'cascade-allow.json'), 'utf8').length).toBeLessThan(100_000)
@@ -58,13 +60,49 @@ describe('cascade-allow.json', () => {
     expect(allowDefects([entry], limits)).not.toEqual([])
     // One more single pair, or one more rule, than the baseline holds.
     expect(allowDefects({ rules: [rule], entries: [entry, { ...entry, pair: entry.pair.replace('.a#', '.c#') }] }, limits).join()).toMatch(/single pairs only go down/)
-    expect(allowDefects({ rules: [rule, { ...rule, id: 'b', file: 'src/b.css' }], entries: [] }, limits).join()).toMatch(/2 rules, the baseline records 1/)
+    expect(allowDefects({ rules: [rule, { ...rule, id: 'b', file: 'src/b.css' }], entries: [] }, limits).join()).toMatch(/2 open rules .*, the baseline allows 1/)
     // A rule without its evidence, its commit, its counts or its fingerprint; a wildcard; two rules for one move.
     for (const field of ['what', 'why', 'verified', 'commit', 'fingerprint', 'declarations', 'pairs']) expect(allowDefects({ rules: [{ ...rule, [field]: undefined }], entries: [] }, limits)).not.toEqual([])
     expect(allowDefects({ rules: [{ ...rule, file: 'src/features/*.css' }], entries: [] }, limits).join()).toMatch(/wildcard/)
     expect(allowDefects({ rules: [rule, { ...rule, id: 'b' }], entries: [] }, { rules: 2, entries: 0 }).join()).toMatch(/one move, one rule/)
     expect(allowDefects({ rules: [], entries: [entry, entry] }, { rules: 0, entries: 2 }).join()).toMatch(/listed twice/)
     expect(allowDefects({ rules: [], entries: [{ ...entry, reason: ' ' }] }, limits)).not.toEqual([])
+  })
+})
+
+describe('the rule ceiling counts only open rules', () => {
+  const rule = (id, commit = `${id}0000`) => ({ id, commit, file: `src/${id}.css`, from: null, to: 'features', declarations: 2, fingerprint: 'a'.repeat(40), pairs: 3, what: 'w', why: 'y', verified: 'v' })
+  const onMain = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'].map(id => rule(id))
+  const mainCommits = new Set(onMain.map(entry => entry.commit))
+  const inMain = commit => mainCommits.has(commit)
+
+  it('settles a rule main holds unchanged whose move is in main, and nothing else', () => {
+    const changed = { ...rule('m2'), pairs: 4 }
+    const recordedEarly = rule('early', 'notinmain')
+    const all = [rule('m1'), changed, recordedEarly, rule('new', 'branch1')]
+    expect([...settledRules({ rules: all }, { mainAllow: { rules: [...onMain, recordedEarly] }, inMain })]).toEqual(['m1'])
+    expect([...settledRules({ rules: all }, { mainAllow: null, inMain })]).toEqual([])
+  })
+
+  it('lets a branch add verified moves while the rules already on main sit idle (19 Dec 2026: three leaf moves were undone at 7 of 7)', () => {
+    const branch = { rules: [...onMain, rule('leaf-a', 'b1'), rule('leaf-b', 'b2'), rule('leaf-c', 'b3')], entries: [] }
+    const settledNow = settledRules(branch, { mainAllow: { rules: onMain }, inMain })
+    expect(settledNow.size).toBe(7)
+    expect(allowDefects(branch, { rules: 7, entries: 0 }, settledNow)).toEqual([])
+    // Counted the old way (every rule), the same branch fails.
+    expect(allowDefects(branch, { rules: 7, entries: 0 }).join()).toMatch(/10 open rules/)
+  })
+
+  it('still stops a change that brings more new rules than the ceiling', () => {
+    const many = { rules: [...onMain, ...Array.from({ length: 8 }, (_, at) => rule(`new-${at}`, `c${at}`))], entries: [] }
+    const settledNow = settledRules(many, { mainAllow: { rules: onMain }, inMain })
+    expect(allowDefects(many, { rules: 7, entries: 0 }, settledNow).join()).toMatch(/8 open rules \(not on main yet with their move\), the baseline allows 7/)
+  })
+
+  it('on this repository: every rule is either settled or counted, and the open ones fit the ceiling', () => {
+    const open = allow.rules.filter(entry => !settled.has(entry.id))
+    expect(settled.size + open.length).toBe(allow.rules.length)
+    expect(open.length).toBeLessThanOrEqual(baseline.rules)
   })
 })
 

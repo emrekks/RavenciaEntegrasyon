@@ -38,15 +38,17 @@ shifted scope shows). It never changes the exit code; read each CHANGED line.
 
 ## Titles: only a pure move may be called a move
 
-Validate's `move-purity-gate.sh` checks every new commit whose subject says it is a move and fails the push when the commit is not
-pure. A subject says so when it matches `^(refactor(\(.+\))?:|[A-Z][0-9a-z-]*: move |Move )` or contains `(pure move)`:
-`refactor: ...`, `refactor(scope): ...`, `K7: move ...`, `I-e: move ...`, `Move ...`, `Split X into stages (pure move)`.
+Validate's `move-purity-gate.sh` checks every new commit whose subject explicitly claims a pure move and fails the push when the
+commit is not pure. A subject claims it when it starts with `refactor:` / `refactor(scope):` or contains `(pure move)`:
+`refactor: ...`, `refactor(K7): move ...`, `Split X into stages (pure move)`. Since 19 Dec 2026 the plain word is no claim
+(`Move ...`, `K7: move ...` are not checked): in a week two of four failures were "move" in its ordinary sense. On a branch the
+gate checks every commit since the merge base with main, the same commits the push to main checks.
 
 - A commit that moves code AND changes any line (a new constructor or field, a call routed through the new class, a wrapped or
   renamed line, a split method's new signature and call) is not a pure move: do not title it as one. Say what it does:
   `Break X out of Y and wire it`, `Re-home X in Y`, `Split X into stages` (without "(pure move)").
-- Better still, make it two commits: the pure move first (titled as a move, passes the gate; `partial` and `using static` keep
-  the callers unchanged), then the wiring under its own title.
+- Better still, make it two commits: the pure move first (titled `refactor: ...`, passes the gate; `partial` and `using static`
+  keep the callers unchanged), then the wiring under its own title.
 - On 13 Dec 2026 a dry run of the gate over the day's history (`90085834c..7700d33c9`) checked 10 such commits and found all 10
   impure (K7/K8 slices, the worker and invoice draft moves, five method splits titled "(pure move)"): every one rewired as it
   moved. They stay on main (a push to main only checks its own `before..sha`), but the same titles fail from now on.

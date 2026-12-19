@@ -22,11 +22,28 @@ echo "sha=$full branch=$branch"
 
 git diff --quiet && git diff --cached --quiet || { echo "uncommitted changes: commit first"; exit 1; }
 
+# Before every push: the quick source checks of Validate's frontend job (npm run check:fast, about two seconds: size, CSS
+# counts, platform branches, release notes, api-types.ts, layout exceptions, test code in the source). A failure is printed
+# and nothing is pushed: it would only come back red from CI half an hour later. A checkout without the web's packages
+# (node_modules, see .claude/scripts/link-web-deps.sh) skips it and says so; Validate runs every check anyway.
+fast_check() {
+  local web
+  web="$(git rev-parse --show-toplevel)/src/MarketplaceHub.Web"
+  if [[ ! -d "$web/node_modules" ]]; then
+    echo "check:fast skipped: no node_modules in src/MarketplaceHub.Web (bash .claude/scripts/link-web-deps.sh)"
+    return 0
+  fi
+  (cd "$web" && node scripts/check-fast.mjs) && return 0
+  echo "not pushed: check:fast failed (above); fix it, commit and ship again"
+  return 1
+}
+
 # Pushes $full to the codex branch and waits for its Validate run. Returns the run's exit status.
 # Many ships poll GitHub at once and share one API rate limit, so it asks the REST API directly, once every 30 s
 # (`gh run list` / `gh run watch` also fetch the workflow list on every call), and a poll that fails on an API error
 # is retried instead of being taken for a failed Validate.
 validate() {
+  fast_check || return 1
   git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; return 1; }
   local id="" status conclusion="" out
   # On an API error gh prints the error body to stdout, so only a well-formed answer counts.
@@ -83,6 +100,69 @@ acquire() {
   echo "$branch $(date -u +%FT%TZ)" > "$lock/owner"
 }
 
+# Files generated from other sources. A merge with main that conflicts in nothing else is finished by generating them again
+# from the merged sources instead of stopping the ship: two branches that each add an endpoint or a service conflict there
+# every time, both sides already passed Validate, and the merge is validated again before it reaches main. Any other
+# conflict stops the ship as before. openapi.v1.json and the service snapshot come from the test project (a build and one
+# filtered test run), api-types.ts from openapi.v1.json (node only, no packages), so it follows a regenerated contract.
+generated_files=(
+  tests/MarketplaceHub.Application.Tests/ApiContract/openapi.v1.json
+  tests/MarketplaceHub.Application.Tests/ServiceRegistrations.snapshot.txt
+  src/MarketplaceHub.Web/src/shared/api/generated/api-types.ts
+)
+# One filtered test run with its update switch on; its log is shown only when it fails.
+regen_test() {
+  local log status=0
+  log="$(mktemp)"
+  (cd "$(git rev-parse --show-toplevel)" && env "$1=1" dotnet test tests/MarketplaceHub.Application.Tests --filter "$2" -m:1) > "$log" 2>&1 || status=$?
+  ((status == 0)) || tail -20 "$log"
+  rm -f "$log"
+  return "$status"
+}
+regen_openapi() { regen_test MARKETPLACEHUB_UPDATE_OPENAPI "FullyQualifiedName~ApiOpenApiDocumentTests.TheContractFileIsTheGeneratedDocument"; }
+regen_service_snapshot() { regen_test MARKETPLACEHUB_UPDATE_SERVICE_SNAPSHOT "FullyQualifiedName~ServiceRegistrationSnapshotTests"; }
+regen_api_types() { (cd "$(git rev-parse --show-toplevel)" && node src/MarketplaceHub.Web/scripts/generate-api-types.mjs > /dev/null); }
+
+# Merges origin/main into HEAD. Returns 0 with the merge committed, 1 with the merge aborted and the reason printed.
+merge_main() {
+  git merge --no-edit -q origin/main && return 0
+  local conflicted=() regenerated=() file known need_openapi="" need_services="" need_types=""
+  mapfile -t conflicted < <(git diff --name-only --diff-filter=U)
+  if ((${#conflicted[@]} == 0)); then
+    git merge --abort 2> /dev/null
+    echo "not pushed: the merge with main failed, merge it by hand and ship again"
+    return 1
+  fi
+  for file in "${conflicted[@]}"; do
+    for known in "${generated_files[@]}"; do [[ "$file" == "$known" ]] && continue 2; done
+    git merge --abort
+    echo "not pushed: merge conflict with main, resolve it and ship again"
+    return 1
+  done
+  echo "merge conflict only in generated files, generating them again: ${conflicted[*]}"
+  for file in "${conflicted[@]}"; do
+    case "$file" in
+      */openapi.v1.json) need_openapi=1 need_types=1 ;;
+      */ServiceRegistrations.snapshot.txt) need_services=1 ;;
+      */api-types.ts) need_types=1 ;;
+    esac
+  done
+  [[ -n "$need_openapi" ]] && regenerated+=("${generated_files[0]}")
+  [[ -n "$need_services" ]] && regenerated+=("${generated_files[1]}")
+  [[ -n "$need_types" ]] && regenerated+=("${generated_files[2]}")
+  if { [[ -z "$need_openapi" ]] || regen_openapi; } && { [[ -z "$need_services" ]] || regen_service_snapshot; } \
+    && { [[ -z "$need_types" ]] || regen_api_types; } && git add -- "${regenerated[@]}" \
+    && [[ -z "$(git diff --name-only --diff-filter=U)" ]] \
+    && ! (cd "$(git rev-parse --show-toplevel)" && grep -qE '^(<<<<<<<|>>>>>>>)( |$)' -- "${regenerated[@]}") \
+    && git commit --no-edit -q; then
+    echo "merge finished, generated again: ${regenerated[*]}"
+    return 0
+  fi
+  git merge --abort
+  echo "not pushed: generating ${regenerated[*]} again failed, resolve the merge by hand and ship again"
+  return 1
+}
+
 # 1. Validate the commit as it is, in parallel with other ships, so a failing test shows up without queueing.
 validate || exit 1
 
@@ -93,11 +173,7 @@ git fetch -q origin main
 if ! git merge-base --is-ancestor origin/main "$full"; then
   echo "main moved: merging origin/main"
   git log --oneline -3 origin/main
-  if ! git merge --no-edit -q origin/main; then
-    git merge --abort
-    echo "not pushed: merge conflict with main, resolve it and ship again"
-    exit 1
-  fi
+  merge_main || exit 1
   full=$(git rev-parse HEAD)
   echo "sha=$full"
   validate || { echo "not pushed: the merge with main failed Validate"; exit 1; }

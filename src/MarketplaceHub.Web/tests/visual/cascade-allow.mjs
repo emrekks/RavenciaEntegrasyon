@@ -17,12 +17,19 @@
 //   entries   single pairs (the key cascade-check.mjs --print-keys writes) with their own reason. Only for a pair no
 //             rule can describe; their number may only go down (cascade-allow-baseline.json).
 //
+// The rule ceiling (cascade-allow-baseline.json `rules`) counts only OPEN rules, the ones a change brings that main does not
+// hold yet. A rule is SETTLED once main holds both the rule itself (the same id, file, layers, declarations, fingerprint and
+// pairs in main's cascade-allow.json) and its move (its `commit` is in main): every later comparison starts from a merge base
+// that already has the move, so the rule is idle for good. Counting settled rules made the ceiling fill up with them (six
+// of seven on 19 Dec 2026) and stopped small, verified moves; their number is held by the file-size limit instead.
+//
 // cascade-allow.test.mjs keeps the file honest: the shape of every rule and entry, the ceilings of the baseline, and
 // the behaviour above on in-memory stylesheets. `node tests/visual/cascade-check.mjs --print-rules` prints the rule
 // skeleton (file, from, to, declarations, fingerprint, pairs) of every layer move of the compared change.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { declaredLayers } from './cascade.mjs'
 
 export const allowFile = resolve(import.meta.dirname, 'cascade-allow.json')
@@ -141,9 +148,38 @@ function ruleFor(problem, inForce) {
   return ruleOf(own) ?? ruleOf(other)
 }
 
+const ruleIdentity = rule => JSON.stringify([rule?.id, rule?.file, rule?.from ?? null, rule?.to, rule?.declarations, rule?.fingerprint, rule?.pairs])
+
+/**
+ * The ids of the settled rules: main's allow file (`mainAllow`, parsed; null when unknown) holds the same rule and its commit
+ * is in main (`inMain(commit)`). Every other rule is open.
+ */
+export function settledRules(allow, { mainAllow, inMain }) {
+  const onMain = new Set((Array.isArray(mainAllow?.rules) ? mainAllow.rules : []).map(ruleIdentity))
+  return new Set((allow?.rules ?? []).filter(rule => onMain.has(ruleIdentity(rule)) && typeof rule.commit === 'string' && inMain(rule.commit)).map(rule => rule.id))
+}
+
+/**
+ * The settled rules of the working tree's allow file, read from git: main is the merge base of HEAD with origin/main (a
+ * branch is judged against what it would add to main; on main itself every rule it holds is settled). Without that history
+ * (no origin/main, a shallow clone) no rule is settled and every rule counts, as before.
+ */
+export function readSettled(allow, file = allowFile) {
+  const git = (...args) => execFileSync('git', args, { cwd: dirname(file), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  let base
+  try { base = git('merge-base', 'HEAD', 'origin/main') } catch { return new Set() }
+  let mainAllow = null
+  try { mainAllow = JSON.parse(git('show', `${base}:./${basename(file)}`)) } catch { return new Set() }
+  const inMain = commit => { try { git('merge-base', '--is-ancestor', commit, base); return true } catch { return false } }
+  return settledRules(allow, { mainAllow, inMain })
+}
+
 const text = value => typeof value === 'string' && value.trim().length > 0
-/** Every defect of an allow file and of its baseline, as sentences; empty when it is sound. */
-export function allowDefects(allow, baseline) {
+/**
+ * Every defect of an allow file and of its baseline, as sentences; empty when it is sound. `settled`: the ids of the rules
+ * main already holds with their move (readSettled); only the others count against the rule ceiling.
+ */
+export function allowDefects(allow, baseline, settled = new Set()) {
   const defects = []
   if (!allow || Array.isArray(allow) || typeof allow !== 'object') return ['cascade-allow.json must be an object { rules, entries }']
   for (const key of Object.keys(allow)) if (!['rules', 'entries'].includes(key)) defects.push(`unknown key "${key}"`)
@@ -179,6 +215,7 @@ export function allowDefects(allow, baseline) {
   }
   if (!baseline || !Number.isInteger(baseline.entries) || !Number.isInteger(baseline.rules)) return [...defects, 'cascade-allow-baseline.json must hold { entries, rules }']
   if (entries.length > baseline.entries) defects.push(`${entries.length} single entries, the baseline allows ${baseline.entries}: single pairs only go down; describe a verified change as a rule`)
-  if (rules.length > baseline.rules) defects.push(`${rules.length} rules, the baseline records ${baseline.rules}: a new rule is recorded in cascade-allow-baseline.json in the same change, with its snapshot evidence in "verified"`)
+  const open = rules.filter(rule => !settled.has(rule?.id)).length
+  if (open > baseline.rules) defects.push(`${open} open rules (not on main yet with their move), the baseline allows ${baseline.rules}: split the layer moves over more changes, or raise "rules" in cascade-allow-baseline.json with the snapshot evidence of each rule in "verified"`)
   return defects
 }
