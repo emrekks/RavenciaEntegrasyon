@@ -52,9 +52,9 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
     public async Task AStoryBuildsTheSameRequestsWithEveryPlatformDecidingFromTheModel(string story)
     {
         using var culture = JobGolden.InvariantCulture();
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
+        var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
         World world;
-        using (OfferWriteShadow.Use(deciding)) world = await Story(story);
+        using (OfferWriteModel.Use(deciding)) world = await Story(story);
         await world.MatchesAsync($"PriceInventoryBuilds/{story}.golden.json");
         Assert.Equal((0L, 0L, 0L), (deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
     }
@@ -514,7 +514,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         {
             var trace = new StatementTrace();
             await using var db = fixture.CreateContextWith(trace);
-            var decisions = OfferWriteShadow.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
+            var decisions = OfferWriteModel.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var composer = new PriceInventoryComposer(db, decisions, Clock);
             var reads = Clock.Reads;
             var result = await composer.BuildAsync(TenantId, ConnectionId, options(this), CancellationToken.None);

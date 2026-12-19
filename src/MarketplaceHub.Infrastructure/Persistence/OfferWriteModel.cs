@@ -16,10 +16,10 @@ using NpgsqlTypes;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 
-// The offer write model's shadow (plan of 5 Dec 2026, phase F0). After the price/stock pipeline has saved its own work it
-// folds what happened into inventory.offer_write_states (OfferWriteStateMachine) and, where the pipeline decided whether
-// to send, compares that decision with the model's (integration.offer_write_shadow_diffs). The invariant of F0: the
-// marketplace writes stay byte for byte the same, nothing decides from these rows.
+// The offer write model's writer (plan of 5 Dec 2026; a shadow in F0, the one decision source since F4, permanent code since
+// 20 Dec 2026). After the price/stock pipeline has saved its own work it folds what happened into inventory.offer_write_states
+// (OfferWriteStateMachine); the builds decide from these rows (OfferWriteModelDecider) and the readers of "sent" read them
+// (OfferConfirmed). What it still measures (integration.offer_write_shadow_diffs) is OfferWriteShadow.Measurement.cs.
 // - It never touches the caller's unit of work: its own connection and transaction, raw INSERT … ON CONFLICT DO UPDATE …
 //   WHERE "Version" = expected (a row another writer moved meanwhile is folded again once, then left and counted), SET LOCAL
 //   lock_timeout (500 ms: in a deadlock with a connection reset the shadow is the victim) and statement_timeout.
@@ -28,7 +28,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - Every exception is caught and counted (Failures, Cancelled; a failure is logged at most once a minute, the counters
 //   in one line every five minutes by OfferWriteShadowStartup); it never writes channel_offers (never its Version).
 // - MarketplaceSync:OfferWriteModel:Shadow (default on) is read again every ten seconds: off, it runs no query at all.
-internal sealed partial class OfferWriteShadow
+internal sealed partial class OfferWriteModel
 {
     public const string SwitchKey = "MarketplaceSync:OfferWriteModel:Shadow";
     public const string TimeoutKey = "MarketplaceSync:OfferWriteModel:ShadowTimeoutMs";
@@ -37,20 +37,20 @@ internal sealed partial class OfferWriteShadow
     private const int Chunk = 500;
     private const int MaxWaiting = 32;
 
-    private static OfferWriteShadow configured = new(enabled: true, logger: null);
-    private static readonly AsyncLocal<OfferWriteShadow?> Scoped = new();
+    private static OfferWriteModel configured = new(enabled: true, logger: null);
+    private static readonly AsyncLocal<OfferWriteModel?> Scoped = new();
     // Where each connection's next whole-connection fold starts (a cut pass leaves another slice out each time).
     private static readonly ConcurrentDictionary<Guid, int> Rotation = new();
 
     // The process's shadow (Configure at start-up); a test can put its own in place for one flow (Use).
-    public static OfferWriteShadow Current => Scoped.Value ?? configured;
+    public static OfferWriteModel Current => Scoped.Value ?? configured;
 
     public static void Configure(IConfiguration configuration, ILogger? logger) => configured = ForConfiguration(configuration, logger);
 
     // A shadow that reads its switch from the configuration every `refresh` (the process: ten seconds).
-    internal static OfferWriteShadow ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
+    internal static OfferWriteModel ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
 
-    internal static IDisposable Use(OfferWriteShadow shadow)
+    internal static IDisposable Use(OfferWriteModel shadow)
     {
         var previous = Scoped.Value;
         Scoped.Value = shadow;
@@ -74,7 +74,7 @@ internal sealed partial class OfferWriteShadow
     private readonly ConcurrentDictionary<Task, byte> running = new();
 
     // A fixed shadow (tests): runs inline unless background is asked for.
-    public OfferWriteShadow(bool enabled, ILogger? logger, TimeSpan? timeout = null, bool background = false)
+    public OfferWriteModel(bool enabled, ILogger? logger, TimeSpan? timeout = null, bool background = false)
     {
         fixedEnabled = enabled;
         this.logger = logger;
@@ -83,7 +83,7 @@ internal sealed partial class OfferWriteShadow
     }
 
     // The process's shadow: its switch read from the configuration as it is now, in the background.
-    private OfferWriteShadow(IConfiguration configuration, ILogger? logger)
+    private OfferWriteModel(IConfiguration configuration, ILogger? logger)
     {
         this.configuration = configuration;
         this.logger = logger;
@@ -220,7 +220,7 @@ internal sealed partial class OfferWriteShadow
 
     // What the nightly read saw (event 10): F0–F1 write the observation only, the confirmed values stay. readStartedAt (the
     // deep nightly read only, when it began): an AMBIGUOUS lane the read saw at its confirmed value after its last send is
-    // trusted again (event 13, OfferWriteShadow.ReadVerify.cs); null (the default) judges nothing.
+    // trusted again (event 13, OfferWriteModel.ReadVerify.cs); null (the default) judges nothing.
     public Task RecordObservedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid runId, IReadOnlyList<NightlyReadRow> rows, DateTimeOffset at, CancellationToken cancellationToken,
         DateTimeOffset? readStartedAt = null)
     {
@@ -358,81 +358,6 @@ internal sealed partial class OfferWriteShadow
         return active;
     }
 
-    // The pipeline's decision of one build against the model's, lane by lane.
-    private static IEnumerable<OfferWriteShadowDiff> CompareDecision(OfferWriteObservations.Batch batch, OfferWriteObservations.Item item, OfferWriteState row, OfferLane stock, OfferLane price, bool stockDue, bool priceDue, DateTimeOffset now)
-    {
-        var line = item.Outcome == OfferWriteObservations.LegacyOutcome.Line;
-        var legacyStock = line && item.StockCarried;
-        var legacyPrice = line && item.PriceCarried;
-        var legacyHow = item.Outcome switch
-        {
-            OfferWriteObservations.LegacyOutcome.Settled => "SETTLED",
-            OfferWriteObservations.LegacyOutcome.Line => "LINE_WITHOUT_FIELD",
-            _ => "NO_LINE"
-        };
-        if (legacyStock && !stockDue)
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySentShadowIdle, "STOCK", IdleReason(stock, item.Code), stock, row, now);
-        if (!legacyStock && stockDue && !item.StockHeld)
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySettledShadowDue, "STOCK", legacyHow, stock, row, now);
-        // A price riding along a stock line the pipeline sent is the owner's 18 Nov rule; the stock row speaks for that line.
-        if (legacyPrice && !priceDue && !legacyStock)
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySentShadowIdle, "PRICE", IdleReason(price, item.Code), price, row, now);
-        if (!legacyPrice && priceDue && item.PriceHoldReason is null)
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySettledShadowDue, "PRICE", legacyHow, price, row, now);
-        // Both agree not to send, but only because LEGACY (the pipeline's LastSent*) is trusted: counted apart for F1.
-        if (!legacyStock && !stockDue && IdleOnLegacy(stock, item.Code))
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.IdleOnLegacy, "STOCK", "LEGACY_EQUALS_DESIRED", stock, row, now);
-        if (!legacyPrice && !priceDue && IdleOnLegacy(price, item.Code))
-            yield return Diff(batch, item, OfferWriteShadowDiffKinds.IdleOnLegacy, "PRICE", "LEGACY_EQUALS_DESIRED", price, row, now);
-    }
-
-    // A lane that could send and is quiet only because its LEGACY value equals the desired one.
-    private static bool IdleOnLegacy(OfferLane lane, string code) =>
-        lane.InFlight is null && lane.Confirmed.State == OfferConfirmedStates.Legacy && OfferWriteStateMachine.MaySend(lane)
-        && lane.Confirmed.Value == lane.Desired && string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal);
-
-    // Why the model holds a lane the pipeline sent not due: the marketplace already confirmed the value (a new version of the
-    // same value, which the model does not send by design), the value is already on its way, or another reason.
-    private static string IdleReason(OfferLane lane, string code) =>
-        lane.InFlight is { } inFlight && (inFlight.Value == lane.Desired || inFlight.Version == lane.DesiredVersion) ? "IN_FLIGHT_CARRIES_VALUE"
-        : OfferConfirmedStates.Trusted(lane.Confirmed.State) && lane.Confirmed.Value == lane.Desired && string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal) ? "VALUE_ALREADY_CONFIRMED"
-        : lane.SuppressedThrough is { } through && lane.DesiredVersion <= through ? "BASELINE"
-        : lane.Mode != OfferLaneModes.Send ? $"MODE_{lane.Mode}"
-        : lane.Desired is null ? "NO_DESIRED_VALUE"
-        : lane.RefusedHash is not null ? "REFUSED"
-        : "OTHER";
-
-    private static OfferWriteShadowDiff Diff(OfferWriteObservations.Batch batch, OfferWriteObservations.Item item, string kind, string laneName, string reason, OfferLane lane, OfferWriteState row, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = batch.TenantId,
-        ConnectionId = batch.ConnectionId,
-        OfferId = item.OfferId,
-        Kind = kind,
-        Fingerprint = Short($"{laneName}:{reason}:v{lane.DesiredVersion}:{lane.Confirmed.State}", 200)!,
-        Detail = JsonSerializer.Serialize(new
-        {
-            lane = laneName,
-            reason,
-            platform = batch.PlatformCode,
-            code = item.Code,
-            desired = lane.Desired?.ToString(),
-            desiredVersion = lane.DesiredVersion,
-            confirmed = lane.Confirmed.Value?.ToString(),
-            confirmedState = lane.Confirmed.State,
-            confirmedCode = lane.Confirmed.Code,
-            inFlightJobId = lane.InFlight?.JobId,
-            inFlight = lane.InFlight?.Value.ToString(),
-            stockMarkCurrent = item.StockMarkCurrent,
-            priceMarkCurrent = item.PriceMarkCurrent,
-            legacyLastSent = laneName == "STOCK" ? item.LastSentQuantity?.ToString("0.####", CultureInfo.InvariantCulture) : item.LastSentSalePrice?.ToString("0.####", CultureInfo.InvariantCulture),
-            legacyLastSentCode = item.LastSentCode,
-            stockSource = row.StockSourceStamp,
-            priceSource = row.PriceSourceStamp
-        }),
-        CreatedAt = now
-    };
-
     // ---- job results ----
 
     private sealed record SendRow(Guid Id, Guid OfferId, string Barcode, decimal? NewQuantity, decimal? NewSalePrice, decimal? NewListPrice,
@@ -485,7 +410,7 @@ internal sealed partial class OfferWriteShadow
     }
 
     // The fold itself, in the transaction it is given: the shadow's own (a background fold) or the price/stock pipeline's (F1's
-    // mirror, OfferWriteShadow.Mirror.cs). Left: the rows not folded (another writer moved their offer, or the job's lock was
+    // mirror, OfferWriteModel.InTransaction.cs). Left: the rows not folded (another writer moved their offer, or the job's lock was
     // not free for a mirror); Diverged: the measurement rows written for a mirror whose model value differs from LastSent*.
     private sealed record FoldOutcome(List<SendRow> Left, int Folded, int Diverged);
 
@@ -675,41 +600,6 @@ internal sealed partial class OfferWriteShadow
         return new(chunk.Where(send => moved.Contains(send.OfferId)).ToList(), batch.BatchCommands.Count, written.Count(diff => diff.Kind == OfferWriteShadowDiffKinds.MirrorDiverged));
     }
 
-    // sameValue (an overlap only): whether the two sends carry one value (option E, plan of 11 Dec 2026).
-    private static OfferWriteShadowDiff JobDiff(Guid tenantId, Guid connectionId, SendRow send, Guid jobId, string kind, string laneName, string reason, OfferLane lane, DateTimeOffset now, bool? sameValue = null)
-    {
-        var detail = JsonSerializer.SerializeToNode(new
-        {
-            lane = laneName,
-            reason,
-            result = send.Result,
-            errorCode = send.ErrorCode,
-            code = send.Barcode,
-            sentQuantity = send.NewQuantity,
-            sentSale = send.NewSalePrice,
-            desired = lane.Desired?.ToString(),
-            desiredVersion = lane.DesiredVersion,
-            confirmed = lane.Confirmed.Value?.ToString(),
-            confirmedState = lane.Confirmed.State,
-            confirmedVersion = lane.Confirmed.Version,
-            inFlightJobId = lane.InFlight?.JobId,
-            inFlightVersion = lane.InFlight?.Version
-        })!.AsObject();
-        if (sameValue is { } same) detail["sameValue"] = same;
-        return new()
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ConnectionId = connectionId,
-            OfferId = send.OfferId,
-            JobId = jobId,
-            Kind = kind,
-            Fingerprint = Short($"{laneName}:{jobId:N}:{send.Result}", 200)!,
-            Detail = detail.ToJsonString(),
-            CreatedAt = now
-        };
-    }
-
     // Offers of the chunk whose price sends of the last day went in more than one currency: their prices cannot be compared as
     // numbers (option E stays off for their price lane). Read only when the chunk carries a price.
     private static async Task<HashSet<Guid>> MixedCurrencyOffersAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid connectionId, SendRow[] chunk, CancellationToken token)
@@ -759,39 +649,6 @@ internal sealed partial class OfferWriteShadow
     private const int AppliedFresh = 1;
     private const int AppliedStale = 2;
 
-    // F1's measurement: a lane this fold applied a value to must hold what LastSent* holds now (the pipeline saved them in the
-    // same transaction): the value and the address it is for. A stale result (an older send after a newer one) is left out: the
-    // model keeps the newer value on purpose and OUT_OF_ORDER_RESULT counts it.
-    private static IEnumerable<OfferWriteShadowDiff> MirrorDiffs(Guid tenantId, Guid connectionId, Guid jobId, Guid offerId, OfferWriteState row, LegacyValues legacy, (int Stock, int Price) lanes, DateTimeOffset now)
-    {
-        if (lanes.Stock == AppliedFresh && !(row.StockConfirmed == legacy.Quantity && string.Equals(row.StockConfirmedCode, legacy.Code, StringComparison.Ordinal)))
-            yield return MirrorDiff("STOCK", row.StockConfirmed, row.StockConfirmedCode, legacy.Quantity, legacy.Code);
-        if (lanes.Price == AppliedFresh && !(row.PriceConfirmedSale == legacy.Sale && row.PriceConfirmedList == (legacy.List ?? legacy.Sale) && string.Equals(row.PriceConfirmedCode, legacy.Code, StringComparison.Ordinal)))
-            yield return MirrorDiff("PRICE", row.PriceConfirmedSale, row.PriceConfirmedCode, legacy.Sale, legacy.Code);
-
-        OfferWriteShadowDiff MirrorDiff(string lane, decimal? model, string? modelCode, decimal? legacyValue, string? legacyCode) => new()
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ConnectionId = connectionId,
-            OfferId = offerId,
-            JobId = jobId,
-            Kind = OfferWriteShadowDiffKinds.MirrorDiverged,
-            Fingerprint = $"{lane}:{jobId:N}",
-            Detail = JsonSerializer.Serialize(new
-            {
-                lane,
-                platform = row.PlatformCode,
-                model = model?.ToString("0.####", CultureInfo.InvariantCulture),
-                modelCode,
-                legacy = legacyValue?.ToString("0.####", CultureInfo.InvariantCulture),
-                legacyCode,
-                modelState = lane == "STOCK" ? row.StockConfirmedState : row.PriceConfirmedState
-            }),
-            CreatedAt = now
-        };
-    }
-
     // ---- seeding (shared with OfferWriteStateSeeder) ----
 
     internal static OfferWriteState NewRow(Guid tenantId, Guid connectionId, string platformCode, Guid offerId, Guid variantId, DateTimeOffset now) => new()
@@ -837,18 +694,6 @@ internal sealed partial class OfferWriteShadow
             diffs.Add(SeedDiff(row, "PRICE", OfferLaneValue.Price(sentSale, lastSentList ?? sentSale).ToString(), price, now));
         return diffs;
     }
-
-    private static OfferWriteShadowDiff SeedDiff(OfferWriteState row, string laneName, string legacy, OfferLane lane, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = row.TenantId,
-        ConnectionId = row.ConnectionId,
-        OfferId = row.OfferId,
-        Kind = OfferWriteShadowDiffKinds.SeedMismatch,
-        Fingerprint = $"{laneName}:seed",
-        Detail = JsonSerializer.Serialize(new { lane = laneName, platform = row.PlatformCode, code = row.Code, legacyLastSent = legacy, desired = lane.Desired?.ToString(), desiredVersion = lane.DesiredVersion }),
-        CreatedAt = now
-    };
 
     // A send in flight when the row is seeded (a PRICE_INVENTORY_SYNC job in its POLL phase): its value as the line carried it.
     internal static void SeedInFlight(OfferWriteState row, Guid jobId, PriceInventoryPushLine line, DateTimeOffset submittedAt)
@@ -1039,31 +884,6 @@ internal sealed partial class OfferWriteShadow
         await using var reader = await batch.ExecuteReaderAsync(token);
         await reader.CloseAsync();
         return writes.Where((_, index) => batch.BatchCommands[index].RecordsAffected == 0).Select(write => write.Row.OfferId).ToHashSet();
-    }
-
-    private static async Task InsertDiffsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<OfferWriteShadowDiff> diffs, CancellationToken token)
-    {
-        if (diffs.Count == 0) return;
-        await using var batch = new NpgsqlBatch(connection, transaction);
-        foreach (var diff in diffs)
-        {
-            var command = new NpgsqlBatchCommand("""
-                INSERT INTO integration.offer_write_shadow_diffs ("Id", "TenantId", "ConnectionId", "OfferId", "JobId", "Kind", "Fingerprint", "Detail", "CreatedAt")
-                VALUES (@id, @t, @c, @o, @j, @k, @f, @d, @at)
-                ON CONFLICT ("TenantId", "OfferId", "Kind", "Fingerprint") DO NOTHING
-                """);
-            command.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = diff.Id });
-            command.Parameters.Add(new NpgsqlParameter("t", NpgsqlDbType.Uuid) { Value = diff.TenantId });
-            command.Parameters.Add(new NpgsqlParameter("c", NpgsqlDbType.Uuid) { Value = diff.ConnectionId });
-            command.Parameters.Add(new NpgsqlParameter("o", NpgsqlDbType.Uuid) { Value = diff.OfferId });
-            command.Parameters.Add(new NpgsqlParameter("j", NpgsqlDbType.Uuid) { Value = (object?)diff.JobId ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("k", NpgsqlDbType.Text) { Value = diff.Kind });
-            command.Parameters.Add(new NpgsqlParameter("f", NpgsqlDbType.Text) { Value = diff.Fingerprint });
-            command.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Jsonb) { Value = (object?)diff.Detail ?? DBNull.Value });
-            command.Parameters.Add(new NpgsqlParameter("at", NpgsqlDbType.TimestampTz) { Value = diff.CreatedAt.ToUniversalTime() });
-            batch.BatchCommands.Add(command);
-        }
-        await batch.ExecuteNonQueryAsync(token);
     }
 
     // Seeding writes new rows only: a row the live shadow made meanwhile stays.

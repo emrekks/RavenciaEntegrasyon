@@ -19,7 +19,7 @@ file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImpor
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1337
 file800|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1324
 file800|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|986
-file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteShadow.cs|1219
+file800|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|1039
 file800|src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|1072
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|869
 file800|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1182

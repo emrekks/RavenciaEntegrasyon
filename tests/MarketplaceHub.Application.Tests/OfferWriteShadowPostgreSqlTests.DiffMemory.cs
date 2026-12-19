@@ -11,10 +11,10 @@ namespace MarketplaceHub.Application.Tests;
 // are the same with and without the memory (nothing it skips can reach a send).
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
-    private static OfferWriteShadow NewShadow(OfferWriteDiffMemory? memory = null, Func<Task>? beforeWrite = null) =>
+    private static OfferWriteModel NewShadow(OfferWriteDiffMemory? memory = null, Func<Task>? beforeWrite = null) =>
         new(true, null, TimeSpan.FromSeconds(10)) { DiffMemory = memory ?? new OfferWriteDiffMemory(), BeforeWrite = beforeWrite };
 
-    private async Task RecordWithAsync(OfferWriteShadow shadow, OfferWriteObservations observations)
+    private async Task RecordWithAsync(OfferWriteModel shadow, OfferWriteObservations observations)
     {
         await using var db = fixture.CreateContext();
         await shadow.RecordDesiredAsync(db, observations, CancellationToken.None);

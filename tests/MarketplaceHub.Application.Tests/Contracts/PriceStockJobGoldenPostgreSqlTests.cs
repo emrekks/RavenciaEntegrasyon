@@ -169,9 +169,9 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
     [MemberData(nameof(SendScenarios))]
     public async Task ThePriceStockGoldensHoldWithTheMirrorOnAndItAgreesWithLastSent(string platform, string scenario)
     {
-        var mirror = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
+        var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
         GoldenRun run;
-        using (OfferWriteShadow.Use(mirror)) run = await SendScenarioAsync(platform, scenario);
+        using (OfferWriteModel.Use(mirror)) run = await SendScenarioAsync(platform, scenario);
         await using var db = fixture.CreateContext();
         Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
         Assert.All(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, run.Tenant.Id), scan => Assert.Equal((0L, 0L), (scan.StockParted, scan.PriceParted)));
@@ -206,7 +206,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         await run.MatchesAsync($"PriceStockJobs/trendyol-{jobType.ToLowerInvariant()}-{scenario}.golden.json");
     }
 
-    // Offer write model, phases F2-F3: with the production default (every platform in OfferWriteShadow.ModelByDefault deciding from
+    // Offer write model, phases F2-F3: with the production default (every platform in OfferWriteModel.ModelByDefault deciding from
     // the model) the same goldens hold, byte for byte, for the sends from the panel (never a decision: the model is not consulted;
     // every non-STOCK_ row below, HB, n11 and Pazarama included) and Trendyol's automatic paths (a decision: it is). The other
     // platforms' automatic builds deciding from the model are proved by PriceInventorySyncCharacterizationPostgreSqlTests and
@@ -222,8 +222,8 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
     [InlineData("PAZARAMA", "accepted")]
     public async Task ThePriceStockGoldensHoldWithTheDefaultDecisionSetPanelSendsAndTrendyolAutomaticPaths(string path, string scenario)
     {
-        var deciding = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = OfferWriteShadow.ModelByDefault };
-        using (OfferWriteShadow.Use(deciding))
+        var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = OfferWriteModel.ModelByDefault };
+        using (OfferWriteModel.Use(deciding))
         {
             if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(path, scenario);
             else await SendScenarioAsync(path, scenario);
@@ -262,11 +262,11 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         }
         var shadow = fault switch
         {
-            "throws" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse },
-            "throws-mirror" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse, Mirror = true },
-            "locked" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)),
-            "locked-mirror" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { Mirror = true },
-            _ => new OfferWriteShadow(false, null) { ConnectionFactory = Refuse }
+            "throws" => new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse },
+            "throws-mirror" => new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse, Mirror = true },
+            "locked" => new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(500)),
+            "locked-mirror" => new OfferWriteModel(true, null, TimeSpan.FromMilliseconds(500)) { Mirror = true },
+            _ => new OfferWriteModel(false, null) { ConnectionFactory = Refuse }
         };
         await using var holder = new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
         NpgsqlTransaction? lockTransaction = null;
@@ -280,7 +280,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            using (OfferWriteShadow.Use(shadow))
+            using (OfferWriteModel.Use(shadow))
             {
                 if (platform.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(platform, scenario);
                 else await APriceStockSendSendsAndStoresTheSameThings(platform, scenario);
