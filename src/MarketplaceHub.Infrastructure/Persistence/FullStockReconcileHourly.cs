@@ -96,8 +96,6 @@ internal static class FullStockReconcileHourly
         var rows = await FullStockReconcileNightly.ReadRowsAsync(db, tenantId, comparison.Id, cancellationToken);
         var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, candidates);
-        // F2 slice 2: the model's counterpart of the read's difference (before the hourly rules K2-K7), measured only.
-        await OfferWriteShadow.Current.CompareReconcileAsync(db, tenantId, connectionId, run.Id, "HOURLY", rows, candidates, selection.Send, cancellationToken);
         var byVariant = rows.Where(row => row.Outcome != MarketplaceComparisonOutcomes.SecondListing).GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => group.First());
         NightlyReadCell? Cell(Guid variantId, string field) => byVariant.TryGetValue(variantId, out var row) ? row.Cells.FirstOrDefault(cell => cell.Field == field) : null;
         var different = selection.Choices.Where(choice => choice.Kind == NightlyReadKinds.Different).ToList();

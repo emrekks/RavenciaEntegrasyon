@@ -533,8 +533,6 @@ internal sealed partial class PriceStockService(
         if (followUp is not null)
         {
             var followUpSends = await FollowUpDecisionAsync(tenantId, dedup, draft.Lines, followUp, cancellationToken) == PriceInventoryOutboxPolicy.FollowUpSendDecision.Send;
-            // F2 slice 2: the model's counterpart of DecideFollowUp, measured only (OfferWriteShadow.Repeats.cs).
-            await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "FOLLOW_UP", draft.Lines, followUpSends, cancellationToken);
             if (!followUpSends)
             {
                 if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
@@ -561,8 +559,6 @@ internal sealed partial class PriceStockService(
             // (PriceInventoryOutboxPolicy.SucceededSendStillStands: a safety stock round trip builds the same key again).
             var overwritten = existing.Status == JobStatus.Succeeded && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, draft.Lines, cancellationToken, now);
             var keepsKey = !failedWithoutAField && !overwritten && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now);
-            // F2 slice 2: the model's counterpart of HoldsDedupKey, AutomaticSendMayRetire, FollowUpStandsForTheValues, measured only.
-            await shadow.CompareRepeatRuleAsync(db, tenantId, connectionId, "EXISTING_KEY", draft.Lines, !keepsKey, cancellationToken);
             if (keepsKey)
             {
                 if (StockDecreaseFirst.IsDecrease(tier)) await StockDecreaseFirst.RaiseSameValuesAsync(db, tenantId, connectionId, dedup, draft.Lines, tier, cancellationToken);
