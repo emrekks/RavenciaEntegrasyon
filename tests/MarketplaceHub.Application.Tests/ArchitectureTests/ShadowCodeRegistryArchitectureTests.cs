@@ -27,8 +27,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs",
-                Persistence + "OfferWriteShadow.Repeats.cs"],
+            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
             "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
             + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
             "2.11",
@@ -46,7 +45,11 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // fingerprint stable per offer and difference.
             // Raised 1713 -> 1749 on 14 Dec 2026 (re-review): the accepted reasons' guards read on the shadow's own connection and
             // timeout, failing open toward sending, and the read value in the reconcile fingerprint.
-            1749),
+            // Lowered 1749 -> 1594 on 19 Dec 2026 (F3): OfferWriteShadow.Repeats.cs, the measured-only counterparts of the repeat
+            // rules and the reconcile diff (MODEL_REPEAT_RULE, MODEL_RECONCILE), deleted with its four calls.
+            // Raised 1594 -> 1598 on 19 Dec 2026 (review of F3): the model read of the send log's previous values runs on the shadow's
+            // own connection and timeout (ReadDecisionRowsAsync, decision: false) with its own counter and warning.
+            1598),
         new("offer-write-mirror",
             [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
             "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
