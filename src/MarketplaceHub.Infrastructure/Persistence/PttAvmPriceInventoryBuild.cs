@@ -309,11 +309,14 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
             // been changed by hand there); the panel is the source.
             // PTT AVM last confirmed this code at the price in force: a stock-only send leaves that price as it is.
+            // F4: confirmed by both records (the model row and LastSent*, which decision B's baseline clears), so a price only one of
+            // them knows is never taken as confirmed; the last confirmed quantity is the model row's (LastSent* without one).
+            var confirmed = model.Confirmed(row.Offer);
             var sameCode = string.Equals(row.Offer.LastSentCode, code, StringComparison.Ordinal);
-            var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice;
+            var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice && confirmed.SaleAt(code) == salePrice;
             priced.Add(new(new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory!.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
-                vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? row.Offer.LastSentQuantity : null));
+                vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
         }
         return BuildStage<PttAvmPricedProduct>.Continue(new(priced, productRefused, refusedSkus));
     }

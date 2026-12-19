@@ -56,9 +56,14 @@ public sealed partial class InventoryService
             var known = await StockResendKnownValues.ReadAsync(db, tenantId, connection.Id, allVariantIds, cancellationToken);
             var offers = (await db.ChannelOffers.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && allVariantIds.Contains(x.VariantId))
-                    .Select(x => new { x.VariantId, x.Status, x.SafetyStock, x.LastSentQuantity, x.LastSentAt, x.LastSentSalePrice, x.LastSentListPrice })
+                    .Select(x => new { x.Id, x.VariantId, x.Status, x.SafetyStock, x.LastSentCode, x.LastSentQuantity, x.LastSentAt, x.LastSentSalePrice, x.LastSentListPrice })
                     .ToListAsync(cancellationToken))
                 .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
+            // F4: "Son gönderilen" is what the marketplace confirmed as the offer's model row holds it (OfferConfirmed; the time is the
+            // confirmation's), LastSent* only for an offer without one.
+            var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Values.Select(x => x.Id), cancellationToken);
+            var sent = offers.ToDictionary(pair => pair.Key, pair => model.TryGetValue(pair.Value.Id, out var state) ? OfferConfirmed.Model(state)
+                : OfferConfirmed.Legacy(pair.Value.LastSentCode, pair.Value.LastSentQuantity, pair.Value.LastSentSalePrice, pair.Value.LastSentListPrice, pair.Value.LastSentAt));
             var linked = (await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && allVariantIds.Contains(x.VariantId))
                     .Select(x => x.VariantId).ToListAsync(cancellationToken))
@@ -76,30 +81,31 @@ public sealed partial class InventoryService
                 var selected = selectedIds.Contains(variant.Id);
                 if (!selected && !lines.ContainsKey(variant.Id)) continue;
                 offers.TryGetValue(variant.Id, out var offer);
+                sent.TryGetValue(variant.Id, out var last);
                 var onHand = available.TryGetValue(variant.Id, out var value) ? value : 0m;
                 var publishable = decimal.Floor(Math.Max(0, onHand - (offer?.SafetyStock ?? 0m)));
                 var cardStatus = StatusTag(variant.ProductId);
                 if (lines.TryGetValue(variant.Id, out var line))
                 {
-                    var row = known.Apply(new StockResendVariantRow(variant.Id, variant.Sku, variant.ModelCode, publishable, line.QuantityOmitted ? null : line.Quantity, offer?.LastSentQuantity, offer?.LastSentAt, StockResendRowStates.Send, null,
-                        line.PriceOmitted ? null : line.SalePrice, line.PriceOmitted ? null : line.ListPrice, offer?.LastSentSalePrice, offer?.LastSentListPrice, cardStatus,
+                    var row = known.Apply(new StockResendVariantRow(variant.Id, variant.Sku, variant.ModelCode, publishable, line.QuantityOmitted ? null : line.Quantity, last?.Quantity, last?.At, StockResendRowStates.Send, null,
+                        line.PriceOmitted ? null : line.SalePrice, line.PriceOmitted ? null : line.ListPrice, last?.SalePrice, last?.ListPrice, cardStatus,
                         line.PriceOmitted && !line.QuantityOmitted ? line.PriceNote : null));
                     if (selected) rows.Add(row); else rideAlong.Add((variant.ProductId, row));
                     continue;
                 }
                 if (offer is null || !string.Equals(offer.Status, "ACTIVE", StringComparison.Ordinal) || !linked.Contains(variant.Id))
                 {
-                    rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer?.LastSentQuantity, offer?.LastSentAt,
-                        StockResendRowStates.NotLinked, "Bağlı değil", LastSentSalePrice: offer?.LastSentSalePrice,
-                        LastSentListPrice: offer?.LastSentListPrice, CardStatus: cardStatus)));
+                    rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, last?.Quantity, last?.At,
+                        StockResendRowStates.NotLinked, "Bağlı değil", LastSentSalePrice: last?.SalePrice,
+                        LastSentListPrice: last?.ListPrice, CardStatus: cardStatus)));
                     continue;
                 }
                 var reason = invalid.TryGetValue(variant.Id, out var message) ? message
                     : !available.ContainsKey(variant.Id) ? "Panelde bu varyantın stok kaydı yok; gönderilmez."
                     : !writesStock ? StockResendPolicy.PriceOnlyNotSentReason
                     : "Gönderilmez: ilan bu mağazada canlı değil, kod pazaryerinde reddedilmiş ya da stok pazaryeri deposunda.";
-                rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, offer.LastSentQuantity, offer.LastSentAt,
-                    StockResendRowStates.NotSent, reason, LastSentSalePrice: offer.LastSentSalePrice, LastSentListPrice: offer.LastSentListPrice,
+                rows.Add(known.Apply(new(variant.Id, variant.Sku, variant.ModelCode, publishable, null, last?.Quantity, last?.At,
+                    StockResendRowStates.NotSent, reason, LastSentSalePrice: last?.SalePrice, LastSentListPrice: last?.ListPrice,
                     CardStatus: cardStatus)));
             }
             var rideAlongCards = rideAlong.GroupBy(x => x.ProductId).Select(group =>
