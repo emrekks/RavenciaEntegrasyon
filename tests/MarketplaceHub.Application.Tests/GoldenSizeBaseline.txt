@@ -3,4 +3,4 @@
 Orders/order-list.golden.delta|2588
 ProductEditor/editor-load-create-prices-profiles.golden.delta|2310
 ProductUpdates/variant-create.golden.delta|2001
-total|166811
+total|166817

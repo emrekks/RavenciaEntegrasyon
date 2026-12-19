@@ -63,7 +63,7 @@ export function VariantCodeMenu(props: VariantCodeMenuProps) {
   const preview = ((): { text: string; danger?: boolean; code?: boolean } => {
     if (tab === 'clear') return { text: `${fmt(filledCount)} ${lower} boşalır`, danger: true }
     if (tab === 'paste') return { text: `Panodaki sıra ile ${fmt(count)} varyant` }
-    if (tab === 'fromBarcode') return { text: `Barkodu olan satırlarda stok kodu barkod olur · ${fmt(count)} varyant` }
+    if (tab === 'fromBarcode') return { text: `Barkodu olan satırlarda stok kodu barkod olur, ${fmt(count)} varyant` }
     if (!canGenerate) return { text: 'Önce model kodu girin' }
     const range = generatePreview[scope]
     if (!range) return { text: 'Üretilecek varyant yok' }

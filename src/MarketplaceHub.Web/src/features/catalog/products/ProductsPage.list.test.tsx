@@ -168,7 +168,9 @@ describe('ProductsPage on the slim list answer', () => {
       const windowText = document.body.querySelector('.platform-update-modal')!.textContent ?? ''
       expect(windowText).not.toContain('Toplu İşlem')
       expect(windowText).not.toContain('Seçili Ürünler')
-      expect(document.body.querySelector('.platform-update-modal .eyebrow')!.textContent).toBe('Ürün')
+      expect(document.body.querySelector('.platform-update-modal .eyebrow')).toBeNull()
+      expect(windowText).not.toContain('yalnız yayında olduğu')
+      expect(windowText).not.toContain(' · ')
       expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('Triko Kazak')
       expect(document.body.querySelector('.bulk-platform-update-products li')!.textContent).toContain('RYP001')
     })

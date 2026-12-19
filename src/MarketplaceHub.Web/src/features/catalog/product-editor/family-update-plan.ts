@@ -5,7 +5,7 @@ import { publishCardVariantLinks } from './publish-card-variants'
 import { updatesFamilyFromOneCard } from './update-record'
 
 // "Platformlarda Güncelle" on a model family. The editor shows the colour cards of one model code as one product
-// ("7 seçenek · 21 varyant"): Kaydet writes the variant rows, codes, desi, prices and pictures of every card, and Yayınla
+// ("7 seçenek, 21 varyant"): Kaydet writes the variant rows, codes, desi, prices and pictures of every card, and Yayınla
 // sends every card. Live 7 Nov 2026 (RYP003T): the product information update went for the opened card only (3 of 21
 // variants) and nothing said so. It now goes for every card of the family that is on the marketplace, each as its own
 // job; a card with no variant there is not sent and is named by its colour.

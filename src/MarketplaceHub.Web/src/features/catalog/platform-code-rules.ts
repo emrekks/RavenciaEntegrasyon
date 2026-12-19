@@ -52,7 +52,7 @@ export function platformCodeIssues(platformCodes: readonly string[], barcode: st
 
 // A red code field's hover text: "Barkod eksik" / "Stok kodu eksik" when it is empty and needed, otherwise the rules
 // it breaks. A stock code is needed on every variant; a barcode only where some active platform requires one.
-// A code a refused save named as held by another card says so first: "MZ021Y-CD-01 · 'Kadın … Bluz' ürününde kullanılıyor".
+// A code a refused save named as held by another card says so first: "MZ021Y-CD-01, 'Kadın … Bluz' ürününde kullanılıyor".
 // One the save gave to several of its own rows (SAME_SAVE_CODE_HOLDER) says "MZ071-M iki varyantta kullanılıyor".
 export const SAME_SAVE_CODE_HOLDER = '\u0000same-save'
 // duplicateOf: another row of the table with the same code (variantCodeDuplicates), named by its options:
@@ -156,7 +156,7 @@ export function summarizeVariantCodeIssues(
   return parts.length ? { missingBarcodes, missingSkus, ruleRows, heldRows, duplicateRows, duplicateSkuRows, issueRows, rulePlatforms: [...platforms], title: parts.join(', ') } : null
 }
 
-// "Hepsiburada: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi · Trendyol: …" for a field's issues.
+// "Hepsiburada: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi, Trendyol: …" for a field's issues.
 export function describePlatformCodeIssues(issues: readonly PlatformCodeIssue[], field: PlatformCodeField) {
-  return issues.filter(issue => issue.field === field).map(issue => `${platformCodeNames[issue.platformCode] ?? issue.platformCode}: ${issue.message}`).join(' · ')
+  return issues.filter(issue => issue.field === field).map(issue => `${platformCodeNames[issue.platformCode] ?? issue.platformCode}: ${issue.message}`).join(', ')
 }

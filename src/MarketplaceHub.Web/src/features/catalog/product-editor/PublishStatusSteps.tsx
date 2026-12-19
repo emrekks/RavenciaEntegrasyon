@@ -30,7 +30,7 @@ export function PublishStatusSteps({ steps, fit, unit = 'varyant' }: { steps: Pu
     <span className="publish-steps-track" aria-hidden="true">
       {steps.steps.map((state, index) => <span key={publishStepNames[index]} className="publish-steps-item">
         {index > 0 && <span className={`publish-step-link is-${steps.links[index - 1]}`} />}
-        <span className={`publish-step is-${state}`} title={[publishStepTitle(index, state, steps), ...badges.filter(badge => badge.step === index).map(badge => badge.title)].join(' · ')}>
+        <span className={`publish-step is-${state}`} title={[publishStepTitle(index, state, steps), ...badges.filter(badge => badge.step === index).map(badge => badge.title)].join(', ')}>
           <svg viewBox="0 0 24 24" width="12" height="12" {...stroke}>{icons[stepIcons[index]]}</svg>
           {corner.filter(badge => badge.step === index).map(badge => <b key={badge.tone} className={`publish-step-badge is-${badge.tone} is-${badge.corner}`}>{badge.text}</b>)}
         </span>

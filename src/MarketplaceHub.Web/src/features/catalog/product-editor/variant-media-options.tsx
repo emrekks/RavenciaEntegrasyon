@@ -77,7 +77,7 @@ export function MediaOptionThumb({ option, selected, automatic = false, onClick 
   const shown = sources[stage] ?? null
   const srcSet = small && shown === small.src ? small.srcSet : undefined
   const ticked = automatic || selected
-  const label = automatic ? `${option.label} · Beden Tablosu` : option.label
+  const label = automatic ? `${option.label}, Beden Tablosu` : option.label
   return <button type="button" className={`variant-media-option ${ticked ? 'selected' : ''}${automatic ? ' is-automatic' : ''}`}
     aria-label={automatic ? `${label}: ${SIZE_CHART_AUTOMATIC_NOTE}` : `${option.label}${selected ? ' seçimini kaldır' : ''}`}
     aria-pressed={ticked} aria-disabled={automatic || undefined} title={automatic ? SIZE_CHART_AUTOMATIC_HINT : undefined}

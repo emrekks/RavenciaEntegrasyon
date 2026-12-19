@@ -92,7 +92,7 @@ export function MissingFieldDialog({ field, label, models, need, requirement: gi
   }
 
   const single = open.length === 1 ? open[0] : null
-  const about = single ? [single.code, single.title].filter(Boolean).join(' · ') : `${count(open.length)} Model`
+  const about = single ? [single.code, single.title].filter(Boolean).join(', ') : `${count(open.length)} Model`
   const note = onApply ? 'Forma yazılır; kalıcı olması için ürünü kaydedin.' : 'Modelin tüm renklerine yazılır; pazaryerine bir şey gönderilmez.'
   return <RrModal label={label} title={label} desc={about} size="md" modalClass="mf-dialog" locked={saving} onClose={onClose}
     foot={<>

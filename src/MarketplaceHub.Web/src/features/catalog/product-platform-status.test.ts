@@ -7,7 +7,7 @@ describe('product platform list status', () => {
   it('names a rejected card with the reasons the marketplace gave, and a waiting one Onay Bekliyor', () => {
     const rejected = productPlatformDisplayState(['REJECTED'], false, 3, 3)
     expect(rejected).toBe('error')
-    expect(productPlatformDisplayLabel('Trendyol', ['REJECTED'], 3, 3, rejected, 'Hatalı Marka Bilgisi')).toBe('Trendyol: Reddedildi · Hatalı Marka Bilgisi')
+    expect(productPlatformDisplayLabel('Trendyol', ['REJECTED'], 3, 3, rejected, 'Hatalı Marka Bilgisi')).toBe('Trendyol: Reddedildi, Hatalı Marka Bilgisi')
     expect(productPlatformDisplayLabel('Trendyol', ['REJECTED'], 3, 3, rejected, null)).toBe('Trendyol: Reddedildi')
     const some = productPlatformDisplayState(['PARTIAL_REJECTED'], false, 3, 3)
     expect(productPlatformDisplayLabel('Trendyol', ['PARTIAL_REJECTED'], 3, 3, some, '  ')).toBe('Trendyol: Bazı Varyantlar Reddedildi')
@@ -29,7 +29,7 @@ describe('product platform list status', () => {
 
     expect(state).toBe('partial')
     expect(productPlatformDisplayLabel('Pazarama', ['APPROVAL_PARTIAL_PENDING'], 12, 24, state))
-      .toBe('Pazarama: Kısmen Yayında · Onay Bekliyor (12/24)')
+      .toBe('Pazarama: Kısmen Yayında, Onay Bekliyor (12/24)')
     expect(productPlatformDisplayState(['APPROVAL_PENDING', 'APPROVAL_PARTIAL_PENDING'], false, 3)).toBe('processing')
   })
 
@@ -129,7 +129,7 @@ describe('product platform list status', () => {
     const statuses = ['LIVE', 'LINKED', 'UNKNOWN', 'APPROVAL_PENDING', 'REJECTED']
     const state = productPlatformDisplayState(statuses, true, 54, 60)
     expect(state).toBe('error')
-    expect(productPlatformDisplayLabel('Trendyol', statuses, 54, 60, state, 'Hatalı Görsel Linki')).toBe('Trendyol: Bazı Varyantlar Reddedildi · Hatalı Görsel Linki')
+    expect(productPlatformDisplayLabel('Trendyol', statuses, 54, 60, state, 'Hatalı Görsel Linki')).toBe('Trendyol: Bazı Varyantlar Reddedildi, Hatalı Görsel Linki')
   })
 
   it('does not let a rejected sibling hide a confirmed live listing', () => {
@@ -182,13 +182,13 @@ describe('product platform mark breakdown', () => {
 
   it('lists MZ056 on Trendyol: 27 active, 6 rejected with the reason', () => {
     expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 20, offSale: 7, offSaleStockZero: 7, rejected: 6 }, 'Hatalı Görsel Linki'))
-      .toBe('Trendyol · 27/33 varyant aktif\n6 Reddedildi · Hatalı Görsel Linki')
+      .toBe('Trendyol, 27/33 varyant aktif\n6 Reddedildi, Hatalı Görsel Linki')
   })
 
   it('names only the states that hold variants, keeps an unknown sale state unknown and counts the rest as Pasif', () => {
     expect(productPlatformBreakdownLines({ ...base, variantCount: 20, matched: 10, onSale: 4, offSale: 3, offSaleStockZero: 1, missing: 2, pending: 3 }))
-      .toEqual(['5 Aktif', '3 Eşleşti · Satış Durumu Bilinmiyor', '2 Satışa Kapalı', '3 Onay Bekliyor', '2 Bulunamadı', '5 Pasif · Eşleşme Yok'])
-    expect(productPlatformBreakdownTip('Hepsiburada', { ...base, variantCount: 6 })).toBe('Hepsiburada · 0/6 varyant aktif\n6 Pasif · Eşleşme Yok')
+      .toEqual(['5 Aktif', '3 Eşleşti, Satış Durumu Bilinmiyor', '2 Satışa Kapalı', '3 Onay Bekliyor', '2 Bulunamadı', '5 Pasif, Eşleşme Yok'])
+    expect(productPlatformBreakdownTip('Hepsiburada', { ...base, variantCount: 6 })).toBe('Hepsiburada, 0/6 varyant aktif\n6 Pasif, Eşleşme Yok')
     expect(productPlatformBreakdownTip('N11', base)).toBeNull()
   })
 
@@ -196,12 +196,12 @@ describe('product platform mark breakdown', () => {
   // read "0/24 varyant aktif" as if none were. With any sale state unknown the head counts the matched variants.
   it('heads with the matched count while a sale state is unknown (n11 MZ059YNC, MZ050YNC)', () => {
     expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 23 }))
-      .toBe('N11 · 23/24 varyant eşleşti\n23 Eşleşti · Satış Durumu Bilinmiyor\n1 Pasif · Eşleşme Yok')
+      .toBe('N11, 23/24 varyant eşleşti\n23 Eşleşti, Satış Durumu Bilinmiyor\n1 Pasif, Eşleşme Yok')
     expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24 }))
-      .toBe('N11 · 24/24 varyant eşleşti\n24 Eşleşti · Satış Durumu Bilinmiyor')
+      .toBe('N11, 24/24 varyant eşleşti\n24 Eşleşti, Satış Durumu Bilinmiyor')
     expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24, onSale: 20 }))
-      .toBe('N11 · 24/24 varyant eşleşti\n20 Aktif\n4 Eşleşti · Satış Durumu Bilinmiyor')
-    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24, onSale: 24 })).toBe('N11 · 24/24 varyant aktif')
+      .toBe('N11, 24/24 varyant eşleşti\n20 Aktif\n4 Eşleşti, Satış Durumu Bilinmiyor')
+    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24, onSale: 24 })).toBe('N11, 24/24 varyant aktif')
   })
 })
 
@@ -241,8 +241,8 @@ describe('product platform mark colour', () => {
     const half = productPlatformDisplayState(['APPROVAL_PARTIAL_PENDING'], false, 12, 24)
     expect(productPlatformMarkTone(half, productPlatformWaits(['APPROVAL_PARTIAL_PENDING']), 12, 24)).toBe('busy')
     // Variants counted as waiting beside live cards.
-    expect(productPlatformDisplayLabel('Trendyol', ['LIVE'], 27, 33, 'partial', null, 6)).toBe('Trendyol: Kısmen Yayında · Onay Bekliyor (27/33)')
-    expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'APPROVAL_PENDING'], 27, 33, 'processing')).toBe('Trendyol: Kısmen Yayında · Onay Bekliyor (27/33)')
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE'], 27, 33, 'partial', null, 6)).toBe('Trendyol: Kısmen Yayında, Onay Bekliyor (27/33)')
+    expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'APPROVAL_PENDING'], 27, 33, 'processing')).toBe('Trendyol: Kısmen Yayında, Onay Bekliyor (27/33)')
     // An update on its way is not an approval wait; a card only waiting keeps its own words.
     expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'UPDATE_QUEUED'], 33, 33, 'processing')).toBe('Trendyol: Yayın Durumu Güncelleniyor')
     expect(productPlatformDisplayLabel('Trendyol', ['APPROVAL_PENDING'], 0, 33, 'processing')).toBe('Trendyol: Onay Bekliyor')
@@ -252,7 +252,7 @@ describe('product platform mark colour', () => {
     expect(productPlatformDisplayLabel('Trendyol', ['LIVE', 'UNKNOWN'], 30, 33, plain)).toBe('Trendyol: Kısmen Yayında (30/33)')
     // Some variants closed to sale for another reason than stock: partly on sale, yellow.
     const sale = withProductPlatformSaleState('Trendyol', 'active', 'Trendyol: Ürün Yayında (33/33)', { matched: 33, variantCount: 33, onSale: 30, offSale: 3, offSaleStockZero: 0 })
-    expect(sale.label).toBe('Trendyol: Kısmen Satışta · 3/33 Varyant Satışa Kapalı')
+    expect(sale.label).toBe('Trendyol: Kısmen Satışta, 3/33 Varyant Satışa Kapalı')
     expect(productPlatformMarkTone(sale.state, false, 33, 33)).toBe('part')
   })
 })
@@ -261,7 +261,7 @@ describe('product platform mark hover card', () => {
   it('names the state on its first line, then the breakdown', () => {
     const counts = { variantCount: 33, matched: 30, missing: 0, onSale: 8, offSale: 22, offSaleStockZero: 22, rejected: 0, pending: 0 }
     const tip = productPlatformMarkTip('Trendyol: Kısmen Yayında (30/33)', productPlatformBreakdownTip('Trendyol', counts))
-    expect(tip.split('\n')).toEqual(['Trendyol: Kısmen Yayında (30/33)', 'Trendyol · 30/33 varyant aktif', '3 Pasif · Eşleşme Yok'])
+    expect(tip.split('\n')).toEqual(['Trendyol: Kısmen Yayında (30/33)', 'Trendyol, 30/33 varyant aktif', '3 Pasif, Eşleşme Yok'])
     expect(productPlatformMarkTip('N11: Ürün Eşleşmesi Bulunamadı', null)).toBe('N11: Ürün Eşleşmesi Bulunamadı')
   })
 })
@@ -271,9 +271,9 @@ describe('product platform mark while an update is on its way', () => {
 
   it('names the refused variants sent again and the live ones being updated, never as refused', () => {
     expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 27, resubmitted: 6, updating: 24 }))
-      .toBe('Trendyol · 27/33 varyant aktif\n24 Yayında · Güncelleniyor\n6 Onaya Gönderildi (Yeniden)')
+      .toBe('Trendyol, 27/33 varyant aktif\n24 Yayında, Güncelleniyor\n6 Onaya Gönderildi (Yeniden)')
     expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 21, onSale: 21, pending: 12, updating: 18 }))
-      .toBe('Trendyol · 21/33 varyant aktif\n18 Yayında · Güncelleniyor\n12 Onay Bekliyor')
+      .toBe('Trendyol, 21/33 varyant aktif\n18 Yayında, Güncelleniyor\n12 Onay Bekliyor')
   })
 
   it('reads every UPDATE_* phase the update job writes as on its way', () => {
@@ -296,6 +296,6 @@ describe('product platform mark while an update is on its way', () => {
   // Live 15 Nov 2026: Trendyol's approval check of MZ056 Mürdüm found another product id (MANUAL_REVIEW).
   it('counts variants waiting for a person apart, never as active', () => {
     expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 27, review: 6 }))
-      .toBe('Trendyol · 27/33 varyant aktif\n6 İncelemede · Sonuç Kesinleşmedi')
+      .toBe('Trendyol, 27/33 varyant aktif\n6 İncelemede, Sonuç Kesinleşmedi')
   })
 })

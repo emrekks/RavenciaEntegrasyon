@@ -23,14 +23,14 @@ export function publicationJobStatusLabel(status: string) {
   return jobStatusLabel(status)
 }
 
-// "%40 · 2/5 · Renkler gönderiliyor" or nothing while no progress is known.
+// "%40, 2/5, Renkler gönderiliyor" or nothing while no progress is known.
 export function publicationJobProgress(job: Pick<PublicationJobDialogDetail['job'], 'progressPercent' | 'progressTotal' | 'progressCurrent' | 'progressLabel'>) {
   const parts = [
     job.progressPercent != null ? `%${job.progressPercent}` : null,
     job.progressTotal != null ? `${job.progressCurrent}/${job.progressTotal}` : null,
     job.progressLabel
   ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : null
+  return parts.length ? parts.join(', ') : null
 }
 
 const attemptClass = { SUCCEEDED: 'is-ok', FAILED: 'is-failed', WAITING: 'is-running', RUNNING: 'is-running' } as const
@@ -40,7 +40,7 @@ function attemptText(attempt: JobAttempt) {
   const outcome = jobAttemptOutcome(attempt)
   if (outcome === 'SUCCEEDED') return 'Başarılı'
   if (outcome === 'RUNNING') return 'Sürüyor'
-  if (outcome === 'WAITING') return `${jobAttemptResultLabel(attempt)}${attempt.errorSummary ? ` · ${attempt.errorSummary}` : ''}`
+  if (outcome === 'WAITING') return `${jobAttemptResultLabel(attempt)}${attempt.errorSummary ? `, ${attempt.errorSummary}` : ''}`
   return `${attempt.errorSummary ?? 'Başarısız'}${attempt.errorCode ? ` (${attempt.errorCode})` : ''}`
 }
 
@@ -87,7 +87,7 @@ export function PublicationJobDialog({ jobId, platformCode, platformName, storeN
         <div className="publication-job-head">
           {logo && <img className="publication-job-logo" src={logo} alt="" aria-hidden="true" />}
           <div>
-            <p className="eyebrow">{storeName && storeName !== platformName ? `${platformName} · ${storeName}` : platformName}</p>
+            <p className="eyebrow">{storeName && storeName !== platformName ? `${platformName}, ${storeName}` : platformName}</p>
             <h2 id="publication-job-title">{presentation ? `${platformName} ${presentation.action}` : 'Yayın İşi'}</h2>
             {job && <span className={`publication-job-status is-${waiting ? 'info' : statusTones[status] ?? 'info'}`}>{statusText}</span>}
           </div>
@@ -111,7 +111,7 @@ export function PublicationJobDialog({ jobId, platformCode, platformName, storeN
               {attempts.length > 0 && <section className="publication-job-attempts" aria-label="Denemeler">
                 <h3>Denemeler</h3>
                 <ol>{attempts.map(attempt => <li key={attempt.attemptNumber} className={attemptClass[jobAttemptOutcome(attempt)]}>
-                  <span>{attempt.attemptNumber}. Deneme · {when(attempt.startedAt)}</span>
+                  <span>{attempt.attemptNumber}. Deneme, {when(attempt.startedAt)}</span>
                   <small>{attemptText(attempt)}</small>
                 </li>)}</ol>
               </section>}

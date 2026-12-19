@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // payload carries it, so a field the marketplace takes only together with a picked one (Trendyol's unapproved full
 // update, Hepsiburada's whole package) is compared too. Every other field the update sends, and every field on n11,
 // Pazarama, PTT AVM and Shopify, is listed as unknown: the panel keeps no marketplace value to compare it with.
-public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration configuration, IMarketplaceKnownListingValues knownValues) : IProductUpdatePreviewService
+public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration configuration, IMarketplaceKnownListingValues knownValues, TimeProvider? timeProvider = null) : IProductUpdatePreviewService
 {
     private static readonly string[] ComparedFields = [ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Desi];
 
@@ -72,7 +72,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
             var cardsHere = reached.Select(id => ordered.FirstOrDefault(card => card.Id == id)).OfType<Card>().ToList();
             var sent = new Dictionary<Guid, SentValues>();
             var problems = new List<ProductUpdatePreviewProblem>();
-            var composer = new ProductUpdateComposer(db, configuration);
+            var composer = new ProductUpdateComposer(db, configuration, timeProvider);
             foreach (var card in cardsHere)
             {
                 var draft = await composer.BuildAsync(tenantId, card.Id, connection.Id, cancellationToken, sections.Value);

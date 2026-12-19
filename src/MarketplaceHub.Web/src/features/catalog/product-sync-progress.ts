@@ -23,4 +23,5 @@ export function productSyncLabel(label: string): string {
   return label
     .replace(/^\s*[\d.,]+(?:\s*\/\s*[\d.,]+)?\s*·\s*/, '')
     .replace(/\d{1,3}(?:,\d{3})+/g, group => group.replace(/,/g, '.'))
+    .replaceAll(' · ', ', ')
 }

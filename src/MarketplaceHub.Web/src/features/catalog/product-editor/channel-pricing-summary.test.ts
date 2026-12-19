@@ -9,7 +9,7 @@ describe('the Pazaryerlerine Özel Fiyat row summary', () => {
     expect(channelPricingSummary(cards, {})).toBe('Tüm pazaryerleri ana fiyatla satılır.')
   })
   it('names the marketplaces with an own price and counts the rest', () => {
-    expect(channelPricingSummary(cards, { c0: draft, c2: draft })).toBe('Özel fiyat: Trendyol, n11 · 1 pazaryeri ana fiyatla.')
+    expect(channelPricingSummary(cards, { c0: draft, c2: draft })).toBe('Özel fiyat: Trendyol, n11, 1 pazaryeri ana fiyatla.')
   })
   it('says all sell at an own price when every one has it', () => {
     expect(channelPricingSummary(cards, { c0: draft, c1: draft, c2: draft })).toBe('Tüm pazaryerleri özel fiyatla satılır (3).')

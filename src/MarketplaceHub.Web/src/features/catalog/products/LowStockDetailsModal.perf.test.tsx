@@ -92,12 +92,12 @@ describe('Düşük Stok window on a live-sized list', () => {
     await renderModal(products)
     const models = new Set(products.map(product => product.modelCode)).size
     const soldOut = products.reduce((sum, product) => sum + product.variants.filter(variant => variant.onHand <= 0).length, 0)
-    expect(document.querySelector('.rr-lead')!.textContent).toBe(`${models} model · 500 katalog kaydı · ${soldOut} eksik varyant`)
+    expect(document.querySelector('.rr-lead')!.textContent).toBe(`${models} model, 500 katalog kaydı, ${soldOut} eksik varyant`)
     expect(cards()).toHaveLength(models)
     // A colour name finds the cards of that colour only; a model's count is its matching cards' sold-out variants.
     await type('siyah')
     const black = products.filter(product => product.title.endsWith('Siyah'))
-    expect(document.querySelector('.rr-lead')!.textContent).toBe(`${new Set(black.map(product => product.modelCode)).size} model · ${black.length} katalog kaydı · ${black.reduce((sum, product) => sum + product.variants.filter(variant => variant.onHand <= 0).length, 0)} eksik varyant`)
+    expect(document.querySelector('.rr-lead')!.textContent).toBe(`${new Set(black.map(product => product.modelCode)).size} model, ${black.length} katalog kaydı, ${black.reduce((sum, product) => sum + product.variants.filter(variant => variant.onHand <= 0).length, 0)} eksik varyant`)
   })
 
   // Perf guard (counts, not time): the cards stay small, and opening, closing or narrowing renders only the cards it

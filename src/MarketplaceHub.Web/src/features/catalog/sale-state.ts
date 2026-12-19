@@ -58,7 +58,7 @@ export function offSaleSummary(matched: number, offSale: number, offSaleStockZer
   const closed = Math.min(beyondStock, matched)
   const allClosed = closed === matched
   const label = allClosed
-    ? `Satışa Kapalı${reasonLabel ? ` · ${reasonLabel}` : ''}`
+    ? `Satışa Kapalı${reasonLabel ? `, ${reasonLabel}` : ''}`
     : `${closed}/${matched} Varyant Satışa Kapalı${reasonLabel ? ` (${reasonLabel})` : ''}`
   return { closed, matched, allClosed, reason, reasonLabel, blocking, label }
 }

@@ -133,8 +133,15 @@ internal sealed partial class OfferWriteShadow
             var sent = await log.PriceStockSendLogs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.CreatedAt >= from)
                 .OrderByDescending(x => x.CreatedAt)
-                .Select(x => new { x.OfferId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger }).ToListAsync(timeout.Token);
-            return sent.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Select(x => new OfferSendTrace(x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger)).ToList());
+                .Select(x => new { x.OfferId, x.JobId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger }).ToListAsync(timeout.Token);
+            // F4c: which lanes each send carried only for their doubt, from its job's recorded choices (a job removed since: none).
+            var jobIds = sent.Select(x => x.JobId).Distinct().ToArray();
+            var payloads = await log.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && jobIds.Contains(x.Id)).Select(x => new { x.Id, x.PayloadJson }).ToListAsync(timeout.Token);
+            var doubt = payloads.SelectMany(job => ModelChoicesOf(job.PayloadJson).Select(choice => (Key: (job.Id, choice.OfferId), Choice: choice)))
+                .GroupBy(x => x.Key).ToDictionary(group => group.Key, group => group.First().Choice);
+            OfferSendTrace Trace(Guid jobId, Guid offerId, DateTimeOffset at, decimal? quantity, decimal? sale, string trigger) =>
+                doubt.GetValueOrDefault((jobId, offerId)) is { } choice ? new(at, quantity, sale, trigger, choice.DoubtStock, choice.DoubtPrice) : new(at, quantity, sale, trigger);
+            return sent.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Select(x => Trace(x.JobId, x.OfferId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger)).ToList());
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -142,6 +149,12 @@ internal sealed partial class OfferWriteShadow
             logger?.LogWarning(exception, "Offer write model decision: the retry bound of the lanes in doubt could not be read; this build sends none for its doubt alone");
             return null;
         }
+    }
+
+    private static IEnumerable<OfferModelChoice> ModelChoicesOf(string payloadJson)
+    {
+        try { return JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.ModelChoices ?? []; }
+        catch (JsonException) { return []; }
     }
 
     // A test's hook: runs first in ReadAcceptGuardsAsync and ReadSendTracesAsync (a read that fails or hangs).

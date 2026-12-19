@@ -129,6 +129,8 @@ internal sealed class ListingVerificationService(
                 // A failed completion clears the change tracker; the run's state row is read again so it is still saved.
                 if (db.Entry(cursor).State == EntityState.Detached) cursor = await Cursor(tenantId, connectionId, ListingVerificationPolicy.StateCursorResource, cancellationToken);
             }
+            // The fields the approved list shows on each card, for the sends that would leave an unmapped value out (CardAttributeReads).
+            await CardAttributeReads.TryRecordAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, fetchedAt, cancellationToken);
             state = state with { Next = page.HasMore ? page.NextCursor : null, Pages = state.Pages + 1, Received = state.Received + page.Items.Count };
             await SaveListingVerifyState(cursor, state, cancellationToken);
             slicePages++;

@@ -111,7 +111,7 @@ export function QuickPriceCell({ fields, where, identity, name, follow, original
   const drafted = (field: PriceSide) => draftPair !== undefined && draftPair[field] !== original[field]
   const fallbackNote = 'Kayıtlı panel fiyatı yok; ürün düzenleyicideki gibi ilk aktif kanal fiyatı gösteriliyor. Değiştirirseniz panel fiyatı olarak kaydedilir.'
   const title = (field: PriceSide) => error || blocked
-    || (drafted(field) ? `Kaydedilmedi · kayıtlı ${pair ? (field === 'list' ? 'liste ' : 'satış ') : ''}fiyat: ${original[field] || '—'} · ${identity}` : fallback ? fallbackNote : identity)
+    || (drafted(field) ? `Kaydedilmedi, kayıtlı ${pair ? (field === 'list' ? 'liste ' : 'satış ') : ''}fiyat: ${original[field] || '—'}, ${identity}` : fallback ? fallbackNote : identity)
   const box = (field: PriceSide, index: number) =>
     <QuickPriceInput key={field} {...where} data-ms={pair ? index : undefined} className={`rr-in rr-num rr-mx-in${pair && drafted(field) ? ' rr-mx-changed' : ''}`} aria-invalid={error ? true : undefined} title={title(field)} disabled={!!blocked}
       placeholder={field === 'list' ? 'Liste' : 'Satış'} aria-label={`${name} ${field === 'list' ? 'liste' : 'satış'} fiyatı`} value={current[field]}

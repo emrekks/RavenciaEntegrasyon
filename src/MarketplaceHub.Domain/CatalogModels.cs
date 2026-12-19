@@ -771,6 +771,11 @@ public sealed class ChannelListingProfile : IConcurrencyVersioned
     // panel matched to a listing read from the marketplace (ImportedListingProfiles). Such a profile carries no override:
     // the card and its verified mappings stay the source of every update.
     public string? Source { get; set; }
+    // The fields the marketplace's own catalog list last showed on this card (CardAttributeReads; Trendyol's approved list),
+    // as [{"id","valueId"}] (valueId null for a free-text value), and when it was read. Null: never read. Written by the reads
+    // alone (an ExecuteUpdate that leaves Version as it is), never by the panel: an unchanged list moves only the read time.
+    public string? RemoteAttributesJson { get; set; }
+    public DateTimeOffset? RemoteAttributesReadAt { get; set; }
     public long Version { get; set; } = 1;
 }
 

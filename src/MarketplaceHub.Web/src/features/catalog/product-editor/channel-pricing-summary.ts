@@ -4,5 +4,5 @@ export function channelPricingSummary(cards: ReadonlyArray<{ name: string; conne
   if (!custom.length) return 'Tüm pazaryerleri ana fiyatla satılır.'
   if (custom.length === cards.length) return `Tüm pazaryerleri özel fiyatla satılır (${cards.length}).`
   const rest = cards.length - custom.length
-  return `Özel fiyat: ${custom.map(card => card.name).join(', ')} · ${rest} pazaryeri ana fiyatla.`
+  return `Özel fiyat: ${custom.map(card => card.name).join(', ')}, ${rest} pazaryeri ana fiyatla.`
 }

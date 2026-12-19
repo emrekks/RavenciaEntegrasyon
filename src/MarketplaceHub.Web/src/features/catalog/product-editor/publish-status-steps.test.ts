@@ -128,7 +128,7 @@ describe('publishStatusSteps', () => {
 describe('publish steps words', () => {
   it('titles each step with its state', () => {
     const result = steps({ actualStatus: 'LIVE', partial: { live: 21, total: 42, unit: 'varyant' } })
-    expect(result.steps.map((state, index) => publishStepTitle(index, state, result))).toEqual(['Hazırlık · Tamam', 'Gönderim · Sırada', 'Onay · Bekliyor', 'Yayında · 21/42'])
+    expect(result.steps.map((state, index) => publishStepTitle(index, state, result))).toEqual(['Hazırlık, Tamam', 'Gönderim, Sırada', 'Onay, Bekliyor', 'Yayında, 21/42'])
   })
 
   it('puts each count on the corner of the step it concerns', () => {

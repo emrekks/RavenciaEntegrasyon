@@ -717,7 +717,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 19 Aralık 2026 (değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez)._
+_Son doğrulama: 19 Aralık 2026 (değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -744,12 +744,18 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   güncellenecekse tüm attribute ve değerleri gönderilmelidir"), bu yüzden özellik listesini gönderen güncelleme (onaysız ürünün tam
   güncellemesi, onaylı üründe Özellikler seçiliyse) Trendyol'un tutuyor olabileceği bir değeri dışarıda bırakacaksa durur (kırmızı:
   "'Ürün Detayı: Yıkamalı' Trendyol'da kayıtlı olabilir ve bu gönderimle silinirdi …", `PublicationValueRefusal.WouldDelete`,
-  bütün değerler virgülle). Tutuyor olabileceği değer: kart Trendyol'dan içe aktarılmışsa, panelin bir gönderimi o alanı
-  taşımışsa ya da panelin özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa (`PublicationLeftOutHistory.cs`; ürün
-  oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Trendyol'un okunan özellikleri panelde saklanmadığı için kanıt
-  okuma değil gönderim geçmişidir. Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
+  bütün değerler virgülle). Tutuyor olabileceği değer önce kartın son okumasından bulunur (sahip, 19 Ara 2026): ürün
+  çekimi (tam çekim; yalnız yeni, yalnız eşleme, yalnız fiyat ya da stok gibi odaklı çekimler yalnız kendi alanını yazar) ve gece
+  doğrulaması Trendyol'un onaylı ürün listesini okurken her kartın alan ve değer kimliklerini yayın kaydına yazar
+  (`channel_listing_profiles.RemoteAttributesJson` ve `RemoteAttributesReadAt`, `CardAttributeReads.cs`; ek istek yok, onay
+  bekleyen liste okunmaz, değişmeyen listede yalnız okuma zamanı yenilenir). Okuma en çok 7 günlükse: okumada alan yoksa değer sarı
+  kalır ve gönderim gider; alan varsa ya da okumadan sonra (ya da okumadan en çok bir gün önce biten) bir panel gönderimi o alanı
+  taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelin bir
+  gönderimi o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
+  (`PublicationLeftOutHistory.cs`; ürün oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
   Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
-  (`PublicationStatusView.AttributeHistory`, `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
+  (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`;
+  `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
   Sarı uyarı yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır

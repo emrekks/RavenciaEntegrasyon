@@ -50,7 +50,7 @@ const trendyol: ProductUpdatePreviewConnection = {
     ]
   }],
   unknownFields: ['IMAGES', 'VAT_RATE'],
-  problems: [{ productId: 'p3', label: 'MZ300 · Gri', code: 'LISTING_PROFILE_REQUIRED', message: 'Yayın kaydı yok.' }],
+  problems: [{ productId: 'p3', label: 'MZ300, Gri', code: 'LISTING_PROFILE_REQUIRED', message: 'Yayın kaydı yok.' }],
   knownValuesReadAt: '2026-11-17T09:00:00Z',
   knownValuesSentAt: '2026-11-17T22:30:00Z'
 }
@@ -87,16 +87,16 @@ describe('platform update preview', () => {
   it('counts the colours and sizes per field and keeps unknown apart from unchanged', () => {
     const [store, same] = previewStores([trendyol, sameStore])
     expect(store.rows.map(row => [row.label, row.text])).toEqual([
-      ['Ürün Adı', '2 Renk Değişecek · 1 Renk Bilinmiyor'],
+      ['Ürün Adı', '2 Renk Değişecek, 1 Renk Bilinmiyor'],
       ['Açıklama', '1 Renk Değişecek'],
-      ['Desi', 'Pazaryerindeki Değer Bilinmiyor · 8 Beden']
+      ['Desi', 'Pazaryerindeki Değer Bilinmiyor, 8 Beden']
     ])
     expect(store.rows[1].changes[0].lengths).toBe('812 karakter → 640 karakter')
     expect(store.unknownFields).toBe('Görseller, KDV Oranı')
     expect(store.allSame).toBe(false)
     expect(same.allSame).toBe(true)
     // Where the compared values come from, in Istanbul dates; a store that knew none says nothing.
-    expect(store.known).toBe('Pazaryerinde Okunan · 17.11.2026 · Son Gönderilen · 18.11.2026')
+    expect(store.known).toBe('Pazaryerinde Okunan, 17.11.2026, Son Gönderilen, 18.11.2026')
     expect(same.known).toBe('')
   })
 
@@ -108,8 +108,8 @@ describe('platform update preview', () => {
     ] }], knownValuesSentAt: '2026-11-17T22:30:00Z' }
     const [store] = previewStores([sent])
     expect(store.rows.map(row => [row.state, row.text])).toEqual([
-      ['SENT_SAME', 'Son Gönderilenle Aynı · 18.11.2026 · Pazaryerinde Uygulandığı Bilinmiyor'],
-      ['CHANGES', '1 Beden Değişecek · 3 Beden Son Gönderilenle Aynı']
+      ['SENT_SAME', 'Son Gönderilenle Aynı, 18.11.2026, Pazaryerinde Uygulandığı Bilinmiyor'],
+      ['CHANGES', '1 Beden Değişecek, 3 Beden Son Gönderilenle Aynı']
     ])
     expect(store.allSame).toBe(false)
   })
@@ -123,9 +123,9 @@ describe('platform update preview', () => {
     const [path, init] = hubApi.mock.calls[0]
     expect(path).toBe('/products/update-preview')
     expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'] })
-    expect(text()).toContain('Trendyol MağazaPazaryerinde Okunan · 17.11.2026 · Son Gönderilen · 18.11.2026')
+    expect(text()).toContain('Trendyol MağazaPazaryerinde Okunan, 17.11.2026, Son Gönderilen, 18.11.2026')
     expect(text()).not.toContain('Kaydedilmemiş değişiklikler')
-    expect(text()).toContain('Ürün Adı2 Renk Değişecek · 1 Renk Bilinmiyor')
+    expect(text()).toContain('Ürün Adı2 Renk Değişecek, 1 Renk Bilinmiyor')
     expect(text()).toContain('Kadın Siyah Eski Bluz')
     expect(text()).toContain('Görseller, KDV OranıPazaryerindeki Değer Bilinmiyor')
     expect(text()).toContain('Hepsiburada MağazaPazaryerindeki Değerlerle Aynı')
@@ -135,12 +135,12 @@ describe('platform update preview', () => {
   // A value Trendyol cannot take on an optional field: the first send goes without it, an update that sends the attribute list
   // stops for that card (Trendyol replaces the whole list). Red, apart from the summaries that could not be prepared.
   it('shows in red a card the update refuses for a value Trendyol cannot take', async () => {
-    const refused = { productId: 'p1', label: 'MZ048 · Siyah', code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', message: '\'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok.' }
+    const refused = { productId: 'p1', label: 'MZ048, Siyah', code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', message: '\'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok.' }
     hubApi.mockResolvedValue({ maxProducts: 50, connections: [{ ...trendyol, problems: [refused] }] })
     await render([{ connectionId: 'ty', productIds: ['p1'] }])
     await answered()
     const alert = host!.querySelector('.platform-update-preview-note.is-error[role="alert"]')!
-    expect(alert.textContent).toBe('MZ048 · Siyah \'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok. Bu kart güncellenmez.')
+    expect(alert.textContent).toBe('MZ048, Siyah \'Ürün Detayı: Yıkamalı\' için doğrulanmış Trendyol değer eşlemesi yok. Bu kart güncellenmez.')
     expect(text()).not.toContain('özet hazırlanamadı')
   })
 

@@ -55,7 +55,9 @@ public static class OfferWriteDecision
 
     // stock, price: the offer's lanes with the build's desired values folded in (null: no model row; unreadable: the read failed).
     // A field-level decision (Trendyol: each lane on its own).
-    public static Choice Choose(Fields legacy, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false)
+    // exhausted (F4c): the lanes whose resends for their doubt are spent (the retry bound); they are not sent for their doubt again.
+    public static Choice Choose(Fields legacy, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false,
+        Fields exhausted = default)
     {
         if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
         if (stock is null || price is null) return new(legacy, false, unreadable ? ModelUnreadable : NoModelRow, null);
@@ -66,7 +68,7 @@ public static class OfferWriteDecision
         // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due for
         // its doubt goes even where legacy would settle it (DoubtDue). A value on its way with another value is not sent beside it: the
         // late answer's follow-up sends the panel's value then (PriceStockService.DecideFollowUp; PriceStockSupersededPostgreSqlTests).
-        var due = DoubtDue(model, stock, price, code);
+        var due = DoubtDue(model, stock, price, code, exhausted);
         var used = new Fields(stockAccepted ? model.Stock : legacy.Stock || due.Stock, priceAccepted ? model.Price : legacy.Price || due.Price);
         var skipped = new Fields(stockAccepted, priceAccepted);
         if (used == model)
@@ -83,7 +85,8 @@ public static class OfferWriteDecision
 
     // A line-level decision (n11, Pazarama, PTT AVM, Hepsiburada, Shopify: a due offer's line goes whole). Fields carry the line
     // answer in both places; the line is idle in the model when neither lane is due.
-    public static Choice ChooseLine(bool legacyDue, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false)
+    public static Choice ChooseLine(bool legacyDue, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false,
+        Fields exhausted = default)
     {
         var legacy = new Fields(legacyDue, legacyDue);
         if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
@@ -94,7 +97,7 @@ public static class OfferWriteDecision
         if (modelDue == legacyDue) return new(model, true, null, lanes);
         var cause = (legacyDue ? OfferWriteStateMachine.MaySend(stock) : lanes.Stock) ? Cause("STOCK", legacyDue, stock, code) : Cause("PRICE", legacyDue, price, code);
         // F4: the model holds a lane due where legacy would skip the line (a lane in doubt): the line goes.
-        if (!legacyDue) return DoubtDue(lanes, stock, price, code) is { Stock: false, Price: false } ? new(legacy, false, cause, lanes) : new(model, true, cause, lanes);
+        if (!legacyDue) return DoubtDue(lanes, stock, price, code, exhausted) is { Stock: false, Price: false } ? new(legacy, false, cause, lanes) : new(model, true, cause, lanes);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
         var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
@@ -119,8 +122,9 @@ public static class OfferWriteDecision
     public static bool InDoubt(OfferLane lane, string code) =>
         LaneReason(lane, code) is var reason && (reason == "UNTRUSTED_" + OfferConfirmedStates.Unknown || reason == "UNTRUSTED_" + OfferConfirmedStates.Ambiguous);
 
-    // The model's due lanes that go beyond legacy: those in doubt only.
-    public static Fields DoubtDue(Fields model, OfferLane stock, OfferLane price, string code) => new(model.Stock && InDoubt(stock, code), model.Price && InDoubt(price, code));
+    // The model's due lanes that go beyond legacy: those in doubt only, never one whose resends are spent (exhausted).
+    public static Fields DoubtDue(Fields model, OfferLane stock, OfferLane price, string code, Fields exhausted = default) =>
+        new(model.Stock && InDoubt(stock, code) && !exhausted.Stock, model.Price && InDoubt(price, code) && !exhausted.Price);
 
     public static string LaneReason(OfferLane lane, string code) =>
         lane.Mode != OfferLaneModes.Send ? $"MODE_{lane.Mode}"

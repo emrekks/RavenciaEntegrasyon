@@ -36,7 +36,7 @@ describe('sale state', () => {
     expect(offSaleSummary(4, 4, 4)).toBeNull()
     expect(offSaleSummary(4, 2, 2)).toBeNull()
     expect(offSaleSummary(4, 4)).toMatchObject({ allClosed: true, reason: null, blocking: false, label: 'Satışa Kapalı' })
-    expect(offSaleSummary(4, 4, 0, { ARCHIVED: 4 })).toMatchObject({ allClosed: true, reason: 'ARCHIVED', label: 'Satışa Kapalı · Arşivde' })
+    expect(offSaleSummary(4, 4, 0, { ARCHIVED: 4 })).toMatchObject({ allClosed: true, reason: 'ARCHIVED', label: 'Satışa Kapalı, Arşivde' })
     expect(offSaleSummary(7, 5, 3, { BLACKLISTED: 2 })).toMatchObject({ closed: 2, allClosed: false, blocking: true, label: '2/7 Varyant Satışa Kapalı (Kara Listede)' })
     // Two kinds (one of them unnamed): no reason.
     expect(offSaleSummary(7, 3, 0, { BLACKLISTED: 2 })).toMatchObject({ closed: 3, reason: null, blocking: true, label: '3/7 Varyant Satışa Kapalı' })
@@ -61,31 +61,31 @@ describe('sale state', () => {
 
   it('shows some variants blacklisted as red Kısmen Satışta with the reason', () => {
     expect(display('Trendyol', ['LIVE'], counts(7, { onSale: 5, offSale: 2, reasons: { BLACKLISTED: 2 } })))
-      .toEqual({ state: 'blocked', label: 'Trendyol: Kısmen Satışta · 2/7 Varyant Satışa Kapalı (Kara Listede)' })
+      .toEqual({ state: 'blocked', label: 'Trendyol: Kısmen Satışta, 2/7 Varyant Satışa Kapalı (Kara Listede)' })
     // Red wins over yellow when any variant is blacklisted or locked, even beside another reason.
     expect(display('N11', ['LIVE'], counts(7, { onSale: 4, offSale: 3, reasons: { LOCKED: 1, ARCHIVED: 2 } })))
-      .toEqual({ state: 'blocked', label: 'N11: Kısmen Satışta · 3/7 Varyant Satışa Kapalı' })
+      .toEqual({ state: 'blocked', label: 'N11: Kısmen Satışta, 3/7 Varyant Satışa Kapalı' })
   })
 
   it('shows every variant blacklisted or locked as red Satışa Kapalı', () => {
-    expect(display('Hepsiburada', ['LIVE'], counts(3, { offSale: 3, reasons: { BLACKLISTED: 3 } }))).toEqual({ state: 'blocked', label: 'Hepsiburada: Satışa Kapalı · Kara Listede' })
-    expect(display('Pazarama', ['LIVE'], counts(3, { offSale: 3, reasons: { LOCKED: 3 } }))).toEqual({ state: 'blocked', label: 'Pazarama: Satışa Kapalı · Kilitli' })
+    expect(display('Hepsiburada', ['LIVE'], counts(3, { offSale: 3, reasons: { BLACKLISTED: 3 } }))).toEqual({ state: 'blocked', label: 'Hepsiburada: Satışa Kapalı, Kara Listede' })
+    expect(display('Pazarama', ['LIVE'], counts(3, { offSale: 3, reasons: { LOCKED: 3 } }))).toEqual({ state: 'blocked', label: 'Pazarama: Satışa Kapalı, Kilitli' })
   })
 
   it('shows some variants archived as yellow Kısmen Satışta, the stock-0 ones left out of the count', () => {
     expect(display('Trendyol', ['LIVE'], counts(7, { onSale: 3, offSale: 4, offSaleStockZero: 2, reasons: { ARCHIVED: 2 } })))
-      .toEqual({ state: 'partial', label: 'Trendyol: Kısmen Satışta · 2/7 Varyant Satışa Kapalı (Arşivde)' })
+      .toEqual({ state: 'partial', label: 'Trendyol: Kısmen Satışta, 2/7 Varyant Satışa Kapalı (Arşivde)' })
   })
 
   it('shows a Hepsiburada price of 0 as its reason', () => {
-    expect(display('Hepsiburada', ['LIVE'], counts(2, { offSale: 2, reasons: { PRICE_ZERO: 2 } }))).toEqual({ state: 'closed', label: 'Hepsiburada: Satışa Kapalı · Fiyat 0' })
+    expect(display('Hepsiburada', ['LIVE'], counts(2, { offSale: 2, reasons: { PRICE_ZERO: 2 } }))).toEqual({ state: 'closed', label: 'Hepsiburada: Satışa Kapalı, Fiyat 0' })
     expect(display('Hepsiburada', ['LIVE'], counts(4, { onSale: 3, offSale: 1, reasons: { PRICE_ZERO: 1 } })))
-      .toEqual({ state: 'partial', label: 'Hepsiburada: Kısmen Satışta · 1/4 Varyant Satışa Kapalı (Fiyat 0)' })
+      .toEqual({ state: 'partial', label: 'Hepsiburada: Kısmen Satışta, 1/4 Varyant Satışa Kapalı (Fiyat 0)' })
   })
 
   it('names any other closure in orange, and a closure without a reason as plain Satışa Kapalı', () => {
     for (const [reason, text] of [['ARCHIVED', 'Arşivde'], ['BY_SELLER', 'Satıcı Kapattı'], ['SUSPENDED', 'Askıda'], ['FROZEN', 'Donduruldu'], ['DRAFT', 'Taslak'], ['BEFORE_SALE', 'Satış Öncesi']]) {
-      expect(display('Shopify', ['LIVE'], counts(2, { offSale: 2, reasons: { [reason]: 2 } }))).toEqual({ state: 'closed', label: `Shopify: Satışa Kapalı · ${text}` })
+      expect(display('Shopify', ['LIVE'], counts(2, { offSale: 2, reasons: { [reason]: 2 } }))).toEqual({ state: 'closed', label: `Shopify: Satışa Kapalı, ${text}` })
     }
     expect(display('PTT AVM', ['LIVE'], counts(2, { offSale: 2 }))).toEqual({ state: 'closed', label: 'PTT AVM: Satışa Kapalı' })
   })
@@ -108,8 +108,8 @@ describe('sale state', () => {
     expect(withProductPlatformSaleState('Trendyol', 'active', 'x', null)).toEqual({ state: 'active', label: 'x' })
   })
 
-  it('shows a listing archived there as orange Satışa Kapalı · Arşivde, never green', () => {
-    expect(display('Trendyol', ['ARCHIVED'], counts(3, { onSale: 3 }))).toEqual({ state: 'closed', label: 'Trendyol: Satışa Kapalı · Arşivde' })
+  it('shows a listing archived there as orange Satışa Kapalı, Arşivde, never green', () => {
+    expect(display('Trendyol', ['ARCHIVED'], counts(3, { onSale: 3 }))).toEqual({ state: 'closed', label: 'Trendyol: Satışa Kapalı, Arşivde' })
   })
 
   it('leaves the publication state alone when the card is not there', () => {
@@ -120,8 +120,8 @@ describe('sale state', () => {
   it('keeps the publish steps done and reads the sale label on a live card closed to sale', () => {
     const base = { requiredGaps: 0, optionalWarnings: 0, live: true, fallbackLabel: '' }
     expect(publishStatusSteps(base).label).toBe('Yayında')
-    const closed = publishStatusSteps({ ...base, saleClosedLabel: 'Satışa Kapalı · Kara Listede' })
-    expect(closed.label).toBe('Satışa Kapalı · Kara Listede')
+    const closed = publishStatusSteps({ ...base, saleClosedLabel: 'Satışa Kapalı, Kara Listede' })
+    expect(closed.label).toBe('Satışa Kapalı, Kara Listede')
     expect(closed.steps).toEqual(['done', 'done', 'done', 'done'])
   })
 })

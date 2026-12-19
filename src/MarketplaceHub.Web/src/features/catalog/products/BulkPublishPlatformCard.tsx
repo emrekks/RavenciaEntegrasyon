@@ -53,7 +53,7 @@ function cardSubtitle({ settling, allLive, allBlocked, someBlocked, selected }: 
   if (settling) return 'Yayın hazırlığı kontrol ediliyor'
   if (allLive) return 'Seçili kayıtların tümü zaten yayında'
   if (allBlocked) return 'Zorunlu eksikler giderilmeden seçilemez'
-  if (someBlocked) return selected ? 'Yayın için seçildi · yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir'
+  if (someBlocked) return selected ? 'Yayın için seçildi, yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir'
   return selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'
 }
 
@@ -87,7 +87,7 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const format = (value: number) => value.toLocaleString('tr-TR')
   const readinessDetail = blocked.length ? [
     `${format(readiness?.readyCount ?? 0)} hazır`, `${format(blocked.length)} eksik`, ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])
-  ].join(' · ') : null
+  ].join(', ') : null
   const detail = readinessDetail ?? summary?.detail
   const gapLabel = `${format(blocked.length)}/${format(checkedCount)} Üründe Zorunlu Eksik`
   const settledStatus = blocked.length
@@ -141,7 +141,7 @@ function BulkPublishStatusPill({ summary, modelTip, platformName, tipId }: { sum
     <span ref={pillRef} className={`publish-platform-status status-${summary.tone}${hasTip ? ' has-model-tip' : ''}`} tabIndex={hasTip ? 0 : undefined} aria-describedby={place ? tipId : undefined}
       onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onKeyDown={event => { if (event.key === 'Escape' && place) { event.stopPropagation(); hide() } }}><i aria-hidden="true" />{summary.label}</span>
     {place && modelTip && createPortal(<div id={tipId} role="tooltip" className={`bulk-publish-model-tip${place.above ? ' is-above' : ''}`} style={{ top: place.top, left: place.left }}>
-      <strong>{platformName} · Model Kodlarına Göre</strong>
+      <strong>{platformName}, Model Kodlarına Göre</strong>
       <ul>{modelTip.rows.map(row => <li key={row.modelCode} className={row.complete ? 'is-complete' : row.missing ? 'is-missing' : 'is-unknown'}><b>{row.modelCode}</b><span>{row.text}</span></li>)}</ul>
       {modelTip.moreCount > 0 && <small>ve {modelTip.moreCount.toLocaleString('tr-TR')} model daha</small>}
     </div>, document.body)}

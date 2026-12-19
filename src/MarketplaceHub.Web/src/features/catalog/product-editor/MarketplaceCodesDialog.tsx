@@ -38,7 +38,7 @@ export function marketplaceCodeState(input: { error?: string; typed: string; sav
 // a platform has more than one connection.
 export function marketplaceCodeColumnLabel(connection: MarketplaceCodeConnection, connections: MarketplaceCodeConnection[]) {
   const label = platformCodeNames[connection.platformCode] ?? 'Kod'
-  return connections.filter(item => item.platformCode === connection.platformCode).length > 1 ? `${label} · ${connection.displayName}` : label
+  return connections.filter(item => item.platformCode === connection.platformCode).length > 1 ? `${label}, ${connection.displayName}` : label
 }
 
 // The code a connection holds for a variant: the link id the import stored or a person typed (Hepsiburada SKU, Shopify
@@ -196,7 +196,7 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
                     {logo ? <img src={logo} alt="" /> : <span className="marketplace-code-logo-fallback" aria-hidden="true">{platform.slice(0, 1)}</span>}
                     <span className="marketplace-code-name">
                       <strong>{platform}<em className={`marketplace-code-state is-${state}`}>{codeStateLabels[state]}</em></strong>
-                      <small>{platformCodeNames[connection.platformCode] ?? 'Kod'}{named ? ` · ${connection.displayName}` : ''}{seenAt ? ` · Son görülme: ${seenAt}` : ''}</small>
+                      <small>{platformCodeNames[connection.platformCode] ?? 'Kod'}{named ? `, ${connection.displayName}` : ''}{seenAt ? `, Son görülme: ${seenAt}` : ''}</small>
                     </span>
                   </span>
                   <span className="marketplace-code-field">{codeField(single.variantId, connection, fieldLabel(single.label, connection))}</span>
@@ -221,7 +221,7 @@ export function MarketplaceCodesDialog({ productId, rows, onClose }: { productId
                           connection.connectionId
                         }
                           data-l={
-                          `${platformNames[connection.platformCode] ?? connection.platformCode} · ${marketplaceCodeColumnLabel(connection, connections)}`
+                          `${platformNames[connection.platformCode] ?? connection.platformCode}, ${marketplaceCodeColumnLabel(connection, connections)}`
                         }>
                           {codeField(row.variantId, connection, fieldLabel(row.label, connection))}
                         </td>)

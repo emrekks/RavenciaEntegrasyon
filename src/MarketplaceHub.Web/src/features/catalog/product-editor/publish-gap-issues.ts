@@ -35,7 +35,7 @@ export function publishGapIssues(missingChecks: readonly MissingCheck[], connect
     if (!issue) {
       issue = { attribute: name, detail, mappings: [] }
       issues.push(issue)
-    } else if (detail && !issue.detail.split(' · ').includes(detail)) issue.detail = issue.detail ? `${issue.detail} · ${detail}` : detail
+    } else if (detail && !`, ${issue.detail}, `.includes(`, ${detail}, `)) issue.detail = issue.detail ? `${issue.detail}, ${detail}` : detail
     byKey.set(key, issue)
     if (!byKey.has(nameKey(name))) byKey.set(nameKey(name), issue)
     if (found.gap) { issue.gap ??= found.gap; issue.field ??= found.gap.field }

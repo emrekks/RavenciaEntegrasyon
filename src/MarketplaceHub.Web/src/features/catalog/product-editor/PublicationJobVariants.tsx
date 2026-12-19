@@ -20,7 +20,7 @@ export function variantResultReason(item: JobVariantResult) {
   return isProblemVariant(item) ? 'neden bilinmiyor' : null
 }
 
-// "18 varyant gönderildi · 18 onaylandı · 0 reddedildi · 0 bekliyor"; an approval check names all three outcomes, a
+// "18 varyant gönderildi, 18 onaylandı, 0 reddedildi, 0 bekliyor"; an approval check names all three outcomes, a
 // send names its refusals and what else it met. Variants the job did not carry close the line.
 export function variantResultSummary(items: JobVariantResult[], approvalCheck: boolean) {
   const count = (status: string) => items.filter(item => item.status === status).length
@@ -31,7 +31,7 @@ export function variantResultSummary(items: JobVariantResult[], approvalCheck: b
   parts.push(`${rejected} reddedildi`)
   if (approvalCheck || pending) parts.push(`${pending} bekliyor`)
   if (notSent) parts.push(`${notSent} gönderilmedi`)
-  return parts.join(' · ')
+  return parts.join(', ')
 }
 
 export const rejectedBarcodes = (items: JobVariantResult[]) =>

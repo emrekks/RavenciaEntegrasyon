@@ -105,7 +105,7 @@ describe('publish gaps filled in the publish popup', () => {
     expect(chip('Materyal').getAttribute('aria-label')).toBe('Materyal. Panelde zorunlu; Hepsiburada (Kumaş Tipi) da istiyor.')
     await press(chip('Materyal'))
     expect(dialog()!.querySelector('h2')?.textContent).toBe('Materyal')
-    expect(dialog()!.querySelector('.rr-m-head')?.textContent).toContain('RYP010 · Yonca Desen Elbise')
+    expect(dialog()!.querySelector('.rr-m-head')?.textContent).toContain('RYP010, Yonca Desen Elbise')
     expect(dialog()!.querySelector('.mf-form')?.textContent).toContain('Panelde zorunlu; Hepsiburada (Kumaş Tipi) da istiyor.')
     expect(dialog()!.querySelector('.pm-trigger')?.textContent).toBe('Seçin')
     expect(save().disabled).toBe(true)

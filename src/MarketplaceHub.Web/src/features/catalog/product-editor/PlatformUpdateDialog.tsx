@@ -36,8 +36,8 @@ export function isPlatformUpdateSelectable(target: PlatformUpdateTarget) {
 // and on PttAVM its Manuel Dış Yazmalar too; the automatic price/stock switch ("Otomatik Dış Yazmalar") does not apply.
 // The server's own switch is not shown to the panel; the send names it when it is closed. '' when nothing known is closed.
 export function platformUpdateWriteClosed(target: PlatformUpdateTarget) {
-  if (target.connection.externalWritesEnabled === false) return `Dış Yazma Ana Anahtarı kapalı · ${writeSwitchPlace}`
-  if (target.connection.platformCode.trim().toUpperCase() === 'PTTAVM' && target.manualWritesEnabled === false) return `Manuel Dış Yazmalar kapalı · ${writeSwitchPlace}`
+  if (target.connection.externalWritesEnabled === false) return `Dış Yazma Ana Anahtarı kapalı, ${writeSwitchPlace}`
+  if (target.connection.platformCode.trim().toUpperCase() === 'PTTAVM' && target.manualWritesEnabled === false) return `Manuel Dış Yazmalar kapalı, ${writeSwitchPlace}`
   return ''
 }
 
@@ -159,7 +159,7 @@ export function PlatformUpdateDialog({
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
       <DialogSurface as="section" onClose={close} className="workspace-modal product-publish-popup-modal platform-update-modal" aria-labelledby="platform-update-title" onMouseDown={event => event.stopPropagation()}>
         <header>
-          <div><p className="eyebrow">{eyebrow}</p><h2 id="platform-update-title">Ürün Bilgilerini Güncelle</h2>{intro && <p>{intro}</p>}</div>
+          <div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h2 id="platform-update-title">Ürün Bilgilerini Güncelle</h2>{intro && <p>{intro}</p>}</div>
           <button type="button" className="modal-close" onClick={close} disabled={submitting} aria-label="Platform güncelleme penceresini kapat"><UiIcon name="close" /></button>
         </header>
         <div className="product-publish-popup-body">
@@ -209,7 +209,7 @@ export function PlatformUpdateDialog({
             <PlatformUpdateSectionHead id="platform-update-stores-title"
               title="Platformlar"
               hint={
-              `${selected.length}/${selectable.length} mağaza seçili${selectable.length < targets.length ? ` · ${targets.length - selectable.length} mağaza güncellenemez` : ''}`
+              `${selected.length}/${selectable.length} Mağaza Seçili${selectable.length < targets.length ? `, ${targets.length - selectable.length} Mağaza Güncellenemez` : ''}`
             }>
               {selectable.length > 0 && <>
                 <button type="button" disabled={submitting || allStoresPicked} onClick={() => selectStores(selectableIds)}>Tümünü Seç</button>

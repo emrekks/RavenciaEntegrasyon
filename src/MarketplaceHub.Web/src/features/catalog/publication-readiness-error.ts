@@ -21,7 +21,7 @@ export class PublicationReadinessSourceError extends Error {
           ? 'invalid-response'
           : 'unknown'
     const detail = cause instanceof ApiRequestError
-      ? `${cause.message} (HTTP ${cause.status}${cause.code ? ` · kod ${cause.code}` : ''})`
+      ? `${cause.message} (HTTP ${cause.status}${cause.code ? `, kod ${cause.code}` : ''})`
       : cause instanceof TypeError && /fetch/i.test(cause.message)
         ? 'Ağ isteği yanıt vermedi; sunucuya erişim veya bağlantı kontrol edilmeli.'
         : cause instanceof Error && cause.message.trim()

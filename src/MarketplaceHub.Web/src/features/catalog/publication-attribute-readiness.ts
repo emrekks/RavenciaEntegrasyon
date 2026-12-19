@@ -81,13 +81,15 @@ export type PublicationAttributeIssues = {
 
 // A send that adds variants to a card already on the store joins its live content and replaces its attribute list, so a value the
 // first send would leave out blocks there only when the store may hold it (server PublicationLeftOutHistory, read through the
-// publication status: AttributeHistory). Known history: only a field a send of the panel carried may be held; no history (an
-// imported card, no send known yet): every one may be. The server refuses the same values, so the card and the send agree.
+// publication status: AttributeHistory). Known: only a field among heldFieldIds may be held (basis READ: what Trendyol's approved
+// list showed in the last seven days, plus the panel's sends since; basis SENDS: the fields the panel's sends carried). Not known
+// (an imported card with no recent read, no send known yet): every one may be. The server refuses the same values, so the card and
+// the send agree.
 export const addsToListingText = 'Trendyol\'da kayıtlı olabilir ve yayındaki karta eklenen varyantlarla silinirdi; eşleyin.'
-export type AttributeHistory = { known: boolean; sentFieldIds: readonly string[] }
+export type AttributeHistory = { known: boolean; heldFieldIds: readonly string[] }
 export function blockLeftOutWhenAdding<T extends PublicationAttributeIssues | undefined>(issues: T, addsToListing: boolean, history?: AttributeHistory | null): T {
   if (!issues || !addsToListing || !issues.optionalWarnings.some(issue => issue.leftOut)) return issues
-  const mayHold = (issue: PublicationAttributeIssue) => Boolean(issue.leftOut) && (!history?.known || history.sentFieldIds.includes(issue.externalAttributeId ?? ''))
+  const mayHold = (issue: PublicationAttributeIssue) => Boolean(issue.leftOut) && (!history?.known || history.heldFieldIds.includes(issue.externalAttributeId ?? ''))
   if (!issues.optionalWarnings.some(mayHold)) return issues
   const blocked = issues.optionalWarnings.filter(mayHold)
     .map(issue => ({ ...issue, leftOut: undefined, detail: `${issue.detail.replace(` ${leftOutValueText}`, '')} ${addsToListingText}` }))

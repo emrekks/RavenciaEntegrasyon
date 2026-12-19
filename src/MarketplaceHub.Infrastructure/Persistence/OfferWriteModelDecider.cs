@@ -17,7 +17,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - A lane in doubt (its send ended UNKNOWN or AMBIGUOUS, nothing on its way) is decided even where the marks say "sent", so the
 //   value goes again (the owner's rule: a confirmation not known is not one), at most MaxUncertainRetries resends of the same value.
 // One send of an offer as the send log keeps it: when, the stock and sale price it carried (null: left out) and why (its trigger).
-internal sealed record OfferSendTrace(DateTimeOffset At, decimal? Quantity, decimal? SalePrice, string? Trigger = null);
+// DoubtStock/DoubtPrice (F4c): the send carried the lane only because the model sent it for its doubt (its job's ModelChoices say so).
+internal sealed record OfferSendTrace(DateTimeOffset At, decimal? Quantity, decimal? SalePrice, string? Trigger = null, bool DoubtStock = false, bool DoubtPrice = false);
 
 internal sealed class OfferWriteModelDecider
 {
@@ -43,6 +44,8 @@ internal sealed class OfferWriteModelDecider
     private IReadOnlySet<Guid>? activeInFlightJobs;
     // The offers whose marks may be current yet whose lane is in doubt, within the retry bound: decided like a due offer.
     private IReadOnlySet<Guid> uncertain = new HashSet<Guid>();
+    // The lanes whose resends for their doubt are spent, per offer (F4c): never sent for their doubt again in this build.
+    private IReadOnlyDictionary<Guid, OfferWriteDecision.Fields> exhausted = new Dictionary<Guid, OfferWriteDecision.Fields>();
     // A SUBMIT rebuild's replay of the job's own choices (null: not a replay).
     private IReadOnlyDictionary<Guid, OfferModelChoice>? replay;
     private readonly HashSet<Guid> heldBack = [];
@@ -104,9 +107,11 @@ internal sealed class OfferWriteModelDecider
         // The bound is read on the shadow's own connection and timeout; a read that fails leaves the doubt unasked (legacy's answer).
         var traces = inDoubt.Length == 0 ? null
             : await shadow.ReadSendTracesAsync(db, tenantId, connectionId, [.. inDoubt.Select(row => row.OfferId)], composer.Clock.GetUtcNow() - UncertainRetryWindow, cancellationToken);
-        var uncertain = traces is null ? new HashSet<Guid>()
-            : inDoubt.Where(row => !DoubtResendsSpent(row, traces.GetValueOrDefault(row.OfferId) ?? [])).Select(row => row.OfferId).ToHashSet();
-        return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active, uncertain = uncertain };
+        var spent = traces is null ? new Dictionary<Guid, OfferWriteDecision.Fields>()
+            : inDoubt.ToDictionary(row => row.OfferId, row => DoubtResendsSpent(row, traces.GetValueOrDefault(row.OfferId) ?? []));
+        // An offer is asked for its doubt while one of its lanes in doubt still has resends left.
+        var uncertain = inDoubt.Where(row => spent.TryGetValue(row.OfferId, out var lanes) && StillInDoubt(row, lanes)).Select(row => row.OfferId).ToHashSet();
+        return new(rowsRead, observations, shadow, read is null, accepted, composer, refused) { activeInFlightJobs = active, uncertain = uncertain, exhausted = spent };
     }
 
     // A lane whose last send ended without a known answer (UNKNOWN) or met another send (AMBIGUOUS), with nothing on its way.
@@ -114,29 +119,41 @@ internal sealed class OfferWriteModelDecider
         row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous
         || row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
 
-    // Whether every lane of the row that is in doubt has spent its resends: its sends (newest first) that carried the lane's desired
-    // value, counted back until a send that carried another value of that lane (a send that left the lane out is passed over); the first
-    // send of the value was its ordinary send, each one after it a resend for the doubt.
+    // Per lane in doubt, whether its resends are spent: the sends (newest first) that carried the lane's desired value only for its doubt
+    // (DoubtStock/DoubtPrice, from the sending job's ModelChoices), counted back until a send that carried another value of that lane.
+    // An ordinary send of the same value (the stock riding along a price change, a send legacy made) is passed over: the count starts
+    // after the value fell into doubt. A send that left the lane out and a send the owner started are passed over too. A lane not in
+    // doubt is never spent.
     private static readonly HashSet<string> OwnerTriggers = new(StringComparer.Ordinal) { PriceStockSendTriggers.PanelSend, PriceStockSendTriggers.Resend, PriceStockSendTriggers.FullReconcile };
 
-    internal static bool DoubtResendsSpent(OfferWriteState row, IReadOnlyList<OfferSendTrace> sends)
+    internal static OfferWriteDecision.Fields DoubtResendsSpent(OfferWriteState row, IReadOnlyList<OfferSendTrace> sends)
     {
-        bool Spent(Func<OfferSendTrace, decimal?> carried, decimal? desired)
+        bool Spent(Func<OfferSendTrace, decimal?> carried, Func<OfferSendTrace, bool> forDoubt, decimal? desired)
         {
-            if (desired is not { } value) return true;
-            var same = 0;
+            if (desired is not { } value) return false;
+            var resends = 0;
             foreach (var send in sends)
             {
-                // A send the owner started (Stok ve Fiyatı Gönder, a resend, a full reconcile) is his, never a resend for the doubt.
                 if (send.Trigger is { } trigger && OwnerTriggers.Contains(trigger) || carried(send) is not { } sent) continue;
                 if (sent != value) break;
-                same++;
+                if (forDoubt(send)) resends++;
             }
-            return same - 1 >= MaxUncertainRetries;
+            return resends >= MaxUncertainRetries;
         }
-        var stockInDoubt = row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
-        var priceInDoubt = row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous;
-        return (!stockInDoubt || Spent(send => send.Quantity, row.StockDesired)) && (!priceInDoubt || Spent(send => send.SalePrice, row.PriceDesiredSale));
+        var (stockInDoubt, priceInDoubt) = LanesInDoubt(row);
+        return new(stockInDoubt && Spent(send => send.Quantity, send => send.DoubtStock, row.StockDesired),
+            priceInDoubt && Spent(send => send.SalePrice, send => send.DoubtPrice, row.PriceDesiredSale));
+    }
+
+    private static (bool Stock, bool Price) LanesInDoubt(OfferWriteState row) =>
+        (row.StockMode == OfferLaneModes.Send && row.StockInFlightJobId is null && row.StockConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous,
+         row.StockMode != OfferLaneModes.Blocked && row.PriceInFlightJobId is null && row.PriceConfirmedState is OfferConfirmedStates.Unknown or OfferConfirmedStates.Ambiguous);
+
+    // Whether a lane of the row is in doubt with resends left.
+    internal static bool StillInDoubt(OfferWriteState row, OfferWriteDecision.Fields spent)
+    {
+        var (stock, price) = LanesInDoubt(row);
+        return stock && !spent.Stock || price && !spent.Price;
     }
 
     // The standard build's shortcut (Trendyol, Hepsiburada, Shopify): both marks current, no line and nothing decided.
@@ -156,7 +173,7 @@ internal sealed class OfferWriteModelDecider
         // A price not in force never goes whatever the marks say (the build: price = priceKnown && …), and the model has no desired
         // price then: the legacy price field is compared as the build uses it, so that alone is no parting.
         var legacyFields = new OfferWriteDecision.Fields(legacy.Quantity, legacy.Price && desired.PriceKnown);
-        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyFields, accepted, Barred(offer, code), activeInFlightJobs);
+        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyFields, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id));
         Record(offer, choice, legacyFields);
         return new(choice.Fields.Stock, choice.Fields.Price);
     }
@@ -174,7 +191,7 @@ internal sealed class OfferWriteModelDecider
         if (observations is null || shadow is null) return legacyDue;
         if (fieldLevel) return legacyDue || uncertain.Contains(offer.Id);
         if (!legacyDue && !uncertain.Contains(offer.Id)) return false;
-        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs);
+        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id));
         Record(offer, choice, new(legacyDue, legacyDue));
         return choice.Fields.Stock;
     }
@@ -194,7 +211,8 @@ internal sealed class OfferWriteModelDecider
         var noCode = choice.Cause == OfferWriteDecision.NoCode;
         if (noCode || choice.Skipped.Stock || choice.Skipped.Price) heldBack.Add(offer.Id);
         if (composer is not null && (noCode || choice.Fields != legacy || choice.Skipped != default))
-            composer.modelChoices[offer.Id] = new(offer.Id, choice.Fields.Stock, choice.Fields.Price, choice.Skipped.Stock || noCode, choice.Skipped.Price || noCode);
+            composer.modelChoices[offer.Id] = new(offer.Id, choice.Fields.Stock, choice.Fields.Price, choice.Skipped.Stock || noCode, choice.Skipped.Price || noCode,
+                DoubtStock: choice.Fields.Stock && !legacy.Stock, DoubtPrice: choice.Fields.Price && !legacy.Price);
     }
 
     // No reason is accepted for an offer whose price is held by the owner or the build (PriceHeldVariantIds), is a first-ever
@@ -210,19 +228,19 @@ internal sealed class OfferWriteModelDecider
     // holds after the decision, the same way for every answer. A send in flight past its window is not given up here (that needs
     // the job's state): the model then waits where legacy sends, a parting that falls back to legacy unless accepted.
     internal static OfferWriteDecision.Choice Decide(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, OfferWriteDecision.Fields legacy,
-        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default)
     {
         if (row is null) return OfferWriteDecision.Choose(legacy, null, null, code, unreadable);
         var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
-        return OfferWriteDecision.Choose(legacy, stock, price, code, accepted: accepted, barred: barred);
+        return OfferWriteDecision.Choose(legacy, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted);
     }
 
     internal static OfferWriteDecision.Choice DecideLine(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, bool legacyDue,
-        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default)
     {
         if (row is null) return OfferWriteDecision.ChooseLine(legacyDue, null, null, code, unreadable);
         var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
-        return OfferWriteDecision.ChooseLine(legacyDue, stock, price, code, accepted: accepted, barred: barred);
+        return OfferWriteDecision.ChooseLine(legacyDue, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted);
     }
 
     // activeInFlightJobs (when a reason is accepted): a send in flight whose job is over is no longer on its way: like the fold's

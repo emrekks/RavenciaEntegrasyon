@@ -51,7 +51,7 @@ function productCategoryLabel(product: Product) {
 function lowStockVariantLabel(variant: Variant) {
   const options = colourFirstOptions(variantOptionEntries(variant)
     .sort((left, right) => trBase.compare(left.name, right.name) || trNumeric.compare(left.value, right.value)))
-  return options.map(option => `${option.name}: ${option.value}`).join(' · ') || variant.optionSignature || variant.sku
+  return options.map(option => `${option.name}: ${option.value}`).join(', ') || variant.optionSignature || variant.sku
 }
 function lowStockProductImage(product: Product) {
   return product.primaryImageUrl
@@ -62,10 +62,10 @@ function lowStockProductImage(product: Product) {
 // list is only a fallback for variants that carry no options.
 function lowStockSizeLabel(variant: Variant) {
   const parts = variantAxisParts(variant.optionSignature).filter(part => !isColorOptionName(part.name))
-  if (parts.length) return parts.map(part => `${part.name}: ${part.value}`).join(' · ')
+  if (parts.length) return parts.map(part => `${part.name}: ${part.value}`).join(', ')
   // Imported variants may carry every product attribute; only the variant-defining ones (size) name the variant.
   const sizes = variantOptionEntries(variant).filter(option => isVariantOptionName(option.name) && !isColorOptionName(option.name))
-  return sizes.length ? sizes.map(option => `${formatCatalogOptionLabel(option.name)}: ${option.value}`).join(' · ') : variant.sku
+  return sizes.length ? sizes.map(option => `${formatCatalogOptionLabel(option.name)}: ${option.value}`).join(', ') : variant.sku
 }
 function lowStockMissingVariantCount(group: LowStockGroup) {
   return group.variants.filter(item => item.variant.onHand <= 0).length
@@ -157,7 +157,7 @@ const LowStockModelCard = memo(function LowStockModelCard({
         () => onToggle(group.id)
       }>
         <span><small>Model Kodu</small><b className="rr-num">{modelCode}</b><em title={group.primary.title}>{group.primary.title}</em></span>
-        <span className="rr-lowf-c" title={`${missing} eksik · ${group.products.length} renk`}><b className="rr-num">{missing}</b></span>
+        <span className="rr-lowf-c" title={`${missing} eksik, ${group.products.length} renk`}><b className="rr-num">{missing}</b></span>
         <RrIcon name="chev" />
       </button>
     </div>
@@ -207,7 +207,7 @@ const LowStockModelCard = memo(function LowStockModelCard({
                         key={
                         variant.id
                       }>
-                        <span><b>{lowStockSizeLabel(variant)}</b><small>Stok Kodu: {variant.sku}{variant.barcode ? ` · Barkod: ${variant.barcode}` : ''}</small></span>
+                        <span><b>{lowStockSizeLabel(variant)}</b><small>Stok Kodu: {variant.sku}{variant.barcode ? `, Barkod: ${variant.barcode}` : ''}</small></span>
                         <span className={variant.onHand === 0 ? 'rr-zero' : 'rr-low'}>{variant.onHand === 0 ? 'Stoksuz' : <>Kalan <b className="rr-num">{variant.onHand}</b></>}</span>
                       </div>)
                     }
@@ -337,7 +337,7 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
           ]
         } />
       </div>
-      <p className="rr-lead">{filteredGroups.length} model · {catalogRecordCount} katalog kaydı · {lowVariantCount} eksik varyant</p>
+      <p className="rr-lead">{filteredGroups.length} model, {catalogRecordCount} katalog kaydı, {lowVariantCount} eksik varyant</p>
       {!filteredGroups.length && <p className="rr-lead">Arama veya filtreye uyan ürün bulunamadı.</p>}
       <div className="rr-lowgrid">
         {

@@ -35,7 +35,7 @@ export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleInten
     const details = new Map<string, FollowedJobDetail>()
     const only = queued.length === 1 ? queued[0].store : undefined
     const context = { operation: `Pazaryerinde Satışa ${close ? 'Kapat' : 'Aç'}`, platformCode: only?.platformCode, connectionId: only?.connectionId }
-    const who = jobs.map(job => `${job.platformName}: ${job.label}`).join(' · ')
+    const who = jobs.map(job => `${job.platformName}: ${job.label}`).join(', ')
     stack.show({ kind: 'info', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Başladı`, message: `${who}. Sonuç gelince bildirilecek.`, durationMs: 6000 })
     void followJobOutcomes(jobs, '', (feedback, interim) => {
       appendNotification(jobOutcomeNotification(feedback, interim, jobs, context))

@@ -122,7 +122,7 @@ describe('Beden Tablosu Seç', () => {
     await click(openPicker)
     const options = Array.from(document.querySelectorAll<HTMLElement>('.variant-media-picker-grid .variant-media-option'))
     expect(options.map(option => option.querySelector('img')?.getAttribute('src'))).toEqual([pictures[1], pictures[2], imported, pictures[0]].map(url => thumbnailUrl(url)))
-    expect(options.map(option => option.getAttribute('aria-label'))).toEqual(['Görsel 01', 'Görsel 02', 'Görsel 03', 'Görsel 04 · Beden Tablosu: Otomatik eklenir (sonda)'])
+    expect(options.map(option => option.getAttribute('aria-label'))).toEqual(['Görsel 01', 'Görsel 02', 'Görsel 03', 'Görsel 04, Beden Tablosu: Otomatik eklenir (sonda)'])
     // The chart is not a choice: ticked and locked, it goes last with every variant by itself.
     expect(options.at(-1)!.getAttribute('aria-pressed')).toBe('true')
     expect(options.at(-1)!.getAttribute('aria-disabled')).toBe('true')

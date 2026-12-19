@@ -57,6 +57,6 @@ export function saveVariantMedia(product: { id: string; title: string; variants:
   return hubApi('/files/product-media-reconcile', {
     method: 'PUT',
     headers: { 'Idempotency-Key': newIdempotencyKey() },
-    body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title} · ${request.optionSignature}` })
+    body: JSON.stringify({ productId: variantOwnerProductId(product.variants, request.variantId, product.id), variantId: request.variantId, items: request.items, altText: `${product.title}, ${request.optionSignature}` })
   })
 }

@@ -90,9 +90,9 @@ describe('one rule for a panel value: the publish check agrees with the publicat
   // was never there, so nothing is deleted and it stays yellow; one a send carried, or no known history, blocks.
   it('blocks an added variant’s left-out value only when the card’s send history says the store may hold it', () => {
     const issues = check(rule.platforms[0], false, 'unmapped')
-    expect(blockLeftOutWhenAdding(issues, true, { known: true, sentFieldIds: ['other'] })).toBe(issues)
-    expect(blockLeftOutWhenAdding(issues, true, { known: true, sentFieldIds: ['f-field'] }).requiredIssues).toHaveLength(1)
-    expect(blockLeftOutWhenAdding(issues, true, { known: false, sentFieldIds: [] }).requiredIssues).toHaveLength(1)
+    expect(blockLeftOutWhenAdding(issues, true, { known: true, heldFieldIds: ['other'] })).toBe(issues)
+    expect(blockLeftOutWhenAdding(issues, true, { known: true, heldFieldIds: ['f-field'] }).requiredIssues).toHaveLength(1)
+    expect(blockLeftOutWhenAdding(issues, true, { known: false, heldFieldIds: [] }).requiredIssues).toHaveLength(1)
     expect(blockLeftOutWhenAdding(issues, true, null).requiredIssues).toHaveLength(1)
   })
 })

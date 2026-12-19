@@ -112,27 +112,9 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.Equal(queued.PayloadHash, (await RebuildAsync(seed, queued.ModelChoices)).Value!.PayloadHash);
         Assert.Equal("NO_EXTERNAL_CHANGES", (await RebuildAsync(seed, null)).Error?.Code);
 
-        await using (var db = fixture.CreateContext())
-        {
-            for (var i = 0; i <= OfferWriteModelDecider.MaxUncertainRetries; i++)
-                db.PriceStockSendLogs.Add(new PriceStockSendLog
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = seed.TenantId,
-                    ConnectionId = seed.ConnectionId,
-                    PlatformCode = "TRENDYOL",
-                    JobId = Guid.CreateVersion7(),
-                    VariantId = seed.VariantId,
-                    OfferId = seed.OfferId,
-                    Barcode = Barcode,
-                    NewQuantity = 5m,
-                    Currency = "TRY",
-                    Trigger = "test",
-                    Result = PriceStockSendResults.Unknown,
-                    CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-10 * (i + 1))
-                });
-            await db.SaveChangesAsync();
-        }
+        // Its own send ended UNKNOWN (ordinary), then three resends of 5 for its doubt: the bound is spent.
+        await AddSendsAsync(seed, PriceStockSendResults.Unknown, false, 5m);
+        await AddSendsAsync(seed, PriceStockSendResults.Unknown, true, Enumerable.Repeat(5m, OfferWriteModelDecider.MaxUncertainRetries).ToArray());
         Assert.Equal("NO_EXTERNAL_CHANGES", (await BuildWithAsync(seed, Both)).Draft.Error?.Code);
     }
 

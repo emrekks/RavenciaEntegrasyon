@@ -40,7 +40,7 @@ describe('bulk publish platform status', () => {
       product()
     ], trendyol)
     expect(summary.label).toBe('12/40 Kayıt Yayında')
-    expect(summary.detail).toBe('12 yayında · 1 işlemde · 25 yayında değil · 2 durumu bilinmiyor')
+    expect(summary.detail).toBe('12 yayında, 1 işlemde, 25 yayında değil, 2 durumu bilinmiyor')
     expect(summary.tone).toBe('info')
     expect(summary.allLive).toBe(false)
   })
@@ -54,13 +54,13 @@ describe('bulk publish platform status', () => {
   })
 
   it('warns when some records failed there', () => {
-    expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('REJECTED'))], trendyol)).toMatchObject({ label: '1/2 Kayıt Yayında', detail: '1 yayında · 1 hatalı veya incelemede', tone: 'warning' })
+    expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('REJECTED'))], trendyol)).toMatchObject({ label: '1/2 Kayıt Yayında', detail: '1 yayında, 1 hatalı veya incelemede', tone: 'warning' })
   })
 
   it('names records the marketplace no longer knows Bulunamadı', () => {
     expect(bulkPublishStatusBucket(entry('NOT_FOUND', { missingVariantCount: 4 }))).toBe('notFound')
     expect(summarizeBulkPublishStatus([product(entry('NOT_FOUND'))], trendyol)).toMatchObject({ label: 'Bulunamadı', tone: 'danger', allLive: false })
-    expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('NOT_FOUND'))], trendyol)).toMatchObject({ label: '1/2 Kayıt Yayında', detail: '1 yayında · 1 pazaryerinde bulunamadı', tone: 'warning' })
+    expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('NOT_FOUND'))], trendyol)).toMatchObject({ label: '1/2 Kayıt Yayında', detail: '1 yayında, 1 pazaryerinde bulunamadı', tone: 'warning' })
   })
 
   it('writes platform names the way the brands do', () => {
@@ -80,7 +80,7 @@ describe('bulk publish status per model code', () => {
       { modelCode: 'RYP005', live: 3, total: 18, missing: 15, unknown: 0 },
       { modelCode: 'MZ053TCD', live: 24, total: 24, missing: 0, unknown: 0 }
     ])
-    expect(bulkPublishModelTooltip(rows).rows.map(row => `${row.modelCode} · ${row.text}`)).toEqual(['RYP005 · 3/18 kayıt · 15 eksik', 'MZ053TCD · 24/24 kayıt · Tam'])
+    expect(bulkPublishModelTooltip(rows).rows.map(row => `${row.modelCode}, ${row.text}`)).toEqual(['RYP005, 3/18 kayıt, 15 eksik', 'MZ053TCD, 24/24 kayıt, Tam'])
   })
 
   it('keeps unknown records apart from missing ones', () => {
@@ -89,7 +89,7 @@ describe('bulk publish status per model code', () => {
       { modelCode: 'A1', live: 1, total: 2, missing: 0, unknown: 1 },
       { modelCode: 'Yüklenmemiş kayıt', live: 0, total: 1, missing: 0, unknown: 1 }
     ])
-    expect(bulkPublishModelTooltip(rows).rows[0]).toMatchObject({ text: '1/2 kayıt · 1 bilinmiyor', complete: false })
+    expect(bulkPublishModelTooltip(rows).rows[0]).toMatchObject({ text: '1/2 kayıt, 1 bilinmiyor', complete: false })
   })
 
   it('groups a record without a model code under its variant code or title', () => {

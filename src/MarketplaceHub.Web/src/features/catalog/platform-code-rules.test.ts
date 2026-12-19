@@ -61,7 +61,7 @@ describe('platform code rules', () => {
   it('names the platforms a barcode or stock code fails', () => {
     const issues = platformCodeIssues(['TRENDYOL', 'HEPSIBURADA', 'N11'], 'KZK 001', '')
     expect(issues.map(issue => `${issue.platformCode}:${issue.field}`)).toEqual(['TRENDYOL:barcode', 'TRENDYOL:sku', 'HEPSIBURADA:barcode', 'HEPSIBURADA:sku', 'N11:sku'])
-    expect(describePlatformCodeIssues(issues, 'barcode')).toBe('Trendyol: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi · Hepsiburada: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi')
+    expect(describePlatformCodeIssues(issues, 'barcode')).toBe('Trendyol: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi, Hepsiburada: barkod en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi')
   })
 
   it('leaves the barcode optional where the platform does', () => {

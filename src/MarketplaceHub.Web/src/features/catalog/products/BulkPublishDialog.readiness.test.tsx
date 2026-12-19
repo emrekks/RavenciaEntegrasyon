@@ -221,7 +221,7 @@ describe('BulkPublishDialog readiness', () => {
     await render(['p6', 'p7'])
     await settle()
     expect(card().textContent).toContain('1/2 Üründe Zorunlu Eksik')
-    expect(card().textContent).toContain('1 hazır · 1 eksik')
+    expect(card().textContent).toContain('1 hazır, 1 eksik')
     expect(card().textContent).toContain('Yalnız hazır olanlar gönderilir')
     // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab,
     // on the field.
