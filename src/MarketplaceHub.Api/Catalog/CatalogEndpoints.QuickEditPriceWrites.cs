@@ -14,6 +14,10 @@ namespace MarketplaceHub.Api.Catalog;
 // the change log and every queued marketplace send (their dedup keys included) are what the single requests leave, and
 // so is the partial outcome: a refused panel price skips its cell's offers, a refused offer leaves the rest saved; each
 // write answers with its own status and message.
+// LEGACY since 19 Dec 2026: the window saves through POST /variants/bulk-writes (VariantBulkWriteService); this endpoint stays only
+// for tabs opened before that release. Remove it (its records and route here, its OpenAPI and authorization-matrix lines and
+// QuickEditPriceSavePostgreSqlTests' calls of it; RunQuickEditWriteAsync stays, the cost writes run through it) on or after
+// 9 Jan 2027, once the caddy journal shows no call for seven days (/prod-logs journal caddy --since 168h --grep price-writes).
 public sealed record QuickEditPriceWritesCommand(IReadOnlyList<QuickEditPriceCell> Cells);
 public sealed record QuickEditPriceCell(QuickEditVariantPriceWrite? VariantPrice, IReadOnlyList<QuickEditOfferPriceWrite>? Offers);
 public sealed record QuickEditVariantPriceWrite(Guid VariantId, long ExpectedVersion, decimal ListPrice, decimal SalePrice, string? Reason = null);
