@@ -21,11 +21,19 @@ internal static class ProductTagReads
 
     // The filter runs on the cards' stored model link (products.FamilyId), before the list swaps in the rule's model
     // (CatalogProductQueryService.WithRuleModelsAsync), so a tag given to a row finds that row's cards.
+    // Etiketsiz: a card whose model carries no link (a card without a model carries none).
     public static IQueryable<CatalogCard> Filter(AppDbContext db, IQueryable<CatalogCard> query, Guid tenantId, ProductTagFilter? filter)
     {
-        if (filter is null || filter.TagIds.Count == 0) return query;
+        if (filter is null || filter.TagIds.Count == 0 && !filter.Untagged) return query;
         var tagIds = filter.TagIds.Distinct().ToArray();
         var links = db.Set<ProductModelTag>();
+        if (filter.Untagged)
+        {
+            if (tagIds.Length == 0) return query.Where(card => !links.Any(link => link.TenantId == tenantId && link.ModelId == card.FamilyId));
+            if (filter.MatchAll) return query.Where(card => false);
+            return query.Where(card => !links.Any(link => link.TenantId == tenantId && link.ModelId == card.FamilyId)
+                || links.Any(link => link.TenantId == tenantId && link.ModelId == card.FamilyId && tagIds.Contains(link.TagId)));
+        }
         if (!filter.MatchAll)
             return query.Where(card => links.Any(link => link.TenantId == tenantId && link.ModelId == card.FamilyId && tagIds.Contains(link.TagId)));
         // Every asked tag: the model's links among them number as many as the tags (one link per model and tag).

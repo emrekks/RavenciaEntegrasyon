@@ -5,6 +5,11 @@
   /* Inside the selection bar's panel (BulkTagPanel): the panel is the frame, the list keeps the popover's width; the phone sheet is as wide as the screen. */
   .pbulk-panel > .ptag-pop.ptag-in { width: 300px; max-width: 100%; padding: 2px; box-sizing: border-box; }
   @media (max-width: 760px) { .pbulk-panel > .ptag-pop.ptag-in { width: auto; } }
+  /* The head: the title, Temizle (the filter) and the settings icon of Etiketleri Yönet, right-aligned; the icon (28 px) does not make the line taller. */
+  .ptag-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; margin: 0 0 4px; padding-left: 8px; color: var(--rr-muted); font-size: 12px; font-weight: 600; }
+  .ptag-hacts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .ptag-gear { flex: none; }
+  .ptag-hacts > .ptag-gear { margin: -6px -6px -6px 0; }
   .ptag-search { position: relative; display: flex; align-items: center; margin: 0 0 6px; }
   .ptag-search > .rr-ico { position: absolute; left: 11px; color: var(--rr-subtle); pointer-events: none; }
   .ptag-search > .rr-in { width: 100%; height: 36px; border-radius: 7px; }
@@ -12,6 +17,9 @@
   .ptag-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; color: var(--rr-ink); font-size: 13px; border-radius: 7px; cursor: pointer; }
   .ptag-opt:hover { background: var(--rv-hover, var(--rr-soft)); }
   .ptag-opt.ptag-on { color: var(--rr-violet); }
+  /* Etiketsiz: not a tag, so a line parts it from the tags under it; the row keeps its height. */
+  .ptag-opt.ptag-none { position: relative; margin-bottom: 5px; }
+  .ptag-opt.ptag-none::after { content: ""; position: absolute; right: 8px; bottom: -3px; left: 8px; border-top: 1px solid var(--rr-line); pointer-events: none; }
   .ptag-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .ptag-count { flex: none; color: var(--rr-subtle); font-size: 11.5px; }
   /* The add row is what Enter (a phone's search key) does, so it stands lit like the row under the keyboard; its icon and text sit on the list's columns. */
@@ -32,11 +40,6 @@
   .ptag-mode { display: flex; gap: 4px; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rr-line); }
   .ptag-mode > .rr-opt { flex: 1 1 0; }
   .rr-pop.ptag-fpop { padding: 4px 8px 8px; box-sizing: border-box; }
-  .ptag-fpop .ptag-foot { justify-content: flex-start; }
-  /* Etiketleri Yönet is an action, not an option: it never sets the list's width (a 115 px bar opened 130 px wide); under a narrow bar its label takes two lines. */
-  .ptag-fpop .ptag-foot { contain: inline-size; }
-  .ptag-fpop .ptag-foot > .rr-btn { min-width: 0; max-width: 100%; }
-  .ptag-fpop .ptag-foot > .rr-btn > span { min-width: 0; white-space: normal; text-align: left; }
 
   /* Etiketleri Yönet. */
   .ptag-new, .ptag-medit { display: flex; align-items: center; gap: 8px; }

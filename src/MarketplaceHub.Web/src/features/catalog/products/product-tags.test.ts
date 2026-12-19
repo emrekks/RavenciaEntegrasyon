@@ -27,7 +27,8 @@ describe('product tag names', () => {
   it('keeps the name as typed, trimmed and with single spaces, and refuses an empty, too long or letterless one', () => {
     expect(tagDisplayName('  Penye   Bluz ')).toBe('Penye Bluz')
     expect(tagNameProblem('   ')).toBe('Etiket adı boş olamaz.')
-    expect(tagNameProblem('x'.repeat(41))).toBe('Etiket adı en fazla 40 karakter olabilir.')
+    expect(tagNameProblem('x'.repeat(60))).toBeNull()
+    expect(tagNameProblem('x'.repeat(61))).toBe('Etiket adı en fazla 60 karakter olabilir.')
     expect(tagNameProblem('!!!')).toBe('Etiket adı en az bir harf veya rakam içermeli.')
     expect(tagNameProblem('40+')).toBeNull()
     expect(tagDisplayName('S\u0327al')).toBe('\u015Eal')
@@ -96,6 +97,16 @@ describe('product tag filter', () => {
   it('names the select-all link by the number of tags', () => {
     expect(tagSelectAllLabel('t1', 1234)).toBe('Bu Etikete Sahip Tüm Ürünleri Seç (1.234)')
     expect(tagSelectAllLabel('t1,t2', 3)).toBe('Bu Etiketlere Sahip Tüm Ürünleri Seç (3)')
+    expect(tagSelectAllLabel('none', 12)).toBe('Etiketsiz Tüm Ürünleri Seç (12)')
+    expect(tagSelectAllLabel('none,t1', 15)).toBe('Filtredeki Tüm Ürünleri Seç (15)')
+  })
+
+  it('sends Etiketsiz as the none id beside the tags', () => {
+    expect(tagFilterValue(['none', 't1'], false)).toBe('none,t1')
+    expect(parseTagFilter('none')).toEqual({ ids: ['none'], all: false })
+    const params = new URLSearchParams()
+    appendTagParams(params, 'none,t1')
+    expect(params.toString()).toBe('tags=none%2Ct1')
   })
 })
 
