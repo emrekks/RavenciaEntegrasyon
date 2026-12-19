@@ -137,7 +137,7 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
         var offer = Offer(c);
         offer.LastPriceHash = LinePriceHash(platform, offer);
         var row = Row(c, offer, Desired(c))!;
-        Assert.Equal(OfferConfirmedStates.Confirmed, OfferWriteShadow.StockLane(row).Confirmed.State);
+        Assert.Equal(OfferConfirmedStates.Confirmed, OfferWriteModel.StockLane(row).Confirmed.State);
         var line = OfferWriteModelDecider.DecideLine(row, false, offer, Code, Desired(c), legacyDue: true, Both);
         Assert.True(line.Fields.Stock, $"{platform}: {line.Cause}");
         var trendyol = OfferWriteModelDecider.Decide(row, false, offer, Code, Desired(c), new(true, false), Both);

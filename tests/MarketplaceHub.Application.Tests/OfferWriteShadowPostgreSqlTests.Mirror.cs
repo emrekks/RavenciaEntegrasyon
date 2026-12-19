@@ -14,13 +14,13 @@ namespace MarketplaceHub.Application.Tests;
 // PriceInventorySyncCharacterizationPostgreSqlTests).
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
-    private static OfferWriteShadow NewMirror() => new(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
+    private static OfferWriteModel NewMirror() => new(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
 
-    // The pipeline's save of a polled answer, through the production entry (OfferWriteMirrorSave, what PriceStockService's
+    // The pipeline's save of a polled answer, through the production entry (OfferWriteModelSave, what PriceStockService's
     // SaveResultsAsync calls): the send log row settled and the offer's LastSent* written, then the save with the mirror. The
     // production code opens its transaction and commits; callerTransaction: the caller already holds one (nested), and commits
     // it or not. Returns the send log rows the mirror folded.
-    private async Task<int> SaveResultAsync(Seeded seed, Guid job, Guid rowId, string result, OfferWriteShadow shadow, decimal? sentQuantity = null, decimal? sentSale = null,
+    private async Task<int> SaveResultAsync(Seeded seed, Guid job, Guid rowId, string result, OfferWriteModel shadow, decimal? sentQuantity = null, decimal? sentSale = null,
         string? errorCode = null, IReadOnlyDictionary<Guid, OfferLaneVerdict>? verdicts = null, bool commit = true, bool callerTransaction = false, CancellationToken cancellationToken = default, Func<AppDbContext, Task>? afterSave = null)
     {
         await using var db = fixture.CreateContext();
@@ -28,7 +28,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         return folded;
     }
 
-    private async Task<int> SaveResultOnAsync(AppDbContext db, Seeded seed, Guid job, Guid rowId, string result, OfferWriteShadow shadow, decimal? sentQuantity = null, decimal? sentSale = null,
+    private async Task<int> SaveResultOnAsync(AppDbContext db, Seeded seed, Guid job, Guid rowId, string result, OfferWriteModel shadow, decimal? sentQuantity = null, decimal? sentSale = null,
         string? errorCode = null, IReadOnlyDictionary<Guid, OfferLaneVerdict>? verdicts = null, bool commit = true, bool callerTransaction = false, CancellationToken cancellationToken = default, Func<AppDbContext, Task>? afterSave = null)
     {
         await using var scope = callerTransaction ? await db.Database.BeginTransactionAsync() : null;
@@ -41,7 +41,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         if (sentSale is { } sale) (offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt) = (Barcode, sale, 150m, fixture.Now);
         offer.BumpVersion();
         var before = shadow.Mirrored;
-        await OfferWriteMirrorSave.SaveAsync(db, shadow, seed.TenantId, seed.ConnectionId, job, verdicts, cancellationToken);
+        await OfferWriteModelSave.SaveAsync(db, shadow, seed.TenantId, seed.ConnectionId, job, verdicts, cancellationToken);
         if (afterSave is not null) await afterSave(db);
         if (scope is not null && commit) await scope.CommitAsync();
         return (int)(shadow.Mirrored - before);
@@ -202,7 +202,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         }
         var (background, backgroundJob, backgroundRow) = await Setup();
         // Before the mirror: the background fold only has the row, so it holds the stock refused and parts from LastSent*.
-        await SaveResultAsync(background, backgroundJob, backgroundRow, PriceStockSendResults.Rejected, new OfferWriteShadow(true, null) { Mirror = false }, sentQuantity: 6m, errorCode: "PAZARAMA_PRICE_REJECTED");
+        await SaveResultAsync(background, backgroundJob, backgroundRow, PriceStockSendResults.Rejected, new OfferWriteModel(true, null) { Mirror = false }, sentQuantity: 6m, errorCode: "PAZARAMA_PRICE_REJECTED");
         await RecordJobAsync(background, backgroundJob);
         var before = await StateAsync(background);
         Assert.Equal((5m, OfferConfirmedStates.Legacy), (before.StockConfirmed!.Value, before.StockConfirmedState));
@@ -250,7 +250,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var job = Guid.CreateVersion7();
         var row = await SubmittedAsync(seed, job, 6m);
         // Off (the default): the save is the pipeline's own and the model is the background fold's.
-        var off = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10));
+        var off = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10));
         Assert.Equal(0, await SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, off, sentQuantity: 6m));
         Assert.Equal(PriceStockSendResults.Submitted, await ShadowResultAsync(row));
         Assert.Equal((0L, 0L, 0L), (off.Mirrored, off.MirrorSkipped, off.MirrorFailures));
@@ -269,16 +269,16 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     public void TheMirrorSwitchIsOnByDefaultAndReadAgainWhileTheProcessRuns()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
-        var shadow = OfferWriteShadow.ForConfiguration(configuration, null, TimeSpan.Zero);
+        var shadow = OfferWriteModel.ForConfiguration(configuration, null, TimeSpan.Zero);
         Assert.True(shadow.MirrorEnabled);
-        configuration[OfferWriteShadow.MirrorKey] = "false";
+        configuration[OfferWriteModel.MirrorKey] = "false";
         Assert.False(shadow.MirrorEnabled);
-        configuration[OfferWriteShadow.MirrorKey] = "true";
+        configuration[OfferWriteModel.MirrorKey] = "true";
         Assert.True(shadow.MirrorEnabled);
-        configuration[OfferWriteShadow.SwitchKey] = "false";
+        configuration[OfferWriteModel.SwitchKey] = "false";
         Assert.False(shadow.MirrorEnabled);
-        configuration[OfferWriteShadow.SwitchKey] = "true";
-        configuration[OfferWriteShadow.MirrorKey] = "false";
+        configuration[OfferWriteModel.SwitchKey] = "true";
+        configuration[OfferWriteModel.MirrorKey] = "false";
         Assert.False(shadow.MirrorEnabled);
     }
 

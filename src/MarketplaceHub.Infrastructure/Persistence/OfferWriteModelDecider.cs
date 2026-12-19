@@ -5,7 +5,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Offer write model, phases F2-F4: the send decision of one automatic price/stock build. Legacy (the switch off for the platform, a
 // send from the panel, a resend, the shadow or mirror off) is exactly the old call: nothing read, nothing recorded. Deciding from
-// the model (OfferWriteShadow.DecidesFromModel), each offer's lanes are read once per build, the build's desired values folded in,
+// the model (OfferWriteModel.DecidesFromModel), each offer's lanes are read once per build, the build's desired values folded in,
 // and OfferWriteDecision answers (F4: the model's due lanes go, a lane left out where the reason is accepted, legacy where the model
 // has no row, never a send for an offer without a code). What the build does with the answer afterwards (the price riding along, a
 // refused price, held and first prices, settling) is the same shared code for every answer.
@@ -34,7 +34,7 @@ internal sealed class OfferWriteModelDecider
 
     private readonly IReadOnlyDictionary<Guid, OfferWriteState>? rows;
     private readonly OfferWriteObservations? observations;
-    private readonly OfferWriteShadow? shadow;
+    private readonly OfferWriteModel? shadow;
     private readonly bool unreadable;
     private readonly IReadOnlySet<string> accepted;
     private readonly PriceInventoryComposer? composer;
@@ -50,7 +50,7 @@ internal sealed class OfferWriteModelDecider
     private IReadOnlyDictionary<Guid, OfferModelChoice>? replay;
     private readonly HashSet<Guid> heldBack = [];
 
-    private OfferWriteModelDecider(IReadOnlyDictionary<Guid, OfferWriteState>? rows, OfferWriteObservations? observations, OfferWriteShadow? shadow, bool unreadable,
+    private OfferWriteModelDecider(IReadOnlyDictionary<Guid, OfferWriteState>? rows, OfferWriteObservations? observations, OfferWriteModel? shadow, bool unreadable,
         IReadOnlySet<string> accepted, PriceInventoryComposer? composer, IReadOnlySet<Guid> refusedPriceVariants)
     {
         this.rows = rows;
@@ -67,7 +67,7 @@ internal sealed class OfferWriteModelDecider
     // A test's decider that decides from the given rows (no database); uncertainOffers: the offers in doubt within the retry bound.
     internal static OfferWriteModelDecider ForTest(IReadOnlyDictionary<Guid, OfferWriteState> rows, IReadOnlySet<string> accepted, IReadOnlySet<Guid>? activeJobs = null,
         IReadOnlySet<Guid>? uncertainOffers = null, PriceInventoryComposer? composer = null) =>
-        new(rows, new OfferWriteObservations(), new OfferWriteShadow(true, null), false, accepted, composer, new HashSet<Guid>())
+        new(rows, new OfferWriteObservations(), new OfferWriteModel(true, null), false, accepted, composer, new HashSet<Guid>())
         {
             activeInFlightJobs = activeJobs,
             uncertain = uncertainOffers ?? new HashSet<Guid>()
@@ -85,7 +85,7 @@ internal sealed class OfferWriteModelDecider
         IEnumerable<(ChannelOffer Offer, TInventory Inventory)> offers, Func<ChannelOffer, InventoryItem, bool>? marksCurrent, PriceInventoryComposer composer, CancellationToken cancellationToken)
     {
         if (composer.ReplayChoices is { } replayed) return Replay(replayed);
-        var shadow = OfferWriteShadow.Current;
+        var shadow = OfferWriteModel.Current;
         if (observations is not { CurrentIsDecision: true } || !shadow.DecidesFromModel(platformCode)) return Legacy;
         var ids = offers.Where(row => row.Inventory is InventoryItem).Select(row => row.Offer.Id).Distinct().ToArray();
         var read = await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken);
@@ -247,8 +247,8 @@ internal sealed class OfferWriteModelDecider
     // event 9 it is given up, and a submitted one may have landed or not (UNKNOWN: due), so it never stands for the value.
     internal static (OfferLane Stock, OfferLane Price) Lanes(OfferWriteState row, ChannelOffer offer, string code, OfferDesired desired, IReadOnlySet<Guid>? activeInFlightJobs = null)
     {
-        var stock = GiveUpEnded(OfferWriteShadow.StockLane(row), activeInFlightJobs);
-        var price = GiveUpEnded(OfferWriteShadow.PriceLane(row), activeInFlightJobs);
+        var stock = GiveUpEnded(OfferWriteModel.StockLane(row), activeInFlightJobs);
+        var price = GiveUpEnded(OfferWriteModel.PriceLane(row), activeInFlightJobs);
         var marksCleared = offer.LastStockProjectionVersion is null && offer.LastPriceHash is null && offer.LastSentCode is null;
         if (row.Code is not null && !string.Equals(row.Code, code, StringComparison.Ordinal)
             || marksCleared && (stock.Confirmed.State != OfferConfirmedStates.None || price.Confirmed.State != OfferConfirmedStates.None))

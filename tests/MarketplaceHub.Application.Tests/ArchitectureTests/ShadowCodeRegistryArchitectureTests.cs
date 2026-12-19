@@ -27,49 +27,29 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.cs", Persistence + "OfferWriteDiffMemory.cs", Persistence + "OfferWriteShadow.ReadVerify.cs", Persistence + "OfferWriteShadow.Decision.cs"],
-            "F0: folds the price/stock line's own record into the offer write model and compares the send decision with the model's answer (integration.offer_write_shadow_diffs); decides nothing, except "
-            + "OfferWriteShadow.Decision.cs: the F2 per-platform DecideFrom switch and the model read the send decision uses when it is on (F3 re-homes them before the family is deleted)",
+            [Persistence + "OfferWriteShadow.Measurement.cs", Persistence + "OfferWriteDiffMemory.cs"],
+            "The offer write model's measurement only (integration.offer_write_shadow_diffs): the model's send decision held against the legacy rule "
+            + "(LEGACY_SENT_SHADOW_IDLE, LEGACY_SETTLED_SHADOW_DUE, IDLE_ON_LEGACY, MODEL_DECISION), the results its fold met (overlap, out of order, unknown "
+            + "after settle), the in-transaction write against LastSent* (MIRROR_DIVERGED), the seed against the legacy record and the deep read's verdicts; "
+            + "decides nothing. The model itself (its writer, switches and decision read, the in-transaction write) is permanent code: OfferWriteModel*.cs",
             "2.11",
-            "Mirror on and no unexplained diff for 3 days, then F2 (readers move to the model, owner approval), then the shadow, the auditor and the table are deleted",
-            new DateOnly(2027, 1, 10), "F4 (owner, 20 Dec 2026: the model is the one decision source, accepted reasons on by default) ships with this family still needed: "
-            + "OfferWriteShadow.cs is the model's writer (the fold) and Decision.cs its switches and decision read, so they are re-homed, not deleted; the decision "
-            + "comparison rows (LEGACY_SENT_SHADOW_IDLE, LEGACY_SETTLED_SHADOW_DUE, IDLE_ON_LEGACY) measure F4's first week against the old rule and go with the "
-            + "re-homing once that week (and three nights) is read on live",
-            // Raised 1240 -> 1419 on 11 Dec 2026 (plan of AMBIGUOUS lanes, options E and A): the duplicate-send check with its
-            // currency guard and the deep nightly read that clears an AMBIGUOUS lane (OfferWriteShadow.ReadVerify.cs); both clear
-            // the 37 lanes F2 would otherwise send once more, and leave with the family.
-            // Raised 1419 -> 1518 on 14 Dec 2026 (F2, first slice): OfferWriteShadow.Decision.cs, the per-platform DecideFrom switch,
-            // the decision's model read on its own connection, its counters and MODEL_DECISION rows; leaves with the family in F3.
-            // Raised 1518 -> 1708 on 14 Dec 2026 (F2, slices 2 and 3): the Accept switch with its start-up warning and counter
-            // (OfferWriteShadow.Decision.cs) and the measured counterparts of the repeat rules and the reconcile diff (OfferWriteShadow.Repeats.cs).
-            // Raised 1708 -> 1713 on 14 Dec 2026 (review M2, L3): the price-lane-only start-up line of the Accept switch and a reconcile
-            // fingerprint stable per offer and difference.
-            // Raised 1713 -> 1749 on 14 Dec 2026 (re-review): the accepted reasons' guards read on the shadow's own connection and
-            // timeout, failing open toward sending, and the read value in the reconcile fingerprint.
-            // Lowered 1749 -> 1594 on 19 Dec 2026 (F3): OfferWriteShadow.Repeats.cs, the measured-only counterparts of the repeat
-            // rules and the reconcile diff (MODEL_REPEAT_RULE, MODEL_RECONCILE), deleted with its four calls.
-            // Raised 1594 -> 1598 on 19 Dec 2026 (review of F3): the model read of the send log's previous values runs on the shadow's
-            // own connection and timeout (ReadDecisionRowsAsync, decision: false) with its own counter and warning.
-            // Raised 1598 -> 1601 on 20 Dec 2026 (F4): the accepted reasons' default (AcceptByDefault, NONE) on the Accept switch.
-            // Raised 1601 -> 1602 on 20 Dec 2026 (review of F4): the model read names its reader in the warning (reader, not a flag).
-            // Raised 1602 -> 1630 on 20 Dec 2026 (F4b review): the retry bound of a lane in doubt reads the offers' send history on the
-            // shadow's own connection and timeout (ReadSendTracesAsync), failing toward legacy, never the build's own connection.
-            // Raised 1630 -> 1643 on 20 Dec 2026 (F4c): the send history read also reads each send's job choices, so only the resends the
-            // model made for a lane's doubt count toward its bound (ordinary sends of the same value never do).
-            1643),
+            "F4's first week (and three nights) read on live with no unexplained parting, then these rows, their memory and the table's writes are deleted",
+            new DateOnly(2027, 1, 10), "Only measurement is left (20 Dec 2026): the model's writer, its switches and decision read and its in-transaction write moved "
+            + "to OfferWriteModel.cs, OfferWriteModel.Decision.cs, OfferWriteModel.ReadVerify.cs, OfferWriteModel.InTransaction.cs and OfferWriteModelSave.cs; "
+            + "the rows here measure F4's first week against the old rule (owner: \"Evet, göndermesin\", 19 Dec 2026)",
+            // Lowered 1643 -> 315 on 20 Dec 2026: the model's writer, switches, decision read and deep-read verdict moved out to OfferWriteModel*.cs
+            // (permanent); only the measurement rows and their memory are left in the family.
+            315),
         new("offer-write-mirror",
-            [Persistence + "OfferWriteShadow.Mirror.cs", Persistence + "OfferWriteMirrorSave.cs", Persistence + "OfferWriteMirrorAudit.cs", Persistence + "JobProcessing/PriceStockService.OfferWriteMirror.cs"],
-            "F1: writes the model's confirmed value in the same transaction as LastSent*, and the hourly scan that counts lanes where the two differ; decides nothing",
+            [Persistence + "OfferWriteMirrorAudit.cs"],
+            "The hourly scan that counts the lanes where the model's confirmed value and LastSent* (still the fold's source) differ; decides nothing. The "
+            + "in-transaction write it checks is the model's own write path (OfferWriteModel.InTransaction.cs, OfferWriteModelSave.cs), permanent code",
             "2.11",
-            "Both scan numbers 0 for 3 days in a row (or every remaining offer explained, the 39 AMBIGUOUS lanes included) and no MIRROR_DIVERGED row, then F2 and deletion",
-            new DateOnly(2027, 1, 10), "F4 (20 Dec 2026): the readers of \"sent\" read the model rows (OfferConfirmed) the mirror writes in the pipeline's own transaction, "
-            + "so the mirror is no longer measurement but the model's write path, and the hourly scan is the check that LastSent* (still the fold's source) and the "
-            + "model agree (0 parted on live since 10 Dec 2026); both are re-homed with the shadow family once F4's first week is read",
-            // Raised 322 -> 353 on 11 Dec 2026: the hourly scan's third number (lanes stuck AMBIGUOUS or UNKNOWN, aged by the send
-            // log) and its line kept byte for byte with the count at its end (OfferWriteMirrorAuditor.Report), same plan.
-            // Raised 353 -> 360 on 14 Dec 2026 (F2, slice 3): the scan's "Kod Yok" count (ACTIVE offers without a code) at the end of its line.
-            360),
+            "Both scan numbers 0 through F4's first week (and three nights), then the scan and its worker line are deleted",
+            new DateOnly(2027, 1, 10), "Only the scan is left (20 Dec 2026): the in-transaction write moved to OfferWriteModel.InTransaction.cs and "
+            + "OfferWriteModelSave.cs as the model's write path; the scan checks it through F4's first week (0 parted on live since 10 Dec 2026)",
+            // Lowered 360 -> 138 on 20 Dec 2026: the in-transaction write (the former mirror) moved out as the model's write path.
+            138),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
@@ -90,15 +70,16 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "
             + "since 19 Dec 2026, References:SharedStore:Verify); reads only and decides nothing. The store's writer (SharedReferenceStore.cs) and its brand "
-            + "reader (SharedReferenceReads.cs, off by default) are the store itself and stay",
+            + "reader (SharedReferenceReads.cs, on by default since 20 Dec 2026, guarded per read) are the store itself and stay",
             "2.13",
-            "Verify on in production and 0 lists different for at least one full read round (the weekly Trendyol brand read included) and every list read since "
-            + "the deploy equal; then References:SharedStore:Reads on (brands), the readers of the other kinds move, phase 4 stops the per-connection writes and "
+            "Verify on in production and 0 lists different for at least one full read round (the weekly Trendyol brand read included), and the brand reads "
+            + "served from the store for some days (Shared reference reads line); then the readers of the other kinds move, phase 4 stops the per-connection writes and "
             + "the verifier is deleted",
             // Kept 28 Dec 2026, 19 Dec 2026: Writes and Verify turned on by code default (live 0 shared rows until then, no copy or verifier line in 5 days);
             // the first verifier line comes 20 min after the deploy, the weekly Trendyol brand read (last 18 Dec 17:26Z) about 25 Dec.
-            new DateOnly(2026, 12, 28), "Writes and Verify on by code default from 19 Dec 2026; by 28 Dec the verifier lines of a week and one weekly brand read "
-            + "show whether Reads can go on (0 different) or what differs", 147),
+            // 20 Dec 2026: Reads on by code default (first verifier pass 10:13Z: 969 lists, 0 different, 969 not in the store yet).
+            new DateOnly(2026, 12, 28), "Writes and Verify on from 19 Dec 2026, Reads from 20 Dec; by 28 Dec the verifier lines of a week, one weekly brand read "
+            + "and the read decisions show whether the old copies can go (0 different, reads from the store) or what differs", 147),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
