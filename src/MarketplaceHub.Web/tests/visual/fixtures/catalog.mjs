@@ -576,21 +576,35 @@ const saleStatusPreview = ({ body }) => {
   }
 }
 
-// Toplu Düzenleme's one price request (POST /variants/price-writes, QuickEditPriceWritesView): every write of every cell answered as saved, at its next version.
+// Toplu Düzenleme's Kaydet (POST /variants/bulk-writes, VariantBulkWriteView): every write of every row answered as saved, at its next version.
 const saved = (id, version) => ({ id, status: 200, code: null, message: null, version: (version ?? 0) + 1 })
-function priceWrites({ body }) {
-  const cells = JSON.parse(body ?? '{}').cells ?? []
-  return { cells: cells.map(cell => ({ variantPrice: cell.variantPrice ? saved(cell.variantPrice.variantId, cell.variantPrice.expectedVersion) : null, offers: (cell.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion)) })) }
+function bulkWrites({ body }) {
+  const rows = JSON.parse(body ?? '{}').rows ?? []
+  return {
+    rows: rows.map(row => ({
+      variantId: row.variantId, panelPrice: row.panelPrice ? saved(row.variantId, row.panelPrice.expectedVersion) : null,
+      stock: row.stock ? saved(row.variantId, 1) : null, offers: (row.offers ?? []).map(offer => saved(offer.offerId, offer.expectedVersion))
+    }))
+  }
 }
 
+// Ürün Bilgilerini Güncelle over many cards: every card asked is ready (POST /products/update-readiness), and every job of a bulk send
+// is queued (POST /products/bulk-update-jobs, ProductBulkUpdateView).
+const updateReadiness = ({ body }) => ({ items: (JSON.parse(body ?? '{}').productIds ?? []).map(productId => ({ productId, status: products.find(item => item.id === productId)?.status ?? 'ACTIVE', gaps: [] })) })
+const bulkUpdateJobs = ({ body }) => ({ items: (JSON.parse(body ?? '{}').items ?? []).map((_, index) => ({ status: 202, code: null, message: null, jobId: `job-bulk-update-${index}`, skippedVariants: [], leftOutValues: null })) })
+
 export const catalog = [
+  ['POST /products/update-readiness', updateReadiness],
+  ['POST /products/bulk-update-jobs', bulkUpdateJobs],
   ['POST /products/stock-resend/preview', stockResendPreview],
   ['POST /products/sale-status/preview', saleStatusPreview],
-  ['POST /variants/price-writes', priceWrites],
+  ['POST /variants/bulk-writes', bulkWrites],
   // Products
   ['GET /products', productPage],
   ['GET /products/summary', productSummary],
-  ['GET /catalog/product-tags', { items: productTags }],
+  // Eight models (p1 and p1b are one): three carry a tag, five none (Etiketsiz).
+  ['GET /catalog/product-tags', { items: productTags, untaggedModelCount: 5 }],
+  ['^/catalog/product-tags/([^/]+)/merge$', ({ match, body }) => ({ tag: tagOf(JSON.parse(body ?? '{}').intoTagId) ?? productTags[0], mergedTagId: decodeURIComponent(match[1]), addedModelCount: 0 })],
   ['^/products/([^/]+)/publication-status/([^/]+)$', publicationStatus],
   ['^/products/([^/]+)/listing-profiles/([^/]+)$', ({ match }) => ({ id: `lp-${match[1]}-${match[2]}`, version: 2 })],
   ['^/products/([^/]+)$', ({ match }) => products.find(item => item.id === decodeURIComponent(match[1])) ?? products[0]],

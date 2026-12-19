@@ -1,5 +1,6 @@
 // Ürünler › the selection bar's actions (owner, 15 Dec 2026: "toplu seçimdeki menü çok kalabalık olacak"). One typed list:
-// the bar's one Toplu İşlemler button opens a panel with a column per group (owner, 18 Dec 2026, draft E "Mega Menü"), and only from here. Adding an action is one entry below; a
+// the bar's one Toplu İşlemler button opens a panel with a column per group (owner, 18 Dec 2026, draft E "Mega Menü"), and only from here;
+// the list head's Toplu İşlemler opens the same panel over every product of the filter (owner, 19 Dec 2026). Adding an action is one entry below; a
 // new group is one entry in bulkGroups. bulk-actions.test.ts fails when a group holds more than six actions (split it), an
 // action names no group or no description, or an id is added or removed without the test's list being updated.
 //
@@ -12,11 +13,19 @@ import type { TagCard } from './product-tags'
 
 export type BulkGroupId = 'edit' | 'marketplace' | 'tags' | 'status' | 'more' | (string & {})
 export type BulkIcon = 'price' | 'stock' | 'doc' | 'export' | 'refresh' | 'search' | 'on' | 'off' | 'trash' | 'edit' | 'check' | 'box' | 'upload' | 'download' | 'menu' | 'dots'
+// What the actions reach: the cards picked in the list (the selection bar), or every product the list's filter holds, read from
+// the server when the list head's Toplu İşlemler opens (owner, 19 Dec 2026). The items, their rules and limits are the same; a
+// filter's texts say "Filtredeki" where the bar's say "Seçili".
+export type BulkScope = 'selection' | 'filter'
 
 // What the bar knows about the selection, and the page's handlers it may call. The handlers are the page's own closures
 // (ProductsPage), so an action opens the same window with the same props as before.
 export type BulkSelection = {
+  // Left out: the selection bar.
+  scope?: BulkScope
+  // The catalog records (colour cards) the actions reach.
   ids: readonly string[]
+  // The rows (models) those records make: the bar's "ürün kartı", the list head's "ürün".
   cardCount: number
   // The signed-in role is below the owner and administrators (useLacksElevatedRole).
   elevatedDenied: boolean
@@ -63,7 +72,12 @@ type BulkActionBase = {
   // A divider above the item (the read-only Karşılaştır after the actions that write).
   separated?: boolean
   availability: (context: BulkContext) => BulkAvailability
+  // The most one request of the action's endpoint takes; the server refuses more (422), so the item is off before, saying so.
+  limit?: BulkLimit
+  // Why the action is not offered over a whole filter: it stays in the list there, off, with this reason.
+  notInFilter?: string
 }
+export type BulkLimit = { models?: number; records?: number }
 export type BulkAction = BulkActionBase & ({ run: (context: BulkContext) => void; panel?: never } | { panel: ComponentType<BulkPanelProps>; run?: never })
 export type BulkGroup = { id: BulkGroupId; label: string; order: number; icon?: BulkIcon }
 
@@ -100,6 +114,8 @@ function saleStateAvailability(plan: BulkSelection['activate'], target: 'ACTIVE'
 const draftsOpenText = 'Seçili kayıtlar taslak: ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır'
 
 const deleteDeniedText = 'Satışa açılmış ürünleri yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.'
+// The limits are the endpoints' own (StockResendPolicy, SaleStatusScope, MarketplaceComparisonPolicy); the other actions go in
+// chunks of whole models and take any number.
 export const bulkActions: readonly BulkAction[] = [
   // Düzenle: panel data only, nothing is sent from these windows until their own Kaydet.
   {
@@ -116,7 +132,7 @@ export const bulkActions: readonly BulkAction[] = [
   },
   // Pazaryeri: each opens its window first; nothing goes to a marketplace before that window's own Gönder.
   {
-    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazar yerlerine gönder', icon: 'export', order: 10,
+    id: 'marketplace.publish', group: 'marketplace', label: 'Yayınla', description: 'Seçili ürünleri pazaryerlerine gönder', icon: 'export', order: 10,
     availability: always, run: context => context.open.publish()
   },
   // Güncelle already is "pick what goes, then send": Fiyat, Stok, KDV and the product information, per store, only what differs
@@ -127,11 +143,11 @@ export const bulkActions: readonly BulkAction[] = [
   },
   {
     id: 'marketplace.send', group: 'marketplace', label: 'Stok ve Fiyatı Gönder', description: 'Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz',
-    icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), run: context => context.open.resendStock()
+    icon: 'stock', order: 30, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler gönderebilir.'), limit: { models: 50, records: 500 }, run: context => context.open.resendStock()
   },
   {
     id: 'marketplace.compare', group: 'marketplace', label: 'Karşılaştır', description: 'Seçili modelleri pazaryerindeki ilanlarla karşılaştır', icon: 'search',
-    order: 40, separated: true, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.'), run: context => context.open.compare()
+    order: 40, separated: true, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler karşılaştırabilir.'), limit: { models: 500 }, run: context => context.open.compare()
   },
   // Etiket: the group's only action is a panel, so the Etiket button opens the tag list itself (panel data only).
   {
@@ -147,7 +163,7 @@ export const bulkActions: readonly BulkAction[] = [
   // sits beside its panel twin, the two that open first (danger last).
   {
     id: 'status.sale-update', group: 'status', label: 'Satış Durumunu Güncelle', description: `Seçtiğiniz pazaryerinde satışa aç ya da kapat`, icon: 'refresh',
-    order: 15, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler değiştirebilir.'), run: context => context.open.updateSale()
+    order: 15, availability: elevatedOnly('Yalnız hesap sahibi ve yöneticiler değiştirebilir.'), limit: { models: 250, records: 1000 }, run: context => context.open.updateSale()
   },
   {
     id: 'status.archive', group: 'status', label: 'Satışa Kapat', description: 'Seçili ürünleri arşive al', icon: 'off', tone: 'danger', order: 20,
@@ -156,7 +172,9 @@ export const bulkActions: readonly BulkAction[] = [
   // Diğer: rare and destructive.
   {
     id: 'more.delete', group: 'more', label: 'Seçili Ürünleri Sil', description: 'Yerel katalogdan kalıcı olarak kaldır', icon: 'trash', tone: 'danger', order: 90,
-    availability: context => context.deleteDenied ? { enabled: false, text: deleteDeniedText } : { enabled: true }, run: context => context.open.remove()
+    availability: context => context.deleteDenied ? { enabled: false, text: deleteDeniedText } : { enabled: true },
+    // Deleting for good cannot be undone: never over a whole filter, only over cards picked one by one.
+    notInFilter: 'Filtreyle silinmez; silmek için ürünleri seçin', run: context => context.open.remove()
   },
 ]
 
@@ -170,9 +188,29 @@ export function bulkMenu(actions: readonly BulkAction[] = bulkActions, groups: r
 }
 export type BulkMenuGroup = ReturnType<typeof bulkMenu>[number]
 
-// An action as an item draws it: off for an empty selection (the bar is not shown then; kept as the old menu did).
-export function bulkItemState(action: BulkAction, context: BulkContext): { enabled: boolean; text: string } {
-  const availability = action.availability(context)
-  const enabled = context.ids.length > 0 && availability.enabled
-  return { enabled, text: availability.text ?? action.description }
+// The registry's texts are the bar's ("Seçili ürünleri satışa aç"); over a filter they say "Filtredeki".
+export function bulkScopedText(text: string, scope: BulkScope = 'selection') {
+  return scope === 'filter' ? text.replace(/^Seçili(?= )/, 'Filtredeki') : text
 }
+
+// Over the endpoint's limit the item is off with the limit and what the scope holds, as the server would refuse it.
+function limitState(limit: BulkLimit | undefined, context: BulkContext): BulkAvailability | null {
+  if (!limit) return null
+  const where = context.scope === 'filter' ? 'filtrede' : 'seçimde'
+  if (limit.models != null && context.cardCount > limit.models) return { enabled: false, text: `En çok ${count(limit.models)} model; ${where} ${count(context.cardCount)} model var` }
+  if (limit.records != null && context.ids.length > limit.records) return { enabled: false, text: `En çok ${count(limit.records)} kayıt; ${where} ${count(context.ids.length)} kayıt var` }
+  return null
+}
+
+// An action as an item draws it: off for an empty selection (the bar is not shown then; kept as the old menu did); over a
+// filter off when it is not offered there; then off by its own rule (a role, nothing to change) and last by its endpoint's limit.
+export function bulkItemState(action: BulkAction, context: BulkContext): { enabled: boolean; text: string } {
+  const notInFilter = context.scope === 'filter' && action.notInFilter ? { enabled: false, text: action.notInFilter } : null
+  const availability = notInFilter ?? action.availability(context)
+  const result = (availability.enabled ? limitState(action.limit, context) : null) ?? availability
+  const enabled = context.ids.length > 0 && result.enabled
+  return { enabled, text: bulkScopedText(result.text ?? action.description, context.scope) }
+}
+
+// The item's name over its scope: "Seçili Ürünleri Sil" is "Filtredeki Ürünleri Sil" over a filter.
+export const bulkItemLabel = (action: BulkAction, context: Pick<BulkContext, 'scope'>) => bulkScopedText(action.label, context.scope)

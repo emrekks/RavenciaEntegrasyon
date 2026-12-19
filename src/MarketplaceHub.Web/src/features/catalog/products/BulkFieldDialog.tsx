@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi, loadAllPages } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
-import { TitleHint } from '../../../shared/components'
+import { TitleHint, useConfirmDialog } from '../../../shared/components'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { sanitizeRichText } from '../../../shared/security/sanitizeHtml'
 import { RrModal } from '../../../shared/ui/rr-components'
@@ -15,27 +15,30 @@ import type { ChunkRunResult } from '../bulk-status-run'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import type { Brand, Category } from '../shared'
 import {
-  bulkFieldChunks, bulkFieldHasEmptyState, bulkFieldInitialValues, bulkFieldIssue, bulkFieldLabel, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage,
+  bulkFieldChunks, bulkFieldFilterConfirmation, bulkFieldHasEmptyState, bulkFieldInitialValues, bulkFieldIssue, bulkFieldLabel, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage,
   bulkFieldSummary, bulkFieldValueLabel, bulkStatusOptions, bulkVatInclusionOptions, runBulkFieldChunks, type BulkFieldKey, type BulkFieldResponse
 } from '../bulk-field-run'
 import { useBulkFieldOverwrite } from './use-bulk-field-overwrite'
 import './bulk-field-dialog.css'
 import { queryKeys } from '../../../shared/api/query-keys'
+import type { BulkScope } from './bulk-actions'
 
 const FIELD_HINTS: Partial<Record<BulkFieldKey, string>> = {
-  vatRate: 'Ürün kartlarının KDV oranı; pazar yerlerindeki ilanların KDV’si ve fiyatı değişmez.',
+  vatRate: 'Ürün kartlarının KDV oranı; pazaryerlerindeki ilanların KDV’si ve fiyatı değişmez.',
   vatInclusion: 'Ürün kartlarının KDV dahil bilgisi; ilanların fiyatı değişmez.',
   desi: 'Her rengin her bedenine yazılır. Ondalık girilebilir (ör. 0,5).',
   warrantyMonths: '0 = garanti yok.',
   deliveryDays: 'Siparişin kargoya teslim süresi, 1-30 gün.',
   status: 'Toplu Satışa Aç / Kapat ile aynı: taslak kartlar değişmez; zorunlu alanı eksik kart satışa açılmaz, bildirimlerde listelenir.',
-  safetyStock: 'Varyantların pazar yeri kayıtlarına yazılır; kaydı olmayan varyant listelenir.',
+  safetyStock: 'Varyantların pazaryeri kayıtlarına yazılır; kaydı olmayan varyant listelenir.',
   description: 'Ürün düzenleme ekranındaki gibi temizlenmiş HTML olarak kaydedilir.'
 }
 
-export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDone }: {
+export function BulkFieldDialog({ groups, cardCount, variantCount, scope = 'selection', onClose, onDone }: {
   groups: ReadonlyArray<ReadonlyArray<string>>
   cardCount: number
+  // Over a filter (the list head's Toplu İşlemler) Uygula asks first, saying how many products the value reaches.
+  scope?: BulkScope
   variantCount: number
   onClose: () => void
   onDone: (outcome: ReturnType<typeof bulkFieldResultMessage>, result: ChunkRunResult) => Promise<void> | void
@@ -47,6 +50,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
   const [overwrite, setOverwrite] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const running = useRef(false)
+  const [confirm, confirmDialog] = useConfirmDialog()
   const value = values[field]
   const brands = useQuery({ queryKey: queryKeys.brands('new-product'), queryFn: ({ signal }) => loadAllPages<Brand>('/catalog/brands', { signal }), enabled: field === 'brandId' })
   const categories = useQuery({ queryKey: queryKeys.categories('new-product'), queryFn: ({ signal }) => loadAllPages<Category>('/catalog/categories', { signal }), enabled: field === 'categoryId' })
@@ -68,6 +72,11 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
     // With the tick the number of models to be written over is on screen first; without it the run cannot be confirmed.
     if (overwriting && overwriteCount.state !== 'ready') return
     if (running.current || !groups.length) return
+    if (scope === 'filter') {
+      const question = bulkFieldFilterConfirmation(cardCount, field, bulkFieldValueLabel(field, value, { brands: activeBrands, categories: leafCategories }), overwriting, overwriteCount.state === 'ready' ? overwriteCount.count : undefined)
+      if (!await confirm({ title: question.title, confirmLabel: question.confirmLabel, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> })) return
+    }
+    if (running.current) return
     running.current = true
     const chunks = bulkFieldChunks(groups)
     const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
@@ -250,10 +259,10 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
 
   return <RrModal crumb="Toplu İşlem" label="Toplu Değer Ata" modalClass="bf-modal" size="md" locked={busy} onClose={onClose}
     title={
-      <>Toplu Değer Ata<TitleHint label="Toplu Değer Ata">Seçilen alan, seçili ürünlerin tüm renk kartlarına ve varyantlarına yazılır; ürünün başka hiçbir bilgisi değişmez. Pazar yerlerine bir şey gönderilmez; değişen kartlar “Platformlara Güncelle” için işaretlenir.</TitleHint>
+      <>Toplu Değer Ata<TitleHint label="Toplu Değer Ata">Seçilen alan, seçili ürünlerin tüm renk kartlarına ve varyantlarına yazılır; ürünün başka hiçbir bilgisi değişmez. Pazaryerlerine bir şey gönderilmez; değişen kartlar “Platformlara Güncelle” için işaretlenir.</TitleHint>
       </>
     }
-    desc="Seçili ürünlere tek bir alanın değerini ata."
+    desc={scope === 'filter' ? 'Filtredeki ürünlere tek bir alanın değerini ata.' : 'Seçili ürünlere tek bir alanın değerini ata.'}
     foot={
       <>
         <span className="rr-note bf-summary" role="status" title={progress ? undefined : summary}>{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} kayıt gönderildi` : summary}</span>
@@ -261,6 +270,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, onClose, onDo
         <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={busy || confirming}>{busy ? 'Uygulanıyor…' : 'Uygula'}</button>
       </>
     }>
+    {confirmDialog}
     <div className="bf-body">
       <label className="rr-fld"><small>Atanacak Alan</small><PanelSelect ariaLabel="Atanacak Alan" value={field} disabled={busy} width={200} options={bulkFieldOptions} onChange={next => { setField(next); setOverwrite(false); setError('') }} />
       </label>

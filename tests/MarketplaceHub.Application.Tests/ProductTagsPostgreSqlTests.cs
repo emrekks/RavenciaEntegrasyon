@@ -85,7 +85,7 @@ public sealed class ProductTagsPostgreSqlTests(PostgreSqlTenantIsolationShadowFi
         Assert.Equal("“Penye Bluz” adında bir etiket zaten var.", again.Error.Message);
         // Another tenant may hold the same name.
         Assert.True((await Tags(db).CreateAsync(other.TenantId, new SaveProductTagCommand("Penye Bluz"), CancellationToken.None)).Succeeded);
-        Assert.Equal("VALIDATION_FAILED", (await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand(new string('x', 41)), CancellationToken.None)).Error!.Code);
+        Assert.Equal("VALIDATION_FAILED", (await tags.CreateAsync(seed.TenantId, new SaveProductTagCommand(new string('x', 61)), CancellationToken.None)).Error!.Code);
 
         var islak = await TagAsync(seed.TenantId, "Islak");
         var refused = await tags.RenameAsync(seed.TenantId, islak, new SaveProductTagCommand("penye bluz"), CancellationToken.None);
@@ -412,6 +412,165 @@ public sealed class ProductTagsPostgreSqlTests(PostgreSqlTenantIsolationShadowFi
         Assert.Equal(2, await CountAsync());
         Assert.True((await Tags(db).DeleteAsync(seed.TenantId, penye, CancellationToken.None)).Succeeded);
         Assert.Equal(0, await CountAsync());
+    }
+
+    private async Task<List<(string Action, string? TargetId, Guid? Actor, string Correlation, string Reason)>> AuditAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        return [.. (await db.AuditLogs.AsNoTracking().Where(row => row.TenantId == tenantId && row.TargetType == "ProductTag").OrderBy(row => row.Id).ToListAsync())
+            .Select(row => (row.Action, row.TargetId, row.ActorUserId, row.CorrelationId, row.Reason))];
+    }
+
+    // Owner, 19 Dec 2026 ("etiketleri düzenleme silme yok"): a rename writes the new name for every row that carries the tag and an
+    // audit row; a rename onto another tag's name is refused, and the merge the panel then offers moves every model of the tag
+    // onto the other one (once), deletes the tag and writes an audit row, all in the caller's tenant only. A name is 1-60 characters.
+    [PostgreSqlFact]
+    public async Task A_rename_and_a_merge_write_audit_rows_reach_every_model_once_and_stay_in_their_tenant()
+    {
+        var seed = await SeedAsync("tag-merge");
+        var other = await SeedAsync("tag-merge-other");
+        var yu = await TagAsync(seed.TenantId, "Yü");
+        var yun = await TagAsync(seed.TenantId, "Yün");
+        var foreign = await TagAsync(other.TenantId, "Yün");
+        var modelA = await ModelOfAsync(seed.ModelA[0]);
+        var modelB = await ModelOfAsync(seed.ModelB[0]);
+        var actor = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            var tags = Tags(db);
+            Assert.True((await tags.AssignAsync(seed.TenantId, new([seed.ModelA[0], seed.ModelB[0]], [yu], []), CancellationToken.None)).Succeeded);
+            Assert.True((await tags.AssignAsync(seed.TenantId, new([seed.ModelA[1]], [yun], []), CancellationToken.None)).Succeeded);
+            Assert.True((await tags.AssignAsync(other.TenantId, new([other.ModelB[0]], [foreign], []), CancellationToken.None)).Succeeded);
+
+            // A rename: one audit row with the caller and the request; a save of the same name writes none.
+            var renamed = await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand(" Yu "), CancellationToken.None, actor, "trace-rename");
+            Assert.Equal(("Yu", 2), (renamed.Value!.Name, renamed.Value.ModelCount));
+            Assert.True((await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand("Yu"), CancellationToken.None, actor, "trace-same")).Succeeded);
+            Assert.Equal(422, (await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand(new string('y', 61)), CancellationToken.None)).Error!.Status);
+            Assert.Equal(422, (await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand("   "), CancellationToken.None)).Error!.Status);
+            Assert.Equal(new string('y', 60), (await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand(new string('y', 60)), CancellationToken.None, actor, "trace-long")).Value!.Name);
+            Assert.True((await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand("Yü"), CancellationToken.None, actor, "trace-back")).Succeeded);
+            // Onto the other tag's name (by its key): refused, nothing merged.
+            var clash = (await tags.RenameAsync(seed.TenantId, yu, new SaveProductTagCommand("YÜN"), CancellationToken.None)).Error!;
+            Assert.Equal(("PRODUCT_TAG_EXISTS", 409, "“Yün” adında bir etiket zaten var."), (clash.Code, clash.Status, clash.Message));
+
+            // Merge: refused into itself, into another tenant's tag, from another tenant's tag, with no target.
+            Assert.Equal(422, (await tags.MergeAsync(seed.TenantId, yu, new(yu), CancellationToken.None)).Error!.Status);
+            Assert.Equal(422, (await tags.MergeAsync(seed.TenantId, yu, new(null), CancellationToken.None)).Error!.Status);
+            Assert.Equal(404, (await tags.MergeAsync(seed.TenantId, yu, new(foreign), CancellationToken.None)).Error!.Status);
+            Assert.Equal(404, (await tags.MergeAsync(seed.TenantId, foreign, new(yun), CancellationToken.None)).Error!.Status);
+            Assert.Equal(404, (await tags.MergeAsync(other.TenantId, yu, new(foreign), CancellationToken.None)).Error!.Status);
+
+            var merged = await tags.MergeAsync(seed.TenantId, yu, new(yun), CancellationToken.None, actor, "trace-merge");
+            Assert.True(merged.Succeeded, merged.Error?.Message);
+            // A already had Yün: only B is new; Yün keeps its own name.
+            Assert.Equal((yu, 1), (merged.Value!.MergedTagId, merged.Value.AddedModelCount));
+            Assert.Equal((yun, "Yün", 2), (merged.Value.Tag.Id, merged.Value.Tag.Name, merged.Value.Tag.ModelCount));
+            // The tag that went is gone: a second merge or a delete finds nothing.
+            Assert.Equal(404, (await tags.MergeAsync(seed.TenantId, yu, new(yun), CancellationToken.None)).Error!.Status);
+            Assert.Equal(404, (await tags.DeleteAsync(seed.TenantId, yu, CancellationToken.None)).Error!.Status);
+        }
+        Assert.Equal(new List<(Guid, Guid)> { (modelA, yun), (modelB, yun) }.OrderBy(x => x.Item1).ToList(), await LinksAsync(seed.TenantId));
+        Assert.Equal([(await ModelOfAsync(other.ModelB[0]), foreign)], await LinksAsync(other.TenantId));
+        await using (var read = fixture.CreateContext())
+            Assert.Equal(["Yün"], (await Tags(read).ListAsync(seed.TenantId, CancellationToken.None)).Items.Select(tag => tag.Name));
+
+        var audit = await AuditAsync(seed.TenantId);
+        Assert.Equal(
+            [
+                (ProductTagService.RenamedAuditAction, yu.ToString("D"), actor, "trace-rename", "“Yü” etiketinin adı “Yu” oldu."),
+                (ProductTagService.RenamedAuditAction, yu.ToString("D"), actor, "trace-long", $"“Yu” etiketinin adı “{new string('y', 60)}” oldu."),
+                (ProductTagService.RenamedAuditAction, yu.ToString("D"), actor, "trace-back", $"“{new string('y', 60)}” etiketinin adı “Yü” oldu."),
+                (ProductTagService.MergedAuditAction, yun.ToString("D"), actor, "trace-merge", "“Yü” etiketi “Yün” etiketiyle birleştirildi: 2 ürün kartı, 1 yeni.")
+            ], audit);
+        Assert.Empty(await AuditAsync(other.TenantId));
+    }
+
+    // Sil: the tag goes from every row that carries it, with an audit row naming how many; another tenant's tag is not found.
+    [PostgreSqlFact]
+    public async Task A_delete_removes_the_tag_from_every_row_and_writes_an_audit_row()
+    {
+        var seed = await SeedAsync("tag-remove");
+        var other = await SeedAsync("tag-remove-other");
+        var lazer = await TagAsync(seed.TenantId, "Lazer Kesim");
+        var bos = await TagAsync(seed.TenantId, "Kaşkorse");
+        var foreign = await TagAsync(other.TenantId, "Lazer Kesim");
+        await using var db = fixture.CreateContext();
+        var tags = Tags(db);
+        Assert.True((await tags.AssignAsync(seed.TenantId, new([seed.ModelA[0], seed.ModelB[0], seed.Single], [lazer], []), CancellationToken.None)).Succeeded);
+        Assert.True((await tags.AssignAsync(other.TenantId, new([other.ModelA[0]], [foreign], []), CancellationToken.None)).Succeeded);
+
+        Assert.Equal(404, (await tags.DeleteAsync(seed.TenantId, foreign, CancellationToken.None)).Error!.Status);
+        Assert.Equal(new ProductTagDeletedView(lazer, 3), (await tags.DeleteAsync(seed.TenantId, lazer, CancellationToken.None, null, "trace-delete")).Value);
+        Assert.Equal(new ProductTagDeletedView(bos, 0), (await tags.DeleteAsync(seed.TenantId, bos, CancellationToken.None, null, "trace-empty")).Value);
+        Assert.Empty(await LinksAsync(seed.TenantId));
+        Assert.Single(await LinksAsync(other.TenantId));
+        Assert.Equal(
+            [
+                (ProductTagService.DeletedAuditAction, lazer.ToString("D"), (Guid?)null, "trace-delete", "“Lazer Kesim” etiketi silindi: 3 ürün kartından kaldırıldı."),
+                (ProductTagService.DeletedAuditAction, bos.ToString("D"), (Guid?)null, "trace-empty", "“Kaşkorse” etiketi silindi: 0 ürün kartından kaldırıldı.")
+            ], await AuditAsync(seed.TenantId));
+    }
+
+    // A merge waits for an assignment that holds the tag that goes, then moves what that assignment wrote too.
+    [PostgreSqlFact]
+    public async Task A_merge_waits_for_an_assignment_of_the_tag_and_moves_its_links_too()
+    {
+        var seed = await SeedAsync("tag-merge-race");
+        var yu = await TagAsync(seed.TenantId, "Yü");
+        var yun = await TagAsync(seed.TenantId, "Yün");
+        var modelB = await ModelOfAsync(seed.ModelB[0]);
+        // The assignment's hold: its tags FOR KEY SHARE, then its link, committed only after the merge has started.
+        await using var assigner = fixture.CreateContext();
+        await using var assigning = await assigner.Database.BeginTransactionAsync();
+        Assert.Single(await assigner.Database.SqlQuery<Guid>($"""SELECT t."Id" AS "Value" FROM catalog.product_tags t WHERE t."TenantId" = {seed.TenantId} AND t."Id" = {yu} FOR KEY SHARE""").ToListAsync());
+        Assert.Equal(1, await assigner.Database.ExecuteSqlAsync($"""INSERT INTO catalog.product_model_tags ("TenantId", "ModelId", "TagId", "CreatedAt") VALUES ({seed.TenantId}, {modelB}, {yu}, {DateTimeOffset.UtcNow})"""));
+
+        await using var db = fixture.CreateContext();
+        var merge = Task.Run(() => Tags(db).MergeAsync(seed.TenantId, yu, new(yun), CancellationToken.None));
+        await WaitForARowLockWaitAsync();
+        Assert.False(merge.IsCompleted);
+        await assigning.CommitAsync();
+
+        var merged = await merge;
+        Assert.True(merged.Succeeded, merged.Error?.Message);
+        Assert.Equal(1, merged.Value!.AddedModelCount);
+        Assert.Equal([(modelB, yun)], await LinksAsync(seed.TenantId));
+    }
+
+    // Etiketsiz (owner, 19 Dec 2026): the rows without a tag, alone or beside tags (any: either; all: none), with their count in the
+    // tag list; another tenant's tags change nothing here, and the filtered count follows a merge and a delete at once.
+    [PostgreSqlFact]
+    public async Task Etiketsiz_lists_and_counts_the_rows_without_a_tag()
+    {
+        var seed = await SeedAsync("tag-none");
+        var other = await SeedAsync("tag-none-other");
+        var penye = await TagAsync(seed.TenantId, "Penye Bluz");
+        var yaz = await TagAsync(seed.TenantId, "Yazlık");
+        var foreign = await TagAsync(other.TenantId, "Penye Bluz");
+        await using var db = fixture.CreateContext();
+        Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelA[0]], [penye], []), CancellationToken.None)).Succeeded);
+        Assert.True((await Tags(db).AssignAsync(other.TenantId, new([other.ModelB[0], other.Single], [foreign], []), CancellationToken.None)).Succeeded);
+        var catalog = Catalog(db);
+        async Task<(string Titles, int? Total)> ListAsync(ProductTagFilter filter)
+        {
+            var page = await catalog.ListProductsAsync(seed.TenantId, 20, null, null, null, null, null, null, CancellationToken.None, filter);
+            return (string.Join("|", page.Items.Select(item => item.Title).Order(StringComparer.Ordinal)), page.TotalCount);
+        }
+
+        Assert.Equal(("Kodsuz|TAGB Mavi", 2), await ListAsync(new([], false, Untagged: true)));
+        Assert.Equal(("Kodsuz|TAGA Beyaz|TAGA Siyah|TAGB Mavi", 3), await ListAsync(new([penye], false, Untagged: true)));
+        Assert.Equal(("", 0), await ListAsync(new([penye], true, Untagged: true)));
+        Assert.Equal(2, (await Tags(db).ListAsync(seed.TenantId, CancellationToken.None)).UntaggedModelCount);
+        Assert.Equal(1, (await Tags(db).ListAsync(other.TenantId, CancellationToken.None)).UntaggedModelCount);
+
+        Assert.True((await Tags(db).AssignAsync(seed.TenantId, new([seed.ModelB[0]], [yaz], []), CancellationToken.None)).Succeeded);
+        Assert.Equal(("Kodsuz", 1), await ListAsync(new([], false, Untagged: true)));
+        Assert.True((await Tags(db).MergeAsync(seed.TenantId, yaz, new(penye), CancellationToken.None)).Succeeded);
+        Assert.Equal(("Kodsuz", 1), await ListAsync(new([], false, Untagged: true)));
+        Assert.True((await Tags(db).DeleteAsync(seed.TenantId, penye, CancellationToken.None)).Succeeded);
+        Assert.Equal(3, (await ListAsync(new([], false, Untagged: true))).Total);
+        Assert.Equal(3, (await Tags(db).ListAsync(seed.TenantId, CancellationToken.None)).UntaggedModelCount);
     }
 
     // Until a session of this database waits for a row lock (the statement under test has reached the row the other transaction holds).

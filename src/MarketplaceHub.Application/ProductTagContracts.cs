@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application;
 // the catalogue's and is not changed. The key never reads the machine's culture.
 public static class ProductTagNamePolicy
 {
-    public const int MaxLength = 40;
+    public const int MaxLength = 60;
     public const int MaxTagsPerFilter = 20;
     public const int MaxTagsPerRequest = 50;
     public const int MaxProductsPerRequest = 2000;
@@ -91,21 +91,27 @@ public static class ProductTagNamePolicy
 }
 
 // GET /products?tags=<id,id>&tagMatch=all: the list keeps the models that carry any (default) or all of the given tags.
-public sealed record ProductTagFilter(IReadOnlyList<Guid> TagIds, bool MatchAll)
+// "none" among them is Etiketsiz (owner, 19 Dec 2026): the models that carry no tag. It is picked like a tag: with any, a row
+// without a tag or with one of the others; with all, no row (none is both).
+public sealed record ProductTagFilter(IReadOnlyList<Guid> TagIds, bool MatchAll, bool Untagged = false)
 {
-    public string CacheKey => $"{(MatchAll ? "all" : "any")}:{string.Join(',', TagIds.Order())}";
+    public const string UntaggedToken = "none";
+
+    public string CacheKey => $"{(MatchAll ? "all" : "any")}:{(Untagged ? "none," : "")}{string.Join(',', TagIds.Order())}";
 
     // Null when no tag is asked; ArgumentException (400) for an id that is not one or too many tags.
     public static ProductTagFilter? Parse(string? tags, string? tagMatch)
     {
         if (string.IsNullOrWhiteSpace(tags)) return null;
         var ids = new List<Guid>();
+        var untagged = false;
         foreach (var part in tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            if (string.Equals(part, UntaggedToken, StringComparison.OrdinalIgnoreCase)) { untagged = true; continue; }
             if (!Guid.TryParse(part, out var id)) throw new ArgumentException("Etiket filtresi geçersiz.", nameof(tags));
             if (!ids.Contains(id)) ids.Add(id);
         }
-        if (ids.Count == 0) return null;
+        if (ids.Count == 0 && !untagged) return null;
         if (ids.Count > ProductTagNamePolicy.MaxTagsPerFilter) throw new ArgumentException($"En fazla {ProductTagNamePolicy.MaxTagsPerFilter} etiketle filtrelenebilir.", nameof(tags));
         var all = tagMatch?.Trim().ToUpperInvariant() switch
         {
@@ -113,7 +119,7 @@ public sealed record ProductTagFilter(IReadOnlyList<Guid> TagIds, bool MatchAll)
             "ALL" => true,
             _ => throw new ArgumentException("Etiket eşleşmesi 'any' ya da 'all' olmalı.", nameof(tagMatch))
         };
-        return new(ids, all);
+        return new(ids, all, untagged);
     }
 }
 
@@ -121,9 +127,15 @@ public sealed record ProductTagFilter(IReadOnlyList<Guid> TagIds, bool MatchAll)
 public sealed record ProductTagChipView(Guid Id, string Name);
 // A tag with the number of products list rows (models) that carry it.
 public sealed record ProductTagView(Guid Id, string Name, int ModelCount, DateTimeOffset UpdatedAt);
-public sealed record ProductTagListView(IReadOnlyList<ProductTagView> Items);
+// UntaggedModelCount: the products list rows (models) that carry no tag, the rows the Etiketsiz filter keeps.
+public sealed record ProductTagListView(IReadOnlyList<ProductTagView> Items, int UntaggedModelCount);
 public sealed record SaveProductTagCommand(string? Name);
 public sealed record ProductTagDeletedView(Guid Id, int RemovedModelCount);
+// Birleştir (a rename onto another tag's name, after the owner's confirmation): every model that carries the tag of the path
+// carries IntoTagId too, and the tag of the path is deleted. The tag that stays keeps its own name.
+public sealed record ProductTagMergeCommand(Guid? IntoTagId);
+// The tag that stayed, with its new count; MergedTagId is the deleted one, AddedModelCount the models it newly reached.
+public sealed record ProductTagMergeResult(ProductTagView Tag, Guid MergedTagId, int AddedModelCount);
 // Adds and removes tags on the models of the given cards in one transaction (a card stands for its whole model, as a row of
 // the list does). A tag both added and removed is refused.
 public sealed record ProductTagAssignmentCommand(IReadOnlyList<Guid>? ProductIds, IReadOnlyList<Guid>? AddTagIds, IReadOnlyList<Guid>? RemoveTagIds);

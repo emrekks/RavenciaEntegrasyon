@@ -72,7 +72,7 @@ public static partial class CatalogEndpoints
         var api = endpoints.MapGroup("/api/v1").WithArgumentErrorsAnswered().WithGates(ApiGate.SignedIn, ApiGate.Operations);
         api.MapCommissionTariffEndpoints();
         api.MapProductTransferEndpoints();
-        api.MapProductTagEndpoints().MapSaleStatusEndpoints().MapProductBulkAttributeEndpoints();
+        api.MapProductTagEndpoints().MapSaleStatusEndpoints().MapProductBulkAttributeEndpoints().MapVariantBulkWriteEndpoints();
         MapTaxonomyEndpoints(api);
         MapProductEndpoints(api);
         MapProductJobEndpoints(api);
@@ -294,7 +294,7 @@ public static partial class CatalogEndpoints
                     : failure!)
                 : Unauthorized(http))
                 .Produces<VariantDefaultPricesView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        MapQuickEditPriceWrites(api); QuickEditCostWriteEndpoints.Map(api);
+        MapQuickEditPriceWrites(api); QuickEditCostWriteEndpoints.Map(api); ProductBulkUpdateEndpoints.Map(api);
         api.MapDelete("/products/{id:guid}", async (Guid id, HttpContext http, ICatalogService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

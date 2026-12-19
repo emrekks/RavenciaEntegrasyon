@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bulkFieldChunks, bulkFieldHasEmptyState, bulkFieldIssue, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks
+  bulkFieldChunks, bulkFieldFilterConfirmation, bulkFieldHasEmptyState,
+  bulkFieldIssue, bulkFieldOptions, bulkFieldOverwriteNote, bulkFieldPayloadValue, bulkFieldRequest, bulkFieldResultMessage, bulkFieldSummary, bulkFieldValueLabel, runBulkFieldChunks
 } from './bulk-field-run'
 
 describe('Toplu Değer Ata', () => {
@@ -81,14 +82,28 @@ describe('Toplu Değer Ata', () => {
   it('lists the models it could not write by their codes', () => {
     const done = { doneIds: ['a'], remainingIds: [], error: null }
     expect(bulkFieldResultMessage(done, { updatedCount: 4, unchangedCount: 0, variantCount: 16, failures: [] }, 'desi'))
-      .toEqual({ title: 'Desi Atandı', message: '4 ürün kartı güncellendi (16 varyant). Pazar yerlerine bir şey gönderilmedi.', kind: 'success' })
+      .toEqual({ title: 'Desi Atandı', message: '4 ürün kartı güncellendi (16 varyant). Pazaryerlerine bir şey gönderilmedi.', kind: 'success' })
     expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 1, overwrittenModels: 0 }, 'desi').message)
-      .toBe('2 ürün kartı güncellendi (8 varyant); 1 model dolu olduğu için değişmedi. Pazar yerlerine bir şey gönderilmedi.')
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 model dolu olduğu için değişmedi. Pazaryerlerine bir şey gönderilmedi.')
     expect(bulkFieldResultMessage(done, { updatedCount: 2, unchangedCount: 0, variantCount: 8, failures: [], leftFilledModels: 0, overwrittenModels: 1 }, 'desi').message)
-      .toBe('2 ürün kartı güncellendi (8 varyant); 1 modelin dolu değerinin üzerine yazıldı. Pazar yerlerine bir şey gönderilmedi.')
+      .toBe('2 ürün kartı güncellendi (8 varyant); 1 modelin dolu değerinin üzerine yazıldı. Pazaryerlerine bir şey gönderilmedi.')
     const partial = bulkFieldResultMessage(done, { updatedCount: 1, unchangedCount: 1, variantCount: 4, failures: [{ model: 'RAB01', message: 'Taslak ürün kartı.' }] }, 'status')
     expect(partial.kind).toBe('error')
     expect(partial.title).toBe('Satış Durumu Kısmen Atandı')
     expect(partial.message).toContain('RAB01: Taslak ürün kartı.')
+  })
+})
+
+describe('Toplu Değer Ata over a whole filter', () => {
+  it('asks once more with the number of products, the field and the value, and says nothing goes to a marketplace', () => {
+    expect(bulkFieldFilterConfirmation(223, 'vatRate', '%20', true, 12)).toEqual({
+      title: 'Filtredeki Ürünlere Uygula', confirmLabel: '223 Ürüne Uygula',
+      lines: ['Filtredeki 223 ürünün KDV oranı %20 yapılacak.', '12 modelin dolu değeri değişecek.', 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.']
+    })
+    // Without the tick only the empty values are written, and the line says so.
+    expect(bulkFieldFilterConfirmation(1250, 'desi', '2', false).lines[0]).toBe('Filtredeki 1.250 üründen desisi boş olanlara 2 yazılacak; dolu olanlar değişmez.')
+    // Satış Durumu always holds a value: every product gets it, and the listings stay as they are.
+    expect(bulkFieldFilterConfirmation(5, 'status', 'Satışa Kapalı', false).lines).toEqual(['Filtredeki 5 ürünün satış durumu Satışa Kapalı yapılacak.', 'Pazaryerlerindeki ilanlar bu işlemle değişmez.'])
+    expect(bulkFieldFilterConfirmation(5, 'description', '120 karakterlik metin', true, 0).lines[0]).toBe('Filtredeki 5 ürünün açıklaması yazdığınız metinle değiştirilecek.')
   })
 })

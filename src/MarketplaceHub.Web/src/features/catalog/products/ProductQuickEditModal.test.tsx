@@ -13,6 +13,7 @@ import { hubApi } from '../../../shared/api'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import type { Product, Variant } from '../shared'
 import { testProduct, testVariant, testVariantPlatformStatus } from '../../../test/product'
+import { answerBulkWrites, bulkWritesPath } from '../../../test/bulk-writes'
 
 function variant(id: string, color: string, size: string): Variant {
   return testVariant({ id, sku: `SKU-${id}`, modelCode: 'M1', optionSignature: `Renk:${color}|Beden:${size}`, onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', options: { Renk: color, Beden: size } })
@@ -501,9 +502,15 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
 
   it('Tümüne Uygula only fills drafts; Kaydet then writes the stock of each variant once, by its own id', async () => {
     const calls: Array<{ path: string; body: { onHand: number; expectedOnHand: number } }> = []
-    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+    const single = async (path: string, init?: RequestInit) => {
       if (init?.method === 'PUT' && path.startsWith('/inventory/')) calls.push({ path, body: JSON.parse(String(init.body)) })
       return {} as never
+    }
+    const bulks: number[] = []
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path !== bulkWritesPath) return single(path, init)
+      bulks.push(JSON.parse(String(init?.body)).rows.length)
+      return answerBulkWrites(init, single) as never
     })
     // Every variant ticked with Tümü: the stock goes to all of them.
     await render(cards)
@@ -525,6 +532,8 @@ describe('ProductQuickEditModal on a family of colour cards', () => {
     expect(calls.map(call => call.path).sort()).toEqual(['/inventory/v0/on-hand', '/inventory/v1/on-hand', '/inventory/v2/on-hand'])
     expect(Object.fromEntries(calls.map(call => [call.path, call.body.onHand]))).toEqual({ '/inventory/v0/on-hand': 6, '/inventory/v1/on-hand': 7, '/inventory/v2/on-hand': 8 })
     expect(calls.every(call => call.body.onHand - call.body.expectedOnHand === 5)).toBe(true)
+    // One request for the three (owner report 19 Dec 2026: one request a variant before).
+    expect(bulks).toEqual([3])
   })
 })
 

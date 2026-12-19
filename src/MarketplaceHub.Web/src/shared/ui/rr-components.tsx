@@ -19,7 +19,7 @@ import { useDismissable } from '../hooks/useDismissable'
 // prefix of styles/components/rr-components.css (formerly features/marketplace/returns-sade.css, moved whole and
 // imported here at the same point, so the CSS order of every chunk stays the same).
 
-type IconName = 'search' | 'chev' | 'left' | 'right' | 'cal' | 'down' | 'up' | 'filter' | 'copy' | 'open' | 'close' | 'doc' | 'check' | 'box' | 'refresh' | 'upload' | 'alert' | 'info' | 'print' | 'arrowR' | 'image' | 'clock' | 'truck' | 'play' | 'edit' | 'ban' | 'export' | 'import' | 'download' | 'plus' | 'trash' | 'dup' | 'price' | 'stock' | 'on' | 'off' | 'sortv' | 'menu' | 'dots'
+type IconName = 'search' | 'chev' | 'left' | 'right' | 'cal' | 'down' | 'up' | 'filter' | 'copy' | 'open' | 'close' | 'doc' | 'check' | 'box' | 'refresh' | 'upload' | 'alert' | 'info' | 'print' | 'arrowR' | 'image' | 'clock' | 'truck' | 'play' | 'edit' | 'ban' | 'export' | 'import' | 'download' | 'plus' | 'trash' | 'dup' | 'price' | 'stock' | 'on' | 'off' | 'sortv' | 'menu' | 'dots' | 'settings'
 
 const iconPaths: Record<IconName, [ReactNode, number]> = {
   search: [<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></>, 16],
@@ -61,6 +61,8 @@ const iconPaths: Record<IconName, [ReactNode, number]> = {
   sortv: [<path d="M5 3v10M2.8 10.8 5 13l2.2-2.2M11 13V3M8.8 5.2 11 3l2.2 2.2" />, 14],
   menu: [<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />, 16],
   dots: [<><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></>, 16],
+  // Drawn from the main set (sharedGlyphs).
+  settings: [null, 16],
 }
 
 // The glyphs this set shares with the panel's main icon set (UiIcon: the sidebar's and the buttons'), drawn from that
@@ -69,7 +71,7 @@ const sharedGlyphs: Partial<Record<IconName, UiIconName>> = {
   search: 'search', check: 'check', close: 'close', alert: 'alert', refresh: 'refresh', upload: 'upload', copy: 'copy', dup: 'copy', edit: 'edit',
   trash: 'trash', plus: 'plus', truck: 'truck', clock: 'clock', cal: 'calendar', box: 'orders', stock: 'stock', export: 'export', import: 'import', download: 'download',
   ban: 'cancel', chev: 'chevronDown', left: 'chevronLeft', right: 'chevronRight', arrowR: 'arrowRight', open: 'externalLink', image: 'image',
-  play: 'play', on: 'circleCheck', price: 'tag'
+  play: 'play', on: 'circleCheck', price: 'tag', settings: 'settings'
 }
 
 export function RrIcon({ name, size, className, style }: { name: IconName; size?: number; className?: string; style?: CSSProperties }) {
@@ -311,9 +313,10 @@ export function RrAnchor({ trigger, children, className }: { trigger: (open: boo
 }
 
 // "Sayfa Başına": a short list that opens right under its box (a native select opens its own list over the box on phones).
-// remember: the list page whose size is kept for the next visit (storedPageSize).
-export function RrPageSize({ value, sizes, onChange, remember }: { value: number; sizes: number[]; onChange: (size: number) => void; remember?: string }) {
-  return <span className="rr-psize">Sayfa Başına<RrAnchor className="rr-psize-anchor" trigger={(open, toggle) => <button type="button" className="rr-in rr-psize-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={`Sayfa başına ${value} kayıt`} onClick={toggle}><span>{value}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop rr-static rr-psize-pop" role="listbox" aria-label="Sayfa başına kayıt">{sizes.map(size => <button type="button" role="option" key={size} aria-selected={size === value} className={`rr-opt${size === value ? ' rr-on' : ''}`} onClick={() => { if (remember) rememberPageSize(remember, size); onChange(size); close() }}>{size}</button>)}</div>}</RrAnchor></span>
+// remember: the list page whose size is kept for the next visit (storedPageSize). label false: the box alone, where the list head
+// has no room for the words (Ürünler on a phone); the box still says what it is to a screen reader.
+export function RrPageSize({ value, sizes, onChange, remember, label = true }: { value: number; sizes: number[]; onChange: (size: number) => void; remember?: string; label?: boolean }) {
+  return <span className="rr-psize">{label && 'Sayfa Başına'}<RrAnchor className="rr-psize-anchor" trigger={(open, toggle) => <button type="button" className="rr-in rr-psize-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={`Sayfa başına ${value} kayıt`} onClick={toggle}><span>{value}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop rr-static rr-psize-pop" role="listbox" aria-label="Sayfa başına kayıt">{sizes.map(size => <button type="button" role="option" key={size} aria-selected={size === value} className={`rr-opt${size === value ? ' rr-on' : ''}`} onClick={() => { if (remember) rememberPageSize(remember, size); onChange(size); close() }}>{size}</button>)}</div>}</RrAnchor></span>
 }
 
 // Single-choice filter popover used under table heads and filter fields.

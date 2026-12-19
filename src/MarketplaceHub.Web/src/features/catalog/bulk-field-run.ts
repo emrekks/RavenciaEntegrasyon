@@ -117,6 +117,25 @@ export function bulkFieldSummary(cardCount: number, variantCount: number, field:
   return overwrite ? `${head} atanacak; dolu olanların üzerine yazılacak` : `${head} yalnız boş olanlara atanacak`
 }
 
+// Over a whole filter (the list head's Toplu İşlemler, owner 19 Dec 2026) Uygula asks once more, saying how many products the
+// value reaches: "Filtredeki 223 ürünün KDV oranı %20 yapılacak." Without the overwrite tick only the empty values are written.
+// overwriteCount: the models whose held value is written over (the window's preview), when it is known.
+const fieldNouns: Record<BulkFieldKey, string> = {
+  vatRate: 'KDV oranı', vatInclusion: 'KDV dahil bilgisi', desi: 'desisi', warrantyMonths: 'garanti süresi', deliveryDays: 'teslimat süresi', status: 'satış durumu',
+  brandId: 'markası', categoryId: 'kategorisi', safetyStock: 'güvenlik stoğu', description: 'açıklaması'
+}
+export function bulkFieldFilterConfirmation(cardCount: number, field: BulkFieldKey, valueLabel: string, overwrite: boolean, overwriteCount?: number) {
+  const count = cardCount.toLocaleString('tr-TR')
+  const noun = fieldNouns[field]
+  const what = field === 'description' ? 'yazdığınız metin' : valueLabel
+  const lines = !bulkFieldHasEmptyState(field) || overwrite
+    ? [field === 'description' ? `Filtredeki ${count} ürünün açıklaması yazdığınız metinle değiştirilecek.` : `Filtredeki ${count} ürünün ${noun} ${what} yapılacak.`]
+    : [`Filtredeki ${count} üründen ${noun} boş olanlara ${what} yazılacak; dolu olanlar değişmez.`]
+  if (overwrite && bulkFieldHasEmptyState(field) && overwriteCount) lines.push(`${overwriteCount.toLocaleString('tr-TR')} modelin dolu değeri değişecek.`)
+  lines.push(field === 'status' ? 'Pazaryerlerindeki ilanlar bu işlemle değişmez.' : 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.')
+  return { title: 'Filtredeki Ürünlere Uygula', confirmLabel: `${count} Ürüne Uygula`, lines }
+}
+
 // The request of one chunk: the overwrite flag is always sent, never left to the server's default, and only a field that can
 // be empty can carry it.
 export function bulkFieldRequest(productIds: readonly string[], field: BulkFieldKey, value: string, overwrite: boolean) {
@@ -170,7 +189,7 @@ export function bulkFieldResultMessage(result: ChunkRunResult, counts: BulkField
   const notice = requiredFieldsSkipNotice(counts.skipped ?? [])
   const skipped = notice ? ` ${notice.message}` : ''
   const withSkipped = notice ? { skipped: notice } : {}
-  const note = ' Pazar yerlerine bir şey gönderilmedi.'
+  const note = ' Pazaryerlerine bir şey gönderilmedi.'
   if (result.remainingIds.length && !result.doneIds.length) return { title: `${label} Atanamadı`, message: reason, kind: 'error' }
   if (result.remainingIds.length) return { title: `${label} Kısmen Atandı`, message: `${done}; kalan ${result.remainingIds.length.toLocaleString('tr-TR')} kayıt güncellenemedi: ${reason}.${failed}${skipped}`, kind: 'error', ...withSkipped }
   const partial = counts.failures.length > 0 || notice != null

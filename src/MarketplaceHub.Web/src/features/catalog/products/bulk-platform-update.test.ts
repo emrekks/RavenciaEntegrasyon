@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Product, Variant } from '../shared'
-import { bulkPlatformUpdateMenuState, bulkPlatformUpdateRequests, bulkUpdateCardsOn, bulkUpdateGroupSize, productRequiredGaps, type BulkUpdateRecord } from './bulk-platform-update'
+import { bulkPlatformUpdateMenuState, bulkPlatformUpdateRequests, bulkUpdateCardsOn, bulkUpdateConfirmation, bulkUpdateGroupSize, picturesGoTo, productRequiredGaps, type BulkUpdateRecord } from './bulk-platform-update'
 
 const trendyol = { id: 'ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Trendyol' }
 const hepsiburada = { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Ravencia HB' }
@@ -13,7 +13,7 @@ function record(id: string, statuses: BulkUpdateRecord['platformStatuses'], extr
 
 describe('Platformlara Güncelle menu item', () => {
   it('is off with its reason while none of the selected products is on a store', () => {
-    expect(bulkPlatformUpdateMenuState([{ platformStatuses: [unlinked('Ravencia Trendyol', 'TRENDYOL')] }, { platformStatuses: [] }], [trendyol])).toEqual({ disabled: true, detail: 'Seçili ürünlerin hiçbiri pazar yerinde yayında değil' })
+    expect(bulkPlatformUpdateMenuState([{ platformStatuses: [unlinked('Ravencia Trendyol', 'TRENDYOL')] }, { platformStatuses: [] }], [trendyol])).toEqual({ disabled: true, detail: 'Seçili ürünlerin hiçbiri pazaryerinde yayında değil' })
   })
   it('is on when one selected product is live on one store', () => {
     expect(bulkPlatformUpdateMenuState([{ platformStatuses: [] }, { platformStatuses: [live('Ravencia HB', 'HEPSIBURADA')] }], [trendyol, hepsiburada])).toEqual({ disabled: false, detail: 'Seçili ürünlerin güncellemesini gönder' })
@@ -88,6 +88,42 @@ describe('bulkPlatformUpdateRequests', () => {
     expect(requests.filter(request => request.kind === 'product' && request.sendGroupId === 'group-1')).toHaveLength(bulkUpdateGroupSize)
     // The one card left over goes alone, with no group to wait for.
     expect(requests.at(-1)).toEqual({ kind: 'product', productId: `p${bulkUpdateGroupSize}`, connectionId: 'ty', fields: ['TITLE'] })
+  })
+})
+
+// The editor's picture rule over many cards (owner, 19 Dec 2026): where the pick sends the pictures, a card with a variant without
+// a picture of its colour waits; elsewhere (price and stock, a store that keeps its pictures) it goes.
+describe('the pictures of a bulk update', () => {
+  it('says where the pick sends the pictures', () => {
+    const onBoth = record('a', [live('Ravencia Trendyol', 'TRENDYOL'), live('Ravencia HB', 'HEPSIBURADA')])
+    expect(picturesGoTo(onBoth, trendyol, ['IMAGES'])).toBe(true)
+    expect(picturesGoTo(onBoth, trendyol, ['TITLE', 'PRICE'])).toBe(false)
+    // Hepsiburada's package carries the pictures with any product field.
+    expect(picturesGoTo(onBoth, hepsiburada, ['TITLE'])).toBe(true)
+    expect(picturesGoTo(onBoth, hepsiburada, ['PRICE', 'STOCK'])).toBe(false)
+    // A card Trendyol still reviews takes its whole card with any product field.
+    const held = record('b', [{ platform: 'Ravencia Trendyol', platformCode: 'TRENDYOL', status: 'APPROVAL_PENDING', matchedVariantCount: 0, variantCount: 2 }])
+    expect(picturesGoTo(held, trendyol, ['TITLE'])).toBe(true)
+  })
+
+  it('holds a waiting card back on the stores the pictures go to, both its jobs, and sends the rest', () => {
+    const records = [record('a', [live('Ravencia Trendyol', 'TRENDYOL'), live('Ravencia HB', 'HEPSIBURADA')]), record('b', [live('Ravencia Trendyol', 'TRENDYOL')])]
+    const waits = (item: BulkUpdateRecord, connection: { platformCode: string }) => item.id === 'a' && connection.platformCode === 'HEPSIBURADA'
+    const requests = bulkPlatformUpdateRequests(records, [trendyol, hepsiburada], ['ty', 'hb'], ['TITLE', 'PRICE'], () => 'g', waits)
+    expect(requests.filter(request => request.connectionId === 'hb')).toEqual([])
+    expect(requests.filter(request => request.productId === 'a').map(request => request.connectionId)).toEqual(['ty', 'ty'])
+  })
+
+  it('asks over a filter with the products, the stores and what waits', () => {
+    expect(bulkUpdateConfirmation({ products: 223, stores: 6, pictureCodes: ['MZ1', 'MZ2', 'MZ3', 'MZ4', 'MZ5', 'MZ6', 'MZ7'], heldBack: 3 })).toEqual({
+      title: 'Filtredeki Ürünleri Güncelle', confirmLabel: '223 Ürünü Gönder',
+      lines: [
+        'Filtredeki 223 ürünün seçili bilgileri 6 mağazaya gönderilecek.',
+        '7 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: MZ1, MZ2, MZ3, MZ4, MZ5 ve 2 ürün daha.',
+        '3 ürün zorunlu eksik ya da taslak olduğu için gönderilmeyecek.'
+      ]
+    })
+    expect(bulkUpdateConfirmation({ products: 1250, stores: 1, pictureCodes: [], heldBack: 0 }).lines).toEqual(['Filtredeki 1.250 ürünün seçili bilgileri 1 mağazaya gönderilecek.'])
   })
 })
 

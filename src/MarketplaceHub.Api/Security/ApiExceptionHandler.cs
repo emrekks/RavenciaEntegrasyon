@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
