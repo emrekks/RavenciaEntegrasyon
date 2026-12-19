@@ -18,28 +18,21 @@ public sealed partial class InventoryService
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm && (x.Status == "ACTIVE" || x.Status == "VERIFIED"),
             cancellationToken);
         if (connection is null)
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
             return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Ürüne özel fiyat-stok gönderimi için aktif veya doğrulanmış PttAVM bağlantısı gerekir.", 422);
-        }
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection))
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
             return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Fiyat-stok gönderimi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        }
-        if (PanelWritesBlocked(connection) is { } blocked)
-        {
-            await ShadowPanelSend(tenantId, connectionId, false, cancellationToken);
-            return blocked;
-        }
+        if (PanelWritesBlocked(connection) is { } blocked) return blocked;
         var manualPolicy = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Manual)
             .Select(x => (bool?)x.Enabled)
             .SingleOrDefaultAsync(cancellationToken);
         var manualAllowed = PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, manualPolicy) == PttAvmManualWriteDecision.Allowed;
-        await ShadowPanelSend(tenantId, connectionId, manualAllowed, cancellationToken);
         if (!manualAllowed)
             return ServiceResult<Guid>.Fail(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage, 422);
+        // Write gates: WritePermission's PanelSendService stage must also pass (the PanelSend family, as on the other platforms'
+        // path); a refusal by it alone is named as the general switch names its own.
+        if (!(await PanelSendVerdictAsync(tenantId, connectionId, own: true, cancellationToken)).Allowed)
+            return ServiceResult<Guid>.Fail(PanelPriceStockSendPolicy.BlockedCode, PanelPriceStockSendPolicy.Message(PanelPriceStockSendDecision.ConnectionWritesOff, connection.DisplayName), 422);
         var build = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, new() { ProductId = productId }, cancellationToken);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;

@@ -576,7 +576,7 @@ internal sealed class SaleStatusJobService(
     }
 
     // "No change" is also what the build says of a product it cannot name (its PTT AVM barcode is not on the panel yet, so a product
-    // with variants waits for the next product pull: PriceInventoryComposer.PttAvmProduct). Whether the unit's own cards still owe.
+    // with variants waits for the next product pull: PttAvmPriceInventoryBuild.PttAvmProduct). Whether the unit's own cards still owe.
     private async Task<bool> StillOwesAsync(State state, SaleStatusUnit unit, CancellationToken cancellationToken)
     {
         var cards = unit.ProductIds.ToArray();

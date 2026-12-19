@@ -9,9 +9,10 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Plan item 6, phase F1: the REAL send paths run on the matrix of WritePermissionPostgreSqlTests with the shadow comparison on
-// (WriteGateShadow, no sample so every decision is looked at). Each path decides by its own gates and hands the decision to the
-// shadow; the shadow answers the same question with WritePermission's stage and counts. These tests pin that the paths and the
-// stages agree wherever they should (no mismatch), that the paths really reached the shadow (compared > 0 for the path), and that
+// (WriteGateShadow, no sample so every decision is looked at). A path not bound yet decides by its own gates and hands the decision
+// to the shadow; the shadow answers the same question with WritePermission's stage and counts. A bound path (ARC-012 F2/F3) compares
+// its own check with the stage in place ("<path> [bound]", WriteGateShadow.RecordBound). These tests pin that the paths and the
+// stages agree wherever they should (no mismatch), that the paths really reached a comparison (compared > 0 for the path), and that
 // the differences that exist today are exactly the ones named in KnownDifferences.
 public sealed partial class WritePermissionPostgreSqlTests
 {
@@ -68,9 +69,10 @@ public sealed partial class WritePermissionPostgreSqlTests
         public void Add(WriteGateShadow shadow, ListLogger log, Seed seed)
         {
             foreach (var (path, counts) in shadow.Paths) Compared[path] = Compared.GetValueOrDefault(path) + counts.Compared;
-            Failures += shadow.Failures;
+            Failures += shadow.Failures + shadow.BoundFailures;
             Different.AddRange(shadow.Recent.Select(x => $"{seed.State} | {x.Path} | {x.Stages} own={(x.Own ? "open" : "closed")} evaluated={(x.Evaluated ? "open" : "closed")} [{x.Reasons}]"));
             if (shadow.Mismatched > 0) Assert.Contains(log.Lines, x => x.Level == LogLevel.Warning && x.Message.StartsWith("write-gate mismatch", StringComparison.Ordinal));
+            if (shadow.BoundMismatched > 0) Assert.Contains(log.Lines, x => x.Level == LogLevel.Error && x.Message.StartsWith("write-gate mismatch", StringComparison.Ordinal));
         }
     }
 
@@ -115,8 +117,8 @@ public sealed partial class WritePermissionPostgreSqlTests
             tally.Add(shadow, log, seed);
             await RetireAsync(seed);
         }
-        NoUnexpectedDifference(tally, "StockProjectionOutbox.EnqueueAsync", "PriceStockService.StockProjectionGate");
-        Assert.True(tally.Compared.ContainsKey("PriceStockService.SubmitGate (automatic)"), "no automatic SUBMIT was ever reached");
+        NoUnexpectedDifference(tally, "StockProjectionOutbox.EnqueueAsync [bound]", "PriceStockService.StockProjectionGate [bound]");
+        Assert.True(tally.Compared.ContainsKey("PriceStockService.SubmitGate (automatic) [bound]"), "no automatic SUBMIT was ever reached");
     }
 
     [PostgreSqlTheory]
@@ -137,7 +139,7 @@ public sealed partial class WritePermissionPostgreSqlTests
             tally.Add(shadow, log, seed);
             await RetireAsync(seed);
         }
-        NoUnexpectedDifference(tally, "StockProjectionOutbox.EnqueueSupersededAsync");
+        NoUnexpectedDifference(tally, "StockProjectionOutbox.EnqueueSupersededAsync [bound]");
     }
 
     [PostgreSqlTheory]
@@ -160,7 +162,7 @@ public sealed partial class WritePermissionPostgreSqlTests
             tally.Add(shadow, log, seed);
             await RetireAsync(seed);
         }
-        NoUnexpectedDifference(tally, "ScheduledJobProducer.EnqueueDueAsync (catch-up)");
+        NoUnexpectedDifference(tally, "ScheduledJobProducer.EnqueueDueAsync (catch-up) [bound]");
     }
 
     [PostgreSqlTheory]
@@ -219,9 +221,9 @@ public sealed partial class WritePermissionPostgreSqlTests
             tally.Add(shadow, log, seed);
             await RetireAsync(seed);
         }
-        NoUnexpectedDifference(tally, "InventoryService.EnqueueProductPriceInventorySyncAsync");
+        NoUnexpectedDifference(tally, "InventoryService.EnqueueProductPriceInventorySyncAsync [bound]");
         // Shopify has no panel send (its update goes as a publication).
-        if (platform != "SHOPIFY") Assert.True(tally.Compared.ContainsKey("PriceStockService.SubmitGate (manual)"), "no manual SUBMIT was ever reached");
+        if (platform != "SHOPIFY") Assert.True(tally.Compared.ContainsKey("PriceStockService.SubmitGate (manual) [bound]"), "no manual SUBMIT was ever reached");
     }
 
     // The gates the services and jobs of publications, shipment actions and return decisions use, asked as the existing matrix asks
@@ -326,22 +328,26 @@ public sealed partial class WritePermissionPostgreSqlTests
         Assert.True(new WriteGateShadow(new ConfigurationBuilder().Build(), null).Enabled, "on by default once the host configures it");
     }
 
-    // A comparison that fails (here a configuration that throws) never reaches the path: the job is queued as before, the shadow
-    // counts the failure.
+    // A comparison that fails (here a configuration or a context source that throws) never reaches the path: the invoice link hook
+    // (a path the shadow still compares) answers as its own policy did, the shadow counts the failure.
     [PostgreSqlFact]
     public async Task Shadow_AnExceptionInTheComparison_DoesNotTouchThePath()
     {
         var seed = await SeedAsync(new GateState("N11"));
-        var shadow = new WriteGateShadow(new ThrowingConfiguration(), new ListLogger(), enabled: true, sample: TimeSpan.Zero, source: OwnSource());
+        var shadow = new WriteGateShadow(seed.Configuration, new ListLogger(), enabled: true, sample: TimeSpan.Zero, source: () => throw new InvalidOperationException("shadow source"));
         using (WriteGateShadow.Use(shadow))
         {
             await using var db = fixture.CreateContext(new FrozenClock(Start));
-            await StockProjectionOutbox.EnqueueAsync(db, seed.TenantId, [new StockProjectionChange(seed.VariantId, 1, "shadow-throws")], Start, CancellationToken.None);
-            await db.SaveChangesAsync();
+            var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seed.ConnectionId);
+            Assert.Null(await WriteGateShadowHooks.InvoiceQueueAsync(db, seed.Configuration, seed.TenantId, connection, null, CancellationToken.None));
+            Assert.Equal("OWN_SKIP", await WriteGateShadowHooks.InvoiceQueueAsync(db, seed.Configuration, seed.TenantId, connection, "OWN_SKIP", CancellationToken.None));
         }
-        Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.StockProjectionDispatch));
-        Assert.True(shadow.Failures >= 1);
+        Assert.Equal(2, shadow.Failures);
         Assert.Equal(0, shadow.Compared);
+        var throwing = new WriteGateShadow(new ThrowingConfiguration(), new ListLogger(), enabled: true, sample: TimeSpan.Zero, source: OwnSource());
+        await throwing.CompareAsync(null, null, "p", seed.TenantId, seed.ConnectionId, true, CancellationToken.None, WriteGateStage.ShipmentJob);
+        Assert.Equal(1, throwing.Failures);
+        Assert.Equal(0, throwing.Compared);
         await RetireAsync(seed);
     }
 
@@ -397,12 +403,14 @@ public sealed partial class WritePermissionPostgreSqlTests
         {
             var twin = await SeedAsync(new GateState("N11"));
             var twinCounter = new CommandCounter();
-            using (WriteGateShadow.Use(new WriteGateShadow(twin.Configuration, null, enabled: on, sample: TimeSpan.Zero, source: OwnSource())))
+            var twinShadow = new WriteGateShadow(twin.Configuration, null, enabled: on, sample: TimeSpan.Zero, source: OwnSource());
+            using (WriteGateShadow.Use(twinShadow))
             {
                 await using var main = fixture.CreateContextWith(twinCounter);
-                await StockProjectionOutbox.EnqueueAsync(main, twin.TenantId, [new StockProjectionChange(twin.VariantId, 1, "shadow-twin")], Start, CancellationToken.None);
-                await main.SaveChangesAsync();
+                var connection = await main.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == twin.ConnectionId);
+                await WriteGateShadowHooks.InvoiceQueueAsync(main, twin.Configuration, twin.TenantId, connection, null, CancellationToken.None);
             }
+            Assert.Equal(on ? 1 : 0, twinShadow.Compared);
             commands.Add(twinCounter.Commands);
             await RetireAsync(twin);
         }

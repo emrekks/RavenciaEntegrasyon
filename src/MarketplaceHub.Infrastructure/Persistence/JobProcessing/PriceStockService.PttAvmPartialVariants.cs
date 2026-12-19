@@ -260,13 +260,8 @@ internal sealed partial class PriceStockService
         var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => new { x.PlatformCode, x.DisplayName }).SingleOrDefaultAsync(cancellationToken);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var storeName = Short(connection?.DisplayName, 160);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {PanelNotificationCategories.Attention}, {title}, {message},
-                NULL, NULL, {connection?.PlatformCode ?? "PTTAVM"}, {storeName}, 1, NULL, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, severity, PanelNotificationCategories.Attention, title, message,
+            PlatformCode: connection?.PlatformCode ?? PlatformCodes.PttAvm, StoreName: storeName, At: now), ServerNotices.Repeat.Keep, cancellationToken);
     }
 
     // The products read on PTT AVM by code; null when the read failed as a whole (or the port cannot read).
