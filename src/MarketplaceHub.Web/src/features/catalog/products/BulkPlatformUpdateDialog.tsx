@@ -158,7 +158,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {
         const message = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
-        failures.set(message, [...(failures.get(message) ?? []), `${titleOf(request.productId)} · ${platformOf(request.connectionId)}`])
+        failures.set(message, [...(failures.get(message) ?? []), `${titleOf(request.productId)}, ${platformOf(request.connectionId)}`])
       }
     })
     setSubmitting(false)
@@ -194,11 +194,11 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
   const format = (value: number) => value.toLocaleString('tr-TR')
   const stateOf = (record: typeof records[number]) => {
     if (!record.read) return { text: 'Kontrol ediliyor', tone: 'neutral' }
-    if (record.failed) return { text: 'Ürün okunamadı · gönderilmez', tone: 'danger' }
-    if (record.status.trim().toUpperCase() === 'DRAFT') return { text: 'Taslak · gönderilmez', tone: 'danger' }
+    if (record.failed) return { text: 'Ürün okunamadı, gönderilmez', tone: 'danger' }
+    if (record.status.trim().toUpperCase() === 'DRAFT') return { text: 'Taslak, gönderilmez', tone: 'danger' }
     if (record.gaps.length) return { text: `Zorunlu eksik: ${requiredGapText(record.gaps)}`, tone: 'danger' }
     const stores = updateConnections.filter(connection => isOnMarketplace(record, connection)).length
-    return stores ? { text: `Hazır · ${format(stores)} mağazada yayında`, tone: 'success' } : { text: 'Hiçbir mağazada yayında değil', tone: 'neutral' }
+    return stores ? { text: `Hazır, ${format(stores)} Mağazada Yayında`, tone: 'success' } : { text: 'Hiçbir mağazada yayında değil', tone: 'neutral' }
   }
 
   // Opened from one row's menu: the same window, worded for one product (its name and model code on one line).
@@ -207,8 +207,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
   const onlyState = only ? stateOf(only) : undefined
 
   return <PlatformUpdateDialog
-    eyebrow={single ? 'Ürün' : 'Toplu İşlem'}
-    intro={single ? 'Ürün yalnız yayında olduğu mağazalarda güncellenir.' : `Seçili ${format(cardCount)} ürün kartı (${format(productIds.length)} katalog kaydı) yalnız yayında olduğu mağazalarda güncellenir.`}
+    eyebrow={single ? '' : 'Toplu İşlem'}
     targets={targets}
     selectedIds={pickedIds}
     onSelectedIdsChange={setConnectionIds}
@@ -232,7 +231,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
       <header className="platform-update-section-head">
         <div>
           <h3 id="bulk-platform-update-products-title">Seçili Ürünler</h3>
-          <small>{checking ? `${format(records.filter(record => record.read).length)} / ${format(records.length)} ürün kontrol edildi` : `${format(sendable.length)} hazır${heldBack.length ? ` · ${format(heldBack.length)} gönderilmez` : ''}`}</small>
+          <small>{checking ? `${format(records.filter(record => record.read).length)} / ${format(records.length)} ürün kontrol edildi` : `${format(sendable.length)} hazır${heldBack.length ? `, ${format(heldBack.length)} gönderilmez` : ''}`}</small>
         </div>
       </header>
       <ul aria-label="Güncellenecek ürünler">

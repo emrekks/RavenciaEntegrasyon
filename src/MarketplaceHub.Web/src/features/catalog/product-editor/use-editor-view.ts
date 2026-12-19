@@ -235,8 +235,9 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const selectedVariantMediaRefs = variantMediaModal?.mode === 'bulk'
     ? readVariantMediaAssignmentDraft(variantMediaModal.draftsBySelection, selectedBulkMediaAssignmentKey)
     : variantMediaModal?.draftRefs ?? []
-  // The rows that would go out with no picture: the same rule as the bulk check and the server (variant-pictures.ts).
-  const variantsWithoutMediaCount = draftVariantsWithoutPicture(variantRows, outgoingByRow, chartKey).length
+  // The rows that would go out with no picture of their colour: the same rule as the bulk check (variant-pictures.ts). The sends
+  // wait for them (blockedByVariantPictures).
+  const variantsWithoutMediaCount = draftVariantsWithoutPicture(variantRows, outgoingByRow, chartKey, sharedGalleryRows).length
   const publicationDraft: PublicationReadinessDraft = { variantsWithoutMedia: variantsWithoutMediaCount, title: form.title, description: form.description, brandId: form.brandId, modelCode: form.modelCode, barcode: form.barcode, categoryId: form.categoryId, automaticBarcodeGeneration, mediaCount: mediaUrls.length + mediaFiles.length, variantAttributeIds, variantRows, attributeSelections, attributeTextValues, webColorAutoEnabled, manualWebColorValueId }
   const requirementsState = { items: allRequirements, isLoading: requirements.isLoading, isError: requirements.isError, isSuccess: requirements.isSuccess }
   const productChecks = withRequiredFields(publicationProductChecks(publicationDraft, requirementsState), c.missingRequiredFields, Boolean(c.vatRateIssue))

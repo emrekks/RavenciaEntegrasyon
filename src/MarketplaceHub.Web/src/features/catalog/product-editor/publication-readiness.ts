@@ -267,7 +267,7 @@ export function publicationProductChecks(draft: PublicationReadinessDraft, requi
       draft.variantsWithoutMedia ? [
         {
           title: 'Varyant Görselleri',
-          detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesinin hiç görseli yok: kendine atanmış görseli de, renk kartında görsel de yok. Görsel yükleyin veya “Seçeneklere görsel ata” ile atayın.`,
+          detail: `${draft.variantRows.length} varyanttan ${draft.variantsWithoutMedia} tanesinin görseli eşlenmemiş. Görsel yükleyin veya Seçeneklere Görsel Ata ile eşleyin.`,
           ok: false,
           gaps: [{ field: 'variantImages', label: 'Varyant Görselleri', problem: 'variants' as const, detail: 'Varyant görseli yok.' }],
           shopifyOk: true,
