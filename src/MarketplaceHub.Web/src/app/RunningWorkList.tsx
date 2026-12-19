@@ -3,9 +3,43 @@ import { useQuery } from '@tanstack/react-query'
 import { UiIcon } from '../shared/components'
 import './running-work.css'
 import { formatIstanbul } from '../shared/format-date'
-import { backgroundRunDetailQuery, backgroundRunProgress, type BackgroundRun } from '../shared/background-runs'
+import { backgroundRunDetailQuery, backgroundRunProgress, type BackgroundRun, type RunningSend } from '../shared/background-runs'
+import { platformDisplayName } from '../shared/platform-names'
 
 const itemStates: Record<string, string> = { QUEUED: 'Sırada', RUNNING: 'Gönderiliyor', SUCCEEDED: 'Tamamlandı', FAILED: 'Hata', UNKNOWN: 'Doğrulanıyor' }
+
+// A send's operation and state in the panel's words (RunningSendPolicy).
+const sendOperations: Record<string, string> = {
+  PUBLISH: 'Ürün Yayınlanıyor', UPDATE: 'Ürün Bilgileri Güncelleniyor', PICTURES: 'Görseller Gönderiliyor', PRICE_STOCK: 'Stok ve Fiyat Gönderiliyor',
+  PRICE: 'Fiyat Gönderiliyor', STOCK: 'Stok Gönderiliyor', SALE_OPEN: 'Satışa Açılıyor', SALE_CLOSE: 'Satışa Kapatılıyor'
+}
+function sendState(state: string, platform: string) {
+  switch (state) {
+    case 'SENDING': return 'Gönderiliyor'
+    case 'AWAITING_RESULT': return `${platform} Sonucu Bekleniyor`
+    case 'AWAITING_APPROVAL': return `${platform} Onayı Bekleniyor`
+    case 'RETRYING': return 'Yeniden Denenecek'
+    default: return 'Sırada'
+  }
+}
+
+// One store's send of one product (or of several): where it stands, when it started, and the product to open (İşlem Takibi
+// for a send of several).
+function SendCard({ send, onOpen }: { send: RunningSend; onOpen: (href: string) => void }) {
+  const platform = platformDisplayName(send.platformCode)
+  const subject = send.subject ?? (send.products > 1 ? `${send.products.toLocaleString('tr-TR')} Ürün` : 'Ürün')
+  const href = send.productId ? `/products/${send.productId}` : '/jobs?durum=calisiyor'
+  return <article className="rv-work-card">
+    <div className="rv-work-top"><strong>{subject}</strong><span className="rv-work-state">{sendState(send.state, platform)}</span></div>
+    <p className="rv-work-counts">{platform}, {sendOperations[send.operation] ?? 'Gönderiliyor'}</p>
+    <div className="rv-work-foot">
+      <time dateTime={send.startedAt}>Başlama: {formatIstanbul(send.startedAt, { hour: '2-digit', minute: '2-digit' })}</time>
+      <span className="rv-work-actions">
+        <button type="button" className="rv-work-go" onClick={() => onOpen(href)}><span>{send.productId ? 'Ürünü Aç' : 'İşlem Takibi'}</span><UiIcon name="arrowRight" size={14} /></button>
+      </span>
+    </div>
+  </article>
+}
 
 // The returns of one run, read when its card is opened (GET /notifications/background-runs/{id}): each with where it stands
 // and, when it could not be done, why.
@@ -22,12 +56,14 @@ function RunItems({ runId }: { runId: string }) {
 
 // The top bar's Çalışanlar popover (owner, 17 Dec 2026: "bildirimlerde Çalışanlar ... gerekirse oradan takip edilsin"; 18 Dec: an
 // icon of its own right of the bell): the background runs going on now (a bulk return decision first) with how far each got; a card opens on its
-// returns. A run that just ended stays a moment as Tamamlandı; its result is the bell's notice.
-export function RunningWorkList({ runs, loading, onOpen }: { runs: readonly BackgroundRun[]; loading: boolean; onOpen: (href: string) => void }) {
+// returns. A run that just ended stays a moment as Tamamlandı; its result is the bell's notice. Below them the marketplace sends
+// started from the panel that have not ended (owner, 19 Dec 2026); each leaves the list when it ends, its result is the notice
+// the screen that started it writes.
+export function RunningWorkList({ runs, sends = [], loading, onOpen }: { runs: readonly BackgroundRun[]; sends?: readonly RunningSend[]; loading: boolean; onOpen: (href: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null)
-  if (!runs.length) return <div className="rv-work-empty">
+  if (!runs.length && !sends.length) return <div className="rv-work-empty">
     <UiIcon name="refresh" size={28} /><strong>{loading ? 'Yükleniyor' : 'Çalışan İşlem Yok'}</strong>
-    <p>Arka planda başlattığınız toplu işlemler burada izlenir; bittiğinde sonucu bildirim olarak gelir.</p>
+    <p>Arka planda başlattığınız işlemler burada izlenir; bittiğinde sonucu bildirim olarak gelir.</p>
   </div>
   return <ol className="rv-work-list" aria-label="Çalışan işlemler">
     {runs.map(run => {
@@ -53,5 +89,6 @@ export function RunningWorkList({ runs, loading, onOpen }: { runs: readonly Back
         </div>
       </article></li>
     })}
+    {sends.map(send => <li key={send.key}><SendCard send={send} onOpen={onOpen} /></li>)}
   </ol>
 }
