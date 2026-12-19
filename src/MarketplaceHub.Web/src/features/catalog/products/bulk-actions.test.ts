@@ -69,7 +69,7 @@ describe('the selection bar registry', () => {
   it('keeps each rule and says why an action is off', () => {
     const open = bulkContextFixture()
     expect(bulkActions.every(action => bulkItemState(action, open).enabled)).toBe(true)
-    expect(state('marketplace.update', open).text).toBe('Ürün bilgisi, kargo, fiyat ve stokta değişenleri pazaryerine gönder')
+    expect(state('marketplace.update', open).text).toBe('Değişen ürün bilgisi, fiyat ve stoğu pazaryerine gönder')
 
     const limited = bulkContextFixture({ elevatedDenied: true, deleteDenied: true })
     expect(state('edit.field', limited)).toEqual({ enabled: false, text: 'Toplu Değer Ata yalnız hesap sahibi ve yöneticiler içindir.' })

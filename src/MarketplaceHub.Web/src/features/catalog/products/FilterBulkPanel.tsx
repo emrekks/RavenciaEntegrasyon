@@ -61,6 +61,26 @@ export function FilterBulkPanel({ id, active, filterKey, phone, wrap, trigger, o
     return () => abort.abort()
   }, [active, filterKey])
   useDismissable(!phone, [wrap], onClose, { triggerRef: trigger })
+  // The panel stays inside the window (as the selection bar's, which opens up from the bar and scrolls inside): it opens under the
+  // list head, or above it when there is more room there and too little below, and takes at most the room on that side; the
+  // filter line and the foot stay in view, the columns scroll. Measured on opening and when the window changes size.
+  useLayoutEffect(() => {
+    const root = menu.current
+    const head = root?.closest<HTMLElement>('.pbulk-head')
+    if (!root || !head) return
+    const place = () => {
+      const box = head.getBoundingClientRect()
+      const top = Math.max(0, document.querySelector('.rv-topbar')?.getBoundingClientRect().bottom ?? 0)
+      const below = window.innerHeight - box.bottom - 16
+      const above = box.top - top - 16
+      const up = below < Math.min(root.scrollHeight, 360) && above > below
+      root.dataset.side = up ? 'up' : 'down'
+      root.style.setProperty('--pbulk-room', `${Math.max(160, Math.floor(up ? above : below))}px`)
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [panel])
   const fresh = active && read?.key === filterKey ? read : null
   const current = fresh?.value ?? none
   // Opened, its products read, or back from an item's panel: the first enabled item takes the focus, unless a filter field has it
