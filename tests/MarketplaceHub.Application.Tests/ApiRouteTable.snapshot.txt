@@ -418,6 +418,7 @@ GET    /api/v1/shipments/{id:guid}/documents/{documentId:guid}/content | gate=Op
 POST   /api/v1/shipments/{id:guid}/instant-cargo-provider | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/shipments/{id:guid}/instant-process | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/shipments/{id:guid}/label-capability-probes | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+POST   /api/v1/variants/bulk-writes | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/variants/cost-writes | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/variants/price-writes | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 PATCH  /api/v1/variants/{id:guid}/default-prices | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=428 PRECONDITION_REQUIRED | ownerIfMatch=422 VALIDATION_FAILED

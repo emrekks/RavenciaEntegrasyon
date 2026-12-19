@@ -1,19 +1,19 @@
 import { useRef } from 'react'
-import { ApiRequestError, hubApi } from '../../../shared/api'
-import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
+import { hubApi } from '../../../shared/api'
+import { sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { isStaleStockError } from '../variant-stock-set'
+import { bulkWriteError, sendVariantBulkRows, type BulkWriteResult, type VariantBulkRow } from '../variant-bulk-write'
 import { inlinePrices, PANEL_PRICE_CHOICE, panelFollowerWrites, panelPriceTarget, quickPriceBody, quickPriceTarget, type QuickPriceColumn } from '../quick-price-edit'
 import type { Variant } from '../shared'
 
-// The price drafts of one Toplu Düzenleme Kaydet, written in one request (owner report 15 Dec 2026: 24 sale prices over
-// six marketplaces were 162 requests one after another, about 16 s on live). Each draft is a cell: the panel price and
-// the offers of the marketplaces that follow it, or one marketplace's own offer. The server runs every write as its
-// single request did (POST /variants/price-writes), in this order, and answers each; a new offer (no offer yet on that
-// marketplace) is still created by its own request, in its place in the order. What is written, the checks made here
-// first and the messages of a refused cell are the ones the window had when each write was its own request.
-export const priceWritesPath = '/variants/price-writes'
-// Cells per request: a request stays well inside the 90-second write limit of the panel's client.
-export const priceWritesCellLimit = 50
+// The price drafts of one Toplu Düzenleme Kaydet. Each draft is a cell: the panel price and the offers of the marketplaces
+// that follow it, or one marketplace's own offer. Owner report 15 Dec 2026: 24 sale prices over six marketplaces were 162
+// requests one after another (16 s), then 50 cells a request; owner report 19 Dec 2026: 511 panel prices were still 11
+// requests and 70 s, every write its own transaction on the server. Now the cells go as rows of the bulk write
+// (POST /variants/bulk-writes, variant-bulk-write.ts), up to a thousand a request, which the server writes in a few
+// transactions with every write's own rules and answer, in this order; a new offer (no offer yet on that marketplace) is
+// still created by its own request, in its place in the order. What is written, the checks made here first and the
+// messages of a refused cell are the ones the window had when each write was its own request.
 export const quickPriceReason = 'Hızlı varyant fiyat düzenleme'
 
 type PriceTexts = { list: string; sale: string }
@@ -23,11 +23,10 @@ export type PriceCellDraft = {
   list: string; sale: string; loaded?: PriceTexts; offerCreateKey: string
 }
 
-type VariantPriceWrite = { variantId: string; expectedVersion: number; listPrice: number; salePrice: number; reason: string }
 type OfferPriceWrite = { offerId: string; expectedVersion: number; command: ReturnType<typeof quickPriceBody> }
-export type PriceWriteCell = { variantPrice: VariantPriceWrite | null; offers: OfferPriceWrite[] }
-type WriteResult = { id: string; status: number; code?: string | null; message?: string | null; version?: number | null }
-type CellResult = { variantPrice?: WriteResult | null; offers?: WriteResult[] | null }
+// A cell as a row of the bulk write: the variant, its panel price (none for a marketplace's own cell) and the offers it writes.
+export type PriceWriteCell = VariantBulkRow & { offers: OfferPriceWrite[] }
+type CellResult = { panelPrice?: BulkWriteResult | null; offers?: BulkWriteResult[] | null }
 
 // A panel cell's followers in their order: each either sent (its place among the cell's offers) or refused here.
 type Follower = { label: string; sent: true } | { label: string; sent: false; reason: string }
@@ -55,17 +54,12 @@ export function planPriceCell({ column, channels, switched, variant, connectionC
       offers.push({ offerId: write.offerId, expectedVersion: write.offerVersion, command })
       followers.push({ label: write.column.label, sent: true })
     }
-    return { kind: 'panel', followers, cell: { variantPrice: { variantId: target.variantId, expectedVersion: target.version, listPrice: prices.listPrice, salePrice: prices.salePrice, reason: quickPriceReason }, offers } }
+    return { kind: 'panel', followers, cell: { variantId: target.variantId, panelPrice: { expectedVersion: target.version, listPrice: prices.listPrice, salePrice: prices.salePrice }, offers } }
   }
   // A marketplace cell is editable only while its "Özel Fiyat" is ticked: the price is stored as its own.
   const body = quickPriceBody(target, variant, prices, quickPriceReason, false)
-  if (target.kind === 'update') return { kind: 'offer', cell: { variantPrice: null, offers: [{ offerId: target.offerId, expectedVersion: target.offerVersion, command: body }] } }
+  if (target.kind === 'update') return { kind: 'offer', cell: { variantId: variant.id, panelPrice: null, offers: [{ offerId: target.offerId, expectedVersion: target.offerVersion, command: body }] } }
   return { kind: 'create', send: () => sendWithVersionedIdempotencyKey(offerCreateKey, key => hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(body) })) }
-}
-
-// A refused write as the error its single request threw: the same message, status and code.
-function writeError(result: WriteResult) {
-  return new ApiRequestError(result.message || `İşlem tamamlanamadı (${result.code ?? result.status}).`, result.status, result.code ?? undefined)
 }
 
 const refused = (error: unknown): PriceCellResult => ({ ok: false, message: `kaydedilmedi: ${error instanceof Error ? error.message : 'beklenmeyen hata.'}`, stale: isStaleStockError(error) })
@@ -73,43 +67,28 @@ const refused = (error: unknown): PriceCellResult => ({ ok: false, message: `kay
 function cellOutcome(planned: Extract<PlannedCell, { kind: 'panel' | 'offer' }>, answer: CellResult): PriceCellResult {
   if (planned.kind === 'offer') {
     const offer = answer.offers?.[0]
-    return offer && offer.status === 200 ? { ok: true } : refused(offer ? writeError(offer) : undefined)
+    return offer && offer.status === 200 ? { ok: true } : refused(offer ? bulkWriteError(offer) : undefined)
   }
-  if (answer.variantPrice && answer.variantPrice.status !== 200) return refused(writeError(answer.variantPrice))
+  if (answer.panelPrice && answer.panelPrice.status !== 200) return refused(bulkWriteError(answer.panelPrice))
   const failures: Array<{ message: string; stale: boolean }> = []
   let sent = 0
   for (const follower of planned.followers) {
     if (!follower.sent) { failures.push({ message: `${follower.label} fiyatı: ${follower.reason}`, stale: false }); continue }
     const result = answer.offers?.[sent++]
     if (result && result.status === 200) continue
-    const error = result ? writeError(result) : undefined
+    const error = result ? bulkWriteError(result) : undefined
     failures.push({ message: `${follower.label} fiyatı: ${error?.message ?? 'kaydedilmedi'}`, stale: isStaleStockError(error) })
   }
   return failures.length ? { ok: false, message: `panel fiyatı kaydedildi; ${failures.map(failure => failure.message).join('; ')}`, stale: failures.some(failure => failure.stale) } : { ok: true }
 }
 
-// Sends the cells' writes in one request per priceWritesCellLimit cells. Each request has a key of its own, made for this
-// Kaydet (review 15 Dec 2026): the client's own resends of that request after a proxy restart or a lost answer reuse it
-// (fetchThroughRestart) and get the first answer; the next Kaydet is a new request that really runs again what did not
-// succeed. A key kept across presses would replay an answer holding a failed write (an unexpected 500 inside a batch
-// answered 200) for a day. Running a write again is safe: each carries the version it read, so one already applied is
-// refused as changed meanwhile (412/409), never applied twice. A request that fails as a whole fails each of its cells.
-// An answer that is not the expected one (200 with no body, no `cells` list, or a shorter one) is a failed request for the
-// cells it does not answer, in the same plain words: never the browser's own error text ("Cannot read properties of undefined").
+// Sends the cells' writes as rows of the bulk write (sendVariantBulkRows: a key of its own a request, made for this Kaydet,
+// so a resend of a lost answer replays it and the next Kaydet really runs again what did not succeed). A request that fails
+// as a whole fails each of its cells; an answer that is not the expected one (no body, no rows list, a shorter one) fails
+// the cells it does not answer in the same plain words, never with the browser's own error text.
 async function sendCells(planned: ReadonlyArray<Extract<PlannedCell, { kind: 'panel' | 'offer' }>>): Promise<PriceCellResult[]> {
-  const outcomes: PriceCellResult[] = []
-  for (let start = 0; start < planned.length; start += priceWritesCellLimit) {
-    const chunk = planned.slice(start, start + priceWritesCellLimit)
-    const body = JSON.stringify({ cells: chunk.map(item => item.cell) })
-    try {
-      const answer = await hubApi<{ cells?: Array<CellResult | null> | null } | null | undefined>(priceWritesPath, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('quick-edit-prices') }, body })
-      const cells = Array.isArray(answer?.cells) ? answer.cells : []
-      outcomes.push(...chunk.map((item, index) => { const cell = cells[index]; return cell && typeof cell === 'object' ? cellOutcome(item, cell) : refused(undefined) }))
-    } catch (error) {
-      chunk.forEach(() => outcomes.push(refused(error)))
-    }
-  }
-  return outcomes
+  const outcomes = await sendVariantBulkRows(planned.map(item => item.cell), quickPriceReason)
+  return planned.map((item, index) => { const outcome = outcomes[index]; return outcome?.ok ? cellOutcome(item, outcome.result) : refused(outcome?.error) })
 }
 
 // Writes every draft in its order and answers each, as the window answered them one request at a time.

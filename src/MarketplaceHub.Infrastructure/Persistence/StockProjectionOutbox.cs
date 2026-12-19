@@ -40,7 +40,12 @@ internal static class StockProjectionOutbox
     // connection only; the dispatch sends the offer's current values and only the offers whose price changed go out.
     // priceChanged: whether an offer's save changed its price (a PRICE_EDIT send) or only its safety stock or status (a
     // stock send); null when every offer given was repriced.
-    public static async Task EnqueuePriceChangesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<ChannelOffer> offers, DateTimeOffset now, CancellationToken cancellationToken, Func<ChannelOffer, bool>? priceChanged = null)
+    public static Task EnqueuePriceChangesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<ChannelOffer> offers, DateTimeOffset now, CancellationToken cancellationToken, Func<ChannelOffer, bool>? priceChanged = null) =>
+        EnqueueOfferChangesAsync(db, tenantId, [.. offers.Select(offer => OfferQueuedChange.Of(offer, priceChanged is null || priceChanged(offer)))], now, cancellationToken);
+
+    // The same, for offer edits taken when each was made (OfferQueuedChange): an offer edited twice in one unit of work (the bulk
+    // write, POST /variants/bulk-writes) queues each edit under the key its versions gave then, as two single requests would.
+    public static async Task EnqueueOfferChangesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<OfferQueuedChange> offers, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var changed = offers.Where(offer => offer.Status == "ACTIVE").ToList();
         if (changed.Count == 0) return;
@@ -57,7 +62,7 @@ internal static class StockProjectionOutbox
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => new StockProjectionTarget(offer.ConnectionId, offer.VariantId,
-                priceChanged is null || priceChanged(offer) ? $"price:{offer.Id:N}:p{offer.PriceVersion}" : $"offer:{offer.Id:N}:v{offer.Version}",
+                offer.PriceChanged ? $"price:{offer.OfferId:N}:p{offer.PriceVersion}" : $"offer:{offer.OfferId:N}:v{offer.Version}",
                 StockProjectionOutboxPolicy.PriceChangeDedupKey(offer.ConnectionId, offer.VariantId, offer.PriceVersion, offer.Version)))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
@@ -105,9 +110,12 @@ internal static class StockProjectionOutbox
             .Where(job => job.TenantId == tenantId && dedupKeys.Contains(job.JobDedupKey))
             .Select(job => job.JobDedupKey)
             .ToHashSetAsync(StringComparer.Ordinal, cancellationToken);
+        // The keys of the jobs this unit of work holds already, read once (the tracker's Local view runs a change detection on
+        // every read: once per target was most of a thousand-offer save's time); each job added below joins them.
+        var local = db.IntegrationJobs.Local.Where(job => job.TenantId == tenantId).Select(job => job.JobDedupKey).ToHashSet(StringComparer.Ordinal);
         foreach (var target in targets)
         {
-            if (existing.Contains(target.DedupKey) || db.IntegrationJobs.Local.Any(job => job.TenantId == tenantId && job.JobDedupKey == target.DedupKey)) continue;
+            if (existing.Contains(target.DedupKey) || !local.Add(target.DedupKey)) continue;
             var payload = JsonSerializer.Serialize(new { variantId = target.VariantId, sourceEventId = target.SourceEventId });
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, target.ConnectionId, MarketplaceJobTypes.StockProjectionDispatch, payload, target.DedupKey, CorrelationId(target.VariantId), now)
             {
@@ -119,4 +127,12 @@ internal static class StockProjectionOutbox
     }
 
     internal static bool StoredExternalWritesEnabled(string? settingsJson) => ConnectionSettings.ExternalWritesEnabled(settingsJson);
+}
+
+// One offer edit as the outbox takes it, read when the edit was made: its versions then name the send (its dedup key and
+// source event). PriceChanged: the edit changed the offer's price (a PRICE_EDIT send), else only its safety stock or status.
+internal readonly record struct OfferQueuedChange(Guid OfferId, Guid ConnectionId, Guid VariantId, string Status, long PriceVersion, long Version, bool PriceChanged)
+{
+    public static OfferQueuedChange Of(ChannelOffer offer, bool priceChanged) =>
+        new(offer.Id, offer.ConnectionId, offer.VariantId, offer.Status, offer.PriceVersion, offer.Version, priceChanged);
 }

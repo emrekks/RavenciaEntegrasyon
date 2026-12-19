@@ -13,7 +13,7 @@ import { hubApi } from '../../../shared/api'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import type { Product } from '../shared'
 import { testProduct, testVariant, testVariantPlatformStatus } from '../../../test/product'
-import { answerPriceWrites, priceWritesPath } from '../../../test/price-writes'
+import { answerBulkWrites, bulkWritesPath } from '../../../test/bulk-writes'
 
 // Typing in the quick edit table makes drafts only (owner, 18 Nov 2026): no request goes out until Kaydet is pressed and
 // confirmed; Tümüne Uygula fills drafts too; Vazgeç and Esc put the saved values back; closing asks first.
@@ -58,7 +58,7 @@ let root: Root
 let closed = 0
 const results: Array<[string, string, string]> = []
 const sent: Array<{ path: string; method?: string; body: { onHand?: number; expectedOnHand?: number } }> = []
-// The price saves of a Kaydet: one POST /variants/price-writes each (its single writes are recorded in sent / calls).
+// The stock and price saves of a Kaydet: one POST /variants/bulk-writes each (its single writes are recorded in sent / calls).
 const batches: Array<{ key?: string; cells: number }> = []
 async function render(mode: 'stock' | 'price' = 'stock', connections: unknown[] = [], products: Product[] = [product]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -110,9 +110,9 @@ beforeEach(() => {
     return {} as never
   }
   vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
-    if (path !== priceWritesPath) return single(path, init)
-    batches.push({ key: (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'], cells: JSON.parse(String(init?.body)).cells.length })
-    return answerPriceWrites(init, single) as never
+    if (path !== bulkWritesPath) return single(path, init)
+    batches.push({ key: (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'], cells: JSON.parse(String(init?.body)).rows.length })
+    return answerBulkWrites(init, single) as never
   })
   container = document.createElement('div')
   document.body.append(container)
@@ -232,7 +232,7 @@ describe('ProductQuickEditModal drafts', () => {
     expect(dialog()?.textContent).toContain('1 fiyat hücresi değişecek')
     await click(dialogButton('Kaydet'))
     expect(sent.some(call => call.path.endsWith('/default-prices') && call.method === 'PATCH')).toBe(true)
-    expect(batches).toEqual([{ key: expect.stringMatching(/^quick-edit-prices:/), cells: 1 }])
+    expect(batches).toEqual([{ key: expect.stringMatching(/^variant-bulk-writes:/), cells: 1 }])
   })
 
   it('a double click on Kaydet in the dialog saves once', async () => {
@@ -541,7 +541,7 @@ describe('ProductQuickEditModal price conflicts and per-offer following', () => 
       if (!refused && path.startsWith('/channel-offers/o-') && init?.method === 'PATCH') { refused = true; throw new ApiRequestError('Fiyat başka bir işlemle değişti.', 412, 'PRECONDITION_FAILED') }
       return {} as never
     }
-    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => path === priceWritesPath ? answerPriceWrites(init, single) as never : single(path, init))
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => path === bulkWritesPath ? answerBulkWrites(init, single) as never : single(path, init))
   })
 
   // BUG 1: only the list price was typed; the sale price is taken as it is stored now, never the value the window opened with.

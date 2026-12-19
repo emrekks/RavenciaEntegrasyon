@@ -1,6 +1,7 @@
 import { ApiRequestError, hubApi } from '../../shared/api'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { parseTrCount } from '../../shared/tr-number'
+import { bulkWriteError, sendVariantBulkRows } from './variant-bulk-write'
 
 // Stock edits never send a difference computed against a number the screen loaded earlier: the new on-hand value
 // goes out as an absolute value together with the value it replaces, and the server refuses it (409 STOCK_CHANGED)
@@ -38,6 +39,23 @@ export function isStaleStockError(error: unknown) {
 export function stockErrorMessage(error: unknown) {
   if (isStaleStockError(error)) return error instanceof Error && error.message ? error.message : 'Stok başka bir işlemle değişti; güncel değeri kontrol edip yeniden deneyin.'
   return error instanceof Error && error.message ? error.message : 'Stok kaydedilemedi.'
+}
+
+// The same writes as rows of the bulk write (POST /variants/bulk-writes): a thousand variants a request instead of one
+// request each (owner report 19 Dec 2026), each row still the compare-and-set above, answered on its own.
+export async function saveVariantStockSets(updates: VariantStockSet[], reason: string) {
+  const changed = updates.filter(update => update.onHand !== update.expectedOnHand)
+  const outcomes = await sendVariantBulkRows(changed.map(update => ({ variantId: update.variantId, stock: { onHand: update.onHand, expectedOnHand: update.expectedOnHand } })), reason)
+  const saved: VariantStockSet[] = []
+  const failed: VariantStockFailure[] = []
+  changed.forEach((update, index) => {
+    const outcome = outcomes[index]
+    const answer = outcome?.ok ? outcome.result.stock : undefined
+    if (answer?.status === 200) { saved.push(update); return }
+    const error = answer ? bulkWriteError(answer) : outcome && !outcome.ok ? outcome.error : undefined
+    failed.push({ variantId: update.variantId, sku: update.sku, message: stockErrorMessage(error), stale: isStaleStockError(error) })
+  })
+  return { saved, failed }
 }
 
 // Runs every update even when some fail, so one stale or invalid row does not leave the rest unsaved.
