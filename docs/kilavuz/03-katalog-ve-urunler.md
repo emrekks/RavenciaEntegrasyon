@@ -246,9 +246,11 @@ Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filt
   dokunmaz. Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir; filtre alanları alt sayfada alt alta, gruplar altında
   açılır. Filtrede açık işlemler: Fiyat Düzenle ve Stok Düzenle (kısa pencere, `FilterPriceStockWindow.tsx`: bir kural bütün
   varyantlara; fiyatta Değeri Yaz, Yüzde ve Tutar Artır / Azalt, Panel Fiyatı ya da bir mağaza; stokta Değeri Yaz, Artır, Azalt;
-  **Liste Fiyatına da Uygula** ilk açılışta işaretlidir: boş liste fiyatı kutusu satış kutusunun değerini ya da değişimini alır,
-  böylece 999 / 999 bir varyantta "%10 artır" iki fiyatı birlikte taşır; yazılan liste fiyatı yazıldığı gibi geçer; aynı seçenek
-  Toplu Düzenleme'nin fiyat satırının altında da vardır; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
+  **Liste Fiyatına da Uygula** ilk açılışta işaretlidir ve liste kutusu boşken çalışır: yüzde ve tutar işlemi liste fiyatına da
+  uygulanır (999 / 999'da "%10 artır" iki fiyatı taşır, 1.500 / 999'un indirimi korunur); Değeri Yaz liste fiyatını yalnız yeni
+  satış fiyatının altındaysa ona yükseltir (1.500 / 999'a 1.200: 1.500 / 1.200; 999 / 999'a 1.200: 1.200 / 1.200), onay kaç liste
+  fiyatının yükseleceğini söyler; yazılan liste fiyatı yazıldığı gibi geçer; aynı seçenek Toplu Düzenleme'nin fiyat satırının altında
+  da vardır, orada taslak hücreler yeni liste fiyatını gösterir; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
   kalan varyant nedeniyle atlanır; onay "Filtredeki 223 ürünün 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
   büyük değişim ayrıca söylenir; yazılamayan varyantlar bildirimde nedenleriyle), Değer Ata (Uygula bir kez daha sorar:
   "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,

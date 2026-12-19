@@ -67,7 +67,9 @@ export const selectors = {
   ].join(', '),
   /** K6 (b): one-line labels. */
   labels: 'button, a.rr-btn, [role="tab"]',
-  /** K6 (b): buttons that are cards (several text lines by design; .pbulk-item: a Toplu İşlemler panel item, its name over its description). */
+  /** K6 (b): buttons that are cards (several text lines by design). .pbulk-item: an item of the Ürünler Toplu İşlemler panel, the
+   *  locked draft E "Mega Menü" (owner, 18 Dec 2026, bulk-actions.ts): its name over its description, which takes two lines in the
+   *  narrower columns of a 1262 px or smaller list (checked 19 Dec 2026 with the products-head-bulk layout scenario). */
   labelExempt: '.rr-metrics, .invoice-reference-metrics, td, .invoice-reference-row, .pbulk-item',
   /** K9: summary card strips. */
   strips: '.rr-metrics, .invoice-reference-metrics, .reports-kpis',

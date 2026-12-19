@@ -17,7 +17,7 @@ import type { BulkTarget } from './bulk-selection'
 import { failureDetails, planFilterPrices, planFilterStock, priceConfirmation, stockActionOptions, stockConfirmation, type FilterSkip, type StockAction } from './filter-price-stock'
 import { productFamilyKey } from './product-family-key'
 import { savePriceCells } from './quick-edit-price-save'
-import { priceOperationOptions, type PriceOperation } from './quick-price-operations'
+import { mirroredListHint, priceOperationOptions, type PriceOperation } from './quick-price-operations'
 import { useFilterVariants } from './use-filter-variants'
 import './filter-price-stock.css'
 
@@ -110,7 +110,7 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
           <input className="rr-in rr-num" inputMode="decimal" autoComplete="off" value={sale} disabled={busy} onChange={event => setSale(event.target.value)} aria-label="Satış Fiyatı" /></label>
         {column.takesListPrice && <label className="rr-fld"><small>{percent ? 'Liste Fiyatı (%)' : 'Liste Fiyatı (₺)'}</small>
           <input className="rr-in rr-num" inputMode="decimal" autoComplete="off" value={list} disabled={busy} onChange={event => setList(event.target.value)} aria-label="Liste Fiyatı"
-            placeholder={mirrorList ? 'Satışla Aynı' : undefined} /></label>}
+            placeholder={mirrorList ? mirroredListHint(operation) : undefined} /></label>}
       </div>
       : <div className="fps-fields">
         <label className="rr-fld"><small>İşlem</small><PanelSelect ariaLabel="İşlem" value={action} disabled={busy} width={180} options={stockActionOptions} onChange={setAction} /></label>

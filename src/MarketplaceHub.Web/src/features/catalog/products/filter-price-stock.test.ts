@@ -72,8 +72,9 @@ describe('the filter-wide price change', () => {
     ])
   })
 
-  // Liste Fiyatına da Uygula (ticked at first): the empty list box takes the sale box, so "%10 artır" moves a 999 / 999 variant's
-  // both prices; unticked, the list price stays and a variant whose sale price would pass it is left out. A list price typed wins.
+  // Liste Fiyatına da Uygula (ticked at first): with the list box empty a percent or an amount moves the list price too, so "%10 artır"
+  // moves a 999 / 999 variant's both prices; unticked, the list price stays and a variant whose sale price would pass it is left out.
+  // A list price typed wins.
   it('Liste Fiyatına da Uygula moves the list price by the sale price’s rule unless a list price is typed', () => {
     const items = [priced('A', 999, 999), priced('B', 100, 150)]
     const plan = (edit: { operation: 'SET' | 'PERCENT_UP'; sale: string; list: string; mirrorList: boolean }) => {
@@ -88,11 +89,35 @@ describe('the filter-wide price change', () => {
     expect(on.cells.map(cell => [cell.sku, cell.after])).toEqual([['A', { listPrice: 1098.9, salePrice: 1098.9 }], ['B', { listPrice: 165, salePrice: 110 }]])
     expect(on.by).toEqual({ sale: 10, list: 10 })
     expect(priceConfirmation({ products: 223, plan: on, column: columns[0], operation: 'PERCENT_UP' }).lines[0]).toBe('Filtredeki 223 ürünün 2 varyantında satış ve liste fiyatı %10 artırılacak.')
+    const discounted = planFilterPrices([priced('C', 999, 1500)], columns, { columnId: 'PANEL', operation: 'PERCENT_UP', sale: '10', list: '', mirrorList: true }, key)
+    expect(discounted.ok && discounted.plan.cells[0].after).toEqual({ listPrice: 1650, salePrice: 1098.9 })
     const typed = plan({ operation: 'PERCENT_UP', sale: '10', list: '20', mirrorList: true })
     expect(typed.cells.map(cell => cell.after)).toEqual([{ listPrice: 1198.8, salePrice: 1098.9 }, { listPrice: 180, salePrice: 110 }])
-    const set = plan({ operation: 'SET', sale: '1200', list: '', mirrorList: true })
-    expect(set.cells.map(cell => cell.after)).toEqual([{ listPrice: 1200, salePrice: 1200 }, { listPrice: 1200, salePrice: 1200 }])
-    expect(priceRuleText('SET', set.by)).toBe('satış ve liste fiyatı 1.200,00 ₺ yapılacak')
+  })
+
+  // Değeri Yaz never overwrites a list price with the box ticked: one below the new sale price is raised to it, one above stays, so
+  // a discount (1.500 / 999) is kept; the confirmation says how many list prices rise.
+  it('Değeri Yaz raises only a list price below the new sale price, and says how many', () => {
+    const items = [priced('A', 999, 999), priced('C', 999, 1500), priced('D', 1100, 1300)]
+    const result = planFilterPrices(items, columns, { columnId: 'PANEL', operation: 'SET', sale: '1200', list: '', mirrorList: true }, key)
+    if (!result.ok) throw new Error(result.message)
+    expect(result.plan.cells.map(cell => [cell.sku, cell.after])).toEqual([
+      ['A', { listPrice: 1200, salePrice: 1200 }], ['C', { listPrice: 1500, salePrice: 1200 }], ['D', { listPrice: 1300, salePrice: 1200 }]
+    ])
+    expect(result.plan.raised).toBe(1)
+    expect(priceConfirmation({ products: 3, plan: result.plan, column: columns[0], operation: 'SET' }).lines.slice(0, 2)).toEqual([
+      'Filtredeki 3 ürünün 3 varyantında satış fiyatı 1.200,00 ₺ yapılacak.',
+      '1 varyantın liste fiyatı yeni satış fiyatının altında kaldığı için satış fiyatına yükseltilecek; üstündekiler değişmez.'
+    ])
+    // Unticked, the list price below the new sale price is not raised: that variant is left out.
+    const off = planFilterPrices(items, columns, { columnId: 'PANEL', operation: 'SET', sale: '1200', list: '', mirrorList: false }, key)
+    if (!off.ok) throw new Error(off.message)
+    expect(off.plan.skipped).toEqual([{ reason: 'Liste fiyatı satış fiyatından küçük kalır', skus: ['A'] }])
+    expect(off.plan.raised).toBe(0)
+    // A list price typed is used as typed.
+    const typed = planFilterPrices(items, columns, { columnId: 'PANEL', operation: 'SET', sale: '1200', list: '1400', mirrorList: true }, key)
+    if (!typed.ok) throw new Error(typed.message)
+    expect(typed.plan.cells.map(cell => cell.after.listPrice)).toEqual([1400, 1400, 1400])
   })
 
   it('says the rule in plain words', () => {

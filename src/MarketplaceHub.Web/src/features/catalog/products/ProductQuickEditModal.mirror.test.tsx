@@ -14,9 +14,10 @@ import { ProductQuickEditModal } from './ProductQuickEditModal'
 import { testProduct, testVariant } from '../../../test/product'
 import { answerBulkWrites, bulkWritesPath } from '../../../test/bulk-writes'
 
-// Toplu Düzenleme › Liste Fiyatına da Uygula (19 Dec 2026, ticked at first): the empty list box takes the sale box's value or change,
-// so "%10 artır" moves both prices of a variant whose list price equals its sale price (999 / 999) instead of refusing it for a sale
-// price above its list price. A list price typed is used as typed; unticked, the empty box keeps each list price as before.
+// Toplu Düzenleme › Liste Fiyatına da Uygula (19 Dec 2026, ticked at first), the list box left empty: a percent or an amount moves the
+// list price too, so "%10 artır" moves both prices of a 999 / 999 variant instead of refusing it for a sale price above its list price;
+// Değeri Yaz raises only a list price below the new sale price, so a discount is never lost. A list price typed is used as typed;
+// unticked, the empty box keeps each list price as before.
 const variant = (id: string, size: string, list: number, sale: number) => testVariant({
   id, sku: `SKU-${size}`, modelCode: 'M1', optionSignature: `Renk:Bej|Beden:${size}`, onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY',
   platformStatuses: [], defaultListPrice: list, defaultSalePrice: sale, version: 1, options: { Renk: 'Bej', Beden: size }
@@ -81,6 +82,21 @@ describe('ProductQuickEditModal › Liste Fiyatına da Uygula', () => {
     await render(); await percentUp()
     await type('Satış Fiyatı (%)', '10'); await type('Liste Fiyatı (%)', '20')
     expect(await applyAndSave()).toEqual([['/variants/v1/default-prices', 600, 495], ['/variants/v2/default-prices', 1198.8, 1098.9]])
+  })
+
+  it('Değeri Yaz raises only a list price below the new sale price, and the cells show it before Kaydet', async () => {
+    await render()
+    expect(mirror().checked).toBe(true)
+    expect(document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input[aria-label="Liste Fiyatı (₺)"]')!.placeholder).toBe('Gerekirse Yükselir')
+    await type('Satış Fiyatı (₺)', '700')
+    await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
+    const cell = (name: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${name} liste fiyatı"]`)!.value
+    // Bej S (500 / 450) rises to 700; Bej XL (999 / 999) keeps its 999 over the new 700.
+    expect([cell('Bej S'), cell('Bej XL')]).toEqual(['700,00', '999,00'])
+    await click(button(document.body.querySelector('.rr-m-foot'), 'Kaydet'))
+    await click(button(document.body.querySelector('[role="alertdialog"]'), 'Kaydet'))
+    expect(sent.filter(call => call.path.endsWith('/default-prices')).map(call => [call.path, call.body.listPrice, call.body.salePrice]))
+      .toEqual([['/variants/v1/default-prices', 700, 700], ['/variants/v2/default-prices', 999, 700]])
   })
 
   it('unticked, keeps each list price and refuses the variant whose sale price would pass it', async () => {
