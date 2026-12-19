@@ -69,7 +69,7 @@ describe('the selection bar', () => {
     }
     expect(Array.from(container.querySelectorAll('.pbulk-cat-head em')).map(count => count.textContent)).toEqual(['3 İşlem', '4 İşlem', '3 İşlem', '1 İşlem', '1 İşlem'])
     expect(labels()).toEqual([
-      'Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata', 'Yayınla', 'Pazaryerinde Güncelle', 'Stok ve Fiyatı Gönder', 'Karşılaştır',
+      'Fiyat Düzenle', 'Stok Düzenle', 'Değer Ata', 'Yayınla', 'Ürün Bilgilerini Güncelle', 'Stok ve Fiyatı Gönder', 'Karşılaştır',
       'Satışa Aç', 'Satış Durumunu Güncelle', 'Satışa Kapat', 'Etiketler', 'Seçili Ürünleri Sil'
     ])
     expect(item('Stok ve Fiyatı Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
@@ -82,7 +82,7 @@ describe('the selection bar', () => {
   it('calls the very handler of each action once and closes the panel', () => {
     const handlerOf: Record<string, keyof BulkContext['open']> = {
       'Fiyat Düzenle': 'editPrice', 'Stok Düzenle': 'editStock', 'Değer Ata': 'assignField',
-      Yayınla: 'publish', 'Pazaryerinde Güncelle': 'update', 'Stok ve Fiyatı Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive',
+      Yayınla: 'publish', 'Ürün Bilgilerini Güncelle': 'update', 'Stok ve Fiyatı Gönder': 'resendStock', Karşılaştır: 'compare', 'Satışa Aç': 'activate', 'Satışa Kapat': 'archive',
       'Satış Durumunu Güncelle': 'updateSale', 'Seçili Ürünleri Sil': 'remove'
     }
     for (const [label, handler] of Object.entries(handlerOf)) {
@@ -187,7 +187,7 @@ describe('the selection bar', () => {
     const menu = container.querySelector('[role="menu"]')!
     key(menu, 'ArrowDown')
     key(menu, 'ArrowRight')
-    expect(document.activeElement).toBe(item('Pazaryerinde Güncelle'))
+    expect(document.activeElement).toBe(item('Ürün Bilgilerini Güncelle'))
     key(menu, 'ArrowRight')
     expect(document.activeElement).toBe(item('Satış Durumunu Güncelle'))
     key(menu, 'ArrowRight')
