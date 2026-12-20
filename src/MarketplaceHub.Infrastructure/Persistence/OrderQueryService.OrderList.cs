@@ -15,6 +15,7 @@ internal sealed partial class OrderQueryService
     public async Task<PageResult<OrderListView>> OrdersAsync(Guid tenantId, int limit, int page, string? after, OrderListQuery queryOptions, CancellationToken cancellationToken)
     {
         // The panel is a local read model. Remote reads belong to the scheduled worker.
+        queryOptions = await CargoCompanyFilter.WithPackageNamesAsync(db, tenantId, queryOptions, cancellationToken);
         var sort = NormalizeOrderSort(queryOptions.Sort);
         var query = FilteredOrders(tenantId, queryOptions);
         // Count the filtered result set before applying the page cursor. Counting
@@ -320,7 +321,7 @@ internal sealed partial class OrderQueryService
         query = ApplySearchFilter(query, options);
         query = ApplyPlatformFilter(query, options);
         query = ApplyListingFilters(query, options, tenantId);
-        query = ApplyCargoFilter(query, options, currentPackages);
+        query = CargoCompanyFilter.Orders(query, options, currentPackages);
         query = ApplyDateFilters(query, options);
     }
 
@@ -655,14 +656,6 @@ internal sealed partial class OrderQueryService
         if (options.PartialCancel == true)
             query = query.Where(x => x.DerivedStatus != "CANCELLED" && db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id && line.CancelledQuantity > 0));
         if (listing == "CLOSED") query = query.Where(x => x.DerivedStatus == "DELIVERED" || x.DerivedStatus == "CANCELLED" || x.DerivedStatus == "RETURNED");
-        return query;
-    }
-
-    private static IQueryable<Order> ApplyCargoFilter(IQueryable<Order> query, OrderListQuery options, IQueryable<ShipmentPackage> currentPackages)
-    {
-        var cargo = options.Cargo?.Trim();
-        if (!string.IsNullOrWhiteSpace(cargo) && cargo != "ALL")
-            query = query.Where(x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.CargoProviderExternalId == cargo));
         return query;
     }
 

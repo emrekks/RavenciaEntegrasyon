@@ -244,7 +244,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `RETURN_STATUS_SYNC` | Açık İade Durumu Kontrolü | Okuma | Zamanlayıcı; açık iade yoksa konmaz |
 | `RETURN_RECONCILIATION` | İade Kontrolü | Okuma | Zamanlayıcı |
 | `RETURN_ACTION` | İade Kararı Gönderme | Yazma | Kullanıcı |
-| `RETURN_BULK_ACTION` | Toplu İade Kararı Gönderme (iade başına bir iş, arka planda; sonucu tek bildirimle ve Bildirimler › Çalışanlar sekmesinde) | Yazma | Kullanıcı (İadeler › Toplu Onayla / Reddet) |
+| `RETURN_BULK_ACTION` | Toplu İade Kararı Gönderme (iade başına bir iş, arka planda; sürerken üst çubuktaki Çalışanlar'da, sonucu tek bildirimle zilde) | Yazma | Kullanıcı (İadeler › Toplu Onayla / Reddet) |
 | `EXTERNAL_EFFECT_RECONCILE` | Gönderim Sonucu Doğrulama | Okuma | Sistem (2 dk'da bir süpürme) |
 | `MARKETPLACE_QUESTION_SYNC` | Müşteri Sorularını Çekme | Okuma | Zamanlayıcı |
 | `TRENDYOL_FINANCE_SYNC` / `PAZARAMA_FINANCE_SYNC` / `N11_SETTLEMENT_SYNC` / `HEPSIBURADA_FINANCE_SYNC` | Cari Hesap Ekstresi Çekme / Sipariş Finans Hareketlerini Çekme / Hakediş Kayıtlarını Çekme / Muhasebe Kayıtlarını Çekme | Okuma | Zamanlayıcı (Cari Hesap ve Masraf Çekimi; yalnız canlı mağaza) |
@@ -535,6 +535,22 @@ _Son doğrulama: 9 Aralık 2026._
   Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
+- **Çalışanlar** (üst çubukta zilin sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
+  kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
+  pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).
+  Biten iş listeden ve sayaçtan hemen kalkar, açık kartı da kapanır; liste boşsa "Çalışan İşlem Yok" yazar. Sonuç zile düşer:
+  - Toplu iade kararı: sunucunun tek bitiş bildirimi (`background-run:`; başlık, kaç iadenin sonuçlandığı, hatalar, iadeler).
+  - Pazaryeri gönderimi: önce gönderimi başlatan ekranın sonucu (tarayıcı işi izler, sonucu bildirim kutusuna yazar ve
+    anlattığı işleri bildirimde `settledJobIds` olarak adlandırır). Hiçbir tarayıcı anlatmadıysa (sekme ya da pencere kapandı,
+    sayfa yenilendi, gönderim tarayıcının 30 dakikalık takibinden uzun sürdü) sunucu anlatır: gönderimin son işi kuyruğa
+    girdikten 35 dk ve bittikten 1 dk sonra, gönderim başına tek ortak bildirim (`send-result:`). Başlık işlem ve sonuç
+    ("Ürün Bilgisi Güncellemesi Kısmen Tamamlandı"), metin model ya da ürün sayısı, pazaryeri, kaç kartın gittiği ve
+    gitmeyenlerin nedeni; bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
+    Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer. Yeni bir güncellemenin yerini aldığı gönderim
+    anlatılmaz (yenisi anlatır); otomatik gönderimler (gece, sipariş stoku, fiyat değişikliği) hiç anlatılmaz.
+  (`RunningWorkButton.tsx`, `RunningWorkList.tsx`; `BackgroundRunService.cs` › `ActiveAsync`; `RunningSendNoticeText.cs` ›
+  `RunningSendNoticePolicy`; `RunningSendNotices.cs` › `RaiseAsync`, Worker'ın 2 dk'lık etki süpürmesiyle; `notifications.ts` ›
+  `settledSendJobs`.)
 
 ## 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
 _Son doğrulama: 17 Aralık 2026 (değişiklik tespiti `ChangeDetection` adımına alındı, `AppendOnlyGuard` tek geçiş, sürecin ilk kaydı bütçe uyarısı yazmaz; önceki: 10 Aralık 2026, büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; ARC-002 kapanış faz A: hata politikası tablosu, adım başına süre bütçesi ve atlama envanteri; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._

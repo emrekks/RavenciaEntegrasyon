@@ -16,7 +16,7 @@ export function lineCancel(line: Pick<OrderLine, 'orderedQuantity' | 'cancelledQ
 // The text under a partly cancelled line's price; null for any other line.
 export function partialQuantityText(line: Pick<OrderLine, 'orderedQuantity' | 'cancelledQuantity'>) {
   const state = lineCancel(line)
-  return state.partial ? `${state.ordered} → ${state.active} adet · ${state.cancelled} iptal` : null
+  return state.partial ? `${state.ordered} → ${state.active} adet, ${state.cancelled} iptal` : null
 }
 
 const isCancelledWhole = (order: Pick<Order, 'derivedStatus'>) => order.derivedStatus.toUpperCase() === 'CANCELLED'

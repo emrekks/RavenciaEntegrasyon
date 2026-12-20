@@ -4,17 +4,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The bell's Çalışanlar tab: the tenant's running background runs with their counts, read from their items (no counter is
-// stored, so two jobs closing items at once never race on one). Read only.
-internal sealed partial class BackgroundRunService(AppDbContext db, TimeProvider timeProvider) : IBackgroundRunService
+// The top bar's Çalışanlar: the tenant's running background runs with their counts, read from their items (no counter is
+// stored, so two jobs closing items at once never race on one). A run that ended is not listed: its end notice tells it. Read only.
+internal sealed partial class BackgroundRunService(AppDbContext db) : IBackgroundRunService
 {
     private const int MaximumListed = 20;
 
     public async Task<IReadOnlyList<BackgroundRunView>> ActiveAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        var finishedSince = timeProvider.GetUtcNow() - BackgroundRunPolicy.FinishedVisibleFor;
         var runs = await db.Set<BackgroundRun>().AsNoTracking()
-            .Where(x => x.TenantId == tenantId && (x.Status == BackgroundRunStatuses.Running || x.CompletedAt >= finishedSince))
+            .Where(x => x.TenantId == tenantId && x.Status == BackgroundRunStatuses.Running)
             .OrderByDescending(x => x.CreatedAt).Take(MaximumListed).ToListAsync(cancellationToken);
         if (runs.Count == 0) return [];
         var runIds = runs.Select(x => x.Id).ToArray();

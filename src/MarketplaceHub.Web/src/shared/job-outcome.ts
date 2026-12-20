@@ -341,7 +341,7 @@ export function groupedOutcomeFeedback(jobs: readonly FollowedJob[], outcomes: r
     byPlatform.set(name, counts)
   })
   const lines = [...byPlatform].map(([name, counts]) => `${name}: ${outcomeOrder.filter(state => counts.get(state)).map(state => `${counts.get(state)} ${noun} ${outcomeWords[state]}`).join(', ')}.`)
-  const problems = outcomes.flatMap((outcome, index) => outcome.reason && outcome.state !== 'scheduled' ? [`${jobs[index]?.platformName ?? 'Pazaryeri'} · ${jobs[index]?.label ?? noun}: ${outcome.reason}.`] : [])
+  const problems = outcomes.flatMap((outcome, index) => outcome.reason && outcome.state !== 'scheduled' ? [`${jobs[index]?.platformName ?? 'Pazaryeri'} (${jobs[index]?.label ?? noun}): ${outcome.reason}.`] : [])
   lines.push(...problems.slice(0, 5))
   if (problems.length > 5) lines.push(`${problems.length - 5} sorun daha var; İşlem Takibi'nde listelenir.`)
   return { ...base, lines }

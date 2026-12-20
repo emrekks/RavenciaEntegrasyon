@@ -153,7 +153,6 @@
   .rv-topbar-backbar { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; container-type: inline-size; }
   .rv-topbar-back { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 44px; margin: 0; padding: 0 8px 0 0; color: var(--rv-color-ink); background: none; border: 0; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .rv-topbar-back-title { min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  .rv-topbar-back-title::before { content: "· "; }
   @container (max-width: 200px) { .rv-topbar-back-title { display: none; } }
   /* A page reached from a list has no back link of its own at the top (the shell draws it): the title block is flush left, the h1 two lines at most. */
   html body .app-shell.stitch-shell main .product-page-heading .product-page-heading-copy.is-solo { grid-template-columns: minmax(0, 1fr); }

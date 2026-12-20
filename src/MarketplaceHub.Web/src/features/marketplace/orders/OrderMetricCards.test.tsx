@@ -36,7 +36,7 @@ describe('order summary cards', () => {
 
   it('reads a store row as packages and units when the packages are known', () => {
     const { host } = render(<OrderMetricCards {...props({ newRows: [{ key: 'ty', code: 'TRENDYOL', name: 'Trendyol', units: 25, packages: 19 }] })} />)
-    expect(card(host, 'Yeni Sipariş').querySelector('.rr-metric-tip-r b')?.textContent).toBe('19 paket · 25 adet')
+    expect(card(host, 'Yeni Sipariş').querySelector('.rr-metric-tip-r b')?.textContent).toBe('19 paket, 25 adet')
   })
 
   it('lists the cargo companies in words under the stores, after a line', () => {
@@ -223,7 +223,7 @@ describe('order summary cards', () => {
     const { host } = render(<OrderMetricCards {...props({ lateRows, resentRows, cancelledRows })} />)
     expect(tip(host, 'Geciken')).toEqual([['Trendyol', '2 paket']])
     expect(tip(host, 'Yeniden Gönderim')).toEqual([['Hepsiburada', '3 paket']])
-    expect(tip(host, 'İptal')).toEqual([['Trendyol', '68 paket · 75 adet'], ['Hepsiburada', '1 kısmi · 2 adet']])
+    expect(tip(host, 'İptal')).toEqual([['Trendyol', '68 paket, 75 adet'], ['Hepsiburada', '1 kısmi, 2 adet']])
     expect(card(host, 'Geciken').className).toBe('rr-bad rr-alert rr-metric-tipped')
     expect(card(host, 'İptal').className).toBe('rr-bad rr-metric-link rr-metric-chipped rr-metric-tipped')
     // The panel says it; a native title would open over it.
@@ -255,7 +255,7 @@ describe('order summary cards', () => {
   })
 
   it('writes an İptal store row with its partly cancelled orders and leaves unknown units out', () => {
-    expect(cancelRowText({ packages: 2, units: 3, partial: 1, partialUnits: 1 })).toBe('2 paket · 3 adet, 1 kısmi · 1 adet')
+    expect(cancelRowText({ packages: 2, units: 3, partial: 1, partialUnits: 1 })).toBe('2 paket, 3 adet; 1 kısmi, 1 adet')
     expect(cancelRowText({ packages: 2, units: undefined, partial: 0, partialUnits: undefined })).toBe('2 paket')
   })
 
@@ -306,8 +306,8 @@ describe('order summary cards', () => {
 // Owner, 23 Nov 2026: the Yeniden Gönderim hover says what it counts.
 describe('resend card hover', () => {
   it('names the exchanges among the resends waiting for the carrier', () => {
-    expect(resentTipText({ packages: 1, exchanges: 1 })).toBe('1 paket · değişim, kargoya verilmesi bekleniyor')
-    expect(resentTipText({ packages: 3, exchanges: 1 })).toBe('3 paket · 1 değişim')
+    expect(resentTipText({ packages: 1, exchanges: 1 })).toBe('1 paket (değişim, kargoya verilmesi bekleniyor)')
+    expect(resentTipText({ packages: 3, exchanges: 1 })).toBe('3 paket, 1 değişim')
     expect(resentTipText({ packages: 2, exchanges: 0 })).toBe('2 paket')
     expect(resentTipText({ packages: 2 })).toBe('2 paket')
   })

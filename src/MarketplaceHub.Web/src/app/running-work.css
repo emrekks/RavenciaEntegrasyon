@@ -6,7 +6,6 @@
   .rv-work-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .rv-work-top strong { min-width: 0; font-size: 13px; font-weight: 600; }
   .rv-work-state { flex: none; color: var(--rv-color-primary-text); font-size: 12px; font-weight: 600; }
-  .rv-work-card.is-finished .rv-work-state { color: var(--rv-color-muted); }
   .rv-work-card progress { width: 100%; height: 6px; accent-color: var(--rv-color-primary, currentColor); }
   .rv-work-counts { margin: 0; color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .rv-work-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; color: var(--rv-color-muted); font-size: 12px; }

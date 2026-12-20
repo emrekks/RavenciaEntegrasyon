@@ -38,7 +38,7 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
     const others = conflict.options.filter(item => item.externalId !== kept.externalId)
     const confirmed = await confirm({
       title: 'Diğer Eşlemeler Kaldırılsın mı?',
-      message: `“${conflict.localValueName}” (${conflict.categoryName} · ${conflict.attributeName}) için yalnızca “${kept.name}” kalacak; ${others.map(option => `“${option.name}”`).join(', ')} bu kategoriden kaldırılacak.`,
+      message: `“${conflict.localValueName}” (${conflict.categoryName}, ${conflict.attributeName}) için yalnızca “${kept.name}” kalacak; ${others.map(option => `“${option.name}”`).join(', ')} bu kategoriden kaldırılacak.`,
       confirmLabel: 'Kaldır ve Bunu Tut',
       destructive: true
     })
@@ -187,7 +187,7 @@ export function MappingConflictsPanel({ connectionId, platformLabel, onNotice, e
           {same.map(conflict => {
             const key = `${conflict.scopeExternalId}:${conflict.localValueId}`
             return <li key={key}>
-              <div className="mapping-conflict-head"><strong>{conflict.localValueName}</strong><span>{conflict.categoryName} · {conflict.attributeName}</span></div>
+              <div className="mapping-conflict-head"><strong>{conflict.localValueName}</strong><span>{conflict.categoryName}, {conflict.attributeName}</span></div>
               <div className="mapping-conflict-options">
                 {conflict.options.map(option => <button type="button" key={option.externalId} disabled={busyKey !== ''} onClick={() => void keep(conflict, option)} title={`Yalnızca “${option.name}” kalsın`}>
                   {option.name}{option.externalId === conflict.templateExternalId ? <em>Şablon</em> : null}<b>Bunu Tut</b>

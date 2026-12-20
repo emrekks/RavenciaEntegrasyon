@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { UiIcon } from '../shared/components'
-import { backgroundRunsQuery, runningRunCount, runningSendList, runningSendsQuery } from '../shared/background-runs'
+import { backgroundRunsQuery, runningRuns, runningSendList, runningSendsQuery } from '../shared/background-runs'
 import { useDismissable } from '../shared/hooks/useDismissable'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
@@ -28,12 +28,14 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
   const wrapRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
-  const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: query => runningRunCount(query.state.data) > 0 ? 15_000 : idlePoll() })
+  const runs = useQuery({ ...backgroundRunsQuery, refetchInterval: query => runningRuns(query.state.data).length > 0 ? 15_000 : idlePoll() })
   const sends = useQuery({ ...runningSendsQuery, refetchInterval: query => runningSendList(query.state.data).length > 0 ? 15_000 : idlePoll() })
-  // A failed or odd answer never takes the top bar down: no runs, no sends.
-  const runList = Array.isArray(runs.data) ? runs.data : []
+  // Only the work going on now (owner, 20 Dec 2026: "sonuçlar bildirim kutusunda olsun, buradan kalksın"): a run that ended
+  // leaves the list and the count as soon as it is read, its result is the bell's notice. A failed or odd answer never takes
+  // the top bar down: no runs, no sends.
+  const runList = runningRuns(runs.data)
   const sendList = runningSendList(sends.data)
-  const running = runningRunCount(runList) + sendList.length
+  const running = runList.length + sendList.length
   // Opening reads both again unless they were just read: what the popover lists is what goes on now.
   const toggle = () => {
     if (!open) for (const queryKey of [backgroundRunsQuery.queryKey, runningSendsQuery.queryKey]) void client.refetchQueries({ queryKey, exact: true, stale: true })

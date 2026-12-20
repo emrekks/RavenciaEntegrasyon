@@ -42,13 +42,13 @@ export function exchangeNoPackageNote(platformCode: string | null | undefined) {
 
 /** The tag's hover: the exchange package as the marketplace named it, or that it named none. */
 export function exchangeResendTitle(resend: OrderExchangeResend, platformCode: string | null | undefined = 'TRENDYOL') {
-  const carrier = [resend.cargoProviderName, resend.cargoTrackingNumber].filter(Boolean).join(' · ')
+  const carrier = [resend.cargoProviderName, resend.cargoTrackingNumber].filter(Boolean).join(' ')
   if (!resend.packageId) {
     return isHepsiburada(platformCode)
-      ? `Değişim onaylandı; Hepsiburada değişim paketini talepte bildirmez${resend.shipped ? ` · kargoya verildi${manual(resend) ? ' (elle işaretlendi)' : ''}` : ''}.`
+      ? `Değişim onaylandı; Hepsiburada değişim paketini talepte bildirmez${resend.shipped ? `; kargoya verildi${manual(resend) ? ' (elle işaretlendi)' : ''}` : ''}.`
       : `Değişim onaylandı olarak işaretlendi; ${exchangePlatform(platformCode).name} değişim paketini bildirmedi.`
   }
-  return `Değişim paketi ${resend.packageId}${carrier ? ` · ${carrier}` : ''}${resend.shipped ? ` · kargoya verildi${manual(resend) ? ' (elle işaretlendi)' : ''}` : ''}`
+  return `Değişim paketi ${resend.packageId}${carrier ? `, ${carrier}` : ''}${resend.shipped ? `, kargoya verildi${manual(resend) ? ' (elle işaretlendi)' : ''}` : ''}`
 }
 
 /**

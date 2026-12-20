@@ -178,9 +178,9 @@ public sealed class OrderSummaryFiguresEquivalencePostgreSqlTests(PostgreSqlTena
                            select new { OrderId = grouped.Key, Units = grouped.Sum(line => line.OrderedQuantity > line.CancelledQuantity ? line.OrderedQuantity - line.CancelledQuantity : 0m) })
             .ToDictionaryAsync(x => x.OrderId, x => x.Units);
         var known = pairs.Select(x => x.OrderId).ToHashSet();
-        var rows = pairs.Select(x => (x.OrderId, Cargo: x.Cargo.Trim()))
+        var rows = pairs.Select(x => (x.OrderId, Cargo: CargoCompanies.Name(x.Cargo) ?? ""))
             .Concat(units.Keys.Where(id => !known.Contains(id)).Select(id => (OrderId: id, Cargo: "")));
-        return rows.GroupBy(x => x.Cargo)
+        return rows.GroupBy(x => x.Cargo, StringComparer.OrdinalIgnoreCase)
             .Select(group => { var ids = group.Select(x => x.OrderId).Distinct().ToList(); return new OrderCargoCountView(group.Key, ids.Count, ids.Sum(id => units.GetValueOrDefault(id))); })
             .OrderByDescending(x => x.Orders).ThenBy(x => x.Cargo, StringComparer.Ordinal).ToList();
     }

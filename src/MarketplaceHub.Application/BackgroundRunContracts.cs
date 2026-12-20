@@ -38,8 +38,6 @@ public static class BackgroundRunPolicy
     public static string NoticeKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}";
     // The bell keeps the newest of them, like the other server notices.
     public const int NoticeListLimit = 20;
-    // A finished run stays on the Çalışanlar tab this long, so it is seen leaving rather than vanishing.
-    public static readonly TimeSpan FinishedVisibleFor = TimeSpan.FromMinutes(2);
     // Finished runs are removed after this; a running one never.
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     // Orders named in the end notice before "ve N iade daha" (the message holds 2000 characters).
@@ -55,7 +53,8 @@ public sealed record BackgroundRunDetailView(BackgroundRunView Run, IReadOnlyLis
 
 public interface IBackgroundRunService
 {
-    // The tenant's running runs and the ones finished within BackgroundRunPolicy.FinishedVisibleFor, newest first.
+    // The tenant's running runs, newest first. A run leaves the list as it ends (owner, 20 Dec 2026: "sonuçlar bildirim
+    // kutusunda olsun, buradan kalksın"): its result is its end notice in the bell.
     Task<IReadOnlyList<BackgroundRunView>> ActiveAsync(Guid tenantId, CancellationToken cancellationToken);
     // The subjects (return claims) of the tenant's open run items: the lists mark them "Sırada".
     Task<IReadOnlyList<Guid>> OpenSubjectsAsync(Guid tenantId, CancellationToken cancellationToken);

@@ -87,7 +87,7 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
         IReadOnlyList<RunningSendView> sends;
         await using (var db = fixture.CreateContext())
             // This browser was answered with the automatic stock job (its send reused it) and an ended one, and names one of nobody's.
-            sends = await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(tenantId, [keys["ty-automatic-stock"], keys["ty-ended"], Guid.NewGuid()], CancellationToken.None);
+            sends = await new BackgroundRunService(db).RunningSendsAsync(tenantId, [keys["ty-automatic-stock"], keys["ty-ended"], Guid.NewGuid()], CancellationToken.None);
 
         string Key(string name) => $"{keys[name]:N}";
         Assert.Equal([
@@ -106,12 +106,40 @@ public sealed class RunningSendsPostgreSqlTests(PostgreSqlTenantIsolationFixture
         Assert.Contains(resend.ProductId!.Value, new[] { cards[0].Id, cards[1].Id });
     }
 
+    // Owner, 20 Dec 2026: "sonuçlar bildirim kutusunda olsun, buradan kalksın": a run that ended a moment ago is not listed; its
+    // end notice tells it.
+    [PostgreSqlFact]
+    public async Task Only_the_background_runs_going_on_are_listed()
+    {
+        var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+        var now = DateTimeOffset.UtcNow;
+        BackgroundRun Run(string title, string status) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seeded.Tenant.Id,
+            ActorUserId = Guid.NewGuid(),
+            Kind = BackgroundRunKinds.ReturnBulkApprove,
+            Title = title,
+            Status = status,
+            Total = 2,
+            CreatedAt = now.AddMinutes(-1),
+            CompletedAt = status == BackgroundRunStatuses.Completed ? now : null
+        };
+        await using (var db = fixture.CreateContext())
+        {
+            db.Set<BackgroundRun>().AddRange(Run("Toplu İade Kabulü", BackgroundRunStatuses.Running), Run("Toplu İade Reddi", BackgroundRunStatuses.Completed));
+            await db.SaveChangesAsync();
+        }
+        await using (var read = fixture.CreateContext())
+            Assert.Equal(["Toplu İade Kabulü"], (await new BackgroundRunService(read).ActiveAsync(seeded.Tenant.Id, CancellationToken.None)).Select(run => run.Title));
+    }
+
     [PostgreSqlFact]
     public async Task Nothing_is_listed_when_no_person_has_a_send_going_on()
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
-        Assert.Empty(await new BackgroundRunService(db, TimeProvider.System).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
+        Assert.Empty(await new BackgroundRunService(db).RunningSendsAsync(seeded.Tenant.Id, [], CancellationToken.None));
     }
 
     private async Task<Guid> VariantOfAsync(Guid tenantId, Guid cardId)

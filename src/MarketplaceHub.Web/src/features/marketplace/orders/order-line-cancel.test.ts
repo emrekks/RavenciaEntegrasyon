@@ -16,7 +16,7 @@ describe('order line cancellations', () => {
   })
 
   it('writes a partly cancelled line as what was ordered, what is left and what was cancelled', () => {
-    expect(partialQuantityText(lines[1])).toBe('2 → 1 adet · 1 iptal')
+    expect(partialQuantityText(lines[1])).toBe('2 → 1 adet, 1 iptal')
     expect(partialQuantityText(lines[0])).toBeNull()
     expect(partialQuantityText(lines[2])).toBeNull()
   })
