@@ -93,5 +93,5 @@ export function readToastReport(value: unknown): ToastReport | undefined {
 
 /** One line for a list: each marketplace with its status ("Trendyol: Gönderiliyor · Shopify: Gönderilmedi"). */
 export function toastReportSummary(report: ToastReport) {
-  return report.blocks.map(block => block.status ? `${block.name}: ${toastReportStatusLabels[block.status]}` : block.name).join(' · ')
+  return report.blocks.map(block => block.status ? `${block.name}: ${toastReportStatusLabels[block.status]}` : block.name).join(', ')
 }

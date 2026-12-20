@@ -714,7 +714,7 @@ function attentionNotification(notice: AttentionNotice, previous?: AppNotificati
   const items: NotificationSubject[] = notice.items.slice(0, 50).map(item => ({
     kind: 'product',
     id: item.productId ?? undefined,
-    label: `${item.label}${item.barcodes.length > 0 ? ` · ${item.barcodes.join(', ')}` : ''}`.slice(0, 160),
+    label: `${item.label}${item.barcodes.length > 0 ? ` (${item.barcodes.join(', ')})` : ''}`.slice(0, 160),
     href: item.productId ? notificationLinks.product(item.productId) : undefined
   }))
   const target = expired

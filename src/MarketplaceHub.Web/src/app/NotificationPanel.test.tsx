@@ -67,11 +67,11 @@ describe('notification panel', () => {
       }))
       const lines = Array.from(row('Stoğa Dönen')!.querySelectorAll('.rv-stock-returns-line'))
       expect(lines.map(line => line.textContent)).toEqual([
-        '1 ×MZ030DDEY · Hardal / XL · Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz',
-        '1 ×MZ018HD · Yeşil / XL · Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz'
+        '1 ×MZ030DDEY, Hardal / XL, Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz',
+        '1 ×MZ018HD, Yeşil / XL, Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz'
       ])
       // The long name is cut on screen by CSS; the whole text, with the barcode, is the line's tooltip.
-      expect(lines[0].getAttribute('title')).toBe('MZ030DDEY · Hardal / XL · Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz · MZ030DDEY32')
+      expect(lines[0].getAttribute('title')).toBe('MZ030DDEY, Hardal / XL, Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz, MZ030DDEY32')
       expect(row('Stoğa Dönen')!.querySelector('.rv-stock-returns-order')).toBeNull()
       expect(row('Sonuç')?.querySelector('dd')?.textContent).toBe('İptal işlendi ve 2 adet stoğa eklendi')
       expect(row('Sonuç')?.querySelector('dd')?.className).toBe('is-success')
@@ -89,8 +89,8 @@ describe('notification panel', () => {
       const list = row('İptal Edilen')!
       expect(Array.from(list.querySelectorAll('.rv-stock-returns-order')).map(item => item.textContent)).toEqual(['1001', '1002'])
       const lines = Array.from(list.querySelectorAll('.rv-stock-returns-line'))
-      expect(lines.map(line => line.querySelector('.rv-stock-returns-main')?.textContent)).toEqual(['1 ×MZ1 · Mavi / M · Bluz', '2 ×Eşleşmemiş Ürün', '1 ×MZ2 · Elbise'])
-      expect(lines.map(line => line.querySelector('.rv-stock-returns-note')?.textContent ?? null)).toEqual([null, 'Stoğa eklenmedi · Ürün eşleşmemiş', '2 adet stoğa eklenmedi'])
+      expect(lines.map(line => line.querySelector('.rv-stock-returns-main')?.textContent)).toEqual(['1 ×MZ1, Mavi / M, Bluz', '2 ×Eşleşmemiş Ürün', '1 ×MZ2, Elbise'])
+      expect(lines.map(line => line.querySelector('.rv-stock-returns-note')?.textContent ?? null)).toEqual([null, 'Stoğa eklenmedi: Ürün eşleşmemiş', '2 adet stoğa eklenmedi'])
     })
 
     it('shows an older cancellation without a list and without calling it partly done', () => {

@@ -15,7 +15,7 @@ describe('order row marks', () => {
     const { host } = render(<OrderRowMarkIcons marks={{ microExport: true, microExportCountryCode: 'RO', deliveryPoint: true, deliveryPointType: null, fastDeliveryType: 'SameDayShipping' }} />)
 
     expect(tips(host)).toEqual([
-      ['Mikro İhracat · Romanya', 'Mikro İhracat · Romanya'],
+      ['Mikro İhracat: Romanya', 'Mikro İhracat: Romanya'],
       ['Aynı Gün Kargo', 'Aynı Gün Kargo'],
       ['Teslimat Noktası Siparişi', 'Teslimat Noktası Siparişi'],
     ])
@@ -26,7 +26,7 @@ describe('order row marks', () => {
   // Review O-2 (27 Nov 2026): an order the micro-export rule cannot tell is marked Belirsiz, its tip the rule's reason.
   it('marks an order whose micro-export kind is unknown as Belirsiz with the reason', () => {
     const { host } = render(<OrderRowMarkIcons marks={{ ...none, microExportUnknownReason: 'Trendyol paketinde mikro ihracat alanı (micro) yok' }} />)
-    expect(tips(host)).toEqual([['Belirsiz · Trendyol paketinde mikro ihracat alanı (micro) yok', 'Belirsiz · Trendyol paketinde mikro ihracat alanı (micro) yok']])
+    expect(tips(host)).toEqual([['Belirsiz: Trendyol paketinde mikro ihracat alanı (micro) yok', 'Belirsiz: Trendyol paketinde mikro ihracat alanı (micro) yok']])
     expect(host.querySelector('.rr-omark-unknown .rr-omark-word')?.textContent).toBe('Belirsiz')
     // Its card is drawn on the page body (no table cell or scroll box can cut it) and opens on focus.
     const mark = host.querySelector<HTMLButtonElement>('.rr-omark-unknown')!
@@ -90,14 +90,14 @@ describe('order row marks', () => {
     expect(unknown.querySelector('.rr-omark-flag')).toBeNull()
     cleanup()
     const other = render(<OrderRowMarkIcons marks={{ ...none, microExport: true, microExportCountryCode: 'FR' }} />).host
-    expect(tips(other)).toEqual([['Mikro İhracat · FR', 'Mikro İhracat · FR']])
+    expect(tips(other)).toEqual([['Mikro İhracat: FR', 'Mikro İhracat: FR']])
   })
 
   it.each([
     ['SA', 'Suudi Arabistan'], ['AZ', 'Azerbaycan'], ['BG', 'Bulgaristan'], ['RO', 'Romanya'], ['GR', 'Yunanistan'], ['AE', 'Birleşik Arap Emirlikleri'],
   ])('draws the %s flag for the storefront countries', (code, name) => {
     const { host } = render(<OrderRowMarkIcons marks={{ ...none, microExport: true, microExportCountryCode: code }} />)
-    expect(tips(host)).toEqual([[`Mikro İhracat · ${name}`, `Mikro İhracat · ${name}`]])
+    expect(tips(host)).toEqual([[`Mikro İhracat: ${name}`, `Mikro İhracat: ${name}`]])
     expect(host.querySelector('.rr-omark-flag')).not.toBeNull()
   })
 
@@ -108,8 +108,8 @@ describe('order row marks', () => {
     expect(unreadableLinesLabel(2)).toContain('Okunamayan Ürün Satırı (2)')
     expect(unreadableLinesLabel(2)).toContain('fatura kesilmez')
     // PTT AVM sends no order total: the amount is the read lines' sum and the tip says it may be short.
-    expect(unreadableLinesLabel(2)).not.toContain('Tutar eksik olabilir')
-    expect(unreadableLinesLabel(2, true)).toContain('Tutar eksik olabilir')
+    expect(unreadableLinesLabel(2)).not.toContain('tutar eksik olabilir')
+    expect(unreadableLinesLabel(2, true)).toContain('tutar eksik olabilir')
     const ptt = render(<OrderRowMarkIcons marks={null} unreadableLines={1} amountMayBeIncomplete />).host
     expect(tips(ptt)[0][0]).toBe(unreadableLinesLabel(1, true))
     cleanup()

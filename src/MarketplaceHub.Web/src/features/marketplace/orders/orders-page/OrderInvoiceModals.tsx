@@ -19,8 +19,8 @@ import { type ProductImagePreview, type IntegrationFeedbackHandler, addressDataT
 
 export function ProductImagePreviewModal({ preview, onClose }: { preview: ProductImagePreview; onClose: () => void }) {
   const sources = [...new Set([preview.url, ...(preview.fallbackUrls ?? []), preview.fallbackUrl].filter((value): value is string => Boolean(value)))]
-  const variant = visibleOrderLineVariantOptions(preview.variant ?? null).map(option => `${option.label}: ${option.value}`).join(' · ')
-  return <RrImagePreview title={preview.title} crumb={[preview.modelCode ? `Model Kodu: ${preview.modelCode}` : '', variant].filter(Boolean).join(' · ')} sources={sources} onClose={onClose} />
+  const variant = visibleOrderLineVariantOptions(preview.variant ?? null).map(option => `${option.label}: ${option.value}`).join(', ')
+  return <RrImagePreview title={preview.title} crumb={[preview.modelCode ? `Model Kodu: ${preview.modelCode}` : '', variant].filter(Boolean).join(', ')} sources={sources} onClose={onClose} />
 }
 
 function safeJson(value: string) { try { return JSON.parse(value || '{}') as Record<string, unknown> } catch { return {} } }
@@ -134,7 +134,7 @@ export function InvoiceViewerModal({ item, onClose }: { item: Order; onClose: ()
     displayOrderNumber(item.orderNumber)
   }
     desc={
-    `${invoice?.invoiceNumber ?? 'Numara bekleniyor'}${invoice ? ` · ${titleTr(statusLabel(invoice.invoiceType))}` : ''}`
+    `${invoice?.invoiceNumber ?? 'Numara bekleniyor'}${invoice ? ` (${titleTr(statusLabel(invoice.invoiceType))})` : ''}`
   }
     size="md"
     onClose={
@@ -325,7 +325,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
         <input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={event => choose(event.target.files?.[0])} />
         <RrIcon name="upload" />
         <b>{file ? file.name : 'PDF Dosyasını Seçin'}</b>
-        <small>{file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'PDF · en fazla 10 MB'}</small>
+        <small>{file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'PDF, en fazla 10 MB'}</small>
         <span className="rr-btn" style={{ marginTop: 6 }}>Dosya Seç</span>
       </label>
     </>}

@@ -176,7 +176,7 @@ function cancellationOutcome(notification: AppNotification): NotificationOutcome
 
 /** A cancelled line as the panel names a variant: model code, colour/size, then the name (cut with an ellipsis on screen). */
 export function stockReturnLabel(line: StockReturnLine) {
-  return [line.modelCode, line.variant, line.name].filter(Boolean).join(' · ')
+  return [line.modelCode, line.variant, line.name].filter(Boolean).join(', ')
 }
 
 const units = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
@@ -185,7 +185,7 @@ const units = (value: number) => value.toLocaleString('tr-TR', { maximumFraction
 export function stockReturnNote(line: StockReturnLine) {
   if (line.returned >= line.quantity) return null
   const head = line.returned > 0 ? `${units(line.quantity - line.returned)} adet stoğa eklenmedi` : 'Stoğa eklenmedi'
-  return line.note ? `${head} · ${line.note}` : head
+  return line.note ? `${head}: ${line.note}` : head
 }
 
 /** One line per cancelled variant ("1 × MZ030 · Hardal / XL · Bluz"), led by its order number when the notice has several. */
@@ -198,7 +198,7 @@ export function stockReturnLines(orders: StockReturnOrder[]) {
       key: `l:${order.orderNumber}:${index}`,
       quantity: `${units(line.returned > 0 ? line.returned : line.quantity)} ×`,
       text: stockReturnLabel(line),
-      title: [stockReturnLabel(line), line.barcode].filter(Boolean).join(' · '),
+      title: [stockReturnLabel(line), line.barcode].filter(Boolean).join(', '),
       note: stockReturnNote(line)
     }))
   ])
@@ -255,7 +255,7 @@ export function describeNotification(notification: AppNotification): Notificatio
   })
   if (notification.code) facts.push({ label: 'Kod', value: notification.code })
   const sentence = splitLegacyTitle(notification.message)?.rest ?? notification.message
-  const extra = sentence.split(' · ').map(part => part.trim()).filter(Boolean).slice(1).join(' · ')
+  const extra = sentence.split(' · ').map(part => part.trim()).filter(Boolean).slice(1).join(', ')
   if (extra) facts.push({ label: 'Açıklama', value: extra })
   if (presentation.count > 1) {
     facts.push({ label: 'Tekrar', value: `${presentation.count} kez tekrarlandı` })

@@ -106,7 +106,7 @@ public static class AiEndpoints
         }
         try
         {
-            var context = new AiCallContext(tenant.TenantId, tenant.UserId, "SKILL_UPLOAD", "Skill", null, fileName is null ? skill.Title : $"{skill.Title} · {fileName}");
+            var context = new AiCallContext(tenant.TenantId, tenant.UserId, "SKILL_UPLOAD", "Skill", null, fileName is null ? skill.Title : $"{skill.Title} ({fileName})");
             var view = await claude.UploadSkillAsync(context, http.TraceIdentifier, skill, bundle, source, fileName, http.RequestAborted);
             return Versioned(http, view);
         }
