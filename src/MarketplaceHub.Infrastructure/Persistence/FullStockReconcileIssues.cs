@@ -11,6 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - It opens only when two judged nights in a row leave such lines (a difference of one night is no problem yet).
 // - A judged night that leaves none closes it (AUTO). A night that did not judge (its read fell back, its proof failed, it was
 //   ended in its proof), a manual run and a FULL run leave it as it is; switching the connection to FULL closes it.
+// - A scheduled hourly cycle that read every listing and found nothing open closes it too (CloseByHourlyAsync, 20 Dec 2026), with
+//   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
 // - The bell (OperationalIssueAlerts) rings when it opens and when its count grows clearly past the count it last rang for or
 //   was marked "Görüldü" at (at least 5 more and a quarter more): 40 → 38 → 41 rings nothing. The base is kept in Subject (the
 //   count it last rang for) and, for a mark, in AcknowledgedStateCode (the count at the mark).
@@ -41,6 +43,36 @@ internal static class FullStockReconcileIssues
             catch (DbUpdateConcurrencyException) when (attempt < Attempts)
             {
                 foreach (var entry in db.ChangeTracker.Entries<OperationalIssue>().ToList()) entry.State = EntityState.Detached;
+            }
+        }
+    }
+
+    private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
+
+    // Owner, 20 Dec 2026 ("eski hata sonraki başarıyla düşer"): a scheduled SHADOW or DIFF hourly cycle that tripped no breaker, did
+    // not fall back and read the connection's whole list with nothing open (HourlyReconcilePolicy.ClearsOpenDiff, judged by the caller)
+    // closes the open record (AUTO), its summary saying which check closed it. It never opens one or changes its count. Its own save,
+    // after the cycle's: an owner's mark at the same moment (xmin) is read again; a record that still cannot be saved stays for the
+    // next cycle or night, and the cycle goes on.
+    internal static async Task CloseByHourlyAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (run.Cycle != FullStockReconcileCycles.Hourly || run.Mode == FullStockReconcileModes.Full || run.Trigger != FullStockReconcilePolicy.ScheduledTrigger
+            || run.FallbackReason is not null || run.Breaker is not null) return;
+        var key = Key(run.ConnectionId);
+        for (var attempt = 1; attempt <= Attempts; attempt++)
+        {
+            var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.DedupeKey == key, cancellationToken);
+            if (issue is not { Status: not IssueStatus.Resolved }) return;
+            IssueRecorder.Close(issue, now);
+            issue.Summary = NightlySummaryText.ClosedByHourly(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul));
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.Entry(issue).State = EntityState.Detached;
             }
         }
     }

@@ -96,6 +96,16 @@ public sealed record HourlyHistoryLine(string? Outcome, decimal? PanelStock, dec
 
 public static class HourlyReconcilePolicy
 {
+    // Owner, 20 Dec 2026 ("eski hata sonraki başarıyla düşer"): a scheduled hourly cycle whose trusted read (no breaker, no
+    // fallback, the connection's whole list) found nothing open closes the nightly open-differences record
+    // (FullStockReconcileIssues.CloseByHourlyAsync). Every candidate must have been read (no NO_ROW, no MISSING) and nothing left
+    // open or unknown that a send could change (no DIFFERENT, no UNREADABLE_SENT); an unknown the send cannot change
+    // (UNREADABLE_NOT_SENDABLE: n11's discounted price, no panel stock record), a skipped listing, a passive offer or a second
+    // listing is no open difference, as the nightly count says. It never opens the record or changes its count: only two judged
+    // nights in a row open it (FullStockReconcileIssues.RecordAsync).
+    public static bool ClearsOpenDiff(NightlyDiffSelection selection) =>
+        selection.Choices.All(choice => choice.Kind is not (NightlyReadKinds.Different or NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow or NightlyReadKinds.Missing));
+
     public const int DampAfter = 3;
     public static readonly TimeSpan InFlightWindow = TimeSpan.FromMinutes(15);
     // How far back a send's unknown result still holds the offer (K3); the 15-minute retry flow settles one sooner.
