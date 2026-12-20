@@ -188,6 +188,9 @@ internal static class FullStockReconcileHourly
         }
         FullStockReconcileNightly.SetPhase(run, FullStockReconcilePhases.Done, now);
         await db.SaveChangesAsync(cancellationToken);
+        // A whole, trusted read with nothing open: the nightly open-differences record closes (it never opens here).
+        if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Scope == MarketplaceComparisonPolicy.ScopeAll && HourlyReconcilePolicy.ClearsOpenDiff(selection))
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, run, now, cancellationToken);
         return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
     }
 

@@ -354,4 +354,9 @@ public static class NightlySummaryText
     }
 
     public static string IssueSummary(int count) => $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı.";
+
+    // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time.
+    public static string ClosedByHourly(int count, DateTimeOffset localAt) =>
+        $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({localAt.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}) "
+        + "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı.";
 }
