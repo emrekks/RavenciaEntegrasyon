@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bootReadPaths, bootReadsVersion, isBootRead } from './boot-reads'
 import { bootLayoutKey, bootLookKey, bootReadsKey, bootSessionKey, dropBootLook, finishRecording, forgetSessionHint, hasSessionHint, lastPageLayout, noteRead, recordReadsFor, rememberBootLook, rememberPageLayout, takeEarlyResponse, touchSessionHint, watchPageLayout } from './boot'
 
 // node:fs and node:crypto without @types/node, as bottom-nav.test.tsx does.
@@ -9,11 +10,26 @@ const read = (path: string) => fs.readFileSync(new URL(path, import.meta.url), '
 const indexHtml = read('../../index.html')
 const bootScript = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)?.[1] ?? ''
 
-type Boot = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response>>; vars: string[] }
+type Boot = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response | null>>; vars: string[] }
 const boot = () => (window as unknown as { __rvBoot?: Boot }).__rvBoot
 const runBootScript = () => { new Function(bootScript)() }
+const here = () => location.pathname + location.search
+// The reads kept for this address, as boot.ts writes them (under the list's version) unless another version is given.
+const keepReads = (reads: Record<string, string[]>, version = bootReadsVersion()) => localStorage.setItem(bootReadsKey, JSON.stringify({ v: version, reads }))
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+// index.html's meta tag with the list's version, before the script (the script reads it from the page).
+const metaVersion = /<meta name="rv-boot-reads" content="([^"]*)"/.exec(indexHtml)?.[1]
 
-beforeEach(() => { localStorage.clear(); delete (window as { __rvBoot?: unknown }).__rvBoot; document.documentElement.removeAttribute('style') })
+beforeEach(() => {
+  localStorage.clear()
+  delete (window as { __rvBoot?: unknown }).__rvBoot
+  document.documentElement.removeAttribute('style')
+  document.head.querySelector('meta[name=rv-boot-reads]')?.remove()
+  const meta = document.createElement('meta')
+  meta.name = 'rv-boot-reads'
+  meta.content = metaVersion ?? ''
+  document.head.append(meta)
+})
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); finishRecording() })
 
 describe('the boot script in index.html', () => {
@@ -28,6 +44,11 @@ describe('the boot script in index.html', () => {
     expect(indexHtml.match(/<script>/g)).toHaveLength(1)
   })
 
+  it('carries the version of the list of boot reads in its meta tag, ahead of the script', () => {
+    expect(metaVersion, 'index.html <meta name="rv-boot-reads" content> must be ' + bootReadsVersion()).toBe(bootReadsVersion())
+    expect(indexHtml.indexOf('name="rv-boot-reads"')).toBeLessThan(indexHtml.indexOf('<script>'))
+  })
+
   it('puts the saved theme on the page and asks for nothing without a session', () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
@@ -38,21 +59,54 @@ describe('the boot script in index.html', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('asks for the sign-in check and the last reads of this address while a session may still live', () => {
-    const fetch = vi.fn(() => Promise.resolve(new Response('{}')))
+  it('asks for the sign-in check at once and the last reads of this address once it answered 200', async () => {
+    let signIn: (response: Response) => void = () => undefined
+    const fetch = vi.fn((url: string) => url === '/api/v1/auth/me' ? new Promise<Response>(resolve => { signIn = resolve }) : Promise.resolve(new Response('{}')))
     vi.stubGlobal('fetch', fetch)
     touchSessionHint()
-    localStorage.setItem(bootReadsKey, JSON.stringify({ [location.pathname + location.search]: ['/api/v1/orders?limit=50', 'https://elsewhere.example/x'], '/other': ['/api/v1/products'] }))
+    keepReads({ [here()]: ['/api/v1/orders?limit=50', 'https://elsewhere.example/x'], '/other': ['/api/v1/products'] })
     rememberBootLook('dark', { '--rv-color-bg': '#000001', '--rv-font-scale': '1.08', 'color': 'red' })
     runBootScript()
-    expect(fetch.mock.calls.map(call => (call as unknown[])[0])).toEqual(['/api/v1/auth/me', '/api/v1/orders?limit=50'])
+    expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/v1/auth/me'])
     expect(document.documentElement.style.getPropertyValue('--rv-color-bg')).toBe('#000001')
     expect(document.documentElement.style.getPropertyValue('color')).toBe('')
+    signIn(new Response('{}'))
+    await settle()
+    expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/v1/auth/me', '/api/v1/orders?limit=50'])
     // A look saved under the other theme is not put on this one.
     localStorage.setItem('ravencia.visualTheme', 'light')
     document.documentElement.removeAttribute('style')
     runBootScript()
     expect(document.documentElement.style.getPropertyValue('--rv-color-bg')).toBe('')
+  })
+
+  it('sends no read when the session already ended (the check answered 401 or failed): one refused request, no burst', async () => {
+    const signIns = [() => Promise.resolve(new Response('{}', { status: 401 })), () => Promise.reject(new TypeError('Failed to fetch'))]
+    for (const signIn of signIns) {
+      delete (window as { __rvBoot?: unknown }).__rvBoot
+      const fetch = vi.fn((url: string) => url === '/api/v1/auth/me' ? signIn() : Promise.resolve(new Response('{}')))
+      vi.stubGlobal('fetch', fetch)
+      touchSessionHint()
+      keepReads({ [here()]: ['/api/v1/orders?limit=50', '/api/v1/orders/summary', '/api/v1/connections?limit=200'] })
+      runBootScript()
+      await settle()
+      expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/v1/auth/me'])
+      expect(await takeEarlyResponse('/api/v1/orders?limit=50')).toBeNull()
+      // The panel takes the check's 401 as its own answer (one refusal per load, as without the boot script); a failed
+      // check is asked again.
+      const check = await takeEarlyResponse('/api/v1/auth/me')
+      expect(check?.status ?? null).toBe(signIn === signIns[0] ? 401 : null)
+    }
+  })
+
+  it('sends nothing kept under another list of boot reads', async () => {
+    const fetch = vi.fn(() => Promise.resolve(new Response('{}')))
+    vi.stubGlobal('fetch', fetch)
+    touchSessionHint()
+    keepReads({ [here()]: ['/api/v1/orders?limit=50'] }, 'older')
+    runBootScript()
+    await settle()
+    expect(fetch.mock.calls.map(call => (call as unknown[])[0])).toEqual(['/api/v1/auth/me'])
   })
 
   it('takes a session hint older than the session can live as none', () => {
@@ -69,19 +123,29 @@ describe('the boot script in index.html', () => {
   })
 })
 
+describe('the list of boot reads', () => {
+  it('holds fixed API paths only, without the sign-in check, the reads that write or call a marketplace, or an id', () => {
+    expect(bootReadPaths.length).toBeGreaterThan(10)
+    for (const path of bootReadPaths) expect(path).toMatch(/^\/api\/v1\/[a-z0-9/-]+$/)
+    for (const path of ['/api/v1/auth/me', '/api/v1/auth/csrf', '/api/v1/dashboard/bootstrap', '/api/v1/jobs/attention', '/api/v1/orders/product-image', '/api/v1/connections/c-ty/instant-notifications'])
+      expect(isBootRead(path + '?x=1'), path).toBe(false)
+    expect(isBootRead('/api/v1/orders?limit=50&sort=DATE_DESC')).toBe(true)
+  })
+})
+
 describe('early answers', () => {
   it('are taken once, only when they succeeded, and the session forgotten drops them', async () => {
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response('{}', { status: url.includes('fail') ? 401 : 200 }))))
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response('{}', { status: url.includes('facets') ? 500 : 200 }))))
     touchSessionHint()
-    localStorage.setItem(bootReadsKey, JSON.stringify({ [location.pathname + location.search]: ['/api/v1/a', '/api/v1/fail', '/api/v1/b'] }))
+    keepReads({ [here()]: ['/api/v1/orders', '/api/v1/orders/facets', '/api/v1/orders/summary'] })
     rememberBootLook('dark', { '--rv-color-bg': '#000001' })
     runBootScript()
-    expect((await takeEarlyResponse('/api/v1/a'))?.status).toBe(200)
-    expect(takeEarlyResponse('/api/v1/a')).toBeNull()
-    expect(await takeEarlyResponse('/api/v1/fail')).toBeNull()
+    expect((await takeEarlyResponse('/api/v1/orders'))?.status).toBe(200)
+    expect(takeEarlyResponse('/api/v1/orders')).toBeNull()
+    expect(await takeEarlyResponse('/api/v1/orders/facets')).toBeNull()
     expect((await takeEarlyResponse('/api/v1/auth/me'))?.status).toBe(200)
     forgetSessionHint()
-    expect(takeEarlyResponse('/api/v1/b')).toBeNull()
+    expect(takeEarlyResponse('/api/v1/orders/summary')).toBeNull()
     expect(localStorage.getItem(bootSessionKey)).toBeNull()
     // A workspace held behind Oturum Doldu keeps its colours; only the sign-in screen drops them.
     expect(document.documentElement.style.getPropertyValue('--rv-color-bg')).toBe('#000001')
@@ -93,10 +157,10 @@ describe('early answers', () => {
     let answer: (response: Response) => void = () => undefined
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { answer = resolve })))
     touchSessionHint()
-    localStorage.setItem(bootReadsKey, JSON.stringify({ [location.pathname + location.search]: ['/api/v1/slow'] }))
+    keepReads({ [here()]: ['/api/v1/orders'] })
     runBootScript()
     const controller = new AbortController()
-    const waiting = takeEarlyResponse('/api/v1/slow', controller.signal)
+    const waiting = takeEarlyResponse('/api/v1/orders', controller.signal)
     controller.abort()
     await expect(waiting).rejects.toBeTruthy()
     answer(new Response('{}'))
@@ -104,25 +168,36 @@ describe('early answers', () => {
 })
 
 describe('the reads an address makes as it opens', () => {
-  it('are kept for its next load, without what the person typed, sign-in reads or pictures', () => {
+  const kept = () => JSON.parse(localStorage.getItem(bootReadsKey)!) as { v: string; reads: Record<string, string[]> }
+
+  it('are kept for its next load when listed in boot-reads.ts, without what the person typed', () => {
     recordReadsFor('/orders')
-    for (const url of ['/api/v1/orders?limit=50', '/api/v1/orders?limit=50', '/api/v1/auth/me', '/api/v1/auth/csrf', '/api/v1/auth/invitations', '/api/v1/orders?search=ay%C5%9Fe', '/api/v1/orders/product-image?barcode=1', '/api/v1/orders/summary']) noteRead(url)
+    for (const url of ['/api/v1/orders?limit=50', '/api/v1/orders?limit=50', '/api/v1/auth/me', '/api/v1/auth/csrf', '/api/v1/auth/invitations', '/api/v1/orders?search=ay%C5%9Fe',
+      '/api/v1/orders/product-image?barcode=1', '/api/v1/jobs/attention', '/api/v1/dashboard/bootstrap', '/api/v1/connections/c-ty/instant-notifications', '/api/v1/orders/summary']) noteRead(url)
     finishRecording()
-    expect(JSON.parse(localStorage.getItem(bootReadsKey)!)).toEqual({ '/orders': ['/api/v1/orders?limit=50', '/api/v1/auth/invitations', '/api/v1/orders/summary'] })
+    expect(kept()).toEqual({ v: bootReadsVersion(), reads: { '/orders': ['/api/v1/orders?limit=50', '/api/v1/auth/invitations', '/api/v1/orders/summary'] } })
     // An address that carries a search is not kept at all.
     recordReadsFor('/orders?search=ay%C5%9Fe')
     noteRead('/api/v1/orders/facets')
     finishRecording()
-    expect(Object.keys(JSON.parse(localStorage.getItem(bootReadsKey)!))).toEqual(['/orders'])
+    expect(Object.keys(kept().reads)).toEqual(['/orders'])
+  })
+
+  it('drop what was kept under another list of boot reads', () => {
+    keepReads({ '/products': ['/api/v1/products?limit=20'] }, 'older')
+    recordReadsFor('/orders')
+    noteRead('/api/v1/orders?limit=50')
+    finishRecording()
+    expect(kept()).toEqual({ v: bootReadsVersion(), reads: { '/orders': ['/api/v1/orders?limit=50'] } })
   })
 
   it('stop being kept 2.5 s after the address opened', () => {
     const now = Date.now()
     recordReadsFor('/products', now)
     noteRead('/api/v1/products?limit=50', now + 100)
-    noteRead('/api/v1/late', now + 2600)
+    noteRead('/api/v1/products/summary', now + 2600)
     finishRecording()
-    expect(JSON.parse(localStorage.getItem(bootReadsKey)!)).toEqual({ '/products': ['/api/v1/products?limit=50'] })
+    expect(kept().reads).toEqual({ '/products': ['/api/v1/products?limit=50'] })
   })
 
   it('names every boot key under the rv-boot- prefix cleared at sign-out', () => {

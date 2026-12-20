@@ -1,12 +1,16 @@
 import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
+import { bootReadsVersion, isBootRead } from './boot-reads'
 
 // The first load (F5, a new tab): index.html runs a small script before the first paint (its text is hashed in the
 // Content-Security-Policy of both Caddyfiles; boot-script.test.ts keeps the three in step). It
 //   - puts the saved light or dark theme on <html> and, while this browser holds a session, the colours and font that
 //     session's panel showed last (bootLookKey), so the first paint already has them;
-//   - for that session, asks for /auth/me and for the reads this address made the last time it opened (bootReadsKey) at
-//     once, while the scripts still load, instead of after them and after the sign-in check (20 Dec 2026: Siparişler's own
-//     reads started ~240 ms after the shell on a fast machine, ~1.2 s after the page was asked for on a slow one).
+//   - for that session, asks for /auth/me at once and, only once it answered 200, for the reads this address made the last
+//     time it opened (bootReadsKey), while the scripts still load, instead of after them and after the panel's own sign-in
+//     check (20 Dec 2026: Siparişler's own reads started ~240 ms after the shell on a fast machine, ~1.2 s after the page
+//     was asked for on a slow one). A session the server already ended costs one refused request, never a burst of them.
+//     Only paths of shared/boot-reads.ts (plain database reads, checked by BootReadAllowlistTests) are ever kept, under that
+//     list's version: reads kept under another list are not sent (index.html's meta tag rv-boot-reads carries it).
 // The answers wait in window.__rvBoot; the panel's own request for the same address takes one (takeEarlyResponse) within
 // 15 s, once. A browser that holds no session (no hint, or one older than a session lives) asks for nothing, so a
 // signed-out visit sends no request that would only be refused.
@@ -21,7 +25,8 @@ const idleSessionMs = 30 * 60_000
 const rememberedSessionMs = 7 * 24 * 60 * 60_000
 const earlyAnswerMs = 15_000
 
-type BootState = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response> | undefined>; vars?: string[] }
+// A read is null when the sign-in check did not answer 200 (it was not sent) or the read itself failed.
+type BootState = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response | null> | undefined>; vars?: string[] }
 const bootState = () => (typeof window === 'undefined' ? undefined : (window as { __rvBoot?: BootState }).__rvBoot)
 
 /** True while this browser holds a session that may still be valid: the boot script asked for its answers. */
@@ -64,7 +69,8 @@ export function rememberBootLook(theme: string, variables: Record<string, string
 
 /**
  * The boot script's answer for this GET, once and within 15 s of the load; null when there is none (or it failed, was
- * refused or came back with an error: the request is then sent as usual). An abort of the caller stops the wait.
+ * refused or came back with an error: the request is then sent as usual). The sign-in check's 401 is taken as it is: the
+ * session is gone, and asking again would only add a second refusal. An abort of the caller stops the wait.
  */
 export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Promise<Response | null> | null {
   const state = bootState()
@@ -75,7 +81,7 @@ export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Pro
   if (isMe) state.me = undefined
   else delete state.reads[url]
   if (Date.now() - state.at > earlyAnswerMs) return null
-  const answer = early.then(response => response.ok ? response : null, () => null)
+  const answer = (early as Promise<Response | null>).then(response => response && (response.ok || (isMe && response.status === 401)) ? response : null, () => null)
   if (!signal) return answer
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
@@ -85,10 +91,9 @@ export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Pro
   })
 }
 
-// Reads that carry what the person typed or one record they picked are not kept for the next load.
+// Reads that carry what the person typed or one record they picked are not kept for the next load either.
 const personalQuery = /[?&](?:search|q|query|barcode|orderNumber|packageNumber)=[^&]/i
-// The sign-in check is asked for on its own (state.me); a security token is never asked for ahead.
-const keptRead = (url: string) => url.startsWith('/api/v1/') && !/^\/api\/v1\/auth\/(me|csrf)\b/.test(url) && !url.includes('/product-image') && !personalQuery.test(url)
+const keptRead = (url: string) => isBootRead(url) && !personalQuery.test(url)
 const recordWindowMs = 2500
 const maxReadsPerAddress = 24
 const maxAddresses = 12
@@ -123,12 +128,14 @@ export function finishRecording() {
   const done = recording
   recording = null
   if (!done || !done.urls.length) return
-  const reads = readStoredMap<string[]>(bootReadsKey)
+  // The reads kept under another list of boot reads are dropped, not carried over.
+  const stored = readStoredMap<unknown>(bootReadsKey)
+  const reads = stored.v === bootReadsVersion() && stored.reads && typeof stored.reads === 'object' && !Array.isArray(stored.reads) ? stored.reads as Record<string, string[]> : {}
   delete reads[done.address]
   reads[done.address] = done.urls
   const addresses = Object.keys(reads)
   for (const old of addresses.slice(0, Math.max(0, addresses.length - maxAddresses))) delete reads[old]
-  writeStoredItem(bootReadsKey, JSON.stringify(reads))
+  writeStoredItem(bootReadsKey, JSON.stringify({ v: bootReadsVersion(), reads }))
 }
 
 // The skeleton a load draws while the sign-in check or the page's code is on the way (app/PageSkeleton.tsx) takes the size
