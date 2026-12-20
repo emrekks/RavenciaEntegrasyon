@@ -47,6 +47,9 @@ export type AppNotification = {
   // The marketplace's or the server's own code of a failure, kept for support.
   code?: string
   jobId?: string
+  // The marketplace send jobs whose final result this notice tells (owner, 20 Dec 2026): the server then writes no notice of its
+  // own for those sends (RunningSendNoticePolicy, "send-result:"). At most toldJobLimit.
+  settledJobIds?: string[]
   // Identical notifications in a burst collapse into one: the key, how many there were, since when, and what they touched.
   groupKey?: string
   groupMessage?: string
@@ -76,6 +79,8 @@ export type NotificationContext = {
   subject?: NotificationSubject | null
   code?: string | null
   jobId?: string | null
+  /** The send jobs whose final result this notice tells (AppNotification.settledJobIds). */
+  settledJobIds?: readonly string[] | null
   details?: NotificationDetail[]; changes?: NotificationChangeTable
   /** Notifications with the same key within a few minutes collapse into one with a count. */
   groupKey?: string
@@ -195,7 +200,33 @@ export const invoiceProblemPrefix = 'invoice-problem:'
 // An order the panel could not take in (OrderQuarantinePolicy, 3 Dec 2026): one per quarantined order, leading to Okunamayan Siparişler.
 export const orderQuarantinePrefix = 'order-quarantine:'
 export const backgroundRunPrefix = 'background-run:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix] as const
+// The result of a person's marketplace send that no browser told (RunningSendNoticePolicy, owner 20 Dec 2026): one per send.
+export const sendResultPrefix = 'send-result:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix, backgroundRunPrefix, sendResultPrefix] as const
+
+// How many told send jobs a notice names: the server needs one of each send, and the notice stays well within the center's payload.
+const toldJobLimit = 100
+/** The told job ids of a stored or produced notice: strings only, each once, at most toldJobLimit; none is undefined. */
+export function toldJobIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80))].slice(0, toldJobLimit)
+  return ids.length ? ids : undefined
+}
+
+/**
+ * The jobs a settled result tells (NotificationContext.settledJobIds), taken in turn from each marketplace: a bulk send lists one
+ * store's jobs after another, and the first toldJobLimit then still reach every store. A result that has not settled (the follow
+ * gave up) tells none: the server tells those sends.
+ */
+export function settledSendJobs(jobs: ReadonlyArray<{ jobId: string; platformName: string }>, settled: boolean): string[] | undefined {
+  if (!settled) return undefined
+  const turn = new Map<string, number>()
+  return toldJobIds(jobs.map(job => {
+    const index = turn.get(job.platformName) ?? 0
+    turn.set(job.platformName, index + 1)
+    return [index, job.jobId] as const
+  }).sort((left, right) => left[0] - right[0]).map(([, jobId]) => jobId))
+}
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
@@ -428,7 +459,9 @@ function mergeBurst(newer: AppNotification, older: AppNotification): AppNotifica
     count: (newer.count ?? 1) + (older.count ?? 1),
     firstAt: older.firstAt ?? older.createdAt,
     items: items.length > 1 ? items : undefined,
-    groupMessage: newer.groupMessage ?? older.groupMessage
+    groupMessage: newer.groupMessage ?? older.groupMessage,
+    // A burst of results tells every send either told.
+    settledJobIds: toldJobIds([...newer.settledJobIds ?? [], ...older.settledJobIds ?? []])
   }
 }
 
@@ -494,6 +527,7 @@ export function readNotificationHistory(): AppNotification[] {
         subject: readSubject(value.subject),
         code: text(value.code, 120),
         jobId: text(value.jobId, 80),
+        settledJobIds: toldJobIds(value.settledJobIds),
         groupKey: text(value.groupKey, 200),
         groupMessage: text(value.groupMessage, 240),
         count,
@@ -565,6 +599,7 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
     subject,
     code: value.code?.trim() || undefined,
     jobId: value.jobId ?? undefined,
+    settledJobIds: toldJobIds(value.settledJobIds),
     groupKey: value.groupKey,
     groupMessage: value.groupMessage,
     items: value.items && value.items.length > 0 ? value.items.slice(0, 50) : undefined,

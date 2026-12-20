@@ -242,6 +242,18 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             {
                 logger.LogError(exception, "Background run sweep failed");
             }
+            // The result of a person's marketplace send no browser told (RunningSendNotices): the same, a scope and a failure of
+            // its own.
+            try
+            {
+                await using var sendScope = scopeFactory.CreateAsyncScope();
+                var told = await RunningSendNotices.RaiseAsync(sendScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
+                if (told > 0) logger.LogInformation("Send end notices: {Count} bell notice(s) written", told);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "Send end notices failed");
+            }
         }, exception => logger.LogError(exception, "External effect sweep failed"), stoppingToken, "external-effect-sweep");
 
     // Queue phase 1A, item 4: every minute the jobs that stopped (DEAD, MANUAL_REVIEW, BLOCKED for a day) raise one bell

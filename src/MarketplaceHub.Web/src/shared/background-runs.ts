@@ -1,7 +1,7 @@
 // Background runs (owner, 17 Dec 2026: "arka planda yapsın; bildirimlerde Çalışanlar gibi bir sekme olsun"): work the owner
 // started that goes on on the server (a bulk return decision first). The top bar's Çalışanlar button, right of the bell,
-// counts and lists the running ones (GET /notifications/background-runs); the run's end comes as the server's own notice ("background-run:{id}"), and this
-// browser shows it as a toast only for the runs it started.
+// counts and lists the running ones (GET /notifications/background-runs); a run leaves it as it ends, and its end comes as the server's own notice
+// ("background-run:{id}"), which this browser shows as a toast only for the runs it started.
 import { hubPoll } from './api'
 import type { ApiAnswer } from './api/api-answer'
 import { queryKeys } from './api/query-keys'
@@ -38,9 +38,17 @@ export function runningSendList(sends: unknown): readonly RunningSend[] {
   return Array.isArray(sends) ? sends.filter((send): send is RunningSend => typeof send === 'object' && send !== null && typeof (send as RunningSend).key === 'string') : []
 }
 
-/** The runs that are going on now; a failed or odd answer (anything but a list) counts none. */
+/**
+ * The runs that are going on now (owner, 20 Dec 2026: a run that ended leaves Çalışanlar at once, its result is the bell's
+ * notice); a failed or odd answer (anything but a list) is none.
+ */
+export function runningRuns(runs: unknown): readonly BackgroundRun[] {
+  return Array.isArray(runs) ? runs.filter((run: BackgroundRun | null): run is BackgroundRun => run?.status === 'RUNNING') : []
+}
+
+/** How many runs go on now. */
 export function runningRunCount(runs: unknown): number {
-  return Array.isArray(runs) ? runs.filter((run: Pick<BackgroundRun, 'status'> | null) => run?.status === 'RUNNING').length : 0
+  return runningRuns(runs).length
 }
 
 /** The returns held by a running bulk decision: the returns list marks them "Sırada" and takes no second decision for them. */

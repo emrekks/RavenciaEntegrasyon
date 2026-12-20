@@ -160,7 +160,9 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var quarantined = !canAct ? [] : await Shared(tenantId, userId, $"{CatalogText.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%", OrderQuarantinePolicy.ListLimit, cancellationToken);
         // The end of a background run ("background-run:", BackgroundRunPolicy): one per bulk return decision, with a limit of its own.
         var runs = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(BackgroundRunPolicy.NoticeKeyPrefix)}%", BackgroundRunPolicy.NoticeListLimit, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
+        // The result of a person's send no browser told ("send-result:", RunningSendNoticePolicy), with a limit of its own.
+        var sends = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(RunningSendNoticePolicy.KeyPrefix)}%", RunningSendNoticePolicy.NoticeListLimit, cancellationToken);
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
     private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken, string? except = null) =>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { UiIcon } from '../shared/components'
 import './running-work.css'
 import { formatIstanbul } from '../shared/format-date'
-import { backgroundRunDetailQuery, backgroundRunProgress, type BackgroundRun, type RunningSend } from '../shared/background-runs'
+import { backgroundRunDetailQuery, backgroundRunProgress, runningRuns, type BackgroundRun, type RunningSend } from '../shared/background-runs'
 import { platformDisplayName } from '../shared/platform-names'
 
 const itemStates: Record<string, string> = { QUEUED: 'Sırada', RUNNING: 'Gönderiliyor', SUCCEEDED: 'Tamamlandı', FAILED: 'Hata', UNKNOWN: 'Doğrulanıyor' }
@@ -56,11 +56,13 @@ function RunItems({ runId }: { runId: string }) {
 
 // The top bar's Çalışanlar popover (owner, 17 Dec 2026: "bildirimlerde Çalışanlar ... gerekirse oradan takip edilsin"; 18 Dec: an
 // icon of its own right of the bell): the background runs going on now (a bulk return decision first) with how far each got; a card opens on its
-// returns. A run that just ended stays a moment as Tamamlandı; its result is the bell's notice. Below them the marketplace sends
-// started from the panel that have not ended (owner, 19 Dec 2026); each leaves the list when it ends, its result is the notice
-// the screen that started it writes.
-export function RunningWorkList({ runs, sends = [], loading, onOpen }: { runs: readonly BackgroundRun[]; sends?: readonly RunningSend[]; loading: boolean; onOpen: (href: string) => void }) {
+// returns. Below them the marketplace sends started from the panel that have not ended (owner, 19 Dec 2026). Only work going on
+// now is listed (owner, 20 Dec 2026: "sonuçlar bildirim kutusunda olsun, buradan kalksın"): a run or a send leaves the list as it
+// ends, an open card with it, and its result is the bell's notice (the run's end notice; for a send the notice of the screen
+// that started it, else the server's).
+export function RunningWorkList({ runs: listed, sends = [], loading, onOpen }: { runs: readonly BackgroundRun[]; sends?: readonly RunningSend[]; loading: boolean; onOpen: (href: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null)
+  const runs = runningRuns(listed)
   if (!runs.length && !sends.length) return <div className="rv-work-empty">
     <UiIcon name="refresh" size={28} /><strong>{loading ? 'Yükleniyor' : 'Çalışan İşlem Yok'}</strong>
     <p>Arka planda başlattığınız işlemler burada izlenir; bittiğinde sonucu bildirim olarak gelir.</p>
@@ -68,15 +70,14 @@ export function RunningWorkList({ runs, sends = [], loading, onOpen }: { runs: r
   return <ol className="rv-work-list" aria-label="Çalışan işlemler">
     {runs.map(run => {
       const progress = backgroundRunProgress(run)
-      const finished = run.status === 'COMPLETED'
       const open = openId === run.id
       const parts = [
         `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} iade sonuçlandı`,
         run.failed > 0 ? `${run.failed.toLocaleString('tr-TR')} hata` : '',
         run.unknown > 0 ? `${run.unknown.toLocaleString('tr-TR')} doğrulanıyor` : ''
       ].filter(Boolean)
-      return <li key={run.id}><article className={`rv-work-card${finished ? ' is-finished' : ''}`}>
-        <div className="rv-work-top"><strong>{run.title}</strong><span className="rv-work-state">{finished ? 'Tamamlandı' : 'Çalışıyor'}</span></div>
+      return <li key={run.id}><article className="rv-work-card">
+        <div className="rv-work-top"><strong>{run.title}</strong><span className="rv-work-state">Çalışıyor</span></div>
         <progress value={progress.done} max={Math.max(1, progress.total)} aria-label={`${run.title} ilerlemesi`} />
         <p className="rv-work-counts">{parts.join(', ')}</p>
         {open && <RunItems runId={run.id} />}

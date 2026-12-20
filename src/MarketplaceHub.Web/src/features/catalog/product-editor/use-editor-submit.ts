@@ -7,7 +7,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { priceJumps } from '../price-jump'
 import { editorPriceChanges } from './editor-price-jumps'
 import { ApiRequestError } from '../../../shared/api'
-import { appendNotification, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
+import { appendNotification, productNotificationSubject, settledSendJobs, type NotificationContext } from '../../../shared/notifications'
 import { followJobOutcomes, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { isRunningNote, listInCalisanlar, recordsJobOutcome } from '../../../shared/job-outcome-notice'
 import type { useOperationFeedbackToasts } from '../operation-feedback-toast'
@@ -405,7 +405,9 @@ function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOpera
     }
     toasts.showDetached({
       title: outcome.title, message: outcome.lines.join(' '), lines: outcome.lines, report: outcome.report, kind: outcome.kind,
-      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false), context
+      persistent: outcome.kind === 'error', durationMs: interim ? 8000 : 6000, key: resultKey, record: interim ? false : recordsJobOutcome(outcome.kind, false),
+      // The final result names the sends it tells, so the server does not tell them a second time.
+      context: { ...context, settledJobIds: settledSendJobs(jobs, !interim && outcome.settled) }
     })
   }, { report: true })
 }

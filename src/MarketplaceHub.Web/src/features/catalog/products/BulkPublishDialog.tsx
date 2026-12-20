@@ -25,7 +25,7 @@ import '../product-editor/product-editor-hydration.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { BulkScope } from './bulk-actions'
 
-export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
+export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean; settledJobIds?: string[] }
 
 const BulkPublishPlatformCard = lazy(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
 const PublishGapsTab = lazy(() => import('./publish-gaps/PublishGapsTab'))
@@ -162,7 +162,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
       const target = outcomeTarget(followed)
       // Çalışanlar lists them while they run: no "still running" note.
       listInCalisanlar(followed)
-      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim)) }, {
+      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim, followed)) }, {
         summarize: outcomes => groupedOutcomeFeedback(followed, outcomes, target),
         pollMs: 5_000
       })

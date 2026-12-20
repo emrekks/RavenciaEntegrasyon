@@ -24,7 +24,8 @@ import {
 } from './stock-resend'
 import './stock-resend.css'
 
-export type StockResendNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[] }
+// settledJobIds: the jobs it tells (every one, once all settled), so the server does not tell them a second time.
+export type StockResendNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; lines: string[]; settledJobIds: string[] }
 
 type Followed = { jobId: string; name: string; platformCode: string; lineCount: number; result: StockResendJobResult | null }
 
@@ -152,7 +153,8 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     const partial = results.some(item => item.result.state !== 'done')
     const lines = stockResendOutcomeLines(results)
     const what = stockResendModeLabel(mode)
-    onDone({ title: bad ? `${what} Gönderimi Tamamlanamadı` : partial ? `${what} Gönderimi Kısmen Uygulandı` : `${what} Pazaryerine Gönderildi`, message: lines.join(' '), kind: bad ? 'error' : partial ? 'warning' : 'success', lines })
+    onDone({ title: bad ? `${what} Gönderimi Tamamlanamadı` : partial ? `${what} Gönderimi Kısmen Uygulandı` : `${what} Pazaryerine Gönderildi`, message: lines.join(' '), kind: bad ? 'error' : partial ? 'warning' : 'success', lines,
+      settledJobIds: followed.map(item => item.jobId) })
   }, [followed, settled, onDone, mode])
 
   // The plain line before Gönder: what goes where ("12 ürün, 96 varyant, Stok ve Fiyat, 6 pazaryeri").

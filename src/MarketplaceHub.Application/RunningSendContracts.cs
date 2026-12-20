@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application;
 // job back (JobDedupPolicy.ReuseHeldElseRetire), which stays "scheduled" and is listed for the browser that asked. A job names no
 // user, so the list is the tenant's, like the background runs. The bulk return decision is a background run of its own
 // (RETURN_* jobs, not among JobTypes), so no work shows twice. A job leaves the list when it ends; its result is the notice
-// the screen that started it already writes (nothing is written here).
+// the screen that started it writes, or the server's when no browser told it (RunningSendNoticePolicy).
 public static class RunningSendPolicy
 {
     public const string UserTrigger = "user";
