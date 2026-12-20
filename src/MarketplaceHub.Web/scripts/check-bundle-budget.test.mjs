@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  initialLoadBudgetBytes, initialLoadReferences, judgeChunks, judgeInitialLoad, judgeMainChunks, measureChunks, readInitialLoad,
+  totalJsCeilingBytes
+} from './check-bundle-budget.mjs'
+
+// The head of dist/index.html as the build writes it (20 Dec 2026), with the compressed sizes measured that day: 248.7 KiB.
+const firstVisit = [
+  ['/fonts/inter.css', '<link rel="stylesheet" href="/fonts/inter.css">', 1085, null],
+  ['/assets/index-lGmaVyle.js', '<script type="module" crossorigin src="/assets/index-lGmaVyle.js"></script>', 182933, 50052],
+  ['/assets/rolldown-runtime-9C0vUP4u.js', '<link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-9C0vUP4u.js">', 1169, 557],
+  ['/assets/vendor-query-B4rChhGV.js', '<link rel="modulepreload" crossorigin href="/assets/vendor-query-B4rChhGV.js">', 41528, 11561],
+  ['/assets/vendor-react-CXaAuqP7.js', '<link rel="modulepreload" crossorigin href="/assets/vendor-react-CXaAuqP7.js">', 308465, 83462],
+  ['/assets/client-VJH9rx4f.js', '<link rel="modulepreload" crossorigin href="/assets/client-VJH9rx4f.js">', 6014, 2502],
+  ['/assets/rr-components-CaXUVFFx.js', '<link rel="modulepreload" crossorigin href="/assets/rr-components-CaXUVFFx.js">', 88243, 23872],
+  ['/assets/query-keys-5AY9tJJ4.js', '<link rel="modulepreload" crossorigin href="/assets/query-keys-5AY9tJJ4.js">', 5304, 1484],
+  ['/assets/format-date-DXbItsZm.js', '<link rel="modulepreload" crossorigin href="/assets/format-date-DXbItsZm.js">', 1920, 840],
+  ['/assets/platform-names-BSPd2EAs.js', '<link rel="modulepreload" crossorigin href="/assets/platform-names-BSPd2EAs.js">', 981, null],
+  ['/assets/idempotency-V1h723zO.js', '<link rel="modulepreload" crossorigin href="/assets/idempotency-V1h723zO.js">', 1212, 654],
+  ['/assets/rr-components-b3m-w_as.css', '<link rel="stylesheet" crossorigin href="/assets/rr-components-b3m-w_as.css">', 129658, 15067],
+  ['/assets/index-CYWPsrsF.css', '<link rel="stylesheet" crossorigin href="/assets/index-CYWPsrsF.css">', 462396, 51262],
+  ['/assets/responsive-D1L8mZiG.css', '<link rel="stylesheet" href="/assets/responsive-D1L8mZiG.css" media="(max-width: 1024px)" data-screen-stylesheet="">', 20783, 3824],
+  ['/assets/phone-spacing-BSefo-8v.css', '<link rel="stylesheet" href="/assets/phone-spacing-BSefo-8v.css" media="(max-width: 760px)" data-screen-stylesheet="">', 12403, 2121],
+  ['/assets/phone-sheets-DHS7nUgF.css', '<link rel="stylesheet" href="/assets/phone-sheets-DHS7nUgF.css" media="(max-width: 760px)" data-screen-stylesheet="">', 9199, 1306],
+  ['/assets/tablet-ops-D-TDySuG.css', '<link rel="stylesheet" href="/assets/tablet-ops-D-TDySuG.css" media="(min-width: 761px) and (max-width: 1024px)">', 9678, 1684],
+  ['/assets/tablet-catalog-DXSt-QCX.css', '<link rel="stylesheet" href="/assets/tablet-catalog-DXSt-QCX.css" media="(min-width: 761px) and (max-width: 1024px)">', 17325, 2343]
+]
+const notLoaded = [
+  '<link rel="icon" href="/favicon.ico" sizes="48x48" />',
+  '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
+  '<link rel="manifest" href="/site.webmanifest" />',
+  '<link rel="preconnect" href="https://cdn.dsmcdn.com">',
+  '<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>'
+]
+const page = tags => `<!doctype html><html><head>\n${tags.join('\n')}\n</head><body><div id="root"></div></body></html>`
+const todayHtml = page([...notLoaded, ...firstVisit.map(([, tag]) => tag)])
+const kibBytes = 1024
+
+let folders = []
+afterEach(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true })
+  folders = []
+})
+
+/** A dist folder holding index.html and the files it loads, each of its raw size with a .br copy of the compressed size. */
+function distFolder(html, files) {
+  const folder = mkdtempSync(join(tmpdir(), 'bundle-budget-'))
+  folders.push(folder)
+  for (const sub of ['assets', 'fonts']) mkdirSync(join(folder, sub))
+  writeFileSync(join(folder, 'index.html'), html)
+  for (const [path, , bytes, compressed] of files) {
+    writeFileSync(join(folder, path), Buffer.alloc(bytes, 97))
+    if (compressed !== null) writeFileSync(join(folder, `${path}.br`), Buffer.alloc(compressed, 98))
+  }
+  return folder
+}
+
+describe('first-visit budget', () => {
+  it('reads the scripts, modulepreloads and stylesheets of index.html, screen-width sheets too, not fonts, icons or the manifest', () => {
+    expect(initialLoadReferences(todayHtml)).toEqual(firstVisit.map(([path]) => path))
+  })
+
+  it('counts the .br copy where the build wrote one and the file itself where it did not', () => {
+    const loaded = readInitialLoad(distFolder(todayHtml, firstVisit))
+    expect(loaded.missing).toEqual([])
+    expect(loaded.files.find(file => file.path === '/assets/platform-names-BSPd2EAs.js')).toEqual({ path: '/assets/platform-names-BSPd2EAs.js', bytes: 981, compressedBytes: 981 })
+    expect(loaded.files.find(file => file.path === '/assets/index-lGmaVyle.js')?.compressedBytes).toBe(50052)
+    const verdict = judgeInitialLoad(loaded)
+    expect(verdict.compressed).toBe(254657)
+    expect(verdict.failures).toEqual([])
+    expect(initialLoadBudgetBytes - verdict.compressed).toBeLessThan(5 * kibBytes)
+  })
+
+  it('fails 5 KiB more on the first visit, in the entry script or the main stylesheet', () => {
+    for (const grown of ['/assets/index-lGmaVyle.js', '/assets/index-CYWPsrsF.css']) {
+      const files = firstVisit.map(file => file[0] === grown ? [file[0], file[1], file[2] + 20 * kibBytes, file[3] + 5 * kibBytes] : file)
+      const verdict = judgeInitialLoad(readInitialLoad(distFolder(todayHtml, files)))
+      expect(verdict.failures, grown).toEqual(['İlk açılış bütçeyi aşıyor: sıkıştırılmış 253.7 KiB > 253.0 KiB.'])
+    }
+  })
+
+  it('fails code moved into the first visit as a new preloaded chunk, and a stylesheet index.html loads that is missing', () => {
+    const moved = ['/assets/ReportsPage-AbCdEfGh.js', '<link rel="modulepreload" crossorigin href="/assets/ReportsPage-AbCdEfGh.js">', 202000, 57000]
+    const html = page([...firstVisit.map(([, tag]) => tag), moved[1], '<link rel="stylesheet" href="/assets/gone-AbCdEfGh.css">'])
+    const verdict = judgeInitialLoad(readInitialLoad(distFolder(html, [...firstVisit, moved])))
+    expect(verdict.failures).toEqual([
+      'index.html /assets/gone-AbCdEfGh.css dosyasını yüklüyor ama dosya dist içinde yok.',
+      'İlk açılış bütçeyi aşıyor: sıkıştırılmış 304.4 KiB > 253.0 KiB.'
+    ])
+  })
+
+  it('does not count a lazy chunk the first visit does not load', () => {
+    const lazy = ['/assets/ReportsPage-AbCdEfGh.js', '<script>/* not referenced */</script>', 400000, 120000]
+    const verdict = judgeInitialLoad(readInitialLoad(distFolder(todayHtml, [...firstVisit, lazy])))
+    expect(verdict.compressed).toBe(254657)
+    expect(verdict.failures).toEqual([])
+  })
+})
+
+describe('chunk budgets kept beside it', () => {
+  const baseline = { totalJs: 3413074, chunks: { 'job-outcome.js': [7389], 'ReportsPage.js': [200187] } }
+
+  it('still fails a lazy chunk over its headroom (job-outcome 11.3 KiB > 11.2 KiB, 50487278711)', () => {
+    const verdict = judgeChunks(measureChunks([{ name: 'job-outcome-AbCdEfGh.js', bytes: 11530 }, { name: 'index-AbCdEfGh.js', bytes: 1000 }]), baseline)
+    expect(verdict.failures).toEqual(['job-outcome.js bütçeyi aşıyor: 11.3 KiB > 11.2 KiB (taban 7.2 KiB).'])
+  })
+
+  it('still fails all JavaScript over the ceiling by 0.3 KiB (3666.3 KiB > 3666.0 KiB, 50370186673), lazy chunks included', () => {
+    const verdict = judgeChunks(measureChunks([
+      { name: 'ReportsPage-AbCdEfGh.js', bytes: 200187 },
+      { name: 'vendor-react-AbCdEfGh.js', bytes: totalJsCeilingBytes - 200187 + 308 }
+    ]), baseline)
+    expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3666.3 KiB > 3666.0 KiB.'])
+  })
+
+  it('holds the main stylesheet close to its size today (451.6 KiB of 460 KiB)', () => {
+    const today = judgeMainChunks([{ name: 'index-CYWPsrsF.css', bytes: 462396 }, { name: 'index-lGmaVyle.js', bytes: 182933 }])
+    expect(today.failures).toEqual([])
+    const grown = judgeMainChunks([{ name: 'index-CYWPsrsF.css', bytes: 462396 + 9 * kibBytes }, { name: 'index-lGmaVyle.js', bytes: 182933 }])
+    expect(grown.failures).toEqual(['ana CSS bütçeyi aşıyor: 460.6 KiB > 460 KiB.'])
+  })
+})

@@ -123,6 +123,16 @@ jobs:
       - name: Shadow code review dates
         run: bash .claude/scripts/shadow-registry-warn.sh
 
+      # A measurement family of ShadowCodeRegistryArchitectureTests may not grow over its lines at the base: off main the merge base
+      # with main, on main the previous main. A deliberate rise names the family in a commit message line of the push,
+      # `Shadow-code-growth: <id> <why>`. No line ceiling is kept in the table, so branches no longer conflict over one.
+      - name: Shadow code does not grow
+        env:
+          SHADOW_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SHADOW_GATE_HEAD: ${{ github.sha }}
+          SHADOW_GATE_OFF_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
+        run: bash .claude/scripts/shadow-code-growth-gate.sh "$SHADOW_GATE_BASE" "$SHADOW_GATE_HEAD"
+
       # A commit that claims a pure move ("refactor:" first, or "(pure move)") must be one: move-purity.sh must agree (allowed: using,
       # declaration, partial). An impure move fails the job; other titles are not looked at. Off main the branch is checked against
       # its merge base with main, the same commits its push to main will check.

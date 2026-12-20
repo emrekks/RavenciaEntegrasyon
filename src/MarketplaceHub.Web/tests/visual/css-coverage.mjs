@@ -1,14 +1,17 @@
 // Local tool (not in CI): which rules of the built stylesheets no scenario ever matched. Chromium CSS coverage over the style
 // scenarios (style-scenarios.mjs) at 1440, 768 and 375 px, with their hover, focus, theme and open-window states.
 //
-//   npm run build && node tests/visual/css-coverage.mjs --out <file.md> [--dist dist] [--chunks '^(MappingPages|shared)-'] [--only '^map-'] [--widths 1440,768,375]
+//   npm run build && npm run check:css-coverage
+//   npm run build && node tests/visual/css-coverage.mjs [--out <file.md>] [--dist dist] [--chunks '^(MappingPages|shared)-'] [--only '^map-'] [--widths 1440,768,375]
+//
+// The report goes to tests/visual/.out/css-coverage.md (git-ignored) unless --out names another file.
 //
 // A rule that is listed matched no element in any run (or sits in a media query that never applied). That is a CANDIDATE, not a
 // proof: a state without a scenario (an error window, a rare field) hides live rules. To delete one needs three proofs: no scenario
 // matches it, its class is mentioned by no source file (remove-dead-rules.mjs / dead-selectors.mjs: also built names), and no test.
 import { createRequire } from 'node:module'
-import { writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { openScenario } from './capture-lib.mjs'
@@ -20,7 +23,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, inde
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
   return pairs
 }, []))
-if (!args.out) { console.error('usage: node tests/visual/css-coverage.mjs --out <file.md> [--dist dist] [--chunks regex] [--only scenario-regex] [--widths 1440,768,375]'); process.exit(2) }
+const out = resolve(args.out ?? resolve(import.meta.dirname, '.out/css-coverage.md'))
 const chunks = new RegExp(args.chunks ?? '^(MappingPages|shared)-')
 const only = args.only ? new RegExp(args.only) : null
 const widths = (args.widths ?? '1440,768,375').split(',').map(Number)
@@ -62,5 +65,7 @@ for (const [name, file] of [...files].sort()) {
   lines.push(`## ${name}: ${file.text.length} bytes, ${total} rules, ${dead.length} never matched (${deadBytes} bytes, ${Math.round(deadBytes / file.text.length * 100)}%)`, ...dead, '')
   console.log(`${name}: ${file.text.length} B, ${total} rules, ${dead.length} never matched`)
 }
-writeFileSync(args.out, lines.join('\n'))
+mkdirSync(dirname(out), { recursive: true })
+writeFileSync(out, lines.join('\n'))
+console.log(`Report: ${out}`)
 await browser.close(); await server.close()
