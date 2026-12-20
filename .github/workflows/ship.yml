@@ -1,0 +1,170 @@
+name: Ship
+run-name: Ship ${{ inputs.topic || github.ref_name }}${{ (inputs.dry_run || startsWith(github.ref_name, 'ship-dry/')) && ' (dry run)' || '' }}
+
+# ship.sh (.claude/skills/ship/) on a GitHub runner, so a change ships while the owner's computer is off (docs/CI-CD-DEPLOY.md
+# "Buluttan yayın ve canlı denetim"). The same order: the commit's Validate is green, then one ship at a time (the queue of
+# .github/ship/queue.sh, oldest first; GitHub's concurrency would drop waiting ships) merges a moved main into its branch,
+# validates that merge, pushes main only when main is its ancestor (never a force-push), waits for Deploy (one rerun when its
+# SSH never connected) and the live images (caddy only for a web-only release). ship.sh stays the local way and the fallback.
+# A request: a dispatch of this workflow on main (topic, optional sha, dry_run), or a push of the branch ship/<topic> (or
+# ship-dry/<topic>, a dry run) at the codex/<topic> commit. A push runs the workflow file of the pushed commit, so that run
+# holds no secret: it only dispatches this workflow on main and removes the request branch. The ship job runs from main
+# alone, with the secrets of the environment "ship", which is open to main only.
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "The codex/<topic> branch to ship (codex/ may be left out)"
+        required: true
+        type: string
+      sha:
+        description: "Optional: the commit to ship; it must be the branch tip (default: the tip)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Dry run: every check and the read-only live check, nothing pushed"
+        type: boolean
+        default: false
+  push:
+    branches: ["ship/**", "ship-dry/**"]
+
+permissions:
+  contents: read
+
+# No concurrency group: GitHub keeps one pending run per group and cancels the older one, which would drop a ship.
+
+jobs:
+  forward:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # removing the ship/<topic> request branch
+      actions: write    # dispatching this workflow on main
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout main's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Ship on main
+        env:
+          REF: ${{ github.ref }}
+          PUSHED_SHA: ${{ github.sha }}
+        run: bash .github/ship/ship-actions.sh forward
+
+  ship:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # SHIP_TOKEN, RAVENCIA_RO_SSH_KEY and RAVENCIA_RO_KNOWN_HOSTS live here; the environment admits main only.
+    environment: ship
+    # A ship can wait in the queue for hours; GitHub ends a hosted job at 6 hours.
+    timeout-minutes: 350
+    permissions:
+      contents: write   # the queue tickets (ship-queue/* refs)
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Main's scripts; pushes go with SHIP_TOKEN, because a push with the workflow's own token starts no Validate and no Deploy.
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SHIP_TOKEN || github.token }}
+
+      - name: Request
+        id: request
+        env:
+          INPUT_TOPIC: ${{ inputs.topic }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          # Whether each secret is set, not the secret itself.
+          HAS_SHIP_TOKEN: ${{ secrets.SHIP_TOKEN != '' }}
+          HAS_RO_KEY: ${{ secrets.RAVENCIA_RO_SSH_KEY != '' }}
+          HAS_RO_HOSTS: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS != '' }}
+        run: |
+          set -Eeuo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash .github/ship/ship-actions.sh request
+
+      # Before the queue, as ship.sh validates in parallel with other ships.
+      - name: Validate
+        env:
+          SHA: ${{ steps.request.outputs.sha }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+        run: bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH"
+
+      # A dry run pushes nothing, so it does not queue and never holds up a real ship.
+      - name: Queue for main
+        if: steps.request.outputs.dry_run != 'true'
+        env:
+          # The time left for the queue: the rest of the job (merge Validate, Deploy, live) must fit in timeout-minutes.
+          SHIP_QUEUE_DEADLINE: ${{ steps.request.outputs.queue_deadline }}
+        run: |
+          set -Eeuo pipefail
+          bash .github/ship/queue.sh enter
+          bash .github/ship/queue.sh wait
+
+      - name: Merge a moved main
+        id: merge
+        env:
+          SHA: ${{ steps.request.outputs.sha }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+          DRY_RUN: ${{ steps.request.outputs.dry_run }}
+        run: bash .github/ship/ship-actions.sh merge "$SHA" "$BRANCH"
+
+      - name: Validate the merge
+        if: steps.merge.outputs.sha != steps.request.outputs.sha && steps.request.outputs.dry_run != 'true'
+        env:
+          SHA: ${{ steps.merge.outputs.sha }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+        run: |
+          set -Eeuo pipefail
+          bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH" || { echo "not pushed: the merge with main failed Validate"; exit 1; }
+
+      - name: Push main
+        env:
+          SHA: ${{ steps.merge.outputs.sha }}
+          DRY_RUN: ${{ steps.request.outputs.dry_run }}
+        run: bash .github/ship/ship-actions.sh push-main "$SHA"
+
+      # As ship.sh: the lock goes right after the push (or when the run stops), not after the live wait.
+      - name: Leave the queue
+        if: always()
+        run: bash .github/ship/queue.sh leave
+
+      - name: Wait for Deploy
+        if: steps.request.outputs.dry_run != 'true'
+        env:
+          SHA: ${{ steps.merge.outputs.sha }}
+          # Rerunning a Deploy run whose SSH never connected: as the owner, as ship.sh does.
+          GH_TOKEN: ${{ secrets.SHIP_TOKEN }}
+        run: bash .github/ship/ship-actions.sh deploy-wait "$SHA"
+
+      - name: Live
+        if: steps.request.outputs.dry_run != 'true'
+        uses: ./.github/actions/live-check
+        with:
+          preset: images
+          expect-sha: ${{ steps.merge.outputs.sha }}
+          tries: "30"
+          ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
+          known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
+
+      # A dry run reads the live release once, so the read-only login is tried too.
+      - name: Live (dry run, read only)
+        if: steps.request.outputs.dry_run == 'true'
+        uses: ./.github/actions/live-check
+        with:
+          preset: images
+          ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
+          known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}

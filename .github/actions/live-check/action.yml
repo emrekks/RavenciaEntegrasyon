@@ -1,0 +1,71 @@
+name: Live check
+description: >-
+  A read-only check of the live server through the ravencia-ro login (.github/ship/live-check.sh). The repository is public,
+  so only states, image tags, counts and error categories are printed, never a log line or a row value.
+inputs:
+  preset:
+    description: "status | images | errors | sql"
+    required: true
+  since:
+    description: "errors: the window, e.g. 30m, 2h or 1d"
+    default: 30m
+  query:
+    description: "sql: the name of a checked-in count query in .github/live-checks"
+    default: ""
+  expect-sha:
+    description: "images: wait until the release runs this commit (ship.sh's live rule)"
+    default: ""
+  tries:
+    description: "images with expect-sha: how many polls, 30 s apart"
+    default: "30"
+  ssh-key:
+    description: "The private key of the read-only ravencia-ro login (secret RAVENCIA_RO_SSH_KEY)"
+    required: true
+  known-hosts:
+    description: "The server's known_hosts line(s) (secret RAVENCIA_RO_KNOWN_HOSTS)"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Read-only login
+      shell: bash
+      env:
+        KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        set -Eeuo pipefail
+        if [[ -z "$KEY" || -z "$KNOWN_HOSTS" ]]; then
+          echo "live check unavailable: the secrets RAVENCIA_RO_SSH_KEY and RAVENCIA_RO_KNOWN_HOSTS must both be set (docs/CI-CD-DEPLOY.md)"
+          exit 1
+        fi
+        install -d -m 700 "$HOME/.ssh"
+        printf '%s\n' "$KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+        (umask 077 && printf '%s\n' "$KEY" > "$RUNNER_TEMP/ravencia_ro")
+        echo "RAVENCIA_SSH_KEY=$RUNNER_TEMP/ravencia_ro" >> "$GITHUB_ENV"
+
+    - name: Check
+      shell: bash
+      env:
+        SCRIPT: ${{ github.action_path }}/../../ship/live-check.sh
+        PRESET: ${{ inputs.preset }}
+        SINCE: ${{ inputs.since }}
+        QUERY: ${{ inputs.query }}
+        EXPECT: ${{ inputs.expect-sha }}
+        TRIES: ${{ inputs.tries }}
+      run: |
+        set -Eeuo pipefail
+        case "$PRESET" in
+          status) bash "$SCRIPT" status ;;
+          images)
+            if [[ -n "$EXPECT" ]]; then bash "$SCRIPT" images --expect "$EXPECT" --tries "$TRIES"
+            else bash "$SCRIPT" images; fi
+            ;;
+          errors) bash "$SCRIPT" errors --since "$SINCE" ;;
+          sql) bash "$SCRIPT" sql "$QUERY" ;;
+          *) echo "live check refused: unknown preset (status, images, errors or sql)"; exit 2 ;;
+        esac
+
+    - name: Forget the key
+      if: always()
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/ravencia_ro"

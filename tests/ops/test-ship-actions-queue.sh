@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# The Ship workflow's queue (.github/ship/queue.sh) against a fake GitHub (ship-actions-gh-stub.sh): every request is served,
+# one at a time, oldest first, which GitHub's own concurrency group would not do (it drops the older pending run). Two runs
+# never hold the lock together: not with a runner clock that is behind, not with a ticket that arrives late with an older
+# time, not when two runs announce themselves at the same moment. Stale tickets (an ended run, an older attempt, a deleted
+# run) are removed; a run that cannot be read is never skipped; a lost POST answer is checked against the ref.
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+echo "ship actions queue"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin"
+ln -s "$tests_dir/ship-actions-gh-stub.sh" "$work/bin/gh"
+# A clock that is FAKE_SKEW_MS behind for the ticket times (date +%s%3N); every other date call is the real one.
+real_date="$(command -v date)"
+cat > "$work/bin/date" <<EOF
+#!/usr/bin/env bash
+if [[ " \$* " == *" +%s%3N "* ]]; then echo \$((\$("$real_date" -u +%s%3N) - \${FAKE_SKEW_MS:-0})); else exec "$real_date" "\$@"; fi
+EOF
+chmod +x "$work/bin/date"
+export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_API_RETRY_SECONDS=0
+queue="$repository_root/.github/ship/queue.sh"
+main="0123456789abcdef0123456789abcdef01234567"
+
+fresh() { export FAKE_GH_STATE="$work/state-$1"; mkdir -p "$FAKE_GH_STATE/runs"; }
+run() { printf '%s\n' "$2" > "$FAKE_GH_STATE/runs/$1"; }
+refs() { (cd "$FAKE_GH_STATE" && find refs -type f 2>/dev/null | sort | tr '\n' ' '); }
+q() { local id="$1"; shift; GITHUB_RUN_ID="$id" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-$id" bash "$queue" "$@"; }
+
+# One ship: takes a ticket, waits for its turn, holds the lock for a second, leaves; its log has "start <id>", "end <id>".
+ship() {
+  local id="$1" log="$2"
+  q "$id" enter "$main" > "$work/out-$id" 2>&1
+  q "$id" wait >> "$work/out-$id" 2>&1 || return 1
+  echo "start $id" >> "$log"
+  sleep 1
+  echo "end $id" >> "$log"
+  q "$id" leave >> "$work/out-$id" 2>&1
+}
+order() { awk '{ printf "%s %s ", $1, $2 }' "$1" | sed 's/ $//'; }
+
+# Three requests at once (a few milliseconds apart, so their order is known): all three ship, never two at a time, oldest first.
+fresh three
+for id in 101 102 103; do run "$id" "in_progress 1 Ship topic-$id"; done
+log="$work/three.log"
+ship 101 "$log" & sleep 0.05
+ship 102 "$log" & sleep 0.05
+ship 103 "$log" &
+wait
+assert_eq "start 101 end 101 start 102 end 102 start 103 end 103" "$(order "$log")" \
+  "three queued ships each held the lock, oldest first, never two at a time"
+assert_eq "" "$(refs)" "every ticket and lock ref was given back"
+assert_contains "$(cat "$work/out-103")" "waiting for ship lock: Ship topic-101" "the last one said whom it waited for"
+assert_not_contains "$(grep -h 'concurrency:' "$repository_root/.github/workflows/ship.yml" | grep -v '^#' || true)" "group" "ship.yml has no concurrency group, which would drop waiting ships"
+
+# The refs point at main's commit, never at the commit being shipped (GITHUB_TOKEN may not make a ref that brings in a
+# workflow change): ship.yml gives queue.sh no sha, and queue.sh takes origin/main.
+fresh main-sha
+run 150 "in_progress 1 Ship topic"
+repo="$work/repo"
+git init --quiet --initial-branch=main "$repo"
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit --quiet --allow-empty -m base
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+(cd "$repo" && q 150 enter >/dev/null)
+assert_eq "$(git -C "$repo" rev-parse HEAD)" "$(cat "$FAKE_GH_STATE"/refs/heads/ship-queue/*)" "a ticket points at origin/main"
+assert_eq "queue.sh enter" "$(grep -oE 'queue\.sh enter.*' "$repository_root/.github/workflows/ship.yml")" \
+  "the workflow passes no shipped commit to the queue"
+q 150 leave >/dev/null
+
+# A runner whose clock is a minute behind does not jump the queue: its ticket comes after the newest one already there.
+fresh skew
+run 201 "in_progress 1 Ship first"
+run 202 "in_progress 1 Ship behind"
+log="$work/skew.log"
+ship 201 "$log" & sleep 0.1
+FAKE_SKEW_MS=60000 ship 202 "$log" &
+wait
+assert_eq "start 201 end 201 start 202 end 202" "$(order "$log")" "a ticket from a clock that is behind still waits its turn"
+
+# A ticket that arrives late with an older time (its POST was retried, its clock was behind) while another run ships: it
+# waits for that run's lock ref, so two runs never ship at once.
+fresh late
+run 301 "in_progress 1 Ship holder"
+run 300 "in_progress 1 Ship late"
+log="$work/late.log"
+ship 301 "$log" &
+for _ in $(seq 1 50); do [[ -s "$log" ]] && break; sleep 0.1; done
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-300-1"
+printf '1000000000000-300-1 %s\n' "$main" > "$work/ticket-300"
+( q 300 wait > "$work/out-300" 2>&1 && { echo "start 300" >> "$log"; echo "end 300" >> "$log"; q 300 leave >/dev/null; } ) &
+wait
+assert_eq "start 301 end 301 start 300 end 300" "$(order "$log")" "a late ticket with an older time waits for the ship that holds the lock"
+assert_contains "$(cat "$work/out-300")" "waiting for ship lock: Ship holder" "and says whom it waits for"
+
+# Two runs announce themselves at the same moment. The older one waits until the newer has stepped back or ended.
+fresh together-older
+run 401 "in_progress 1 Ship older"
+run 402 "in_progress 1 Ship newer"
+q 401 enter "$main" >/dev/null
+printf 'refs/heads/ship-lock/9999999999998-402-1 %s\n' "$main" > "$FAKE_GH_STATE/on-lock-post"
+( sleep 1.5; rm -f "$FAKE_GH_STATE/refs/heads/ship-lock/9999999999998-402-1" ) &
+out="$(q 401 wait 2>&1)"
+wait
+assert_contains "$out" "a newer ship announced itself at the same time; waiting until it steps back or ends" "the older of two announcing runs waits"
+assert_contains "$out" "ship lock: held by this run" "and holds the lock once the newer one's lock ref is gone"
+q 401 leave >/dev/null
+# The newer one steps back: its lock ref goes, and it waits for the older ticket.
+fresh together-newer
+run 501 "in_progress 1 Ship newer"
+run 500 "in_progress 1 Ship older"
+q 501 enter "$main" >/dev/null
+own="$(cut -d' ' -f1 "$work/ticket-501")"
+printf 'refs/heads/ship-queue/1000000000000-500-1 %s\nrefs/heads/ship-lock/1000000000000-500-1 %s\n' "$main" "$main" > "$FAKE_GH_STATE/on-lock-post"
+( sleep 1.5; rm -f "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-500-1" "$FAKE_GH_STATE/refs/heads/ship-lock/1000000000000-500-1" ) &
+out="$(q 501 wait 2>&1)"
+wait
+assert_contains "$out" "an older ship announced itself at the same time; waiting" "the newer of two announcing runs steps back"
+assert_contains "$(cat "$FAKE_GH_STATE/calls.log")" "DELETE repos/owner/repo/git/refs/heads/ship-lock/$own" "it takes its lock ref back"
+assert_contains "$out" "ship lock: held by this run" "and ships after the older one"
+q 501 leave >/dev/null
+
+# A POST whose answer was lost: the ref was made, so the ticket and the lock count.
+fresh lost
+run 601 "in_progress 1 Ship lost"
+echo 1 > "$FAKE_GH_STATE/post-lost"
+out="$(q 601 enter "$main" 2>&1)"
+assert_contains "$out" "ship ticket: " "a ticket whose POST answer was lost is taken"
+assert_eq 1 "$(grep -c '^GET repos/owner/repo/git/ref/heads/ship-queue/' "$FAKE_GH_STATE/calls.log")" "after checking the ref itself"
+echo 1 > "$FAKE_GH_STATE/post-lost"
+out="$(q 601 wait 2>&1)"
+assert_contains "$out" "ship lock: held by this run" "a lock ref whose POST answer was lost is held"
+q 601 leave >/dev/null
+assert_eq "" "$(refs)" "and both are given back"
+
+# A ticket of a run that ended without leaving (cancelled, killed) is stale: removed, and the next ship goes on.
+fresh stale
+run 700 "completed 1 Ship old"
+run 701 "in_progress 1 Ship new"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue" "$FAKE_GH_STATE/refs/heads/ship-lock"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-700-1"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-lock/1000000000000-700-1"
+ship 701 "$work/stale.log"
+assert_contains "$(cat "$work/out-701")" "removing stale ship-queue ref: 1000000000000-700-1" "an ended run's ticket is removed"
+assert_contains "$(cat "$work/out-701")" "removing stale ship-lock ref: 1000000000000-700-1" "and its lock ref"
+assert_contains "$(cat "$work/stale.log")" "start 701" "the ship behind it went on"
+
+# A run that was rerun: its first attempt's ticket is stale while the run runs again.
+fresh rerun
+run 800 "in_progress 2 Ship again"
+run 801 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-800-1"
+ship 801 "$work/rerun.log"
+assert_contains "$(cat "$work/out-801")" "removing stale ship-queue ref: 1000000000000-800-1" "a ticket of an earlier attempt is removed"
+
+# A deleted run (404) is gone too.
+fresh gone
+run 901 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-900-1"
+ship 901 "$work/gone.log"
+assert_contains "$(cat "$work/gone.log")" "start 901" "a ticket whose run no longer exists does not block"
+
+# A run whose state cannot be read counts as alive: its ticket stays and the ship behind it waits (here up to one second).
+fresh unknown
+run 1000 "error"
+run 1001 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1000-1"
+q 1001 enter "$main" >/dev/null
+status=0
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=1 q 1001 wait 2>&1)" || status=$?
+assert_eq 1 "$status" "a ship behind an unreadable run does not take the lock"
+assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "it says it gave up waiting"
+assert_contains "$(refs)" "1000000000000-1000-1" "the unreadable run's ticket is kept"
+q 1001 leave >/dev/null
+
+# The run's time budget: a deadline that has passed ends the wait with a "not pushed" line, not the job's time limit.
+fresh deadline
+run 1100 "in_progress 1 Ship first"
+run 1101 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1100-1"
+q 1101 enter "$main" >/dev/null
+status=0
+out="$(SHIP_QUEUE_DEADLINE="$(( $(date +%s) + 1 ))" q 1101 wait 2>&1)" || status=$?
+assert_eq 1 "$status" "the wait ends at the run's deadline"
+assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "with a clear line"
+q 1101 leave >/dev/null
+
+# A ticket someone removed is taken again at the same place.
+fresh lost-ticket
+run 1201 "in_progress 1 Ship next"
+q 1201 enter "$main" >/dev/null
+rm -f "$FAKE_GH_STATE"/refs/heads/ship-queue/*
+out="$(q 1201 wait 2>&1)"
+assert_contains "$out" "ship ticket taken again: " "a lost ticket is taken again"
+assert_contains "$out" "ship lock: held by this run" "and the ship goes on"
+out="$(q 1201 leave 2>&1)"
+assert_eq "ship lock: released" "$out" "leave gives the ticket back"
+assert_eq "" "$(q 1201 leave 2>&1)" "leave without a ticket does nothing"
+
+# GitHub refuses the ticket: the step fails.
+fresh refused
+touch "$FAKE_GH_STATE/refuse-refs"
+status=0
+out="$(q 1300 enter "$main" 2>&1)" || status=$?
+assert_eq 1 "$status" "a refused ticket fails the step"
+assert_contains "$out" "not pushed: the ship ticket could not be taken (GitHub API)" "and says so"
+
+finish "ship actions queue"

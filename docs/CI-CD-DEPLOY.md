@@ -187,6 +187,9 @@ bu kural ona engel olmaz).
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
 | `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
 
+Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
+environment'ında durur: "Buluttan yayın ve canlı denetim".
+
 Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) bir turda en çok 3 kez
 dener; denemeler arasında 20 ve 40 sn beklenir. Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
 sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz.
@@ -1018,9 +1021,106 @@ aynı committe güncellenir: `tests/MarketplaceHub.Application.Tests/FileBackedS
 
 ## Bulut oturumları
 
-Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
+Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
 
 Başka bir Claude oturumuna mesaj göndermek (`mcp__claude-code-remote__send_message`) `.claude/settings.json`'daki `permissions.allow` kuralıyla sorulmadan çalışır; öteki araçlar oturumun izin moduna göre sorar.
+
+## Buluttan yayın ve canlı denetim
+
+**Sahibin kurulumu, bu sırayla:**
+
+1. `ship` environment'ını yalnız `main`'e açık olarak kur: Settings → Environments → New environment `ship` → Deployment branches
+   and tags: Selected branches and tags → `main` (onay isteyen kural yok). Var olmayan bir environment'ı adlandıran ilk çalışma onu
+   dal kuralı olmadan kendisi açar; bu yüzden önce bu adım.
+2. Gizli değerleri bu environment'a ekle (aşağıdaki tablo).
+3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
+
+`.github/workflows/ship.yml` (`Ship`) `ship.sh`'ın yaptığını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken
+de yayın olur. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu salt okunur `ravencia-ro` girişiyle okur.
+`ship.sh` yerel yol ve yedek olarak aynen durur. İkisi aynı kuralları uygular ama kilitleri ayrıdır (yerel kilit bir
+bilgisayarda, Ship'in kuyruğu GitHub'da): aynı anda ikisi `main`'e çıkmak isterse biri `not pushed: main moved outside ship`
+ile durur, `main`'e hiçbir zaman zorla itilmez.
+
+**İstemek.** Yalnız `main` üzerindeki iş akışı yayın yapar:
+
+```bash
+gh api -X POST repos/emrekks/RavenciaEntegrasyon/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>'
+```
+
+`-f 'inputs[dry_run]=true'` kuru çalıştırma, `-f 'inputs[sha]=<sha>'` dalın ucu olması gereken commit'i verir; Actions → Ship → Run
+workflow da aynıdır. Öteki yol `ship/<konu>` (kuru çalıştırma için `ship-dry/<konu>`) dalını `codex/<konu>` commit'ine itmektir:
+push, itilen commit'teki iş akışı dosyasını çalıştırır (o commit `ship.yml`'i içermelidir); bu iş hiçbir gizli değer görmez,
+yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını siler (`.github/ship/ship-actions.sh` › `forward`).
+
+**Adımlar.** Satırlar `ship.sh`'ınkilerdir (`.claude/skills/ship/SKILL.md`); her biri iş loguna ve çalışmanın özet sayfasına yazılır.
+
+1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
+   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer.
+2. O sha'nın daldaki Validate'i yeşil olmalı (`validate=0`); kırmızıysa `validate=1` ve başarısız işlerin adları.
+3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
+   çıkar, sıradakiler bekler, her istek sırayla yayınlanır. Biletin zamanı çalıştırıcının saatidir ama kuyruktaki en yeni biletten
+   eski olamaz (saati geri kalan bir çalıştırıcı öne geçmez). Önünde canlı bilet ve başka bir çalışmanın kilit dalı olmayan yayın bunu
+   `SHIP_QUEUE_CONFIRM_SECONDS` (15 sn) arayla iki kez görür, `ship-lock/<bilet>` dalıyla kendini duyurur ve kilit dallarını yeniden
+   listeler: yalnızsa kilit onundur. Aynı anda iki çalışma duyurduysa yenisi dalını geri alır, eskisi ötekinin dalı kalkana kadar
+   bekler; geç gelen eski zamanlı bir bilet de kilidi tutan çalışmanın dalını görüp bekler. Böylece iki çalışma kilidi birlikte
+   tutmaz. Cevabı kaybolan bir POST'tan sonra dalın kendisine bakılır (dal varsa POST işlemiştir). Biletler ve kilit dalları iş
+   akışının kendi anahtarıyla açılır, hiçbir iş akışı başlatmaz ve yayınlanan commit'e değil `main`'in commit'ine işaret eder: bu
+   anahtar `.github/workflows/` değişikliği getiren bir dal açamaz, `main`'deki bir commit ise hiçbir şey getirmez. Çalışması bitmiş
+   (iptal, öldürülmüş), yeniden denenmiş ya da silinmiş bir çalışmanın bileti ve kilit dalı sonraki yayın tarafından silinir; durumu
+   okunamayan çalışmanınki silinmez. Bekleme, istekten 170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
+   kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
+   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   kaybolurdu.
+4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
+   yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
+   itmeden hemen sonra (ya da çalışma durunca) bırakılır.
+6. O commit'in Deploy'u beklenir; yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden koşturulur
+   (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur. Deploy'un kendi `concurrency` grubu, arkasına yeni bir
+   `main` commit'i girince bekleyen çalışmayı iptal eder: yeni çalışmanın commit'i bu commit'i taşıyorsa yayın düşmez,
+   `deploy superseded: …` yazılır ve o çalışma izlenir; taşıyan yoksa `deploy cancelled: …` ile durur.
+7. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
+   sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
+   Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
+   (`the release <sha> carries <sha>`).
+
+Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. `ship.sh`'tan alınmayanlar: tren (her istek kendi sırasında tek başına gider),
+itmeden önce `check:fast` (Validate onu zaten koşar) ve yalnız üretilmiş dosyalarda (`openapi.v1.json`, servis anlık görüntüsü,
+`api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur; dalda birleştirip yeniden istenir ya da
+`ship.sh` ile yayınlanır.
+
+**Gizli değerler: `ship` environment'ı** (kurulum sırası bölümün başında). Değerler repo düzeyinde değil burada durur, çünkü push itilen dalın iş akışı dosyasını çalıştırır ve repo
+düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'den koşan işlere açıktır. Ship'in yayın işi yalnız
+`main` üzerinde dispatch ile, Live check yalnız `main`'de koşar; gizli değeri yalnız bu iki iş adlandırır
+(`tests/ops/test-ship-actions-refs.sh`). İstek adımı gizli değerlerin kendisini değil, yalnız ayarlı olup olmadıklarını görür.
+
+| Secret (`ship` environment) | Değer |
+| --- | --- |
+| `SHIP_TOKEN` | Sahibin fine-grained personal access token'ı: Repository access → Only select repositories → `emrekks/RavenciaEntegrasyon`; Repository permissions → **Contents: Read and write** (`codex/<konu>` ve `main`'e push), **Workflows: Read and write** (yayınlanan commit `.github/workflows/` dosyası değiştirdiğinde push'un kabulü), **Actions: Read and write** (Deploy çalışmalarını okumak, SSH'ı bağlanamayan çalışmayı yeniden koşturmak); Metadata: Read-only kendiliğinden eklenir, başka izin yok. İş akışının kendi anahtarıyla yapılan push Validate ve Deploy başlatmadığı için gerekir; push sahibin adıyla olur. Süresi dolunca yenilenir. |
+| `RAVENCIA_RO_SSH_KEY` | `ravencia-ro` girişinin özel anahtarı (tüm içerik). `deploy/scripts/install-readonly-access.sh` tek bir anahtar yazar; bu yüzden yerel `~/.ssh/ravencia_ro` ile aynı anahtardır. |
+| `RAVENCIA_RO_KNOWN_HOSTS` | Sunucunun host key satırı (`187.126.24.163 ssh-ed25519 AAAA...`, `DEPLOY_KNOWN_HOSTS` ile aynı biçim). |
+
+**Herkese açık log kuralı.** Repo herkese açık, Actions logları ve özet sayfaları da öyle. Ship ve Live check yalnız durum, sha, dal adı,
+imaj etiketi, sayı ve hata kategorisi yazar; bir log satırı, mesaj ya da satır değeri asla yazılmaz. `.github/ship/live-check.sh` sunucunun
+cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu yazar.
+`tests/ops/test-live-check.sh` sahte cevaplara bir müşteri adı, telefon, adres, sipariş numarası ve token koyar ve hiçbirinin yazılmadığını
+denetler.
+
+**Canlı denetim (`Live check`).** Hazır seçimler (Actions → Live check → Run workflow ya da
+`gh api -X POST repos/emrekks/RavenciaEntegrasyon/actions/workflows/live-check.yml/dispatches -f ref=main -f 'inputs[preset]=errors' -f 'inputs[since]=2h'`):
+
+- `status`: her konteyner için `container= image= state= health= restarts=`.
+- `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
+- `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
+  ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
+  değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
+  `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
+  sorgunun yalnız saydığını denetler.
+
+Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
+eylem) ile çalıştırır.
 
 ## Hız
 
