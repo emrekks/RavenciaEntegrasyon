@@ -36,7 +36,7 @@ internal sealed partial class ReturnQueryService
         var byInvoice = !string.IsNullOrEmpty(invoice) && invoice != "ALL";
         bool InvoiceMatches(ReturnCard card) => !byInvoice || extraLabels.GetValueOrDefault(card.ClaimId) == invoice;
         bool Matches(ReturnCard card, ReturnListQuery refinements) => MatchesReturnRefinements(card.PlatformCode, card.CargoProviderName, card.ReasonCode, card.ReasonText, refinements);
-        var cargoNames = await ReturnCargoNamesAsync(tenantId, options, cancellationToken);
+        var cargoNames = await CargoCompanyFilter.ClaimNamesAsync(db, tenantId, options.Cargo, cancellationToken);
         async Task<IQueryable<ReturnClaim>> RefinedAsync(ReturnListQuery refinements, bool withInvoice)
         {
             var query = first;

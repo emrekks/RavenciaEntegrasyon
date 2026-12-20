@@ -17,7 +17,7 @@ internal static class LegacyReturnListQueries
     {
         var query = service.ReturnQueries.ReturnBaseQuery(tenantId);
         service.ReturnQueries.ApplyReturnFilters(ref query, applyTab ? options : options with { Status = null });
-        var cargoNames = applyRefinements ? await service.ReturnQueries.ReturnCargoNamesAsync(tenantId, options, cancellationToken) : null;
+        var cargoNames = applyRefinements ? await CargoCompanyFilter.ClaimNamesAsync(db, tenantId, options.Cargo, cancellationToken) : null;
         if (applyRefinements) service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, options, cargoNames);
         var rows = await query.OrderBy(x => x.Id)
             .Select(x => new ReturnQueryService.ReturnClaimRow(x.Id, x.Status, x.OrderId, x.ConnectionId, x.ExternalClaimId, x.CargoProviderName, x.ReasonCode, x.ReasonText, x.LastRemoteModifiedAt, x.RejectedPackageState, x.DecidedAt, x.RequestedAt))

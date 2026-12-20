@@ -50,7 +50,7 @@ internal sealed partial class OrderQueryService
     // stamp: the change stamp a caller already read for this request (OrderSummaryWithCardsAsync), else read here.
     private async Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs, bool allowCached, Func<Task<string>>? stamp)
     {
-        options = await WithCargoNamesAsync(tenantId, options, cancellationToken);
+        options = await CargoCompanyFilter.WithPackageNamesAsync(db, tenantId, options, cancellationToken);
         var requested = tabs is null ? OrderSummaryTabs : OrderSummaryTabs.Where(tab => tabs.Contains(tab, StringComparer.OrdinalIgnoreCase)).ToArray();
         if (requested.Length == 0) requested = OrderSummaryTabs;
         // The micro-export count and its countries are read only by the card, which asks for one tab by name over the
@@ -256,29 +256,16 @@ internal sealed partial class OrderQueryService
         var stamp = await OrderSummaryStampAsync(tenantId, cancellationToken);
         if (OrderFacetsCache.TryGetValue(key, out var cached) && cached.Stamp == stamp && DateTimeOffset.UtcNow - cached.At < OrderSummaryCacheLifetime) return cached.View;
 
-        options = await WithCargoNamesAsync(tenantId, options, cancellationToken);
+        options = await CargoCompanyFilter.WithPackageNamesAsync(db, tenantId, options, cancellationToken);
         var byPlatform = FilteredOrders(tenantId, options with { Platform = null, Platforms = null, Sort = null });
         var platforms = await byPlatform
             .Join(db.PlatformConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId), order => order.ConnectionId, connection => connection.Id, (_, connection) => connection.PlatformCode)
             .GroupBy(code => code).Select(group => new { Code = group.Key, Count = group.Count() })
             .ToDictionaryAsync(row => row.Code, row => row.Count, StringComparer.OrdinalIgnoreCase, cancellationToken);
         var byCargo = FilteredOrders(tenantId, options with { Cargo = null, CargoNames = null, Sort = null });
-        var cargoPackages = CurrentShipmentPackages()
+        var cargos = await CargoCompanyFilter.OrderCountsAsync(CurrentShipmentPackages()
             .Where(package => package.TenantId == tenantId && package.CargoProviderExternalId != null && package.CargoProviderExternalId != ""
-                && byCargo.Any(order => order.Id == package.OrderId));
-        var byName = await cargoPackages
-            .Select(package => new { package.OrderId, Cargo = package.CargoProviderExternalId! }).Distinct()
-            .GroupBy(row => row.Cargo).Select(group => new { Cargo = group.Key, Count = group.Count() })
-            .ToListAsync(cancellationToken);
-        var cargos = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var company in byName.GroupBy(row => CargoCompanies.Name(row.Cargo), StringComparer.OrdinalIgnoreCase))
-        {
-            if (company.Key is null) continue;
-            var names = company.Select(row => row.Cargo).ToArray();
-            // An order whose packages hold two names of one company ("ptt", "PTT Posta") counts once.
-            cargos[company.Key] = names.Length == 1 ? company.Single().Count
-                : await cargoPackages.Where(package => names.Contains(package.CargoProviderExternalId!)).Select(package => package.OrderId).Distinct().CountAsync(cancellationToken);
-        }
+                && byCargo.Any(order => order.Id == package.OrderId)), cancellationToken);
         var view = new OrderFacetsView(platforms, cargos);
         if (OrderFacetsCache.Count > 1000) OrderFacetsCache.Clear();
         OrderFacetsCache[key] = (DateTimeOffset.UtcNow, stamp, view);
