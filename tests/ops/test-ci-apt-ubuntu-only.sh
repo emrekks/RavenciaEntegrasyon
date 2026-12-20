@@ -84,10 +84,11 @@ age="$(awk '
 ' "$workflow")"
 assert_eq "yes" "$age" "the Install age step disables the other sources before its apt-get update"
 apt_steps="$(cat "$repository_root"/.github/workflows/*.yml | grep -vE '^ *#' | grep -cE 'apt(-get)? .*(update|install)|playwright install' || true)"
-assert_eq "6" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
+assert_eq "8" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
 # The script is there when it is called: each of these jobs checks the whole repository out (no sparse checkout, no path)
 # before the call, so $GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh exists.
-checkouts="$(awk '
+# shellcheck disable=SC2016
+checkouts_program='
   function close_job() { if (calls) { jobs++; if (checkout && checkout < first && !narrowed) ok++ } checkout = 0; first = 0; calls = 0; narrowed = 0; in_checkout = 0 }
   /^  [a-z0-9-]+:[ \t]*$/ { close_job() }
   /^      - name: / { in_checkout = 0 }
@@ -96,14 +97,16 @@ checkouts="$(awk '
   /^ *#/ { next }
   /ci-apt-ubuntu-only\.sh"/ { calls++; if (!first) first = NR }
   END { close_job(); printf "%d %d", jobs, ok }
-' "$workflow")"
+'
+checkouts="$(awk "$checkouts_program" "$workflow")"
 assert_eq "3 3" "$checkouts" "the three jobs that call the script (backup-chain, ui-layout, ui-design) check the whole repository out first"
 if git -C "$repository_root" ls-files --error-unmatch .claude/scripts/ci-apt-ubuntu-only.sh > /dev/null 2>&1; then
   pass "the script is tracked by git, so a checkout brings it"
 else
   fail "the script is tracked by git, so a checkout brings it"
 fi
-steps="$(awk '
+# shellcheck disable=SC2016
+steps_program='
   function close_step() {
     if (install) { count++; if (call && loop && call < loop && loop < install) ok++ }
     call = 0; loop = 0; install = 0
@@ -114,9 +117,16 @@ steps="$(awk '
   /for attempt in 1 2 3; do/ && !loop { loop = NR }
   /npx playwright install/ && !install { install = NR }
   END { close_step(); printf "%d %d", count, ok }
-' "$workflow")"
+'
+steps="$(awk "$steps_program" "$workflow")"
 assert_eq "2 2" "$steps" "both browser jobs (ui-layout, ui-design) disable the other sources before the Playwright install and keep the three attempts"
 uses="$(grep -c 'npx playwright install' "$workflow")"
 assert_eq "4" "$uses" "no other Playwright install was added without this protection (update this test with a new browser job)"
+
+# The weekly cascade oracle (.github/workflows/cascade-oracle.yml, outside Validate) installs Chromium the same way.
+oracle="$repository_root/.github/workflows/cascade-oracle.yml"
+assert_eq "1 1" "$(awk "$checkouts_program" "$oracle")" "the cascade oracle checks the whole repository out before it calls the script"
+assert_eq "1 1" "$(awk "$steps_program" "$oracle")" "the cascade oracle disables the other sources before the Playwright install and keeps the three attempts"
+assert_eq "2" "$(grep -c 'npx playwright install' "$oracle")" "the cascade oracle has no other Playwright install"
 
 finish "ci apt ubuntu only"
