@@ -71,6 +71,10 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
   const cancelPriceJump = () => setPriceJumpConfirm(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // One save at a time: a second submit before the first one's state is drawn (a double click, Enter twice) sent the card
+    // again; an edit went as a second PATCH (its 412 was retried on the latest version), a new card as a second POST
+    // (write-flow review, 20 Dec 2026). The first save marks itself below before its first await.
+    if (editorSaveInFlight.current) return
     const platformUpdate = pendingPlatformUpdate.current
     pendingPlatformUpdate.current = null
     const submitter = (event.nativeEvent as SubmitEvent).submitter
