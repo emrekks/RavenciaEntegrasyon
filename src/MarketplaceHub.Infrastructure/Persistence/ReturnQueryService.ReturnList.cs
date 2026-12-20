@@ -127,17 +127,6 @@ internal sealed partial class ReturnQueryService
         return string.IsNullOrEmpty(reason) || reason == "ALL" || ReturnReasonKey(reasonCode, reasonText) == reason;
     }
 
-    // The cargo choice's company (CargoCompanies) as the provider names the tenant's claims hold for it, for the database
-    // filter (ApplyReturnRefinements); null without a cargo choice.
-    internal async Task<string[]?> ReturnCargoNamesAsync(Guid tenantId, ReturnListQuery options, CancellationToken cancellationToken)
-    {
-        var cargo = options.Cargo?.Trim();
-        if (string.IsNullOrEmpty(cargo) || cargo == "ALL") return null;
-        var stored = await db.ReturnClaims.AsNoTracking().Where(claim => claim.TenantId == tenantId && claim.CargoProviderName != null && claim.CargoProviderName != "")
-            .Select(claim => claim.CargoProviderName).Distinct().ToListAsync(cancellationToken);
-        return CargoCompanies.StoredNames(cargo, stored);
-    }
-
     // The page's search: any of the card's buyer, order, claim, barcode, reason or line fields
     // contains the term, ignoring case the Turkish way and with the i letters folded like the
     // database pre-filter (TurkishSearchText): "ışık" and "işik" both find "Işıklı".
@@ -162,18 +151,13 @@ internal sealed partial class ReturnQueryService
 
     // The platform, cargo and reason choices of the page as a database filter, equal to MatchesReturnRefinements: a claim's
     // connection always exists (foreign key), codes compare ordinally (PostgreSQL text equality is byte equality), values
-    // are trimmed of the same characters and a cargo company is the stored names ReturnCargoNamesAsync read for it.
+    // are trimmed of the same characters and a cargo company is the stored names CargoCompanyFilter.ClaimNamesAsync read.
     internal void ApplyReturnRefinements(ref IQueryable<ReturnClaim> query, Guid tenantId, ReturnListQuery options, IReadOnlyCollection<string>? cargoNames)
     {
         var platforms = options.Platforms?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).Distinct().ToArray() ?? [];
         if (platforms.Length > 0)
             query = query.Where(claim => db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && platforms.Contains(connection.PlatformCode)));
-        var cargo = options.Cargo?.Trim();
-        if (!string.IsNullOrEmpty(cargo) && cargo != "ALL")
-        {
-            var names = cargoNames ?? throw new InvalidOperationException("The cargo choice's stored names were not read (ReturnCargoNamesAsync).");
-            query = query.Where(claim => claim.CargoProviderName != null && names.Contains(claim.CargoProviderName));
-        }
+        query = CargoCompanyFilter.Claims(query, options.Cargo, cargoNames);
         var reason = options.ReasonKey?.Trim();
         if (!string.IsNullOrEmpty(reason) && reason != "ALL")
             query = query.Where(claim => (claim.ReasonCode != null && Regex.Replace(Regex.Replace(claim.ReasonCode, LeadingWhiteSpace, ""), TrailingWhiteSpace, "") != ""
@@ -187,8 +171,7 @@ internal sealed partial class ReturnQueryService
         ApplyReturnFilters(ref query, applyTab ? options : options with { Status = null });
         // Platform, cargo and reason are decided by the database (audit 2026-10-20 G8); the card
         // check below repeats them on the loaded rows.
-        var cargoNames = applyRefinements ? await ReturnCargoNamesAsync(tenantId, options, cancellationToken) : null;
-        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options, cargoNames);
+        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options, await CargoCompanyFilter.ClaimNamesAsync(db, tenantId, options.Cargo, cancellationToken));
         var tab = applyTab ? options.Status?.Trim().ToUpperInvariant() : null;
         // With the card columns filled, the database reads only the claims with a card in the tab: their first card's tab,
         // or an accepted card (Onaylanan) of a claim that may split. The card check below still decides.

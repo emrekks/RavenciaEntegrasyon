@@ -147,7 +147,7 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
             foreach (var filter in filters)
             {
                 var query = db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId);
-                var cargoNames = await service.ReturnQueries.ReturnCargoNamesAsync(tenantId, filter, CancellationToken.None);
+                var cargoNames = await CargoCompanyFilter.ClaimNamesAsync(db, tenantId, filter.Cargo, CancellationToken.None);
                 service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, filter, cargoNames);
                 var kept = (await query.Select(x => x.Id).ToListAsync()).ToHashSet();
                 var expected = all.Where(x => ReturnQueryService.MatchesReturnRefinements(connections[x.ConnectionId], x.CargoProviderName, x.ReasonCode, x.ReasonText, filter)).Select(x => x.Id).ToHashSet();
