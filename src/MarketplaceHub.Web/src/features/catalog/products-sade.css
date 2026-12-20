@@ -392,7 +392,7 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-all { height: auto; min-height: 0; padding: 0; font-weight: 500; } }
 /* A narrow bar (selection-bar.css, a tablet beside the sidebar): Seçimi Temizle is its icon alone, as on a phone, so the count and "Tümünü Seç" stay on one line. */
 
-@layer features { @container pbulk (max-width: 509px) { :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear { width: 36px; min-width: 36px; padding: 0; justify-content: center; } } }
+@container pbulk (max-width: 509px) { :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear { width: 36px; min-width: 36px; padding: 0; justify-content: center; } }
 @container pbulk (max-width: 509px) { :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear > .rr-ico { display: block; }
 :is(main .rr.rr-products, .rr-layer) .rr-pbulk .rr-bulk-clear > span { display: none; } }
 
@@ -567,9 +567,9 @@ main .rr.rr-products .rr-ptbl { --rr-ptbl-min: 1030px; }
 @layer features { /* Tablets (K1, K2, K6; tablet-catalog.css lays the list out as two cards per row and loads before this file, so these out-rank its selectors): a product card needs the phone card's ~340 px. The list is one card wide while two would each be narrower, and the
    filter row keeps the desktop's single line (search, two selects, Temizle / Filtrele) whenever the list is as wide as at 1025 px. */ }
 
-@layer features { @media (min-width: 761px) and (max-width: 1024px) { @container rr-productcards (max-width: 699.98px) {
+@media (min-width: 761px) and (max-width: 1024px) { @container rr-productcards (max-width: 699.98px) {
     html body .app-shell.stitch-shell main section.rr.rr-products .rr-ptbl[class] > tbody { grid-template-columns: minmax(0, 1fr); }
-  } } }
+  } }
 @media (min-width: 761px) and (max-width: 1024px) { @container rr-productcards (min-width: 700px) {
     html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
     html body .app-shell.stitch-shell main .rr.rr-products .rr-filters.rr-has-sort > .rr-search { grid-column: auto; }

@@ -524,13 +524,13 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer) .rr-opca
    "| 12 Yaklaşan", "| 1 Kısmi İptal": the hover list or the card's title still give it) with tighter padding; Gelecek
    Hakediş shortens its day ("3 Ara Per"), then shows the marketplace's logo alone. */ }
 
-@layer features { @media (min-width: 1025px) { @container rr-opcards (min-width: 880px) {
+@media (min-width: 1025px) { @container rr-opcards (min-width: 880px) {
     :is(main .rr.rr-dashboard, .rr-layer) .rr-opgrid > .rr-op-payout { grid-column: span 2; }
-  } } }
+  } }
 @media (min-width: 1025px) { @container rr-opcards (min-width: 880px) and (max-width: 1199.98px) {
     :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard .rr-op-x .rr-op-adet { display: none; }
   } }
-@layer features { @media (min-width: 1025px) { @container rr-opcards (min-width: 880px) and (max-width: 1049.98px) {
+@media (min-width: 1025px) { @container rr-opcards (min-width: 880px) and (max-width: 1049.98px) {
     :is(main .rr.rr-dashboard, .rr-layer) .rr-opcard .rr-op-x .rr-op-2nd { display: none; }
     :is(main .rr.rr-dashboard, .rr-layer) .rr-opgrid > .rr-opcard { gap: 8px; padding-inline: 14px 12px; }
     :is(main .rr.rr-dashboard, .rr-layer) .rr-op-payout .rr-op-day > span { display: none; }
@@ -538,7 +538,7 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer) .rr-opca
   }
   @container rr-opcards (min-width: 880px) and (max-width: 919.98px) {
     :is(main .rr.rr-dashboard, .rr-layer) .rr-op-payout .rr-op-mp > .rr-op-mp-n { display: none; }
-  } } }
+  } }
 
 @layer features { :is(main .rr.rr-dashboard, .rr-layer) .rr-op-payout .rr-op-mp { display: inline-flex; align-items: center; gap: 6px; vertical-align: -4px; } }
 :is(main .rr.rr-dashboard, .rr-layer) .rr-op-payout .rr-op-mp > .rr-logo { width: 18px; height: 18px; }
