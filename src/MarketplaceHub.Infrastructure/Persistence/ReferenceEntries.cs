@@ -11,11 +11,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //      environment, region, kind and scope, and the same ContentHash and entry count as the connection's snapshot. The entry
 //      carries the snapshot's TenantId, ConnectionId and SnapshotId, and an Id made from the snapshot and the marketplace's id
 //      (stable from read to read, never a reference_items id);
+//      since D6 (SharedReferenceWriter) also when the snapshot is current and keeps no rows of its own: its list lives in the store only,
+//      and the store's list of its key is read whatever version it holds (another connection of the marketplace may have read it since);
 //   2. otherwise the connection's own rows (integration.reference_items): Shopify's store-own types, a kept RETIRED- list, a
 //      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's newer read of).
 // The same snapshot gives the same entries either way (the store's copy is entry for entry the snapshot's, which the daily
-// verifier checks), so nothing a reader returns changes. Writes stay on reference_items (ReferenceItem), and the write paths of
-// a read (ReferenceSyncService: the brand diff, the stored list, the content hash) still read their own rows.
+// verifier checks), so nothing a reader returns changes. A read of a shared list writes it into the store (D6, SharedReferenceWriter;
+// the connection keeps its snapshot row), or with References:SharedStore:ConnectionWrites into reference_items as before D6.
 // Both parts start from the snapshot (its TenantId, ConnectionId, Id and ResourceType are the entry's), so a reader's filter on
 // them narrows the snapshots first and the entries are read through their list's key: the connection's rows by (TenantId,
 // SnapshotId, ResourceType, ...), the shared ones by (ListId, ExternalId). An entry's kind and connection are its snapshot's on
@@ -45,7 +47,9 @@ internal static class ReferenceEntries
         FROM integration.reference_snapshots s
         JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
         JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
-             AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId" AND l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
+             AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId"
+             AND (l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
+                  OR s."IsCurrent" AND NOT EXISTS (SELECT 1 FROM integration.reference_items o WHERE o."TenantId" = s."TenantId" AND o."SnapshotId" = s."Id"))
         JOIN integration.shared_reference_items i ON i."ListId" = l."Id"
         """;
 

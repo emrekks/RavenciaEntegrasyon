@@ -96,6 +96,9 @@ services:
       References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"
       References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"
       References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"
+      # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
+      # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).
+      References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists

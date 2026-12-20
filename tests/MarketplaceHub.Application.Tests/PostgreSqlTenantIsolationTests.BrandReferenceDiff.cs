@@ -19,8 +19,14 @@ public sealed partial class PostgreSqlTenantIsolationTests
     private static RemoteReferenceItem[] DiffBrandList(string prefix, int count) =>
         [.. Enumerable.Range(0, count).Select(index => DiffBrand($"{prefix}{index:D7}", $"{prefix} Marka {index} {(char)('A' + index % 26)}"))];
 
+    // These tests pin the brand list written into the connection's own rows: before D6, and its rollback setting since
+    // (References:SharedStore:ConnectionWrites=true). The store-only path of D6 has its own tests (SharedReferenceStorePostgreSqlTests.D6.cs).
     private static IConfiguration BrandWriteConfiguration(bool diff) =>
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false" }).Build();
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false",
+            [SharedReferenceStore.ConnectionWritesKey] = "true",
+        }).Build();
 
     private async Task<JobExecutionResult> SyncBrandListAsync(Guid tenantId, Guid connectionId, IReferenceDataPort port, bool diff)
     {

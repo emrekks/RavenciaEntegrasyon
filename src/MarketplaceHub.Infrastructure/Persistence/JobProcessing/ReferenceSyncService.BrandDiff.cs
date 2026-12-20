@@ -185,10 +185,7 @@ internal sealed partial class ReferenceSyncService
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
         await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
-        var sourceVersion = await db.PlatformCapabilities.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead)
-            .Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
-            ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
+        var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction: participate in it then.
         await using var transaction = db.Database.CurrentTransaction is null

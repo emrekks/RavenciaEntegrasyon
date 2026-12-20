@@ -1027,6 +1027,50 @@ okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Do
 kadar sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. `Down` iki tabloyu düşürür;
 bağlantı başına listeler bundan etkilenmez.
 
+**D6: bağlantı başına yazım durdu (20 Aralık 2026) ve geri dönüşü.** D6'dan beri Trendyol, Hepsiburada, n11, Pazarama ve PTT AVM'nin
+kategori, alan, değer ve marka listesini okuyan iş listeyi yalnız ortak depoya yazar
+(`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/SharedReferenceWriter.cs`); bağlantıda yalnız anlık görüntü satırı
+(`integration.reference_snapshots`: karma, sayı, okuma zamanı, güncel mi) kalır, `integration.reference_items` satırı yazılmaz
+(Shopify'ın kendi tipleri ve eşlemenin tuttuğu `RETIRED-` satırları dışında). Okuyucular listeyi ortak depodan okur (`ReferenceEntries.cs`).
+Tek yönlü olan şu: D6'dan sonra okunan bir listenin bağlantıda satırı yoktur; D6 öncesi kod (bağlantı satırını okuyan) o listeyi boş görür.
+Geri dönüş, en hafifinden başlayarak:
+
+1. **Tek ayar (kod aynı kalır, önerilen).** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true`
+   ve yeniden deploy (`gh workflow run deploy.yml --ref main`). Okumalar listeyi bağlantıya D6 öncesindeki gibi yazar ve ortak depoya kopyalar.
+   D6 kodu çalıştığı sürece hiçbir liste boş görünmez: satırı olmayan güncel anlık görüntü listesini ortak depodan okur; her liste bir sonraki
+   okumasında yine satırlarını alır. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__ConnectionWrites`
+   `true` vermeli; bir sonraki kategori okumasından sonra `/prod-sql` ile
+   `SELECT count(*) FROM integration.reference_items r JOIN integration.reference_snapshots s ON s."Id" = r."SnapshotId" WHERE s."IsCurrent"` artar.
+2. **D6 öncesi koda dönmek (kod geri alma, §2).** Önce bağlantı satırlarını ortak depodan geri yazın, sonra kodu geri alın; aksi halde D6'dan
+   sonra okunan listeler eski kodda boş görünür. Sunucuda, sahibin adımı, tek işlem (yalnız satırı olmayan güncel anlık görüntüleri doldurur,
+   tekrar çalıştırmak bir şey eklemez):
+
+   ```sql
+   BEGIN;
+   INSERT INTO integration.reference_items ("Id", "TenantId", "ConnectionId", "SnapshotId", "ResourceType", "ExternalId", "ParentExternalId",
+       "Name", "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired", "AllowsCustomValue", "AllowsMultipleValues", "PayloadHash", "SortOrder")
+   SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."Id", s."ResourceType", i."ExternalId", i."ParentExternalId", i."Name",
+          i."NormalizedName", i."Path", i."Depth", i."IsLeaf", i."IsActive", i."IsRequired", i."AllowsCustomValue", i."AllowsMultipleValues",
+          i."PayloadHash", i."SortOrder"
+   FROM integration.reference_snapshots s
+   JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
+   JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
+        AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId"
+   JOIN integration.shared_reference_items i ON i."ListId" = l."Id"
+   WHERE s."IsCurrent"
+     AND NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id");
+   COMMIT;
+   ```
+
+   (Canlıda 969 liste, ~1.040.707 satır, birkaç dakika; marka indeksleri D7'ye kadar durduğu için en uzun kısım Trendyol markalarıdır.)
+   Ardından gerekirse `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` (yeni yazılar da bağlantıya gitsin) ve kod geri alma.
+3. **Satırları SQL yerine okumayla geri getirmek.** Kategori ağacı her gün kendi saatinde (06:00-10:00 İstanbul) yeniden okunur; elle:
+   Eşleştirmeler › Kategori Eşleme › Senkronize Et, markalar için Marka Eşleme › Markaları Yenile (Trendyol ~1 saat). Alan ve değer
+   listeleri yalnız açıldıklarında okunur, bu yüzden kod geri almadan önce 2. adımdaki SQL daha güvenlidir.
+
+D7 (bağlantı başına eski satırların ve marka indekslerinin silinmesi) bu geri dönüşleri değiştirmez: 1. ve 2. adım D7'den sonra da çalışır
+(2. adım bütün güncel listeleri geri yazar).
+
 ## 15. Ürün etiketleri (migration `20261214225637_AddProductTags`)
 
 İki tablo: `catalog.product_tags` (kiracının etiket adları) ve `catalog.product_model_tags` (etiketin bağlı olduğu modeller).

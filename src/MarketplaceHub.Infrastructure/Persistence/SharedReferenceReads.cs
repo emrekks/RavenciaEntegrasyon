@@ -60,13 +60,13 @@ internal static class SharedReferenceReads
     // decision is counted. A failed lookup reads the connection's own list too (the read itself must not fail because of the
     // store); a cancellation still cancels.
     public static async Task<Guid?> ListForAsync(AppDbContext db, Guid tenantId, Guid connectionId, string resourceType, string scopeExternalId,
-        string contentHash, int itemCount, CancellationToken cancellationToken)
+        string contentHash, int itemCount, CancellationToken cancellationToken, Guid? snapshotId = null)
     {
         Decision decision;
         Guid? listId = null;
         try
         {
-            (decision, listId) = await DecideAsync(db, tenantId, connectionId, resourceType, scopeExternalId, contentHash, itemCount, cancellationToken);
+            (decision, listId) = await DecideAsync(db, tenantId, connectionId, resourceType, scopeExternalId, contentHash, itemCount, snapshotId, cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -77,7 +77,7 @@ internal static class SharedReferenceReads
     }
 
     private static async Task<(Decision, Guid?)> DecideAsync(AppDbContext db, Guid tenantId, Guid connectionId, string resourceType, string scopeExternalId,
-        string contentHash, int itemCount, CancellationToken cancellationToken)
+        string contentHash, int itemCount, Guid? snapshotId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Id == connectionId)
@@ -91,7 +91,10 @@ internal static class SharedReferenceReads
             .Select(x => new ListRow(x.Id, x.ContentHash, x.ItemCount))
             .FirstOrDefaultAsync(cancellationToken);
         if (list is null) return (Decision.NoList, null);
-        return string.Equals(list.ContentHash, contentHash, StringComparison.Ordinal) && list.ItemCount == itemCount
+        if (string.Equals(list.ContentHash, contentHash, StringComparison.Ordinal) && list.ItemCount == itemCount) return (Decision.Shared, list.Id);
+        // D6: a current snapshot that keeps no rows of its own reads its list from the store, whatever version the store holds (another
+        // connection of the marketplace read it since); only a connection that still has its own rows reads them.
+        return snapshotId is { } own && !await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == own, cancellationToken)
             ? (Decision.Shared, list.Id)
             : (Decision.OtherList, null);
     }

@@ -101,7 +101,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         {
             var port = new ScriptedReferenceDataTestPort();
             port.Enqueue(new("BRANDS", null), items);
-            var processor = new MarketplaceJobProcessor(db, null!, port, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var processor = new MarketplaceJobProcessor(db, null!, port, null!, null!, null!, null!, null!, null!, null!, null!, BrandWriteConfiguration(diff: true), fixture.TimeProvider);
             Assert.True((await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReferenceSync, """{"resourceType":"BRANDS"}""", "brand-stream-fresh", CancellationToken.None)).Succeeded);
             return await db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.IsCurrent).Select(x => x.ContentHash).SingleAsync();
         }

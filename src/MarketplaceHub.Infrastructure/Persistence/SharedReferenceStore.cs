@@ -74,8 +74,18 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
 
     // The store of a job run, or null when the switch is off: then the read runs exactly as without the store (no
     // statement, savepoint, lock or read of the shared tables).
+    // D6 (20 Dec 2026): with the store on, a read of a shared list writes it into the store only and the connection keeps its snapshot
+    // row (SharedReferenceWriter). References:SharedStore:ConnectionWrites=true (compose MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES)
+    // brings the connection's rows back exactly as before D6 (written, then copied here): the rollback of D6 by one setting.
+    public const string ConnectionWritesKey = "References:SharedStore:ConnectionWrites";
+    public const bool ConnectionWritesByDefault = false;
+
+    public bool ConnectionWrites { get; init; }
+
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
-        IsOn(configuration, WritesKey, WritesByDefault) ? new SharedReferenceStore(db, timeProvider, logger) : null;
+        IsOn(configuration, WritesKey, WritesByDefault)
+            ? new SharedReferenceStore(db, timeProvider, logger) { ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault) }
+            : null;
 
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
         int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
@@ -152,6 +162,12 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     {
         var source = await SourceAsync(tenantId, snapshotId, cancellationToken);
         if (source is null || !source.IsCurrent || !IsFinal(source.ContentHash) || !SharedReferenceScopes.IsShared(source.PlatformCode, source.ResourceType))
+            return SharedReferenceCopy.Skipped;
+        // D6: a snapshot whose list lives in the store keeps no rows of its own; copied, it would empty the store's list.
+        if (source.ItemCount > 0 && !await db.Database.SqlQuery<bool>($"""
+                /* shared_reference_store: does the snapshot hold rows of its own */
+                SELECT EXISTS (SELECT 1 FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId}) AS "Value"
+                """).SingleAsync(cancellationToken))
             return SharedReferenceCopy.Skipped;
         var existing = await ListAsync(source, lockRow: false, cancellationToken);
         if (existing is not null && SameContent(existing, source)) return SharedReferenceCopy.Unchanged;
