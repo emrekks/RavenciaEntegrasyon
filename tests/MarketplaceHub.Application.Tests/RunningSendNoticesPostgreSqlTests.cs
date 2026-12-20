@@ -27,7 +27,7 @@ public sealed class RunningSendNoticesPostgreSqlTests(PostgreSqlTenantIsolationF
         var ids = new Dictionary<string, Guid>();
         await using (var db = fixture.CreateContext())
         {
-            void Add(string name, string platform, object payload, string correlation, JobStatus status, int minute, string? code = null, string? summary = null,
+            void Add(string name, string platform, object payload, string correlation, JobStatus status, double minute, string? code = null, string? summary = null,
                 string trigger = RunningSendPolicy.UserTrigger, string jobType = MarketplaceJobTypes.ProductUpdate)
             {
                 var at = Start.AddMinutes(minute);
@@ -46,7 +46,9 @@ public sealed class RunningSendNoticesPostgreSqlTests(PostgreSqlTenantIsolationF
 
             // Hepsiburada: the model's two colour cards; one went, one was refused.
             Add("hb-0", "HEPSIBURADA", Update(cards[0].Id), "send-1", JobStatus.Succeeded, 0);
-            Add("hb-1", "HEPSIBURADA", Update(cards[1].Id), "send-1", JobStatus.Blocked, 0, "PRODUCT_UPDATE_REJECTED", "Görsel linki geçersiz.");
+            // Queued half a minute after the first: two jobs queued in the same millisecond would leave the send's first job (its key,
+            // its card) to the random tail of their version 7 ids.
+            Add("hb-1", "HEPSIBURADA", Update(cards[1].Id), "send-1", JobStatus.Blocked, 0.5, "PRODUCT_UPDATE_REJECTED", "Görsel linki geçersiz.");
             // Trendyol: the browser told it.
             Add("ty", "TRENDYOL", Update(cards[0].Id), "send-2", JobStatus.Succeeded, 1);
             // n11: still waiting for its result.
