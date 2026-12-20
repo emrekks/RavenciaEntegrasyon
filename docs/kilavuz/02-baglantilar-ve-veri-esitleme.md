@@ -733,7 +733,7 @@ Kapalıyken hiçbir platform modelden karar vermez. Ayna anahtarı yalnız gölg
 2. **F1 → F2 geçidi (13 Aralık 2026):** ayna açıkken saatlik taramanın iki ayrışma sayısının ardışık 3 gün 0 kalması ve `MIRROR_DIVERGED` satırı çıkmaması (10 Aralık'tan beri 0).
 3. **Silinme (koşul: F4'ün ilk haftası, F4c 19 Aralık 14:15 UTC'den, ve üç gece okuması; en erken 26 Aralık 2026 14:15 UTC):** 20 Aralık'taki salt okunur analiz, 19 Aralık'ın 8.785 ölçüm satırının
    hepsini sahibin kuralıyla açıkladı (yanlış değer gönderen ya da göndermesi gerekirken göndermeyen karar 0). Silinenler: eski/yeni karar karşılaştırması ve öteki ölçüm satırları
-   (`OfferWriteShadow.Measurement.cs`), satır belleği (`OfferWriteDiffMemory.cs`), saatlik ayrışma taraması (`OfferWriteMirrorAudit.cs` › `OfferWriteMirrorAuditor`), aynanın "diverged" sayacı,
+   (`OfferWriteShadow.Measurement.cs`), satır belleği (`OfferWriteDiffMemory.cs`), saatlik ayrışma taraması (`OfferWriteMirrorAudit.cs`, `OfferWriteMirrorAuditor`), aynanın "diverged" sayacı,
    tohumlamanın "seed mismatches" sayısı ve ölçüm tablosunun 14 günlük saklama adımı. Modelin kendisi (yazıcı, anahtarlar, karar, derin okumanın kararı, aynı işlemdeki yazım) aynen kalır.
    Ölçüm tablosu (`integration.offer_write_shadow_diffs`) iki sürümde gider (genişlet-daralt, `docs/CI-CD-DEPLOY.md`): ilk sürümde onu hiçbir kod okumaz ya da yazmaz (sıfırlamalar ve bağlantı silme
    dahil; `UnusedTablesTests`; Ayarlar › Veri onu "kullanılmayan eski ölçüm tablosu" olarak tutar), sonraki sürümün migration'ı tabloyu düşürür; `Down` tabloyu boş olarak geri kurar.
