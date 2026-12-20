@@ -83,7 +83,7 @@ internal sealed partial class ReferenceSyncService
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (fieldSnapshotId is null) return;
-        var fields = (await db.ReferenceItems.AsNoTracking()
+        var fields = (await db.ReferenceEntriesOf(tenantId)
                 .Where(x => x.TenantId == tenantId && x.SnapshotId == fieldSnapshotId && x.ResourceType == "CATEGORY_ATTRIBUTES")
                 .OrderBy(x => x.SortOrder).ThenBy(x => x.ExternalId)
                 .Select(x => new { x.ExternalId, x.IsActive, x.AllowsCustomValue })

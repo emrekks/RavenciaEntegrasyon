@@ -569,7 +569,7 @@ internal sealed partial class CatalogImportService
         sync.CategoryReferences = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORIES", null, correlationId, cancellationToken);
         sync.CategoryItems = sync.CategoryReferences is null
             ? []
-            : await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == sync.CategoryReferences.Id && x.ResourceType == "CATEGORIES" && x.IsActive).ToListAsync(cancellationToken);
+            : await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == sync.CategoryReferences.Id && x.ResourceType == "CATEGORIES" && x.IsActive).ToListAsync(cancellationToken);
         if (sync.CategoryReferences is not null)
         {
             sync.ImportedAttributeLibrary = (await db.AttributeDefinitions

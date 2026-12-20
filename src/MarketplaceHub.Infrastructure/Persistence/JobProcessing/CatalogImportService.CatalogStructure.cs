@@ -129,7 +129,7 @@ internal sealed partial class CatalogImportService
         // preview that rolls back does not throw the fetched references away.
         var categorySnapshot = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORIES", null, correlationId, cancellationToken)
             ?? throw new InvalidOperationException("Pazar yeri kategori referansı alınamadı.");
-        var categoryItems = await db.ReferenceItems.AsNoTracking()
+        var categoryItems = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORIES" && x.IsActive)
             .ToListAsync(cancellationToken);
         var ordered = usage.Values.OrderByDescending(x => x.ProductCount).ThenBy(x => x.CategoryId, StringComparer.Ordinal).ToList();
@@ -504,7 +504,7 @@ internal sealed partial class CatalogImportService
     }
 
     private Task<List<ReferenceItem>> LoadReferenceItems(Guid tenantId, ReferenceSnapshot snapshot, string resourceType, CancellationToken cancellationToken) =>
-        db.ReferenceItems.AsNoTracking()
+        db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == resourceType && x.IsActive)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
             .ToListAsync(cancellationToken);

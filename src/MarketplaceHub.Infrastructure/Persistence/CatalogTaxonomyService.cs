@@ -380,7 +380,7 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         if (categoryScopes.Length == 0) return [];
 
         var mappedNames = await (from mapping in db.AttributeMappings.AsNoTracking()
-                                 join item in db.ReferenceItems.AsNoTracking()
+                                 join item in db.ReferenceEntriesOf(tenantId)
                                      on new { mapping.TenantId, mapping.SnapshotId, mapping.ExternalId }
                                      equals new { item.TenantId, item.SnapshotId, item.ExternalId }
                                  where mapping.TenantId == tenantId

@@ -231,12 +231,12 @@ internal sealed partial class ReferenceSyncService
             .Select(x => x.Id)
             .ToHashSetAsync(cancellationToken);
         var activeLocalIds = await loadActiveLocalIds(mappings.Select(x => x.LocalId).Distinct().ToArray(), cancellationToken);
-        var previousItems = await db.ReferenceItems.AsNoTracking()
+        var previousItems = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.ResourceType == resourceType
                 && validOldSnapshotIds.Contains(x.SnapshotId) && externalIds.Contains(x.ExternalId))
             .ToListAsync(cancellationToken);
         var previousByMapping = previousItems.ToDictionary(x => (x.SnapshotId, x.ExternalId));
-        var currentItems = await db.ReferenceItems.AsNoTracking()
+        var currentItems = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == currentSnapshot.Id
                 && x.ResourceType == resourceType && externalIds.Contains(x.ExternalId))
             .ToDictionaryAsync(x => x.ExternalId, cancellationToken);
@@ -491,12 +491,12 @@ internal sealed partial class ReferenceSyncService
     {
         if (resourceType is "CATEGORIES" or "BRANDS") return parentExternalId is null;
         if (resourceType == "CATEGORY_ATTRIBUTES" && parentExternalId is not null)
-            return await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ExternalId == parentExternalId && x.IsLeaf && x.IsActive
+            return await db.ReferenceEntriesOf(tenantId).AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ExternalId == parentExternalId && x.IsLeaf && x.IsActive
                 && db.ReferenceSnapshots.Any(snapshot => snapshot.TenantId == tenantId && snapshot.Id == x.SnapshotId && snapshot.IsCurrent && snapshot.ScopeExternalId == ""), cancellationToken);
         if (resourceType != "ATTRIBUTE_VALUES" || parentExternalId is null) return false;
         var parts = parentExternalId.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length != 2) return false;
-        return await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ExternalId == parts[1] && x.ParentExternalId == parts[0]
+        return await db.ReferenceEntriesOf(tenantId).AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ExternalId == parts[1] && x.ParentExternalId == parts[0]
             && db.ReferenceSnapshots.Any(snapshot => snapshot.TenantId == tenantId && snapshot.Id == x.SnapshotId && snapshot.IsCurrent && snapshot.ScopeExternalId == parts[0]), cancellationToken);
     }
 }

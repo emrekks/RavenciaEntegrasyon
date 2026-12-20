@@ -158,7 +158,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
 
         var attributeSnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (attributeSnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçili Trendyol kategorisinin güncel özellik listesi gereklidir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.");
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == attributeSnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict) return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Trendyol", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
         var mappingByExternalId = attributeMappings.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
@@ -605,7 +605,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 if (!long.TryParse(attributeDefault.ExternalValueId, NumberStyles.None, CultureInfo.InvariantCulture, out var valueId)) continue;
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
                 var offered = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                     join item in db.ReferenceItems.AsNoTracking() on snapshot.Id equals item.SnapshotId
+                                     join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
                                      where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
                                          && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
                                          && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
@@ -694,7 +694,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (current.Count == 0) return new(all, 0, []);
         var snapshotIds = current.Select(mapping => mapping.SnapshotId).Distinct().ToArray();
         var externalIds = current.Select(mapping => mapping.ExternalId).Distinct().ToArray();
-        var active = (await db.ReferenceItems.AsNoTracking()
+        var active = (await db.ReferenceEntriesOf(tenantId)
                 .Where(item => item.TenantId == tenantId && snapshotIds.Contains(item.SnapshotId) && item.ResourceType == "ATTRIBUTE_VALUES" && externalIds.Contains(item.ExternalId) && item.IsActive)
                 .Select(item => new { item.SnapshotId, item.ExternalId })
                 .ToListAsync(cancellationToken))

@@ -410,6 +410,57 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
+    // ---- D4: the readers' entries (AppDbContext.ReferenceEntriesOf) ----
+
+    private static Task<List<ReferenceItem>> EntriesAsync(AppDbContext db, Guid tenantId) =>
+        db.ReferenceEntriesOf(tenantId).OrderBy(x => x.SnapshotId).ThenBy(x => x.ExternalId).ToListAsync();
+
+    private static string Content(ReferenceItem x) =>
+        $"{x.TenantId}|{x.ConnectionId}|{x.SnapshotId}|{x.ResourceType}|{x.ExternalId}|{x.ParentExternalId}|{x.Name}|{x.NormalizedName}|{x.Path}|{x.Depth}|{x.IsLeaf}|"
+        + $"{x.IsActive}|{x.IsRequired}|{x.AllowsCustomValue}|{x.AllowsMultipleValues}|{x.PayloadHash}|{x.SortOrder}";
+
+    [PostgreSqlFact]
+    public async Task TheReadersSeeTheSameEntriesFromTheConnectionsRowsAndFromTheStore_EveryListExactlyOnce()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, trendyol) = await AddAsync(db, NewConnection("shared-ref-entries", PlatformCodes.Trendyol, environment));
+        var shopify = await AddConnectionAsync(db, tenant, PlatformCodes.Shopify, environment);
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim", leaf: false), Category("11", "Elbise", "1"), Category("12", "Gömlek", "1")], StoreOff);
+        await SyncAsync(db, trendyol, """{"resourceType":"BRANDS"}""", Enumerable.Range(0, 60).Select(i => Brand($"B{i:D4}", $"Marka {i}")).ToList(), StoreOff);
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORY_ATTRIBUTES","parentExternalId":"11"}""",
+            [new("CATEGORY_ATTRIBUTES", "beden", "11", "Beden", "Beden", 0, true, true, "{}", true, false, false), new("CATEGORY_ATTRIBUTES", "renk", "11", "Renk", "Renk", 0, true, true, "{}", false, true, true)], StoreOff);
+        await SyncAsync(db, trendyol, """{"resourceType":"ATTRIBUTE_VALUES","parentExternalId":"11/beden"}""",
+            [new("ATTRIBUTE_VALUES", "m", "11/beden", "M", "M", 0, true, true, "{}"), new("ATTRIBUTE_VALUES", "l", "11/beden", "L", "L", 0, true, false, "{}")], StoreOff);
+        await SyncAsync(db, shopify, """{"resourceType":"CATEGORIES"}""", [Category("Elbise", "Elbise")], StoreOff);
+        var own = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.SnapshotId).ThenBy(x => x.ExternalId).ToListAsync();
+
+        // Nothing in the store: the entries are the connections' rows, ids included.
+        var before = await EntriesAsync(db, tenant.Id);
+        Assert.Equal(own.Select(x => (x.Id, Content(x))), before.Select(x => (x.Id, Content(x))));
+
+        // The store holds Trendyol's lists and its own rows are gone: the same entries, each once; only the ids of the shared entries
+        // are their own (stable from read to read); Shopify's keep their rows' ids.
+        await SharedReferencePass.MoveToSharedStoreAsync(db, tenant.Id);
+        Assert.All(await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync(), x => Assert.Equal(shopify.Id, x.ConnectionId));
+        var after = await EntriesAsync(db, tenant.Id);
+        Assert.Equal(before.Select(Content), after.Select(Content));
+        Assert.Equal(after.Select(x => x.Id), (await EntriesAsync(db, tenant.Id)).Select(x => x.Id));
+        Assert.Equal(after.Count, after.Select(x => x.Id).Distinct().Count());
+        Assert.All(after.Where(x => x.ConnectionId == shopify.Id), x => Assert.Contains(own, row => row.Id == x.Id));
+        Assert.DoesNotContain(after.Where(x => x.ConnectionId == trendyol.Id), x => own.Any(row => row.Id == x.Id));
+
+        // A shared list that holds another version than the connection's snapshot (another connection's newer read) is never read for
+        // it: here, with the connection's own rows gone, its field list reads empty rather than another list.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE integration.shared_reference_lists SET "ContentHash" = 'ANOTHER' WHERE "Environment" = {environment} AND "ResourceType" = 'CATEGORY_ATTRIBUTES'
+            """);
+        var attributes = await db.ReferenceEntriesOf(tenant.Id).Where(x => x.ResourceType == "CATEGORY_ATTRIBUTES").ToListAsync();
+        Assert.Empty(attributes);
+        await transaction.RollbackAsync();
+    }
+
     private async Task<StoreTrace> TraceThreePathsAsync(string? writes)
     {
         var trace = new StoreTrace();

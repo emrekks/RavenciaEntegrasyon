@@ -184,7 +184,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Refuse<AttributeContext>("CATEGORY_MAPPING_INVALID", "N11 kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
         // n11 lists products only on leaf categories.
-        if (!await db.ReferenceItems.AsNoTracking()
+        if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Refuse<AttributeContext>("CATEGORY_LEAF_REQUIRED", "N11'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
@@ -193,7 +193,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Refuse<AttributeContext>("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen N11 kategorisinin güncel özellik snapshot'ı gerekir.");
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
@@ -438,7 +438,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .ToListAsync(cancellationToken);
         if (externalIds.Count == 0)
             return ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' değeri güncel N11 değer listesinde eşlenmemiş.", 422);
-        var remoteValues = await db.ReferenceItems.AsNoTracking()
+        var remoteValues = await db.ReferenceEntriesOf(tenantId)
             .Where(item => item.TenantId == tenantId && item.SnapshotId == snapshotId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && externalIds.Contains(item.ExternalId))
             .Select(item => new { item.ExternalId, item.Name })
             .ToListAsync(cancellationToken);
@@ -467,7 +467,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 if (!long.TryParse(attributeDefault.ExternalValueId, NumberStyles.None, CultureInfo.InvariantCulture, out var valueId)) continue;
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
                 var offered = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                     join item in db.ReferenceItems.AsNoTracking() on snapshot.Id equals item.SnapshotId
+                                     join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
                                      where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
                                          && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
                                          && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive

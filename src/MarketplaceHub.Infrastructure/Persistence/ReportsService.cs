@@ -324,7 +324,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
 
         // The marketplace category each panel category is mapped to, by its path in that marketplace's tree.
         var mapped = await (from mapping in db.CategoryMappings.AsNoTracking()
-                            join item in db.ReferenceItems.AsNoTracking()
+                            join item in db.ReferenceEntriesOf(tenantId)
                                 on new { mapping.TenantId, mapping.ConnectionId, mapping.ExternalId, ResourceType = "CATEGORIES" }
                                 equals new { item.TenantId, item.ConnectionId, item.ExternalId, item.ResourceType }
                             where mapping.TenantId == tenantId
