@@ -17,7 +17,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 && x.IsCurrent)
             .OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null) return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
-        var query = db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == resourceType);
+        var query = db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == resourceType);
         if (parentExternalId is not null) query = query.Where(x => x.ParentExternalId == parentExternalId);
         var rows = await query.OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
             .Select(x =>
@@ -41,7 +41,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 && x.IsCurrent)
             .OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null) return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
-        var rows = await db.ReferenceItems.AsNoTracking()
+        var rows = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "CATEGORIES" && x.ExternalId == id)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
             .Select(x =>
@@ -68,7 +68,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             .Select(group => group.OrderByDescending(x => x.FetchedAt).First())
             .ToList();
         var snapshotIds = snapshots.Select(x => x.Id).ToArray();
-        var rows = snapshotIds.Length == 0 ? [] : await db.ReferenceItems.AsNoTracking()
+        var rows = snapshotIds.Length == 0 ? [] : await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == AttributeValues && scopes.Contains(x.ParentExternalId!))
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
             .Select(x => new { x.SnapshotId, x.ParentExternalId, View = new ReferenceItemView(x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues) })
@@ -140,7 +140,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             .Select(x => new { x.Id, x.ScopeExternalId })
             .ToListAsync(cancellationToken);
         var attributeSnapshotIds = attributeSnapshots.Select(x => x.Id).ToArray();
-        var requiredAttributes = await db.ReferenceItems.AsNoTracking()
+        var requiredAttributes = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && attributeSnapshotIds.Contains(x.SnapshotId) && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive && x.IsRequired == true)
             .Select(x => new { x.SnapshotId, x.ExternalId, x.AllowsCustomValue })
             .ToListAsync(cancellationToken);
@@ -164,12 +164,10 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var valueScopes = attributeSnapshots.SelectMany(snapshot => defaults.Where(x => !string.IsNullOrWhiteSpace(x.ExternalValueId))
             .Select(x => $"{snapshot.ScopeExternalId}/{x.ExternalAttributeId}")).Distinct().ToArray();
         var defaultValueIds = defaults.Select(x => x.ExternalValueId).OfType<string>().Distinct().ToArray();
-        var offeredValues = valueScopes.Length == 0 ? [] : (await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                                                   join item in db.ReferenceItems.AsNoTracking() on snapshot.Id equals item.SnapshotId
-                                                                   where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                                                       && snapshot.IsCurrent && valueScopes.Contains(snapshot.ScopeExternalId)
-                                                                       && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && defaultValueIds.Contains(item.ExternalId)
-                                                                   select new { snapshot.ScopeExternalId, item.ExternalId }).ToListAsync(cancellationToken))
+        var offeredValues = valueScopes.Length == 0 ? [] : (await db.ReferenceListEntriesOf(tenantId)
+            .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotIsCurrent && valueScopes.Contains(item.SnapshotScopeExternalId)
+                && item.IsActive && defaultValueIds.Contains(item.ExternalId))
+            .Select(item => new { ScopeExternalId = item.SnapshotScopeExternalId, item.ExternalId }).ToListAsync(cancellationToken))
             .Select(x => (x.ScopeExternalId, x.ExternalId)).ToHashSet();
         var freeText = requiredAttributes.Where(x => x.AllowsCustomValue == true).Select(x => (x.SnapshotId, x.ExternalId)).ToHashSet();
         bool DefaultUsable(Guid snapshotId, string category, string attributeId) => defaults.Any(item => item.ExternalAttributeId == attributeId
@@ -253,7 +251,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var expectedResource = mappingType switch { "categories" => "CATEGORIES", "brands" => "BRANDS", "attributes" => "CATEGORY_ATTRIBUTES", "attribute-values" => "ATTRIBUTE_VALUES", _ => "" };
         if (!string.Equals(snapshot.ResourceType, expectedResource, StringComparison.Ordinal)) return ServiceResult<CatalogMappingView>
             .Fail("REFERENCE_RESOURCE_MISMATCH", "Seçilen liste bu eşleme türüyle uyuşmuyor; sayfayı yenileyip yeniden deneyin.", 422);
-        var external = await db.ReferenceItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.SnapshotId == command.SnapshotId && x.ResourceType == expectedResource && x.ExternalId == command.ExternalId, cancellationToken);
+        var external = await db.ReferenceEntriesOf(tenantId).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.SnapshotId == command.SnapshotId && x.ResourceType == expectedResource && x.ExternalId == command.ExternalId, cancellationToken);
         // Shopify's categories are the store's product types (free text): a type the user types that the store does not
         // hold yet joins the list and the first publication creates it in the store (owner decision 14 Nov 2026).
         var shopifyProductTypes = mappingType == "categories" && await IsShopifyAsync(tenantId, command.ConnectionId, cancellationToken);
@@ -425,7 +423,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
             var externalIds = connectionTemplates.Select(x => x.ExternalAttributeId).Distinct().ToArray();
-            attributeNames.AddRange(await db.ReferenceItems.AsNoTracking()
+            attributeNames.AddRange(await db.ReferenceEntriesOf(tenantId)
                 .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == "CATEGORY_ATTRIBUTES" && externalIds.Contains(x.ExternalId))
                 .Select(x => x.Name.Trim())
                 .Distinct()
@@ -448,7 +446,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 .Take(3)
                 .ToListAsync(cancellationToken);
             var externalIds = connectionTemplates.Select(x => x.ExternalValueId).Distinct().ToArray();
-            var names = (await db.ReferenceItems.AsNoTracking()
+            var names = (await db.ReferenceEntriesOf(tenantId)
                     .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == "ATTRIBUTE_VALUES" && externalIds.Contains(x.ExternalId))
                     .Select(x => new { x.ExternalId, x.Name })
                     .ToListAsync(cancellationToken))
@@ -479,7 +477,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
             var externalIds = connectionTemplates.Select(x => x.ExternalAttributeId).Distinct().ToArray();
-            var names = (await db.ReferenceItems.AsNoTracking()
+            var names = (await db.ReferenceEntriesOf(tenantId)
                     .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == "CATEGORY_ATTRIBUTES" && externalIds.Contains(x.ExternalId))
                     .Select(x => new { x.ExternalId, x.Name })
                     .ToListAsync(cancellationToken))
@@ -526,7 +524,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var conflictRows = sameCategory.SelectMany(group => group).Concat(crossCategory.SelectMany(group => group)).ToList();
         var valueIds = conflictRows.Select(x => x.ExternalId).Distinct().ToArray();
         var attributeIds = conflictRows.Select(x => x.Attribute).Distinct().ToArray();
-        var items = await db.ReferenceItems.AsNoTracking()
+        var items = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId)
                 && ((x.ResourceType == "CATEGORIES" && categories.Contains(x.ExternalId))
                     || (x.ResourceType == "CATEGORY_ATTRIBUTES" && attributeIds.Contains(x.ExternalId))
@@ -628,7 +626,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
     // (by ShopifyProductTypeNames.Key), else a new flat entry added to the list.
     private async Task<ReferenceItem> ShopifyProductTypeEntryAsync(Guid tenantId, ReferenceSnapshot snapshot, string typed, CancellationToken cancellationToken)
     {
-        var items = await db.ReferenceItems.AsNoTracking()
+        var items = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "CATEGORIES")
             .ToListAsync(cancellationToken);
         var key = ShopifyProductTypeNames.Key(typed);
@@ -669,7 +667,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         if (!await IsShopifyAsync(tenantId, connectionId, cancellationToken)) return ServiceResult<ShopifyExactCategoryMatchView>.Fail("SHOPIFY_CONNECTION_REQUIRED", "Birebir eşleme yalnız Shopify bağlantısında yapılır.", 422);
         var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ScopeExternalId == "" && x.IsCurrent, cancellationToken);
         if (snapshot is null) return ServiceResult<ShopifyExactCategoryMatchView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Shopify ürün türü listesi henüz alınmamış; önce Senkronize Et ile listeyi alın.", 422);
-        var productTypes = await db.ReferenceItems.AsNoTracking()
+        var productTypes = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == "CATEGORIES" && x.IsActive && x.IsLeaf && x.ParentExternalId == null)
             .Select(x => x.ExternalId)
             .ToListAsync(cancellationToken);

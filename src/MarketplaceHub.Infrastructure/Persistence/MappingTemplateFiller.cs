@@ -55,7 +55,7 @@ internal static class MappingTemplateFiller
         if (panelCategoryIds.Count == 0) return 0;
         var snapshot = await CurrentSnapshotAsync(db, tenantId, connectionId, "CATEGORY_ATTRIBUTES", externalCategoryId, cancellationToken);
         if (snapshot is null) return 0;
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking()
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Value && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive)
             .ToListAsync(cancellationToken);
         if (remoteAttributes.Count == 0) return 0;
@@ -136,7 +136,7 @@ internal static class MappingTemplateFiller
             .ToListAsync(cancellationToken);
         if (templates.Count == 0) return 0;
 
-        var activeRemoteValues = (await db.ReferenceItems.AsNoTracking()
+        var activeRemoteValues = (await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Value && x.ResourceType == "ATTRIBUTE_VALUES" && x.IsActive)
             .Select(x => x.ExternalId)
             .ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
@@ -204,7 +204,7 @@ internal static class MappingTemplateFiller
             .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.FetchedAt).First().Id, StringComparer.Ordinal);
         if (snapshots.Count == 0) return 0;
         var snapshotIds = snapshots.Values.ToArray();
-        var offering = (await db.ReferenceItems.AsNoTracking()
+        var offering = (await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == "ATTRIBUTE_VALUES" && x.ExternalId == externalValueId && x.IsActive)
             .Select(x => x.SnapshotId)
             .ToListAsync(cancellationToken)).ToHashSet();

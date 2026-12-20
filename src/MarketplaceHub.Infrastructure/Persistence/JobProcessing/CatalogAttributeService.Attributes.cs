@@ -65,7 +65,7 @@ internal sealed partial class CatalogAttributeService
 
         var attributeSnapshot = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORY_ATTRIBUTES", externalCategoryId, correlationId, cancellationToken);
         if (attributeSnapshot is null) return null;
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking()
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
             .ToListAsync(cancellationToken);
@@ -89,7 +89,7 @@ internal sealed partial class CatalogAttributeService
         {
             var valueSnapshot = await EnsureReferenceSnapshot(tenantId, connectionId, "ATTRIBUTE_VALUES", $"{externalCategoryId}/{remoteAttribute.ExternalId}", correlationId, cancellationToken);
             if (valueSnapshot is null) continue;
-            var values = await db.ReferenceItems.AsNoTracking()
+            var values = await db.ReferenceEntriesOf(tenantId)
                 .Where(x => x.TenantId == tenantId && x.SnapshotId == valueSnapshot.Id && x.ResourceType == "ATTRIBUTE_VALUES" && x.IsActive)
                 .OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
                 .ToListAsync(cancellationToken);

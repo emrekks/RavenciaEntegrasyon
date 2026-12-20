@@ -231,7 +231,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
     internal static Task<string?> MappedProductTypeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid categoryId, CancellationToken cancellationToken) =>
         (from mapping in db.CategoryMappings.AsNoTracking()
          join snapshot in db.ReferenceSnapshots.AsNoTracking() on mapping.SnapshotId equals snapshot.Id
-         join item in db.ReferenceItems.AsNoTracking() on new { mapping.SnapshotId, mapping.ExternalId } equals new { item.SnapshotId, item.ExternalId }
+         join item in db.ReferenceEntriesOf(tenantId) on new { mapping.SnapshotId, mapping.ExternalId } equals new { item.SnapshotId, item.ExternalId }
          where mapping.TenantId == tenantId && mapping.ConnectionId == connectionId && mapping.LocalId == categoryId && mapping.Status == "VERIFIED"
              && snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "CATEGORIES" && snapshot.IsCurrent
              && item.TenantId == tenantId && item.ResourceType == "CATEGORIES" && item.IsActive && item.ParentExternalId == null
