@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bootLayoutKey, bootLookKey, bootReadsKey, bootSessionKey, dropBootLook, finishRecording, forgetSessionHint, hasSessionHint, lastPageLayout, noteRead, recordReadsFor, rememberBootLook, rememberPageLayout, takeEarlyResponse, touchSessionHint } from './boot'
+import { bootLayoutKey, bootLookKey, bootReadsKey, bootSessionKey, dropBootLook, finishRecording, forgetSessionHint, hasSessionHint, lastPageLayout, noteRead, recordReadsFor, rememberBootLook, rememberPageLayout, takeEarlyResponse, touchSessionHint, watchPageLayout } from './boot'
 
 // node:fs and node:crypto without @types/node, as bottom-nav.test.tsx does.
 const builtin = (name: string) => (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule(name)
@@ -170,6 +170,41 @@ describe('the layout an address showed last', () => {
     rememberPageLayout('/orders', contentWith([[20, 52]], element => element.firstElementChild!.classList.add('rv-reveal')), true, 1440)
     rememberPageLayout('/orders?search=ay%C5%9Fe', contentWith([[20, 52]]), true, 1440)
     expect(localStorage.getItem(bootLayoutKey)).toBeNull()
+  })
+
+  it('is kept 0.4 s after the blocks last changed size, once none of them plays its entry, never as the page is left', () => {
+    vi.useFakeTimers()
+    try {
+      const resized: Array<() => void> = []
+      vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resized.push(callback) } observe() {} disconnect() {} })
+      const main = document.createElement('main')
+      const content = contentWith([[20, 52], [88, 192]])
+      content.classList.add('content')
+      content.firstElementChild!.classList.add('rv-reveal')
+      main.appendChild(content)
+      document.body.appendChild(main)
+      const address = location.pathname + location.search
+      const stop = watchPageLayout(main, () => true)
+      vi.advanceTimersByTime(400)
+      expect(lastPageLayout(address, true)).toBeNull()
+      content.firstElementChild!.classList.remove('rv-reveal')
+      vi.advanceTimersByTime(400)
+      expect(lastPageLayout(address, true)).toEqual([[0, 52], [16, 192]])
+      // Leaving the page measures nothing: the reload is not held up.
+      localStorage.removeItem(bootLayoutKey)
+      window.dispatchEvent(new Event('pagehide'))
+      expect(localStorage.getItem(bootLayoutKey)).toBeNull()
+      resized[0]()
+      vi.advanceTimersByTime(399)
+      expect(localStorage.getItem(bootLayoutKey)).toBeNull()
+      vi.advanceTimersByTime(1)
+      expect(lastPageLayout(address, true)).toEqual([[0, 52], [16, 192]])
+      stop()
+      localStorage.removeItem(bootLayoutKey)
+      resized[0]()
+      vi.advanceTimersByTime(1000)
+      expect(localStorage.getItem(bootLayoutKey)).toBeNull()
+    } finally { vi.useRealTimers() }
   })
 
   it('takes nothing from a stored value that is not a list of sizes', () => {

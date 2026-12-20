@@ -133,9 +133,10 @@ export function finishRecording() {
 
 // The skeleton a load draws while the sign-in check or the page's code is on the way (app/PageSkeleton.tsx) takes the size
 // of the page this address showed last in this window: each block of the content area (its children) as the space above it
-// and its height, kept when the page is left (a reload, a closed or hidden tab) for this window width and menu state. The
-// blocks then stand where the page's own blocks come in (20 Dec 2026, "kayma olmasın"); without a kept layout the skeleton
-// draws its fixed desktop heights (page-skeleton.css).
+// and its height, for this window width and menu state, kept a moment after the blocks last changed size (watchPageLayout).
+// The blocks then stand where the page's own blocks come in (20 Dec 2026, "kayma olmasın"); without a kept layout the
+// skeleton draws its fixed desktop heights (page-skeleton.css). Nothing is measured as the page is left: work in pagehide
+// holds the reload up (measured 20 Dec: ~180 ms on a 4x slowed CPU, the new page's own scripts waited for it).
 export const bootLayoutKey = 'rv-boot-layout'
 export type KeptBlock = [space: number, height: number]
 type KeptLayout = { width: number; pinned: boolean; blocks: KeptBlock[] }
@@ -160,15 +161,16 @@ export function measurePageBlocks(content: Element): KeptBlock[] {
   return blocks
 }
 
-
-/** The page on screen is left: its blocks are what the next load of `address` draws first, in a window this wide. */
+/** The blocks of the page on screen are what the next load of `address` draws first, in a window this wide. */
 export function rememberPageLayout(address: string, content: Element | null | undefined, pinned: boolean, width = window.innerWidth) {
   if (!content || personalQuery.test(address)) return
   const blocks = measurePageBlocks(content)
   if (!blocks.length) return
   const layouts = readStoredMap<KeptLayout>(bootLayoutKey)
+  const layout: KeptLayout = { width, pinned, blocks }
+  if (JSON.stringify(layouts[address]) === JSON.stringify(layout)) return
   delete layouts[address]
-  layouts[address] = { width, pinned, blocks }
+  layouts[address] = layout
   const addresses = Object.keys(layouts)
   for (const old of addresses.slice(0, Math.max(0, addresses.length - maxAddresses))) delete layouts[old]
   writeStoredItem(bootLayoutKey, JSON.stringify(layouts))
@@ -181,4 +183,49 @@ export function lastPageLayout(address: string, pinned: boolean, width = window.
   // One block that is not a pair of sizes and the rest would stand in the wrong places: none is drawn.
   const sizes = (block: unknown) => Array.isArray(block) && block.length === 2 && block.every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maxBlockHeight)
   return kept.blocks.every(sizes) ? kept.blocks : null
+}
+
+const keepDelayMs = 400
+
+/**
+ * Keeps the blocks of the page shown in `main` (its `.content` area) for its address's next load: 0.4 s after the area or one
+ * of its blocks last changed size or the page changed, and again until no block plays its entry. Returns the stop.
+ */
+export function watchPageLayout(main: HTMLElement, pinned: () => boolean): () => void {
+  if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return () => undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let content: Element | null = null
+  let stopped = false
+  const schedule = () => {
+    if (stopped) return
+    if (timer !== undefined) clearTimeout(timer)
+    timer = setTimeout(save, keepDelayMs)
+  }
+  function save() {
+    timer = undefined
+    if (!content?.isConnected) return
+    // A block still playing its entry is moving: measured once it stands still.
+    if (content.querySelector('.rv-reveal')) { schedule(); return }
+    rememberPageLayout(window.location.pathname + window.location.search, content, pinned())
+  }
+  const sizes = new ResizeObserver(schedule)
+  const blocks = new MutationObserver(() => follow())
+  function follow() {
+    sizes.disconnect()
+    blocks.disconnect()
+    blocks.observe(main, { childList: true })
+    content = main.querySelector(':scope > .content:not([data-route-skeleton])')
+    if (!content) return
+    blocks.observe(content, { childList: true })
+    sizes.observe(content)
+    for (const child of Array.from(content.children)) sizes.observe(child)
+    schedule()
+  }
+  follow()
+  return () => {
+    stopped = true
+    sizes.disconnect()
+    blocks.disconnect()
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }

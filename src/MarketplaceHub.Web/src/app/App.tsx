@@ -51,7 +51,7 @@ import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, phoneMenuLay
 import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
-import { dropBootLook, forgetSessionHint, hasSessionHint, recordReadsFor, rememberBootLook, rememberPageLayout, touchSessionHint } from '../shared/boot'
+import { dropBootLook, forgetSessionHint, hasSessionHint, recordReadsFor, rememberBootLook, touchSessionHint, watchPageLayout } from '../shared/boot'
 
 // Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
 // Once loaded it is rendered directly: through React.lazy even a loaded panel suspends on its first render,
@@ -142,14 +142,8 @@ function Shell({ me }: { me: Me }) {
   // The reads this address makes as it opens are asked for at once on its next load (shared/boot.ts); a layout effect, so it
   // starts before the page's queries send theirs.
   useLayoutEffect(() => recordReadsFor(location.pathname + location.search), [location.pathname, location.search])
-  // The page on screen when the tab is reloaded, closed or hidden: its blocks are what the next load's skeleton draws (shared/boot.ts).
-  useEffect(() => {
-    const keep = () => rememberPageLayout(window.location.pathname + window.location.search, mainRef.current?.querySelector(':scope > .content:not([data-route-skeleton])'), sidebarPinnedSetting())
-    const onHidden = () => { if (document.visibilityState === 'hidden') keep() }
-    window.addEventListener('pagehide', keep)
-    document.addEventListener('visibilitychange', onHidden)
-    return () => { window.removeEventListener('pagehide', keep); document.removeEventListener('visibilitychange', onHidden) }
-  }, [])
+  // The blocks of the page on screen, kept a moment after they last changed size: what this address's next load draws as its skeleton (shared/boot.ts).
+  useEffect(() => mainRef.current ? watchPageLayout(mainRef.current, sidebarPinnedSetting) : undefined, [])
   useEffect(() => {
     const onReturn = () => { if (document.visibilityState === 'visible') releaseOrphanedScrollLock() }
     document.addEventListener('visibilitychange', onReturn)
