@@ -109,7 +109,7 @@ süren bir deploy yarıda kesilebilir.
   derleme adımlarını dockerd çalıştırır. Gerçek sınır, adımların başladığı cgroup'tur: sahip `production.env`'e
   `MARKETPLACEHUB_BUILD_CGROUP_PARENT=<slice>` yazarsa `docker build --cgroup-parent <slice>` verilir. **Varsayılan boştur,
   canlıda hiçbir şey değişmez.** Kurulum ve doğrulama sahibin adımıdır (aşağıda "Derleme cgroup sınırı"). CI imajı
-  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)" ve "GHCR seçeneği").
+  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)").
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
@@ -945,9 +945,9 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
    `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
    (ör. dilim yok) deploy derleme adımında, canlıya hiçbir şey dokunulmadan durur.
 
-## GHCR'a itme (F1): imaj itilir, deploy henüz kullanmaz
+## GHCR'a itme (F1): imaj itilir, deploy kullanmaz
 
-Büyük iş 3'ün ilk fazı (9 Aralık 2026). Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
+Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
 taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA aynı imajı GitHub Container Registry'ye iter:
 `ghcr.io/<depo sahibi, küçük harf>/ravencia-app:<sha>` ve `ravencia-edge:<sha>`. Digest iş çıktısına
 (`image_digest`, `image_ref`) ve iş özetine (Actions çalışma sayfası) yazılır. Kaynak: `.github/workflows/ci.yml` › `image-app`.
@@ -967,29 +967,15 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
   Bağlantı dizesi ve anahtarlar çalışma zamanında `production.env`'den gelir. Kaynak: `Dockerfile`,
   `src/MarketplaceHub.Api/MarketplaceHub.Api.csproj` › `appsettings.Development.json`.
 - **Başarısızlık kapıyı düşürmez:** itme adımı `continue-on-error`; başarısız olursa sonraki adım `::warning` ve özet uyarısı
-  yazar, Validate yeşil kalır (deploy imajı kullanmıyor). F2'de deploy imajı çekmeye başlayınca bu değişir.
-- **Sınır (F2'de çözülür):** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
-  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy bu imaja bağlanmadan önce yedek
-  yol (sunucuda derleme) kalır.
+  yazar, Validate yeşil kalır (deploy imajı kullanmıyor).
+- **Sınır:** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
+  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy imajı sunucuda derler.
 - **Sahibin sırası (depoda yapılmaz):** (1) ilk itmede oluşan paketlerin görünürlüğünü seç: özel yapmak için GitHub ›
   Packages › `ravencia-app` ve `ravencia-edge` › Package settings › Change visibility; ya da bilerek açık bırak
-  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa F2'den önce sunucuda bir kez salt-okuma PAT'iyle
-  `docker login ghcr.io` gerekir). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
+  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa deploy yine sunucuda derlediği için ek adım gerekmez). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
   adımı). (3) Ancak ondan sonra depo değişkenini aç: Settings › Secrets and variables › Actions › Variables ›
   `GHCR_PUSH` = `true`. Geri almak için değişkeni sil. (4) GitHub Actions "select actions" ayarı açılırsa yeni eylem
   gerekmediği için ek izin yok.
-- **Saklama (öneri, yazılmadı):** her `main`/`codex/*` itmesi yeni bir sha etiketi bırakır. Haftalık bir temizlik işi
-  (GitHub paket sürümü silme API'si, ör. `actions/delete-package-versions`; SHA'sı resmi depodan doğrulanıp sabitlenerek)
-  `main` imajlarından son 30 sha'yı ya da 60 günü, `codex/*` imajlarından 14 günü tutup gerisini silebilir; canlıda
-  çalışan ve N-2 sha'lar (`releases.tsv`) hiçbir koşulda silinmemeli. F2 dağıtımı başlamadan karar verilir.
-
-## GHCR seçeneği (sonraki adımlar: F2, F3)
-
-Bugün imajlar sunucuda (Hostinger KVM 4: 4 vCPU, 16 GB) derlenir; CI aynı imajları derler, doğrular ve (F1) GHCR'a iter
-ama deploy onları kullanmaz. Denetim (OPS-007) kayıt defterine geçişi doğru yön ama acil değil buldu; bugünkü
-karşılığı yukarıdaki derleme önceliği ve N-2 imajıdır. Sonraki adım (F2): `fast-deploy.sh` derlemeden önce imajı digest
-ile çeker, çekilemezse yerel derlemeye düşer (`manual-<rev>` etiketi korunur). Sunucuya GHCR okuma için ince bir PAT ya da
-paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 
 ## Notlar
 
@@ -1000,10 +986,14 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 - `appsettings.Development.json` (API) yayın çıktısına ve imaja girmez (`CopyToPublishDirectory=Never`);
   CI `image-app` işi bunu denetler.
 
+## Bulut oturumları
+
+Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. Kurallar: `CLAUDE.md` "Cloud sessions".
+
 ## Hız
 
-- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `doc-tests`, `backend-postgres`
-  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (5 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
+  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (6 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
@@ -1092,7 +1082,9 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
-  büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
+  büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
+  (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
+  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes.json` olur ve panelin "Yeni Sürüm Hazır" kartında listelenir.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
@@ -1104,7 +1096,7 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
-  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları sırayla 5 paralel dilime dağıtılır
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları sırayla 6 paralel dilime dağıtılır
   (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
   her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
   pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Beklenen dilim süresi
