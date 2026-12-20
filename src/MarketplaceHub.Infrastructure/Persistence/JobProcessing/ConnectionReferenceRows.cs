@@ -60,8 +60,12 @@ internal static class ConnectionReferenceRows
         return current is { } id && await AnyAsync(db, tenantId, id, cancellationToken);
     }
 
-    // The count of the connection's current brand list: a snapshot that keeps no rows of its own (D6) reads the store's version, which
-    // has this many entries, so the shrink rule holds against it as against the rows of a snapshot that has them.
-    public static Task<int> CurrentBrandSnapshotCountAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken);
+    // The count the brand shrink rule (the owner's 2 % rule, ReferenceSyncService.RefuseUntrustedBrandListAsync) holds a read against, besides
+    // the connection's own rows: its current snapshot's count (a snapshot that keeps no rows of its own reads the store's version, which has
+    // this many entries) and, while the store is written (store not null), the count of the store's list this read would replace
+    // (SharedReferenceHolders.ReplaceableCountAsync). So a cut read never shrinks the store either: on the full copy, on the connection's
+    // diff path and with the rollback setting alike, a connection without a list of its own yet included.
+    public static async Task<int> BrandShrinkBaselineAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        Math.Max(await CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken),
+            store is null ? 0 : await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", cancellationToken));
 }

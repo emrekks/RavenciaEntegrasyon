@@ -30,4 +30,26 @@ internal static class SharedReferenceHolders
                        OR EXISTS (SELECT 1 FROM catalog.attribute_value_mappings m WHERE m."TenantId" = s."TenantId" AND m."SnapshotId" = s."Id"))
             ) AS "Value"
             """).SingleAsync(cancellationToken);
+
+    // The entries of the store's list a read of this connection would replace: the list's count while no other connection reads its version
+    // (OthersReadAsync); 0 when the list is not shared, the store holds none of the connection's marketplace, or another connection reads it
+    // (the read then keeps its list in its own rows and the store stays, so the store is no baseline of that read).
+    public static async Task<int> ReplaceableCountAsync(AppDbContext db, Guid tenantId, Guid connectionId, string resourceType, string scope, CancellationToken cancellationToken)
+    {
+        // One statement of the store (the connection's marketplace joined in): with the store off nothing here runs at all.
+        var list = (await db.Database.SqlQuery<StoreList>($"""
+            /* shared_reference_store: the list a read of this connection would replace */
+            SELECT c."PlatformCode", c."Environment", l."ContentHash", l."ItemCount"
+            FROM integration.platform_connections c
+            JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment"
+            WHERE c."TenantId" = {tenantId} AND c."Id" = {connectionId}
+              AND l."Region" = {SharedReferenceScopes.NoRegion} AND l."ResourceType" = {resourceType} AND l."ScopeExternalId" = {scope}
+            """).ToListAsync(cancellationToken)).SingleOrDefault();
+        return list is null || !SharedReferenceScopes.IsShared(list.PlatformCode, resourceType)
+            || await OthersReadAsync(db, list.PlatformCode, list.Environment, resourceType, scope, list.ContentHash, list.ItemCount, tenantId, connectionId, cancellationToken)
+            ? 0
+            : list.ItemCount;
+    }
+
+    internal sealed record StoreList(string PlatformCode, string Environment, string ContentHash, int ItemCount);
 }

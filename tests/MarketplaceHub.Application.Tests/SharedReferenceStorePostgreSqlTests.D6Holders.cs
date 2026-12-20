@@ -320,6 +320,87 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await transaction.RollbackAsync();
     }
 
+    // The shrink rule against the store's own count: the store holds 200 brands nobody else reads (its reader is gone). A connection with
+    // no list of its own yet reads 10 and is refused on every path that would write the store (the full copy, the rollback setting with the
+    // diff on and off, the store path); a connection whose own rows hold 10 of them is refused on its own diff path too (the copy into the
+    // store follows it). The store stays at 200, untouched.
+    [PostgreSqlFact]
+    public async Task D6_TheBrandShrinkRule_HoldsAgainstTheStoresCount_ForAConnectionWithoutAListAndOnTheConnectionsDiffPath()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantA, a) = await AddAsync(db, NewConnection("shared-ref-d6-store-count-a", PlatformCodes.Trendyol, environment));
+        var brands = Enumerable.Range(0, 200).Select(i => Brand($"S{i:D4}", $"Marka {i}")).ToList();
+        Assert.True((await ReadAsync(db, a, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.reference_snapshots WHERE "TenantId" = {tenantA.Id}""");
+        var stamps = await SharedStampsAsync(db, environment);
+        var (tenantB, b) = await AddAsync(db, NewConnection("shared-ref-d6-store-count-b", PlatformCodes.Trendyol, environment));
+        var cut = brands.Take(10).ToList();
+
+        foreach (var settings in new[] { StoreOnlyBrands(diff: false), StoreOnlyBrands(diff: true), Switches(brandDiff: true, connectionWrites: true), Switches(brandDiff: false, connectionWrites: true) })
+        {
+            Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", cut, settings)).ErrorCode);
+            Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+            Assert.Equal(200, (await ListAsync(db, environment, "BRANDS")).ItemCount);
+            Assert.False(await db.ReferenceSnapshots.AnyAsync(x => x.TenantId == tenantB.Id && x.IsCurrent));
+            Assert.Equal(0, await OwnRowsAsync(db, tenantB.Id));
+        }
+
+        // C keeps its own rows (the rollback setting) and they hold 10 of the store's 200 brands: its diff path holds the read against the store.
+        var (tenantC, c) = await AddAsync(db, NewConnection("shared-ref-d6-store-count-c", PlatformCodes.Trendyol, environment));
+        var rollback = Switches(brandDiff: true, connectionWrites: true);
+        Assert.True((await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", brands, rollback)).Succeeded);
+        var ofC = await CurrentAsync(db, c, "BRANDS");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.reference_items WHERE "TenantId" = {tenantC.Id} AND "SnapshotId" = {ofC.Id} AND "SortOrder" >= 10""");
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.reference_snapshots SET "ItemCount" = 10 WHERE "TenantId" = {tenantC.Id} AND "Id" = {ofC.Id}""");
+        Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", cut, rollback)).ErrorCode);
+        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+        Assert.Equal(10, await OwnRowsAsync(db, tenantC.Id));
+        await transaction.RollbackAsync();
+    }
+
+    // The rollback setting on a brand list that keeps no rows (read after D6): a read that drops a mapped brand keeps that mapping's entry in a
+    // RETIRED- list before the copy moves the store (it would otherwise point at nothing), the other mapping follows the new list; and a list
+    // read again unchanged gets its rows back on the same snapshot, the store untouched.
+    [PostgreSqlFact]
+    public async Task D6_TheRollbackSetting_OnARowlessBrandList_KeepsAVanishedMappingsEntry_AndGivesAnUnchangedListItsRowsBack()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var rollback = Switches(brandDiff: true, connectionWrites: true);
+        var brands = Enumerable.Range(0, 200).Select(i => Brand($"R{i:D4}", $"Marka {i}")).ToList();
+
+        var environment = NewEnvironment();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-d6-brand-back", PlatformCodes.Trendyol, environment));
+        Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
+        var rowless = await CurrentAsync(db, connection, "BRANDS");
+        Assert.Equal(0, await OwnRowsAsync(db, tenant.Id));
+        var staying = await MapBrandAsync(db, tenant, connection, rowless.Id, "R0002");
+        var vanishing = await MapBrandAsync(db, tenant, connection, rowless.Id, "R0003");
+        Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", brands.Where(x => x.ExternalId != "R0003").ToList(), rollback)).Succeeded);
+        var current = await CurrentAsync(db, connection, "BRANDS");
+        Assert.Equal(199, await db.ReferenceItems.CountAsync(x => x.TenantId == tenant.Id && x.SnapshotId == current.Id));
+        Assert.Equal((current.ContentHash, 199), ((await ListAsync(db, environment, "BRANDS")).ContentHash, (await ListAsync(db, environment, "BRANDS")).ItemCount));
+        Assert.Equal(current.Id, (await MappingAsync(db, tenant.Id, staying.Id, "BRANDS")).SnapshotId);
+        var retired = await MappingAsync(db, tenant.Id, vanishing.Id, "BRANDS");
+        Assert.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, (await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == retired.SnapshotId)).ContentHash, StringComparison.Ordinal);
+        Assert.Equal("Marka 3", await MappedNameAsync(db, retired));
+
+        var unchangedEnvironment = NewEnvironment();
+        var (unchangedTenant, unchanged) = await AddAsync(db, NewConnection("shared-ref-d6-brand-same", PlatformCodes.Trendyol, unchangedEnvironment));
+        Assert.True((await ReadAsync(db, unchanged, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
+        var before = await CurrentAsync(db, unchanged, "BRANDS");
+        var stamps = await SharedStampsAsync(db, unchangedEnvironment);
+        Assert.True((await ReadAsync(db, unchanged, """{"resourceType":"BRANDS"}""", brands, rollback)).Succeeded);
+        var after = await CurrentAsync(db, unchanged, "BRANDS");
+        Assert.Equal((before.Id, before.ContentHash, 200), (after.Id, after.ContentHash, after.ItemCount));
+        Assert.Equal(200, await db.ReferenceItems.CountAsync(x => x.TenantId == unchangedTenant.Id && x.SnapshotId == after.Id));
+        Assert.Equal(1, await db.ReferenceSnapshots.CountAsync(x => x.TenantId == unchangedTenant.Id));
+        Assert.Equal(stamps, await SharedStampsAsync(db, unchangedEnvironment));
+        await transaction.RollbackAsync();
+    }
+
     // A port whose first page runs the given change first (another read's commit while this one streams).
     private sealed class MovingPort(IReadOnlyList<RemoteReferenceItem> items, Func<Task> change) : IReferenceDataPort
     {

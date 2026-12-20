@@ -184,7 +184,9 @@ internal sealed partial class ReferenceSyncService
         var diff = await DiffBrandListAsync(current, ReadBrandPagesAsync(tenantId, connectionId, correlationId, cancellationToken), cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
-        await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
+        // D6: the copy into the store follows (SharedReferenceStore.CopyAsync), so the store's list it would replace is held too.
+        var baseline = Math.Max(current.Count, await ConnectionReferenceRows.BrandShrinkBaselineAsync(db, sharedStore, tenantId, connectionId, cancellationToken));
+        await RefuseUntrustedBrandListAsync(tenantId, connectionId, baseline, diff.ReadCount, now, cancellationToken);
         var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction: participate in it then.
