@@ -125,6 +125,10 @@ public static class JobStateMachine
                 .SetProperty(x => x.CompletedAt, now)
                 .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
 
+    // A job named by its tenant as well as its id: the lease writes and the inline runs read the job they hold this way (ARC-011),
+    // so the read carries its tenant condition; the answer is the same (an id belongs to one tenant).
+    public static IQueryable<IntegrationJob> JobOf(AppDbContext db, Guid tenantId, Guid jobId) => db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.Id == jobId);
+
     // Leased -> Dead in one statement, for a leased job whose tracked state change cannot be used (the lease reaper's
     // unreapable row, JobLeaseService.RetireUnreapableAsync): only while it is still leased at the version the caller read.
     // Its lease is cleared and its version bumped; the event is the caller's. Returns how many rows changed (0 or 1). The job is

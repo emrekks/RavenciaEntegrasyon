@@ -27,10 +27,10 @@ html:root:root:root:root:root:root button.field-help.is-open svg > circle:first-
    mark with a 1 px gap and, being an outline, changes nothing in the layout. The mark is a button of its own and carries the ring. */
 html:root:root:root:root:root:root button.reports-tip-mark:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; border-radius: 50%; }
 html:root:root:root:root:root:root button:is(.title-hint, .field-help):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; border-radius: 50%; }
-/* Position: every mark sits inline right after its label, centred on the text line (never pinned to a card corner,
-   never hung from the line's top). Horizontal gaps stay with each place's own margin (4 px by default). */
-html:root:root:root:root:root:root .reports-qmark:not(.reports-tip-mark > *) { vertical-align: middle; position: relative; top: -1px; }
+/* Position: every mark sits inline right after its label, raised to the top right of the text like a superscript, 12 px
+   (owner, 20 Dec 2026; a 28 px touch area lies round it). Horizontal gaps stay with each place's own margin (4 px by default). */
+html:root:root:root:root:root:root .reports-qmark:not(.reports-tip-mark > *) { vertical-align: top; position: relative; top: 0; }
 html:root:root:root:root:root:root :is(button.title-hint, button.field-help) { align-self: center; margin-top: 0; margin-bottom: 0; vertical-align: middle; }
 html:root:root:root:root:root:root .reports-kpis .reports-kpi-label { padding-right: 0; }
-html:root:root:root:root:root:root .reports-kpis .reports-kpi-label > .reports-tip-mark { position: relative; top: -1px; right: auto; margin: 0 0 0 4px; }
+html:root:root:root:root:root:root .reports-kpis .reports-kpi-label > .reports-tip-mark { position: relative; top: 0; right: auto; margin: 0 0 0 4px; }
 html:root:root:root:root:root:root button.title-hint { translate: 0 var(--title-hint-lift, -1px); }

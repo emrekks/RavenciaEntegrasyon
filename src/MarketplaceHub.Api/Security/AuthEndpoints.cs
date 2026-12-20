@@ -165,7 +165,8 @@ public static class AuthEndpoints
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
         // With an authenticator the second factor was asked before the change (see LoginAsync); a session
         // that has not passed it on record (opened before that order) still has to.
-        var secondFactorPassed = security.TotpState != TotpState.Enabled || await db.AuditLogs.AsNoTracking()
+        // The session's own record, by the session's id: written before a workspace was chosen or under the one the session had then.
+        var secondFactorPassed = security.TotpState != TotpState.Enabled || await db.AuditLogs.AcrossTenants("AuditLog@AuthEndpoints.ChangePasswordAsync").AsNoTracking()
             .AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted);
         session.SessionVersion = user.SessionVersion; session.State = secondFactorPassed ? SessionState.Active : SessionState.MfaChallenge;
         if (secondFactorPassed) await PasswordCheck.RegisterSuccessAsync(context, users, user);
@@ -290,7 +291,7 @@ public static class AuthEndpoints
         // passwords from it) stops the sign-in here, not failures from elsewhere.
         if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true)) return await EndSessionAfterFailuresAsync(session, db, context, time, "network-blocked");
         // The second factor already passed in this session and only the workspace is still to be chosen (G8).
-        if (session.TenantId is null && await db.AuditLogs.AsNoTracking().AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted))
+        if (session.TenantId is null && await db.AuditLogs.AcrossTenants("AuditLog@AuthEndpoints.MfaChallengeAsync").AsNoTracking().AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted))
             return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice, history);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == session.UserId, context.RequestAborted);
         var accepted = false;

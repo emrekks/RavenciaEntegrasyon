@@ -433,16 +433,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return new LeasedJob(job.Id, job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, token, TimeSpan.Zero, job.Priority, BusyLockGroupOf(job), now, job.TriggerType);
     }
 
-    public async Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    public async Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
-        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(cancellationToken);
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
 
         // The interrupted run is refunded: its attempt row is dropped so the next lease
         // re-runs the job under the same attempt number.
-        var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
+        var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         if (attempt is not null) db.JobAttempts.Remove(attempt);
         job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
         JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
@@ -463,13 +463,13 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     // count given back, no retry backoff, nothing recorded as a failure), but unlike it the job keeps its AvailableAt (its place
     // in the queue: the worker's park, JobQuotaPark, holds it until its token is expected) and its last error. A first lease's
     // start is undone too, so the job's StartedAt and its "started" event come with the run that really starts it.
-    public async Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    public async Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
-        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(cancellationToken);
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         var now = timeProvider.GetUtcNow();
         if (job.LeaseExpiresAt <= now) return false;
-        var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
+        var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         // Queue phase 4: a run marked for shutdown hand-over has run (it writes); it is never parked, so its attempt row and its
         // mark stay for the reaper. (A parked job has no lease left, so it can never be marked either.)
         if (HandedOver(attempt)) return false;
@@ -663,16 +663,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return bounded > policyDelay ? bounded : policyDelay;
     }
 
-    public async Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken)
+    public async Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken)
     {
         if (extension <= TimeSpan.Zero || extension > TimeSpan.FromMinutes(5)) return false;
-        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || job.LeaseExpiresAt <= now || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         // Queue phase 4: a run marked for shutdown hand-over keeps its cut lease whatever the caller does: the renewal is not
         // applied. It still answers true (the lease is this run's and still valid): false would make the worker cancel a write
         // that may be in flight, which the hand-over exists to avoid.
-        if (HandedOver(await db.JobAttempts.AsNoTracking().SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken))) return true;
+        if (HandedOver(await AttemptOf(db, tenantId, jobId, job.AttemptCount).AsNoTracking().SingleOrDefaultAsync(cancellationToken))) return true;
         job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension);
         try
         {
@@ -689,15 +689,15 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
 
     // Queue phase 4 (ShutdownHandover): a write still running near the shutdown deadline is marked under its lease token; its
     // lease is cut to what the process can still live. The job keeps running and may still complete with the same token.
-    public async Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken)
+    public async Task<bool> MarkShutdownHandoverAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken)
     {
         if (remainingLease <= TimeSpan.Zero || remainingLease > JobRetryPolicy.DefaultLeaseDuration) return false;
-        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || job.LeaseExpiresAt <= now || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
         // The mark is on this run's attempt row, never on the job: a later run of the same job that dies another way (a crash)
         // is a plain expired lease again. A completion of this run overwrites the attempt's code with its own outcome.
-        var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
+        var attempt = await AttemptOf(db, tenantId, jobId, job.AttemptCount).SingleOrDefaultAsync(cancellationToken);
         if (attempt is null || attempt.CompletedAt is not null) return false;
         attempt.ErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
         attempt.ErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
@@ -863,6 +863,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         }
         return retired.Count;
     }
+
+    // One run's attempt row of a job, named by the job's tenant as well as its id (the lease writes; ARC-011).
+    internal static IQueryable<JobAttempt> AttemptOf(AppDbContext db, Guid tenantId, Guid jobId, int attemptNumber) =>
+        db.JobAttempts.Where(x => x.TenantId == tenantId && x.JobId == jobId && x.AttemptNumber == attemptNumber);
 
     internal readonly record struct UnreapableLease(Guid Id, Guid TenantId, long Version, int AttemptNumber, Exception Exception);
 

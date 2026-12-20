@@ -16,13 +16,13 @@ export type TipCargo = { cargo: string | null; orders: number }
 // undo the global button rules. With a slot the card is one button already (it opens a list): the title ends in <MetricTipSlot> and the mark
 // lies over it as a sibling of that button.
 const markStyle = {
-  display: 'inline-block', position: 'relative', top: -1, width: 14, height: 14, minWidth: 0, minHeight: 0, margin: '0 0 0 4px', padding: 0, verticalAlign: 'middle',
+  display: 'inline-block', position: 'relative', top: 0, width: 12, height: 12, minWidth: 0, minHeight: 0, margin: '0 0 0 4px', padding: 0, verticalAlign: 'top',
   color: 'var(--rr-muted)', background: 'none', border: 0, borderRadius: '50%', boxShadow: 'none', cursor: 'default', lineHeight: 0
 } as const
 export function MetricTipMark({ label, tipId, slot }: { label: string; tipId: string; slot?: RefObject<HTMLElement | null> }) {
   const at = useTipSlotPlace(slot ?? { current: null }, '.rr-metric-tipped')
   const style = slot ? (at ? { ...markStyle, position: 'absolute' as const, left: at.left, top: at.top, margin: 0, zIndex: 2 } : { ...markStyle, visibility: 'hidden' as const }) : markStyle
-  return <button type="button" className="reports-tip-mark rr-tip-mark" style={style} aria-label={`${label} hakkında`} aria-describedby={tipId}><UiIcon name="infoCircle" size={14} className="reports-qmark" /></button>
+  return <button type="button" className="reports-tip-mark rr-tip-mark" style={style} aria-label={`${label} hakkında`} aria-describedby={tipId}><UiIcon name="infoCircle" size={12} className="reports-qmark" /></button>
 }
 export function MetricTipSlot({ slot }: { slot: RefObject<HTMLElement | null> }) {
   return <i ref={slot} className="rr-tip-slot" aria-hidden="true" />

@@ -160,7 +160,7 @@ export type OpenDetail = (key: DetailKey) => void
 // The mark is a button of its own: only it opens the explanation (pointer, keyboard focus, a tap); the label beside it is
 // plain text. Its touch target is 24 px (a ring around the 14 px glyph that takes no room); `describes` is the tip's id.
 export function TipMark({ label, describes, ...rest }: { label: string; describes?: string } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'className'>) {
-  return <button type="button" className="reports-tip-mark reports-tip-trigger" aria-label={`${label} hakkında`} aria-describedby={describes} {...rest}><UiIcon name="infoCircle" size={14} className="reports-qmark" /></button>
+  return <button type="button" className="reports-tip-mark reports-tip-trigger" aria-label={`${label} hakkında`} aria-describedby={describes} {...rest}><UiIcon name="infoCircle" size={12} className="reports-qmark" /></button>
 }
 
 // A mark for a row that is one button already (a hero row opens its tab): a button inside a button is not allowed, so the row's label

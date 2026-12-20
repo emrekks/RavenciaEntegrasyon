@@ -285,7 +285,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (placeholderProductLink is not null)
-            await jobs.ReplacePlaceholderProductLink(placeholderProductLink.Id, contentHeldByFamily ? null : approvedContentIds[0], cancellationToken);
+            await jobs.ReplacePlaceholderProductLink(placeholderProductLink.TenantId, placeholderProductLink.Id, contentHeldByFamily ? null : approvedContentIds[0], cancellationToken);
         else if (approvedContentIds.Count == 1 && !contentHeldByFamily)
             await jobs.UpsertMarketplaceProductLink(tenantId, connectionId, payload.ProductId, approvedContentIds[0], cancellationToken);
         foreach (var listing in candidates)

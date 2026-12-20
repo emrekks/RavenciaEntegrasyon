@@ -25,7 +25,8 @@ public sealed class BootstrapService(AppDbContext db, UserManager<ApplicationUse
         try
         {
             var fingerprint = Fingerprint(value);
-            var marker = await db.BootstrapStates.SingleOrDefaultAsync(x => x.Key == "initial-owner", cancellationToken);
+            // The installation's marker, read before the first tenant exists (this bootstrap makes it): a named read before any tenant (ARC-011).
+            var marker = await db.BootstrapStates.AcrossTenants("BootstrapState@BootstrapService.RunAsync").SingleOrDefaultAsync(x => x.Key == "initial-owner", cancellationToken);
             if (marker is not null)
             {
                 if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(marker.ConfigurationFingerprint), Convert.FromHexString(fingerprint)))

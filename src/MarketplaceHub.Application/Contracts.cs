@@ -51,17 +51,18 @@ public interface IJobLeaseService
         JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null);
     /// <summary>Adds a new job already leased to the caller (its row, first attempt and event go into the caller's next save); a worker never sees it queued.</summary>
     LeasedJob AddLeased(IntegrationJobRequest request, TimeSpan leaseDuration) => throw new NotSupportedException();
-    Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken);
+    // The lease writes below name the job by its tenant as well as its id (the leased job carries it; ARC-011).
+    Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken);
     Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null);
     Task<int> ReapExpiredAsync(CancellationToken cancellationToken);
     /// <summary>Hands a leased job back to the queue (e.g. on worker shutdown) without consuming an attempt.</summary>
-    Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken);
     /// <summary>Queue phase 4: marks a still-running write for hand-over at a shutdown (its lease cut to remainingLease, the
     /// reaper re-queues it without spending an attempt if the process ends first). False when the lease is no longer this run's.</summary>
-    Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken) => Task.FromResult(false);
+    Task<bool> MarkShutdownHandoverAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken) => Task.FromResult(false);
     /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
     /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
-    Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken);
 }
 
 // Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a

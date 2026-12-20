@@ -62,7 +62,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             // Kept broad on purpose: whatever the release throws, the step is noted under its own job type and RunAsync still learns that
             // it was stopped (a narrower catch would hand an unexpected fault to RunAsync's net, which knows only the step before). The
             // lease expires and the worker takes the job then.
-            try { await leases.ReleaseAsync(leased.Id, leased.LeaseToken, CancellationToken.None); }
+            try { await leases.ReleaseAsync(leased.TenantId, leased.Id, leased.LeaseToken, CancellationToken.None); }
             catch (Exception exception) { Note(exception, invoiceId, leased.JobType); }
             return null;
         }

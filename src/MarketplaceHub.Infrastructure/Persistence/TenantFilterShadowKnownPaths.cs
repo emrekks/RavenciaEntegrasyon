@@ -30,11 +30,14 @@ internal static class TenantFilterShadowKnownPaths
     internal static readonly FrozenDictionary<string, (string Category, string Reason)> Paths = new Dictionary<string, (string Category, string Reason)>(StringComparer.Ordinal)
     {
         ["ApiIdempotencyRecord@ApiIdempotencyRetention.SweepAsync"] = (AllTenants, "The hourly sweep removes expired idempotency records of every tenant."),
+        ["AuditLog@AuthEndpoints.ChangePasswordAsync"] = (BeforeTenant, "The session's own second-factor record, by the session id: written before a workspace was chosen or under the one it had then."),
+        ["AuditLog@AuthEndpoints.MfaChallengeAsync"] = (BeforeTenant, "The session's own second-factor record, by the session id, while the session has no workspace yet."),
         ["AuditLog@SignInDeviceHistory.IsNewDeviceAsync"] = (BeforeTenant, "A user's own sign-in history across workspaces (filtered by the user, not by a tenant)."),
         ["BackgroundRun@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends and removes the runs of every tenant."),
         ["BackgroundRunItem@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
         ["BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync"] = (AllTenants, "The background run sweep settles the unknown items of every tenant."),
         ["BackgroundRunItem@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends the runs of every tenant."),
+        ["BootstrapState@BootstrapService.RunAsync"] = (BeforeTenant, "The installation's first-owner marker, read before the first tenant exists (the bootstrap makes it)."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.DisableExternalWriteAutomationAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnsureDefaultPoliciesAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
@@ -103,6 +106,7 @@ internal static class TenantFilterShadowKnownPaths
         ["Order@ReturnIngestionService.ReturnStateAsync"] = (IdBound, "The order of a return claim found with the tenant, joined by the claim's order id."),
         ["OrderQuarantineEntry@OrderQuarantineActions.RereadAsync"] = (IdBound, "The row re-read by the id of the entry the same method found with the tenant."),
         ["PanelNotification@OperationalIssueAlerts.RaiseAsync"] = (IdBound, "Issues, connections and notices of the issues in hand, by their ids."),
+        ["PlatformConnection@EfaturamConnectionTest.FindAsync"] = (BeforeTenant, "The worker's diagnostic command names an e-invoice connection by its public id before any tenant is known."),
         ["PlatformConnection@ExternalEffectSweep.SweepAsync"] = (AllTenants, "The sweep verifies unfinished external effects of every tenant."),
         ["PlatformConnection@InstantNotificationService.ReactivatePassiveAsync"] = (AllTenants, "The hourly webhook upkeep walks the active registrations of every tenant."),
         ["PlatformConnection@InstantNotificationService.StillOpenAsync"] = (IdBound, "The connection joined to the registration the same call found with the tenant, by id."),

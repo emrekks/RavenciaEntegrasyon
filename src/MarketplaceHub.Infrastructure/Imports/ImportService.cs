@@ -224,16 +224,19 @@ public sealed class ImportService(AppDbContext db, IPrivateFileStorage files, Cu
         current.Decision = decision; current.LinkProductId = command.ProductId; current.LinkVariantId = command.VariantId; candidate.Status = "DECIDED"; candidate.BumpVersion();
         var candidateCount = await db.ImportMatchCandidates.CountAsync(x => x.TenantId == tenantId && x.SessionId == sessionId, cancellationToken);
         var pendingAddition = db.Entry(current).State == EntityState.Added ? 1 : 0;
-        var decisionCount = await db.ImportDecisions.CountAsync(x => x.TenantId == tenantId
-            && db.ImportMatchCandidates.Where(candidateRow => candidateRow.SessionId == sessionId).Select(candidateRow => candidateRow.Id)
-                .Contains(x.CandidateId),
-            cancellationToken)
-            + pendingAddition;
+        var decisionCount = await SessionDecisions(db, tenantId, sessionId).CountAsync(cancellationToken) + pendingAddition;
         if (session.Status == ImportSessionStatus.ReviewRequired && decisionCount >= candidateCount) ImportStateMachine.Transition(session,
             ImportSessionStatus.ReadyToApply);
         session.UpdatedAt = timeProvider.GetUtcNow(); session.BumpVersion(); await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<ImportCandidateView>.Ok(CandidateMap(candidate));
     }
+
+    // The decisions of one session's candidates; the candidates are read on the tenant too (ARC-011): a session's candidates are its
+    // tenant's, so the count is the same.
+    internal static IQueryable<ImportDecision> SessionDecisions(AppDbContext db, Guid tenantId, Guid sessionId) =>
+        db.ImportDecisions.Where(x => x.TenantId == tenantId
+            && db.ImportMatchCandidates.Where(candidateRow => candidateRow.TenantId == tenantId && candidateRow.SessionId == sessionId).Select(candidateRow => candidateRow.Id)
+                .Contains(x.CandidateId));
 
     public async Task<ServiceResult<Guid>> EnqueueApplyAsync(Guid tenantId, Guid sessionId, string correlationId, CancellationToken cancellationToken)
     {

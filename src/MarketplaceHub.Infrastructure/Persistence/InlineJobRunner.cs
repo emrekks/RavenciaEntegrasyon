@@ -64,7 +64,7 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
         {
             // A deferral: the work did not complete, the caller has the answer, and nothing queues it again.
             await leases.CompleteAsync(leased.Id, leased.LeaseToken, queued, CancellationToken.None);
-            await CancelQueuedAsync(leased.Id, queued);
+            await CancelQueuedAsync(leased.TenantId, leased.Id, queued);
         }
         else
             await leases.CompleteAsync(leased.Id, leased.LeaseToken,
@@ -80,12 +80,12 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
     }
 
     // Closes a job whose work did not run, with the answer the caller got; one the worker took meanwhile is left alone.
-    private async Task CancelQueuedAsync(Guid jobId, JobExecutionResult answer)
+    private async Task CancelQueuedAsync(Guid tenantId, Guid jobId, JobExecutionResult answer)
     {
         try
         {
             db.ChangeTracker.Clear();
-            var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, CancellationToken.None);
+            var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(CancellationToken.None);
             if (job is null || job.Status is not (JobStatus.Pending or JobStatus.RetryScheduled)) return;
             JobStateMachine.Cancel(db, job, timeProvider.GetUtcNow(), answer.ErrorCode, answer.ErrorSummary, JobEvent.Publish);
             await db.SaveChangesAsync(CancellationToken.None);

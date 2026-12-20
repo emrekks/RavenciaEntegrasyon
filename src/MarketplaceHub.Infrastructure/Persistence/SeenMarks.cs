@@ -60,11 +60,13 @@ internal static class SeenMarks
     // In a query only (Expand puts the rule in): when the job's holding mark was set; null when unseen.
     public static DateTimeOffset? JobSeenAt(AppDbContext db, IntegrationJob job) => throw QueriesOnly();
 
+    // A mark is its job's tenant's (JobAcknowledgements writes it so): the job's tenant correlates it as well as the job's id, so the subquery
+    // carries its own tenant condition (ARC-011) and the answer is the same.
     private static readonly Expression<Func<AppDbContext, IntegrationJob, bool>> JobSeenQuery =
-        (db, job) => db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == job.Id && JobMarkHolds(job.Status, job.CompletedAt ?? job.CreatedAt, mark.AcknowledgedAt));
+        (db, job) => db.IntegrationJobAcknowledgements.Any(mark => mark.TenantId == job.TenantId && mark.JobId == job.Id && JobMarkHolds(job.Status, job.CompletedAt ?? job.CreatedAt, mark.AcknowledgedAt));
 
     private static readonly Expression<Func<AppDbContext, IntegrationJob, DateTimeOffset?>> JobSeenAtQuery =
-        (db, job) => db.IntegrationJobAcknowledgements.Where(mark => mark.JobId == job.Id && JobMarkHolds(job.Status, job.CompletedAt ?? job.CreatedAt, mark.AcknowledgedAt))
+        (db, job) => db.IntegrationJobAcknowledgements.Where(mark => mark.TenantId == job.TenantId && mark.JobId == job.Id && JobMarkHolds(job.Status, job.CompletedAt ?? job.CreatedAt, mark.AcknowledgedAt))
             .Select(mark => (DateTimeOffset?)mark.AcknowledgedAt).FirstOrDefault();
 
     // The jobs nobody saw (or whose mark a later failure outlived): every reader that counts open failures.

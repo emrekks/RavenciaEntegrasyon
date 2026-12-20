@@ -35,9 +35,14 @@ public sealed class LeaseControlDatabase(DbContextOptions<AppDbContext> options,
     }
 }
 
+// ARC-011: the context is made without a tenant scope (no job, no request), so with Database:TenantFilter:Enforce on its model carries no
+// tenant filter and a lease write finds its job whatever tenant it is; each write is fenced by its own tenant condition instead (the leased
+// job's tenant, given with its id: JobStateMachine.JobOf, JobLeaseService.AttemptOf).
 public sealed class LeaseControl(AppDbContext db, IJobLeaseService jobs) : IAsyncDisposable
 {
     public IJobLeaseService Jobs { get; } = jobs;
+
+    internal AppDbContext Context => db;
 
     public ValueTask DisposeAsync() => db.DisposeAsync();
 }

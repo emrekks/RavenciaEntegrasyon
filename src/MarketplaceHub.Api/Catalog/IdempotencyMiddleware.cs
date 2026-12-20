@@ -125,6 +125,10 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         return Stage<IdempotentRequest>.Continue(new IdempotentRequest(route, routes, hash, storedKey, secretResponse));
     }
 
+    // The record this request read, named by the request's tenant as well as its id (ARC-011): the record was read with that tenant,
+    // so the same row is settled.
+    internal static IQueryable<ApiIdempotencyRecord> RecordOf(IQueryable<ApiIdempotencyRecord> records, Guid tenantId, Guid id) => records.Where(x => x.TenantId == tenantId && x.Id == id);
+
     // The record held for this key, if any; a record past its expiry is settled first (see below).
     private static async Task<ApiIdempotencyRecord?> SettleExpiredRecordAsync(HeldRequest held, IdempotentRequest request, DateTimeOffset now)
     {
@@ -143,13 +147,13 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         {
             if (existing.State == "COMPLETED")
             {
-                await db.ApiIdempotencyRecords.Where(x => x.Id == existing.Id && x.State == "COMPLETED").ExecuteDeleteAsync(context.RequestAborted);
+                await RecordOf(db.ApiIdempotencyRecords, tenant.TenantId, existing.Id).Where(x => x.State == "COMPLETED").ExecuteDeleteAsync(context.RequestAborted);
                 db.Entry(existing).State = EntityState.Detached;
                 existing = null;
             }
             else
             {
-                await db.ApiIdempotencyRecords.Where(x => x.Id == existing.Id && x.State != "COMPLETED")
+                await RecordOf(db.ApiIdempotencyRecords, tenant.TenantId, existing.Id).Where(x => x.State != "COMPLETED")
                     .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "UNKNOWN").SetProperty(x => x.ExpiresAt, now.AddDays(7)), context.RequestAborted);
                 existing.State = "UNKNOWN";
                 existing.ExpiresAt = now.AddDays(7);
