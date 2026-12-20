@@ -80,7 +80,7 @@
 .qi-page .qi-item-top { display: flex; gap: 6px; min-width: 0; color: var(--rv-color-muted); font-size: 12px; }
 .qi-page .qi-item-top b { color: var(--rv-color-ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .qi-page .qi-item-top span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qi-page .qi-item-top span::before { content: "·"; margin-right: 6px; }
+.qi-page .qi-item-top b::after { content: ","; font-weight: 400; }
 .qi-page .qi-item time { color: var(--rv-color-subtle); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .qi-page .qi-item-text { grid-column: 2 / -1; display: -webkit-box; overflow: hidden; font-size: 14px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .qi-page .qi-item-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--rv-color-muted); font-size: 12px; }

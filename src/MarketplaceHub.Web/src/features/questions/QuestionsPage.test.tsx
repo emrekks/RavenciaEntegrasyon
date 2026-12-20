@@ -239,7 +239,7 @@ describe('QuestionsPage workspace flows', () => {
     expect(container.querySelector('[data-platform="trendyol"]')?.textContent).toContain('Geçmiş tamamlandı')
     expect(button('Yenile').querySelector('.ui-icon-refresh')).not.toBeNull()
     expect(apiState.calls.some(call => call.path === '/questions/sync' && JSON.parse(call.body ?? '{}').kind === 'ALL')).toBe(true)
-    expect(container.querySelector('.rv-question-thread-message.is-question time')?.textContent).toMatch(/^\d{2}\.\d{2}\.2026 · \d{2}:\d{2}$/)
+    expect(container.querySelector('.rv-question-thread-message.is-question time')?.textContent).toMatch(/^\d{2}\.\d{2}\.2026 \d{2}:\d{2}$/)
 
     for (const [label, expected] of [['Cevap Bekleyenler', 'WAITING'], ['Cevaplananlar', 'ANSWERED'], ['Süresi Dolanlar', 'EXPIRED'], ['Diğer Durumlar', 'OTHER'], ['Tümü', 'ALL']]) {
       chooseStatus(label)
@@ -289,7 +289,7 @@ describe('QuestionsPage workspace flows', () => {
     expect(container.querySelector('.rv-question-meta a')?.getAttribute('href')).toContain('HB-12345')
     expect(container.querySelector('.rv-question-card')?.textContent).toContain('Sipariş #HB-12345')
     // The card names the day with the time, and a passed deadline reads Süre Doldu without kaldı (scan D-11).
-    expect(container.querySelector('.rv-question-card time')?.textContent).toMatch(/^\d{2}\.\d{2}(\.\d{4})? · \d{2}:\d{2}$/u)
+    expect(container.querySelector('.rv-question-card time')?.textContent).toMatch(/^\d{2}\.\d{2}(\.\d{4})? \d{2}:\d{2}$/u)
     expect(container.querySelector('.rv-question-card')?.textContent).not.toContain('Doldu kaldı')
     expect(container.querySelector('.rv-question-card')?.textContent).toContain('Ürün boyu kaç santimetredir?')
     input(composer(), 'x')
@@ -359,7 +359,7 @@ describe('QuestionsPage workspace flows', () => {
     act(() => button('Gönder').click())
     await settle()
     expect(apiState.calls.some(call => call.path.endsWith('/answer') && call.method === 'POST')).toBe(true)
-    expect(detail()?.textContent).toContain('Cevap Gönderildi · Doğrulanıyor')
+    expect(detail()?.textContent).toContain('Cevap Gönderildi (Doğrulanıyor)')
     expect(detail()?.textContent).toContain('Ürün uzunluğu 65 cm.')
     expect(container.querySelector('.qi-composer')).toBeNull()
   })
@@ -488,7 +488,7 @@ describe('QuestionsPage workspace flows', () => {
     await renderPage()
 
     expect(container.querySelector('.qi-composer')).toBeNull()
-    expect(container.querySelector('.qi-closed')?.textContent).toContain('Pazaryerince kapatıldı')
+    expect(container.querySelector('.qi-closed')?.textContent).toContain('pazaryerince kapatıldı')
   })
 
   it('lets a rejected answer be written again and shows why it was rejected', async () => {
@@ -597,8 +597,8 @@ describe('QuestionsPage sync strip time', () => {
   afterEach(() => { spies.splice(0).forEach(spy => spy.mockRestore()) })
 
   it('writes the last sync in Istanbul time, not the browser\'s', () => {
-    expect(formatShortDate('2026-10-29T11:05:00Z', new Date('2026-10-29T12:00:00Z'))).toBe('29.10 · 14:05')
+    expect(formatShortDate('2026-10-29T11:05:00Z', new Date('2026-10-29T12:00:00Z'))).toBe('29.10 14:05')
     // 31 December 22:30 UTC is already 1 January in Istanbul: a date of this year, shown without the year.
-    expect(formatShortDate('2026-12-31T22:30:00Z', new Date('2027-01-02T09:00:00Z'))).toBe('01.01 · 01:30')
+    expect(formatShortDate('2026-12-31T22:30:00Z', new Date('2027-01-02T09:00:00Z'))).toBe('01.01 01:30')
   })
 })

@@ -29,7 +29,8 @@ import { Connection, Order, OrderAddress, Shipment, displayOrderNumber, orderDis
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, RrHintCheck } from './order-page-helpers'
 
-function listAddressText(address: OrderAddress | null | undefined, platformCode = 'TRENDYOL') { return addressDataText((address ?? {}) as Record<string, unknown>, platformCode) }
+// The label's address when the structured fields are missing: one part a line, as the label prints it.
+function listAddressText(address: OrderAddress | null | undefined, platformCode = 'TRENDYOL') { return addressDataText((address ?? {}) as Record<string, unknown>, platformCode, '\n') }
 
 export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item: Order; items?: Order[]; onClose: () => void; onConfirmed: (shipments: Shipment[]) => void }) {
   // Packages of other marketplaces are left out before anything is sent.
@@ -187,7 +188,7 @@ export function ShippingLabelModal({
     format === 'a4' ? 'A4 Kargo Etiketi' : 'Sticker Kargo Etiketi'
   }
     desc={
-    `${displayOrderNumber(item.orderNumber)} · ${cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)} · ${size.width} × ${size.height} mm`
+    `${displayOrderNumber(item.orderNumber)}, ${cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)}, ${size.width} × ${size.height} mm`
   }
     size="md"
     layerClass="shipping-label-backdrop"
@@ -242,7 +243,7 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
   return <RrModal crumb="Toplu Yazdırma"
     title="Kargo Stickerlarını Yazdır"
     desc={
-    `${items.length} etiket · Takip numarası bulunan seçili paketler`
+    `${items.length} etiket, takip numarası bulunan seçili paketler`
   }
     size="md"
     layerClass="shipping-label-backdrop"
@@ -270,8 +271,8 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
           }>
             <RrLogo code={item.platformCode} />
             <span>
-              {displayOrderNumber(item.orderNumber)} · {customerDisplayName(item)}
-              <small>{cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)} · {labelCargoNumber(shipment, item.cargoTrackingNumber, item.cargoProviderName) ?? '—'}</small>
+              {displayOrderNumber(item.orderNumber)}, {customerDisplayName(item)}
+              <small>{cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)}, {labelCargoNumber(shipment, item.cargoTrackingNumber, item.cargoProviderName) ?? '—'}</small>
             </span>
             <RrBadge label={item.labelPrintedAt || (['a4', 'sticker'] as ShippingLabelFormat[]).some(value => printedHere.has(printedShippingLabelKey(item.id, value))) ? 'Yazdırıldı' : 'Bekliyor'} glyph={undefined} />
           </div>
@@ -397,7 +398,7 @@ export function SingleOrderSyncModal({ activeConnection: activeConnections, onCl
             }>
               <input type="checkbox" className="rr-cb" checked={on} onChange={event => setSelectedConnectionIds(current => event.target.checked ? [...current, connection.id] : current.filter(id => id !== connection.id))} />
               <RrLogo code={connection.platformCode} />
-              <span><b>{connection.displayName}</b><small>{marketplacePlatformLabel(connection.platformCode)} · {connection.environment} · Mağaza {connection.externalStoreId}</small></span>
+              <span><b>{connection.displayName}</b><small>{marketplacePlatformLabel(connection.platformCode)}, {connection.environment}, Mağaza {connection.externalStoreId}</small></span>
             </label>
           })
         }

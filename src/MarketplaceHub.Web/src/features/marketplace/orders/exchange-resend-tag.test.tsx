@@ -15,14 +15,14 @@ describe('exchange resend tag', () => {
     // The tip is the shared card on the page body (a table's scroll box cannot cut it), not the browser's title.
     expect(tags[0].hasAttribute('title')).toBe(false)
     const card = document.getElementById(tags[0].getAttribute('aria-describedby')!)!
-    expect(card.textContent).toBe('Değişim paketi 28717254 · Aras Kargo · 7260')
+    expect(card.textContent).toBe('Değişim paketi 28717254, Aras Kargo 7260')
     expect(card.getAttribute('role')).toBe('tooltip')
     expect(host.contains(card)).toBe(false)
   })
 
   it('says when only the owner\'s mark lists it, and when the package is with the carrier', () => {
     expect(exchangeResendTitle({ packageId: null, shipped: false })).toContain('Trendyol değişim paketini bildirmedi')
-    expect(exchangeResendTitle({ packageId: '1', shipped: true })).toBe('Değişim paketi 1 · kargoya verildi')
+    expect(exchangeResendTitle({ packageId: '1', shipped: true })).toBe('Değişim paketi 1, kargoya verildi')
   })
 })
 
@@ -32,7 +32,7 @@ describe('exchange resend status', () => {
     expect(exchangeResendStatus({ packageId: '1', cargoTrackingNumber: '7330', shipped: false })).toBe('Kargoya Verilmesi Bekleniyor')
     expect(exchangeResendStatus({ packageId: '1', shipped: true, shippedSource: 'MANUAL' })).toBe('Kargoya Verildi (Elle)')
     expect(exchangeResendStatus({ packageId: '1', shipped: true, shippedSource: 'MARKETPLACE' })).toBe('Kargoya Verildi')
-    expect(exchangeResendTitle({ packageId: '1', shipped: true, shippedSource: 'MANUAL' })).toBe('Değişim paketi 1 · kargoya verildi (elle işaretlendi)')
+    expect(exchangeResendTitle({ packageId: '1', shipped: true, shippedSource: 'MANUAL' })).toBe('Değişim paketi 1, kargoya verildi (elle işaretlendi)')
   })
 })
 
@@ -42,7 +42,7 @@ describe('exchange texts name the marketplace', () => {
     expect(exchangeNoPackageNote('HEPSIBURADA')).toBe('Hepsiburada değişim paketini talepte bildirmez; değişim ürünü kargoya verilince kapanır')
     expect(exchangeNoPackageNote('TRENDYOL')).toBe('Değişim paketi bilgisi Trendyol\'dan gelmedi')
     expect(exchangeResendTitle({ packageId: null, shipped: false }, 'HEPSIBURADA')).not.toContain('Trendyol')
-    expect(exchangeResendTitle({ packageId: null, shipped: true, shippedSource: 'MARKETPLACE' }, 'HEPSIBURADA')).toBe('Değişim onaylandı; Hepsiburada değişim paketini talepte bildirmez · kargoya verildi.')
+    expect(exchangeResendTitle({ packageId: null, shipped: true, shippedSource: 'MARKETPLACE' }, 'HEPSIBURADA')).toBe('Değişim onaylandı; Hepsiburada değişim paketini talepte bildirmez; kargoya verildi.')
     expect(exchangeShipText('HEPSIBURADA')).toMatch(/^Bu işlem Hepsiburada'ya hiçbir şey göndermez/)
     expect(exchangeUnshipText('TRENDYOL')).toMatch(/^Bu işlem Trendyol'a hiçbir şey göndermez/)
   })

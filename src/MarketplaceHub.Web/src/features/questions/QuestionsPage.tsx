@@ -91,7 +91,7 @@ function answerWarning(platformCode: string): { title: string; message: string }
 function questionStatus(status: string) {
   const normalized = status.toUpperCase()
   if (normalized === 'WAITING_FOR_ANSWER') return { label: 'Cevap Bekliyor', glyph: 'partial' as Glyph }
-  if (normalized === 'ANSWER_SUBMITTED') return { label: 'Cevap Gönderildi · Doğrulanıyor', glyph: 'partial' as Glyph }
+  if (normalized === 'ANSWER_SUBMITTED') return { label: 'Cevap Gönderildi (Doğrulanıyor)', glyph: 'partial' as Glyph }
   if (normalized === 'WAITING_FOR_APPROVE') return { label: 'Cevap Onay Bekliyor', glyph: 'partial' as Glyph }
   if (normalized === 'ANSWERED') return { label: 'Cevaplandı', glyph: 'done' as Glyph }
   if (normalized === 'EXPIRED' || normalized === 'UNANSWERED' || normalized === 'AUTOCLOSED') return { label: 'Süresi Doldu', glyph: 'none' as Glyph }
@@ -105,7 +105,7 @@ function questionStatus(status: string) {
 function formatDate(value?: string | null) {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : formatIstanbul(date, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(' ', ' · ')
+  return Number.isNaN(date.getTime()) ? '—' : formatIstanbul(date, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 // The sync strip is narrow: a date from this year leaves the year out (the full date stays in the tooltip).
@@ -123,7 +123,7 @@ export function formatShortDate(value?: string | null, now: Date = new Date()) {
   const [day, time] = toDateTimeLocal(date).split('T')
   if (day.slice(0, 4) !== istanbulDateKey(now).slice(0, 4)) return formatDate(value)
   const [, month, dayOfMonth] = day.split('-')
-  return `${dayOfMonth}.${month} · ${time}`
+  return `${dayOfMonth}.${month} ${time}`
 }
 
 // A question platform’s name; any other code reads as Trendyol, as the first question screen did.
@@ -151,7 +151,7 @@ function QuestionProductImage({ src, connectionId, sku, barcode, modelCode, prod
 // A store named differently from its marketplace also shows the marketplace; a passive connection says so.
 function storeLabel(item: Connection) {
   const platform = displayPlatform(item.platformCode)
-  const name = item.displayName.toLocaleLowerCase('tr-TR').includes(platform.toLocaleLowerCase('tr-TR')) ? item.displayName : `${item.displayName} · ${platform}`
+  const name = item.displayName.toLocaleLowerCase('tr-TR').includes(platform.toLocaleLowerCase('tr-TR')) ? item.displayName : `${item.displayName}, ${platform}`
   return item.status === 'ACTIVE' || item.status === 'VERIFIED' ? name : `${name} (pasif)`
 }
 
@@ -345,7 +345,7 @@ export function QuestionsPage() {
   const [statusCountItem] = useRememberedTabCounts('Soru durumu', [{ value: currentStatus.value, count: statusCounts[currentStatusIndex]?.isError ? unknownCount : formatCount(statusCounts[currentStatusIndex]?.data) }])
   const productHrefOf = (row: MarketplaceQuestion) => row.kind === 'PRODUCT' || row.platformCode === 'HEPSIBURADA' ? row.productUrl || marketplaceProductSearchUrl(row.platformCode, row.productBarcode, row.productSku, row.productModelCode, row.productName) : null
   // As an order line shows its product: model code first, then the stock code and barcode.
-  const codesOf = (row: MarketplaceQuestion) => [row.productModelCode && `Model Kodu: ${row.productModelCode}`, row.productSku && `Stok Kodu: ${row.productSku}`, row.productBarcode && `Barkod: ${row.productBarcode}`].filter(Boolean).join(' · ') || 'Ürün kodu bilgisi yok'
+  const codesOf = (row: MarketplaceQuestion) => [row.productModelCode && `Model Kodu: ${row.productModelCode}`, row.productSku && `Stok Kodu: ${row.productSku}`, row.productBarcode && `Barkod: ${row.productBarcode}`].filter(Boolean).join(', ') || 'Ürün kodu bilgisi yok'
   const isSeller = (author: string) => author.toLowerCase().includes('merchant') || author.toLowerCase().includes('seller')
   const openQuestion = (id: string) => { setSelectedId(id); setDetailOpen(true) }
   const nextWaiting = (id: string) => { const waiting = rows.filter(item => isAnswerable(item.status, item)); const index = waiting.findIndex(item => item.id === id); return waiting[index + 1] ?? waiting.find(item => item.id !== id) }
@@ -396,7 +396,7 @@ export function QuestionsPage() {
         <textarea rows={2} maxLength={2000} value={draft} onChange={event => setAnswerDrafts(current => ({ ...current, [row.id]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send() } }} placeholder="Cevabınızı yazın" aria-label="Soruya cevap" />
         <div className="qi-composer-foot">{row.platformCode === 'N11' && <span className="rv-answer-bar-meta">N11’de cevap bir kez verilir, değiştirilemez</span>}<div>{next &&<Button variant="secondary" onClick={() => setSelectedId(next.id)}>Sonraki Soru</Button>}<Button onClick={send} loading={sendAnswer.isPending} disabled={length < minLength || length > 2000}>Gönder</Button></div></div>
         {sendAnswer.isError && sendAnswer.variables?.id === row.id && <p className="rv-question-send-error" role="alert">{sendAnswer.error instanceof Error ? sendAnswer.error.message : 'Cevap gönderilemedi.'}</p>}
-      </div> : <div className="qi-closed"><StateGlyph state={state.glyph} />{state.label}{row.status === 'ANSWER_SUBMITTED' ? ' · Pazaryeri onayı bekleniyor' : ''}{isClosedRejection(row) ? ` · Pazaryerince kapatıldı${rejection ? ` (${rejection})` : ''}, cevap beklemiyor` : ''}</div>}
+      </div> : <div className="qi-closed"><StateGlyph state={state.glyph} />{state.label}{row.status === 'ANSWER_SUBMITTED' ? ', pazaryeri onayı bekleniyor' : ''}{isClosedRejection(row) ? `, pazaryerince kapatıldı${rejection ? ` (${rejection})` : ''}, cevap beklemiyor` : ''}</div>}
     </article>
   })()
 
@@ -405,7 +405,7 @@ export function QuestionsPage() {
     <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button><Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button></div></header>
     <section className="rv-questions-sync qi-sync" aria-label="Soru aktarım durumu" ref={syncHeight.ref} style={syncHeight.style}>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards can read the sync details */}
-      {(syncStates.data ?? []).filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => { const summary = syncSummary(item, tab); return <div className="rv-questions-sync-item" tabIndex={0} data-platform={item.platformCode.toLowerCase()} key={item.connectionId} data-detail={[`${summary.records} kayıt`, summary.state, item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError, item.historyStartedAt ? `Aktarım başlangıcı ${formatShortDate(item.historyStartedAt)}` : null].filter(Boolean).join(' · ')}><img className={`rv-question-platform-logo ${platformLogoClass(item.platformCode)}`} src={platformLogoSource(item.platformCode) ?? undefined} alt="" aria-hidden="true" /><div><b><span className="qi-sync-name" title={item.storeName}>{item.storeName}</span> <em>{summary.records}<span className="qi-sync-unit"> kayıt</span></em></b><small className={`qi-sync-state is-${summary.glyph}`}><StateGlyph state={summary.glyph} /><span>{summary.state}</span></small><small className="qi-sync-time" title={item.lastSuccessAt ? `Son aktarım ${formatDate(item.lastSuccessAt)}` : item.lastError ?? undefined}>{item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError ?? ''}</small></div></div> })}
+      {(syncStates.data ?? []).filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => { const summary = syncSummary(item, tab); return <div className="rv-questions-sync-item" tabIndex={0} data-platform={item.platformCode.toLowerCase()} key={item.connectionId} data-detail={[`${summary.records} kayıt`, summary.state, item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError, item.historyStartedAt ? `Aktarım başlangıcı ${formatShortDate(item.historyStartedAt)}` : null].filter(Boolean).join(', ')}><img className={`rv-question-platform-logo ${platformLogoClass(item.platformCode)}`} src={platformLogoSource(item.platformCode) ?? undefined} alt="" aria-hidden="true" /><div><b><span className="qi-sync-name" title={item.storeName}>{item.storeName}</span> <em>{summary.records}<span className="qi-sync-unit"> kayıt</span></em></b><small className={`qi-sync-state is-${summary.glyph}`}><StateGlyph state={summary.glyph} /><span>{summary.state}</span></small><small className="qi-sync-time" title={item.lastSuccessAt ? `Son aktarım ${formatDate(item.lastSuccessAt)}` : item.lastError ?? undefined}>{item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError ?? ''}</small></div></div> })}
       {syncStates.isLoading && Array.from({ length: rememberedSyncCount() }, (_, index) => <div className="rv-questions-sync-item is-placeholder" aria-hidden="true" key={`placeholder-${index}`}><span className="rv-question-platform-logo" /><div><b>&nbsp;</b><small>&nbsp;</small><small className="qi-sync-time">&nbsp;</small></div></div>)}
       {!syncStates.isLoading && !syncStates.data?.length && <span className="qi-sync-empty">Soru geçmişi bağlantılarınızdan arka planda alınır. İlk senkronizasyon sonrası aktarım durumu burada görünür.</span>}
     </section>

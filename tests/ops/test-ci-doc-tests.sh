@@ -48,8 +48,10 @@ docs_needed="$(grep -m1 -E '^      docs_needed:' <<<"$plan" || true)"
 assert_contains "$docs_needed" "steps.backend-marker.outputs.cache-hit == 'true'" "doc-tests runs only when the backend jobs skip"
 assert_contains "$docs_needed" "steps.docs-marker.outputs.cache-hit != 'true'" "a tree that already passed is not tested again"
 assert_contains "$docs_needed" "steps.prior-run.outputs.validated != 'true'" "a commit that already passed Validate is not tested again"
-# The backend job still runs them: its filter leaves out two categories only.
-assert_contains "$backend" '--filter "Category!=PostgreSql&Category!=BackupChain"' "the backend job runs every test without a database, the document tests among them"
+# The backend job still runs them: each of its parts leaves out two categories only, and together the parts run every other test
+# once (tests/ops/test-ci-lanes.sh).
+assert_contains "$backend" 'filter: Category!=PostgreSql&Category!=BackupChain&' "the backend parts run every test without a database, the document tests among them"
+assert_eq "0" "$(grep -E '^ +filter: ' <<<"$backend" | grep -cv '^ *filter: Category!=PostgreSql&Category!=BackupChain&' || true)" "no backend part leaves out anything else"
 # shellcheck disable=SC2016 # the literal lines of ci.yml
 assert_contains "$gate" 'key: validated-docs-${{ needs.plan.outputs.docs_hash }}' "the gate records a tree that passed"
 assert_contains "$gate" "needs.doc-tests.result == 'success' || needs.backend.result == 'success'" "the docs marker is written only after the tests passed"

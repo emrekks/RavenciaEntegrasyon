@@ -1,11 +1,5 @@
 # N11 Entegrasyonu Planı
 
-Hazırlanma: 14 Ekim 2026. Durum (15 Ekim 2026): uygulama sürüyor.
-
-- Tamam: bağlantı, referanslar ve eşleştirme, ürün çekme/eşleştirme, sipariş okuma ve mutabakatı, sipariş onaylama ve paket bölme (ilk kabul edilen işlemden sonra SHIPMENT_WRITE kanıtı kaydedilir), fiyat/stok gönderimi ve kanallar arası stok mutabakatı, hesap başına ortak hız sınırı.
-- Tamam (15 Ekim): fatura linki (SOAP), iadeler (okuma + onay; ret N11 panelinden), müşteri soruları.
-- Canlıda: ürün açma (ilk canlı deneme bekliyor), miktarla bölme/kısmi iptal, işçilik bedeli, toplama talebi (üçü de canlıda denenmedi), sipariş detayı alanları. Bekliyor: ürün güncelleme/silme/satıştan kaldırma, hızlı yükleme (SearchCatalog), `ClaimCancelPartial`, iade reddi/erteleme, kampanya kodlu etiket, N11 hata mesajı eşleyici, görsel yedek akışı. Her N11 yazması `N11HttpClient.WriteBlocked` kapısından geçer. Eski ayrıntı notu (DEVAM-NOTU.md) 1 Kasım 2026 temizliğinde silindi; git geçmişinde `c9b1bf6f` sürümünde.
-
 ## 1. Amaç ve temel ilke
 
 N11, panelde Trendyol ile aynı çalışma şekliyle yer alacak. Kullanıcı açısından ürün, fiyat/stok, sipariş, kargo, fatura, iade ve soru ekranları Trendyol'da nasıl çalışıyorsa N11'de de öyle çalışacak:
@@ -69,8 +63,8 @@ Kaynaklar:
 | İşçilik bedeli | `PUT /rest/order/v1/labor-costs` | KDV oranı varsayılan 20. |
 | Toplama talebi | `PUT /rest/delivery/v1/collectionRequest` | Yalnız lojistik firmaları (HLZ, CEVA, BL) ve Picking kalemler; paketin tüm kalemleri gönderilir. |
 | Fatura linki | SOAP `SellerInvoiceService` / `SaveLinkSellerInvoice` | https bağlantılı pdf, png veya jpeg; en fazla 2048 karakter. Siparişte tek aktif link olur, yeni link eskisinin yerine geçer. Mikro ihracatta `invoiceNumber` ve `invoiceDateTime` zorunlu. |
-| İadeler | SOAP `ReturnService` | Ayrıntılar 9. aşamada. |
-| Sorular | SOAP `productService` | Listeleme dakikada 1 kez. Liste, detay ve cevap servisleri ayrı. Ayrıntılar 10. aşamada. |
+| İadeler | SOAP `ReturnService` | |
+| Sorular | SOAP `productService` | Listeleme dakikada 1 kez. Liste, detay ve cevap servisleri ayrı. |
 | Kargo firmaları | SOAP `ShipmentCompanyService` | İade reddinde (kendi kargonla gönderim) kullanılır. |
 
 ### 3.3 Ayrıntılı kurallar
@@ -325,144 +319,11 @@ Görev (task) sorgusu Trendyol toplu gönderim takibi gibi çalışır:
    - **Ürün açma:** kullanıcının seçtiği tek ürün.
 3. Geri alınamaz işlemler (ürün silme, kısmi iptal, iade reddi) her seferinde onay penceresi ister.
 4. Sunucuda yalnız salt-okunur kontrol yapılır. Canlı veritabanına ve konteynerlere yazma yapılmaz.
+## 9. Geçerli sınırlar
 
-## 9. Aşamalar
-
-Her aşama küçük commit'lerle ana dala gider. Her commit'in Validate ve Deploy sonucu takip edilir. Bir commit'in deploy'u bitmeden sonraki gönderilmez.
-
-### Aşama 1 — Temel ve bağlantı
-
-- Commit'ler:
-  1. `ActiveIntegrationScope` ve yönlendiriciye N11 kolu eklenir; tüm portlar önce "desteklenmiyor" döner.
-  2. Ayarlar, kimlik doğrulama handler'ı, REST istemcisi ve hata eşleyici, testleriyle.
-  3. Bağlantı oluşturma, test ve yetenek keşfi.
-  4. Panel bağlantı formu:
-     - Alanlar: mağaza adı, API Key, API Secret, kargo şablon adı, hazırlık günü, entegratör adı.
-     - Kimlik yenileme.
-     - Formun mobil düzeni lazy CSS'te.
-- Çıkış:
-  - Canlı mağaza bağlantı testi yeşil.
-  - Mağaza adı ve `sellerId` panelde görünüyor.
-  - Hiçbir yazma yapılmadı.
-
-### Aşama 2 — Siparişler (okuma) ve etiket
-
-- Sipariş, kurtarma ve durum işleri; 15 günlük pencere politikası.
-- Eşleyici ve durum politikası.
-- Sipariş listesi ve detayında N11 alanları: kampanya kodu, teslimat noktası, komisyon, N11 indirimi.
-- Kargo etiketi penceresi kampanya kodunu Code128 barkod olarak basar. Biçim N11'e teyit ettirilecek.
-- Çıkış:
-  - Son 3 ayın siparişleri tutarları N11 panelindeki değerlerle aynı.
-  - Durumlar 5 dk içinde güncelleniyor.
-
-### Aşama 3 — Referanslar ve ürün çekme/eşleştirme
-
-- Kategori ağacı ve seçili kategorilerin özellik snapshot'ları.
-- Eşleme ekranı, şablonlar ve öneriler N11 için açılır. Marka, id 1 özelliği olarak ele alınır.
-- Ürün çekme modları:
-  - **Tam tarama:** tüm sayfalar çekilir; eşleşmeyenler için yerel ürün önerilir (Trendyol katalog içe aktarma gibi).
-  - **Sadece eşleştirme:** mevcut yerel varyantlara `stockCode` ve barkodla bağlanır, yeni yerel ürün açılmaz.
-  - **Tekil:** stok kodu veya N11 ürün koduyla.
-- Eşleşme raporu: bağlandı, belirsiz, eşleşmedi.
-- Çıkış: N11 ürünleri listede N11 rozetiyle görünüyor; fiyat ve stok gözlemleri kaydediliyor.
-
-### Aşama 4 — Fiyat ve stok
-
-- Fiyat/stok bileşeninde N11 kolu ve `N11PriceInventoryRules`.
-- Görev sonucu takibi; satır bazında hata.
-- Stok projeksiyon tetikleyicisi ve tam taramayla uzlaştırma.
-- Bölüm 8'deki kontrollü açılış.
-- Çıkış: kullanıcı onayıyla açıldı; bir stok değişikliği 2 dk içinde N11'de görünüyor.
-
-### Aşama 5 — Sipariş aksiyonları
-
-- Onayla (Picking).
-- Paketi böl (satır ve miktar bazlı).
-- Kalem iptali:
-  - Picking paketlerde bölmeyle birlikte.
-  - Onaylanmış siparişlerde `ClaimCancelPartial` ile.
-  - Yeni siparişlerde "N11 panelinden reddedin" yönlendirmesi.
-- İşçilik bedeli.
-- Toplama talebi (yalnız HLZ/CEVA/BL kargolu siparişlerde görünür).
-- Desteklenmeyenler pasif ve açıklamalı: takip numarası, kargo firması değiştirme, faturalandı bildirimi.
-- Çıkış: her aksiyon kullanıcı onaylı ilk denemeyle kanıtlandı.
-
-### Aşama 6 — Fatura linki
-
-- `INVOICE_MARKETPLACE_DELIVERY` N11 kolu: SOAP gönderim, link doğrulama (https, uzantı, uzunluk).
-- Tekrar gönderimde "eski linkin yerini alır" uyarısı.
-- Çıkış: kesilen fatura linki N11 siparişinde görünüyor.
-
-### Aşama 7 — İadeler
-
-- `ClaimReturnList` taraması (sayfa başı 20, durum ALL, tarih penceresi).
-- Talep → sipariş satırı eşleştirmesi: sipariş no + N11 ürün kodu + varyant adı. Belirsizse kayıt bağlanmaz, sorun kaydı açılır.
-- Aksiyonlar:
-  - Onayla.
-  - Reddet: neden listesi N11'den alınır, açıklama zorunlu, isteğe bağlı görsel ve video linki, kargo tipi.
-  - **Ertele:** neden, gün sayısı, açıklama. İade ekranına yeni aksiyon.
-- Çıkış: iadeler panelde. Onay, ret ve erteleme ilk denemede kullanıcı onayıyla kanıtlandı.
-
-### Aşama 8 — Müşteri soruları
-
-- Liste 2 dk'da bir; yeni soru için detay çağrısı (müşteri adı, tarih).
-- Cevap tek seferlik ve 1–2048 karakter. Ekranda "N11'de cevap bir kez verilir, değiştirilemez" uyarısı.
-- Hazır cevap şablonları mevcut ekrandan kullanılır.
-- Çıkış: sorular ve cevaplar panelde; ilk cevap kullanıcı onayıyla gönderildi.
-
-### Aşama 9 — Ürün açma ve güncelleme
-
-- N11 yayın bileşeni:
-  - Özellikler: değer kimliği ya da serbest metin.
-  - Model kodu gruplaması; varyant özellikleri.
-  - Kargo şablonu, hazırlık günü, KDV.
-- Hızlı yükleme: `SearchCatalog` ile katalog/barkod eşleşmesi, sonra yükleme.
-- Güncelleme: izin verilen alanlar. Diğer alanlarda ekran uyarısı ve "Sil ve yeniden aç" seçeneği (onaylı).
-- Satıştan kaldır / satışa aç; silme (onaylı).
-- Onay takibi; "Satıcı Onayı Bekliyor" durumunda "N11 panelinden onaylayın" uyarısı.
-- Çıkış: kullanıcının seçtiği ilk ürün N11'de açıldı ve onay takibi çalıştı.
-
-### Aşama 10 — Sağlamlaştırma
-
-- Gerçek yanıt başlıklarına göre hız sınırı ayarı; devre kesici eşikleri.
-- İzleme panosuna N11 metrikleri.
-- `RAVENCIA-SISTEM-ISLEYIS-BELGESI.md` güncellemesi ve bu belgenin durum bölümü.
-- Mobil/tablet kontrolü: yeni aksiyon pencereleri alt sayfa (bottom sheet) olarak.
-
-## 10. Test planı
-
-- `tests/MarketplaceHub.Application.Tests/N11AdapterTests.cs` (Hepsiburada adaptör testleri deseni):
-  - Uç adresleri ve `appkey`/`appsecret` başlıkları.
-  - Sayfalama.
-  - Dokümandaki örnek JSON ve SOAP yanıtlarıyla eşleyici testleri.
-- Politika testleri:
-  - Paket, iade ve ürün durum eşlemeleri.
-  - 15 günlük pencere bölme.
-  - Fiyat yuvarlama, liste ≥ satış kuralı, stok sınırı, 1000'lik parçalama.
-  - Ürün doğrulama kuralları.
-- SOAP istemci testleri: zarf, XML kaçışı, `failure` yanıtı, bozuk XML.
-- Hız sınırı ve 429 testleri (Trendyol dayanıklılık testleri deseni).
-- PostgreSQL testleri: sipariş ve paket kaydı, iade eşleştirmesi, fiyat/stok görev sonucunun satırlara işlenmesi.
-- Canlı doğrulama: her aşamanın çıkış maddesi, kullanıcıyla birlikte ve salt-okunur kontrol önce.
-
-## 11. N11'e sorulacaklar (sellerintegration@n11.com)
-
-1. Ürün, kategori, görev ve SOAP servislerinin hız sınırları nedir?
-2. Kampanya koduyla kendi bastığımız etiket anlaşmalı kargoda kabul ediliyor mu? Bir etiket/barkod servisi var mı?
-3. `UpdateOrder` için Shipped veya takip numarası güncellemesi ne zaman gelecek? Satıcının kendi kargoladığı (`sender=SELLER`, konuma özel) siparişlerde akış nedir?
-4. `shipmentPackages` `status` gönderilmeden tüm durumları döndürüyor mu?
-5. Yeni (Created) sipariş API'den reddedilebilir mi?
-6. Tek kalemli pakette yalnız iptal mümkün mü? `ClaimCancelPartial` hâlâ geçerli mi?
-7. İade talebindeki `skuId` ile sipariş satırı (`orderLineId`) arasında bağ var mı?
-8. Fatura linkini geri okuyabileceğimiz bir servis var mı? **Cevap (23 Ekim 2026): yok.** `SellerInvoiceService` yalnız `SaveLinkSellerInvoice` içeriyor; diğer WSDL'lerde de okuma işlemi yok. `shipmentPackages.invoiceLink`/`invoiceDate` yalnız e-ihracat (`micro=true`) siparişleri için (changelog 8 Haziran 2026). Satıcı panelinden yüklenen fatura API'de görünmüyor (canlıda 19 siparişin hiçbirinde dolu değil). Panelde bu siparişler "Doğrulanamadı" sekmesinde durur, satıcı elle işaretler; gönderimden önce yalnız yerel kanıta (gözlenen fatura veya elle "yüklendi") bakılır. Destek: sellerintegration@n11.com.
-9. Soru detay servisinin sınırı nedir?
-10. `product-query` için değişiklik tarihi filtresi var mı ya da planlanıyor mu?
-11. Test mağazası verilebilir mi?
-
-## 12. Riskler
-
-- **Sandbox yok:** her yazma canlıda. Bölüm 8'deki kademeli açılış ve değişiklik yaratmayan ilk yazma bu riski azaltır.
-- **Ürün çekmede değişiklik filtresi yok:** büyük kataloglarda tam tarama uzun sürer. Sayfa bazlı imleç ve devam ettirme (Trendyol katalog içe aktarma gibi) gerekir.
-- **İade-sipariş bağı dolaylı:** eşleşmeyen talepler sorun kaydına düşer ve elle bağlanır.
-- **Dokümanda tutarsızlıklar var:** örn. iade onayında `claimReturnId`/`claimCancelId` ve `orderByField`/`orderbyField` yazımları. Gerçek WSDL ve canlı yanıtla doğrulanacak.
-- **Ürün güncellemesi sınırlı:** başlık, görsel veya özellik değişikliği ürünü silip yeniden açmayı gerektirir. Bu, ürünün yorum ve satış geçmişini kaybettirebilir; ekranda açıkça uyarılacak.
+- **Fatura linki geri okunamaz** (N11'e sorulup yanıtlandı, 23 Ekim 2026): `SellerInvoiceService` yalnız `SaveLinkSellerInvoice` içerir; diğer WSDL'lerde okuma işlemi yoktur. `shipmentPackages.invoiceLink`/`invoiceDate` yalnız e-ihracat (`micro=true`) siparişleri içindir (changelog 8 Haziran 2026); satıcı panelinden yüklenen fatura API'de görünmez. Panelde bu siparişler "Doğrulanamadı" sekmesinde durur, satıcı elle işaretler; gönderimden önce yalnız yerel kanıta (gözlenen fatura ya da elle "yüklendi") bakılır. Destek: sellerintegration@n11.com.
+- **Sandbox yok:** her yazma canlıdadır; kontrollü açılış ve değişiklik yaratmayan ilk yazma bölüm 8'deki gibidir.
+- **Ürün çekmede değişiklik tarihi filtresi yok:** büyük kataloglarda tam tarama uzun sürer; sayfa bazlı imleç ve devam ettirme gerekir.
+- **İade ile sipariş arasındaki bağ dolaylıdır:** eşleşmeyen talepler sorun kaydına düşer ve elle bağlanır.
+- **Dokümandaki yazım tutarsızlıkları** (iade onayında `claimReturnId`/`claimCancelId`, `orderByField`/`orderbyField`) gerçek WSDL ve canlı yanıtla doğrulanır.
+- **Ürün güncellemesi sınırlıdır:** başlık, görsel ya da özellik değişikliği ürünü silip yeniden açmayı gerektirebilir; bu yorum ve satış geçmişini kaybettirebilir ve ekranda açıkça uyarılır.

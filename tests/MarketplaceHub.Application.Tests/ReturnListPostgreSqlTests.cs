@@ -29,7 +29,7 @@ public sealed class ReturnListPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             Assert.Equal(1, all.TabCounts["SHIPPING"]);
             Assert.Equal(0, all.TabCounts["REVIEW"]);
             Assert.Equal(["TRENDYOL", "N11"], all.Platforms.Select(x => x.PlatformCode));
-            Assert.Equal(["Aras Kargo", "Yurtiçi"], all.CargoProviders);
+            Assert.Equal(["Aras Kargo", "Yurtiçi Kargo"], all.CargoProviders);
             Assert.Equal(["SIZE", "Beğenmedim"], all.Reasons.Select(x => x.Value));
             // The n11 claim without an invoice waits for one, as on the Orders page (n11 shows no invoice; scan 25 Nov 2026 C-5).
             Assert.Equal(["FATURA_BILINMIYOR", "FATURA_KONTROLDE", "FATURA_BEKLIYOR"], all.InvoiceStatuses);

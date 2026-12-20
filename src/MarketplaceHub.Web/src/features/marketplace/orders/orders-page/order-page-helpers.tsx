@@ -44,21 +44,25 @@ function meaningfulText(value: unknown): value is string { return typeof value =
 function completeAddressLine(
   fullAddress: string,
   data: Record<string,
-  unknown>
+  unknown>,
+  separator: string
 ) {
   const lowered = fullAddress.toLocaleLowerCase('tr-TR');
   const missing = [data.district, data.city].filter(meaningfulText).map(item => item.trim()).filter(item => !lowered.includes(item.toLocaleLowerCase('tr-TR')));
-  return missing.length ? [fullAddress, missing.join(' / ')].join(' · ') : fullAddress
+  return missing.length ? [fullAddress, missing.join(' / ')].join(separator) : fullAddress
 }
 
+// The address as one text, its parts joined by separator: a comma on screen (no middle dot, owner 17 Dec 2026), a line
+// break for the shipping label, which prints one part a line.
 export function addressDataText(
   data: Record<string,
   unknown>,
-  platformCode: string
+  platformCode: string,
+  separator = ', '
 ) {
   const fullAddress = typeof data.fullAddress === 'string' ? data.fullAddress.trim() : '';
   const pointPrefix = data.isDeliveryPoint === true ? `Teslimat noktası${typeof data.deliveryPointType === 'string' ? ` (${data.deliveryPointType})` : ''}: ` : '';
-  if (meaningfulText(fullAddress)) return pointPrefix + completeAddressLine(fullAddress, data);
+  if (meaningfulText(fullAddress)) return pointPrefix + completeAddressLine(fullAddress, data, separator);
   const seen = new Set<string>();
   const parts = [
     'address1',
@@ -81,7 +85,7 @@ export function addressDataText(
     seen.add(normalized);
     return true
   });
-  return parts.length ? pointPrefix + parts.join(' · ') : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Trendyol adres bilgisini maskeledi'
+  return parts.length ? pointPrefix + parts.join(separator) : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Trendyol adres bilgisini maskeledi'
 }
 
 export function customerDisplayName(item: Order) {

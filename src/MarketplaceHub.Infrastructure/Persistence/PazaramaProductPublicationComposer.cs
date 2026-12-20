@@ -118,7 +118,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             return Fail("CATEGORY_MAPPING_INVALID", "Pazarama kategori kimliği bir GUID olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
             return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
-        if (!await db.ReferenceItems.AsNoTracking()
+        if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Fail("CATEGORY_LEAF_REQUIRED", "Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
@@ -143,7 +143,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir.");
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
@@ -447,7 +447,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             .ToListAsync(cancellationToken);
         if (externalIds.Count == 0)
             return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' değeri güncel Pazarama değer listesinde eşlenmemiş.", 422);
-        var remoteValues = await db.ReferenceItems.AsNoTracking()
+        var remoteValues = await db.ReferenceEntriesOf(tenantId)
             .Where(item => item.TenantId == tenantId && item.SnapshotId == snapshotId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && externalIds.Contains(item.ExternalId))
             .Select(item => new { item.ExternalId, item.Name })
             .ToListAsync(cancellationToken);
@@ -469,12 +469,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             if (remoteAttributes.All(x => !string.Equals(x.ExternalId, attributeDefault.ExternalAttributeId, StringComparison.OrdinalIgnoreCase)) || string.IsNullOrWhiteSpace(attributeDefault.ExternalValueId)) continue;
             if (!Guid.TryParse(attributeDefault.ExternalAttributeId, out _) || !Guid.TryParse(attributeDefault.ExternalValueId, out _)) continue;
             var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
-            var offered = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                 join item in db.ReferenceItems.AsNoTracking() on snapshot.Id equals item.SnapshotId
-                                 where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                     && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
-                                     && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
-                                 select item.Id).AnyAsync(cancellationToken);
+            var offered = await db.ReferenceListEntriesOf(tenantId).AnyAsync(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
+                && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive, cancellationToken);
             if (offered) resolved[attributeDefault.ExternalAttributeId] = new(attributeDefault.ExternalAttributeId, attributeDefault.ExternalValueId);
         }
         return resolved;

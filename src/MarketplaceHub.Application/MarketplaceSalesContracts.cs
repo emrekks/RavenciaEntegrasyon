@@ -121,9 +121,13 @@ public sealed record OrderListQuery(
     // (Created, Picking or ready to ship: New, Processing, ReadyToShip). Any other status is left out, not guessed.
     bool? ResentNotShipped = null,
     // SEC-009: false for READONLY: the search term is not matched against the buyer's name, phone, e-mail or identity number.
-    bool SearchPersonalData = true);
+    bool SearchPersonalData = true,
+    // Cargo is a company (CargoCompanies): these are the provider names the tenant's packages hold for it ("PTT Kargo":
+    // "ptt", "PTT Kargo", "PTT Kargo Marketplace", "PTT Posta"), read by the order queries before they filter. Never
+    // from a request.
+    IReadOnlyList<string>? CargoNames = null);
 // Orders per column filter choice for the same filters as GET /orders, status tab included; a column's
-// own choice is left out of its counts. Platforms by platform code, cargos by cargo provider name.
+// own choice is left out of its counts. Platforms by platform code, cargos by cargo company (CargoCompanies).
 public sealed record OrderFacetsView(IReadOnlyDictionary<string, int> Platforms, IReadOnlyDictionary<string, int> Cargos);
 public sealed record OrderSummaryView(
     int All,

@@ -19,7 +19,7 @@ describe('many jobs of one press (Toplu Yayın, a store-wide push)', () => {
     ]
     expect(groupedOutcomeFeedback(jobs, outcomes, '2 Platforma')).toEqual({
       title: '2 Platforma Kısmen Aktarıldı', kind: 'warning', settled: false,
-      lines: ['Trendyol: 1 ürün aktarıldı, 1 ürün aktarılamadı.', 'n11: 1 ürün aktarıldı, 1 ürün sürüyor.', 'Trendyol · Gömlek: Desi eksik: GM-1 varyantına desi girin.']
+      lines: ['Trendyol: 1 ürün aktarıldı, 1 ürün aktarılamadı.', 'n11: 1 ürün aktarıldı, 1 ürün sürüyor.', 'Trendyol (Gömlek): Desi eksik: GM-1 varyantına desi girin.']
     })
   })
 

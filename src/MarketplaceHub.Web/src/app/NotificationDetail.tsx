@@ -34,7 +34,7 @@ function ItemRow({ group, onOpen }: { group: NotificationItemGroup; onOpen: (hre
       <span>{group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}</span>
       {group.entries.map((entry, index) => {
         const text = entry.colour ?? String(index + 1)
-        const title = [entry.colour ?? `Kayıt ${index + 1}`, entry.note].filter(Boolean).join(' · ')
+        const title = [entry.colour ?? `Kayıt ${index + 1}`, entry.note].filter(Boolean).join(': ')
         return entry.href
           ? <button key={`${entry.id ?? text}:${index}`} type="button" className={entry.result === 'error' ? 'is-error' : undefined} title={title} aria-label={title} onClick={() => onOpen(entry.href!)}>{text}</button>
           : <span key={`${entry.id ?? text}:${index}`}>{text}</span>

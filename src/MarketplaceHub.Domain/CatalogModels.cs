@@ -400,6 +400,38 @@ public sealed class ReferenceItem
     public int? SortOrder { get; set; }
 }
 
+// ARC-010 phase 4 (D4): one entry of a connection's reference list as the readers see it, read only. A connection snapshot whose
+// marketplace list the shared reference store holds (same key, ContentHash and count) is read from the shared list; any other
+// list (Shopify's own types, a kept RETIRED- list, a list the store does not hold) from the connection's own rows. The columns are
+// ReferenceItem's; an entry read from the shared list carries its connection's ids and a stable Id of its own
+// (ReferenceEntries.cs).
+public sealed class ReferenceListEntry
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public Guid SnapshotId { get; set; }
+    public required string ResourceType { get; set; }
+    public required string ExternalId { get; set; }
+    public string? ParentExternalId { get; set; }
+    public required string Name { get; set; }
+    public required string NormalizedName { get; set; }
+    public required string Path { get; set; }
+    public int Depth { get; set; }
+    public bool IsLeaf { get; set; }
+    public bool IsActive { get; set; }
+    public bool? IsRequired { get; set; }
+    public bool? AllowsCustomValue { get; set; }
+    public bool? AllowsMultipleValues { get; set; }
+    public required string PayloadHash { get; set; }
+    public int? SortOrder { get; set; }
+    // The entry's snapshot as a reader filters it (its scope, whether it is current, when it was read): a filter on these narrows the
+    // snapshots before any entry is read (the composers' offered-value check).
+    public string SnapshotScopeExternalId { get; set; } = "";
+    public bool SnapshotIsCurrent { get; set; }
+    public DateTimeOffset SnapshotFetchedAt { get; set; }
+}
+
 public abstract class CatalogMapping : IConcurrencyVersioned
 {
     public Guid Id { get; set; }

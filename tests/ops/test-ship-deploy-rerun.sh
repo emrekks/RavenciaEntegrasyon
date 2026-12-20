@@ -126,6 +126,17 @@ assert_contains "$(cat "$work/out")" "deploy rerun: run 4245 could not be reques
 deploy_failure_check > "$work/out"
 assert_eq "1" "$(reruns)" "and not tried again"
 
+# A ship that another ship's train took to main leaves the rerun to that ship: several ships wait for the same deploy run.
+reset
+# shellcheck disable=SC2034 # read by the function eval'd above
+no_rerun=1
+run_line="4249 completed failure 1"; run_steps="$unreachable_steps"
+deploy_failure_check > "$work/out"
+assert_eq "0" "$(reruns)" "a ship taken along by a train does not rerun the deploy"
+assert_contains "$(cat "$work/out")" "deploy rerun: run 4249 left to the ship whose train took this commit along" "and says who does"
+# shellcheck disable=SC2034 # read by the function eval'd above
+no_rerun=""
+
 # Nothing to do.
 reset
 for line in "" "4246 completed success 1" "4246 in_progress - 1" "4246 queued - 1" "4246 completed cancelled 1" "4246 completed skipped 1"; do

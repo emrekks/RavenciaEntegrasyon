@@ -137,6 +137,7 @@ PromotionOfferFile|catalog.promotion_offer_files|tenant|
 ReconciliationCatch|integration.reconciliation_catches|tenant|
 RecoveryCode|iam.recovery_codes|global|A recovery code belongs to a user (UserId), whatever workspace the user is in.
 ReferenceItem|integration.reference_items|tenant|
+ReferenceListEntry|(no table)|tenant|
 ReferenceSnapshot|integration.reference_snapshots|tenant|
 ReturnClaim|sales.return_claims|tenant|
 ReturnDecision|sales.return_decisions|tenant|

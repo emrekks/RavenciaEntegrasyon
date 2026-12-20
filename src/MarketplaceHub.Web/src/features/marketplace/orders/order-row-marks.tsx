@@ -36,12 +36,12 @@ export function fastDeliveryLabel(type: string | null | undefined) {
 }
 
 export function microExportLabel(code: string | null | undefined) {
-  return code ? `Mikro İhracat · ${countryName(code)}` : 'Mikro İhracat'
+  return code ? `Mikro İhracat: ${countryName(code)}` : 'Mikro İhracat'
 }
 
 // The Belirsiz mark's tip: the rule's own Turkish reason (MicroExportRule), with the first letter capitalised.
 export function microExportUnknownLabel(reason: string) {
-  return `Belirsiz · ${reason.charAt(0).toLocaleUpperCase('tr-TR')}${reason.slice(1)}`
+  return `Belirsiz: ${reason.charAt(0).toLocaleUpperCase('tr-TR')}${reason.slice(1)}`
 }
 
 // Local flag drawings (16 × 11), simplified to read at icon size; no emoji, no remote images.
@@ -115,7 +115,7 @@ function PortalMark({ tip, kind, children }: { tip: string; kind: string; childr
 // shipping without them, no invoice is issued, and the order is read again until the lines come.
 // amountMayBeIncomplete: the marketplace sends no order total (PttAVM), so the amount is the read lines' sum and may be short.
 export function unreadableLinesLabel(count: number, amountMayBeIncomplete = false) {
-  return `Okunamayan Ürün Satırı (${count}) · Sipariş yeniden okunuyor; satır gelene kadar fatura kesilmez${amountMayBeIncomplete ? ' · Tutar eksik olabilir' : ''}`
+  return `Okunamayan Ürün Satırı (${count}): Sipariş yeniden okunuyor; satır gelene kadar fatura kesilmez${amountMayBeIncomplete ? '; tutar eksik olabilir' : ''}`
 }
 
 export function OrderRowMarkIcons({ marks, unreadableLines = 0, amountMayBeIncomplete = false }: { marks: OrderRowMarks | null | undefined; unreadableLines?: number; amountMayBeIncomplete?: boolean }) {
