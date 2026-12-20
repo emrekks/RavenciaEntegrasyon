@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useConfirmDialog } from '../../../shared/components'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../../shared/job-outcome-notice'
@@ -54,7 +55,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
   const [editedPreferences, setEditedPreferences] = useState<PlatformUpdatePreferences | null>(null)
   const preferences = editedPreferences ?? platformUpdatePreferencesFrom(choice.record)
   const [submitting, setSubmitting] = useState(false)
-  const sendingNow = useRef(false)
+  const sendLock = useSubmitLock()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const listRecords = useMemo(() => new Map(products.map(product => [product.id, product])), [products])
   const format = (value: number) => value.toLocaleString('tr-TR')
@@ -145,8 +146,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     }
     // One send per press: a second click before `submitting` is drawn queued every job again under new keys (write-flow review,
     // 20 Dec 2026; the server's dedup caught the jobs, the window still told two starts).
-    if (sendingNow.current) return
-    sendingNow.current = true
+    if (!sendLock.take()) return
     setSubmitting(true)
     setProgress({ done: 0, total: requests.length })
     // One id for this send: İşlem Takibi lists a model's cards of it as one row.
@@ -167,7 +167,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
       if (outcome.jobId) followed.push({ jobId: outcome.jobId, platformName, what, label: titleOf(request.productId), update: true })
     }
-    sendingNow.current = false
+    sendLock.release()
     setSubmitting(false)
     setProgress(null)
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])

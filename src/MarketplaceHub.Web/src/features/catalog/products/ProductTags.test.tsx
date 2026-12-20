@@ -153,6 +153,20 @@ describe('TagAssignPopover', () => {
     expect(button('Uygula').textContent).toBe('Uygula (2)')
   })
 
+  // Write-flow review (20 Dec 2026): Enter pressed twice before `busy` is drawn opens the tag once.
+  it('opens a typed name once when Enter is pressed twice at once', async () => {
+    await render(<TagAssignPopover productIds={['b1']} cards={[cards[1]]} rowCount={1} close={vi.fn()} />)
+    const input = document.body.querySelector<HTMLInputElement>('.ptag-search input')!
+    await typeInto(input, 'Kış Koleksiyonu')
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await settle()
+    expect(apiState.calls.filter(call => call.method === 'POST' && call.path === '/catalog/product-tags')).toHaveLength(1)
+    expect(box('Kış Koleksiyonu').checked).toBe(true)
+  })
+
   // Owner, 16 Dec 2026 ("bu kısmı revize et", the empty window): the hint says how the first tag is made, without naming a key.
   const search = () => document.body.querySelector<HTMLInputElement>('.ptag-search input')!
   const posts = () => apiState.calls.filter(call => call.method === 'POST' && call.path === '/catalog/product-tags').map(call => call.body)

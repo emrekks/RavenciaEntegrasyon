@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
 import { PanelSelect } from '../../shared/PanelSelect'
@@ -9,6 +9,7 @@ import { allocateStock, stockedUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
 import { sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
+import { useSubmitLock } from '../../shared/hooks/useSubmitLock'
 import { finalizedWithFor, finalizedWithLabels, type FinalizedWith } from './return-finalized-with'
 import { ReturnFinalizedWithChoice } from './ReturnFinalizedWithChoice'
 import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
@@ -120,7 +121,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
   // "Tümünü Stoğa Ekle": the picked products whose approved lines map to a local stock record (as each switch allows).
   const stockEligibleKeys = chosenByGroup.filter(entry => entry.rows.every(row => row.hasInventoryMapping)).map(entry => entry.group.key)
 
-  const approving = useRef(false)
+  const approving = useSubmitLock()
   const approve = useMutation({
     mutationFn: () => {
       const body = JSON.stringify({
@@ -169,9 +170,8 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
   // One press, one decision: a second click before isPending is drawn sent the request again under the same key, and its
   // "still running" answer was told as a failed approval while the first went through (write-flow review, 20 Dec 2026).
   const approveOnce = () => {
-    if (approving.current) return
-    approving.current = true
-    approve.mutate(undefined, { onSettled: () => { approving.current = false } })
+    if (!approving.take()) return
+    approve.mutate(undefined, { onSettled: approving.release })
   }
   const canSubmit = chosenRows.length > 0 && (!finalizedWithChoice || finalizedWith !== '')
   const toggle = (key: string) => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])

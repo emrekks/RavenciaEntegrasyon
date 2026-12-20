@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { hubApi } from '../../../shared/api'
 import { sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { isStaleStockError } from '../variant-stock-set'
@@ -117,10 +116,4 @@ export async function savePriceCells(drafts: ReadonlyArray<PriceCellDraft>, onPr
 export async function savePriceCellsFor<T extends { draft: PriceCellDraft }>(cells: ReadonlyArray<T>): Promise<Array<T & { result: PriceCellResult }>> {
   const results = await savePriceCells(cells.map(cell => cell.draft))
   return cells.map((cell, index) => ({ ...cell, result: results[index] }))
-}
-
-// One Kaydet at a time: a second click before the first one's state is drawn starts nothing (its price request has a key of its own).
-export function useSaveOnce() {
-  const busy = useRef(false)
-  return { start: () => busy.current ? false : (busy.current = true), end: () => { busy.current = false } }
 }

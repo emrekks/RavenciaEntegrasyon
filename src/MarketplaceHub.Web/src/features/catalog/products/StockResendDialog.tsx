@@ -14,6 +14,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
   bigPriceChangeMessage, chosenConnections, connectionPairs, knownAtText, knownSourceText, pairStateText, previewAnswersChoice, previewSummary, priceChangeSummary, priceText, priceWithStockText,
@@ -79,7 +80,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const reported = useRef(false)
   // A second click before the first one's state is drawn starts nothing (a double click sent the request twice: the second,
   // under the same key, was answered "still running" and showed that as the window's error while the first went through).
-  const sendingNow = useRef(false)
+  const sendLock = useSubmitLock()
 
   const data = preview.data
   const eligible = data?.connections.filter(connection => connection.eligible) ?? []
@@ -103,8 +104,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const basis = readingBasis(rows, pairs)
 
   async function send() {
-    if (!data || sending || sendingNow.current || needsConfirmation || !chosen.length || !understood) return
-    sendingNow.current = true
+    if (!data || sending || needsConfirmation || !chosen.length || !understood || !sendLock.take()) return
     setSending(true)
     setSendError('')
     try {
@@ -116,7 +116,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : 'Gönderim başlatılamadı.')
     } finally {
-      sendingNow.current = false
+      sendLock.release()
       setSending(false)
     }
   }

@@ -14,6 +14,7 @@ import { compareTagNames, loadProductTagList, openTagManager, tagItems, tagListK
 import './product-tags-pop.css'
 import { SearchInput } from '../../../shared/components/SearchInput'
 import { closeTouchKeyboard } from '../../../shared/focus'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 
 export type TagAssignPopoverProps = {
   /** The catalog records the change reaches (each stands for its whole model). */
@@ -38,7 +39,9 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const applying = useRef(false)
+  // One write at a time, a new tag or the assignment: a second click or Enter before `busy` is drawn sent it again
+  // (write-flow review, 20 Dec 2026).
+  const working = useSubmitLock()
   const typed = tagDisplayName(search)
   const typedKey = tagNameKey(typed)
   const searchKey = tagSearchKey(typed)
@@ -57,6 +60,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   async function createTyped() {
     const reason = tagNameProblem(typed)
     if (reason) { setProblem(reason); return }
+    if (!working.take()) return
     setBusy(true)
     try {
       const created = await createProductTag(typed)
@@ -68,6 +72,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
     } catch (err) {
       setProblem(notificationError(err, 'Etiket oluşturulamadı.').message)
     } finally {
+      working.release()
       setBusy(false)
     }
   }
@@ -81,9 +86,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   }
 
   async function apply() {
-    // One press, one request: a second click before `busy` is drawn sent the change again (write-flow review, 20 Dec 2026).
-    if (!changes || busy || applying.current) return
-    applying.current = true
+    if (!changes || busy || !working.take()) return
     setBusy(true)
     try {
       const modelCount = await assignProductTags(productIds, add, remove, cards)
@@ -100,7 +103,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
         setProblem(tagPartialMessage(err, notificationError(err.reason, 'Etiketler kaydedilemedi.').message))
       } else setProblem(notificationError(err, 'Etiketler kaydedilemedi.').message)
     } finally {
-      applying.current = false
+      working.release()
       setBusy(false)
     }
   }
