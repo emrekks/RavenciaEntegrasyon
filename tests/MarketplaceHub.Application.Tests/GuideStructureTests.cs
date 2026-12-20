@@ -92,7 +92,6 @@ public sealed partial class GuideStructureTests
         var root = TestRepository.Root();
         var documents = Directory.GetFiles(Path.Combine(root, "docs"), "*.md", SearchOption.TopDirectoryOnly)
             .Concat(Directory.GetFiles(Path.Combine(root, "docs", "kilavuz"), "*.md", SearchOption.TopDirectoryOnly))
-            .Append(Path.Combine(root, "README.md"))
             .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
             .Order(StringComparer.Ordinal)
             .ToList();

@@ -1198,7 +1198,7 @@ eylem) ile çalıştırır.
   (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var ya da
   yalnız web tarafı yollar değişti) **ve** bu ağacın
   tamamı bu testlerden daha önce geçmediyse (`validated-docs-<ağaç hash'i>` işareti yok). Anahtar bütün ağaçtır (`release-scope.sh` ›
-  `doc_inputs_hash`), çünkü bu testler `docs/` ve `README.md` yanında belgelerin atıf yaptığı her dosyayı okur: `deploy/`, `.claude/`, `.github/`,
+  `doc_inputs_hash`), çünkü bu testler `docs/` (`docs/GELISTIRME.md` dahil) yanında belgelerin atıf yaptığı her dosyayı okur: `deploy/`, `.claude/`, `.github/`,
   `tests/ops` ve web uygulaması (`App.tsx` menü ve rotaları, `job-presentation.ts`); yalnız-web ya da yalnız-deploy değişikliği de bir atfı bozabilir.
   Backend işleri koşuyorsa `doc-tests` atlanır (aynı testler `backend` işinde zaten koşar, iki kez koşmaz); `gate` ikisinden biri geçince işareti yazar.
   Süzgeç hiçbir test seçmezse `dotnet test` yeşil döner, bu yüzden adım koşan test sayısını TRX'ten okur ve 30'un altındaysa kırmızı olur (16 Aralık 2026'da 40 test) (sınıf adı
