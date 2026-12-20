@@ -24,7 +24,7 @@ import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
-export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
+export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean; settledJobIds?: string[] }
 
 const shownProducts = 8
 const format = (value: number) => value.toLocaleString('tr-TR')
@@ -199,7 +199,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       const target = outcomeTarget(followed)
       // Çalışanlar lists them while they run (an automatic price/stock job a send got back too): no "still running" note.
       listInCalisanlar(followed)
-      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim)) }, {
+      void followJobOutcomes(followed, target, (outcome, interim) => { if (!isRunningNote(outcome, interim)) onDone(followedOutcomeNotice(outcome, interim, followed)) }, {
         summarize: outcomes => groupedOutcomeFeedback(followed, outcomes, target),
         pollMs: 5_000
       })

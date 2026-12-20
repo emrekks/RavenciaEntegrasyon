@@ -352,3 +352,26 @@ describe('order notice sentences in the bell', () => {
     expect(presentation.summary).toBe(message)
   })
 })
+
+// Owner, 20 Dec 2026: the result of a person's send no browser told comes from the server ("send-result:"), with its own
+// severity, title, links and the products it was about.
+describe('the result of a send in the bell', () => {
+  afterEach(() => localStorage.clear())
+
+  const told: NewOrderNoticeRow = {
+    clientKey: 'send-result:0f3b', severity: 'WARNING', title: 'Ürün Bilgisi Güncellemesi Kısmen Tamamlandı',
+    message: 'MZ300, Hepsiburada: 5 / 7 kart güncellendi, 2 kart güncellenemedi: Görsel linki geçersiz.',
+    href: '/products/p1', actionLabel: 'Ürünü Aç', platformCode: 'HEPSIBURADA', storeName: 'Deneme Mağaza',
+    createdAt: '2026-12-21T09:00:00Z', updatedAt: '2026-12-21T09:00:00Z', readAt: null,
+    payload: JSON.stringify({ operation: 'Ürün Bilgisi Güncellemesi', connectionId: 'c1', items: [{ kind: 'product', id: 'p1', label: 'MZ300', href: '/products/p1', result: 'error', reason: 'Görsel linki geçersiz' }] })
+  }
+
+  it('adds it once with its severity, title and the card’s link', () => {
+    expect(syncNewOrderNotices([told])).toBe(true)
+    syncNewOrderNotices([told])
+    const sends = readNotificationHistory().filter(item => item.id.startsWith('send-result:'))
+    expect(sends).toHaveLength(1)
+    expect(sends[0]).toMatchObject({ kind: 'warning', title: 'Ürün Bilgisi Güncellemesi Kısmen Tamamlandı', href: '/products/p1', actionLabel: 'Ürünü Aç', operation: 'Ürün Bilgisi Güncellemesi', read: false })
+    expect(sends[0].items?.[0]).toMatchObject({ kind: 'product', label: 'MZ300', result: 'error', reason: 'Görsel linki geçersiz' })
+  })
+})

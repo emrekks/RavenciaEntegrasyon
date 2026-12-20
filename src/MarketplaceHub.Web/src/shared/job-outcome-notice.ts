@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useToastStack } from './components/toast-stack-context'
 import { followJobOutcomes, outcomeTarget, type FollowOptions, type FollowedJob, type JobOutcomeFeedback } from './job-outcome'
-import { appendNotification, type NotificationContext, type NotificationInput } from './notifications'
+import { appendNotification, settledSendJobs, type NotificationContext, type NotificationInput } from './notifications'
 import { rememberStartedSends } from './started-sends'
 
 /** How a followed result is shown: a toast in the shell's column (no owner, so it outlives the screen) and its notification. */
@@ -25,14 +25,16 @@ export function recordsJobOutcome(kind: JobOutcomeFeedback['kind'], interim: boo
  * A followed result as a screen's notice (Toplu Yayın, Toplu Güncelleme). An interim one ("Kısmen Aktarıldı" while jobs
  * still run) says record: false, so only the final result is kept and the history gets one entry, not two.
  */
-export function followedOutcomeNotice(outcome: JobOutcomeFeedback, interim: boolean) {
+export function followedOutcomeNotice(outcome: JobOutcomeFeedback, interim: boolean, jobs: readonly FollowedJob[] = []) {
   return {
     title: outcome.title,
     message: outcome.lines.join(' '),
     lines: outcome.lines,
     kind: outcome.kind,
     persistent: outcome.kind === 'error',
-    record: interim ? false : recordsJobOutcome(outcome.kind, false)
+    record: interim ? false : recordsJobOutcome(outcome.kind, false),
+    // A settled result names the sends it tells, so the server does not tell them a second time (owner, 20 Dec 2026).
+    settledJobIds: settledSendJobs(jobs, !interim && outcome.settled)
   }
 }
 
@@ -48,6 +50,7 @@ export function jobOutcomeNotification(feedback: JobOutcomeFeedback, interim: bo
     message: toast.message,
     kind: toast.kind,
     jobId: jobs.length === 1 ? jobs[0].jobId : context.jobId,
+    settledJobIds: settledSendJobs(jobs, !interim && feedback.settled) ?? context.settledJobIds,
     record: recordsJobOutcome(feedback.kind, interim)
   }
 }

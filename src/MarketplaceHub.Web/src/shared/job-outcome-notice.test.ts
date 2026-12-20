@@ -20,6 +20,15 @@ describe('followed job results in the notification history', () => {
     appendNotification(jobOutcomeNotification({ title: 'Aktarım Sürüyor', kind: 'info', lines: ['Örnek ürün aktarılıyor.'], settled: false }, true, jobs))
     expect(readNotificationHistory().map(item => item.title)).toEqual(["Trendyol'a Aktarıldı"])
   })
+
+  // Owner, 20 Dec 2026: a settled result names the sends it tells, so the server tells them no second time; a result that has
+  // not settled (the follow gave up) names none, and the server tells them.
+  it('names the jobs a settled result tells, and none of an unsettled one', () => {
+    expect(jobOutcomeNotification({ title: "Trendyol'a Aktarıldı", kind: 'success', lines: ['Örnek ürün aktarıldı.'], settled: true }, false, jobs).settledJobIds).toEqual(['job-1'])
+    expect(jobOutcomeNotification({ title: 'Sonuç Henüz Bilinmiyor', kind: 'info', lines: ['Sonucu henüz bilinmiyor.'], settled: false }, false, jobs).settledJobIds).toBeUndefined()
+    expect(followedOutcomeNotice({ title: "Trendyol'a Aktarıldı", kind: 'success', lines: ['1 ürün aktarıldı.'], settled: true }, false, jobs).settledJobIds).toEqual(['job-1'])
+    expect(followedOutcomeNotice({ title: "Trendyol'a Kısmen Aktarıldı", kind: 'warning', lines: ['1 ürün bekliyor.'], settled: false }, true, jobs).settledJobIds).toBeUndefined()
+  })
 })
 
 // D-8 review: a bulk run's interim "Kısmen Aktarıldı" is not kept; only its final result is, once.

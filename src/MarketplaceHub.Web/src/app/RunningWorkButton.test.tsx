@@ -97,6 +97,21 @@ describe('the Çalışanlar button', () => {
     expect(document.querySelector('.rv-work-empty')?.textContent).not.toContain('toplu')
   })
 
+  // Owner, 20 Dec 2026: "sonuçlar bildirim kutusunda olsun, buradan kalksın": a run that ended is not listed, an open card
+  // leaves as its run ends, and an ended run alone is the empty list.
+  it('lists only the work going on now and drops a card as its run ends', async () => {
+    let client: QueryClient | undefined
+    render([run, { ...run, id: 'r3', title: 'Toplu İade Reddi', status: 'COMPLETED' }], vi.fn(), created => { client = created })
+    act(() => trigger().click())
+    const cards = await vi.waitFor(() => { const found = document.querySelectorAll('.rv-work-card'); if (!found.length) throw new Error('not loaded yet'); return Array.from(found) })
+    expect(cards.map(card => card.querySelector('.rv-work-top strong')?.textContent)).toEqual(['Toplu İade Kabulü'])
+    expect(document.querySelector('#rv-running-popover')?.textContent).not.toContain('Tamamlandı')
+    await act(async () => { client!.setQueryData(queryKeys.backgroundRuns(), [{ ...run, status: 'COMPLETED' }]) })
+    await vi.waitFor(() => { if (document.querySelector('.rv-work-card')) throw new Error('still listed') })
+    expect(document.querySelector('.rv-work-empty')?.textContent).toContain('Çalışan İşlem Yok')
+    expect(host!.querySelector('.rv-topbar-running-count')).toBeNull()
+  })
+
   // Owner, 19 Dec 2026: MZ048's Trendyol update waited for Trendyol's result while the popover said nothing runs.
   it('counts and lists a marketplace send a person started, and opens its product', async () => {
     const onNavigate = vi.fn()

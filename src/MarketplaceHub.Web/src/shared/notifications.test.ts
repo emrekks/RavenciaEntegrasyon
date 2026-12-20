@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendNotification, inferNotificationTarget, readNotificationHistory, sentenceTitle, shouldRecordNotification } from './notifications'
+import { appendNotification, inferNotificationTarget, readNotificationHistory, sentenceTitle, settledSendJobs, shouldRecordNotification } from './notifications'
 import { scopedStorageKey } from './storage-scope'
 
 describe('saved notification targets', () => {
@@ -121,6 +121,22 @@ describe('structured notifications', () => {
     expect(history).toHaveLength(2)
     expect(history[0]).toMatchObject({ id: 'n0', count: 17, firstAt: '2026-10-28T13:48:14.000Z' })
     expect(history[1]).toMatchObject({ id: 'other', read: true })
+  })
+
+  it('keeps the send jobs a result tells, each once, and a burst of results tells the jobs of both (owner, 20 Dec 2026)', () => {
+    appendNotification({ title: 'Trendyol’a Aktarıldı', message: 'Ürün Trendyol’a aktarıldı.', kind: 'success', record: true, settledJobIds: ['j1', 'j2', 'j1', ''] })
+    expect(readNotificationHistory()[0].settledJobIds).toEqual(['j1', 'j2'])
+    appendNotification({ title: 'Trendyol’a Aktarıldı', message: 'Ürün Trendyol’a aktarıldı.', kind: 'success', record: true, settledJobIds: ['j3'] })
+    const history = readNotificationHistory()
+    expect(history).toHaveLength(1)
+    expect(history[0].settledJobIds).toEqual(['j3', 'j1', 'j2'])
+  })
+
+  it('names a settled result’s jobs one marketplace after another, and none of a result that has not settled', () => {
+    const jobs = [{ jobId: 'a', platformName: 'Trendyol' }, { jobId: 'b', platformName: 'Trendyol' }, { jobId: 'c', platformName: 'N11' }, { jobId: 'd', platformName: 'N11' }]
+    expect(settledSendJobs(jobs, true)).toEqual(['a', 'c', 'b', 'd'])
+    expect(settledSendJobs(jobs, false)).toBeUndefined()
+    expect(settledSendJobs([], true)).toBeUndefined()
   })
 
   it('names the operation a short failure sentence describes', () => {
