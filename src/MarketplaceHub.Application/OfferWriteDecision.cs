@@ -56,15 +56,17 @@ public static class OfferWriteDecision
     // stock, price: the offer's lanes with the build's desired values folded in (null: no model row; unreadable: the read failed).
     // A field-level decision (Trendyol: each lane on its own).
     // exhausted (F4c): the lanes whose resends for their doubt are spent (the retry bound); they are not sent for their doubt again.
+    // priceBarred: no reason is accepted on the price lane alone (its two records of the confirmed price disagree,
+    // OfferWriteModelDecider.PriceRecordsDisagree); the stock lane keeps its own answer.
     public static Choice Choose(Fields legacy, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false,
-        Fields exhausted = default)
+        Fields exhausted = default, bool priceBarred = false)
     {
         if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
         if (stock is null || price is null) return new(legacy, false, unreadable ? ModelUnreadable : NoModelRow, null);
         var model = Model(stock, price, code);
         if (model == legacy) return new(model, true, null, model);
         var stockAccepted = model.Stock != legacy.Stock && Accepts(StockLane, legacy.Stock, model.Stock, stock, code, accepted, barred);
-        var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred);
+        var priceAccepted = model.Price != legacy.Price && Accepts(PriceLane, legacy.Price, model.Price, price, code, accepted, barred || priceBarred);
         // F4 (owner, 20 Dec 2026: a value whose confirmation is not known is not confirmed, it is sent): a lane the model holds due for
         // its doubt goes even where legacy would settle it (DoubtDue). A value on its way with another value is not sent beside it: the
         // late answer's follow-up sends the panel's value then (PriceStockService.DecideFollowUp; PriceStockSupersededPostgreSqlTests).
@@ -86,7 +88,7 @@ public static class OfferWriteDecision
     // A line-level decision (n11, Pazarama, PTT AVM, Hepsiburada, Shopify: a due offer's line goes whole). Fields carry the line
     // answer in both places; the line is idle in the model when neither lane is due.
     public static Choice ChooseLine(bool legacyDue, OfferLane? stock, OfferLane? price, string? code, bool unreadable = false, IReadOnlySet<string>? accepted = null, bool barred = false,
-        Fields exhausted = default)
+        Fields exhausted = default, bool priceBarred = false)
     {
         var legacy = new Fields(legacyDue, legacyDue);
         if (string.IsNullOrWhiteSpace(code)) return new(default, true, NoCode, default(Fields));
@@ -100,7 +102,7 @@ public static class OfferWriteDecision
         if (!legacyDue) return DoubtDue(lanes, stock, price, code, exhausted) is { Stock: false, Price: false } ? new(legacy, false, cause, lanes) : new(model, true, cause, lanes);
         // Legacy sends the line, the model holds both lanes idle: left out only when each lane that could send rests on an
         // accepted reason (a lane that cannot send at all, such as a depot's stock, is idle for both answers).
-        var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred);
+        var acceptable = legacyDue && LaneAccepted(StockLane, stock, code, accepted, barred) && LaneAccepted(PriceLane, price, code, accepted, barred || priceBarred);
         if (acceptable) return new(model, true, AcceptedPrefix + cause, lanes) { Skipped = legacy };
         return new(legacy, false, cause, lanes);
     }
