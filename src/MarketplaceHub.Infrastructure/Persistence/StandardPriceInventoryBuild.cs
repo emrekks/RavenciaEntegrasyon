@@ -109,6 +109,16 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // A Hepsiburada product waiting for its listing ("onay bekliyor") is named, so the send says why it got nothing.
         composer.listingPending.AddRange(published.Where(row => row.Link?.HealthStatus == MarketplaceVariantLinkHealth.ListingPending).Select(row => row.Variant.Sku));
         var skippedByHealth = published.RemoveAll(row => row.Link is not null && MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped));
+        // Owner, 20 Dec 2026 (SaleClosedPriceStock): a listing the marketplace closed for a reason under which it refuses every price
+        // and stock write (Trendyol's blacklist, as the link last read it) gets no send at all, one for the variant alone included; the
+        // build names it, so a send from the panel says why. A link without a read sale state is unknown and goes as before.
+        bool SaleClosed(MarketplaceVariantLink? link, ProductVariant variant)
+        {
+            if (link is null || !SaleClosedPriceStock.Refuses(scope.PlatformCode, link.SaleState, link.SaleStateReason)) return false;
+            composer.saleClosed.Add((variant.Id, variant.Sku, link.SaleStateReason!));
+            return true;
+        }
+        skippedByHealth += published.RemoveAll(row => SaleClosed(row.Link, row.Variant));
         var rows = published.Select(row => new GenericPriceInventoryRow(row.Offer, row.Variant, row.Inventory,
                 isHepsiburada ? row.ListingBarcode : row.Link?.ExternalBarcode ?? row.ListingBarcode,
                 row.Link?.ExternalSku ?? row.ListingSku, row.Link?.ExternalId, row.Link?.ExternalSku is not null,
@@ -138,7 +148,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
             // Hepsiburada needs the hbSku beside the merchant SKU; a link that holds the merchant SKU instead stays out.
             if (isHepsiburada && !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)) continue;
             if (row.Link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) composer.listingPending.Add(row.Variant.Sku);
-            if (MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)) { skippedByHealth++; continue; }
+            if (MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped) || SaleClosed(row.Link, row.Variant)) { skippedByHealth++; continue; }
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
                 isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));
         }

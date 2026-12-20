@@ -137,7 +137,9 @@ public static class NightlyDiffPolicy
     {
         MarketplaceComparisonNotes.NoInventory, MarketplaceComparisonNotes.MarketplaceFulfilled, MarketplaceComparisonNotes.MultiLocation,
         MarketplaceComparisonNotes.ShopifyNoActiveLocation, MarketplaceComparisonNotes.ShopifyNotTracked, MarketplaceComparisonNotes.NoPanelValue,
-        MarketplaceComparisonNotes.NoActiveOffer
+        MarketplaceComparisonNotes.NoActiveOffer,
+        // A price the marketplace took and shows discounted (n11, 20 Dec 2026): sending it again changes nothing.
+        MarketplaceComparisonNotes.MarketplaceDiscountShown
     };
 
     public static bool SendCanChange(NightlyReadCell cell) => cell.Note is null || !NotSendableNotes.Contains(cell.Note);

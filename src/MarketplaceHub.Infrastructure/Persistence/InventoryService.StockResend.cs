@@ -265,7 +265,7 @@ public sealed partial class InventoryService
             var composer = new PriceInventoryComposer(db);
             var build = await composer.BuildAsync(tenantId, connection.Id,
                 new() { Automatic = true, HoldPrice = options.HoldPrice, HoldStock = options.HoldStock, ResendVariantIds = variantIds, ResendRideAlong = rideAlong, ResendPrice = options.ResendPrice }, cancellationToken);
-            builds.Add(new(connection, null, build.Succeeded ? build.Value : null, composer.InvalidOffers, build.Value?.MissingInventorySkus ?? [], options));
+            builds.Add(new(connection, null, build.Succeeded ? build.Value : null, composer.InvalidOrSaleClosed(connection.PlatformCode), build.Value?.MissingInventorySkus ?? [], options));
         }
         return builds;
     }

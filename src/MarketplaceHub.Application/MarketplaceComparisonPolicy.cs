@@ -66,6 +66,20 @@ public static class MarketplaceComparisonPolicy
     public static StockCellOutcome SkippedBySend(StockCellOutcome cell, string? skipNote) =>
         skipNote is not null && cell.Outcome == MarketplaceComparisonOutcomes.Different ? cell with { Outcome = MarketplaceComparisonOutcomes.Skipped, Note = skipNote } : cell;
 
+    // A sale price the marketplace shows below the seller's own (PlatformProfile.SalePriceReadMayShowDiscount: n11 names no field for
+    // the seller's price beside the one it shows; owner, 20 Dec 2026). The read's sale price is lower than the panel's, the read's list
+    // price is the panel's, and the marketplace confirmed both panel prices at this listing (the last send it applied carried them):
+    // the price was taken and is shown discounted, so the seller's own price cannot be read. Then the cell is unknown
+    // (MarketplaceComparisonNotes.MarketplaceDiscountShown, not sendable): no difference, no send again. Any part unknown, a higher
+    // price, another list price, or a panel price the marketplace never confirmed there is no such case: the cell stays as compared
+    // (a new panel price goes once, then reads as shown again). No rate or guess: two-decimal values only.
+    public static bool DiscountShown(decimal? panelSale, decimal? panelList, decimal? marketSale, decimal? marketList, decimal? confirmedSale, decimal? confirmedList)
+    {
+        static decimal Price(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
+        return panelSale is { } sale && panelList is { } list && marketSale is { } shown && marketList is { } shownList && confirmedSale is { } takenSale && confirmedList is { } takenList
+            && shown > 0 && Price(shown) < Price(sale) && Price(shown) < Price(shownList) && Price(shownList) == Price(list) && Price(takenSale) == Price(sale) && Price(takenList) == Price(list);
+    }
+
     // A stock cell on a listing whose panel offer is not active (or missing): both values, its own group, never "Okunamadı".
     public static StockCellOutcome PassiveOfferCell(decimal? panel, decimal? marketplace, bool offerExists) =>
         new(MarketplaceComparisonOutcomes.PassiveOffer, null, panel is { } p && marketplace is { } m ? m - p : null, offerExists ? MarketplaceComparisonNotes.PassiveOfferNote : MarketplaceComparisonNotes.NoOfferNote);
@@ -294,6 +308,10 @@ public static class MarketplaceComparisonNotes
     public const string LinkSkipped = "Bağ pazaryerinde bulunamadı/reddedildi: stok gönderimi bu ilanı atlıyor";
     public const string ListingArchived = "İlan pazaryerinde arşivde: stok gönderimi satışı açmaz";
     public const string ListingClosed = "İlan pazaryerinde satışa kapalı: stok gönderimi satışı açmaz";
+    // SaleClosedPriceStock (owner, 20 Dec 2026): Trendyol refuses every price and stock write of a blacklisted listing.
+    public const string SaleClosedRefused = "İlan pazaryerinde kara listede: pazaryeri fiyat ve stok güncellemesini reddeder, gönderilmez";
+    // MarketplaceComparisonPolicy.DiscountShown (owner, 20 Dec 2026; n11): the price shown is a campaign's or a discount's.
+    public const string MarketplaceDiscountShown = "Pazaryeri satış fiyatını, kabul ettiği panel fiyatının altında gösteriyor (kampanya ya da indirim): satıcı fiyatı okunamadı, yeniden gönderilmez";
 }
 
 // İşlem Takibi › Pazaryeri Karşılaştırması: the start window, the runs and a run's result.

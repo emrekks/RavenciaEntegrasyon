@@ -67,6 +67,15 @@ public static class MarketplaceComparisonCells
     // prices of hundreds): unknown, never compared as 0.
     private static decimal? Price(decimal? value) => value is > 0 ? value : null;
 
+    // n11 (PlatformProfile.SalePriceReadMayShowDiscount, owner 20 Dec 2026): a sale price the marketplace took and shows discounted
+    // (MarketplaceComparisonPolicy.DiscountShown) is no difference: the cell keeps both values and says why the seller's own is unknown.
+    public static void MarkDiscountShown(List<MarketplaceComparisonCell> cells, Panel panel, RemoteCatalogVariant variant, decimal? confirmedSale, decimal? confirmedList)
+    {
+        var index = cells.FindIndex(cell => cell.Field == MarketplaceComparisonFields.SalePrice && cell.Outcome == MarketplaceComparisonOutcomes.Different);
+        if (index < 0 || !MarketplaceComparisonPolicy.DiscountShown(panel.SalePrice, panel.ListPrice, Price(variant.SalePrice), Price(variant.ListPrice), confirmedSale, confirmedList)) return;
+        cells[index] = cells[index] with { Outcome = MarketplaceComparisonOutcomes.Unreadable, Note = MarketplaceComparisonNotes.MarketplaceDiscountShown };
+    }
+
     // A row's outcome over its cells: a difference first, then an unknown, else the same.
     public static string RowOutcome(IReadOnlyCollection<MarketplaceComparisonCell> cells) =>
         cells.Any(cell => cell.Outcome == MarketplaceComparisonOutcomes.Different) ? MarketplaceComparisonOutcomes.Different

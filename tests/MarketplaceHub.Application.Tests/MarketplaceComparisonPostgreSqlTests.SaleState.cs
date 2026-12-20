@@ -131,6 +131,47 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
         Assert.Equal(((string?)null, ListingSaleState.ListedActive, (DateTimeOffset?)null), (links[seed.Lower.Id].SaleState, links[seed.Lower.Id].SaleStateReason, links[seed.Lower.Id].SaleStateReadAt));
     }
 
+    // SaleClosedPriceStock (owner, 20 Dec 2026): Trendyol refuses every price and stock write of a blacklisted listing, so no send
+    // carries it. Its difference, and an unknown its answer leaves (no price: live 19 Dec 2026 the four blacklisted barcodes read
+    // without one were sent by the nightly check and refused), is "skipped" with the reason, never a difference the nightly check
+    // sends. An archived listing keeps its rule.
+    [PostgreSqlFact]
+    public async Task A_blacklisted_listing_is_skipped_with_its_reason_whether_it_differs_or_names_no_price()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        Guid runId;
+        await using (var db = fixture.CreateContext())
+        {
+            var started = await new Infrastructure.Persistence.MarketplaceComparisonService(db, clock).StartAsync(seed.Tenant.Id, null,
+                new([seed.Connection.Id], [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice, MarketplaceComparisonFields.ListPrice]), "blacklist", "test", CancellationToken.None);
+            Assert.True(started.Succeeded, started.Error?.Message);
+            runId = started.Value!.Runs[0].Id;
+        }
+        var unpriced = Sold(seed.Safety.Barcode!, "SC-SAFETY", seed.Safety.Barcode, 4m, ListingSaleState.OffSale, ListingSaleState.Blacklisted);
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            // Panel 0, listing 2: a difference.
+            Sold(seed.Higher.Barcode!, "SC-HIGHER", seed.Higher.Barcode, 2m, ListingSaleState.OffSale, ListingSaleState.Blacklisted),
+            // The same stock, no price in the answer: an unknown.
+            unpriced with { Variants = [unpriced.Variants[0] with { SalePrice = 0m, ListPrice = 0m }] },
+            // Archived with a difference: closed, as before.
+            Sold(seed.Lower.Barcode!, "SC-LOWER", seed.Lower.Barcode, 3m, ListingSaleState.OffSale, ListingSaleState.Archived)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId && x.VariantId != null).ToDictionaryAsync(x => x.VariantId!.Value);
+        Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.SaleClosedRefused), (rows[seed.Higher.Id].Outcome, rows[seed.Higher.Id].Note));
+        Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.SaleClosedRefused), (rows[seed.Safety.Id].Outcome, rows[seed.Safety.Id].Note));
+        Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.ListingClosed), (rows[seed.Lower.Id].Outcome, rows[seed.Lower.Id].Note));
+        // The nightly check's plan sends none of them.
+        var read = await Infrastructure.Persistence.FullStockReconcileNightly.ReadRowsAsync(check, seed.Tenant.Id, runId, CancellationToken.None);
+        var selection = NightlyDiffPolicy.Select(read, [seed.Higher.Id, seed.Safety.Id, seed.Lower.Id]);
+        Assert.Empty(selection.Send);
+        Assert.All(selection.Choices, choice => Assert.Equal(NightlyReadKinds.Skipped, choice.Kind));
+    }
+
     private static RemoteCatalogProduct Sold(string externalId, string sku, string? barcode, decimal? stock, string? saleState, string? reason) =>
         new($"P-{externalId}", $"M-{sku}", $"İlan {sku}", "", null, null, null, null, [],
             [new RemoteCatalogVariant(externalId, sku, barcode, $"M-{sku}", new Dictionary<string, string>(), false, 120m, 150m, 20m, stock, "TRY", "{}", SaleState: saleState, SaleStateReason: reason)], "{}");
