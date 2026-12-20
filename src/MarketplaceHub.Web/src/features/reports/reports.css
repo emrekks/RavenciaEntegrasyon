@@ -105,15 +105,15 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 /* An explanation opens from the round "i" beside its name (its own button: pointer on it, keyboard focus on it, a tap), never from the name's text or the whole row; Esc closes it (data-tip-dismissed, shared/touch-tips.ts). */
 .app-shell.stitch-shell main .reports-page .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip, .rr-layer .reports-bridge-modal .reports-tip-host:not([data-tip-dismissed]):has(.reports-tip-mark:hover, :focus-visible) > .reports-hover-tip { opacity: 1;
   visibility: visible; transform: none; }
-.app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top;
+.app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 12px; height: 12px; margin-left: 4px; vertical-align: top;
   color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-tip-label, .rr-layer .reports-bridge-modal .reports-tip-label { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden;
   color: inherit; font: inherit; text-align: left; text-decoration: none; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; box-shadow: none;
   cursor: auto; }
 /* The "i" is a button of its own: 14 px of glyph in the place the bare icon had, and a 24 px touch target (a ring that takes no room). */
-:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark { position: relative; top: -1px; flex: none; display: inline-block; box-sizing: border-box; width: 14px; min-width: 0; height: 14px; min-height: 0;
-  margin: 0 0 0 4px; padding: 0; overflow: visible; color: var(--rv-color-muted); font: inherit; line-height: 0; vertical-align: middle; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: default; }
-:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark::after { content: ""; position: absolute; inset: -7px; }
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark { position: relative; top: 0; flex: none; align-self: flex-start; display: inline-block; box-sizing: border-box; width: 12px; min-width: 0; height: 12px; min-height: 0;
+  margin: 0 0 0 4px; padding: 0; overflow: visible; color: var(--rv-color-muted); font: inherit; line-height: 0; vertical-align: top; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: default; }
+:is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark::after { content: ""; position: absolute; inset: -8px; }
 :is(.app-shell.stitch-shell main .reports-page, .rr-layer .reports-bridge-modal) .reports-tip-mark > .reports-qmark { display: block; margin: 0; }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card-bridge { grid-template-rows: auto 1fr auto; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-gaps dt { display: grid; gap: 1px; color: var(--rv-color-ink); font-size: 13px; font-weight: 500; }
