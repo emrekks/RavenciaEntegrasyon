@@ -454,15 +454,25 @@ public static class DependencyInjection
         return services;
     }
 
+    // The app's own secrets the deploy files hand over as files (Compose: <Section>__<Key>_FILE: /run/secrets/...;
+    // FileBackedSecretsTests holds this list and deploy/ to each other). Only these: an environment carries *_FILE variables
+    // that are not the app's (SSL_CERT_FILE, NIX_SSL_CERT_FILE, OpenSSL's and fontconfig's), and a proxy's 172 KB CA bundle in
+    // SSL_CERT_FILE stopped the API from starting as an oversized "secret" (cloud session, 20 Dec 2026).
+    internal static readonly IReadOnlyList<string> FileBackedSecrets =
+        ["ConnectionStrings:AppDb", "Security:CredentialKey", "DataProtection:CertificatePassword", "Alerts:HostSyncToken", "Bootstrap:OwnerPassword"];
+
+    // A secret named by its _FILE key is read from that file; a named file that is missing, empty or over 64 KB stops the start.
     public static void ApplyFileBackedSecrets(IConfigurationBuilder builder)
     {
         var snapshot = builder.Build();
-        foreach (var pair in snapshot.AsEnumerable().Where(x => x.Key.EndsWith("_FILE", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Value)))
+        foreach (var key in FileBackedSecrets)
         {
-            var path = Path.GetFullPath(pair.Value!);
+            var fileKey = $"{key}_FILE";
+            if (snapshot[fileKey] is not { } file || string.IsNullOrWhiteSpace(file)) continue;
+            var path = Path.GetFullPath(file);
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length is 0 or > 65_536) throw new InvalidOperationException($"Secret file for {pair.Key} is missing or invalid.");
-            builder.AddInMemoryCollection(new Dictionary<string, string?> { [pair.Key[..^5]] = File.ReadAllText(path).Trim() });
+            if (!info.Exists || info.Length is 0 or > 65_536) throw new InvalidOperationException($"Secret file for {fileKey} is missing or invalid.");
+            builder.AddInMemoryCollection(new Dictionary<string, string?> { [key] = File.ReadAllText(path).Trim() });
         }
     }
 
