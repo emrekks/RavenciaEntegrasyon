@@ -170,8 +170,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
   // One press, one decision: a second click before isPending is drawn sent the request again under the same key, and its
   // "still running" answer was told as a failed approval while the first went through (write-flow review, 20 Dec 2026).
   const approveOnce = () => {
-    if (!approving.take()) return
-    approve.mutate(undefined, { onSettled: approving.release })
+    void approving.run(() => approve.mutateAsync()).catch(() => undefined)
   }
   const canSubmit = chosenRows.length > 0 && (!finalizedWithChoice || finalizedWith !== '')
   const toggle = (key: string) => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])

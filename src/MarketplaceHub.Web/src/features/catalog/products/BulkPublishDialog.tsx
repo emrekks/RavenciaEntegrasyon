@@ -107,10 +107,10 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   }
 
   async function publish(resume: boolean) {
-    // One run per press: a second click before `running` is drawn queued every chunk again under new keys (write-flow review,
-    // 20 Dec 2026).
-    if (!publishing.take()) return
     const plan = resume && planRef.current ? planRef.current : bulkPublishPlan(productIds, knownRecords, connectionIds, readiness.byConnection)
+    // One run per press: a second click before `running` is drawn queued every chunk again under new keys (write-flow review,
+    // 20 Dec 2026). Taken after the plan (no side effect) and let go in the finally below.
+    if (!publishing.take()) return
     planRef.current = plan
     // One id for the whole run, its resumed rest included: İşlem Takibi lists a model's cards of it as one row.
     if (!resume || !runIdRef.current) runIdRef.current = newSendCorrelationId()
