@@ -36,6 +36,14 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - a full-stock-reconcile batch while its run may still read the batch's status (it is the current batch of a run still
 //   running or paused, or its connection has such a run). A run that has ended (completed, incomplete, cancelled) reads no
 //   batch again, so a batch it still names closes like any other send (a stop before the round read it leaves the name).
+// Closed by the sale closure (owner, 20 Dec 2026; SaleClosedPriceStock): a failed or reviewed job whose every line and field its
+// own send-log did not confirm is on a variant whose link now reads a closure under which the marketplace refuses every price and
+// stock write (Trendyol's blacklist: "Satışa kapatılan ürünlerin fiyat stoğu güncellenemez.") is no problem any more: no send
+// carries those listings, so nothing can answer the refusal and nothing would send its values again. It closes CANCELLED with
+// SaleClosedPriceStock.Code and a summary naming the codes, refused values or not; the per-line records of those codes (the
+// refusal's own row, a refused-price mark TrendyolPriceRefusal kept for them) close with it. A line confirmed by a later send is
+// not enough here (that is the rule above); a link not read as closed keeps the job as it was. The other gates above (the hour
+// after the end, the effect record, a full-stock run that may still read the batch) hold as for any other closure.
 // Idempotent: a closed job is not BLOCKED, DEAD or MANUAL_REVIEW any more. Every query carries the tenant.
 public static class PriceInventoryJobSupersession
 {
@@ -63,6 +71,33 @@ public static class PriceInventoryJobSupersession
         status is JobStatus.Blocked or JobStatus.Dead
             && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal) && !PriceInventoryOutboxPolicy.RefusedValues(errorCode))
         || status is JobStatus.ManualReview && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal));
+
+    // A failed or reviewed job the sale closure may close (refused values included): not a block of the owner's settings or a replaced one.
+    public static bool IsSaleClosedCandidate(JobStatus status, string? errorCode) =>
+        status is JobStatus.Blocked or JobStatus.Dead or JobStatus.ManualReview && (errorCode is null || !SkippedCodes.Contains(errorCode, StringComparer.Ordinal));
+
+    // The lines whose listing is closed for good when they answer everything the job's own confirmed rows left open, at least one;
+    // null when some line or field is neither confirmed by the job itself nor on such a variant.
+    public static IReadOnlyList<PriceInventoryPushLine>? SaleClosedCovers(IReadOnlyList<PriceInventoryPushLine> lines, IReadOnlySet<Guid> saleClosedVariants, IEnumerable<ConfirmedRow>? ownRows = null)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(saleClosedVariants);
+        var own = ownRows?.ToList() ?? [];
+        var closed = new List<PriceInventoryPushLine>();
+        foreach (var line in lines)
+        {
+            var open = new[] { true, false }.Where(stock => !(stock ? line.QuantityOmitted : line.PriceOmitted)
+                && !own.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && (stock ? row.Stock : row.Price))).Any();
+            if (!open) continue;
+            if (!saleClosedVariants.Contains(line.VariantId)) return null;
+            closed.Add(line);
+        }
+        return closed.Count > 0 ? closed : null;
+    }
+
+    // Plain words only: the codes and the reason, no job id or raw code.
+    public static string SaleClosedSummary(string? platformCode, IEnumerable<string> codes) =>
+        $"{SaleClosedPriceStock.ListNote(platformCode, [.. codes])} Panel bu ürünlere fiyat ve stok göndermiyor; pazaryerinin reddi sorun sayılmadı ve bu kayıt kapatıldı.";
 
     // Whether the request's outcome is settled enough to close the job: no record, or one closed as anything but UNRESOLVED;
     // an unclear request only with its record closed SUPERSEDED (every line confirmed by a later send, IND-007).
@@ -159,9 +194,15 @@ public static class PriceInventoryJobSupersession
                     .Select(x => new { x.IdempotencyKey, x.CompletedAt, x.Outcome }).ToListAsync(cancellationToken))
                 .GroupBy(x => x.IdempotencyKey, StringComparer.Ordinal)
                 .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
+            // The sale closure (SaleClosedPriceStock) is read only on a marketplace that has one, once per connection when a job needs it.
+            var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+            var closureReasons = PlatformProfile.TryOfIgnoreCase(platformCode)?.SaleReasonsRefusingPriceStock ?? [];
+            HashSet<Guid>? saleClosed = null;
             foreach (var job in jobs)
             {
-                if (!IsClosableFailure(job.Status, job.LastErrorCode) || currentBatches.Contains(job.Id)) continue;
+                var ordinary = IsClosableFailure(job.Status, job.LastErrorCode);
+                var byClosure = closureReasons.Count > 0 && IsSaleClosedCandidate(job.Status, job.LastErrorCode);
+                if (!ordinary && !byClosure || currentBatches.Contains(job.Id)) continue;
                 if (reconcileBusy && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal)) continue;
                 var effect = job.EffectIdempotencyKey is { } key && effects.TryGetValue(key, out var found)
                     ? new EffectState(true, found.CompletedAt, found.Outcome)
@@ -170,9 +211,24 @@ public static class PriceInventoryJobSupersession
                 var lines = LinesOf(job.PayloadJson);
                 if (lines.Count == 0) continue;
                 var review = job.Status == JobStatus.ManualReview;
-                var ownRows = review ? await OwnConfirmedRowsAsync(db, tenantId, job.Id, cancellationToken) : null;
-                var coveredAt = CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt, ownRows);
-                if (coveredAt is null) continue;
+                var ownRows = review || byClosure ? await OwnConfirmedRowsAsync(db, tenantId, job.Id, cancellationToken) : null;
+                var coveredAt = ordinary
+                    ? CoveredAt(lines, await ConfirmedRowsAsync(db, tenantId, connectionId, job.Id, lines, job.CompletedAt, cancellationToken), job.CompletedAt, review ? ownRows : null)
+                    : null;
+                if (coveredAt is null)
+                {
+                    if (!byClosure) continue;
+                    saleClosed ??= await SaleClosedVariantsAsync(db, tenantId, connectionId, closureReasons, cancellationToken);
+                    if (SaleClosedCovers(lines, saleClosed, ownRows) is not { } closedLines) continue;
+                    // The refusal's per-line records close first: a cancelled job is not read again, so they must not be left behind.
+                    await CloseSaleClosedLineRecordsAsync(db, tenantId, connectionId, platformCode, closedLines, now, cancellationToken);
+                    var shut = await Jobs.JobStateMachine.CancelWhereAsync(
+                        db.IntegrationJobs.Where(x => x.Id == job.Id && x.TenantId == tenantId && x.Status == job.Status),
+                        now, SaleClosedPriceStock.Code, SaleClosedSummary(platformCode, closedLines.Select(line => line.Barcode)), keepEarlierCompletedAt: true, cancellationToken);
+                    closed += shut;
+                    byTenant[tenantId] = byTenant.GetValueOrDefault(tenantId) + shut;
+                    continue;
+                }
                 // A race the pass may meet: the automatic send (PriceStockService › QueueAutomaticPushAsync) can hold this job,
                 // read to take its key, while it is closed here. That send's save then fails once (the new job's key is still
                 // this job's: DATABASE_DUPLICATE_KEY), nothing of it is kept, and the worker retries the send, whose next run
@@ -212,6 +268,38 @@ public static class PriceInventoryJobSupersession
             .Where(row => row.TenantId == tenantId && row.JobId == jobId && confirmed.Contains(row.Result))
             .Select(row => new ConfirmedRow(row.OfferId, row.Barcode, row.CreatedAt, row.NewQuantity != null, row.NewSalePrice != null))
             .ToListAsync(cancellationToken);
+    }
+
+    // The variants whose link on the connection reads a closure under which the marketplace refuses every price and stock write.
+    private static async Task<HashSet<Guid>> SaleClosedVariantsAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<string> reasons, CancellationToken cancellationToken)
+    {
+        var closedFor = reasons.ToArray();
+        return (await db.MarketplaceVariantLinks.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.SaleState == ListingSaleState.OffSale && x.SaleStateReason != null && closedFor.Contains(x.SaleStateReason))
+                .Select(x => x.VariantId).ToListAsync(cancellationToken))
+            .ToHashSet();
+    }
+
+    // The per-line records of the closed lines: the refusal's own row ("price-inventory:{connection}:{code}:{reason}") and a refused-price
+    // mark (TrendyolPriceRefusal) of the variant. No send carries those listings any more, so the records say nothing; a mark left open
+    // would keep the price out once the listing comes back. Saved before the job is closed.
+    private static async Task CloseSaleClosedLineRecordsAsync(AppDbContext db, Guid tenantId, Guid connectionId, string? platformCode, IReadOnlyList<PriceInventoryPushLine> lines,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var marks = lines.Select(line => TrendyolPriceRefusal.Key(connectionId, line.VariantId)).Distinct(StringComparer.Ordinal).ToArray();
+        var issues = await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && x.Code == TrendyolPriceRefusal.Code && marks.Contains(x.DedupeKey))
+            .ToListAsync(cancellationToken);
+        foreach (var prefix in lines.Select(line => $"price-inventory:{connectionId}:{line.Barcode}:").Distinct(StringComparer.Ordinal))
+            issues.AddRange(await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && x.Kind == null && x.DedupeKey.StartsWith(prefix))
+                .ToListAsync(cancellationToken));
+        if (issues.Count == 0) return;
+        var reason = $" {SaleClosedPriceStock.Note(platformCode).TrimEnd('.')}; kayıt kapatıldı.";
+        foreach (var issue in issues.DistinctBy(x => x.Id))
+        {
+            IssueRecorder.Close(issue, now);
+            issue.Summary += reason;
+        }
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // A run of the connection still running or paused may read a batch's status when it goes on (PriceStockService.FullStockReconcile).

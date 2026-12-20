@@ -262,6 +262,14 @@ purpose (`TurkeyTime.cs`).
   "Satışa Kapalı") has not been seen yet. Source: live staging 2026-10-07 above; `TrendyolJsonMapper.SaleStateReason`.
 - Display rule (owner, 6 Nov 2026, all marketplaces): a STOCK_ZERO closure is no closure in the products list, the
   publish card or the Satışa Kapalı filter (`ListingSaleState.ClosedBeyondStock`, server `OffSaleReasonCounts`).
+- Blacklisted = no price or stock write at all (live, read-only SQL 20 Dec 2026, `integration.price_stock_send_log` of the last 7
+  days joined to the links' sale state): BLACKLISTED 8 of 8 sends REJECTED, each line FAILED with "Satışa kapatılan ürünlerin fiyat
+  stoğu güncellenemez." (a stock-only line too, 19 Dec 21:02); ARCHIVED 55 of 55 and STOCK_ZERO 1,423 of 1,423 APPLIED. The offline
+  docs name no such refusal. Since 20 Dec 2026 a link read OFF_SALE/BLACKLISTED gets no send on any path (owner;
+  `PlatformProfile.SaleReasonsRefusingPriceStock`, `SaleClosedPriceStock`; the composer leaves it out and names it, the comparison
+  marks it SKIPPED, `PriceInventoryJobSupersession` closes the refused jobs once the read names the blacklist). A link not read, or read
+  with another reason, still goes. The text also fooled `TrendyolPriceRefusal` (it names "fiyat" and not "stok": "stoğu" folds to
+  "stogu"), which then sent the stock alone; "stog" and "satisa kapat" now count as other subjects.
 
 ## Satışa Aç / Kapat = archive (owner, 17 Dec 2026)
 - Closing a listing from the panel archives its barcodes, opening unarchives them (`TrendyolArchiveState.cs`,

@@ -433,6 +433,9 @@ public sealed class TrendyolPriceRefusalClassificationTests
     [InlineData("Bu ürün için çok sık fiyat güncellemesi yapılamaz.")]
     [InlineData("SİSTEM HATASI, fiyat güncellenemedi")]
     [InlineData("FİYAT GÜNCELLEME SINIRI AŞILDI")]
+    // Live 19 Dec 2026, a blacklisted barcode: names the sale closure and the stock, not the price alone.
+    [InlineData("Satışa kapatılan ürünlerin fiyat stoğu güncellenemez.")]
+    [InlineData("SATIŞA KAPATILAN ÜRÜNÜN FİYATI GÜNCELLENEMEZ")]
     public void AnythingElseIsNot(string reason) => Assert.False(TrendyolPriceRefusal.IsPriceRefusal([reason]));
 
     [Fact]

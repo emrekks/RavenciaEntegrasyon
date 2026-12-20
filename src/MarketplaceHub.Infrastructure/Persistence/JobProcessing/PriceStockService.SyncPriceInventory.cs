@@ -207,10 +207,9 @@ internal sealed partial class PriceStockService
         await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
         if (!current.Succeeded)
         {
-            // Everything left out waits for its Hepsiburada listing: the job says so instead of a plain success.
-            if (current.Error!.Code == "NO_EXTERNAL_CHANGES" && jobComposer.ListingPendingSkus.Count > 0)
-                return JobExecutionResult.SuccessWithNote("HEPSIBURADA_LISTING_PENDING", ListingPendingNote(jobComposer.ListingPendingSkus));
-            if (current.Error!.Code == "NO_EXTERNAL_CHANGES") return JobExecutionResult.Success();
+            // Everything left out waits for its Hepsiburada listing, or is closed for good on the marketplace (SaleClosedPriceStock:
+            // Trendyol's blacklist): the job says so instead of a plain success.
+            if (current.Error!.Code == "NO_EXTERNAL_CHANGES") return jobComposer.NothingBuiltResult(sync.Connection.PlatformCode);
             if (current.Error.Code == "INVENTORY_REQUIRED")
             {
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", current.Error.Code, current.Error.Message, cancellationToken);

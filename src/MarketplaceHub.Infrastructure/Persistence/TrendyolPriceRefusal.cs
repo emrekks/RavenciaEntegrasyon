@@ -104,11 +104,14 @@ internal static partial class TrendyolPriceRefusal
     }
 
     // Folded the same way as the text: lower case, ASCII letters (ı, i̇ → i; ş → s; ğ → g; ü → u; ö → o; ç → c).
+    // "stog" (stoğu, stoğa) and "satisa kapat" (kapatılan, kapatıldı): live 19 Dec 2026 Trendyol refused blacklisted barcodes with
+    // "Satışa kapatılan ürünlerin fiyat stoğu güncellenemez.", which this list missed, so it was taken for a price refusal and the
+    // next send went stock-only, refused the same way (SaleClosedPriceStock now keeps such listings out of every send).
     private static readonly string[] OtherSubjects =
     [
-        "stok", "stock", "quantity", "miktar", "adet", "envanter", "inventory",
+        "stok", "stog", "stock", "quantity", "miktar", "adet", "envanter", "inventory",
         "barkod", "barcode", "urun bulunamad", "bulunamad", "not found", "kayitli degil", "mevcut degil", "tanimsiz", "tanimli degil",
-        "onay", "approv", "arsiv", "archiv", "kilit", "lock", "blacklist", "kara liste", "satisa kapali", "silin", "delete",
+        "onay", "approv", "arsiv", "archiv", "kilit", "lock", "blacklist", "kara liste", "satisa kapali", "satisa kapat", "silin", "delete",
         "dakika", "minute", "istek", "request", "tekrar", "repeat", "too many", "rate",
         "sinir", "limit", "asil", "exceed", "frequent", "sik", "throttl", "429", "later", "sonra", "try again",
         "yetki", "auth", "token", "erisim", "access", "internal",
