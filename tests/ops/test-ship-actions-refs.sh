@@ -46,7 +46,7 @@ fresh_clone
 fresh_gh request
 
 # --- request -------------------------------------------------------------------------------------------------------------
-secrets=(SHIP_TOKEN=t RO_KEY=k RO_HOSTS=h)
+secrets=(HAS_SHIP_TOKEN=true HAS_RO_KEY=true HAS_RO_HOSTS=true)
 outputs="$work/outputs"
 : > "$outputs"
 summary="$work/summary"
@@ -56,6 +56,8 @@ assert_eq "sha=$feature branch=codex/topic" "$out" "a dispatch ships the branch 
 assert_contains "$(cat "$outputs")" "sha=$feature" "the sha is a step output"
 assert_contains "$(cat "$outputs")" "branch=codex/topic" "the branch is a step output"
 assert_contains "$(cat "$outputs")" "dry_run=false" "a dispatch without dry_run is a real ship"
+deadline="$(sed -n 's/^queue_deadline=//p' "$outputs")"
+assert_eq 170 "$(( (deadline - $(date +%s) + 30) / 60 ))" "the queue may wait until 170 min after the request (the rest of the 350 min job is for after the lock)"
 assert_eq "- \`sha=$feature branch=codex/topic\`" "$(cat "$summary")" "the result line is on the run's summary page too"
 
 out="$(req "${secrets[@]}" INPUT_TOPIC=codex/topic INPUT_SHA="$feature" INPUT_DRY_RUN=true)"
@@ -116,7 +118,7 @@ out="$(req INPUT_TOPIC=topic)" || status=$?
 assert_eq 1 "$status" "a real ship without the secrets stops before anything"
 assert_contains "$out" "not shipped: secret(s) not set: SHIP_TOKEN RAVENCIA_RO_SSH_KEY RAVENCIA_RO_KNOWN_HOSTS" "and names them"
 status=0
-out="$(req INPUT_TOPIC=topic INPUT_DRY_RUN=true SHIP_TOKEN=t)" || status=$?
+out="$(req INPUT_TOPIC=topic INPUT_DRY_RUN=true HAS_SHIP_TOKEN=true HAS_RO_KEY=false)" || status=$?
 assert_eq 0 "$status" "a dry run without them goes on"
 assert_contains "$out" "dry run: secret(s) not set: RAVENCIA_RO_SSH_KEY RAVENCIA_RO_KNOWN_HOSTS" "and says which are missing"
 
@@ -313,6 +315,29 @@ out="$(SHIP_DEPLOY_WAIT_TRIES=2 step deploy-wait "$sha")" || status=$?
 assert_eq 1 "$status" "no Deploy run is not live"
 assert_contains "$out" "not live yet: no finished Deploy run of $sha" "and says so"
 
+# Deploy's own concurrency cancels a waiting run when a later main commit queues behind it: superseded, not failed, when the
+# newer run's commit carries this one.
+shipped="$(remote main)"
+git checkout --quiet main
+git reset --quiet --hard "$shipped"
+commit next.txt "next" "the next ship"
+git push --quiet origin main
+next="$(git rev-parse HEAD)"
+two_runs() { printf '{"workflow_runs":[{"id":701,"head_sha":"%s","status":"%s","conclusion":%s,"run_attempt":1},{"id":700,"head_sha":"%s","status":"completed","conclusion":"cancelled","run_attempt":1}]}' "$1" "$2" "$3" "$shipped"; }
+fresh_gh deploy-superseded
+answer GET "$runs" 1 "$(two_runs "$next" in_progress null)"
+answer GET "$runs" 2 "$(two_runs "$next" completed '"success"')"
+out="$(step deploy-wait "$shipped")"
+assert_contains "$out" "deploy superseded: run 700 was cancelled; run 701 deploys ${next:0:12}, which carries ${shipped:0:12}" "a cancelled Deploy replaced by one that carries the commit is superseded"
+assert_contains "$out" "deploy: run 701 succeeded" "and the newer run is followed"
+fresh_gh deploy-cancelled
+answer GET "$runs" 1 "$(two_runs "$moved_main" completed '"success"')"
+status=0
+out="$(step deploy-wait "$shipped")" || status=$?
+assert_eq 1 "$status" "a cancelled Deploy that no newer run carries stops the ship"
+assert_contains "$out" "deploy cancelled: run 700; no newer Deploy run carries ${shipped:0:12}" "and says so"
+assert_contains "$out" "not live yet: deploy run 700 was cancelled" "it is not called live"
+
 # --- where the secrets are ------------------------------------------------------------------------------------------------
 # A push runs the workflow file of the pushed commit, any branch's: only jobs in the environment "ship" (open to main alone)
 # name a secret, and the ship job runs only for a dispatch on main. Read as text: no YAML library on the runner.
@@ -335,5 +360,10 @@ assert_contains "$jobs" "ship.yml ship secrets ship github.event_name == 'workfl
   "the ship job runs in the environment ship, for a dispatch on main only"
 assert_contains "$jobs" "live-check.yml check secrets ship github.ref == 'refs/heads/main'" "the live check too"
 assert_eq "" "$(grep -E ' secrets [^s]| secrets ship [^g]' <<<"$jobs" || true)" "no other job names a secret"
+# step <name>: the lines of that ship.yml step, up to the next one.
+step_block() { awk -v name="      - name: $1" '$0 == name { on = 1; print; next } on && /^      - name: / { exit } on { print }' "$repository_root/.github/workflows/ship.yml"; }
+assert_eq "" "$(step_block Request | grep -F 'secrets.' | grep -vF "!= ''" || true)" "the Request step sees only whether each secret is set"
+assert_contains "$(step_block "Queue for main")" "if: steps.request.outputs.dry_run != 'true'" "a dry run does not queue, so it never holds up a real ship"
+assert_contains "$(step_block "Queue for main")" "SHIP_QUEUE_DEADLINE: \${{ steps.request.outputs.queue_deadline }}" "the queue ends in the run's time budget"
 
 finish "ship actions refs"

@@ -61,32 +61,55 @@ status() {
 
 # The three image lines (caddy, api, worker), space-joined; a line that is not image names is withheld.
 images_line() {
-  local out line found=() field ok
+  local out line found=() fields field ok
   out="$(mktemp)"
   read_live "$out" bash "$prod_logs" images || { rm -f "$out"; return 1; }
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     ok=1
-    for field in ${line//,/ }; do image_ok "$field" || ok=""; done
+    IFS=, read -r -a fields <<<"$line"
+    for field in "${fields[@]}"; do image_ok "$field" || ok=""; done
     if [[ -n "$ok" ]]; then found+=("$line"); else found+=("(withheld)"); fi
   done < "$out"
   rm -f "$out"
   printf '%s' "${found[*]}"
 }
 
-# ship.sh's is_live: caddy runs the commit, and api and worker too, or (a web-only release) they still run one release whose
-# distance to the commit is web-only (deploy/scripts/release-scope.sh).
-is_live() {
+# all_on <field> <short sha>: every copy of a service (comma-joined) runs manual-<short sha>.
+all_on() {
+  local copies image
+  [[ -n "$1" ]] || return 1
+  IFS=, read -r -a copies <<<"$1"
+  for image in "${copies[@]}"; do [[ "$image" == *":manual-$2" ]] || return 1; done
+}
+
+# release_live <full sha> <images>: ship.sh's is_live: caddy runs the commit, and api and worker too, or (a web-only
+# release) they still run one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
+release_live() {
   local full="$1" edge api worker app_full short="${1:0:12}"
   read -r edge api worker _ <<<"$2"
-  all_new() { local image; [[ -n "$1" ]] || return 1; for image in ${1//,/ }; do [[ "$image" == *":manual-$short" ]] || return 1; done; }
-  all_new "$edge" || return 1
-  all_new "$api" && all_new "$worker" && return 0
+  all_on "$edge" "$short" || return 1
+  all_on "$api" "$short" && all_on "$worker" "$short" && return 0
   [[ "$api" == marketplacehub-app:manual-* && "$api" != *,* && "$api" == "$worker" ]] || return 1
   app_full="$(git rev-parse --verify --quiet "${api##*:manual-}^{commit}")" || return 1
   # shellcheck source=deploy/scripts/release-scope.sh
   source "$root/deploy/scripts/release-scope.sh"
   web_only_change "$app_full" "$full" && say "web-only release: api/worker keep ${api##*:manual-}"
+}
+
+# is_live <full sha> <images>: the release runs the commit, or a later main commit that carries it (a ship that came right
+# after this one, whose Deploy replaced this one's): then that release must be live by the same rule.
+is_live() {
+  local full="$1" edge release rel_full
+  read -r edge _ <<<"$2"
+  release="${edge%%,*}"
+  release="${release##*:manual-}"
+  [[ "$release" =~ ^[0-9a-f]{12}$ ]] || return 1
+  [[ "$release" == "${full:0:12}" ]] && { release_live "$full" "$2"; return; }
+  rel_full="$(git rev-parse --verify --quiet "$release^{commit}")" \
+    || { git fetch -q origin main 2>/dev/null; rel_full="$(git rev-parse --verify --quiet "$release^{commit}")"; } || return 1
+  git merge-base --is-ancestor "$full" "$rel_full" 2>/dev/null || return 1
+  release_live "$rel_full" "$2" && say "the release $release carries ${full:0:12}"
 }
 
 images() {

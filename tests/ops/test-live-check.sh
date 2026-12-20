@@ -107,6 +107,25 @@ printf '%s\n' "marketplacehub-edge:manual-${backend:0:12}" "marketplacehub-app:m
 status=0
 out="$(cd "$repo" && live images --expect "$backend" --tries 1)" || status=$?
 assert_eq 1 "$status" "a backend change is not live while api and worker run the old release"
+# A later main commit that carries this one is live (the next ship's Deploy replaced this one's): by the same rule.
+printf '%s\n' "marketplacehub-edge:manual-${backend:0:12}" "marketplacehub-app:manual-${backend:0:12}" "marketplacehub-app:manual-${backend:0:12}" > "$fake/images"
+out="$(cd "$repo" && live images --expect "$web" --tries 1)"
+assert_contains "$out" "the release ${backend:0:12} carries ${web:0:12}" "a release that carries the commit counts"
+assert_contains "$out" "live: " "and is called live"
+git -C "$repo" checkout --quiet -b side "$app"
+echo side > "$repo/src/MarketplaceHub.Web/side.ts"
+git -C "$repo" add --all && git -C "$repo" commit --quiet -m side
+side="$(git -C "$repo" rev-parse HEAD)"
+printf '%s\n' "marketplacehub-edge:manual-${side:0:12}" "marketplacehub-app:manual-${side:0:12}" "marketplacehub-app:manual-${side:0:12}" > "$fake/images"
+status=0
+out="$(cd "$repo" && live images --expect "$web" --tries 1)" || status=$?
+assert_eq 1 "$status" "a release that does not carry the commit is not live"
+# A copy list is split on commas without the shell expanding it: a "*" is withheld, never a file name.
+mkdir -p "$work/glob"
+touch "$work/glob/marketplacehub-edge:manual-aaaaaaaaaaaa"
+printf '%s\n' "*" "marketplacehub-app:manual-aaaaaaaaaaaa,*" "marketplacehub-app:manual-aaaaaaaaaaaa" > "$fake/images"
+out="$(cd "$work/glob" && live images)"
+assert_eq "images: (withheld) (withheld) marketplacehub-app:manual-aaaaaaaaaaaa" "$out" "a pattern in the answer is not expanded"
 
 # --- errors ----------------------------------------------------------------------------------------------------------------
 cat > "$fake/logs-api" <<'EOF'

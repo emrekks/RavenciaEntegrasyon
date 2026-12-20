@@ -2,31 +2,58 @@
 # The ship lock of the Ship workflow (.github/workflows/ship.yml): one ship at a time moves main, every request is served,
 # oldest first. GitHub's own `concurrency` keeps one pending run per group and cancels the older pending one, so it would
 # drop ships; this queue replaces it, as ship.sh's lock (<git-common-dir>/ship.lock) does on one computer.
-#   queue.sh enter <sha>   take a ticket: the branch ref ship-queue/<epoch ms>-<run id>-<run attempt> (pointing at the commit;
-#                          made with the workflow's GITHUB_TOKEN, so it starts no workflow, and gone again when the ship leaves)
-#   queue.sh wait          wait until no live ticket is older than this run's: this run then holds the lock
-#   queue.sh leave         give the ticket back (the workflow does it in an always() step, right after the push to main)
-# A ticket whose run has ended (a cancelled or killed run that never left) or was rerun as a newer attempt is stale and is
-# removed by the next ship that finds it ahead of itself. A run whose state cannot be read counts as alive: it is never
-# skipped on a doubt. Needs GH_TOKEN with contents: write (the refs) and GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT.
+#   queue.sh enter [<sha>]  take a ticket: the branch ref ship-queue/<epoch ms>-<run id>-<run attempt>
+#   queue.sh wait           wait for this run's turn, then hold the lock
+#   queue.sh leave          give the ticket and the lock back (the workflow does it in an always() step, right after the push)
+# Every ref points at main's commit (default origin/main), never at the commit being shipped: the refs are made with the
+# workflow's GITHUB_TOKEN, which may not create a ref that brings in a change to .github/workflows, and they add no commit
+# main does not have. They start no workflow and are gone when the ship leaves.
+# The order: a ticket's time is the runner's clock, but never older than the newest ticket already in the queue, so a runner
+# whose clock is behind does not jump ahead. The lock: a run that finds no live ticket older than its own and no other
+# run's lock ref, twice, SHIP_QUEUE_CONFIRM_SECONDS (15) apart, announces itself with the ref ship-lock/<ticket> and lists the
+# lock refs again. Alone, it holds the lock. If another run announced too, the newer ticket takes its ref back and waits, the
+# older one waits until the other's ref is gone (that run may already be shipping). So two runs never hold the lock at once,
+# even when a late ticket with an older time shows up while another run ships.
+# A ticket or lock ref whose run has ended (a cancelled or killed run that never left) or was rerun as a newer attempt is
+# stale and is removed by the next ship that finds it. A run whose state cannot be read counts as alive: it is never skipped
+# on a doubt. The wait ends at SHIP_QUEUE_DEADLINE (epoch seconds; the workflow sets it from the run's start, so a long wait
+# ends with a "not pushed" line instead of the job's time limit) or after SHIP_QUEUE_MAX_WAIT_SECONDS.
+# Needs GH_TOKEN with contents: write (the refs) and GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT.
 set -u
 # shellcheck source=.github/ship/common.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/common.sh"
 
 queue_prefix="heads/ship-queue"
+lock_prefix="heads/ship-lock"
 poll="${SHIP_QUEUE_POLL_SECONDS:-30}"
+confirm="${SHIP_QUEUE_CONFIRM_SECONDS:-15}"
 max_wait_seconds="${SHIP_QUEUE_MAX_WAIT_SECONDS:-$(( ${SHIP_QUEUE_MAX_WAIT_MINUTES:-240} * 60 ))}"
 # The ticket is written to a file between the steps of one job.
 ticket_file="${SHIP_TICKET_FILE:-${RUNNER_TEMP:-/tmp}/ship-ticket}"
+ticket_pattern='^[0-9]{13}-[0-9]+-[0-9]+$'
 
 now_ms() { date -u +%s%3N; }
 
-# Tickets sort by time, then run id, then attempt (numerically).
-sorted_tickets() {
+# names <prefix>: the ticket names under refs/<prefix>/, sorted by time, then run id, then attempt (numerically).
+names() {
   local body
-  body="$(ship_api "repos/$(ship_repo)/git/matching-refs/$queue_prefix/")" || return 1
-  jq -r '.[].ref' <<<"$body" | sed -n "s#^refs/$queue_prefix/##p" | grep -E '^[0-9]{13}-[0-9]+-[0-9]+$' | sort -t- -k1,1n -k2,2n -k3,3n
+  body="$(ship_api "repos/$(ship_repo)/git/matching-refs/$1/")" || return 1
+  jq -r '.[].ref' <<<"$body" | sed -n "s#^refs/$1/##p" | { grep -E "$ticket_pattern" || true; } | sort -t- -k1,1n -k2,2n -k3,3n
 }
+
+# older <a> <b>: ticket a comes before ticket b.
+older() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -t- -k1,1n -k2,2n -k3,3n | head -1)" == "$1" && "$1" != "$2" ]]; }
+
+# make_ref <ref under refs/> <sha>: creates it. A POST whose answer was lost may have worked (its retry then finds the ref
+# already there), so a failure is checked against the ref itself.
+make_ref() {
+  local body
+  ship_api -X POST "repos/$(ship_repo)/git/refs" -f "ref=refs/$1" -f "sha=$2" >/dev/null && return 0
+  body="$(ship_api "repos/$(ship_repo)/git/ref/$1")" || return 1
+  [[ "$(jq -r '.object.sha // ""' <<<"$body")" == "$2" ]]
+}
+
+drop_ref() { ship_api -X DELETE "repos/$(ship_repo)/git/refs/$1" >/dev/null 2>&1; }
 
 # alive <ticket>: 0 when its run still runs this attempt, 1 when it ended (stale), 2 when that could not be read.
 alive() {
@@ -44,6 +71,22 @@ alive() {
   return 0
 }
 
+# live_others <prefix> <own ticket>: the other live names under that prefix (stale ones are removed on the way).
+live_others() {
+  local list other
+  list="$(names "$1")" || return 1
+  while IFS= read -r other; do
+    [[ -n "$other" && "$other" != "$2" ]] || continue
+    alive "$other"
+    if (($? == 1)); then
+      echo "removing stale ${1#heads/} ref: $other" >&2
+      drop_ref "$1/$other"
+      continue
+    fi
+    echo "$other"
+  done <<<"$list"
+}
+
 # A label for log lines: the run's title (Ship <topic>) and when it took its ticket; titles are only printed when they are
 # made of the characters a topic may hold.
 label() {
@@ -55,10 +98,15 @@ label() {
 }
 
 enter() {
-  local sha="$1" ticket
+  local sha="${1:-}" ticket stamp newest
+  [[ -n "$sha" ]] || sha="$(git rev-parse --verify --quiet origin/main)"
   valid_sha "$sha" || { say "not pushed: bad commit for the ship ticket"; return 1; }
-  ticket="$(now_ms)-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:-1}"
-  if ! ship_api -X POST "repos/$(ship_repo)/git/refs" -f "ref=refs/$queue_prefix/$ticket" -f "sha=$sha" >/dev/null; then
+  stamp="$(now_ms)"
+  newest="$(names "$queue_prefix" | tail -1)"
+  newest="${newest%%-*}"
+  [[ "$newest" =~ ^[0-9]{13}$ ]] && ((newest >= stamp)) && stamp=$((newest + 1))
+  ticket="$stamp-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:-1}"
+  if ! make_ref "$queue_prefix/$ticket" "$sha"; then
     say "not pushed: the ship ticket could not be taken (GitHub API)"
     return 1
   fi
@@ -66,48 +114,73 @@ enter() {
   echo "ship ticket: $ticket"
 }
 
+# What this run waits for: "ticket <name>" for the first live ticket older than its own, else "lock <name>" for another
+# run's lock ref; nothing when the way is clear.
+blocker() {
+  local ticket="$1" tickets locks other
+  tickets="$(live_others "$queue_prefix" "$ticket")" || return 1
+  while IFS= read -r other; do
+    [[ -n "$other" ]] && older "$other" "$ticket" && { echo "ticket $other"; return 0; }
+  done <<<"$tickets"
+  locks="$(live_others "$lock_prefix" "$ticket")" || return 1
+  [[ -z "$locks" ]] || echo "lock $(head -1 <<<"$locks")"
+}
+
 wait_turn() {
-  local ticket sha start waited tickets other ahead state said="" said_at=0
+  local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced=""
   read -r ticket sha < "$ticket_file" || { say "not pushed: no ship ticket"; return 1; }
   start="$(date +%s)"
+  deadline=$((start + max_wait_seconds))
+  [[ "${SHIP_QUEUE_DEADLINE:-}" =~ ^[0-9]+$ ]] && ((SHIP_QUEUE_DEADLINE < deadline)) && deadline="$SHIP_QUEUE_DEADLINE"
   while true; do
     waited=$(($(date +%s) - start))
-    if ! tickets="$(sorted_tickets)"; then
-      ((waited >= max_wait_seconds)) && { say "not pushed: the ship queue could not be read for $((waited / 60)) min"; return 1; }
-      sleep "$poll"; continue
+    if (($(date +%s) >= deadline)); then
+      drop_ref "$lock_prefix/$ticket"
+      say "not pushed: waited $((waited / 60)) min for the ship lock; ship again"
+      return 1
     fi
+    if ! tickets="$(names "$queue_prefix")"; then sleep "$poll"; continue; fi
     if ! grep -qxF "$ticket" <<<"$tickets"; then
       # Someone removed it (it is never stale while this run runs): take the same place again.
-      ship_api -X POST "repos/$(ship_repo)/git/refs" -f "ref=refs/$queue_prefix/$ticket" -f "sha=$sha" >/dev/null \
-        && echo "ship ticket taken again: $ticket"
+      make_ref "$queue_prefix/$ticket" "$sha" && echo "ship ticket taken again: $ticket"
+      clear_since=""
       sleep "$poll"; continue
     fi
-    ahead=""
-    while IFS= read -r other; do
-      [[ "$other" == "$ticket" ]] && break
-      alive "$other"
-      state=$?
-      if ((state == 1)); then
-        echo "removing stale ship ticket: $other"
-        ship_api -X DELETE "repos/$(ship_repo)/git/refs/$queue_prefix/$other" >/dev/null || true
-        continue
+    if ! ahead="$(blocker "$ticket")"; then sleep "$poll"; continue; fi
+    if [[ -n "$ahead" ]]; then
+      clear_since=""
+      # Behind an older ticket (one that arrived late), this run's own lock ref goes: that ship waits for no lock ref of a
+      # newer one. It stays only while this run, the older of two that announced together, waits for the other to step back.
+      if [[ "$ahead" == ticket\ * && -n "$announced" ]]; then drop_ref "$lock_prefix/$ticket"; announced=""; fi
+      ahead="${ahead#* }"
+      # Said when the run waited for changes, and again every five minutes.
+      if [[ "$ahead" != "$said" ]] || (($(date +%s) - said_at >= 300)); then
+        say "waiting for ship lock: $(label "$ahead")"
+        said="$ahead"; said_at="$(date +%s)"
       fi
-      ahead="$other"
-      break
-    done <<<"$tickets"
-    if [[ -z "$ahead" ]]; then
+      sleep "$poll"; continue
+    fi
+    # Nobody ahead: once more after a pause, so a ticket or lock ref that was still on its way is seen.
+    if [[ -z "$clear_since" ]]; then clear_since="$(date +%s)"; sleep "$confirm"; continue; fi
+    (($(date +%s) - clear_since >= ${confirm%.*})) || { sleep "$confirm"; continue; }
+    if ! make_ref "$lock_prefix/$ticket" "$sha"; then sleep "$poll"; continue; fi
+    announced=1
+    if ! locks="$(live_others "$lock_prefix" "$ticket")"; then sleep "$poll"; continue; fi
+    if [[ -z "$locks" ]]; then
       echo "ship lock: held by this run"
       return 0
     fi
-    # Said when the ship ahead changes, and again every five minutes.
-    if [[ "$ahead" != "$said" ]] || (($(date +%s) - said_at >= 300)); then
-      say "waiting for ship lock: $(label "$ahead")"
-      said="$ahead"; said_at="$(date +%s)"
+    # Another run announced itself as well: the newer ticket steps back, the older one waits for the other's lock ref.
+    back_off=""
+    while IFS= read -r other; do older "$other" "$ticket" && back_off=1; done <<<"$locks"
+    if [[ -n "$back_off" ]]; then
+      drop_ref "$lock_prefix/$ticket"
+      announced=""
+      echo "ship lock: an older ship announced itself at the same time; waiting"
+    else
+      echo "ship lock: a newer ship announced itself at the same time; waiting until it steps back or ends"
     fi
-    if ((waited >= max_wait_seconds)); then
-      say "not pushed: waited $((waited / 60)) min for the ship lock"
-      return 1
-    fi
+    clear_since=""
     sleep "$poll"
   done
 }
@@ -116,16 +189,17 @@ leave() {
   local ticket
   [[ -f "$ticket_file" ]] || return 0
   read -r ticket _ < "$ticket_file"
-  ship_api -X DELETE "repos/$(ship_repo)/git/refs/$queue_prefix/$ticket" >/dev/null 2>&1 || true
+  drop_ref "$lock_prefix/$ticket"
+  drop_ref "$queue_prefix/$ticket"
   rm -f "$ticket_file"
   echo "ship lock: released"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-}" in
-    enter) enter "${2:?sha}" ;;
+    enter) enter "${2:-}" ;;
     wait) wait_turn ;;
     leave) leave ;;
-    *) echo "usage: queue.sh enter <sha> | wait | leave" >&2; exit 2 ;;
+    *) echo "usage: queue.sh enter [<sha>] | wait | leave" >&2; exit 2 ;;
   esac
 fi

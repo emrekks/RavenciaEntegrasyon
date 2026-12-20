@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # A fake `gh api` for the Ship workflow's script tests (tests/ops/test-ship-actions-*.sh, test-live-check.sh): GitHub kept as
 # files under $FAKE_GH_STATE. Every call is appended to calls.log as "<METHOD> <endpoint> <fields>".
-#   refs/<ref>                 a ref made with POST git/refs (content: its sha); listed by git/matching-refs, removed by DELETE
+#   refs/<ref>                 a ref made with POST git/refs (content: its sha); read by git/ref, listed by git/matching-refs,
+#                              removed by DELETE
+#   post-lost                  a number N: the next N ref POSTs make the ref but answer HTTP 502 (an answer lost on the way)
+#   refuse-refs                present: every ref POST answers HTTP 403
+#   on-lock-post               lines "<ref> <sha>": made right after the next ship-lock/* ref (another run announcing itself at
+#                              the same moment), then the file is removed
 #   runs/<id>                  a run: "<status> <run attempt> <title>"; "error" makes the API fail (HTTP 502); missing: HTTP 404;
 #                              a completed run concludes "success" unless runs/<id>.conclusion says otherwise
 #   answers/<key>.<n>          the n-th answer of any other call (the last one repeats); <key> is "<METHOD> <endpoint>" with
@@ -27,16 +32,31 @@ path="${endpoint#repos/*/*/}"
 
 case "$method $path" in
   "POST git/refs")
+    [[ -f "$state/refuse-refs" ]] && fail_with 403 "Resource not accessible by integration"
     ref="$(field ref)" sha="$(field sha)"
     target="$state/${ref}"
     mkdir -p "$(dirname -- "$target")"
     (set -o noclobber; printf '%s\n' "$sha" > "$target") 2>/dev/null || fail_with 422 "Reference already exists"
+    if [[ "$ref" == refs/heads/ship-lock/* && -f "$state/on-lock-post" ]]; then
+      while read -r other other_sha; do
+        mkdir -p "$(dirname -- "$state/$other")"
+        printf '%s\n' "$other_sha" > "$state/$other"
+      done < "$state/on-lock-post"
+      rm -f "$state/on-lock-post"
+    fi
+    lost="$(cat "$state/post-lost" 2>/dev/null || echo 0)"
+    if ((lost > 0)); then echo $((lost - 1)) > "$state/post-lost"; fail_with 502 "Bad Gateway"; fi
     echo "{\"ref\":\"$ref\"}"
     ;;
   "DELETE git/refs/"*)
     target="$state/refs/${path#git/refs/}"
     [[ -f "$target" ]] || fail_with 422 "Reference does not exist"
     rm -f "$target"
+    ;;
+  "GET git/ref/"*)
+    target="$state/refs/${path#git/ref/}"
+    [[ -f "$target" ]] || fail_with 404 "Not Found"
+    jq -n -c --arg r "refs/${path#git/ref/}" --arg s "$(cat "$target")" '{ref: $r, object: {sha: $s}}'
     ;;
   "GET git/matching-refs/"*)
     prefix="${path#git/matching-refs/}"

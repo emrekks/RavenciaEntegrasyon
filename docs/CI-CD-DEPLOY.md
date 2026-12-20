@@ -1027,6 +1027,14 @@ Başka bir Claude oturumuna mesaj göndermek (`mcp__claude-code-remote__send_mes
 
 ## Buluttan yayın ve canlı denetim
 
+**Sahibin kurulumu, bu sırayla:**
+
+1. `ship` environment'ını yalnız `main`'e açık olarak kur: Settings → Environments → New environment `ship` → Deployment branches
+   and tags: Selected branches and tags → `main` (onay isteyen kural yok). Var olmayan bir environment'ı adlandıran ilk çalışma onu
+   dal kuralı olmadan kendisi açar; bu yüzden önce bu adım.
+2. Gizli değerleri bu environment'a ekle (aşağıdaki tablo).
+3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
+
 `.github/workflows/ship.yml` (`Ship`) `ship.sh`'ın yaptığını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken
 de yayın olur. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu salt okunur `ravencia-ro` girişiyle okur.
 `ship.sh` yerel yol ve yedek olarak aynen durur. İkisi aynı kuralları uygular ama kilitleri ayrıdır (yerel kilit bir
@@ -1049,32 +1057,43 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
    kuru çalıştırma hangisinin eksik olduğunu yazıp sürer.
 2. O sha'nın daldaki Validate'i yeşil olmalı (`validate=0`); kırmızıysa `validate=1` ve başarısız işlerin adları.
-3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı (iş akışının kendi
-   anahtarıyla açılır, hiçbir iş akışı başlatmaz); en eski bilet `main`'e çıkar, sıradakiler bekler, her istek sırayla yayınlanır.
-   Çalışması bitmiş (iptal, öldürülmüş), yeniden denenmiş ya da silinmiş bir çalışmanın bileti öndeki yayın tarafından silinir;
-   durumu okunamayan çalışmanın bileti silinmez. En çok 240 dk beklenir. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta
-   yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın kaybolurdu.
+3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
+   çıkar, sıradakiler bekler, her istek sırayla yayınlanır. Biletin zamanı çalıştırıcının saatidir ama kuyruktaki en yeni biletten
+   eski olamaz (saati geri kalan bir çalıştırıcı öne geçmez). Önünde canlı bilet ve başka bir çalışmanın kilit dalı olmayan yayın bunu
+   `SHIP_QUEUE_CONFIRM_SECONDS` (15 sn) arayla iki kez görür, `ship-lock/<bilet>` dalıyla kendini duyurur ve kilit dallarını yeniden
+   listeler: yalnızsa kilit onundur. Aynı anda iki çalışma duyurduysa yenisi dalını geri alır, eskisi ötekinin dalı kalkana kadar
+   bekler; geç gelen eski zamanlı bir bilet de kilidi tutan çalışmanın dalını görüp bekler. Böylece iki çalışma kilidi birlikte
+   tutmaz. Cevabı kaybolan bir POST'tan sonra dalın kendisine bakılır (dal varsa POST işlemiştir). Biletler ve kilit dalları iş
+   akışının kendi anahtarıyla açılır, hiçbir iş akışı başlatmaz ve yayınlanan commit'e değil `main`'in commit'ine işaret eder: bu
+   anahtar `.github/workflows/` değişikliği getiren bir dal açamaz, `main`'deki bir commit ise hiçbir şey getirmez. Çalışması bitmiş
+   (iptal, öldürülmüş), yeniden denenmiş ya da silinmiş bir çalışmanın bileti ve kilit dalı sonraki yayın tarafından silinir; durumu
+   okunamayan çalışmanınki silinmez. Bekleme, istekten 170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
+   kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
+   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   kaybolurdu.
 4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
    yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
-5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet itmeden hemen
-   sonra (ya da çalışma durunca) bırakılır.
+5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
+   itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 6. O commit'in Deploy'u beklenir; yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden koşturulur
-   (`deploy rerun: …`), başka her hata yayını durdurur.
+   (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur. Deploy'un kendi `concurrency` grubu, arkasına yeni bir
+   `main` commit'i girince bekleyen çalışmayı iptal eder: yeni çalışmanın commit'i bu commit'i taşıyorsa yayın düşmez,
+   `deploy superseded: …` yazılır ve o çalışma izlenir; taşıyan yoksa `deploy cancelled: …` ile durur.
 7. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
    sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
+   Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
+   (`the release <sha> carries <sha>`).
 
-Kuru çalıştırma bütün kontrolleri yapar, birleşmeyi worktree'de dener (itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar,
-Deploy beklemez ve canlı imajları bir kez okur. `ship.sh`'tan alınmayanlar: tren (her istek kendi sırasında tek başına gider),
+Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. `ship.sh`'tan alınmayanlar: tren (her istek kendi sırasında tek başına gider),
 itmeden önce `check:fast` (Validate onu zaten koşar) ve yalnız üretilmiş dosyalarda (`openapi.v1.json`, servis anlık görüntüsü,
 `api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur; dalda birleştirip yeniden istenir ya da
 `ship.sh` ile yayınlanır.
 
-**Gizli değerler: `ship` environment'ı.** Settings → Environments → New environment `ship` → Deployment branches and tags: Selected
-branches and tags → `main`; onay isteyen kural yok. İlk çalışmadan önce kurulur: var olmayan bir environment'ı adlandıran iş onu bu
-kural olmadan kendisi açar. Değerler repo düzeyinde değil burada durur, çünkü push itilen dalın iş akışı dosyasını çalıştırır ve repo
+**Gizli değerler: `ship` environment'ı** (kurulum sırası bölümün başında). Değerler repo düzeyinde değil burada durur, çünkü push itilen dalın iş akışı dosyasını çalıştırır ve repo
 düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'den koşan işlere açıktır. Ship'in yayın işi yalnız
 `main` üzerinde dispatch ile, Live check yalnız `main`'de koşar; gizli değeri yalnız bu iki iş adlandırır
-(`tests/ops/test-ship-actions-refs.sh`).
+(`tests/ops/test-ship-actions-refs.sh`). İstek adımı gizli değerlerin kendisini değil, yalnız ayarlı olup olmadıklarını görür.
 
 | Secret (`ship` environment) | Değer |
 | --- | --- |

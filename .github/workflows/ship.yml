@@ -86,9 +86,10 @@ jobs:
           INPUT_TOPIC: ${{ inputs.topic }}
           INPUT_SHA: ${{ inputs.sha }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
-          SHIP_TOKEN: ${{ secrets.SHIP_TOKEN }}
-          RO_KEY: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
-          RO_HOSTS: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
+          # Whether each secret is set, not the secret itself.
+          HAS_SHIP_TOKEN: ${{ secrets.SHIP_TOKEN != '' }}
+          HAS_RO_KEY: ${{ secrets.RAVENCIA_RO_SSH_KEY != '' }}
+          HAS_RO_HOSTS: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS != '' }}
         run: |
           set -Eeuo pipefail
           git config user.name "github-actions[bot]"
@@ -102,12 +103,15 @@ jobs:
           BRANCH: ${{ steps.request.outputs.branch }}
         run: bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH"
 
+      # A dry run pushes nothing, so it does not queue and never holds up a real ship.
       - name: Queue for main
+        if: steps.request.outputs.dry_run != 'true'
         env:
-          SHA: ${{ steps.request.outputs.sha }}
+          # The time left for the queue: the rest of the job (merge Validate, Deploy, live) must fit in timeout-minutes.
+          SHIP_QUEUE_DEADLINE: ${{ steps.request.outputs.queue_deadline }}
         run: |
           set -Eeuo pipefail
-          bash .github/ship/queue.sh enter "$SHA"
+          bash .github/ship/queue.sh enter
           bash .github/ship/queue.sh wait
 
       - name: Merge a moved main

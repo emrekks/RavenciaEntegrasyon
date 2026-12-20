@@ -2,8 +2,8 @@
 # The steps of the Ship workflow (.github/workflows/ship.yml), ship.sh's (.claude/skills/ship/ship.sh) on a GitHub runner:
 #   forward                         a push of ship/<topic> or ship-dry/<topic>: dispatches the workflow on main for that commit
 #                                   (the ship itself only runs from main, where its secrets are) and removes the request branch
-#   request                         the dispatch's inputs (topic, sha, dry_run): writes topic, branch, sha and dry_run to
-#                                   $GITHUB_OUTPUT
+#   request                         the dispatch's inputs (topic, sha, dry_run): writes topic, branch, sha, dry_run and
+#                                   queue_deadline to $GITHUB_OUTPUT
 #   validate <sha> <branch>         waits for the Validate run of that commit on that branch: green or the ship stops
 #   merge <sha> <branch>            main moved: merges origin/main into the branch (pushed unless a dry run); output sha
 #   push-main <sha>                 pushes the commit to main only when main is its ancestor (not in a dry run)
@@ -58,11 +58,15 @@ request() {
   fi
   say "sha=$tip branch=$branch$([[ "$dry" == true ]] && echo " (dry run)")"
   out_kv topic "$topic"; out_kv branch "$branch"; out_kv sha "$tip"; out_kv dry_run "$dry"
-  # A real ship needs the push token and the read-only login; a dry run says what is missing and goes on.
+  # The queue's share of the job's time (timeout-minutes 350), counted from here: after the lock the merge Validate (up to
+  # 90 min), Deploy (60) and the live images (15) still have to fit, with a margin.
+  out_kv queue_deadline "$(($(date +%s) + ${SHIP_QUEUE_BUDGET_MINUTES:-170} * 60))"
+  # A real ship needs the push token and the read-only login; a dry run says what is missing and goes on. The workflow
+  # passes whether each secret is set (HAS_*), not the secret.
   local missing=()
-  [[ -n "${SHIP_TOKEN:-}" ]] || missing+=(SHIP_TOKEN)
-  [[ -n "${RO_KEY:-}" ]] || missing+=(RAVENCIA_RO_SSH_KEY)
-  [[ -n "${RO_HOSTS:-}" ]] || missing+=(RAVENCIA_RO_KNOWN_HOSTS)
+  [[ "${HAS_SHIP_TOKEN:-false}" == true ]] || missing+=(SHIP_TOKEN)
+  [[ "${HAS_RO_KEY:-false}" == true ]] || missing+=(RAVENCIA_RO_SSH_KEY)
+  [[ "${HAS_RO_HOSTS:-false}" == true ]] || missing+=(RAVENCIA_RO_KNOWN_HOSTS)
   if ((${#missing[@]})); then
     if [[ "$dry" == true ]]; then say "dry run: secret(s) not set: ${missing[*]} (environment ship, docs/CI-CD-DEPLOY.md)"
     else say "not shipped: secret(s) not set: ${missing[*]} (environment ship, docs/CI-CD-DEPLOY.md)"; return 1; fi
@@ -159,27 +163,39 @@ push_main() {
 }
 
 # The Deploy run of <sha> on main. A failure only of its step "SSH never connected" (GitHub's runner never reached the server,
-# so nothing ran there) is rerun once, as ship.sh does; any other failure is reported and not rerun.
+# so nothing ran there) is rerun once, as ship.sh does; any other failure is reported and not rerun. A run that Deploy's own
+# concurrency cancelled because a later main commit queued behind it is superseded, not failed: when a newer Deploy run's
+# commit carries this one, that run is followed instead.
 deploy_wait() {
-  local sha="$1" out id status conclusion attempt steps rerun_done="" tries="${SHIP_DEPLOY_WAIT_TRIES:-120}"
+  local sha="$1" target="$1" out id status conclusion attempt steps rerun_done="" tries="${SHIP_DEPLOY_WAIT_TRIES:-120}" newer
   valid_sha "$sha" || { say "not live yet: bad sha"; return 1; }
   for _ in $(seq 1 "$tries"); do
     out="$(ship_api "repos/$(ship_repo)/actions/workflows/deploy.yml/runs?branch=main&per_page=30")" || { sleep "$deploy_poll"; continue; }
-    read -r id status conclusion attempt < <(jq -r --arg sha "$sha" \
+    read -r id status conclusion attempt < <(jq -r --arg sha "$target" \
       '[.workflow_runs[] | select(.head_sha==$sha)][0] | [(.id // ""), (.status // ""), (.conclusion // "-"), (.run_attempt // "")] | join(" ")' <<<"$out")
     if [[ ! "$id" =~ ^[0-9]+$ || "$status" != completed ]]; then sleep "$deploy_poll"; continue; fi
     if [[ "$conclusion" == success ]]; then say "deploy: run $id succeeded"; return 0; fi
+    if [[ "$conclusion" == cancelled ]]; then
+      if newer="$(covering_run "$out" "$id" "$target")"; then
+        target="${newer#* }"
+        say "deploy superseded: run $id was cancelled; run ${newer% *} deploys ${target:0:12}, which carries ${sha:0:12}"
+        continue
+      fi
+      say "deploy cancelled: run $id; no newer Deploy run carries ${sha:0:12}"
+      say "not live yet: deploy run $id was cancelled"
+      return 1
+    fi
     steps="$(ship_api "repos/$(ship_repo)/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
       | jq -r '.jobs[].steps[] | [.name, (.conclusion // "")] | join("|")' 2>/dev/null)" || steps=""
     [[ -n "$steps" ]] || { sleep "$deploy_poll"; continue; }
     if [[ -n "$rerun_done" ]]; then
-      [[ "$rerun_done" == "$attempt" ]] && { sleep "$deploy_poll"; continue; }
+      [[ "$rerun_done" == "$id/$attempt" ]] && { sleep "$deploy_poll"; continue; }
       say "deploy rerun: run $id failed again (attempt $attempt); not rerun again"
       say "not live yet: deploy run $id failed"
       return 1
     fi
     if grep -qxF 'SSH never connected|failure' <<<"$steps"; then
-      rerun_done="$attempt"
+      rerun_done="$id/$attempt"
       if [[ "${DRY_RUN:-false}" != true ]] && ship_api -X POST "repos/$(ship_repo)/actions/runs/$id/rerun-failed-jobs" >/dev/null; then
         say "deploy rerun: run $id requested (the SSH connection to the server never got through; nothing ran there)"
       else
@@ -195,6 +211,18 @@ deploy_wait() {
     return 1
   done
   say "not live yet: no finished Deploy run of $sha after $((tries * deploy_poll / 60)) min"
+  return 1
+}
+
+# covering_run <runs JSON> <cancelled run id> <sha>: "<run id> <sha>" of the oldest Deploy run listed after the
+# cancelled one whose main commit carries <sha> (git fetches main for it).
+covering_run() {
+  local run head
+  git fetch -q origin main 2>/dev/null
+  while read -r run head; do
+    if [[ ! "$run" =~ ^[0-9]+$ ]] || ! valid_sha "$head"; then continue; fi
+    git merge-base --is-ancestor "$3" "$head" 2>/dev/null && { echo "$run $head"; return 0; }
+  done < <(jq -r --argjson id "$2" '.workflow_runs | (map(.id) | index($id)) as $i | .[:$i] | reverse[] | "\(.id) \(.head_sha)"' <<<"$1")
   return 1
 }
 
