@@ -127,4 +127,21 @@ describe('the filter-wide price and stock window', () => {
     expect(notice.title).toBe('Stoklar Kısmen Güncellendi')
     expect(notice.details).toEqual([{ label: 'Stok başka bir işlemle değişti.', value: 'B', tone: 'error' }])
   })
+
+  // Write-flow review (20 Dec 2026): a double click on Uygula asks once, a double click on the question's button writes once.
+  it('writes once on a double click on Uygula and on the question', async () => {
+    const onDone = vi.fn()
+    await open('stock', onDone)
+    type('Miktar (Adet)', '0')
+    const apply = button('Uygula')!
+    await act(async () => { apply.click(); apply.click() })
+    await until(() => Boolean(document.querySelector('.rv-confirm-dialog')))
+    expect(document.querySelectorAll('.rv-confirm-dialog')).toHaveLength(1)
+    const yes = button('2 Varyantı Güncelle')!
+    await act(async () => { yes.click(); yes.click() })
+    await until(() => onDone.mock.calls.length > 0)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(sent).toHaveLength(1)
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
 })
