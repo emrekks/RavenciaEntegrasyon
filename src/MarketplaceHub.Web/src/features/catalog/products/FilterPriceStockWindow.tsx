@@ -4,9 +4,10 @@
 // The window reads the filter's variants (use-filter-variants.ts), says what changes and what is left out with its reason,
 // asks once more with the count, and writes through the quick edit's Kaydet (filter-price-stock.ts). A variant the server refuses
 // (another person changed it, an order moved its stock) is named in the result.
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useConfirmDialog } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import type { NotificationDetail } from '../../../shared/notifications'
 import { RrModal } from '../../../shared/ui/rr-components'
@@ -39,7 +40,7 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
   const [action, setAction] = useState<StockAction>('SET')
   const [amount, setAmount] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const running = useRef(false)
+  const running = useSubmitLock()
   const column = columns.find(item => item.id === columnId) ?? columns[0]
   const percent = operation === 'PERCENT_UP' || operation === 'PERCENT_DOWN'
   const typed = mode === 'price' ? Boolean(sale.trim() || list.trim()) : Boolean(amount.trim())
@@ -60,13 +61,13 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
             skippedCount(plan.plan.skipped) ? `${count(skippedCount(plan.plan.skipped))} atlanacak` : ''].filter(Boolean).join(', ')
 
   async function apply() {
-    if (!plan?.ok || !plan.plan.cells.length || running.current) return
+    if (!plan?.ok || !plan.plan.cells.length || running.held) return
     const products = models(plan.plan.cells.map(cell => cell.cardId))
     const question = 'by' in plan.plan
       ? priceConfirmation({ products, plan: plan.plan, column, operation })
       : stockConfirmation({ products, plan: plan.plan, action })
     if (!await confirm({ title: question.title, confirmLabel: question.confirmLabel, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> })) return
-    running.current = true
+    if (!running.take()) return
     setProgress({ done: 0, total: plan.plan.cells.length })
     const onProgress = (done: number, total: number) => setProgress({ done, total })
     const failures: Array<{ sku: string; message: string }> = []
@@ -82,7 +83,7 @@ export function FilterPriceStockWindow({ mode, target, connections, onClose, onD
         failures.push(...result.failed.map(failure => ({ sku: failure.sku, message: failure.message })))
       }
     } finally {
-      running.current = false
+      running.release()
       setProgress(null)
     }
     const skipped = skippedCount(plan.plan.skipped)

@@ -9,6 +9,7 @@ import { allocateStock, stockedUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
 import { sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
+import { useSubmitLock } from '../../shared/hooks/useSubmitLock'
 import { finalizedWithFor, finalizedWithLabels, type FinalizedWith } from './return-finalized-with'
 import { ReturnFinalizedWithChoice } from './ReturnFinalizedWithChoice'
 import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
@@ -120,6 +121,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
   // "Tümünü Stoğa Ekle": the picked products whose approved lines map to a local stock record (as each switch allows).
   const stockEligibleKeys = chosenByGroup.filter(entry => entry.rows.every(row => row.hasInventoryMapping)).map(entry => entry.group.key)
 
+  const approving = useSubmitLock()
   const approve = useMutation({
     mutationFn: () => {
       const body = JSON.stringify({
@@ -165,6 +167,11 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     }
   })
 
+  // One press, one decision: a second click before isPending is drawn sent the request again under the same key, and its
+  // "still running" answer was told as a failed approval while the first went through (write-flow review, 20 Dec 2026).
+  const approveOnce = () => {
+    void approving.run(() => approve.mutateAsync()).catch(() => undefined)
+  }
   const canSubmit = chosenRows.length > 0 && (!finalizedWithChoice || finalizedWith !== '')
   const toggle = (key: string) => setSelected(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])
   const toggleStock = (key: string) => setStockKeys(current => current.includes(key) ? current.filter(value => value !== key) : [...current, key])
@@ -186,7 +193,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     foot={<>
       <span className="rr-note">{stockRequests.length > 0 && <>Stoğa Eklenecek: <b>+{stockQuantity.toLocaleString('tr-TR')} adet</b></>}</span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={approve.isPending}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={approve.isPending || loading || !canSubmit} onClick={() => approve.mutate()}>{approve.isPending ? 'Gönderiliyor…' : 'Onayla'}</button>
+      <button type="button" className="rr-btn rr-primary" disabled={approve.isPending || loading || !canSubmit} onClick={approveOnce}>{approve.isPending ? 'Gönderiliyor…' : 'Onayla'}</button>
     </>}
   >
     <section className="rr-osum" aria-label="Sipariş bilgileri">

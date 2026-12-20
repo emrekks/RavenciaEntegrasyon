@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError, hubApi } from '../../shared/api'
 import { approvalStockSentence, ReturnApproveDialog, type ReturnApproveOrderInfo, type ReturnApproveRow } from './ReturnApproveDialog'
 
 vi.mock('../../shared/api', async importOriginal => ({
@@ -146,5 +147,54 @@ describe('ReturnApproveDialog', () => {
     expect(approvalStockSentence(true, 2, false)).toBe(' ve stok 2 adet artırıldı')
     expect(approvalStockSentence(true, 0, false)).toBe(' ama stok artırılamadı; stok kararını iade detayından verin')
     expect(approvalStockSentence(true, 0, true)).toBe(', stok bir sonraki eşitlemede eklenecek')
+  })
+
+  // Write-flow review (20 Dec 2026): the decision goes to the marketplace. One press is one request; pressing again after an
+  // answered failure is a new request, after no answer the same one again (the claim's version is in the key).
+  describe('sending the decision', () => {
+    const keys: string[] = []
+    // What the next requests meet, in order: a server error (an HTTP answer), no answer at all, or the approval.
+    const answers: Array<'ok' | 'network' | 'server-error'> = []
+    const onDone = vi.fn()
+    const renderClaim = (claimId: string) => act(() => root.render(<QueryClientProvider client={client}>
+      <ReturnApproveDialog open claimId={claimId} version={3} marketplaceName="Trendyol" order={order} rows={rows} loading={false} error={null} onClose={() => {}} onDone={onDone} />
+    </QueryClientProvider>))
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+
+    beforeEach(() => {
+      keys.length = 0
+      answers.length = 0
+      onDone.mockReset()
+      vi.mocked(hubApi).mockImplementation(async (_path: string, init?: RequestInit) => {
+        keys.push(new Headers(init?.headers).get('Idempotency-Key')!)
+        const next = answers.shift() ?? 'ok'
+        if (next === 'network') throw new TypeError('Failed to fetch')
+        if (next === 'server-error') throw new ApiRequestError('Beklenmeyen bir hata oluştu; yeniden deneyin.', 500, 'INTERNAL_ERROR')
+        return { lines: [], stockPendingNextSync: false } as never
+      })
+    })
+    afterEach(() => { vi.mocked(hubApi).mockImplementation(async () => { throw new Error('the dialog must not send anything in this test') }) })
+
+    it('a double click on Onayla sends the decision once', async () => {
+      renderClaim('send-once')
+      await act(async () => { approveButton().click(); approveButton().click() })
+      await settle()
+      expect(keys).toHaveLength(1)
+      expect(onDone.mock.calls.map(call => call[1])).toEqual(['success'])
+    })
+
+    it('a press after a server error is a new request; a press after a lost answer sends the same request again', async () => {
+      renderClaim('send-again')
+      answers.push('server-error', 'network', 'ok')
+      for (let press = 0; press < 3; press++) {
+        await act(async () => { approveButton().click() })
+        await settle()
+      }
+      expect(keys).toHaveLength(3)
+      expect(keys[0]).toMatch(/^return-action:send-again:v3:/u)
+      expect(keys[1]).not.toBe(keys[0])
+      expect(keys[2]).toBe(keys[1])
+      expect(onDone.mock.calls.map(call => call[1])).toEqual(['error', 'error', 'success'])
+    })
   })
 })

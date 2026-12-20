@@ -88,6 +88,8 @@ const api = vi.hoisted(() => {
     products,
     gate: null as null | Promise<void>,
     posts: [] as Array<{ productIds: string[]; connectionIds: string[] }>,
+    // The next bulk publication requests that fail with no answer (write-flow review: a send that throws).
+    failPublish: 0,
     inFlight: 0,
     maxInFlight: 0,
     // Hepsiburada has no mapping of the panel category until the card's "Kategori Eşle" saves one.
@@ -114,6 +116,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/products/bulk-publication-jobs') {
       const body = JSON.parse(String(init?.body))
       api.posts.push(body)
+      if (api.failPublish > 0) { api.failPublish--; throw new TypeError('Failed to fetch') }
       return { queued: body.productIds.length * body.connectionIds.length, skipped: 0, failed: [] }
     }
     const product = /^\/products\/(p\d+)$/.exec(path)?.[1]
@@ -167,7 +170,7 @@ beforeEach(() => {
   container = document.createElement('main')
   document.body.append(container)
   root = createRoot(container)
-  api.gate = null; api.posts = []; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
+  api.gate = null; api.posts = []; api.failPublish = 0; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
   api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
@@ -239,6 +242,32 @@ describe('BulkPublishDialog readiness', () => {
     await act(async () => { button('Yayınla').click() })
     await settle(3)
     expect(api.posts).toEqual([{ productIds: ['p7'], connectionIds: ['ty'] }])
+  })
+
+  // Write-flow review (20 Dec 2026): a double click on Yayınla queues the publication jobs once.
+  it('a double click on Yayınla sends the run once', async () => {
+    await render(['p6', 'p7'])
+    await settle()
+    act(() => cardButton().click())
+    const publish = button('Yayınla')
+    await act(async () => { publish.click(); publish.click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p7'], connectionIds: ['ty'] }])
+  })
+
+  // The lock goes with a send that failed: the next press of Yayınla runs again.
+  it('a press after a send that failed sends the run again', async () => {
+    api.failPublish = 1
+    await render(['p6', 'p7'])
+    await settle()
+    act(() => cardButton().click())
+    await act(async () => { button('Yayınla').click() })
+    await settle(3)
+    expect(api.posts).toHaveLength(1)
+    expect(button('Yayınla').disabled).toBe(false)
+    await act(async () => { button('Yayınla').click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p7'], connectionIds: ['ty'] }, { productIds: ['p7'], connectionIds: ['ty'] }])
   })
 
   it('locks a store where every record has gaps', async () => {

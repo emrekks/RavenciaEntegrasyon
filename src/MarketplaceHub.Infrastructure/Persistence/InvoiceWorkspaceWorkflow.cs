@@ -172,6 +172,16 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             db.ChangeTracker.Clear();
             return new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Bu paket için eşzamanlı bir fatura işlemi oluştu. Güncel durumu yenileyin; tekrar mali fatura oluşturulmadı.");
         }
+        catch (Exception exception) when (SerializableWriteRetry.IsLockConflict(exception))
+        {
+            // Two confirmations of one order at once (write-flow review, 20 Dec 2026): the one that waited on the order lock
+            // read before the other committed, and PostgreSQL refuses its draft with 40001 (or a deadlock or a lock wait that
+            // ran out), wrapped by the execution strategy, not a DbUpdateException. Nothing of the item was saved; it is the
+            // same concurrent write as above, answered per item, so the other items of the request keep their answers. The
+            // transaction is rolled back when it is disposed on return (also when PostgreSQL ended it at its commit).
+            db.ChangeTracker.Clear();
+            return new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Bu paket için eşzamanlı bir fatura işlemi oluştu. Güncel durumu yenileyin; tekrar mali fatura oluşturulmadı.");
+        }
     }
 
     // The preview of one package, stage by stage in the order the rules ask; a stage's refusal is the answer. The order,

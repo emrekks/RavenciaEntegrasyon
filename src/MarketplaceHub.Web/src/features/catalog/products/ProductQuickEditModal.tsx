@@ -21,7 +21,8 @@ import { PanelSelect, type PanelSelectOption } from '../../../shared/PanelSelect
 import { appliedListText, mirroredListHint, raisedListPrice, type PriceOperation } from './quick-price-operations'
 import { draftedPrices, listPassHint, MirrorListCheck, PriceStepFields, QuickPriceCell, QuickPriceInput, QuickStockInput, valueKindOf, valueLabels, type PriceSide } from './quick-edit-price-parts'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
-import { savePriceCellsFor, useSaveOnce, type PriceCellDraft } from './quick-edit-price-save'
+import { savePriceCellsFor, type PriceCellDraft } from './quick-edit-price-save'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
 import { useMatrixSelection } from './quick-edit-selection'
@@ -178,7 +179,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const removePriceDrafts = priceDrafts.remove
   useEffect(() => { if (settledPriceKey) removePriceDrafts(settledPriceKey.split('\n')) }, [settledPriceKey, removePriceDrafts])
   const selection = useMatrixSelection(selectable); const activeSelection = selection.ids
-  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSaveOnce(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET'); const [mirrorList, setMirrorList] = useState(true)
+  const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSubmitLock(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET'); const [mirrorList, setMirrorList] = useState(true)
   // Where a price change goes: the panel's own price (preset: it sends nothing to a marketplace) or one channel the
   // person picks (its offer updated, or created when the variant has none there). The screen never picks a channel.
   // The per-variant table: stock, the panel price and every channel's price side by side, each saved on its own.
@@ -384,7 +385,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   // the stock this window opened with (a change made meanwhile is refused, not undone); every price cell is saved on its
   // own and a refused one stays a draft with its reason. A saved draft leaves; the rest keep their mark.
   async function saveDrafts() {
-    if (saving || draft || !saveOnce.start()) return
+    if (saving || draft || !saveOnce.take()) return
     setSaving(true); setNotice(''); setRowErrors({})
     const byId = new Map(variants.map(item => [item.variant.id, item]))
     const failures: Array<{ sku: string; message: string }> = []
@@ -441,7 +442,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       priceDrafts.remove(done)
     } finally {
       await onChanged().catch(() => undefined)
-      saveOnce.end(); setSaving(false)
+      saveOnce.release(); setSaving(false)
     }
     setRowErrors(errors)
     const saved = [stockSaved ? `${stockSaved} varyantın stoğu` : '', priceSaved ? `${priceSaved} fiyat hücresi` : '', followSaved ? `${followSaved} kanalda Özel Fiyat seçimi` : '', costSaved ? `${costSaved} varyantın maliyeti` : ''].filter(Boolean).join(', ')

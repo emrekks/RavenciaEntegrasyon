@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useConfirmDialog } from '../../../shared/components'
+import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
 import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../../shared/job-outcome-notice'
@@ -26,6 +27,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 export type BulkPlatformUpdateNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean }
 
 const shownProducts = 8
+const format = (value: number) => value.toLocaleString('tr-TR')
 
 // One row per reason, with the products and stores it stopped (the first few named).
 function bulkUpdateFailureDetails(failures: ReadonlyMap<string, string[]>): NotificationDetail[] {
@@ -54,9 +56,9 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
   const [editedPreferences, setEditedPreferences] = useState<PlatformUpdatePreferences | null>(null)
   const preferences = editedPreferences ?? platformUpdatePreferencesFrom(choice.record)
   const [submitting, setSubmitting] = useState(false)
+  const sendLock = useSubmitLock()
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const listRecords = useMemo(() => new Map(products.map(product => [product.id, product])), [products])
-  const format = (value: number) => value.toLocaleString('tr-TR')
   const modelOf = useCallback((id: string) => productFamilyKey(listRecords.get(id), id), [listRecords])
   // Products as the list counts them: models (a model's colour cards are one row).
   const modelCount = (list: ReadonlyArray<{ id: string }>) => new Set(list.map(record => modelOf(record.id))).size
@@ -89,7 +91,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       connection,
       capabilities: productUpdateCapabilities(connection.platformCode),
       blockReason: count ? undefined : `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ürünlerin hiçbiri bu mağazada yayında değil`,
-      detail: count ? `${count.toLocaleString('tr-TR')}/${records.length.toLocaleString('tr-TR')} ürün bu mağazada yayında` : undefined,
+      detail: count ? `${format(count)}/${format(records.length)} ürün bu mağazada yayında` : undefined,
       manualWritesEnabled: manualWrites.get(connection.id)
     }
   }), [manualWrites, records, scope, updateConnections])
@@ -142,10 +144,21 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       const question = bulkUpdateConfirmation({ products: models(requests.map(request => request.productId)), stores, pictureCodes: codes, heldBack: models(heldBack.map(record => record.id)) })
       if (!await confirm({ title: question.title, confirmLabel: question.confirmLabel, message: <>{question.lines.map(line => <p key={line}>{line}</p>)}</> })) return
     }
-    setSubmitting(true)
-    setProgress({ done: 0, total: requests.length })
-    // One id for this send: İşlem Takibi lists a model's cards of it as one row.
-    const outcomes = await sendBulkUpdates(requests, sendCorrelationHeader(newSendCorrelationId()), (done, total) => setProgress({ done, total }))
+    // One send per press: a second click before `submitting` is drawn queued every job again under new keys (write-flow review,
+    // 20 Dec 2026; the server's dedup caught the jobs, the window still told two starts). The lock and the busy state go
+    // when the send ends, failed or not.
+    const outcomes = await sendLock.run(async () => {
+      setSubmitting(true)
+      setProgress({ done: 0, total: requests.length })
+      try {
+        // One id for this send: İşlem Takibi lists a model's cards of it as one row.
+        return await sendBulkUpdates(requests, sendCorrelationHeader(newSendCorrelationId()), (done, total) => setProgress({ done, total }))
+      } finally {
+        setSubmitting(false)
+        setProgress(null)
+      }
+    })
+    if (!outcomes) return
     const followed: FollowedJob[] = []
     const failures = new Map<string, string[]>()
     // The variants the server left out of a card's update (a Hepsiburada size not on Hepsiburada yet), by store.
@@ -162,16 +175,14 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
       if (outcome.jobId) followed.push({ jobId: outcome.jobId, platformName, what, label: titleOf(request.productId), update: true })
     }
-    setSubmitting(false)
-    setProgress(null)
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
     const failedCount = [...failures.values()].reduce((sum, items) => sum + items.length, 0)
     const queuedCount = requests.length - failedCount
     const lines = [
-      `${queuedCount.toLocaleString('tr-TR')} güncelleme işi kuyruğa alındı (${ready.length.toLocaleString('tr-TR')} ürün, ${pickedIds.length.toLocaleString('tr-TR')} mağaza).`,
-      ...(heldBack.length ? [`${heldBack.length.toLocaleString('tr-TR')} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
-      ...(waiting.length ? [`${waiting.length.toLocaleString('tr-TR')} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
-      ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
+      `${format(queuedCount)} güncelleme işi kuyruğa alındı (${format(ready.length)} ürün, ${format(pickedIds.length)} mağaza).`,
+      ...(heldBack.length ? [`${format(heldBack.length)} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
+      ...(waiting.length ? [`${format(waiting.length)} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
+      ...(failedCount ? [`${format(failedCount)} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
       ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
       ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
     ]

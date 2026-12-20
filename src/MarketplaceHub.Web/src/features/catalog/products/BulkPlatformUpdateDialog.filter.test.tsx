@@ -97,3 +97,57 @@ describe('Ürün Bilgilerini Güncelle over a filter', () => {
     expect(onDone.mock.calls[0][0].lines).toContain('1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.')
   })
 })
+
+// Write-flow review (20 Dec 2026): Gönder of a selection (no question first) on a double click, and a bulk answer that queues
+// some jobs and refuses others. The title is the field picked.
+describe('Ürün Bilgilerini Güncelle over a selection', () => {
+  const connections = [testConnection({ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Trendyol' }), testConnection({ id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Ravencia HB' })]
+  const bulkRequests = () => hubApi.mock.calls.filter(([path]) => path === '/products/bulk-update-jobs')
+  async function openSelection(onDone: (notice: unknown) => void, refuse: (item: { productId: string; connectionId: string }) => boolean = () => false) {
+    const fallback = hubApi.getMockImplementation()!
+    hubApi.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/settings/platform-update') return { version: 1, settings: platformUpdateChoiceRecord({ fields: ['TITLE'], openGroups: ['product', 'shipping', 'sales'] }, null) }
+      if (path === '/products/bulk-update-jobs') {
+        const items = JSON.parse(String(init?.body)).items as Array<{ productId: string; connectionId: string }>
+        sent.push(...items)
+        return { items: items.map((item, index) => refuse(item) ? { status: 409, code: 'JOB_ALREADY_RUNNING', message: 'Bu ürün için güncelleme zaten sürüyor.' } : { status: 202, jobId: `job-${index}` }) }
+      }
+      return fallback(path, init)
+    })
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><BulkPlatformUpdateDialog productIds={['a', 'b', 'c']} cardCount={3} connections={connections} products={cards} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>)
+    })
+    await until(() => stateOf('Ürün c') === 'Zorunlu eksik: Desi' && !button('Gönder')?.disabled)
+  }
+
+  it('a double click on Gönder queues the jobs once', async () => {
+    const onDone = vi.fn()
+    await openSelection(onDone)
+    const send = button('Gönder')!
+    await act(async () => { send.click(); send.click() })
+    await until(() => onDone.mock.calls.length > 0)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(bulkRequests()).toHaveLength(1)
+    expect(sent).toHaveLength(2)
+    expect(onDone.mock.calls.filter(([notice]) => String(notice.title).startsWith('Toplu Güncelleme'))).toHaveLength(1)
+  })
+
+  it('says how many jobs were queued and how many were refused, with each refusal named', async () => {
+    const onDone = vi.fn()
+    await openSelection(onDone, item => item.productId === 'b')
+    await act(async () => { button('Gönder')!.click() })
+    await until(() => onDone.mock.calls.length > 0)
+    expect(sent.map(item => `${(item as { productId: string }).productId}-${(item as { connectionId: string }).connectionId}`).sort()).toEqual(['a-ty', 'b-ty'])
+    const notice = onDone.mock.calls[0][0]
+    expect([notice.title, notice.kind]).toEqual(['Toplu Güncelleme Kısmen Başladı', 'error'])
+    // a waits on Hepsiburada (its pictures go there with every update), c is held back, b's job is refused: one job queued.
+    expect(notice.lines).toEqual([
+      '1 güncelleme işi kuyruğa alındı (2 ürün, 2 mağaza).',
+      '1 ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.',
+      '1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.',
+      '1 iş oluşturulamadı; nedenleri bildirimlerde.'
+    ])
+    expect(JSON.stringify(notice.details)).toContain('Bu ürün için güncelleme zaten sürüyor.')
+    expect(JSON.stringify(notice.details)).toContain('Ürün b')
+  })
+})

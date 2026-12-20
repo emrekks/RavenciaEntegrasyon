@@ -9,6 +9,7 @@ import { allocateStock, totalUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
 import { newIdempotencyKey } from '../../shared/idempotency'
+import { useSubmitLock } from '../../shared/hooks/useSubmitLock'
 import type { ReturnReasonSummary } from './return-reference-presentation'
 import { bulkApproveConfirmText, bulkDecisionCommand, bulkStartNotice, type BulkStartNotice } from './return-bulk-approve'
 import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
@@ -82,6 +83,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   const [reasonId, setReasonId] = useState('')
   const [explanation, setExplanation] = useState('')
   const [running, setRunning] = useState(false)
+  const runLock = useSubmitLock()
   // Approving asks once more ("2 sipariş ve 2 ürün onaylanacak…") before anything is sent.
   const [confirming, setConfirming] = useState(false)
   const singlePlatform = new Set(items.map(item => item.platformCode.toUpperCase())).size === 1
@@ -129,7 +131,10 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
 
   // One request for every return; the window closes at once and the start is told as one notice. Nothing goes to a
   // marketplace from here: the server's jobs send each decision as the instant decision does.
-  async function run() {
+  // One run at a time: a second click before `running` is drawn started a second run under a new key (write-flow review,
+  // 20 Dec 2026).
+  const run = () => runLock.run(startRun)
+  async function startRun() {
     setRunning(true)
     const body = JSON.stringify({
       action: mode,

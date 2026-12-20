@@ -202,6 +202,42 @@ describe('ProductQuickEditModal drafts', () => {
     expect(bar()?.textContent).toContain('Başarısız')
   })
 
+  // Write-flow review (20 Dec 2026): a Kaydet the server answers in part. The saved stock leaves the drafts and is not sent
+  // again; the refused one stays a draft, and the next Kaydet sends only it, as a request of its own (a new key).
+  it('after a partly saved Kaydet the next Kaydet sends only the refused stock, under a new key', async () => {
+    const { ApiRequestError } = await import('../../../shared/api')
+    let refuse = true
+    const single = async (path: string, init?: RequestInit) => {
+      sent.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : {} })
+      if (refuse && path === '/inventory/v1/on-hand') throw new ApiRequestError('Stok başka bir işlemle değişti.', 409, 'STOCK_CHANGED')
+      return {} as never
+    }
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path !== bulkWritesPath) return single(path, init)
+      batches.push({ key: (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key'], cells: JSON.parse(String(init?.body)).rows.length })
+      return answerBulkWrites(init, single) as never
+    })
+    await render()
+    await type(stockBox('SKU-1'), '9')
+    await type(stockBox('SKU-2'), '7')
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(batches.map(batch => batch.cells)).toEqual([2])
+    expect(stockBox('SKU-1').value).toBe('9')
+    expect(stockBox('SKU-1').closest('.rr-draft')).not.toBeNull()
+    expect(stockBox('SKU-2').closest('.rr-draft')).toBeNull()
+    expect(bar()?.textContent).toContain('1 varyantın stoğu kaydedildi, 1 değişiklik kaydedilemedi. SKU-1: stok: Stok başka bir işlemle değişti.')
+
+    refuse = false
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(batches.map(batch => batch.cells)).toEqual([2, 1])
+    expect(batches[1].key).toMatch(/^variant-bulk-writes:/)
+    expect(batches[1].key).not.toBe(batches[0].key)
+    expect(sent.filter(call => call.path === '/inventory/v2/on-hand')).toHaveLength(1)
+    expect(sent.filter(call => call.path === '/inventory/v1/on-hand')).toHaveLength(2)
+  })
+
   it('closing with a draft asks first; staying keeps it, leaving drops it', async () => {
     await render()
     await type(stockBox('SKU-1'), '9')

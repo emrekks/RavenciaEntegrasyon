@@ -318,6 +318,32 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
+  // Write-flow review (20 Dec 2026): Kaydet pressed twice before the first press's state is drawn (a double click, Enter twice).
+  async function submitTwice(intent: 'save' | 'create') {
+    const button = q<HTMLButtonElement>(`button[data-submit-intent="${intent}"]`)
+    fixture.state.log.length = 0
+    await act(async () => { button.form!.requestSubmit(button); button.form!.requestSubmit(button) })
+    await settle()
+    return fixture.state.log.filter(entry => entry.method !== 'GET')
+  }
+
+  it('update: Kaydet pressed twice at once saves once', async ({ expect }) => {
+    await renderAt('/products/p1')
+    setValue(titleInput(), 'Yonca Desen Elbise Yeni')
+    await settle()
+    const writes = await submitTwice('save')
+    expect(writes.filter(entry => entry.method === 'PATCH' && entry.path === '/products/p1')).toHaveLength(1)
+    expect(fixture.state.title).toBe('Yonca Desen Elbise Yeni')
+  })
+
+  it('create: Ürünü Oluştur pressed twice at once creates once', async ({ expect }) => {
+    await renderAt('/products/new', { duplicateProductId: 'p1' })
+    setValue(titleInput(), 'Kopya Ürün')
+    await fillRows('IKIZ')
+    const writes = await submitTwice('create')
+    expect(writes.filter(entry => entry.method === 'POST' && entry.path === '/products')).toHaveLength(1)
+  })
+
   it('update with a media change: two new files', async ({ expect }) => {
     await renderAt('/products/p1')
     pickFiles(['yeni-1.jpg', 'yeni-2.jpg'])
