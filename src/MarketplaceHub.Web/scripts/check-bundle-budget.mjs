@@ -1,17 +1,32 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 // The bundle budget, run after `npm run build` (npm run check:bundle, CI "Check frontend bundle budget").
-//   1. The main chunks (what every first visit loads) stay under fixed limits.
-//   2. WEB-ALTYAPI-14: every other chunk (a page, a dialog, shared code) may not grow more than its headroom over the
+//   1. The first visit: every script and stylesheet dist/index.html loads (the entry, its modulepreloads, the stylesheets,
+//      the screen-width sheets too: a browser downloads a sheet whose media does not match as well) may weigh, compressed,
+//      no more than initialLoadBudgetBytes together. Compressed means what Caddy sends: the .br copy the build writes next to
+//      each file (scripts/precompress-assets.mjs), the file itself where the build wrote none (smaller than 1 KiB, or brotli
+//      did not shrink it). This is what a user waits for; a page's lazy chunk does not count until the page opens.
+//   2. The main chunks stay under fixed raw limits: the main stylesheet close to its size today.
+//   3. WEB-ALTYAPI-14: every other chunk (a page, a dialog, shared code) may not grow more than its headroom over the
 //      size bundle-budget-baseline.json records for it, and all JavaScript together neither. A new chunk may not be
 //      larger than the biggest page chunk allowed. A change that has to grow a chunk records the new sizes with
 //      `node scripts/check-bundle-budget.mjs --write-baseline` after a build, so the growth is seen in review.
-const assetsDirectory = join(process.cwd(), 'dist', 'assets')
-const baselineFile = join(process.cwd(), 'scripts', 'bundle-budget-baseline.json')
-const budgets = [
+// The total of all JavaScript stays as well: the first-visit budget does not see the lazy chunks, and only the total bounds
+// how many new chunks may appear.
+
+/**
+ * The first-visit budget (20 Dec 2026): 248.7 KiB brotli measured on origin/main 42c140583 (JavaScript 171.8 KiB, CSS
+ * 76.8 KiB), plus 4.3 KiB. A fixed number in code, not in the baseline: --write-baseline never moves it, and raising it is a
+ * code change reviewed on its own (move the code that grew into a lazy chunk first).
+ */
+export const initialLoadBudgetBytes = 253 * 1024
+
+/** The raw limits of the main chunks. The main stylesheet: 451.6 KiB on 20 Dec 2026 (the limit was 672 KiB). */
+export const mainBudgets = [
   { pattern: /^index-[^/]+\.js$/, label: 'ana JavaScript', maximumBytes: 450 * 1024 },
-  { pattern: /^index-[^/]+\.css$/, label: 'ana CSS', maximumBytes: 672 * 1024 }
+  { pattern: /^index-[^/]+\.css$/, label: 'ana CSS', maximumBytes: 460 * 1024 }
 ]
 // A chunk may grow by 10 % of its recorded size, and by 4 KiB at least (a small chunk would fail on any edit otherwise).
 const headroom = bytes => Math.max(Math.ceil(bytes * 0.1), 4 * 1024)
@@ -21,41 +36,91 @@ const largestChunkMaximumBytes = 350 * 1024
 // The recorded baseline moves with --write-baseline, so without a fixed ceiling every re-recording would raise the
 // budget by another 10 %; neither the check nor --write-baseline goes past this number. Raising it is a code change
 // reviewed on its own (split or lazy-load the largest chunks first: ProductEditorPages, MappingPages, ReportsPage, world-map).
-const totalJsCeilingBytes = 3666 * 1024
+export const totalJsCeilingBytes = 3666 * 1024
 
-const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
-const assets = readdirSync(assetsDirectory).map(name => ({ name, bytes: statSync(join(assetsDirectory, name)).size }))
-const failures = []
-for (const budget of budgets) {
-  const asset = assets.find(candidate => budget.pattern.test(candidate.name))
-  if (!asset) {
-    failures.push(`${budget.label} çıktısı bulunamadı.`)
-    continue
+export const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
+
+/** The scripts and stylesheets an index.html loads, by the path it asks for ("/assets/index-x.js"); fonts and icons are left out. */
+export function initialLoadReferences(html) {
+  const references = []
+  for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+    const source = /\b(?:src|href)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]
+    if (!source || !/\.(?:js|css)(?:[?#].*)?$/i.test(source) || /^(?:[a-z]+:)?\/\//i.test(source)) continue
+    const isScript = /^<script\b/i.test(tag)
+    const relation = /\brel\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1].toLowerCase().split(/\s+/) ?? []
+    if (isScript || relation.includes('modulepreload') || relation.includes('stylesheet')) references.push(source.replace(/[?#].*$/, ''))
   }
-  const size = kib(asset.bytes)
-  const limit = `${(budget.maximumBytes / 1024).toFixed(0)} KiB`
-  console.log(`${budget.label}: ${asset.name} (${size} / ${limit})`)
-  if (asset.bytes > budget.maximumBytes) failures.push(`${budget.label} bütçeyi aşıyor: ${size} > ${limit}.`)
+  return [...new Set(references)]
 }
 
-// Chunks by name without the content hash ("ProductEditorPages.js"); a few names repeat (shared.js), so each name holds
-// its chunks' sizes, largest first, and is compared size by size.
-const code = assets.filter(asset => /\.(js|css)$/.test(asset.name))
-const stem = name => name.replace(/-[A-Za-z0-9_-]{8}(\.(?:js|css))$/, '$1')
-const isPageChunk = name => !/^(index|vendor-[^-]+)-/.test(name)
-const chunks = {}
-for (const asset of code.filter(asset => isPageChunk(asset.name))) (chunks[stem(asset.name)] ??= []).push(asset.bytes)
-for (const sizes of Object.values(chunks)) sizes.sort((a, b) => b - a)
-const totalJs = code.filter(asset => asset.name.endsWith('.js')).reduce((sum, asset) => sum + asset.bytes, 0)
+/**
+ * Reads what the first visit downloads from a built dist folder: each file's raw size and the size sent compressed (its .br
+ * copy, else the file itself). `missing` lists the references with no file behind them.
+ */
+export function readInitialLoad(distDirectory) {
+  const html = readFileSync(join(distDirectory, 'index.html'), 'utf8')
+  const files = []
+  const missing = []
+  for (const reference of initialLoadReferences(html)) {
+    const path = join(distDirectory, reference.replace(/^\//, ''))
+    if (!existsSync(path)) {
+      missing.push(reference)
+      continue
+    }
+    const bytes = statSync(path).size
+    files.push({ path: reference, bytes, compressedBytes: existsSync(`${path}.br`) ? statSync(`${path}.br`).size : bytes })
+  }
+  return { files, missing }
+}
 
-if (process.argv.includes('--write-baseline') && totalJs > totalJsCeilingBytes) {
-  failures.push(`Toplam JavaScript mutlak tavanın üstünde: ${kib(totalJs)} > ${kib(totalJsCeilingBytes)}; taban yazılmadı.`)
-} else if (process.argv.includes('--write-baseline')) {
-  const sorted = Object.fromEntries(Object.entries(chunks).sort(([a], [b]) => a.localeCompare(b)))
-  writeFileSync(baselineFile, `${JSON.stringify({ totalJs, chunks: sorted }, null, 2)}\n`)
-  console.log(`Parça tabanı yazıldı: ${Object.keys(sorted).length} ad, toplam JavaScript ${kib(totalJs)}.`)
-} else {
-  const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
+/** The first-visit verdict: the compressed total against the budget. */
+export function judgeInitialLoad({ files, missing }, budgetBytes = initialLoadBudgetBytes) {
+  const sum = (list, key) => list.reduce((total, file) => total + file[key], 0)
+  const compressed = sum(files, 'compressedBytes')
+  const failures = missing.map(reference => `index.html ${reference} dosyasını yüklüyor ama dosya dist içinde yok.`)
+  if (compressed > budgetBytes) failures.push(`İlk açılış bütçeyi aşıyor: sıkıştırılmış ${kib(compressed)} > ${kib(budgetBytes)}.`)
+  const scripts = files.filter(file => /\.js$/.test(file.path))
+  const sheets = files.filter(file => /\.css$/.test(file.path))
+  const summary = `ilk açılış (sıkıştırılmış, ${files.length} dosya): ${kib(compressed)} / ${kib(budgetBytes)}` +
+    ` (JavaScript ${kib(sum(scripts, 'compressedBytes'))}, CSS ${kib(sum(sheets, 'compressedBytes'))}; açık hali ${kib(sum(files, 'bytes'))})`
+  return { compressed, failures, summary }
+}
+
+/** The raw limits of the main chunks over the assets ({ name, bytes }). */
+export function judgeMainChunks(assets, budgets = mainBudgets) {
+  const failures = []
+  const lines = []
+  for (const budget of budgets) {
+    const asset = assets.find(candidate => budget.pattern.test(candidate.name))
+    if (!asset) {
+      failures.push(`${budget.label} çıktısı bulunamadı.`)
+      continue
+    }
+    const limit = `${(budget.maximumBytes / 1024).toFixed(0)} KiB`
+    lines.push(`${budget.label}: ${asset.name} (${kib(asset.bytes)} / ${limit})`)
+    if (asset.bytes > budget.maximumBytes) failures.push(`${budget.label} bütçeyi aşıyor: ${kib(asset.bytes)} > ${limit}.`)
+  }
+  return { failures, lines }
+}
+
+/**
+ * The chunks by name without the content hash ("ProductEditorPages.js"); a few names repeat (shared.js), so each name holds
+ * its chunks' sizes, largest first, and is compared size by size. `totalJs` counts every script, the main ones included.
+ */
+export function measureChunks(assets) {
+  const code = assets.filter(asset => /\.(js|css)$/.test(asset.name))
+  const stem = name => name.replace(/-[A-Za-z0-9_-]{8}(\.(?:js|css))$/, '$1')
+  const isPageChunk = name => !/^(index|vendor-[^-]+)-/.test(name)
+  const chunks = {}
+  for (const asset of code.filter(asset => isPageChunk(asset.name))) (chunks[stem(asset.name)] ??= []).push(asset.bytes)
+  for (const sizes of Object.values(chunks)) sizes.sort((a, b) => b - a)
+  const totalJs = code.filter(asset => asset.name.endsWith('.js')).reduce((sum, asset) => sum + asset.bytes, 0)
+  return { chunks, totalJs }
+}
+
+/** Each chunk against its recorded size and headroom, and all JavaScript against the baseline's total and the ceiling. */
+export function judgeChunks({ chunks, totalJs }, baseline) {
+  const failures = []
   for (const [name, sizes] of Object.entries(chunks)) {
     const recorded = baseline.chunks[name] ?? []
     sizes.forEach((bytes, index) => {
@@ -65,13 +130,51 @@ if (process.argv.includes('--write-baseline') && totalJs > totalJsCeilingBytes) 
     })
   }
   const totalLimit = Math.min(baseline.totalJs + Math.ceil(baseline.totalJs * 0.1), totalJsCeilingBytes)
-  console.log(`toplam JavaScript: ${kib(totalJs)} / ${kib(totalLimit)}`)
   if (totalJs > totalLimit) failures.push(`Toplam JavaScript bütçeyi aşıyor: ${kib(totalJs)} > ${kib(totalLimit)}.`)
   const largest = Object.entries(chunks).flatMap(([name, sizes]) => sizes.map(bytes => ({ name, bytes }))).sort((a, b) => b.bytes - a.bytes).slice(0, 5)
-  console.log(`en büyük sayfa parçaları: ${largest.map(chunk => `${chunk.name} ${kib(chunk.bytes)}`).join(', ')}`)
+  const lines = [
+    `toplam JavaScript: ${kib(totalJs)} / ${kib(totalLimit)}`,
+    `en büyük sayfa parçaları: ${largest.map(chunk => `${chunk.name} ${kib(chunk.bytes)}`).join(', ')}`
+  ]
+  return { failures, lines }
 }
 
-if (failures.length) {
-  console.error(failures.join('\n'))
-  process.exitCode = 1
+function main() {
+  const distDirectory = join(process.cwd(), 'dist')
+  const assetsDirectory = join(distDirectory, 'assets')
+  const baselineFile = join(process.cwd(), 'scripts', 'bundle-budget-baseline.json')
+  const assets = readdirSync(assetsDirectory).map(name => ({ name, bytes: statSync(join(assetsDirectory, name)).size }))
+  const failures = []
+
+  // Without the .br copies every file would count at its raw size: the build was not `npm run build` (vite build alone).
+  if (!assets.some(asset => asset.name.endsWith('.br'))) failures.push('dist/assets içinde .br yok: önce npm run build (sıkıştırma adımıyla) çalışmalı.')
+  else {
+    const initialLoad = judgeInitialLoad(readInitialLoad(distDirectory))
+    console.log(initialLoad.summary)
+    failures.push(...initialLoad.failures)
+  }
+
+  const mainChunks = judgeMainChunks(assets)
+  for (const line of mainChunks.lines) console.log(line)
+  failures.push(...mainChunks.failures)
+
+  const measured = measureChunks(assets)
+  if (process.argv.includes('--write-baseline') && measured.totalJs > totalJsCeilingBytes) {
+    failures.push(`Toplam JavaScript mutlak tavanın üstünde: ${kib(measured.totalJs)} > ${kib(totalJsCeilingBytes)}; taban yazılmadı.`)
+  } else if (process.argv.includes('--write-baseline')) {
+    const sorted = Object.fromEntries(Object.entries(measured.chunks).sort(([a], [b]) => a.localeCompare(b)))
+    writeFileSync(baselineFile, `${JSON.stringify({ totalJs: measured.totalJs, chunks: sorted }, null, 2)}\n`)
+    console.log(`Parça tabanı yazıldı: ${Object.keys(sorted).length} ad, toplam JavaScript ${kib(measured.totalJs)}.`)
+  } else {
+    const verdict = judgeChunks(measured, JSON.parse(readFileSync(baselineFile, 'utf8')))
+    for (const line of verdict.lines) console.log(line)
+    failures.push(...verdict.failures)
+  }
+
+  if (failures.length) {
+    console.error(failures.join('\n'))
+    process.exitCode = 1
+  }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

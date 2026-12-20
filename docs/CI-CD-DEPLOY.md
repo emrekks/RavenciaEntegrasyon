@@ -1113,5 +1113,6 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `fast-deploy.sh` testleri yine koşar.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
   yeniden derletmez. Build cache 7 gün korunur (disk 15 GB altına düşerse tamamı silinir).
-- Frontend CSS bundle bütçesi (`check-bundle-budget.mjs`, 672 KiB) sınırda; aşılırsa Validate kırmızı olur
+- Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 253 KiB (20 Ara: 248,7),
+  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3666 KiB; aşılırsa Validate kırmızı olur
   ve Deploy çalışmaz.
