@@ -262,12 +262,36 @@ describe('a tag assignment over 2.000 records', () => {
     apiState.calls = []
     apiState.assign = (body, call) => { if (call > 1) throw new Error('Sunucuya ulaşılamadı.'); return { modelCount: models(body), addedCount: models(body), removedCount: 0 } }
     const close = vi.fn()
-    await render(<TagAssignPopover productIds={productIds} cards={cards} rowCount={2000} close={close} />)
+    const onDone = vi.fn()
+    await render(<TagAssignPopover productIds={productIds} cards={cards} rowCount={2000} close={close} onDone={onDone} />)
     await act(async () => { box('İndirim').click() })
     await act(async () => { button('Uygula').click() })
     await settle()
     expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('1.999 ürün kartına uygulandı; kalan 1 katalog kaydına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
     expect(close).not.toHaveBeenCalled()
+
+    // Write-flow review (20 Dec 2026): Uygula again sends the whole change again under new keys, the saved part too; the server
+    // skips a tag a model already carries (ProductTagsPostgreSqlTests: an assignment is idempotent), so nothing is written twice
+    // and the result counts every model the change reached.
+    apiState.calls = []
+    apiState.assign = body => ({ modelCount: models(body), addedCount: 0, removedCount: 0 })
+    await act(async () => { button('Uygula').click() })
+    await settle()
+    expect(apiState.calls.filter(call => call.path === '/catalog/product-tags/assignments').map(call => (call.body.productIds as string[]).length)).toEqual([2000, 1])
+    expect(onDone).toHaveBeenCalledWith({ added: 1, removed: 0, modelCount: 2000 })
+    expect(close).toHaveBeenCalled()
+  })
+
+  // Write-flow review (20 Dec 2026): one press of Uygula is one request, a double click too.
+  it('a double click on Uygula sends the change once', async () => {
+    const onDone = vi.fn()
+    await render(<TagAssignPopover productIds={['a1', 'b1']} cards={cards} rowCount={2} close={vi.fn()} onDone={onDone} />)
+    await act(async () => { box('İndirim').click() })
+    const apply = button('Uygula')
+    await act(async () => { apply.click(); apply.click() })
+    await settle()
+    expect(apiState.calls.filter(call => call.path === '/catalog/product-tags/assignments')).toHaveLength(1)
+    expect(onDone).toHaveBeenCalledTimes(1)
   })
 })
 

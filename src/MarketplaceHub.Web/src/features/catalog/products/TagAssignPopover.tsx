@@ -38,6 +38,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const applying = useRef(false)
   const typed = tagDisplayName(search)
   const typedKey = tagNameKey(typed)
   const searchKey = tagSearchKey(typed)
@@ -80,7 +81,9 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
   }
 
   async function apply() {
-    if (!changes || busy) return
+    // One press, one request: a second click before `busy` is drawn sent the change again (write-flow review, 20 Dec 2026).
+    if (!changes || busy || applying.current) return
+    applying.current = true
     setBusy(true)
     try {
       const modelCount = await assignProductTags(productIds, add, remove, cards)
@@ -97,6 +100,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
         setProblem(tagPartialMessage(err, notificationError(err.reason, 'Etiketler kaydedilemedi.').message))
       } else setProblem(notificationError(err, 'Etiketler kaydedilemedi.').message)
     } finally {
+      applying.current = false
       setBusy(false)
     }
   }
