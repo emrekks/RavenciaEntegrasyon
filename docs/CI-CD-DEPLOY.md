@@ -1005,9 +1005,20 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
 - `appsettings.Development.json` (API) yayın çıktısına ve imaja girmez (`CopyToPublishDirectory=Never`);
   CI `image-app` işi bunu denetler.
 
+## Uygulamanın gizli dosyaları
+
+API ve Worker gizli değerlerini Compose secret dosyalarından okur: ortamda `Bölüm__Anahtar_FILE` dosyanın yolunu verir
+(`/run/secrets/...`), uygulama açılırken dosyayı okuyup değeri `Bölüm:Anahtar`'a koyar
+(`src/MarketplaceHub.Infrastructure/DependencyInjection.cs` › `ApplyFileBackedSecrets`). Yalnız uygulamanın kendi anahtarları
+okunur: `ConnectionStrings:AppDb`, `Security:CredentialKey`, `DataProtection:CertificatePassword`, `Alerts:HostSyncToken`,
+`Bootstrap:OwnerPassword` (`src/MarketplaceHub.Infrastructure/DependencyInjection.cs` › `FileBackedSecrets`). Adı verilen dosya
+yoksa, boşsa ya da 64 KB'tan büyükse uygulama açılmaz. Ortamın öteki `*_FILE` değişkenleri (`SSL_CERT_FILE`,
+`NIX_SSL_CERT_FILE`, `FONTCONFIG_FILE` gibi) gizli değer sayılmaz, okunmaz. `deploy/`'a yeni bir gizli dosya eklenirse liste de
+aynı committe güncellenir: `tests/MarketplaceHub.Application.Tests/FileBackedSecretsTests.cs` ikisinin aynı olduğunu denetler.
+
 ## Bulut oturumları
 
-Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. Kurallar: `CLAUDE.md` "Cloud sessions".
+Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
 
 Başka bir Claude oturumuna mesaj göndermek (`mcp__claude-code-remote__send_message`) `.claude/settings.json`'daki `permissions.allow` kuralıyla sorulmadan çalışır; öteki araçlar oturumun izin moduna göre sorar.
 
