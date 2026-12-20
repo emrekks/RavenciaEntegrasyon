@@ -4,21 +4,23 @@
 //   node tests/visual/route-shard.mjs <index> <count>     the route names of slice <index> (0-based), comma separated, for --only
 import { routes } from './routes.mjs'
 
-// Seconds a route costs across the three route-bound checks (design sweep, phone layers, phone sheets), from Validate
-// 50062125836 (17 Dec 2026): 19 s + 0.27 s per opened phone layer + 0.5 s per phone window (the counts are in each slice's
-// artifact, phone-layers.json and phone-sheets.json). A route that is not listed counts as DEFAULT_SECONDS; when a slice
-// runs far longer than the others, measure again and update the table.
+// Seconds a route costs across the three route-bound checks (design sweep, phone layers, phone sheets). 20 Dec 2026, from the
+// six slices of Validate 50627278361 and 50623792388: each check's step time in a slice was shared among the slice's routes in
+// proportion to a first estimate (design sweep: 2 s + 0.6 s per shot + 0.35 s per layer, from design-sweep.log; phone layers:
+// 3 s + 0.27 s per opened layer, from phone-layers.json; phone sheets: 3 s + 0.9 s per window, from phone-sheets.json), and the
+// two runs averaged. The old table (17 Dec) put 486 s in one slice and 299 s in another of the same run. A route that is not
+// listed counts as DEFAULT_SECONDS; when a slice runs far longer than the others, measure again and update the table.
 export const ROUTE_SECONDS = {
-  'products': 185, 'reports': 80, 'orders': 71, 'reports-profit': 66, 'returns': 54, 'product-editor': 49, 'reports-stock': 48,
-  'reports-products': 45, 'invoices': 45, 'jobs-api-saglik': 44, 'product-new': 44, 'promotions': 41, 'settings-designer': 41,
-  'integrations': 39, 'invoices-returns': 39, 'promotions-plus': 39, 'jobs-kuyruk-kota': 39, 'reports-geo': 38, 'reports-ops': 37,
-  'reports-customers': 37, 'reports-payouts': 37, 'jobs': 36, 'mappings-brands': 36, 'mappings': 36, 'reports-orders': 36,
-  'jobs-loglar': 35, 'questions': 34, 'settings-users': 34, 'settings-ai': 33, 'settings-sessions': 33, 'settings-offsite': 32,
-  'settings-read': 32, 'invoices-cancelled': 31, 'jobs-bildirimler': 31, 'settings-sender': 31, 'jobs-pazaryeri-karsilastirma': 31,
-  'settings-database': 30, 'settings-palette': 30, 'integration-detail-kontrol': 29, 'dashboard': 27, 'settings': 27,
-  'settings-alerts': 26, 'settings-themes': 26, 'settings-notify': 26, 'settings-dims': 24, 'orders-unreadable': 23,
-  'integration-detail': 20, 'integration-detail-akis': 20, 'integration-detail-yaz': 20, 'integration-detail-fatura': 20,
-  'integration-detail-magaza': 20, 'integration-detail-arac': 20,
+  'products': 232, 'reports': 170, 'orders': 87, 'reports-profit': 83, 'product-editor': 68, 'invoices': 63,
+  'settings-designer': 62, 'product-new': 61, 'jobs-api-saglik': 59, 'returns': 54, 'reports-products': 54, 'integrations': 52,
+  'reports-payouts': 50, 'reports-customers': 50, 'reports-geo': 50, 'reports-ops': 49, 'questions': 48, 'jobs-kuyruk-kota': 48,
+  'mappings': 48, 'invoices-returns': 47, 'jobs': 46, 'reports-stock': 44, 'settings-ai': 44, 'jobs-loglar': 43,
+  'invoices-cancelled': 42, 'settings-sessions': 42, 'jobs-bildirimler': 40, 'promotions': 40, 'mappings-brands': 39,
+  'settings-palette': 38, 'reports-orders': 36, 'promotions-plus': 36, 'settings-read': 36, 'settings-sender': 34,
+  'settings-users': 31, 'settings-offsite': 31, 'settings-themes': 31, 'settings-database': 30, 'settings-notify': 30,
+  'settings': 29, 'jobs-pazaryeri-karsilastirma': 26, 'settings-dims': 25, 'dashboard': 24, 'integration-detail-kontrol': 24,
+  'settings-alerts': 24, 'orders-unreadable': 15, 'integration-detail-yaz': 13, 'integration-detail-fatura': 13,
+  'integration-detail': 12, 'integration-detail-magaza': 12, 'integration-detail-arac': 12, 'integration-detail-akis': 11,
 }
 const DEFAULT_SECONDS = 35
 // The tip layer and the cascade check of slice 0 (about 26 s on 17 Dec 2026).

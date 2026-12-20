@@ -1002,14 +1002,28 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 
 ## Hız
 
-- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `doc-tests`, `backend-postgres`
-  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (5 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend` (2 parça), `doc-tests`, `backend-postgres`
+  (11 şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (8 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
   `backend` PostgreSQL'siz testleri (`Category!=PostgreSql`), `backend-postgres (main)` diğer PostgreSQL
   testlerini, `backend-postgres (load)` `[PostgreSqlFact(Lane = PostgreSqlLane.Load)]` ile işaretli uzun
   yük testini koşar; filtreler birlikte her testi kapsar. İşlerin süre sınırı 5 ya da 15 dakika (`timeout-minutes`).
+- **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
+  `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
+  `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
+  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir (dokuz şerit, her biri ~300 sn test; önceki şeritler
+  5,5–10,7 dk sürüyordu). `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
+  düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
+  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
+  en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
+  yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
+  `pg-lane-trx-<şerit>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
+  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`, sonra `--write`. Test adımı 8 dakikayı geçen
+  şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
+  kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
+  PostgreSQL için yansımayla yöntem yöntem yineler.
 - Ön yüz denetimleri (typecheck, lint, test, build, paket bütçesi) yalnız `frontend` işinde koşar; kenar imajı
   (`Dockerfile.production`, CI `image-edge` ve sunucu) yalnızca `npm run build:assets` ile paketi üretir
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
@@ -1104,11 +1118,12 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
-  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları sırayla 5 paralel dilime dağıtılır
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 8 paralel dilime dağıtılır
   (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
   her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
-  pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Beklenen dilim süresi
-  yaklaşık 7 dk (en çok 9 dk; `timeout-minutes: 20`). `fail-fast: false`: kırmızı bir dilim ötekileri iptal etmez, bir koşu tüm bulguları listeler;
+  pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Rota süreleri
+  `route-shard.mjs` › `ROUTE_SECONDS`'tadır (20 Aralık 2026'da iki koşunun dilim süreleriyle yeniden ölçüldü; altı dilim 5,5–8,6 dk
+  sürüyordu). Beklenen dilim süresi ~300 sn denetim, iş başına 5,5–6 dk (`timeout-minutes: 20`). `fail-fast: false`: kırmızı bir dilim ötekileri iptal etmez, bir koşu tüm bulguları listeler;
   her dilimin çıktısı `ui-design-out-<n>` adıyla 7 gün saklanır. Dilimlerin birleşiminin tüm rotalar olduğunu
   `route-shard.test.mjs` kanıtlar (vitest), kapı kuralını `tests/ops/test-ci-ui-gate.sh` sınar.
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
