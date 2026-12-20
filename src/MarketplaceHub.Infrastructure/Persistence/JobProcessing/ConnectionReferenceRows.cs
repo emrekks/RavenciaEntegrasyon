@@ -60,12 +60,20 @@ internal static class ConnectionReferenceRows
         return current is { } id && await AnyAsync(db, tenantId, id, cancellationToken);
     }
 
-    // The count the brand shrink rule (the owner's 2 % rule, ReferenceSyncService.RefuseUntrustedBrandListAsync) holds a read against, besides
-    // the connection's own rows: its current snapshot's count (a snapshot that keeps no rows of its own reads the store's version, which has
-    // this many entries) and, while the store is written (store not null), the count of the store's list this read would replace
-    // (SharedReferenceHolders.ReplaceableCountAsync). So a cut read never shrinks the store either: on the full copy, on the connection's
-    // diff path and with the rollback setting alike, a connection without a list of its own yet included.
-    public static async Task<int> BrandShrinkBaselineAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        Math.Max(await CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken),
-            store is null ? 0 : await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", cancellationToken));
+    // The count the brand shrink rule (the owner's 2 % rule, ReferenceSyncService.RefuseUntrustedBrandListAsync) holds a read of the full copy
+    // against, besides the connection's own rows: its current snapshot's count (a snapshot that keeps no rows of its own reads the store's
+    // version, which has this many entries). A connection without a list of its own yet is held against the store's list the read would
+    // replace (SharedReferenceHolders.ReplaceableCountAsync) while the store is written: its first read is the list it will read, and a cut
+    // one never shrinks the store. Whether the store takes a read the connection's own list took is asked separately
+    // (ReferenceSyncService.StoreTakesBrandListAsync).
+    public static async Task<int> BrandShrinkBaselineAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var own = await CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken);
+        return own > 0 || store is null ? own : await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", now, cancellationToken);
+    }
+
+    // The snapshot's own rows go: the store holds exactly its list now (a copy answered Written or Unchanged), so they are the same entries.
+    public static Task DropAsync(AppDbContext db, Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId}""", cancellationToken);
 }

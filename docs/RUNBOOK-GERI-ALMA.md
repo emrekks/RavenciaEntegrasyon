@@ -1039,7 +1039,7 @@ Geri dönüş, en hafifinden başlayarak:
    ve yeniden deploy (`gh workflow run deploy.yml --ref main`). Ne yapar, tam olarak: o andan sonra okunan her ortak liste bağlantıya D6
    öncesindeki gibi yazılır ve ortak depoya kopyalanır; satırı olmayan bir anlık görüntü, liste değişmemiş olsa da, bir sonraki okumasında
    satırlarını geri alır (kategori ağacı ve markalar her gün okunur). Yeni listeye taşınamayan bir eşleme, kopya depoyu değiştirmeden önce
-   okunan kaydını `RETIRED-` anlık görüntüsünde tutar; başka bir bağlantının hâlâ okuduğu sürüm depoda değişmez (`SharedReferenceHolders`).
+   okunan kaydını `RETIRED-` anlık görüntüsünde tutar; başka bir etkin bağlantının hâlâ okuduğu sürüm depoda değişmez, etkin olmayanınki depo değişmeden önce o bağlantının satırlarına yazılır (`SharedReferenceHolders`).
    Ne yapmaz: okunmayan listeler (alan ve değer listeleri yalnız açıldıklarında okunur) satırsız kalır ve depodan okunmaya devam eder; hiçbir
    liste boş görünmez, ama satırları geri gelmez. Hepsinin satırını hemen geri yazmak için 2. adımdaki SQL'i çalıştırın (kod geri alınmasa da
    güvenlidir). Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__ConnectionWrites`

@@ -58,10 +58,11 @@ internal static class ReferenceMappingArchive
             .ToList();
         if (left.Count == 0) return;
         var snapshotIds = left.Select(x => x.SnapshotId).Distinct().ToArray();
-        var withRows = (await db.ReferenceItems.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId))
-                .Select(x => x.SnapshotId)
-                .Distinct()
+        // One EXISTS per snapshot (the first row of its index range), never a scan of a whole list of 825k brands.
+        var withRows = (await db.ReferenceSnapshots.AsNoTracking()
+                .Where(s => s.TenantId == tenantId && snapshotIds.Contains(s.Id)
+                    && db.ReferenceItems.Any(x => x.TenantId == tenantId && x.SnapshotId == s.Id))
+                .Select(s => s.Id)
                 .ToListAsync(cancellationToken))
             .ToHashSet();
         var retired = left.Where(x => !withRows.Contains(x.SnapshotId)).ToList();

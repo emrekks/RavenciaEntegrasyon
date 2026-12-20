@@ -321,11 +321,11 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
     }
 
     // The shrink rule against the store's own count: the store holds 200 brands nobody else reads (its reader is gone). A connection with
-    // no list of its own yet reads 10 and is refused on every path that would write the store (the full copy, the rollback setting with the
-    // diff on and off, the store path); a connection whose own rows hold 10 of them is refused on its own diff path too (the copy into the
-    // store follows it). The store stays at 200, untouched.
+    // no list of its own yet reads 10 and is refused on every path (the full copy, the rollback setting with the diff on and off, the store
+    // path): its first list is the store's. A connection whose own rows hold 10 of them reads its 10 again: its own list did not shrink, so the
+    // read is taken on every path without asking the owner, and only the store, which would shrink, does not take it.
     [PostgreSqlFact]
-    public async Task D6_TheBrandShrinkRule_HoldsAgainstTheStoresCount_ForAConnectionWithoutAListAndOnTheConnectionsDiffPath()
+    public async Task D6_TheBrandShrinkRule_HoldsAgainstTheStoresCount_ForAConnectionWithoutAList_AndSkipsOnlyTheStoreForAnUnshrunkOwnList()
     {
         var environment = NewEnvironment();
         await using var db = fixture.CreateContext();
@@ -337,8 +337,9 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         var stamps = await SharedStampsAsync(db, environment);
         var (tenantB, b) = await AddAsync(db, NewConnection("shared-ref-d6-store-count-b", PlatformCodes.Trendyol, environment));
         var cut = brands.Take(10).ToList();
+        IConfiguration[] everyPath = [StoreOnlyBrands(diff: false), StoreOnlyBrands(diff: true), Switches(brandDiff: true, connectionWrites: true), Switches(brandDiff: false, connectionWrites: true)];
 
-        foreach (var settings in new[] { StoreOnlyBrands(diff: false), StoreOnlyBrands(diff: true), Switches(brandDiff: true, connectionWrites: true), Switches(brandDiff: false, connectionWrites: true) })
+        foreach (var settings in everyPath)
         {
             Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", cut, settings)).ErrorCode);
             Assert.Equal(stamps, await SharedStampsAsync(db, environment));
@@ -347,16 +348,20 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
             Assert.Equal(0, await OwnRowsAsync(db, tenantB.Id));
         }
 
-        // C keeps its own rows (the rollback setting) and they hold 10 of the store's 200 brands: its diff path holds the read against the store.
+        // C keeps its own rows (the rollback setting) and they hold 10 brands; the store holds 200.
         var (tenantC, c) = await AddAsync(db, NewConnection("shared-ref-d6-store-count-c", PlatformCodes.Trendyol, environment));
-        var rollback = Switches(brandDiff: true, connectionWrites: true);
-        Assert.True((await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", brands, rollback)).Succeeded);
+        Assert.True((await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", brands, Switches(brandDiff: true, connectionWrites: true))).Succeeded);
         var ofC = await CurrentAsync(db, c, "BRANDS");
         await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM integration.reference_items WHERE "TenantId" = {tenantC.Id} AND "SnapshotId" = {ofC.Id} AND "SortOrder" >= 10""");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.reference_snapshots SET "ItemCount" = 10 WHERE "TenantId" = {tenantC.Id} AND "Id" = {ofC.Id}""");
-        Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", cut, rollback)).ErrorCode);
-        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
-        Assert.Equal(10, await OwnRowsAsync(db, tenantC.Id));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.reference_snapshots SET "ItemCount" = 10, "ContentHash" = 'OWN-10' WHERE "TenantId" = {tenantC.Id} AND "Id" = {ofC.Id}""");
+        foreach (var settings in everyPath)
+        {
+            Assert.True((await ReadAsync(db, c, """{"resourceType":"BRANDS"}""", cut, settings)).Succeeded);
+            Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+            Assert.Equal(10, await db.ReferenceItems.CountAsync(x => x.TenantId == tenantC.Id && x.SnapshotId == ofC.Id));
+            Assert.Equal(ofC.Id, (await CurrentAsync(db, c, "BRANDS")).Id);
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantC.Id && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(c.Id)));
+        }
         await transaction.RollbackAsync();
     }
 

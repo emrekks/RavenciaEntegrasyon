@@ -27,8 +27,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     takes the connection's diff path and copies (ReferenceSyncService.SyncBrandReferences).
 //   - The first brand list of a marketplace (or the full-copy path, References:BrandDiffWrites=false): staged in the connection's
 //     rows as before, copied into the store, and the staging rows deleted.
-// One connection's read never moves another's list (SharedReferenceHolders): while another connection still reads the store's
-// version, a read that differs from it keeps the new list in the reading connection's own rows and leaves the store as it is.
+// One connection's read never moves another's list (SharedReferenceHolders): while another active connection still reads the store's
+// version, a read that differs from it keeps the new list in the reading connection's own rows and leaves the store as it is; an
+// inactive one gets the version in its own rows first and the store moves. A read that changes nothing writes no entry (only the list
+// row's read time), so the requirements cache, cleared by a statement on the entries, stays.
 internal sealed class SharedReferenceWriter
 {
     internal sealed record ListRow(Guid Id, string ContentHash, int ItemCount);
@@ -97,9 +99,10 @@ internal sealed class SharedReferenceWriter
         return (await ListQueryAsync(true, cancellationToken)).Single();
     }
 
-    // Another connection still reads this version of the list from the store: it may not change under it (SharedReferenceHolders).
-    private Task<bool> OthersReadAsync(ListRow list, CancellationToken cancellationToken) =>
-        SharedReferenceHolders.OthersReadAsync(db, platformCode, environment, resourceType, scope, list.ContentHash, list.ItemCount, tenantId, connectionId, cancellationToken);
+    // Whether this read may move the store's version (SharedReferenceHolders.MayMoveAsync): false while another active connection reads it;
+    // otherwise an inactive one first gets the version in its own rows.
+    private Task<bool> MayMoveAsync(ListRow list, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SharedReferenceHolders.MayMoveAsync(db, new(platformCode, environment, resourceType, scope, list.Id, list.ContentHash, list.ItemCount), tenantId, connectionId, now, cancellationToken);
 
     public Task<bool> HasOwnRowsAsync(Guid snapshotId, CancellationToken cancellationToken) =>
         db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshotId, cancellationToken);
@@ -113,7 +116,7 @@ internal sealed class SharedReferenceWriter
         var list = await LockAsync(sourceVersion, now, cancellationToken);
         if (list.ContentHash != contentHash || list.ItemCount != ordered.Count)
         {
-            if (await OthersReadAsync(list, cancellationToken)) return false;
+            if (!await MayMoveAsync(list, now, cancellationToken)) return false;
             var rows = ordered.Select((item, index) => new Row(item.ExternalId, item.ParentExternalId, item.Name, item.Name.Trim().ToUpperInvariant(), item.Path, item.Depth, item.IsLeaf,
                 item.IsActive, item.IsRequired, item.AllowsCustomValue, item.AllowsMultipleValues, TextValues.Sha256Hex(item.RawJson), index)).ToArray();
             await db.Database.ExecuteSqlRawAsync("""
@@ -148,7 +151,7 @@ internal sealed class SharedReferenceWriter
         var list = await LockAsync(sourceVersion, now, cancellationToken);
         if (list.ContentHash != contentHash || list.ItemCount != itemCount)
         {
-            if (await OthersReadAsync(list, cancellationToken)) return false;
+            if (!await MayMoveAsync(list, now, cancellationToken)) return false;
             var (listId, source, type) = (list.Id, sourceSnapshotId, resourceType);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM integration.shared_reference_items t
@@ -253,7 +256,7 @@ internal sealed class SharedReferenceWriter
             .OrderByDescending(x => x.FetchedAt)
             .FirstOrDefaultAsync(cancellationToken);
         var contentHash = list.ContentHash;
-        var ownCopy = !diff.IsEmpty && await OthersReadAsync(list, cancellationToken);
+        var ownCopy = !diff.IsEmpty && !await MayMoveAsync(list, now, cancellationToken);
         if (!diff.IsEmpty)
         {
             if (snapshot is not null) await RetireChangedMappedBrandsAsync(snapshot, list.Id, diff, cancellationToken);

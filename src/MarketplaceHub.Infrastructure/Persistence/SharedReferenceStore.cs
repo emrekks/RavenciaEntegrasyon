@@ -183,10 +183,11 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         var list = (await ListAsync(source, lockRow: true, cancellationToken))!;
         // Another connection of the marketplace copied the same list while this one waited for the lock.
         if (SameContent(list, source)) return SharedReferenceCopy.Unchanged;
-        // D6: another connection still reads the store's version of the list (SharedReferenceHolders): it is not moved under it; this
-        // connection keeps its own rows, and the other connection's own read moves the store later.
-        if (await SharedReferenceHolders.OthersReadAsync(db, source.PlatformCode, source.Environment, source.ResourceType, source.ScopeExternalId, list.ContentHash, list.ItemCount,
-                tenantId, source.ConnectionId, cancellationToken))
+        // D6: another active connection still reads the store's version of the list (SharedReferenceHolders): it is not moved under it;
+        // this connection keeps its own rows, and the other connection's own read moves the store later. An inactive one gets the version
+        // in its own rows first.
+        var version = new SharedReferenceHolders.Version(source.PlatformCode, source.Environment, source.ResourceType, source.ScopeExternalId, list.Id, list.ContentHash, list.ItemCount);
+        if (!await SharedReferenceHolders.MayMoveAsync(db, version, tenantId, source.ConnectionId, now, cancellationToken))
             return SharedReferenceCopy.Kept;
         var resourceType = source.ResourceType;
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""

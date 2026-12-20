@@ -117,10 +117,10 @@ public sealed class CategoryRequirementsCachePostgreSqlTests(PostgreSqlTenantIso
     }
 
     // ARC-010 D6: the requirements read a shared list's fields and values from the shared store; a write there clears the cache too
-    // (migration NotifyRequirementChangesFromSharedReferenceStore). A statement trigger fires for a statement that touches no row.
+    // (migration NotifyRequirementChangesFromSharedReferenceStore, on the entries only). A statement trigger fires for a statement that
+    // touches no row.
     [PostgreSqlTheory]
     [InlineData("DELETE FROM integration.shared_reference_items WHERE false")]
-    [InlineData("DELETE FROM integration.shared_reference_lists WHERE false")]
     public async Task AWriteToTheSharedReferenceStore_ClearsTheCachedRequirements(string statement)
     {
         var cache = new CategoryRequirementsCache(new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 }));
