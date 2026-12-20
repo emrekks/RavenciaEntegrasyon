@@ -38,6 +38,25 @@ onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`.
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; `ship.sh` caddy yeni sha'dayken ve aradaki fark yalnız-web ise "live" der.
 
+### Yayın treni (`ship.sh`, 20 Aralık 2026)
+
+Oturumlar `.claude/skills/ship/ship.sh` ile yayınlar: commit önce kendi `codex/*` dalında doğrulanır, sonra `main`'e çıkmak için bütün
+worktree'lerin paylaştığı kilitte (`<git-common-dir>/ship.lock`) sıra beklenir; `main` ilerlediyse kilidi tutan yayın `origin/main`'i
+birleştirir ve birleşmeyi yeniden doğrular. Aynı anda birkaç yayın beklerken her biri bu ikinci Validate'i (10–14 dk) sırayla koşuyordu.
+**Tren:** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
+(`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):
+`origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri `main` ve her konunun commit'i; `git merge-tree` ile, çalışma
+ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** doğrulanır, `main`'e **bir kez** itilir ve **tek deploy**
+hepsini canlıya çıkarır; her yayın kendi `pushed (train: …)` ve `live:` satırını yazar. Kurallar aynıdır: `main`'e force-push yok;
+itme yalnız `git merge-base --is-ancestor origin/main <sha>` iken; birleşik sha Validate'ten geçmeden `main`'e gitmez. Birleştirmede
+çakışma, kırmızı tren Validate'i, itmeden önce durdurulmuş bir yayın (canlılık işareti iki dakikadır yenilenmemiş), ship dışından ilerlemiş
+`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, kendi Validate'ini
+koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
+olur. Trenden düşen yayın bir daha trene alınmaz; `SHIP_TRAIN=0` ile başlayan yayın tek başına gider ve trene alınmaz. Deploy'un SSH
+yeniden denemesini yalnız treni süren yayın ister. Bugünkü "main ilerledi → birleştir → yeniden doğrula" yolu tek başına giden her yayında
+aynen durur. Satırların anlamı `.claude/skills/ship/SKILL.md`'de; davranışı sahte bir uzak depo, sahte `gh` ve sahte `ssh` ile
+`tests/ops/test-ship-train.sh` sınar (iki konu tek trende, çakışma, kırmızı tren Validate'i).
+
 ### Kesintisiz API değişimi (OPS-006, 19 Aralık 2026)
 
 Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) üç adımı ayrı Compose çağrılarında yapar
