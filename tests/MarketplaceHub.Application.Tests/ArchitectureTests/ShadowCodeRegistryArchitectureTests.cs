@@ -8,22 +8,25 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // 2026, the tenant filter shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
 // docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
 // growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
-// which a person must look at it again, and a line ceiling that only falls. Three rules follow from it:
+// which a person must look at it again. Three rules follow from it:
 //   - a family more than seven days past its review date fails the build (it warns until then): either move to the next phase (and delete or evolve the code) or push the
 //     date forward in ONE line of this table with the reason in DateReason; the date is a dated decision, never a silent default;
-//   - the family's source lines may not grow (a number that fell is printed: lower MaxLines, never a failure, so a branch that
-//     removes code never breaks another branch's merge);
+//   - the family's source lines may not grow over their count at the merge base with main (.claude/scripts/shadow-code-growth-gate.sh,
+//     Validate's ops job; on main over the previous main): a deliberate rise names the family in a commit message line
+//     `Shadow-code-growth: <id> <why>`. No ceiling is written here (until 20 Dec 2026 each family held a MaxLines number, and two
+//     branches that changed the family's code conflicted over it); the gate reads the families and their files from this table;
 //   - a src file whose name says Shadow or Mirror and that is in no family fails until it is added here (or named a permanent
 //     feature in Permanent): new measurement code cannot start unlisted.
 // The review dates are the dates the guide's own counters end (the owner's 3-day exit measurement of 11 Dec 2026: the offer
 // mirror's and the write gates' on 13 Dec 2026, the tenant shadow's on 14 Dec) plus three days, so the build does not turn red the moment a counter ends.
 public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output)
 {
-    internal sealed record Family(string Id, string[] Files, string Purpose, string GuideSection, string Exit, DateOnly ReviewBy, string DateReason, int MaxLines);
+    internal sealed record Family(string Id, string[] Files, string Purpose, string GuideSection, string Exit, DateOnly ReviewBy, string DateReason);
 
     private const string Persistence = "src/MarketplaceHub.Infrastructure/Persistence/";
 
-    // Lines are counted as File.ReadAllLines does (the numbers of 11 Dec 2026, merged main 70834da1d).
+    // The growth gate reads this table as text: `new("<id>",` alone on a line, the family's files on the next as one
+    // [Persistence + "A.cs", ...] list (The_growth_gate_can_read_every_family_of_this_table holds the format).
     internal static readonly IReadOnlyList<Family> Families =
     [
         new("offer-write-shadow",
@@ -36,10 +39,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "F4's first week (and three nights) read on live with no unexplained parting, then these rows, their memory and the table's writes are deleted",
             new DateOnly(2027, 1, 10), "Only measurement is left (20 Dec 2026): the model's writer, its switches and decision read and its in-transaction write moved "
             + "to OfferWriteModel.cs, OfferWriteModel.Decision.cs, OfferWriteModel.ReadVerify.cs, OfferWriteModel.InTransaction.cs and OfferWriteModelSave.cs; "
-            + "the rows here measure F4's first week against the old rule (owner: \"Evet, göndermesin\", 19 Dec 2026)",
-            // Lowered 1643 -> 315 on 20 Dec 2026: the model's writer, switches, decision read and deep-read verdict moved out to OfferWriteModel*.cs
-            // (permanent); only the measurement rows and their memory are left in the family.
-            315),
+            + "the rows here measure F4's first week against the old rule (owner: \"Evet, göndermesin\", 19 Dec 2026)"),
         new("offer-write-mirror",
             [Persistence + "OfferWriteMirrorAudit.cs"],
             "The hourly scan that counts the lanes where the model's confirmed value and LastSent* (still the fold's source) differ; decides nothing. The "
@@ -47,19 +47,12 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "2.11",
             "Both scan numbers 0 through F4's first week (and three nights), then the scan and its worker line are deleted",
             new DateOnly(2027, 1, 10), "Only the scan is left (20 Dec 2026): the in-transaction write moved to OfferWriteModel.InTransaction.cs and "
-            + "OfferWriteModelSave.cs as the model's write path; the scan checks it through F4's first week (0 parted on live since 10 Dec 2026)",
-            // Lowered 360 -> 138 on 20 Dec 2026: the in-transaction write (the former mirror) moved out as the model's write path.
-            138),
+            + "OfferWriteModelSave.cs as the model's write path; the scan checks it through F4's first week (0 parted on live since 10 Dec 2026)"),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
             "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
-            // 535 (was 528), 19 Dec 2026 (ARC-011 F2 prepared behind Database:TenantFilter:Enforce, off): seven reviewed known paths, a person's own
-            // sessions ended or listed across workspaces (AuthEndpoints, BreakGlassService), queries the shadow would count without a TenantId
-            // condition; F2 marks every AllTenants and BeforeTenant path with TenantQueryFilter.AcrossTenants (TenantQueryFilter.cs, outside this family).
-            // 528 (was 523), 17 Dec 2026: the background run sweep's five all-tenant reads (BackgroundRunSweep), listed so they are not counted as unknown.
-            // 523 (was 515), 13 Dec 2026: five reviewed known paths (live unknown pairs whose query cannot take a tenant condition) and the async-lambda caller name fix.
             // 20 -> 24 Dec 2026, measured 17 Dec 2026 (journal of both processes 13 Dec 14:27Z - 17 Dec 18:20Z, "Tenant filter shadow" lines): the
             // 13 Dec pairs were reviewed (known paths or tenant conditions on main), but two newer pairs are still unknown: the worker's
             // IntegrationJob@StockDispatchOrigin.ReadAsync (7 warnings 16 Dec 18:57Z - 17 Dec 17:51Z, a job read by id without TenantId) and the
@@ -68,7 +61,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // change gives both reads their own tenant condition (StockDispatchOrigin.Job, StockResendCard.Query; no known-path entry).
             new DateOnly(2026, 12, 24), "Exit not met on 17 Dec 2026: 2 unknown pairs open (IntegrationJob@StockDispatchOrigin.ReadAsync in the worker, last 17 Dec 17:51Z; "
             + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z), both given their tenant condition in the same change; "
-            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner", 535),
+            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner"),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "
@@ -82,7 +75,7 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // the first verifier line comes 20 min after the deploy, the weekly Trendyol brand read (last 18 Dec 17:26Z) about 25 Dec.
             // 20 Dec 2026: Reads on by code default (first verifier pass 10:13Z: 969 lists, 0 different, 969 not in the store yet).
             new DateOnly(2026, 12, 28), "Writes and Verify on from 19 Dec 2026, Reads from 20 Dec; by 28 Dec the verifier lines of a week, one weekly brand read "
-            + "and the read decisions show whether the old copies can go (0 different, reads from the store) or what differs", 147),
+            + "and the read decisions show whether the old copies can go (0 different, reads from the store) or what differs"),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
@@ -93,11 +86,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // AppendOnlyGuard 63 (max 338 ms), InvoiceProblemCapture 6 (88 ms), DataChangeOutbox 2 (83 ms), IntegrationJobMetadataCheck 2 (97 ms),
             // all against 50 ms budgets. The start budgets are not loose for these steps, so "tighten" needs the owner's call first (raise
             // AppendOnlyGuard's, or find why it is slow).
-            // 126 -> 129, 17 Dec 2026: why AppendOnlyGuard was slow was found (nine full change detections per save, and the first save of a
-            // process paying its cold start); the detection became its own step, ChangeDetection, with its own budget row (3 lines).
-            // 129 -> 136, same day: the first save of a process is counted but not warned of (SaveHookBudget.TakeFirstSave, 7 lines).
             new DateOnly(2026, 12, 28), "Week 10-17 Dec 2026 read from the over-budget warnings (no histogram exporter on live): 101 warnings, AppendOnlyGuard 90 of them "
-            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening", 136),
+            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening"),
     ];
 
     // Files named like measurement code that are permanent features, with the reason.
@@ -192,7 +182,6 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             Assert.False(string.IsNullOrWhiteSpace(family.Purpose), $"{family.Id}: no purpose");
             Assert.False(string.IsNullOrWhiteSpace(family.Exit), $"{family.Id}: no exit condition");
             Assert.False(string.IsNullOrWhiteSpace(family.DateReason), $"{family.Id}: no reason for the review date");
-            Assert.True(family.MaxLines > 0, $"{family.Id}: no line ceiling");
             Assert.True(Regex.IsMatch(guide, $@"^#{{1,3}} {Regex.Escape(family.GuideSection)} ", RegexOptions.Multiline | RegexOptions.CultureInvariant),
                 $"{family.Id}: the guide has no section {family.GuideSection}");
         }
@@ -223,24 +212,31 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             .Where(file => !Permanent.ContainsKey(file) && !registered.Any(pattern => Matches(pattern, file)))
             .ToList();
         Assert.True(unlisted.Count == 0,
-            "New measurement code starts with an entry in ShadowCodeRegistryArchitectureTests.Families (purpose, exit condition in the guide, review date, line ceiling), " +
+            "New measurement code starts with an entry in ShadowCodeRegistryArchitectureTests.Families (purpose, exit condition in the guide, review date), " +
             "or, if it is a permanent feature, in Permanent with the reason: " + string.Join(", ", unlisted));
         foreach (var file in Permanent.Keys) Assert.Contains(file, SourceFiles());
     }
 
+    // The line growth itself is judged by .claude/scripts/shadow-code-growth-gate.sh against the merge base (tests/ops/
+    // test-shadow-code-growth-gate.sh): it reads this file as text, so a family it could not read would never be compared. Each family is
+    // `new("<id>",` alone on its line with its files on the next, and no other line looks like a family's first line.
     [Fact]
-    public void The_line_ceilings_only_fall()
+    public void The_growth_gate_can_read_every_family_of_this_table()
     {
         var root = TestRepository.Root();
-        var failures = new List<string>();
+        Assert.True(File.Exists(Path.Combine(root, ".claude/scripts/shadow-code-growth-gate.sh")), "the growth gate is missing");
+        var text = File.ReadAllText(Path.Combine(root, "tests/MarketplaceHub.Application.Tests/ArchitectureTests/ShadowCodeRegistryArchitectureTests.cs"));
+        Assert.Contains($"private const string Persistence = \"{Persistence}\";", text, StringComparison.Ordinal);
+        var firstLines = Regex.Matches(text, @"^[ \t]+new\(""([a-z0-9-]+)"",[ \t]*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)
+            .Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(Families.Select(family => family.Id), firstLines);
         foreach (var family in Families)
         {
-            var lines = SourceFiles().Where(file => family.Files.Any(pattern => Matches(pattern, file)))
-                .Sum(file => File.ReadAllLines(Path.Combine(root, file)).Length);
-            if (lines > family.MaxLines) failures.Add($"{family.Id}: {lines} lines > ceiling {family.MaxLines}");
-            else if (lines < family.MaxLines) output.WriteLine($"{family.Id} fell to {lines} lines: lower MaxLines from {family.MaxLines} (never a failure).");
+            var files = string.Join(", ", family.Files.Select(file => file.StartsWith(Persistence, StringComparison.Ordinal)
+                ? $"Persistence + \"{file[Persistence.Length..]}\"" : $"\"{file}\""));
+            Assert.True(Regex.IsMatch(text, $@"^[ \t]+new\(""{Regex.Escape(family.Id)}"",[ \t]*\r?\n[ \t]*\[{Regex.Escape(files)}\],[ \t]*\r?$",
+                RegexOptions.Multiline | RegexOptions.CultureInvariant), $"{family.Id}: the next line after new(\"{family.Id}\", is not [{files}],");
         }
-        Assert.True(failures.Count == 0, "Measurement code may not grow; the ceiling goes down with the code, and a deliberate rise is a reviewed, reasoned change of this table:\n" + string.Join("\n", failures));
     }
 
     [Theory]
