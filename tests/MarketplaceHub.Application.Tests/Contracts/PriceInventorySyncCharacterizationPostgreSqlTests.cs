@@ -64,7 +64,8 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     }
 
     // Offer write model, phase F1 (the mirror): every scenario with the mirror on matches its golden but for the transaction its
-    // polled answer's save runs in, and the model's confirmed values then equal the pipeline's record (LastSent*) on every lane.
+    // polled answer's save runs in, and the model's confirmed values then equal the pipeline's record (LastSent*) on every lane an
+    // answer applied (OfferModelAgreement, appliedOnly: what the MIRROR_DIVERGED rows held until the ARC-001 exit).
     [PostgreSqlTheory]
     [MemberData(nameof(Scenarios))]
     public async Task AScenarioSendsAndStoresTheSameThingsWithTheMirrorOnAndItAgreesWithLastSent(string scenario)
@@ -75,7 +76,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using (OfferWriteModel.Use(mirror)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await using var db = fixture.CreateContext();
-        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
+        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId, appliedOnly: true));
         Assert.Equal(0L, mirror.MirrorFailures);
         Assert.Equal((0L, 0L), (mirror.MirrorSkipped, mirror.MirrorLeft));
     }
@@ -93,7 +94,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await using var db = fixture.CreateContext();
-        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == w.TenantId && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
+        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId, appliedOnly: true));
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
         Assert.Equal(0L, deciding.DecisionNoCode);
         // Only Trendyol builds consult the model.

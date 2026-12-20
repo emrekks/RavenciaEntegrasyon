@@ -9,7 +9,8 @@ namespace MarketplaceHub.Application;
 //   the value is on its way in a send still out, or, on the PRICE lane only, the marketplace confirmed it to the model itself).
 //   Never a reason of doubt, refusal, baseline or hold, never an offer whose price is held or is a first price (barred);
 // - no readable model row: the legacy answer for that offer (never a guess); an offer without a marketplace code is never due.
-// Every parting is recorded with its cause (MODEL_DECISION).
+// Every decision is counted (OfferWriteModel.Count: the five-minute "Offer write model decisions" line); a parting is also kept on
+// the job with its lanes (PriceInventoryJobPayload.ModelChoices), so the job's SUBMIT rebuilds the same request.
 public static class OfferWriteDecision
 {
     public const string NoModelRow = "NO_MODEL_ROW";
