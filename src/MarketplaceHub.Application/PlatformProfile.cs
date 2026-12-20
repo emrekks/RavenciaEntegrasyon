@@ -124,6 +124,15 @@ public sealed record PlatformProfile
     /// </summary>
     public IReadOnlyList<string> SaleReasonsRefusingPriceStock { get; init; } = [];
 
+    /// <summary>
+    /// Whether the catalog read's sale price may be one the marketplace shows below the seller's own (a campaign or discount),
+    /// with no field for the seller's own price beside it (MarketplaceComparisonPolicy.DiscountShown). n11: ms/product-query names
+    /// only salePrice ("Satış Fiyatı") and listPrice ("Liste Fiyatı") (developer.n11.com Satıcı Ürün Sorgulama, read 20 Dec 2026),
+    /// yet live 18-19 Dec 2026 nine listings the panel sent at 725/725 (825, 799, 1,275), applied by n11 every hour, read back at
+    /// 656.02 (727.07, 733.61, 1,165.32) with the list price as sent.
+    /// </summary>
+    public bool SalePriceReadMayShowDiscount { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -158,7 +167,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.N11, DisplayName = "N11", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true,
+            OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,

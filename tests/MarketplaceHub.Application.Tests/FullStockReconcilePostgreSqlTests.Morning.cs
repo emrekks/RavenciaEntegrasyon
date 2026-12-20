@@ -101,6 +101,39 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (issue.Status, issue.ResolutionKind));
     }
 
+    // n11, 20 Dec 2026 (MarketplaceComparisonPolicy.DiscountShown): a sale price n11 took and shows discounted was a difference every
+    // night (sent, applied, read lower again: NOT_REFLECTED), so the record opened ("9 teklifin farkı kapanmadı"). Read as unknown with
+    // its reason, the next judged night sends nothing for it, leaves no open line and closes the record by itself.
+    [PostgreSqlFact]
+    public async Task APriceTheMarketplaceShowsDiscounted_IsNoOpenLine_AndTheNextNightClosesTheRecord()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        ReadLine[] lower = [new("A-S", 0, 0), new("A-M", 5, 5, MarketSale: 452.43m), new("B-S", 3, 3)];
+        await NightAsync(seed, port, lower, lower);
+        await NightAsync(seed, port, lower, lower);
+        var issue = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal((IssueStatus.Open, 1), (issue.Status, issue.OccurrenceCount));
+        async Task<int> SendsAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        }
+        var sendsBefore = await SendsAsync();
+
+        ReadLine[] shown = [new("A-S", 0, 0), new("A-M", 5, 5, MarketSale: 452.43m, SaleNote: MarketplaceComparisonNotes.MarketplaceDiscountShown), new("B-S", 3, 3)];
+        var night = await NightAsync(seed, port, shown, shown);
+
+        Assert.Equal(sendsBefore, await SendsAsync());
+        var tally = FullStockReconcileNightly.Tally((await RunRowAsync(night)).OutcomeJson);
+        Assert.Equal((1, 0), (tally[NightlyReconcileOutcomes.ProvenKey], tally[NightlyReconcileOutcomes.ProblemCountKey]));
+        var line = Assert.Single(await LinesAsync(night));
+        Assert.Equal((seed.Variants["A-M"], NightlyReconcileOutcomes.NotSendable, MarketplaceComparisonNotes.MarketplaceDiscountShown), (line.VariantId, line.Outcome, line.OutcomeNote));
+        issue = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (issue.Status, issue.ResolutionKind));
+    }
+
     [Fact]
     public void Growth_RingsOnlyWhenClear()
     {

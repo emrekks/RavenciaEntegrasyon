@@ -351,6 +351,10 @@ internal sealed class MarketplaceComparisonJob(
             .ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var others = fields.Where(field => field != MarketplaceComparisonFields.Stock).ToList();
         var facts = others.Count == 0 ? null : await PanelFactsAsync(tenantId, connection, matched.Keys.Where(variants.ContainsKey).Select(id => variants[id]).ToList(), offers, cancellationToken);
+        // n11 (PlatformProfile.SalePriceReadMayShowDiscount): what the marketplace last confirmed of each offer's prices (the model row,
+        // else LastSent*), to tell a price it took and shows discounted (MarketplaceComparisonPolicy.DiscountShown) from a difference.
+        var confirmed = others.Contains(MarketplaceComparisonFields.SalePrice) && PlatformProfile.TryOfIgnoreCase(connection.PlatformCode)?.SalePriceReadMayShowDiscount == true
+            ? await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Values.Select(x => x.Id), cancellationToken) : null;
         foreach (var (variantId, (product, remote, link, rank)) in matched)
         {
             if (!variants.TryGetValue(variantId, out var panel)) continue;
@@ -388,7 +392,12 @@ internal sealed class MarketplaceComparisonJob(
                 cells.Add(new(MarketplaceComparisonFields.Stock, stockCell.Outcome, Number(expected), Number(quantity), stockCell.Note));
             }
             if (facts is not null && facts.TryGetValue(variantId, out var panelFacts))
+            {
                 cells.AddRange(others.Select(field => MarketplaceComparisonCells.Compare(connection.PlatformCode, field, panelFacts, product, remote)));
+                // Confirmed at this listing's own code only (another code's confirmation says nothing of this listing).
+                if (confirmed is not null && offer is not null && OfferConfirmed.Of(confirmed.GetValueOrDefault(offer.Id), offer) is { PriceCode: { } code } sent && Codes(remote).Contains(Key(code)!))
+                    MarketplaceComparisonCells.MarkDiscountShown(cells, panelFacts, remote, sent.SalePrice, sent.ListPrice);
+            }
 
             var row = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.Same, remote);
             row.PrimaryRank = rank;
