@@ -64,8 +64,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     }
 
     // Offer write model, phase F1 (the mirror): every scenario with the mirror on matches its golden but for the transaction its
-    // polled answer's save runs in, and the model's confirmed values then equal the pipeline's record (LastSent*) on every lane an
-    // answer applied (OfferModelAgreement, appliedOnly: what the MIRROR_DIVERGED rows held until the ARC-001 exit).
+    // polled answer's save runs in, and the model's confirmed values then equal the pipeline's record (LastSent*) (AssertModelAgreesWithLastSentAsync).
     [PostgreSqlTheory]
     [MemberData(nameof(Scenarios))]
     public async Task AScenarioSendsAndStoresTheSameThingsWithTheMirrorOnAndItAgreesWithLastSent(string scenario)
@@ -75,10 +74,35 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         World w;
         using (OfferWriteModel.Use(mirror)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
-        await using var db = fixture.CreateContext();
-        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId, appliedOnly: true));
+        await AssertModelAgreesWithLastSentAsync(w, scenario);
         Assert.Equal(0L, mirror.MirrorFailures);
         Assert.Equal((0L, 0L), (mirror.MirrorSkipped, mirror.MirrorLeft));
+    }
+
+    // The model against LastSent* after a scenario (OfferModelAgreement), as production measured it until the ARC-001 exit:
+    // - no lane an answer applied parts from LastSent* in value or address (what the mirror's MIRROR_DIVERGED rows held);
+    // - over every lane (the hourly scan's two numbers), nothing parts but the one parting a scenario makes on purpose:
+    //   trendyol-repeat-request writes 99 TL straight into the second offer's LastSentSalePrice (the marketplace "last confirmed
+    //   another price", so its resend of 120 must wait). That raw UPDATE is a write no production path makes without telling the
+    //   model, so the model keeps the 120/150 it seeded from LastSent* (LEGACY) and holds the lane idle for that reason
+    //   (VALUE_EQUALS_LEGACY: never an accepted reason, so a build deciding from the model falls back to legacy and sends; a
+    //   resend asks no decision at all). The second job's repeat refusal folds nothing (it waits, no send log row): no decision of
+    //   the model's is in it, and nothing was sent wrongly or left out.
+    private async Task AssertModelAgreesWithLastSentAsync(World w, string scenario)
+    {
+        await using var db = fixture.CreateContext();
+        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId, appliedOnly: true));
+        var repeat = scenario == "trendyol-repeat-request";
+        Assert.Equal(repeat ? (0L, 1L) : (0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId));
+        if (!repeat) return;
+        var parted = await (from state in db.OfferWriteStates.AsNoTracking()
+                            join offer in db.ChannelOffers.AsNoTracking() on state.OfferId equals offer.Id
+                            where state.TenantId == w.TenantId && offer.LastSentSalePrice != state.PriceConfirmedSale
+                            select new { offer.VariantId, offer.LastSentSalePrice, state.PriceConfirmedSale, state.PriceConfirmedList, state.PriceConfirmedState, state.PriceLastResult, state.NeedsSend })
+            .SingleAsync();
+        Assert.Equal((w.Variants[1], 99m, 120m, 150m, OfferConfirmedStates.Legacy, "REPEAT_REFUSED", false),
+            (parted.VariantId, parted.LastSentSalePrice!.Value, parted.PriceConfirmedSale!.Value, parted.PriceConfirmedList!.Value, parted.PriceConfirmedState, parted.PriceLastResult, parted.NeedsSend));
+        Assert.False(await db.PriceStockSendLogs.AnyAsync(x => x.TenantId == w.TenantId && x.NewSalePrice == 99m));
     }
 
     // Offer write model, phase F2, first slice: with Trendyol deciding from the model (and the mirror on, which the switch needs),
@@ -93,8 +117,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         World w;
         using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
-        await using var db = fixture.CreateContext();
-        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, w.TenantId, appliedOnly: true));
+        await AssertModelAgreesWithLastSentAsync(w, scenario);
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
         Assert.Equal(0L, deciding.DecisionNoCode);
         // Only Trendyol builds consult the model.
