@@ -113,15 +113,18 @@ public sealed class ClaudeService(AiSettingsService settings, IClaudeClient clie
                 $"Yapay zekâ için günlük harcama sınırına ulaşıldı (son 24 saatte {spent:0.00} USD / {limit.DailyUsd:0.00} USD). Sınır dolduğu için yeni çizim başlatılmadı; daha sonra tekrar deneyin.", 429);
     }
 
+    // A usage row by its id, named by the call's tenant too (MarkFailedAsync; ARC-011): the row was written under that tenant.
+    internal static IQueryable<AiUsageLog> UsageLogOf(AppDbContext db, Guid tenantId, Guid logId) => db.AiUsageLogs.Where(x => x.TenantId == tenantId && x.Id == logId);
+
     public Task<byte[]> DownloadFileAsync(AiCredentials credentials, string fileId, long maxBytes, CancellationToken cancellationToken) =>
         client.DownloadFileAsync(credentials.ApiKey, fileId, maxBytes, cancellationToken);
 
     // A call that succeeded at the API but whose result the feature refused (no image, wrong numbers): the row says so.
     // Written straight to the row (not through the tracked changes): the failure may be the context's own save (D4).
-    public async Task MarkFailedAsync(Guid logId, string error, CancellationToken cancellationToken, string status = "FAILED")
+    public async Task MarkFailedAsync(Guid tenantId, Guid logId, string error, CancellationToken cancellationToken, string status = "FAILED")
     {
         var text = Short(error);
-        await db.AiUsageLogs.Where(x => x.Id == logId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status).SetProperty(x => x.Error, text), cancellationToken);
+        await UsageLogOf(db, tenantId, logId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status).SetProperty(x => x.Error, text), cancellationToken);
     }
 
     public async Task<IReadOnlyList<AiUsageLogView>> RecentAsync(Guid tenantId, int limit, CancellationToken cancellationToken)

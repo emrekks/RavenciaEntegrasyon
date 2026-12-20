@@ -444,15 +444,15 @@ public sealed class QuotaAwareWorkTests
 
         public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null) =>
             Task.FromResult<LeasedJob?>(null);
-        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
         {
             Completed.Enqueue(result);
             return Task.FromResult(true);
         }
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
-        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+        public Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref parked);
             return Task.FromResult(park(jobId));
@@ -522,12 +522,12 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
                 var leases = JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider);
                 var leased = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: parked.Id);
                 Assert.NotNull(leased);
-                Assert.True(await leases.ParkForQuotaAsync(leased.Id, leased.LeaseToken, CancellationToken.None));
+                Assert.True(await leases.ParkForQuotaAsync(leased.TenantId, leased.Id, leased.LeaseToken, CancellationToken.None));
                 // A second hand-back of the same lease is refused (it is no longer leased).
-                Assert.False(await leases.ParkForQuotaAsync(leased.Id, leased.LeaseToken, CancellationToken.None));
+                Assert.False(await leases.ParkForQuotaAsync(leased.TenantId, leased.Id, leased.LeaseToken, CancellationToken.None));
                 var again = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: retried.Id);
                 Assert.NotNull(again);
-                Assert.True(await leases.ParkForQuotaAsync(again.Id, again.LeaseToken, CancellationToken.None));
+                Assert.True(await leases.ParkForQuotaAsync(again.TenantId, again.Id, again.LeaseToken, CancellationToken.None));
             }
             await using (var check = fixture.CreateContext())
             {
@@ -564,7 +564,7 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
                 var user = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: userAhead.Id, quotaPark: park);
                 Assert.NotNull(user);
                 // Handed back so its group is free again for the rest of the test.
-                Assert.True(await leases.ReleaseAsync(user.Id, user.LeaseToken, CancellationToken.None));
+                Assert.True(await leases.ReleaseAsync(user.TenantId, user.Id, user.LeaseToken, CancellationToken.None));
             }
             await using (var db = fixture.CreateContext())
             {

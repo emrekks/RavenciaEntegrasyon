@@ -393,7 +393,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             // A lease write like the others: on the lease writes' own pool when it is on (queue phase 4).
-            if (!await LeaseWriteAsync(jobs => jobs.ParkForQuotaAsync(job.Id, job.LeaseToken, timeout.Token)))
+            if (!await LeaseWriteAsync(jobs => jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
             {
                 quotaParking.Unpark(job.Id);
                 return false;

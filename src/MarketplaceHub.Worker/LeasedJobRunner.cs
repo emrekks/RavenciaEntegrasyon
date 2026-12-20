@@ -261,7 +261,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            if (await lanes.LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.Id, job.LeaseToken, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
                 logger.LogInformation("Job {JobId} ({JobType}) released back to the queue on shutdown", job.Id, job.JobType);
             else
                 logger.LogWarning("Job {JobId} could not be released on shutdown; lease expiry will recover it", job.Id);
@@ -293,7 +293,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            if (await lanes.LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
+            if (await lanes.LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.TenantId, job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
                 logger.LogWarning("Job {JobId} ({JobType}) still writes {After} s into the shutdown; handed over: it completes normally if it finishes in time, otherwise the next worker re-queues it without spending an attempt and reads back what it sent",
                     job.Id, job.JobType, lanes.Resilience.ShutdownHandoverAfter.TotalSeconds);
             else
@@ -329,7 +329,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
                 bool renewed;
                 try
                 {
-                    renewed = await lanes.LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
+                    renewed = await lanes.LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.TenantId, job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
                 }
                 catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     && JobRetryPolicy.KeepRunningAfterHeartbeatFailure(DateTimeOffset.UtcNow - lastRenewal, JobRetryPolicy.DefaultLeaseDuration))
