@@ -35,6 +35,9 @@ builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.Offe
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteMirrorAuditor>();
 // ARC-010 phase 1: once a day the shared reference store against the connections' own lists (off unless References:SharedStore:Verify).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceVerifierService>();
+// ARC-010: once a start, the lists the connections already hold copied into the shared reference store (idempotent, off with
+// References:SharedStore:Writes; outside the reference read window).
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceBackfillService>();
 // Sistem Ayarları › Google Drive Yedeği: the age-encrypted copy of the newest verified backup set to the owner's Drive
 // (the backup volume is mounted read-only at OffsiteBackup:BackupRoot), and its alert e-mails.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();

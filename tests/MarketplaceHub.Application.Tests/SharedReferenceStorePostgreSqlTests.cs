@@ -288,6 +288,128 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
+    // ---- The fill (SharedReferenceBackfill, 20 Dec 2026): the lists the connections already hold, copied without a read ----
+
+    private static readonly IConfiguration StoreOff = Switches(writes: false);
+
+    private static Task<SharedReferenceBackfill.Summary> BackfillAsync(AppDbContext db, Guid tenantId) =>
+        SharedReferenceBackfill.RunAsync(db, TimeProvider.System, null, MarketplaceHub.Infrastructure.Jobs.SchedulerTimingSettings.From(new ConfigurationBuilder().Build()), CancellationToken.None, tenantId,
+            wait: (_, _) => Task.CompletedTask);
+
+    private static async Task<PlatformConnection> AddConnectionAsync(AppDbContext db, Tenant tenant, string platform, string environment)
+    {
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = environment, DisplayName = "Ortak referans testi", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        db.PlatformConnections.Add(connection);
+        await db.SaveChangesAsync();
+        return connection;
+    }
+
+    // Every snapshot of the tenant, its entries and its state: equal before and after means the fill changed no connection list.
+    private static Task<string> ConnectionListsAsync(AppDbContext db, Guid tenantId) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT coalesce(string_agg(s."Id"::text || ':' || s."ContentHash" || ':' || s."IsCurrent"::text || ':' || s."ItemCount"::text || ':' || s.xmin::text
+                   || ':' || (SELECT count(*) FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id")::text, ',' ORDER BY s."Id"), '') AS "Value"
+            FROM integration.reference_snapshots s WHERE s."TenantId" = {tenantId}
+            """).SingleAsync();
+
+    [PostgreSqlFact]
+    public async Task TheBackfillCopiesEveryCurrentListTheConnectionsHold_LeavesThemAsTheyAre_AndASecondPassWritesNothing()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, trendyol) = await AddAsync(db, NewConnection("shared-ref-fill", PlatformCodes.Trendyol, environment));
+        var shopify = await AddConnectionAsync(db, tenant, PlatformCodes.Shopify, environment);
+        var n11 = await AddConnectionAsync(db, tenant, PlatformCodes.N11, environment);
+        // The lists as the connections hold them, read while the copy was off (as on live before 19 Dec 2026): the store is empty.
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim", leaf: false), Category("11", "Elbise", "1")], StoreOff);
+        // A newer tree replaces it: only the current one is copied.
+        RemoteReferenceItem[] tree = [Category("1", "Giyim", leaf: false), Category("11", "Elbise ve Tulum", "1"), Category("12", "Etek", "1")];
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORIES"}""", tree, StoreOff);
+        var brands = Enumerable.Range(0, 180).Select(i => Brand($"B{i:D4}", $"Marka {i}")).ToList();
+        await SyncAsync(db, trendyol, """{"resourceType":"BRANDS"}""", brands, StoreOff);
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORY_ATTRIBUTES","parentExternalId":"11"}""",
+            [new("CATEGORY_ATTRIBUTES", "beden", "11", "Beden", "Beden", 0, true, true, "{}", true, false, false)], StoreOff);
+        // Shopify's list is the store's own: never shared. A staging snapshot (PENDING-) is no answer of the marketplace.
+        await SyncAsync(db, shopify, """{"resourceType":"CATEGORIES"}""", [Category("Elbise", "Elbise")], StoreOff);
+        await SyncAsync(db, n11, """{"resourceType":"CATEGORIES"}""", [Category("5", "Ayakkabı")], StoreOff);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE integration.reference_snapshots SET "ContentHash" = 'PENDING-test' WHERE "ConnectionId" = {n11.Id}""");
+        Assert.Empty(await SharedListsAsync(db, environment));
+        var connectionLists = await ConnectionListsAsync(db, tenant.Id);
+
+        var summary = await BackfillAsync(db, tenant.Id);
+
+        Assert.Equal(new SharedReferenceBackfill.Summary(3, 3, 0, 0, 0, 184), summary);
+        Assert.Equal(["BRANDS:", "CATEGORIES:", "CATEGORY_ATTRIBUTES:11"], (await SharedListsAsync(db, environment)).Select(x => $"{x.ResourceType}:{x.ScopeExternalId}"));
+        Assert.All(await SharedListsAsync(db, environment), x => Assert.Equal(PlatformCodes.Trendyol, x.PlatformCode));
+        Assert.Equal(["1", "11", "12"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
+        Assert.Equal("Elbise ve Tulum", (await SharedRowsAsync(db, environment, "CATEGORIES")).Single(x => x.ExternalId == "11").Name);
+        Assert.Equal(180, (await SharedRowsAsync(db, environment, "BRANDS")).Count);
+        // The verifier holds every copied list equal to its connection's, entry by entry; Shopify and the staging list are not its lists.
+        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        Assert.Equal(3, verified.Count);
+        Assert.All(verified, x => Assert.Equal((trendyol.Id, SharedReferenceVerifier.Outcome.Equal), (x.ConnectionId, x.Outcome)));
+        // No connection list, snapshot or entry moved.
+        Assert.Equal(connectionLists, await ConnectionListsAsync(db, tenant.Id));
+
+        // Again: nothing to copy, not an entry written.
+        var stamps = await SharedStampsAsync(db, environment);
+        Assert.Empty(await SharedReferenceBackfill.CandidatesAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal(new SharedReferenceBackfill.Summary(0, 0, 0, 0, 0, 0), await BackfillAsync(db, tenant.Id));
+        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
+
+        // A read that changes a list afterwards goes on with its own copy, as a difference (the store is on again).
+        await SyncAsync(db, trendyol, """{"resourceType":"CATEGORIES"}""", [.. tree, Category("13", "Pantolon", "1")]);
+        Assert.Equal(["1", "11", "12", "13"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
+        Assert.Empty(await SharedReferenceBackfill.CandidatesAsync(db, CancellationToken.None, tenant.Id));
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task TheBackfillTakesTheNewestReadOfAMarketplacesTwoConnections_SoASecondPassFindsNothing()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, older) = await AddAsync(db, NewConnection("shared-ref-fill-two", PlatformCodes.Hepsiburada, environment));
+        var newer = await AddConnectionAsync(db, tenant, PlatformCodes.Hepsiburada, environment);
+        await SyncAsync(db, older, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim"), Category("2", "Ev")], StoreOff);
+        await SyncAsync(db, newer, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim"), Category("2", "Ev ve Yaşam"), Category("3", "Spor")], StoreOff);
+
+        Assert.Equal(new SharedReferenceBackfill.Summary(1, 1, 0, 0, 0, 3), await BackfillAsync(db, tenant.Id));
+        Assert.Equal(["1", "2", "3"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
+        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, verified.Single(x => x.ConnectionId == newer.Id).Outcome);
+        Assert.Equal(SharedReferenceVerifier.Outcome.Different, verified.Single(x => x.ConnectionId == older.Id).Outcome);
+        // The older connection's list is not copied over the newer one on the next pass.
+        Assert.Equal(new SharedReferenceBackfill.Summary(0, 0, 0, 0, 0, 0), await BackfillAsync(db, tenant.Id));
+        await transaction.RollbackAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task ABackfillListThatFailsIsRolledBackAlone_TheOtherListsAreCopiedAndTheConnectionsListsStay()
+    {
+        var environment = NewEnvironment();
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-fill-fail", PlatformCodes.Pazarama, environment));
+        await SyncAsync(db, connection, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim"), Category("FAIL", "Reddedilen")], StoreOff);
+        await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", Enumerable.Range(0, 40).Select(i => Brand($"B{i:D4}", $"Marka {i}")).ToList(), StoreOff);
+        var connectionLists = await ConnectionListsAsync(db, tenant.Id);
+        // One shared entry is refused (inside this test's transaction only; the rollback removes the constraint).
+        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE integration.shared_reference_items ADD CONSTRAINT "CK_test_refuse_fail" CHECK ("ExternalId" <> 'FAIL') NOT VALID""");
+
+        Assert.Equal(new SharedReferenceBackfill.Summary(2, 1, 0, 0, 1, 40), await BackfillAsync(db, tenant.Id));
+
+        // The failed list left nothing behind, its list row included; the brands went in; the connection's lists are as they were.
+        Assert.Equal(["BRANDS:"], (await SharedListsAsync(db, environment)).Select(x => $"{x.ResourceType}:{x.ScopeExternalId}"));
+        Assert.Equal(40, (await SharedRowsAsync(db, environment, "BRANDS")).Count);
+        Assert.Equal(connectionLists, await ConnectionListsAsync(db, tenant.Id));
+        // The category tree is still to copy: the next pass tries it again.
+        Assert.Equal("CATEGORIES", Assert.Single(await SharedReferenceBackfill.CandidatesAsync(db, CancellationToken.None, tenant.Id)).ResourceType);
+        await transaction.RollbackAsync();
+    }
+
     private async Task<StoreTrace> TraceThreePathsAsync(string? writes)
     {
         var trace = new StoreTrace();
