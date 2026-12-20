@@ -18,8 +18,12 @@ public sealed class TrendyolPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
 {
     internal sealed record Outcome(string Scenario, string? Refusal, string? SalesDataIssue, bool AddsToListing, IReadOnlyList<string> Skipped, IReadOnlyList<string> Skus, string? PayloadHash, string? PayloadJson);
 
-    [PostgreSqlFact]
-    public async Task TrendyolComposerBuildsThePinnedOutcomes()
+    // throughSharedStore (ARC-010 D4): the same card read with its reference lists in the shared store and no rows of its own: the
+    // very same outcomes.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TrendyolComposerBuildsThePinnedOutcomes(bool throughSharedStore)
     {
         var now = fixture.Now;
         var prefix = Guid.NewGuid().ToString("N")[..8];
@@ -164,6 +168,7 @@ public sealed class TrendyolPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
             db.ProductMedia.Add(new ProductMedia { Id = NextId(), TenantId = tenant.Id, ProductId = product.Id, FileAssetId = asset.Id, MediaRole = "GALLERY", SortOrder = order, Status = "ACTIVE" });
         }
         await db.SaveChangesAsync();
+        if (throughSharedStore) await SharedReferencePass.MoveToSharedStoreAsync(db, tenant.Id);
 
         var composer = new ProductPublicationComposer(db, new ConfigurationBuilder().Build());
         var outcomes = new List<Outcome>();

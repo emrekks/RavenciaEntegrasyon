@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -28,6 +29,24 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
         var payloads = await PayloadsAsync(fixture, seeded);
         Assert.Contains(payloads, x => x.StartsWith("TRENDYOL", StringComparison.Ordinal) && x.Contains(" publication: ", StringComparison.Ordinal) && x.Contains("\"Succeeded\":true", StringComparison.Ordinal));
         ContractFixture.MatchesGolden($"Catalog/model-composers-{shape}.golden.json", Normalize(payloads, seeded));
+    }
+
+    // ARC-010 D4: every composer reads the same reference lists from the shared store (the card's connections keeping no rows of
+    // their own, as after D7) and builds the very same payloads.
+    [PostgreSqlTheory]
+    [MemberData(nameof(Models))]
+    public async Task EveryComposerBuildsThePinnedPayloadFromTheSharedReferenceStore(string shape)
+    {
+        var seeded = await SeedAsync(fixture, shape);
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await SharedReferencePass.MoveToSharedStoreAsync(db, seeded.Tenant.Id);
+        // Only Shopify's own types keep their rows.
+        var shopify = seeded.Connections.Where(x => x.PlatformCode == "SHOPIFY").Select(x => x.Id).ToList();
+        Assert.All(await db.ReferenceItems.Where(x => x.TenantId == seeded.Tenant.Id).Select(x => x.ConnectionId).ToListAsync(), id => Assert.Contains(id, shopify));
+        var payloads = await PayloadsAsync(fixture, seeded, reader: db);
+        ContractFixture.MatchesGolden($"Catalog/model-composers-{shape}.golden.json", Normalize(payloads, seeded));
+        await transaction.RollbackAsync();
     }
 
     internal sealed record Seeded(Tenant Tenant, IReadOnlyList<Product> Cards, IReadOnlyList<PlatformConnection> Connections, DateTimeOffset Now);
@@ -145,10 +164,11 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
         return new Seeded(tenant, cards, connections, now);
     }
 
-    // Every composer of every marketplace for every colour card, in a fixed order.
-    internal static async Task<List<string>> PayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded, IConfiguration? settings = null)
+    // Every composer of every marketplace for every colour card, in a fixed order. reader: the caller's context (a test's transaction).
+    internal static async Task<List<string>> PayloadsAsync(PostgreSqlTenantIsolationFixture fixture, Seeded seeded, IConfiguration? settings = null, AppDbContext? reader = null)
     {
-        await using var db = fixture.CreateContext();
+        await using var own = reader is null ? fixture.CreateContext() : null;
+        var db = reader ?? own!;
         var configuration = settings ?? new ConfigurationBuilder().Build();
         var payloads = new List<string>();
         var tenantId = seeded.Tenant.Id;

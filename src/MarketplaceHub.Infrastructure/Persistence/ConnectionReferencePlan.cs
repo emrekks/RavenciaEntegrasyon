@@ -78,7 +78,7 @@ public static class ConnectionReferencePlan
             .Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
         if (mapped.Count == 0) return [];
         // A field read is refused for a category that is no longer an active leaf of the current tree; none is queued.
-        mapped = (await db.ReferenceItems.AsNoTracking()
+        mapped = (await db.ReferenceEntriesOf(tenantId)
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsLeaf && x.IsActive && mapped.Contains(x.ExternalId)
                     && db.ReferenceSnapshots.Any(snapshot => snapshot.TenantId == tenantId && snapshot.Id == x.SnapshotId && snapshot.IsCurrent && snapshot.ScopeExternalId == ""))
                 .Select(x => x.ExternalId)
@@ -97,7 +97,7 @@ public static class ConnectionReferencePlan
             .Where(x => IsFresh(x.FetchedAt, refreshBefore))
             .ToDictionary(x => x.ScopeExternalId, x => x.Id, StringComparer.Ordinal);
         var snapshotIds = freshAttributeSnapshots.Values.ToArray();
-        var valueFields = await db.ReferenceItems.AsNoTracking()
+        var valueFields = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.SnapshotId) && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive && x.AllowsCustomValue != true)
             .Select(x => new { x.ParentExternalId, x.ExternalId })
             .ToListAsync(cancellationToken);
