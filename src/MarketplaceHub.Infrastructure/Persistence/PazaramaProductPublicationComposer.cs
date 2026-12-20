@@ -469,12 +469,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             if (remoteAttributes.All(x => !string.Equals(x.ExternalId, attributeDefault.ExternalAttributeId, StringComparison.OrdinalIgnoreCase)) || string.IsNullOrWhiteSpace(attributeDefault.ExternalValueId)) continue;
             if (!Guid.TryParse(attributeDefault.ExternalAttributeId, out _) || !Guid.TryParse(attributeDefault.ExternalValueId, out _)) continue;
             var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
-            var offered = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                 join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
-                                 where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                     && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
-                                     && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
-                                 select item.Id).AnyAsync(cancellationToken);
+            var offered = await db.ReferenceListEntriesOf(tenantId).AnyAsync(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
+                && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive, cancellationToken);
             if (offered) resolved[attributeDefault.ExternalAttributeId] = new(attributeDefault.ExternalAttributeId, attributeDefault.ExternalValueId);
         }
         return resolved;

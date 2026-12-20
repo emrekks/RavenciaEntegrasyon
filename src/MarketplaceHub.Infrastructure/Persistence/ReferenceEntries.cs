@@ -21,14 +21,17 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // SnapshotId, ResourceType, ...), the shared ones by (ListId, ExternalId). An entry's kind and connection are its snapshot's on
 // every row (live, 20 Dec 2026: 0 of 1,040,755 differ; the snapshot is the rows' foreign key). Live timings, warm, 20 Dec 2026, store
 // full: a 3,866-entry category tree 1.6 ms, a field list 0.4 ms, the reports' category-path join 10-12 ms (11 ms on reference_items),
-// a composer's "is the default value offered" check 4.5 ms (it joins every value list of the connection; 0.03 ms on reference_items).
+// a composer's "is the default value offered" check 0.1 ms (0.03 ms on reference_items). That check filters the entry's own snapshot
+// columns (SnapshotScopeExternalId, SnapshotIsCurrent, SnapshotFetchedAt) through ReferenceListEntriesOf: joined to reference_snapshots
+// instead it read every value list of the connection (4.5 ms), the planner does not push a join key into the two parts.
 // Readers start from AppDbContext.ReferenceEntriesOf(tenantId): the tenant condition comes first (the tenant filter shadow and the
 // tenant query filter see it on the root), then the entry as a ReferenceItem (untracked), so the readers' types stay as they were.
 internal static class ReferenceEntries
 {
     internal const string Sql = """
         SELECT r."Id", s."TenantId", s."ConnectionId", s."Id" AS "SnapshotId", s."ResourceType", r."ExternalId", r."ParentExternalId", r."Name", r."NormalizedName",
-               r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash", r."SortOrder"
+               r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash", r."SortOrder",
+               s."ScopeExternalId" AS "SnapshotScopeExternalId", s."IsCurrent" AS "SnapshotIsCurrent", s."FetchedAt" AS "SnapshotFetchedAt"
         FROM integration.reference_snapshots s
         JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
         LEFT JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
@@ -37,7 +40,8 @@ internal static class ReferenceEntries
         WHERE l."Id" IS NULL
         UNION ALL
         SELECT md5(s."Id"::text || '/' || i."ExternalId")::uuid, s."TenantId", s."ConnectionId", s."Id", s."ResourceType", i."ExternalId", i."ParentExternalId", i."Name", i."NormalizedName",
-               i."Path", i."Depth", i."IsLeaf", i."IsActive", i."IsRequired", i."AllowsCustomValue", i."AllowsMultipleValues", i."PayloadHash", i."SortOrder"
+               i."Path", i."Depth", i."IsLeaf", i."IsActive", i."IsRequired", i."AllowsCustomValue", i."AllowsMultipleValues", i."PayloadHash", i."SortOrder",
+               s."ScopeExternalId", s."IsCurrent", s."FetchedAt"
         FROM integration.reference_snapshots s
         JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
         JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''

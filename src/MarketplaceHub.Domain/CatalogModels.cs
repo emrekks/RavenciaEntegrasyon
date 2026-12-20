@@ -425,6 +425,11 @@ public sealed class ReferenceListEntry
     public bool? AllowsMultipleValues { get; set; }
     public required string PayloadHash { get; set; }
     public int? SortOrder { get; set; }
+    // The entry's snapshot as a reader filters it (its scope, whether it is current, when it was read): a filter on these narrows the
+    // snapshots before any entry is read (the composers' offered-value check).
+    public string SnapshotScopeExternalId { get; set; } = "";
+    public bool SnapshotIsCurrent { get; set; }
+    public DateTimeOffset SnapshotFetchedAt { get; set; }
 }
 
 public abstract class CatalogMapping : IConcurrencyVersioned

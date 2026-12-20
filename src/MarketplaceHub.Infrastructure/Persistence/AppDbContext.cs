@@ -92,6 +92,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // ARC-010 D4: a connection's reference entries as the readers see them (ReferenceEntries.cs), one tenant's, untracked. The write
     // paths keep ReferenceItems.
     public IQueryable<ReferenceItem> ReferenceEntriesOf(Guid tenantId) => Set<ReferenceListEntry>().Where(x => x.TenantId == tenantId).Select(ReferenceEntries.AsItem);
+    // The same entries with their snapshot's scope, currency and read time, for a reader that filters the snapshot (untracked: keyless).
+    public IQueryable<ReferenceListEntry> ReferenceListEntriesOf(Guid tenantId) => Set<ReferenceListEntry>().Where(x => x.TenantId == tenantId);
     public DbSet<CategoryMapping> CategoryMappings => Set<CategoryMapping>();
     public DbSet<BrandMapping> BrandMappings => Set<BrandMapping>();
     public DbSet<AttributeMapping> AttributeMappings => Set<AttributeMapping>();

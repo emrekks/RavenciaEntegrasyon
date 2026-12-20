@@ -466,12 +466,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             {
                 if (!long.TryParse(attributeDefault.ExternalValueId, NumberStyles.None, CultureInfo.InvariantCulture, out var valueId)) continue;
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
-                var offered = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                     join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
-                                     where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                         && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
-                                         && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
-                                     select item.Id).AnyAsync(cancellationToken);
+                var offered = await db.ReferenceListEntriesOf(tenantId).AnyAsync(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
+                    && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive, cancellationToken);
                 if (offered) resolved[attributeDefault.ExternalAttributeId] = new(attributeId, valueId, null);
             }
             else if (!string.IsNullOrWhiteSpace(attributeDefault.CustomValue) && remote.AllowsCustomValue == true)

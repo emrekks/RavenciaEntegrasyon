@@ -540,13 +540,11 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             if (!string.IsNullOrWhiteSpace(attributeDefault.ExternalValueId))
             {
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
-                var offeredName = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                         join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
-                                         where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                             && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
-                                             && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
-                                         orderby snapshot.FetchedAt descending
-                                         select item.Name).FirstOrDefaultAsync(cancellationToken);
+                var offeredName = await db.ReferenceListEntriesOf(tenantId)
+                    .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
+                        && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive)
+                    .OrderByDescending(item => item.SnapshotFetchedAt)
+                    .Select(item => item.Name).FirstOrDefaultAsync(cancellationToken);
                 if (!string.IsNullOrWhiteSpace(offeredName)) resolved[attributeDefault.ExternalAttributeId] = offeredName.Trim();
             }
             else if (!string.IsNullOrWhiteSpace(attributeDefault.CustomValue) && remote.AllowsCustomValue == true)

@@ -164,12 +164,10 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var valueScopes = attributeSnapshots.SelectMany(snapshot => defaults.Where(x => !string.IsNullOrWhiteSpace(x.ExternalValueId))
             .Select(x => $"{snapshot.ScopeExternalId}/{x.ExternalAttributeId}")).Distinct().ToArray();
         var defaultValueIds = defaults.Select(x => x.ExternalValueId).OfType<string>().Distinct().ToArray();
-        var offeredValues = valueScopes.Length == 0 ? [] : (await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                                                   join item in db.ReferenceEntriesOf(tenantId) on snapshot.Id equals item.SnapshotId
-                                                                   where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                                                       && snapshot.IsCurrent && valueScopes.Contains(snapshot.ScopeExternalId)
-                                                                       && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && defaultValueIds.Contains(item.ExternalId)
-                                                                   select new { snapshot.ScopeExternalId, item.ExternalId }).ToListAsync(cancellationToken))
+        var offeredValues = valueScopes.Length == 0 ? [] : (await db.ReferenceListEntriesOf(tenantId)
+            .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotIsCurrent && valueScopes.Contains(item.SnapshotScopeExternalId)
+                && item.IsActive && defaultValueIds.Contains(item.ExternalId))
+            .Select(item => new { ScopeExternalId = item.SnapshotScopeExternalId, item.ExternalId }).ToListAsync(cancellationToken))
             .Select(x => (x.ScopeExternalId, x.ExternalId)).ToHashSet();
         var freeText = requiredAttributes.Where(x => x.AllowsCustomValue == true).Select(x => (x.SnapshotId, x.ExternalId)).ToHashSet();
         bool DefaultUsable(Guid snapshotId, string category, string attributeId) => defaults.Any(item => item.ExternalAttributeId == attributeId
