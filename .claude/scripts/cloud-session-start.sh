@@ -122,7 +122,7 @@ pg_step() {
     if docker exec "$pg_container" pg_isready -h 127.0.0.1 -U marketplacehub -d marketplacehub_test >/dev/null 2>&1; then
       printf '%s\n' "Host=127.0.0.1;Port=$pg_port;Database=marketplacehub_test;Username=marketplacehub;Password=development-only;Options=-c jit=off" \
         >"$state/pg-ready"
-      echo "PostgreSQL $(docker exec "$pg_container" postgres --version 2>/dev/null | awk '{print $NF}') ready on 127.0.0.1:$pg_port ($pinned)"
+      echo "PostgreSQL $(docker exec "$pg_container" postgres --version 2>/dev/null | sed -E 's/^[^0-9]*([0-9][0-9.]*).*/\1/') ready on 127.0.0.1:$pg_port ($pinned)"
       return 0
     fi
     sleep 1
