@@ -16,7 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // writes the connection's rows as before D6 and copies them (SharedReferenceStore.CopyAsync). Every write here is part of the read's
 // transaction and fails the read when it fails (the store is the list now; nothing falls back silently).
 //   - Categories, fields and values: the read's list, from memory, as a difference (gone entries deleted, changed ones updated
-//     where a column differs, new ones inserted), the entry count checked, then the list row (hash, count, read time).
+//     where a column differs, new ones inserted), the entry count checked, then the list row (hash, count, read time). A mapping the
+//     revalidation cannot move to the new list keeps its previous entry in a RETIRED- snapshot of the connection's own rows.
 //   - The brand list read again: the difference (Kuyruk Faz 1B, ReferenceSyncService.BrandDiff) against the shared list itself, in
 //     place, by the marketplace's id: the current entries are loaded as digests, the read streams in, only the differences are
 //     written. The list row is locked (FOR UPDATE) and must still hold what was loaded; a mapping whose brand vanishes or changes
@@ -97,14 +98,7 @@ internal sealed class SharedReferenceWriter
     // compares them with the new list once it is written (ReferenceSyncService.RevalidateSnapshotMappingsAsync).
     public async Task<IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem>> PreviousMappedItemsAsync(Guid currentSnapshotId, CancellationToken cancellationToken)
     {
-        IQueryable<CatalogMapping>? mappings = resourceType switch
-        {
-            "CATEGORIES" => db.CategoryMappings,
-            "BRANDS" => db.BrandMappings,
-            "CATEGORY_ATTRIBUTES" => db.AttributeMappings,
-            "ATTRIBUTE_VALUES" => db.AttributeValueMappings,
-            _ => null,
-        };
+        var mappings = Mappings();
         if (mappings is null) return new Dictionary<(Guid, string), ReferenceItem>();
         var pairs = await mappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == scope && x.Status == "VERIFIED" && x.SnapshotId != currentSnapshotId)
@@ -117,6 +111,94 @@ internal sealed class SharedReferenceWriter
             .Where(x => x.ResourceType == resourceType && snapshotIds.Contains(x.SnapshotId) && externalIds.Contains(x.ExternalId))
             .ToListAsync(cancellationToken);
         return items.ToDictionary(x => (x.SnapshotId, x.ExternalId));
+    }
+
+    private IQueryable<CatalogMapping>? Mappings() => resourceType switch
+    {
+        "CATEGORIES" => db.CategoryMappings,
+        "BRANDS" => db.BrandMappings,
+        "CATEGORY_ATTRIBUTES" => db.AttributeMappings,
+        "ATTRIBUTE_VALUES" => db.AttributeValueMappings,
+        _ => null,
+    };
+
+    // A mapping the revalidation left on an earlier snapshot whose entry can no longer be read (that snapshot kept no rows of its own:
+    // its list lived in the store, which now holds the new read) keeps the entry read before the store changed in a not-current
+    // RETIRED- snapshot of the connection's own rows, as the brand diff does (RetireChangedMappedBrandsAsync). Before D6 the earlier
+    // snapshot kept its rows; without this the mapping would point at nothing, and a later read that brings its entry back could not
+    // move it to the current list again (the revalidation compares the previous entry with the new one).
+    public async Task RetireUnreadableMappingsAsync(IReadOnlyDictionary<(Guid SnapshotId, string ExternalId), ReferenceItem> previous, Guid currentSnapshotId,
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var query = Mappings();
+        if (query is null || previous.Count == 0) return;
+        var left = (await query
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == scope && x.Status == "VERIFIED" && x.SnapshotId != currentSnapshotId)
+                .ToListAsync(cancellationToken))
+            .Where(x => previous.ContainsKey((x.SnapshotId, x.ExternalId)))
+            .ToList();
+        if (left.Count == 0) return;
+        var snapshotIds = left.Select(x => x.SnapshotId).Distinct().ToArray();
+        var externalIds = left.Select(x => x.ExternalId).Distinct().ToArray();
+        var readable = (await db.ReferenceEntriesOf(tenantId)
+                .Where(x => x.ResourceType == resourceType && snapshotIds.Contains(x.SnapshotId) && externalIds.Contains(x.ExternalId))
+                .Select(x => new { x.SnapshotId, x.ExternalId })
+                .ToListAsync(cancellationToken))
+            .Select(x => (x.SnapshotId, x.ExternalId))
+            .ToHashSet();
+        var unreadable = left.Where(x => !readable.Contains((x.SnapshotId, x.ExternalId))).ToList();
+        if (unreadable.Count == 0) return;
+        var sources = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && snapshotIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        // One archive per earlier snapshot: two of them may hold different entries under the same id.
+        foreach (var group in unreadable.GroupBy(x => x.SnapshotId))
+        {
+            var entries = group.Select(x => x.ExternalId).Distinct(StringComparer.Ordinal).Select(id => previous[(group.Key, id)]).ToList();
+            var source = sources.GetValueOrDefault(group.Key);
+            var archive = new ReferenceSnapshot
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                ResourceType = resourceType,
+                ScopeExternalId = scope,
+                SourceVersion = source?.SourceVersion ?? "",
+                ContentHash = $"{ReferenceSyncService.RetiredSnapshotPrefix}{Guid.CreateVersion7():N}",
+                FetchedAt = source?.FetchedAt ?? now,
+                IsCurrent = false,
+                ItemCount = entries.Count
+            };
+            db.ReferenceSnapshots.Add(archive);
+            foreach (var entry in entries)
+                db.ReferenceItems.Add(new ReferenceItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    SnapshotId = archive.Id,
+                    ResourceType = resourceType,
+                    ExternalId = entry.ExternalId,
+                    ParentExternalId = entry.ParentExternalId,
+                    Name = entry.Name,
+                    NormalizedName = entry.NormalizedName,
+                    Path = entry.Path,
+                    Depth = entry.Depth,
+                    IsLeaf = entry.IsLeaf,
+                    IsActive = entry.IsActive,
+                    IsRequired = entry.IsRequired,
+                    AllowsCustomValue = entry.AllowsCustomValue,
+                    AllowsMultipleValues = entry.AllowsMultipleValues,
+                    PayloadHash = entry.PayloadHash,
+                    SortOrder = entry.SortOrder
+                });
+            foreach (var mapping in group)
+            {
+                mapping.SnapshotId = archive.Id;
+                mapping.BumpVersion();
+            }
+        }
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // A category, field or value list as the read built it (ordered, one entry per id): the difference to the store's list.
@@ -280,6 +362,7 @@ internal sealed class SharedReferenceWriter
             if (stored != diff.ReadCount)
                 throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_DIFF_MISMATCH",
                     $"Marka listesi farkı uygulandıktan sonra {stored} kayıt kaldı, okunan {diff.ReadCount}; değişiklik geri alındı, paneldeki liste korunuyor."));
+            if (snapshot is not null) await FollowOwnRowsAsync(snapshot, list, diff, cancellationToken);
             contentHash = await HashAsync(db.Set<SharedReferenceItem>().AsNoTracking().Where(x => x.ListId == list.Id).OrderBy(x => x.ExternalId)
                 .Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues })
                 .AsAsyncEnumerable(), cancellationToken);
@@ -332,6 +415,51 @@ internal sealed class SharedReferenceWriter
         run.ChangedCount += diff.Added.Count + diff.Changed.Count + diff.Vanished.Count;
         return true;
     }
+
+    // A snapshot read before D6 (or while References:SharedStore:ConnectionWrites was on) still holds its own rows until D7 removes them.
+    // The list changes in place, so those rows would turn stale under the new hash: what still reads them (the brand picker with
+    // References:SharedStore:Reads off, the verifier) would meet the old list. While they held the store's list (the same hash) they
+    // take the same difference; rows of another version are dropped, and the snapshot reads the store's list like every rowless one.
+    private async Task FollowOwnRowsAsync(ReferenceSnapshot snapshot, ListRow list, ReferenceSyncService.BrandDiff diff, CancellationToken cancellationToken)
+    {
+        var (tenant, snapshotId) = (tenantId, snapshot.Id);
+        if (!await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenant && x.SnapshotId == snapshotId, cancellationToken)) return;
+        if (!string.Equals(snapshot.ContentHash, list.ContentHash, StringComparison.Ordinal) || snapshot.ItemCount != list.ItemCount)
+        {
+            await DropConnectionRowsAsync(snapshotId, cancellationToken);
+            return;
+        }
+        NpgsqlParameter[] own = [new("tenant", tenant), new("snapshot", snapshotId)];
+        foreach (var chunk in diff.Vanished.Select(x => x.ExternalId).Chunk(Chunk))
+            await db.Database.ExecuteSqlRawAsync("""
+                DELETE FROM integration.reference_items WHERE "TenantId" = @tenant AND "SnapshotId" = @snapshot AND "ResourceType" = 'BRANDS' AND "ExternalId" = ANY(@externals)
+                """, [.. Fresh(own), Array("externals", NpgsqlDbType.Text, chunk)], cancellationToken);
+        foreach (var chunk in diff.Changed.Select(x => BrandRowOf(x.Row)).Chunk(Chunk))
+            await db.Database.ExecuteSqlRawAsync("""
+                UPDATE integration.reference_items AS t
+                SET "Name" = u.name, "NormalizedName" = u.normalized, "Path" = u.path, "Depth" = u.depth, "IsLeaf" = u.leaf, "IsActive" = u.active,
+                    "IsRequired" = u.required, "AllowsCustomValue" = u.custom, "AllowsMultipleValues" = u.multiple, "PayloadHash" = u.payload, "SortOrder" = u.sort
+                FROM unnest(@externals, @parents, @names, @normalized, @paths, @depths, @leaves, @actives, @required, @custom, @multiple, @payloads, @sorts)
+                    AS u(external, parent, name, normalized, path, depth, leaf, active, required, custom, multiple, payload, sort)
+                WHERE t."TenantId" = @tenant AND t."SnapshotId" = @snapshot AND t."ResourceType" = 'BRANDS' AND t."ExternalId" = u.external
+                """, [.. Fresh(own), .. Arrays(chunk)], cancellationToken);
+        foreach (var chunk in diff.Added.Select(BrandRowOf).Chunk(Chunk))
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO integration.reference_items ("Id", "TenantId", "ConnectionId", "SnapshotId", "ResourceType", "ExternalId", "ParentExternalId", "Name", "NormalizedName",
+                    "Path", "Depth", "IsLeaf", "IsActive", "IsRequired", "AllowsCustomValue", "AllowsMultipleValues", "PayloadHash", "SortOrder")
+                SELECT gen_random_uuid(), @tenant, @connection, @snapshot, 'BRANDS', u.external, u.parent, u.name, u.normalized, u.path, u.depth, u.leaf, u.active,
+                       u.required, u.custom, u.multiple, u.payload, u.sort
+                FROM unnest(@externals, @parents, @names, @normalized, @paths, @depths, @leaves, @actives, @required, @custom, @multiple, @payloads, @sorts)
+                    AS u(external, parent, name, normalized, path, depth, leaf, active, required, custom, multiple, payload, sort)
+                """, [.. Fresh(own), new NpgsqlParameter("connection", connectionId), .. Arrays(chunk)], cancellationToken);
+        var count = await db.ReferenceItems.AsNoTracking().CountAsync(x => x.TenantId == tenant && x.SnapshotId == snapshotId, cancellationToken);
+        if (count != diff.ReadCount)
+            throw new JobProcessingException(JobExecutionResult.ManualReview("REFERENCE_DIFF_MISMATCH",
+                $"Marka listesinin bağlantıdaki eski kopyası farktan sonra {count} kayıt tutuyor, okunan {diff.ReadCount}; değişiklik geri alındı, liste korunuyor."));
+    }
+
+    // A parameter belongs to one command: each statement gets its own copies.
+    private static IEnumerable<NpgsqlParameter> Fresh(NpgsqlParameter[] parameters) => parameters.Select(x => new NpgsqlParameter(x.ParameterName, x.Value));
 
     // The store's brand list as digests (the columns ReferenceSyncService.BrandRowDigest reads), by the marketplace's id.
     private async Task<ReferenceSyncService.CurrentBrandRows?> LoadBrandRowsAsync(ListRow list, CancellationToken cancellationToken)

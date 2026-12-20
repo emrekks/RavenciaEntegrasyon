@@ -149,6 +149,7 @@ internal sealed partial class ReferenceSyncService
         else if (resourceType == "ATTRIBUTE_VALUES")
             await MappingTemplateFiller.FillValuesAsync(db, tenantId, connectionId, scope, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        if (shared is not null) await shared.RetireUnreadableMappingsAsync(previous!, snapshot.Id, now, cancellationToken);
         if (sharedStore is not null && shared is null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
@@ -438,6 +439,7 @@ internal sealed partial class ReferenceSyncService
             if (shared is not null && existing is null && stagingId is { } staged) await shared.DropConnectionRowsAsync(staged, cancellationToken);
             await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", current, now, cancellationToken, previous);
             await db.SaveChangesAsync(cancellationToken);
+            if (shared is not null) await shared.RetireUnreadableMappingsAsync(previous!, current.Id, now, cancellationToken);
             if (sharedStore is not null && shared is null) await sharedStore.CopyAsync(tenantId, current.Id, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return true;
