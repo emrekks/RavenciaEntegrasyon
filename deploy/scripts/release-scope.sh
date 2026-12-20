@@ -24,7 +24,7 @@ frontend_inputs_hash() {
 }
 
 # The hash the guide and document tests are keyed on (Validate's doc-tests job): the whole tree at <rev>. Those tests
-# (GuideStructureTests, GuideBehaviourTests, DocReferenceTests) read docs/ and README.md and every file a document
+# (GuideStructureTests, GuideBehaviourTests, DocReferenceTests) read docs/ and every file a document
 # cites, anywhere in the repository (deploy/, .claude/, .github/, tests/ops, the web app), so no shorter list is safe.
 # docs/ stays out of backend_input_paths on purpose: a docs-only change is still a web-only release.
 doc_inputs_hash() {

@@ -50,16 +50,16 @@ npm run check:bundle
 
 ## Belgeler
 
-- [İşleyiş Kılavuzu](docs/ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural (giriş ve içindekiler;
+- [İşleyiş Kılavuzu](ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural (giriş ve içindekiler;
   bölümler `docs/kilavuz/` altında).
-- [CI/CD ve Deploy](docs/CI-CD-DEPLOY.md): Validate, Deploy ve sunucuda yayın akışı.
-- Runbook'lar: [Olay](docs/RUNBOOK-OLAY.md), [Geri Alma](docs/RUNBOOK-GERI-ALMA.md), [Felaket](docs/RUNBOOK-FELAKET.md),
-  [Kuyruk Dağıtıcı](docs/RUNBOOK-KUYRUK-DAGITICI.md).
-- [Saklama Süreleri](docs/SAKLAMA-SURELERI.md).
+- [CI/CD ve Deploy](CI-CD-DEPLOY.md): Validate, Deploy ve sunucuda yayın akışı.
+- Runbook'lar: [Olay](RUNBOOK-OLAY.md), [Geri Alma](RUNBOOK-GERI-ALMA.md), [Felaket](RUNBOOK-FELAKET.md),
+  [Kuyruk Dağıtıcı](RUNBOOK-KUYRUK-DAGITICI.md).
+- [Saklama Süreleri](SAKLAMA-SURELERI.md).
 - Sürüm notları: panelin "Yeni Sürüm Hazır" kartındaki kısa metinler `src/MarketplaceHub.Web/release-notes/` altındadır (kurallar oradaki `README.md`).
-- Entegrasyon planları: [N11](docs/N11-ENTEGRASYON-PLANI.md), [Pazarama](docs/PAZARAMA-ENTEGRASYON-PLANI.md),
-  [PttAVM](docs/PTTAVM-ENTEGRASYON-PLANI.md), [Pazaryeri Veri Çekimi](docs/PAZARYERI-VERI-CEKIMI-PLANI.md).
-- [Kargo Tarifeleri 2026](docs/KARGO-TARIFELERI-2026.md), [E-Fatura Mükellef Sorgusu](docs/EFATURA-MUKELLEF-SORGUSU.md).
+- Entegrasyon planları: [N11](N11-ENTEGRASYON-PLANI.md), [Pazarama](PAZARAMA-ENTEGRASYON-PLANI.md),
+  [PttAVM](PTTAVM-ENTEGRASYON-PLANI.md), [Pazaryeri Veri Çekimi](PAZARYERI-VERI-CEKIMI-PLANI.md).
+- [Kargo Tarifeleri 2026](KARGO-TARIFELERI-2026.md), [E-Fatura Mükellef Sorgusu](EFATURA-MUKELLEF-SORGUSU.md).
 
 Belgelerdeki kod atıfları `dosya` › `sembol` biçimindedir; satır numarası yazılmaz ve biçimi bir test denetler
 (`DocReferenceTests`).
