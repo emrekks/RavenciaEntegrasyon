@@ -139,7 +139,7 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
             ReturnListQuery[] filters =
             [
                 new(Platforms: ["TRENDYOL"]), new(Platforms: [" N11 ", "HEPSIBURADA"]), new(Cargo: "Aras Kargo"), new(Cargo: " Yurtiçi "), new(Cargo: "ALL"),
-                // White space inside a value, after a line break, stays: a multi-line pattern would trim it too.
+                // White space inside a value, after a line break: the value still names its cargo company (CargoCompanies).
                 new(Cargo: "Aras\n Kargo"),
                 new(ReasonKey: "SIZE"), new(ReasonKey: "Beğenmedim"), new(ReasonKey: "DEFECT"),
                 new(Platforms: ["TRENDYOL"], Cargo: "Aras Kargo", ReasonKey: "SIZE")
@@ -147,7 +147,8 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
             foreach (var filter in filters)
             {
                 var query = db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId);
-                service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, filter);
+                var cargoNames = await service.ReturnQueries.ReturnCargoNamesAsync(tenantId, filter, CancellationToken.None);
+                service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, filter, cargoNames);
                 var kept = (await query.Select(x => x.Id).ToListAsync()).ToHashSet();
                 var expected = all.Where(x => ReturnQueryService.MatchesReturnRefinements(connections[x.ConnectionId], x.CargoProviderName, x.ReasonCode, x.ReasonText, filter)).Select(x => x.Id).ToHashSet();
                 Assert.True(expected.SetEquals(kept), $"{JsonSerializer.Serialize(filter)}: {expected.Count} expected, {kept.Count} kept");

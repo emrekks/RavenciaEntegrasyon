@@ -258,26 +258,8 @@ public static class ReportBuckets
 
     public static string CountryName(string code) => CountryNames.GetValueOrDefault(code, code);
 
-    // The cargo company as one name whatever marketplace wrote it: Trendyol adds " Marketplace" ("PTT Kargo
-    // Marketplace"), Shopify writes "ptt" or "PTT Posta", n11 and Hepsiburada "PTT Kargo". Null for no company ("", a
-    // masked "***"); "Other" is Diğer. An unlisted company keeps its own name without the suffix.
-    public static string? CargoCompany(string? raw)
-    {
-        var name = raw?.Trim();
-        if (string.IsNullOrEmpty(name) || name.All(character => character == '*')) return null;
-        if (name.EndsWith(" Marketplace", StringComparison.OrdinalIgnoreCase)) name = name[..^" Marketplace".Length].TrimEnd();
-        var folded = name.ToLower(CultureInfo.GetCultureInfo("tr-TR")).Replace('ı', 'i').Replace('ç', 'c').Replace('ş', 's').Replace('ğ', 'g').Replace('ü', 'u').Replace('ö', 'o');
-        foreach (var (word, company) in CargoCompanies)
-            if (folded.Contains(word, StringComparison.Ordinal)) return company;
-        return folded is "other" or "diger" ? "Diğer" : name;
-    }
-
-    private static readonly (string Word, string Company)[] CargoCompanies =
-    [
-        ("trendyol express", "Trendyol Express"), ("hepsijet", "HepsiJET"), ("ptt", "PTT Kargo"), ("aras", "Aras Kargo"),
-        ("yurtici", "Yurtiçi Kargo"), ("mng", "MNG Kargo"), ("surat", "Sürat Kargo"), ("kolay gelsin", "Kolay Gelsin"),
-        ("sendeo", "Sendeo"), ("ups", "UPS"), ("dhl", "DHL"), ("fedex", "FedEx"), ("fanex", "FANEX"), ("logistiq", "LOGISTIQ")
-    ];
+    // The cargo company as one name whatever marketplace wrote it, the one rule every list uses (CargoCompanies).
+    public static string? CargoCompany(string? raw) => CargoCompanies.Name(raw);
 
     // The first of the address's city fields that names a province.
     public static string? Province(params string?[] candidates)

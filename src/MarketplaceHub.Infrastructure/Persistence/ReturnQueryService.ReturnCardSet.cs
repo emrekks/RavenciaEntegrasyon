@@ -47,7 +47,8 @@ internal sealed partial class ReturnQueryService
         if (search is null && !string.IsNullOrWhiteSpace(options.Search)) return null;
         var query = ReturnBaseQuery(tenantId);
         ApplyReturnFilters(ref query, applyTab ? options : options with { Status = null });
-        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options);
+        var cargoNames = applyRefinements ? await ReturnCargoNamesAsync(tenantId, options, cancellationToken) : null;
+        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options, cargoNames);
         var invoice = applyRefinements ? options.InvoiceStatus?.Trim().ToUpperInvariant() : null;
         if (!string.IsNullOrEmpty(invoice) && invoice != "ALL") query = await ApplyReturnInvoiceFilterAsync(query, tenantId, invoice, cancellationToken);
 

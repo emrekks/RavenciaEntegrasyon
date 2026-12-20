@@ -232,8 +232,10 @@ export function OrdersPage() {
   const allOrders = useMemo(() => orderItems ?? [], [orderItems])
   const all = useMemo(() => allOrders.filter(item => isMarketplacePlatformSelected(selectedPlatforms, item.platformCode)), [allOrders, selectedPlatforms])
   const ordersLoading = ordersQuery.isPending; const ordersError = ordersQuery.error
-  // Every cargo of the filtered orders (the facet counts), with the page's own and the picked one.
-  const cargos = Array.from(new Set([...Object.keys(facets.data?.cargos ?? {}).sort((left, right) => left.localeCompare(right, 'tr-TR')), ...all.flatMap(item => [orderDisplayShipment(item)?.cargoProviderName ?? item.cargoProviderName].filter((value): value is string => !!value)), ...(filters.cargo !== 'ALL' ? [filters.cargo] : [])]))
+  // Every cargo company of the filtered orders, once each (the facets name them by company: "PTT Kargo" stands for "ptt",
+  // "PTT Kargo Marketplace" and "PTT Posta"), with the picked one. The page's raw names are not added: they would list a
+  // company again under another spelling.
+  const cargos = Array.from(new Set([...Object.keys(facets.data?.cargos ?? {}).sort((left, right) => left.localeCompare(right, 'tr-TR')), ...(filters.cargo !== 'ALL' ? [filters.cargo] : [])]))
   const platformOptions = marketplacePlatformOptions(connections.data?.items ?? [], allOrders.map(item => ({ platformCode: item.platformCode, displayName: item.platformDisplayName })))
   const invoiceStatuses = [['FATURA_BEKLIYOR', 'Fatura Bekliyor'], ['FATURA_ISLENIYOR', 'Fatura İletiliyor'], ['FATURA_PLATFORMA_AKTARILMADI', 'Fatura İletilemedi'], ['FATURA_INCELEME_GEREKLI', 'İnceleme Gerekli'], ['FATURA_KONTROLDE', 'Faturası Mevcut'], ['FATURA_REDDEDILDI', 'Fatura Oluşturulamadı ya da Alıcı Reddetti'], ['FATURA_BELIRSIZ', 'Fatura Sonucu Belirsiz'], ['FATURA_IPTAL', 'Fatura İptal']] as const
   // The cancellation cards show today and the micro-export card the pending ones; each opens the list on exactly what it counted.

@@ -15,6 +15,7 @@ internal sealed partial class OrderQueryService
     public async Task<PageResult<OrderListView>> OrdersAsync(Guid tenantId, int limit, int page, string? after, OrderListQuery queryOptions, CancellationToken cancellationToken)
     {
         // The panel is a local read model. Remote reads belong to the scheduled worker.
+        queryOptions = await WithCargoNamesAsync(tenantId, queryOptions, cancellationToken);
         var sort = NormalizeOrderSort(queryOptions.Sort);
         var query = FilteredOrders(tenantId, queryOptions);
         // Count the filtered result set before applying the page cursor. Counting
@@ -658,12 +659,26 @@ internal sealed partial class OrderQueryService
         return query;
     }
 
+    // A cargo company matches every name its packages were stored under (WithCargoNamesAsync read them); unread, the name
+    // as given.
     private static IQueryable<Order> ApplyCargoFilter(IQueryable<Order> query, OrderListQuery options, IQueryable<ShipmentPackage> currentPackages)
     {
         var cargo = options.Cargo?.Trim();
-        if (!string.IsNullOrWhiteSpace(cargo) && cargo != "ALL")
-            query = query.Where(x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.CargoProviderExternalId == cargo));
-        return query;
+        if (string.IsNullOrWhiteSpace(cargo) || cargo == "ALL") return query;
+        var names = options.CargoNames ?? [cargo];
+        return query.Where(x => currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id
+            && package.CargoProviderExternalId != null && names.Contains(package.CargoProviderExternalId)));
+    }
+
+    // The options with the cargo company's stored provider names (CargoCompanies), read once before the queries filter.
+    internal async Task<OrderListQuery> WithCargoNamesAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken)
+    {
+        var cargo = options.Cargo?.Trim();
+        if (string.IsNullOrWhiteSpace(cargo) || cargo == "ALL" || options.CargoNames is not null) return options;
+        var stored = await db.ShipmentPackages.AsNoTracking()
+            .Where(package => package.TenantId == tenantId && package.CargoProviderExternalId != null && package.CargoProviderExternalId != "")
+            .Select(package => package.CargoProviderExternalId).Distinct().ToListAsync(cancellationToken);
+        return options with { CargoNames = CargoCompanies.StoredNames(cargo, stored) };
     }
 
     private IQueryable<Order> ApplyDateFilters(IQueryable<Order> query, OrderListQuery options)

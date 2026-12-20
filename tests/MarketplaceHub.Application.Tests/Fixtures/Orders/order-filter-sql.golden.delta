@@ -790,7 +790,7 @@
 +  {
 +    "Name": "cargo",
 +    "Sql": [
-+      "-- @p0='ARAS'",
++      "-- @p0={ 'ARAS' } (DbType = Object)",
 +      "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
 +      "FROM sales.orders AS o",
 +      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND EXISTS (",
@@ -805,11 +805,15 @@
 +      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s1",
-+      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"CargoProviderExternalId\" = @p0)"
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"CargoProviderExternalId\" IS NOT NULL AND s.\"CargoProviderExternalId\" = ANY (@p0))"
 +    ]
 +  },
 @ 1614-1621 "platform"→"cargo"  [cargo ALL]
 =8
+@ 1698-1718 "cargo"→"cargo company"  [cargo company]
+=3
+~      "-- @p0={ 'PTT Kargo', 'PTT Kargo Marketplace', 'ptt' } (DbType = Object)",
+=17
 +  {
 +    "Name": "dates",
 +    "Sql": [
@@ -828,7 +832,7 @@
 ~      "    FROM sales.order_lines AS o0",
 ~      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"CancelledQuantity\" > 0.0 AND (o0.\"CancelledAt\" IS NOT NULL OR o0.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") >= @p0 AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") <= @p1)"
 =2
-@ 1737-1749 "range"→"from"  [cancel from]
+@ 1758-1770 "range"→"from"  [cancel from]
 =4
 -      "-- @p1='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 =5
@@ -852,7 +856,7 @@
 +      "-- @p10='TRENDYOL'",
 +      "-- p2='0e7d0000-0000-7000-8000-000000000001'",
 +      "-- p3='1'",
-+      "-- @p11='ARAS'",
++      "-- @p11={ 'ARAS' } (DbType = Object)",
 +      "-- @p12='2026-11-30T21:00:00.0000000+00:00' (DbType = DateTime)",
 +      "-- @p13='2026-12-10T20:59:59.0000000+00:00' (DbType = DateTime)",
 +      "-- @p14='2026-11-30T21:00:00.0000000+00:00' (Nullable = true) (DbType = DateTime)",
@@ -1086,7 +1090,7 @@
 +      "        WHERE s23.\"TenantId\" = s22.\"TenantId\" AND s23.\"ConnectionId\" = s22.\"ConnectionId\" AND s23.\"OrderId\" = s22.\"OrderId\" AND s23.\"ExternalPackageId\" <> '0' AND s23.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s24",
-+      "        WHERE s24.\"TenantId\" = s22.\"TenantId\" AND s24.\"ConnectionId\" = s22.\"ConnectionId\" AND s24.\"OrderId\" = s22.\"OrderId\" AND s24.\"OriginExternalPackageId\" = s22.\"ExternalPackageId\" AND s24.\"ExternalPackageId\" <> s22.\"ExternalPackageId\") AND s22.\"TenantId\" = o.\"TenantId\" AND s22.\"OrderId\" = o.\"Id\" AND s22.\"CargoProviderExternalId\" = @p11) AND o.\"OrderedAt\" >= @p12 AND o.\"OrderedAt\" <= @p13 AND EXISTS (",
++      "        WHERE s24.\"TenantId\" = s22.\"TenantId\" AND s24.\"ConnectionId\" = s22.\"ConnectionId\" AND s24.\"OrderId\" = s22.\"OrderId\" AND s24.\"OriginExternalPackageId\" = s22.\"ExternalPackageId\" AND s24.\"ExternalPackageId\" <> s22.\"ExternalPackageId\") AND s22.\"TenantId\" = o.\"TenantId\" AND s22.\"OrderId\" = o.\"Id\" AND s22.\"CargoProviderExternalId\" IS NOT NULL AND s22.\"CargoProviderExternalId\" = ANY (@p11)) AND o.\"OrderedAt\" >= @p12 AND o.\"OrderedAt\" <= @p13 AND EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.order_lines AS o5",
 +      "    WHERE o5.\"TenantId\" = o.\"TenantId\" AND o5.\"OrderId\" = o.\"Id\" AND o5.\"CancelledQuantity\" > 0.0 AND (o5.\"CancelledAt\" IS NOT NULL OR o5.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") >= @p14 AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") <= @p15)"

@@ -46,7 +46,7 @@ export function cargoLabel(value: string | null | undefined) {
   return cargoCarrier(value)?.label ?? cargoFallbackLabel(value)
 }
 
-/** Filter choices for raw carrier names. Two raw names can share a label (Aras Kargo / Aras Kargo Marketplace); those show the raw name too, so no two rows read the same. */
+/** Filter choices for the cargo companies the server lists (one name per company, CargoCompanies: "Aras Kargo" stands for "Aras Kargo Marketplace" too), labelled as the rows label them. Should two values still share a label, those show their own value, so no two rows read the same. */
 export function cargoFilterOptions(values: readonly string[]): Array<{ value: string; label: string }> {
   const labelCounts = new Map<string, number>()
   for (const value of values) labelCounts.set(cargoLabel(value), (labelCounts.get(cargoLabel(value)) ?? 0) + 1)

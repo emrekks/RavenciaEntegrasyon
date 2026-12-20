@@ -36,10 +36,11 @@ internal sealed partial class ReturnQueryService
         var byInvoice = !string.IsNullOrEmpty(invoice) && invoice != "ALL";
         bool InvoiceMatches(ReturnCard card) => !byInvoice || extraLabels.GetValueOrDefault(card.ClaimId) == invoice;
         bool Matches(ReturnCard card, ReturnListQuery refinements) => MatchesReturnRefinements(card.PlatformCode, card.CargoProviderName, card.ReasonCode, card.ReasonText, refinements);
+        var cargoNames = await ReturnCargoNamesAsync(tenantId, options, cancellationToken);
         async Task<IQueryable<ReturnClaim>> RefinedAsync(ReturnListQuery refinements, bool withInvoice)
         {
             var query = first;
-            ApplyReturnRefinements(ref query, tenantId, refinements);
+            ApplyReturnRefinements(ref query, tenantId, refinements, cargoNames);
             return withInvoice && byInvoice ? await ApplyReturnInvoiceFilterAsync(query, tenantId, invoice!, cancellationToken) : query;
         }
 
@@ -56,13 +57,14 @@ internal sealed partial class ReturnQueryService
             foreach (var card in cards) ReturnTally.Add(tallies, card.PlatformCode, 1, card.ClaimId.ToString("D"), card.ClaimId.ToString("D"), card.PlatformName);
             return tallies;
         }
+        // One choice per cargo company (CargoCompanies): the stored names' groups add up, a claim holding one name.
         async Task<Dictionary<string, ReturnTally>> CargoAsync(IQueryable<ReturnClaim> claims, IEnumerable<ReturnCard> cards)
         {
-            var tallies = new Dictionary<string, ReturnTally>(StringComparer.Ordinal);
+            var tallies = new Dictionary<string, ReturnTally>(StringComparer.OrdinalIgnoreCase);
             foreach (var group in await GroupReturnClaimsAsync(claims, TrimmedCargo, cancellationToken))
-                if (!string.IsNullOrEmpty(group.Key)) ReturnTally.Add(tallies, group.Key, group.Count, group.First, group.Last, null);
+                if (CargoCompanies.Name(group.Key) is { } company) ReturnTally.Add(tallies, company, group.Count, group.First, group.Last, null);
             foreach (var card in cards)
-                if (card.CargoProviderName?.Trim() is { Length: > 0 } provider) ReturnTally.Add(tallies, provider, 1, card.ClaimId.ToString("D"), card.ClaimId.ToString("D"), null);
+                if (CargoCompanies.Name(card.CargoProviderName) is { } company) ReturnTally.Add(tallies, company, 1, card.ClaimId.ToString("D"), card.ClaimId.ToString("D"), null);
             return tallies;
         }
         async Task<Dictionary<string, ReturnTally>> ReasonsAsync(IQueryable<ReturnClaim> claims, IEnumerable<ReturnCard> cards)

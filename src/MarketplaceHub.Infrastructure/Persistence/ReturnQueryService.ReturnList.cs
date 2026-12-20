@@ -122,9 +122,20 @@ internal sealed partial class ReturnQueryService
         var platforms = options.Platforms?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).ToArray() ?? [];
         if (platforms.Length > 0 && !platforms.Contains(platformCode, StringComparer.Ordinal)) return false;
         var cargo = options.Cargo?.Trim();
-        if (!string.IsNullOrEmpty(cargo) && cargo != "ALL" && cargoProviderName?.Trim() != cargo) return false;
+        if (!string.IsNullOrEmpty(cargo) && cargo != "ALL" && !CargoCompanies.Is(cargoProviderName, cargo)) return false;
         var reason = options.ReasonKey?.Trim();
         return string.IsNullOrEmpty(reason) || reason == "ALL" || ReturnReasonKey(reasonCode, reasonText) == reason;
+    }
+
+    // The cargo choice's company (CargoCompanies) as the provider names the tenant's claims hold for it, for the database
+    // filter (ApplyReturnRefinements); null without a cargo choice.
+    internal async Task<string[]?> ReturnCargoNamesAsync(Guid tenantId, ReturnListQuery options, CancellationToken cancellationToken)
+    {
+        var cargo = options.Cargo?.Trim();
+        if (string.IsNullOrEmpty(cargo) || cargo == "ALL") return null;
+        var stored = await db.ReturnClaims.AsNoTracking().Where(claim => claim.TenantId == tenantId && claim.CargoProviderName != null && claim.CargoProviderName != "")
+            .Select(claim => claim.CargoProviderName).Distinct().ToListAsync(cancellationToken);
+        return CargoCompanies.StoredNames(cargo, stored);
     }
 
     // The page's search: any of the card's buyer, order, claim, barcode, reason or line fields
@@ -150,16 +161,19 @@ internal sealed partial class ReturnQueryService
     internal static readonly string TrailingWhiteSpace = $"[{TrimmedWhiteSpace}]+$";
 
     // The platform, cargo and reason choices of the page as a database filter, equal to MatchesReturnRefinements: a claim's
-    // connection always exists (foreign key), codes compare ordinally (PostgreSQL text equality is byte equality) and
-    // values are trimmed of the same characters.
-    internal void ApplyReturnRefinements(ref IQueryable<ReturnClaim> query, Guid tenantId, ReturnListQuery options)
+    // connection always exists (foreign key), codes compare ordinally (PostgreSQL text equality is byte equality), values
+    // are trimmed of the same characters and a cargo company is the stored names ReturnCargoNamesAsync read for it.
+    internal void ApplyReturnRefinements(ref IQueryable<ReturnClaim> query, Guid tenantId, ReturnListQuery options, IReadOnlyCollection<string>? cargoNames)
     {
         var platforms = options.Platforms?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim()).Distinct().ToArray() ?? [];
         if (platforms.Length > 0)
             query = query.Where(claim => db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && platforms.Contains(connection.PlatformCode)));
         var cargo = options.Cargo?.Trim();
         if (!string.IsNullOrEmpty(cargo) && cargo != "ALL")
-            query = query.Where(claim => claim.CargoProviderName != null && Regex.Replace(Regex.Replace(claim.CargoProviderName, LeadingWhiteSpace, ""), TrailingWhiteSpace, "") == cargo);
+        {
+            var names = cargoNames ?? throw new InvalidOperationException("The cargo choice's stored names were not read (ReturnCargoNamesAsync).");
+            query = query.Where(claim => claim.CargoProviderName != null && names.Contains(claim.CargoProviderName));
+        }
         var reason = options.ReasonKey?.Trim();
         if (!string.IsNullOrEmpty(reason) && reason != "ALL")
             query = query.Where(claim => (claim.ReasonCode != null && Regex.Replace(Regex.Replace(claim.ReasonCode, LeadingWhiteSpace, ""), TrailingWhiteSpace, "") != ""
@@ -173,7 +187,8 @@ internal sealed partial class ReturnQueryService
         ApplyReturnFilters(ref query, applyTab ? options : options with { Status = null });
         // Platform, cargo and reason are decided by the database (audit 2026-10-20 G8); the card
         // check below repeats them on the loaded rows.
-        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options);
+        var cargoNames = applyRefinements ? await ReturnCargoNamesAsync(tenantId, options, cancellationToken) : null;
+        if (applyRefinements) ApplyReturnRefinements(ref query, tenantId, options, cargoNames);
         var tab = applyTab ? options.Status?.Trim().ToUpperInvariant() : null;
         // With the card columns filled, the database reads only the claims with a card in the tab: their first card's tab,
         // or an accepted card (Onaylanan) of a claim that may split. The card check below still decides.
@@ -590,7 +605,7 @@ internal sealed partial class ReturnQueryService
         {
             if (!platformNames.ContainsKey(card.PlatformCode)) platforms.Add(card.PlatformCode);
             platformNames[card.PlatformCode] = card.PlatformName;
-            if (card.CargoProviderName?.Trim() is { Length: > 0 } provider && !cargo.Contains(provider, StringComparer.Ordinal)) cargo.Add(provider);
+            if (CargoCompanies.Name(card.CargoProviderName) is { } company && !cargo.Contains(company, StringComparer.OrdinalIgnoreCase)) cargo.Add(company);
             var reason = ReturnReasonKey(card.ReasonCode, card.ReasonText);
             if (reason.Length == 0) continue;
             if (!reasonSources.ContainsKey(reason)) reasons.Add(reason);
@@ -604,11 +619,11 @@ internal sealed partial class ReturnQueryService
         var invoice = options.InvoiceStatus?.Trim().ToUpperInvariant();
         bool InvoiceMatches(ReturnCard card) => string.IsNullOrEmpty(invoice) || invoice == "ALL" || labels.GetValueOrDefault(card.ClaimId) == invoice;
         bool Matches(ReturnCard card, ReturnListQuery refinements) => MatchesReturnRefinements(card.PlatformCode, card.CargoProviderName, card.ReasonCode, card.ReasonText, refinements);
-        Dictionary<string, int> CountBy(Func<ReturnCard, bool> keep, Func<ReturnCard, string?> key) => listed.Cards.Where(keep)
-            .Select(key).Where(value => !string.IsNullOrEmpty(value)).GroupBy(value => value!, StringComparer.Ordinal)
+        Dictionary<string, int> CountBy(Func<ReturnCard, bool> keep, Func<ReturnCard, string?> key, StringComparer? comparer = null) => listed.Cards.Where(keep)
+            .Select(key).Where(value => !string.IsNullOrEmpty(value)).GroupBy(value => value!, comparer ?? StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
         var platformCounts = CountBy(card => Matches(card, options with { Platforms = null }) && InvoiceMatches(card), card => card.PlatformCode);
-        var cargoCounts = CountBy(card => Matches(card, options with { Cargo = null }) && InvoiceMatches(card), card => card.CargoProviderName?.Trim());
+        var cargoCounts = CountBy(card => Matches(card, options with { Cargo = null }) && InvoiceMatches(card), card => CargoCompanies.Name(card.CargoProviderName), StringComparer.OrdinalIgnoreCase);
         var reasonCounts = CountBy(card => Matches(card, options with { ReasonKey = null }) && InvoiceMatches(card), card => ReturnReasonKey(card.ReasonCode, card.ReasonText));
         var invoiceCounts = CountBy(card => Matches(card, options), card => labels.GetValueOrDefault(card.ClaimId));
         return new(counts, platforms.Select(code => new ReturnPlatformOption(code, platformNames[code])).ToList(), cargo,

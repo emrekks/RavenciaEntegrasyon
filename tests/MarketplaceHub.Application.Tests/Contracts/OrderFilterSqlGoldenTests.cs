@@ -45,6 +45,7 @@ public sealed partial class OrderFilterSqlGoldenTests
         yield return ("partial-cancel", new OrderListQuery(PartialCancel: true));
         yield return ("cargo", new OrderListQuery(Cargo: " ARAS "));
         yield return ("cargo ALL", new OrderListQuery(Cargo: "ALL"));
+        yield return ("cargo company", new OrderListQuery(Cargo: "PTT Kargo", CargoNames: ["PTT Kargo", "PTT Kargo Marketplace", "ptt"]));
         yield return ("dates", new OrderListQuery(DateFrom: From, DateTo: To));
         yield return ("cancel range", new OrderListQuery(CancelFrom: From, CancelTo: To));
         yield return ("cancel from", new OrderListQuery(CancelFrom: From));

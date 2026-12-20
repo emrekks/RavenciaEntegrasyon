@@ -108,8 +108,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 if (!candidate.CancelledRow || normalizedTab == InvoiceNoInvoiceDuePolicy.CancelledTab)
                 {
                     shipmentStatuses.Add(candidate.Package.Status.ToString().ToUpperInvariant());
-                    if (!string.IsNullOrWhiteSpace(candidate.Package.CargoProviderExternalId))
-                        cargoProviders.Add(candidate.Package.CargoProviderExternalId.Trim());
+                    if (CargoCompanies.Name(candidate.Package.CargoProviderExternalId) is { } company)
+                        cargoProviders.Add(company);
                 }
                 // The "Fatura Durumu" options are the values the current tab's rows hold under the list's other filters, so
                 // every option is reachable and none returns nothing by construction; İncelenecekler lists its reasons.
@@ -529,8 +529,9 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     {
         var shipmentMatch = string.IsNullOrWhiteSpace(request.ShipmentStatus) || request.ShipmentStatus == "ALL"
             || string.Equals(candidate.Package.Status.ToString(), request.ShipmentStatus, StringComparison.OrdinalIgnoreCase);
+        // A cargo company (CargoCompanies) matches every name its packages were stored under.
         var cargoMatch = string.IsNullOrWhiteSpace(request.CargoProviderName) || request.CargoProviderName == "ALL"
-            || string.Equals(candidate.Package.CargoProviderExternalId?.Trim(), request.CargoProviderName.Trim(), StringComparison.OrdinalIgnoreCase);
+            || CargoCompanies.Is(candidate.Package.CargoProviderExternalId, request.CargoProviderName);
         var invoiceStatus = request.InvoiceStatus?.Trim();
         var invoiceMatch = string.IsNullOrWhiteSpace(invoiceStatus) || invoiceStatus == "ALL"
             || (invoiceStatus == InvoiceReviewPolicy.MarkedFilter
