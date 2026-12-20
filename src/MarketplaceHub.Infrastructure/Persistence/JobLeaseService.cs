@@ -792,7 +792,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             {
                 db.Entry(job).State = EntityState.Detached;
                 if (attempt is not null) db.Entry(attempt).State = EntityState.Detached;
-                if (CountSkippedReap(job.Id) >= MaximumSkippedReaps) retiring.Add(new(job.Id, version, attemptNumber, exception));
+                if (CountSkippedReap(job.Id) >= MaximumSkippedReaps) retiring.Add(new(job.Id, job.TenantId, version, attemptNumber, exception));
                 else if (ShouldLogSkippedLease(job.Id, now))
                     logger?.LogError(exception, "Expired lease of job {JobId} was not reaped; it stays leased for the next pass", job.Id);
             }
@@ -824,9 +824,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
             foreach (var lease in retiring)
             {
-                if (await JobStateMachine.RetireLeasedAsync(db, lease.Id, lease.Version, now, ReapFailedCode, ReapFailedSummary, cancellationToken) == 0) continue;
+                if (await JobStateMachine.RetireLeasedAsync(db, lease.TenantId, lease.Id, lease.Version, now, ReapFailedCode, ReapFailedSummary, cancellationToken) == 0) continue;
                 await db.JobAttempts
-                    .Where(x => x.JobId == lease.Id && x.AttemptNumber == lease.AttemptNumber && x.CompletedAt == null)
+                    .Where(x => x.TenantId == lease.TenantId && x.JobId == lease.Id && x.AttemptNumber == lease.AttemptNumber && x.CompletedAt == null)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(x => x.CompletedAt, now)
                         .SetProperty(x => x.Succeeded, false)
@@ -834,7 +834,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                         .SetProperty(x => x.ErrorSummary, ReapFailedSummary), cancellationToken);
                 retired.Add(lease);
                 // The job screens' event, from the row as saved; the job is retired without it if even that cannot be built.
-                var saved = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == lease.Id, cancellationToken);
+                var saved = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == lease.TenantId && x.Id == lease.Id, cancellationToken);
                 try
                 {
                     AddOutboxEvent(saved, now);
@@ -864,7 +864,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         return retired.Count;
     }
 
-    internal readonly record struct UnreapableLease(Guid Id, long Version, int AttemptNumber, Exception Exception);
+    internal readonly record struct UnreapableLease(Guid Id, Guid TenantId, long Version, int AttemptNumber, Exception Exception);
 
     internal const string ReapFailedSummary = "Süresi dolan kirası art arda geri alınamadığı için iş yeniden çalıştırılmadan durduruldu. "
         + "Pazaryerine yazan bir işse sonucunu pazaryerinde kontrol edin; gerekirse İşlem Takibi'nden yeniden başlatın.";

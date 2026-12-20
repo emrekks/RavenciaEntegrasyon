@@ -103,7 +103,7 @@ public sealed class ProductMediaArchiveService(
         // recorded (SOURCE_FORBIDDEN, retried; never "gone"), so they never stay at the head of the queue.
         var forbidden = new List<(Guid Id, string Url, int? Status)>();
         string? stopReason = null;
-        await ReportAsync(jobId, 0, due.Count, "Görsel arşivi: okunacak görseller sıralandı", 0, 0, cancellationToken);
+        await ReportAsync(tenantId, jobId, 0, due.Count, "Görsel arşivi: okunacak görseller sıralandı", 0, 0, cancellationToken);
 
         async Task FlushForbiddenAsync()
         {
@@ -199,7 +199,7 @@ public sealed class ProductMediaArchiveService(
                     else if (status is not null) failed++;
                     transientInRow = ProductMediaArchivePolicy.IsTransient(reason) ? transientInRow + 1 : 0;
                 }
-                if (done % 10 == 0) await ReportAsync(jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
+                if (done % 10 == 0) await ReportAsync(tenantId, jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
                 if (reason == ProductMediaArchivePolicy.RateLimited) { stopReason = ProductMediaArchivePolicy.RateLimited; break; }
                 if (transientInRow >= ProductMediaArchivePolicy.ConsecutiveTransientStop) { stopReason = StopTransient; break; }
                 await PauseAsync(cancellationToken);
@@ -223,7 +223,7 @@ public sealed class ProductMediaArchiveService(
         }
         // Fewer than ConsecutiveForbiddenStop 403s at the end of the run: about those pictures, recorded.
         if (forbidden.Count > 0) await FlushForbiddenAsync();
-        await ReportAsync(jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
+        await ReportAsync(tenantId, jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
         await DeleteReplacedAsync(tenantId, cancellationToken);
         var run = new ArchiveRun(done, archived, repaired, versions, failed, gone, stopReason is not null, stopReason, hostBlocked, fromBackup, keptUnverified);
         _log.LogInformation("Picture archive run for tenant {TenantId}: {Checked} read, {Archived} archived ({KeptUnverified} kept without a verified original), {Repaired} repaired ({FromBackup} from the backup store), {NewVersions} new versions, {Failed} failed, {SourceGone} gone at the source, host blocked {HostBlocked}, stopped {StopReason}, in {ElapsedSeconds:0.0} s",
@@ -316,7 +316,7 @@ public sealed class ProductMediaArchiveService(
             .Take(options.VerifyFileBatch)
             .ToListAsync(cancellationToken);
         var damaged = 0;
-        await ReportAsync(jobId, 0, files.Count, "Görsel arşivi: arşiv dosyaları denetleniyor", 0, 0, cancellationToken);
+        await ReportAsync(tenantId, jobId, 0, files.Count, "Görsel arşivi: arşiv dosyaları denetleniyor", 0, 0, cancellationToken);
         foreach (var record in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -373,7 +373,7 @@ public sealed class ProductMediaArchiveService(
             if (checkedSources > 0 && checkedSources % 20 == 0 && LockAlive is { } alive && !await alive(cancellationToken)) { stopReason = StopLockLost; break; }
             cancellationToken.ThrowIfCancellationRequested();
             db.ChangeTracker.Clear();
-            var head = await db.FileAssetArchives.SingleAsync(x => x.Id == id, cancellationToken);
+            var head = await db.FileAssetArchives.SingleAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
             var now = timeProvider.GetUtcNow();
             // A copy kept without a verified original asks without a condition (a 304 would never bring the original).
             var unverified = head.OriginalVerified == false;
@@ -440,7 +440,7 @@ public sealed class ProductMediaArchiveService(
                 break;
             }
             await SaveAsync(cancellationToken);
-            if (checkedSources % 10 == 0) await ReportAsync(jobId, checkedSources, sources.Count, $"Görsel arşivi: {checkedSources}/{sources.Count} kaynak denetlendi", checkedSources - sourceFailures, sourceFailures, cancellationToken);
+            if (checkedSources % 10 == 0) await ReportAsync(tenantId, jobId, checkedSources, sources.Count, $"Görsel arşivi: {checkedSources}/{sources.Count} kaynak denetlendi", checkedSources - sourceFailures, sourceFailures, cancellationToken);
             if (reason == ProductMediaArchivePolicy.RateLimited) { stopReason = ProductMediaArchivePolicy.RateLimited; break; }
             if (transientInRow >= ProductMediaArchivePolicy.ConsecutiveTransientStop) { stopReason = StopTransient; break; }
             if (forbiddenInRow >= ProductMediaArchivePolicy.ConsecutiveForbiddenStop) { stopReason = StopForbidden; break; }
@@ -712,6 +712,7 @@ public sealed class ProductMediaArchiveService(
     // slot back (it is the lane's lowest-priority work) and the next run goes on.
     // Only a job that became runnable within the last half hour counts: one that has waited longer is held by something else
     // (its store's lock, a quota), not by this slot, and must not cut every archive run to YieldCheckEvery pictures.
+    // The lane is the installation's, shared by every tenant, so any tenant's waiting job counts: a named all-tenants read (ARC-011).
     private static readonly TimeSpan CatalogueWaitWindow = TimeSpan.FromMinutes(30);
 
     private Task<bool> CatalogueJobWaitsAsync(CancellationToken cancellationToken)
@@ -719,7 +720,7 @@ public sealed class ProductMediaArchiveService(
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var since = now - CatalogueWaitWindow;
         var types = DispatcherLanes.CatalogJobTypes.Except(JobTypeRegistry.ProductMediaArchiveJobTypes).ToArray();
-        return db.IntegrationJobs.AsNoTracking().AnyAsync(job => types.Contains(job.JobType)
+        return db.IntegrationJobs.AcrossTenants("IntegrationJob@ProductMediaArchiveService.CatalogueJobWaitsAsync").AsNoTracking().AnyAsync(job => types.Contains(job.JobType)
             && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled) && job.AvailableAt <= now && job.AvailableAt > since, cancellationToken);
     }
 
@@ -745,11 +746,12 @@ public sealed class ProductMediaArchiveService(
         if (options.Pace > TimeSpan.Zero) await Task.Delay(options.Pace, timeProvider, cancellationToken);
     }
 
-    // The job's progress line in İşlem Takibi; nothing when the run has no job (tests, a manual call).
-    private Task ReportAsync(Guid? jobId, int current, int total, string label, int processed, int failed, CancellationToken cancellationToken) =>
+    // The job's progress line in İşlem Takibi; nothing when the run has no job (tests, a manual call). The job is the run's own, of the
+    // run's tenant: named by both (ARC-011).
+    private Task ReportAsync(Guid tenantId, Guid? jobId, int current, int total, string label, int processed, int failed, CancellationToken cancellationToken) =>
         jobId is not { } id
             ? Task.CompletedTask
-            : db.IntegrationJobs.Where(job => job.Id == id).ExecuteUpdateAsync(setters => setters
+            : db.IntegrationJobs.Where(job => job.TenantId == tenantId && job.Id == id).ExecuteUpdateAsync(setters => setters
                 .SetProperty(job => job.ProgressCurrent, current)
                 .SetProperty(job => job.ProgressTotal, (int?)total)
                 .SetProperty(job => job.ProgressPercent, (int?)(total == 0 ? 100 : (int)Math.Min(100, current * 100L / total)))

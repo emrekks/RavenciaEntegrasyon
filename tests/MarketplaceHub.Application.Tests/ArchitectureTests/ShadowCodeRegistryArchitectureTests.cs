@@ -59,9 +59,13 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // API's Brand@InventoryService.PreviewStockResendAsync (3 warnings 15-16 Dec, the brand join of the stock resend preview). The 3-day
             // clean window starts once both are fixed on live (earliest 18 Dec: 18-21 Dec), plus the three days the first dates gave. The same
             // change gives both reads their own tenant condition (StockDispatchOrigin.Job, StockResendCard.Query; no known-path entry).
-            new DateOnly(2026, 12, 24), "Exit not met on 17 Dec 2026: 2 unknown pairs open (IntegrationJob@StockDispatchOrigin.ReadAsync in the worker, last 17 Dec 17:51Z; "
-            + "Brand@InventoryService.PreviewStockResendAsync in the API, last 16 Dec 19:39Z), both given their tenant condition in the same change; "
-            + "then 3 clean days (18-21 Dec) and 3 to read them. F2 itself waits for the owner"),
+            // 24 -> 31 Dec 2026: on 19 Dec 2026 the live worker logged the unknown pair PlatformConnection@JobFailureAlerts.RaiseAsync (the alert pass's
+            // store read by id alone, which runs only when a new alert names a store), so the clean window restarts once its fix is live; the same
+            // change gives that read and the other rarely run background reads found by a scan their tenant condition. The window ends at the
+            // earliest on 23-24 Dec, plus the days to read it.
+            new DateOnly(2026, 12, 31), "Exit not met on 19 Dec 2026: the worker logged PlatformConnection@JobFailureAlerts.RaiseAsync as unknown; the clean window "
+            + "restarted after that fix (earliest end 23-24 Dec 2026). Before: 2 unknown pairs on 17 Dec 2026 (IntegrationJob@StockDispatchOrigin.ReadAsync, "
+            + "Brand@InventoryService.PreviewStockResendAsync), fixed. F2 itself waits for the owner"),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "

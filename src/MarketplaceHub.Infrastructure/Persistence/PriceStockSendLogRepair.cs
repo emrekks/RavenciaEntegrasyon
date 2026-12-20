@@ -47,15 +47,18 @@ internal static class PriceStockSendLogRepair
             var rows = await query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(BatchSize).ToListAsync(cancellationToken);
             if (rows.Count == 0) break;
             afterAt = rows[^1].CreatedAt; afterId = rows[^1].Id;
+            // The jobs and offers are read on the rows' tenants as well as their ids (ARC-011); both are keyed by (TenantId, Id) and
+            // looked up by the row's own tenant, so the answer is the same.
+            var tenantIds = rows.Select(x => x.TenantId).Distinct().ToArray();
             var jobIds = rows.Select(x => x.JobId).Distinct().ToArray();
             var jobs = (await db.IntegrationJobs.AsNoTracking()
-                    .Where(x => jobIds.Contains(x.Id) && x.JobType == MarketplaceJobTypes.PriceInventorySync)
+                    .Where(x => tenantIds.Contains(x.TenantId) && jobIds.Contains(x.Id) && x.JobType == MarketplaceJobTypes.PriceInventorySync)
                     .Select(x => new JobFacts(x.Id, x.TenantId, x.Status, x.CompletedAt, x.CreatedAt, x.LastErrorCode, x.PayloadJson))
                     .ToListAsync(cancellationToken))
                 .ToDictionary(x => (x.TenantId, x.Id));
             var offerIds = rows.Select(x => x.OfferId).Distinct().ToArray();
             var offers = (await db.ChannelOffers.AsNoTracking()
-                    .Where(x => offerIds.Contains(x.Id))
+                    .Where(x => tenantIds.Contains(x.TenantId) && offerIds.Contains(x.Id))
                     .Select(x => new OfferFacts(x.Id, x.TenantId, x.LastSentCode, x.LastSentQuantity, x.LastSentSalePrice, x.LastSentListPrice, x.LastSentAt))
                     .ToListAsync(cancellationToken))
                 .ToDictionary(x => (x.TenantId, x.Id));

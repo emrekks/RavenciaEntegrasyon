@@ -120,7 +120,7 @@ internal static class ReactivationCatchUpNotice
         var stopped = await StoppedWritesAsync(db, tenantId, connectionId, disabledAt, activatedAt, cancellationToken);
         await WriteAsync(db, tenantId, connectionId, pause.Version, pending, parts, stopped, final, now, cancellationToken);
         if (final) await CloseAsync(db, pending.RowId, now, cancellationToken);
-        else await db.SyncCursors.Where(x => x.Id == pending.RowId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSliceAt, now), cancellationToken);
+        else await db.SyncCursors.Where(x => x.TenantId == tenantId && x.Id == pending.RowId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSliceAt, now), cancellationToken);
         return true;
     }
 

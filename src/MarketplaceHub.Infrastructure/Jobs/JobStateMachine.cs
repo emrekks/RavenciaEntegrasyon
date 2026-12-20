@@ -127,10 +127,11 @@ public static class JobStateMachine
 
     // Leased -> Dead in one statement, for a leased job whose tracked state change cannot be used (the lease reaper's
     // unreapable row, JobLeaseService.RetireUnreapableAsync): only while it is still leased at the version the caller read.
-    // Its lease is cleared and its version bumped; the event is the caller's. Returns how many rows changed (0 or 1).
-    public static Task<int> RetireLeasedAsync(AppDbContext db, Guid jobId, long version, DateTimeOffset now, string code, string summary, CancellationToken cancellationToken) =>
+    // Its lease is cleared and its version bumped; the event is the caller's. Returns how many rows changed (0 or 1). The job is
+    // named by its tenant as well as its id (the reaper read both from the row; ARC-011).
+    public static Task<int> RetireLeasedAsync(AppDbContext db, Guid tenantId, Guid jobId, long version, DateTimeOffset now, string code, string summary, CancellationToken cancellationToken) =>
         db.IntegrationJobs
-            .Where(x => x.Id == jobId && x.Status == JobStatus.Leased && x.Version == version)
+            .Where(x => x.TenantId == tenantId && x.Id == jobId && x.Status == JobStatus.Leased && x.Version == version)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.Status, JobStatus.Dead)
                 .SetProperty(x => x.CompletedAt, now)

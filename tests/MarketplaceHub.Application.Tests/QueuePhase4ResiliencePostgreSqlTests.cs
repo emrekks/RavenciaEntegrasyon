@@ -553,7 +553,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
             await using (var db = fixture.CreateContext())
                 leased = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
             for (var skip = 0; skip < JobLeaseService.MaximumSkippedReaps; skip++) JobLeaseService.CountSkippedReap(jobId);
-            var stale = new JobLeaseService.UnreapableLease(jobId, leased.Version - 1, leased.AttemptCount, new InvalidOperationException("test"));
+            var stale = new JobLeaseService.UnreapableLease(jobId, tenant, leased.Version - 1, leased.AttemptCount, new InvalidOperationException("test"));
 
             Assert.Equal(0, await Leases(clock).RetireUnreapableAsync([stale], clock.GetUtcNow(), CancellationToken.None));
             await using (var db = fixture.CreateContext())

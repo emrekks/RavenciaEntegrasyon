@@ -99,7 +99,7 @@ internal sealed partial class ProductJobService
             MaxAttempts = 12,
             CreatedAt = now
         }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
-        return queued.Created || await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.Id == queued.JobId
+        return queued.Created || await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == queued.JobId
             && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled || x.Status == JobStatus.Leased), cancellationToken);
     }
 

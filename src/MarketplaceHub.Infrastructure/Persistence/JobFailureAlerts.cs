@@ -99,8 +99,7 @@ public static class JobFailureAlerts
         if (fresh.Count == 0) return 0;
 
         var connectionIds = fresh.Where(item => item.Job.ConnectionId is not null).Select(item => item.Job.ConnectionId!.Value).Distinct().ToArray();
-        var connections = await db.PlatformConnections.AsNoTracking()
-            .Where(x => connectionIds.Contains(x.Id))
+        var connections = await Connections(db, tenantIds, connectionIds)
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName })
             .ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
         var added = 0;
@@ -171,6 +170,12 @@ public static class JobFailureAlerts
         return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, title, message,
             JobFailureAlertPolicy.SummaryHref, JobFailureAlertPolicy.SummaryActionLabel, Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.Grow, cancellationToken) > 0 && existing is null ? 1 : 0;
     }
+
+    // The stores the alerts name, read on the alerts' tenants as well as their ids (ARC-011: the live worker counted the id-only read as a
+    // query without a tenant condition on 19 Dec 2026). The answer is the same: it is keyed by (TenantId, Id) and looked up by the job's own
+    // tenant, and the tenants are those of the alerts.
+    internal static IQueryable<PlatformConnection> Connections(AppDbContext db, Guid[] tenantIds, Guid[] connectionIds) =>
+        db.PlatformConnections.AsNoTracking().Where(x => tenantIds.Contains(x.TenantId) && connectionIds.Contains(x.Id));
 
     // The invoice of a job that rings per invoice; null for every other job.
     private static Guid? InvoiceOf(StoppedRow job) => Guid.TryParse(job.InvoiceId, out var invoiceId) ? invoiceId : null;

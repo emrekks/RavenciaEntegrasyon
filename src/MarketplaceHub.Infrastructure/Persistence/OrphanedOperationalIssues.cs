@@ -306,7 +306,7 @@ public static class OrphanedOperationalIssues
             if (open.Count == 0) break;
             after = open[^1].Id;
             var keyed = open.Select(issue => (issue.Id, issue.TenantId, issue.Code, issue.Summary, Key: PriceInventoryOfferIssues.Parse(issue.DedupeKey))).Where(issue => issue.Key is not null).ToList();
-            var passed = new List<(Guid Id, string Code, string Summary)>();
+            var passed = new List<(Guid Id, Guid TenantId, string Code, string Summary)>();
             foreach (var tenant in keyed.GroupBy(issue => issue.TenantId))
             {
                 var connectionIds = tenant.Select(issue => issue.Key!.Value.ConnectionId).Distinct().ToArray();
@@ -334,14 +334,15 @@ public static class OrphanedOperationalIssues
                     if (offers.FirstOrDefault(x => x.ConnectionId == connectionId && x.VariantId == variantId) is not { } offer) continue;
                     var linkCode = links.Where(x => x.ConnectionId == connectionId && x.VariantId == variantId).Select(x => x.ExternalId).ToList() is [var single] ? single : null;
                     var withinLimits = platform == PlatformCodes.PttAvm && (pttAvmLimits.TryGetValue(connectionId, out var known) ? known : pttAvmLimits[connectionId] = await PttAvmWithinLimitsAsync(db, tenant.Key, connectionId, cancellationToken));
-                    if (OfferPassesNow(platform, code, offer, variant, cards, linkCode, withinLimits)) passed.Add((id, code, summary));
+                    if (OfferPassesNow(platform, code, offer, variant, cards, linkCode, withinLimits)) passed.Add((id, tenant.Key, code, summary));
                 }
             }
-            // Only an issue still as it was read: one the send wrote again meanwhile (another code or text) is judged next time.
-            foreach (var (id, code, summary) in passed)
+            // Only an issue still as it was read: one the send wrote again meanwhile (another code or text) is judged next time. On its
+            // tenant as well as its id (ARC-011): the issue was read with that tenant, so the same row is written.
+            foreach (var (id, issueTenant, code, summary) in passed)
             {
                 var done = await db.OperationalIssues
-                    .Where(x => x.Id == id && x.Status != IssueStatus.Resolved && x.Code == code && x.Summary == summary)
+                    .Where(x => x.TenantId == issueTenant && x.Id == id && x.Status != IssueStatus.Resolved && x.Code == code && x.Summary == summary)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(x => x.Status, IssueStatus.Resolved)
                         .SetProperty(x => x.ResolvedAt, resolvedAt)

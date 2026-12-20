@@ -133,8 +133,10 @@ public static class PublicationJobSupersession
     private static async Task<int> SettleAsync(AppDbContext db, List<ExternalEffectRecord> effects, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var keys = effects.Select(x => x.IdempotencyKey).Distinct(StringComparer.Ordinal).ToArray();
+        // On the records' tenants too (ARC-011): a job is matched by (TenantId, key) below, so the answer is the same.
+        var effectTenants = effects.Select(x => x.TenantId).Distinct().ToArray();
         var superseded = (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => x.JobType == MarketplaceJobTypes.ProductCreate && x.Status == JobStatus.Cancelled
+                .Where(x => effectTenants.Contains(x.TenantId) && x.JobType == MarketplaceJobTypes.ProductCreate && x.Status == JobStatus.Cancelled
                     && (x.LastErrorCode == Code || x.LastErrorCode == ProductWriteSupersession.Code)
                     && keys.Contains(x.EffectIdempotencyKey))
                 .Select(x => new { x.TenantId, x.EffectIdempotencyKey })

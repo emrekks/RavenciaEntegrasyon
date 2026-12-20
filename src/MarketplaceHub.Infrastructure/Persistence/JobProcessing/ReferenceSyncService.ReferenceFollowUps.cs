@@ -48,7 +48,7 @@ internal sealed partial class ReferenceSyncService
         if (categories.Count == 0) return;
 
         var current = jobId is { } id
-            ? await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.JobDedupKey, x.Priority, x.TriggerType }).SingleOrDefaultAsync(cancellationToken)
+            ? await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id).Select(x => new { x.JobDedupKey, x.Priority, x.TriggerType }).SingleOrDefaultAsync(cancellationToken)
             : null;
         var dedupPrefix = current?.JobDedupKey ?? $"reference-follow-up:{connectionId:N}:{now.ToUnixTimeMilliseconds()}";
         var priority = current?.Priority ?? JobPriorityPolicy.For(MarketplaceJobTypes.ReferenceSync, userInitiated: false);

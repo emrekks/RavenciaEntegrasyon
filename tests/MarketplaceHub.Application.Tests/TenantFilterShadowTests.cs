@@ -362,6 +362,28 @@ public sealed class TenantFilterShadowTests
         Assert.Equal(["Brand", "IntegrationJob"], old.Entries.Select(x => x.Entity).Order(StringComparer.Ordinal).ToArray());
     }
 
+    // Live 19 Dec 2026: the worker's unknown pair PlatformConnection@JobFailureAlerts.RaiseAsync, the alert pass's store read by id alone (it runs
+    // only when a new alert names a store, so the shadow saw it rarely). The read now carries the alerts' tenants (JobFailureAlerts.Connections):
+    // the production query compiles with no unfiltered root, while its old shape still counts.
+    [Fact]
+    public void The_job_failure_alerts_store_read_carries_its_tenant_condition()
+    {
+        var (db, shadow) = Context();
+        using (db) Compile(JobFailureAlerts.Connections(db, [Tenant], [Guid.NewGuid()]).Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName }));
+        Assert.Equal((1L, 1L, 0L), (shadow.QueriesCompiled, shadow.TenantScopedQueries, shadow.UnfilteredQueries));
+        Assert.Empty(shadow.Entries);
+
+        var (before, old) = Context();
+        using (before)
+        {
+            var connectionIds = new[] { Guid.NewGuid() };
+            Compile(before.PlatformConnections.AsNoTracking().Where(x => connectionIds.Contains(x.Id)).Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName }));
+        }
+        Assert.Equal("PlatformConnection", Assert.Single(old.Entries).Entity);
+        // Fixed by the condition, not by a known-path entry.
+        Assert.False(TenantFilterShadowKnownPaths.Contains("PlatformConnection", "JobFailureAlerts.RaiseAsync"));
+    }
+
     [Fact]
     public void The_production_list_names_the_paths_the_live_log_showed_and_is_one_frozen_table()
     {

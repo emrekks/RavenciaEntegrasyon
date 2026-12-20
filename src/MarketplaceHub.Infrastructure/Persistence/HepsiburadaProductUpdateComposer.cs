@@ -131,7 +131,9 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         var rows = await (from assignment in db.VariantOptionValues.AsNoTracking()
                           join option in db.ProductOptions.AsNoTracking() on assignment.OptionId equals option.Id
                           join value in db.ProductOptionValues.AsNoTracking() on assignment.OptionValueId equals value.Id
-                          where assignment.TenantId == tenantId && ids.Contains(assignment.VariantId)
+                          // The option and the value on the tenant too (ARC-011): the value's key carries the tenant and every option is its
+                          // tenant's own, so the rows are the same.
+                          where assignment.TenantId == tenantId && option.TenantId == tenantId && value.TenantId == tenantId && ids.Contains(assignment.VariantId)
                           select new { assignment.VariantId, option.SortOrder, option.Label, Value = value.Label })
             .ToListAsync(cancellationToken);
         var options = rows.GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => OptionsLabel(group.Select(row => (row.SortOrder, row.Label, row.Value))));

@@ -448,6 +448,47 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         await transaction.RollbackAsync();
     }
 
+    // ARC-011 (19 Dec 2026, live worker): the pass read the stores its alerts name by id alone, and the tenant filter shadow counted it as a
+    // query without a tenant condition (PlatformConnection@JobFailureAlerts.RaiseAsync, unknown). It reads them on the alerts' tenants now:
+    // with two tenants each alert still names its own store, and the shadow (the process-wide one, as the observed suites use) sees no read
+    // of the pass without a tenant condition that is not a known path.
+    [PostgreSqlFact]
+    public async Task Item4_each_alert_names_its_own_store_and_the_store_read_carries_the_tenant()
+    {
+        Assert.NotNull(fixture);
+        var shadow = TenantFilterShadowTestSupport.Shared;
+        var unknownBefore = TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).ToHashSet(StringComparer.Ordinal);
+        await using var db = fixture.CreateContextWith(shadow);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (first, firstStores) = await SeedAsync(db, ("PTTAVM", Guid.CreateVersion7()));
+        var (second, secondStores) = await SeedAsync(db, ("TRENDYOL", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero);
+        IntegrationJob Dead(Guid tenantId, Guid connectionId)
+        {
+            var job = NewJob(tenantId, connectionId, MarketplaceJobTypes.ReturnSync, $"test:{Guid.NewGuid():N}", now.AddMinutes(-10));
+            job.Status = JobStatus.Dead;
+            job.LastErrorCode = "TRANSIENT_EXECUTION_FAILURE";
+            job.LastErrorSummary = "Deneme özeti";
+            job.CompletedAt = now.AddMinutes(-3);
+            job.AttemptCount = 6;
+            return job;
+        }
+        db.IntegrationJobs.AddRange(Dead(first, firstStores[0]), Dead(second, secondStores[0]));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(2, await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None));
+        var bell = await db.PanelNotifications.AsNoTracking().Where(x => (x.TenantId == first || x.TenantId == second) && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix))
+            .Select(x => new { x.TenantId, x.PlatformCode, x.StoreName }).ToListAsync();
+        Assert.Equal([(first, "PTTAVM", "PTTAVM Deneme"), (second, "TRENDYOL", "TRENDYOL Deneme")],
+            bell.Select(x => (x.TenantId, x.PlatformCode, x.StoreName)).OrderBy(x => x.PlatformCode, StringComparer.Ordinal).ToArray());
+
+        Assert.DoesNotContain(shadow.UnnamedEntries, x => x is { Entity: "PlatformConnection", Caller: "JobFailureAlerts.RaiseAsync" });
+        Assert.Equal([], TenantFilterShadowTestSupport.UnknownEntries(shadow).Select(TenantFilterShadowAudit.Key).Where(x => !unknownBefore.Contains(x)).Distinct(StringComparer.Ordinal));
+        Assert.Equal(0L, shadow.Failures);
+        await transaction.RollbackAsync();
+    }
+
     // 17 Dec 2026 (review): a hundred stopped invoices used up the day's alerts of everything, so a store whose orders stopped coming rang
     // nothing. The invoices have a share of their own (InvoiceDailyCap), the rest of them counted in their own summary; the other jobs keep theirs.
     [PostgreSqlFact]
