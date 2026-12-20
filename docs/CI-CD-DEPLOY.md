@@ -109,7 +109,7 @@ süren bir deploy yarıda kesilebilir.
   derleme adımlarını dockerd çalıştırır. Gerçek sınır, adımların başladığı cgroup'tur: sahip `production.env`'e
   `MARKETPLACEHUB_BUILD_CGROUP_PARENT=<slice>` yazarsa `docker build --cgroup-parent <slice>` verilir. **Varsayılan boştur,
   canlıda hiçbir şey değişmez.** Kurulum ve doğrulama sahibin adımıdır (aşağıda "Derleme cgroup sınırı"). CI imajı
-  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)" ve "GHCR seçeneği").
+  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)").
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
@@ -945,9 +945,9 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
    `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
    (ör. dilim yok) deploy derleme adımında, canlıya hiçbir şey dokunulmadan durur.
 
-## GHCR'a itme (F1): imaj itilir, deploy henüz kullanmaz
+## GHCR'a itme (F1): imaj itilir, deploy kullanmaz
 
-Büyük iş 3'ün ilk fazı (9 Aralık 2026). Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
+Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
 taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA aynı imajı GitHub Container Registry'ye iter:
 `ghcr.io/<depo sahibi, küçük harf>/ravencia-app:<sha>` ve `ravencia-edge:<sha>`. Digest iş çıktısına
 (`image_digest`, `image_ref`) ve iş özetine (Actions çalışma sayfası) yazılır. Kaynak: `.github/workflows/ci.yml` › `image-app`.
@@ -967,29 +967,15 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
   Bağlantı dizesi ve anahtarlar çalışma zamanında `production.env`'den gelir. Kaynak: `Dockerfile`,
   `src/MarketplaceHub.Api/MarketplaceHub.Api.csproj` › `appsettings.Development.json`.
 - **Başarısızlık kapıyı düşürmez:** itme adımı `continue-on-error`; başarısız olursa sonraki adım `::warning` ve özet uyarısı
-  yazar, Validate yeşil kalır (deploy imajı kullanmıyor). F2'de deploy imajı çekmeye başlayınca bu değişir.
-- **Sınır (F2'de çözülür):** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
-  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy bu imaja bağlanmadan önce yedek
-  yol (sunucuda derleme) kalır.
+  yazar, Validate yeşil kalır (deploy imajı kullanmıyor).
+- **Sınır:** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
+  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy imajı sunucuda derler.
 - **Sahibin sırası (depoda yapılmaz):** (1) ilk itmede oluşan paketlerin görünürlüğünü seç: özel yapmak için GitHub ›
   Packages › `ravencia-app` ve `ravencia-edge` › Package settings › Change visibility; ya da bilerek açık bırak
-  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa F2'den önce sunucuda bir kez salt-okuma PAT'iyle
-  `docker login ghcr.io` gerekir). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
+  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa deploy yine sunucuda derlediği için ek adım gerekmez). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
   adımı). (3) Ancak ondan sonra depo değişkenini aç: Settings › Secrets and variables › Actions › Variables ›
   `GHCR_PUSH` = `true`. Geri almak için değişkeni sil. (4) GitHub Actions "select actions" ayarı açılırsa yeni eylem
   gerekmediği için ek izin yok.
-- **Saklama (öneri, yazılmadı):** her `main`/`codex/*` itmesi yeni bir sha etiketi bırakır. Haftalık bir temizlik işi
-  (GitHub paket sürümü silme API'si, ör. `actions/delete-package-versions`; SHA'sı resmi depodan doğrulanıp sabitlenerek)
-  `main` imajlarından son 30 sha'yı ya da 60 günü, `codex/*` imajlarından 14 günü tutup gerisini silebilir; canlıda
-  çalışan ve N-2 sha'lar (`releases.tsv`) hiçbir koşulda silinmemeli. F2 dağıtımı başlamadan karar verilir.
-
-## GHCR seçeneği (sonraki adımlar: F2, F3)
-
-Bugün imajlar sunucuda (Hostinger KVM 4: 4 vCPU, 16 GB) derlenir; CI aynı imajları derler, doğrular ve (F1) GHCR'a iter
-ama deploy onları kullanmaz. Denetim (OPS-007) kayıt defterine geçişi doğru yön ama acil değil buldu; bugünkü
-karşılığı yukarıdaki derleme önceliği ve N-2 imajıdır. Sonraki adım (F2): `fast-deploy.sh` derlemeden önce imajı digest
-ile çeker, çekilemezse yerel derlemeye düşer (`manual-<rev>` etiketi korunur). Sunucuya GHCR okuma için ince bir PAT ya da
-paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 
 ## Notlar
 

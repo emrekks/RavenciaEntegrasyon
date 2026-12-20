@@ -1,8 +1,6 @@
 # Pazarama Entegrasyonu Planı
 
-Durum (16 Ekim 2026): kararlar alındı (bölüm 2). Aşamalar 1-10 kodlandı ve yayında; dış yazma kapalı ve yalnız kullanıcı onayıyla açılır. Canlıda doğrulanan: bağlantı, siparişler (okuma), referanslar, ürün çekme/eşleme (3.153/3.169 varyant), iade okuma kodlandı. Fiyat-stok ilk gönderimi (tek barkod) sonucu: Pazarama aynı değeri reddeder, panel yalnız değişen alanı gönderir. Canlıda ilk yazmada doğrulanacak varsayımlar aşağıda "Doğrulanacaklar" başlığında.
-
-Bu plan N11 entegrasyonunda izlenen yolu izler (`docs/N11-ENTEGRASYON-PLANI.md`). N11'den öğrenilenler ve yeni platform ekleme kontrol listesi (bölüm 5.3) bu deneyimden çıkarıldı.
+Bu plan N11 entegrasyonunda izlenen yolu izler (`docs/N11-ENTEGRASYON-PLANI.md`). Yeni platform ekleme kontrol listesi bölüm 5.3'tedir.
 
 ## 1. Amaç ve temel ilke
 
@@ -290,90 +288,7 @@ Pazarama'da "değişen siparişler" filtresi yok; sorgu yalnız sipariş tarihin
 4. Geri alınamazlar (tedarik edilemedi, iade reddi, iptal talebi reddi) her seferinde onay penceresi ister.
 5. Pazarama'da %70 ve üzeri indirim onaya düşer; panel bu durumu "onaya gönderildi" olarak gösterir, hata saymaz.
 6. Sunucuda yalnız salt-okunur kontrol.
-
-## 9. Aşamalar
-
-Her aşama küçük commit'lerle `main`'e gider; her commit'in Validate ve Deploy sonucu izlenir. Her yeni mantık birim testiyle gelir (eşleyiciler, politika sınıfları, kapı).
-
-### Aşama 0 — Kararlar ve hazırlık
-- Bölüm 2'deki kararlar. Kullanıcı Pazarama panelinde API bilgilerini üretir (anahtar yalnız bir kez gösterilir).
-- Pazarama'ya sorular gönderilir (bölüm 11).
-
-### Aşama 1 — Temel ve bağlantı
-1. Kapsam, yönlendirici, DI; tüm portlar "desteklenmiyor".
-2. Seçenekler, kimlik çözücü, token handler (önbellek, yenileme), hız handler'ı, zarf/hata eşleyici, yazma kapısı; testleriyle.
-3. Bağlantı oluşturma/güncelleme/kimlik yenileme, ayar kaydı, yetenek kodları, bağlantı testi (token + marka + sipariş okuma), `SellerId` okuma.
-4. Panel bağlantı formu (Client Id, Client Secret, mağaza adı; ortam "Canlı" sabit) ve detay sayfası.
-- Çıkış: bağlantı "Doğrulandı".
-
-### Aşama 2 — Siparişler (okuma)
-1. Sipariş eşleyici (para nesneleri, kalem durumları, adresler, kargo), paket servisiyle zenginleştirme; testler.
-2. `PAZARAMA_ORDER_SYNC`, `_RECOVERY_SYNC`, `_STATUS_SYNC`, zamanlayıcı politikaları, stok rezervasyonu.
-3. Panel: sipariş listesi/detayı (Pazarama logosu, `shipmentCode`, teslimat tipi, tahmini kargolama), filtreler.
-- Çıkış: son 3 ayın siparişleri panelde; yeni sipariş 2 dk içinde düşüyor.
-
-### Aşama 3 — Referanslar ve ürün çekme/eşleme
-1. Kategori ağacı, kategori özellikleri (istek üzerine, kategori başına), markalar, şehirler, kargo firmaları.
-2. Ürün çekme (onaylı imleç + onaysız), tam tarama / yalnız eşleme modları, barkod eşleşmesi, eşleşmeyen raporu, teklif tohumlama.
-3. Eşleştirme ekranında Pazarama sekmesi etkin (`supportedAttributeMappingPlatforms`), marka eşleme.
-- Çıkış: Pazarama ürünleri panel varyantlarına bağlı.
-- Uygulama notu (15 Ekim 2026): `PazaramaReferences.cs` (kategori ağacı düz liste -> kök/yol/derinlik, kategori özellikleri + değerleri tek `getCategoryWithAttributes` çağrısından, 2 dk önbellekli; markalar sayfa+ilk-id imleciyle), `PazaramaProducts.cs` (imleç: `A:` onaylı, `U:{sayfa}:{ilkKod}` onaysız sayfa-indeksli, `C:` onaysız imleçli; sayfa indeksi 0/1 tabanı `hasPreviousPage` ile otomatik ayrılır). Ürün = barkod (`code`); `groupCode` yalnız gruplama (`group:{kod}`), model kodu değildir. İçe aktarma N11 ile aynı "düz katalog" dalı: onay bekleyenler dahil, yalnız gözlem, barkod kimliği, mapping-only modunda barkod->stok kodu çapraz eşleşme ve teklif tohumlama (Pazarama fiyatından başlar). Marka referansı ürün içe aktarmada okunmaz (Aşama 9). Fiyat-stok değişikliği zaten kapalı (`updateExistingPricesAndStock` Pazarama için hep false).
-
-### Aşama 4 — Fiyat ve stok
-- Uygulama notu (15 Ekim 2026): `PazaramaPriceInventory.cs`. `PriceInventoryComposer` Pazarama dalı barkoda bağlı ACTIVE teklifleri `{price:[{code,listPrice,salePrice}],stock:[{code,stockCount}]}` olarak hazırlar (3000 sınırı, listPrice>=salePrice, 2 ondalık). Adaptör fiyatı sonra stoku ayrı iki istekle gönderir (aynı 10 sn kovası; ikinci istek için 90 sn zaman aşımı) ve tek işlem numarası olarak `p:{dataId}:{n}|s:{dataId}:{n}` döner. Sonuç `lake-projections` sayfalarından okunur; işlem, beklenen tüm barkodlar gelene ve hiçbiri İşleniyor olmayana kadar IN_PROGRESS kalır; barkod ancak fiyat ve stok ikisi de başarılıysa başarılı sayılır (durum 5 Onaya gönderildi başarılıdır). Panelde Pazarama bağlantı sayfasında dış yazma anahtarı + otomatik fiyat/stok grubu + tek barkod gönderim paneli var. Yazma yolları: global bayrak + bağlantı anahtarı + PRICE_WRITE ve STOCK_WRITE politikaları; hepsi varsayılan kapalı.
-1. Bileşen (`BuildPazaramaAsync`), fiyat ve stok ayrı yükler, 3000 parça, `dataId` sonuç takibi (5 = onaya gönderildi).
-2. Bağlantı sayfasında "Pazarama'ya fiyat-stok gönder" paneli (tek barkod / değişenler), otomatik/manuel dış yazma grupları.
-- Çıkış: kullanıcı onayıyla ilk değişmeyen yazma, sonra tek değişiklik.
-
-### Aşama 5 — Sipariş aksiyonları
-1. İşleme al (3→12, sipariş veya kalem), tedarik edilemedi (13), kendi kargoda kargoya verildi (5 + takip + firma).
-2. Paket bölme ve paket güncelleme (kargo firması, depo adresi).
-3. İptal taleplerini listeleme ve onay/ret.
-4. İşçilik bedeli (yalnız uygun kategoride).
-5. Panel aksiyonları ve onay pencereleri.
-- Çıkış: ilk gerçek siparişte işleme alma kanıtlandı.
-
-### Aşama 6 — Fatura linki
-- `order/invoice-link` (paket bazında: kargo firması + takip no) ve gerekirse kalem bazlı. Link uzantı ve erişilebilirlik doğrulaması.
-
-### Aşama 7 — İadeler
-- Uygulama notu (16 Ekim 2026, okuma tarafı): `PazaramaReturns.cs` — `POST order/getRefund` (tarihe göre, 28 günlük pencereler, 100/sayfa), iade = `refundId`, sipariş `orderNumber`, ürün `productCode` (barkod) ile sipariş satırına bağlanır; durumlar 1 beklemede, 2/4/6/8 onaylı, 3/5 reddedildi, 7 iptal. Bağlantı testi `RETURN_READ` yeteneğini işaretler; zamanlayıcıda `RETURNS` politikası. Onay/ret (`order/updateRefund`) yazma tarafı henüz yok; panelde Pazarama iadeleri için aksiyon sunulmaz.
-1. İade listesi ve durum eşlemesi, sipariş satırı bağlama.
-2. Onay, ret (gerekçe + görsel yükleme + açıklama), incelemeye gönderme; revizyon taleplerinin gösterimi.
-- Panelde ret penceresi: gerekçe listesi, görsel zorunluluğu, dosya sınırları.
-
-### Aşama 8 — Müşteri soruları
-- Liste, ayrıntı, cevap. Cevap Pazarama onayına düştüğü için "Onay bekliyor" durumu panelde ayrı gösterilir.
-
-### Aşama 9 — Ürün açma ve yönetim
-1. Ürün açma bileşeni (yaprak kategori, zorunlu özellik değer kimlikleri, `brandId`, `Desi`, `GroupCode`, görseller), `batchRequestId` takibi, onay takibi.
-2. Hızlı ekleme: katalog araması + `addProductsWithBarcodes`.
-3. Satışa kapat/aç (tekli ve toplu), KDV güncelleme, sipariş başına adet sınırı.
-- Profil olmayan (eşleme ile gelen) ürünler için satışa kapat/aç, bağlantı sayfasında barkodla yapılır (N11'de karar bekleyen soruya Pazarama'da baştan çözüm).
-
-### Aşama 10 — Finans, yasal bilgiler, sağlamlaştırma
-1. `paymentAgreement` ile sipariş detayında komisyon, hakediş, aktarım tarihi.
-2. Temin bilgileri (ithalatçı/imalatçı şablonları, uyarı görselleri, parti/seri, belgeler): ihtiyaç kararıyla.
-3. Hata öneri eşleyicisi, hız kovalarının gerçek değerlerle ayarı, izleme.
-
-## 10. Test planı
-
-- Birim: token önbelleği ve yenileme, zarf/hata eşleme, sipariş eşleyici (para nesneleri, durum geçmişi, adresler), paket birleştirme, iade eşleyici, fiyat/stok yükleri ve parçalama, ürün açma gövdesi, yazma kapısı, durum geçiş politikası, iade reddi politikası.
-- Mevcut testler: router, bağlantı testi dağıtımı, veri sıfırlama kapsamı, platform listeleri (web).
-- Canlı doğrulama: her aşamada salt-okunur sunucu kontrolü (iş durumu, loglar).
-
-## 11. Pazarama'ya sorulacaklar
-
-1. Sipariş, iade, soru ve referans servislerinin hız sınırları nedir?
-2. Fiyat ve stok servisleri aynı 10 sn kovasını mı paylaşıyor?
-3. `GroupCode` uzunluk sınırı (dokümanda 10, örnekte 12 karakter).
-4. Değişen siparişleri (durumu güncellenen) tarih filtresiyle almanın yolu var mı?
-5. Anlaşmalı kargoda etiket/barkod servisi var mı? `shipmentCode` ile kendi bastığımız etiket kabul ediliyor mu?
-6. Test (sandbox) ortamı var mı?
-7. Webhook/bildirim desteği var mı?
-8. Tarihlerin saat dilimi (Türkiye saati varsayılıyor).
-
-## 12. Riskler
+## 9. Geçerli sınırlar
 
 - **Değişiklik filtresi yok**: durum değişiklikleri açık siparişlerin numarayla tekrar okunmasına dayanıyor; açık sipariş sayısı büyürse istek yükü artar.
 - **Hazırlanıyor (12) sonrası süre**: kargoya verilmezse otomatik iade ve puan kaybı. İşleme alma yalnız kullanıcı aksiyonuyla.
@@ -382,13 +297,15 @@ Her aşama küçük commit'lerle `main`'e gider; her commit'in Validate ve Deplo
 - **Anahtar yenileme**: Pazarama panelinde yeni anahtar üretilirse eski anında ölür; tüm işler kimlik hatasına düşer. Panel kimlik hatasında açık uyarı vermeli.
 - **Doküman tutarsızlıkları**: alan adı büyük/küçük harf farkları (`Code`/`code`, `orderid`/`orderId`), `GroupCode` uzunluğu. Canlı yanıtla doğrulanacak.
 
-## 14. Uygulama özeti ve canlıda doğrulanacaklar (16 Ekim 2026)
+## 10. Uygulanan davranışlar
 
-Aşama 5 (sipariş aksiyonları): `PazaramaPackageActions.cs` — işleme al (12) ve tedarik edilemedi (13) kalem başına `order/updateOrderStatus`; paket böl/güncelle (`order/api/packages-split`, `order/update-packages`), işçilik (`order/api/{orderId}/items/labor-costs`), iptal talebi onay/ret (`order/api/cancel/items` ile listele, `order/api/cancel` ile karar). Anlaşmalı kargoda 5 (kargoya verildi) hiç gönderilmez. Panel: gönderi detayında duruma göre aksiyonlar, her biri onay penceresiyle.
-Aşama 6 (fatura): `order/invoice-link` — sipariş bazlı link (kargo/takip boş). Bağlantı ayarı `InvoiceCreationEnabled` (varsayılan kapalı) belirler; fatura sayfasında N11 ve Pazarama listelenir.
-Aşama 7 (iade yazma): `order/updateRefund` — onay (2), ret (3 + gerekçe 1-12 + açıklama + en çok 3 görsel/5 MB; 10 ve 11 dışında görsel zorunlu). İncelemeye gönderme panelde yok.
-Aşama 8 (sorular): `QuestionAnswer/getApprovalAnswersByMerchantSearch` (durum 0/1/2/3), `getApprovalAnswerById`, `sellerAnswer`; cevap Pazarama onayına düşer (kabul edildi, doğrulanmadı).
-Aşama 9 (ürün): `product/create` bileşeni (yaprak kategori, marka eşlemesi, değer kimlikli özellikler, 10 karakterlik grup kodu), `getProductBatchResult` takibi, barkodla yayın durumu, satışa aç/kapat (`product/external-status`; bağlantı sayfasında barkodla). İçerik güncelleme servisi Pazarama'da yok.
-Aşama 10: `order/paymentAgreement` ile sipariş başına finans (komisyon, hakediş, aktarım, kesintiler, komisyon faturaları) canlı okunur (gönderi detayı); hata öneri eşleyicisi (`PazaramaErrorAdvice`). Temin bilgileri (ithalatçı/imalatçı, parti/seri, uyarı görseli) kapsam dışı: ihtiyaç doğarsa eklenecek.
-
-Doğrulanacaklar (canlıda ilk yazma/okumada): `getRefund` ve soru servislerinin sayfa/tarih parametre biçimi; `getApprovalAnswersByMerchantSearch` tarih biçimi; `paymentAgreement` tarih aralığı sınırı; `updateRefund` yanıtı; `product/create` için `GroupCode` uzunluğu (10 varsayıldı); onaysız ürün listesinde ret durumu alanı; `packages-split` isteğinde `sellerId` gereksinimi; fatura linkinin uzantı koşulu.
+- `PazaramaReferences.cs` (kategori ağacı düz liste -> kök/yol/derinlik, kategori özellikleri + değerleri tek `getCategoryWithAttributes` çağrısından, 2 dk önbellekli; markalar sayfa+ilk-id imleciyle), `PazaramaProducts.cs` (imleç: `A:` onaylı, `U:{sayfa}:{ilkKod}` onaysız sayfa-indeksli, `C:` onaysız imleçli; sayfa indeksi 0/1 tabanı `hasPreviousPage` ile otomatik ayrılır). Ürün = barkod (`code`); `groupCode` yalnız gruplama (`group:{kod}`), model kodu değildir. İçe aktarma N11 ile aynı "düz katalog" dalı: onay bekleyenler dahil, yalnız gözlem, barkod kimliği, mapping-only modunda barkod->stok kodu çapraz eşleşme ve teklif tohumlama (Pazarama fiyatından başlar). Marka referansı ürün içe aktarmada okunmaz (Aşama 9). Fiyat-stok değişikliği zaten kapalı (`updateExistingPricesAndStock` Pazarama için hep false).
+- `PazaramaPriceInventory.cs`. `PriceInventoryComposer` Pazarama dalı barkoda bağlı ACTIVE teklifleri `{price:[{code,listPrice,salePrice}],stock:[{code,stockCount}]}` olarak hazırlar (3000 sınırı, listPrice>=salePrice, 2 ondalık). Adaptör fiyatı sonra stoku ayrı iki istekle gönderir (aynı 10 sn kovası; ikinci istek için 90 sn zaman aşımı) ve tek işlem numarası olarak `p:{dataId}:{n}|s:{dataId}:{n}` döner. Sonuç `lake-projections` sayfalarından okunur; işlem, beklenen tüm barkodlar gelene ve hiçbiri İşleniyor olmayana kadar IN_PROGRESS kalır; barkod ancak fiyat ve stok ikisi de başarılıysa başarılı sayılır (durum 5 Onaya gönderildi başarılıdır). Panelde Pazarama bağlantı sayfasında dış yazma anahtarı + otomatik fiyat/stok grubu + tek barkod gönderim paneli var. Yazma yolları: global bayrak + bağlantı anahtarı + PRICE_WRITE ve STOCK_WRITE politikaları; hepsi varsayılan kapalı.
+- `PazaramaReturns.cs` — `POST order/getRefund` (tarihe göre, 28 günlük pencereler, 100/sayfa), iade = `refundId`, sipariş `orderNumber`, ürün `productCode` (barkod) ile sipariş satırına bağlanır; durumlar 1 beklemede, 2/4/6/8 onaylı, 3/5 reddedildi, 7 iptal. Bağlantı testi `RETURN_READ` yeteneğini işaretler; zamanlayıcıda `RETURNS` politikası. Onay/ret (`order/updateRefund`) yazma tarafı henüz yok; panelde Pazarama iadeleri için aksiyon sunulmaz.
+- **Sipariş aksiyonları:** `PazaramaPackageActions.cs` — işleme al (12) ve tedarik edilemedi (13) kalem başına `order/updateOrderStatus`; paket böl/güncelle (`order/api/packages-split`, `order/update-packages`), işçilik (`order/api/{orderId}/items/labor-costs`), iptal talebi onay/ret (`order/api/cancel/items` ile listele, `order/api/cancel` ile karar). Anlaşmalı kargoda 5 (kargoya verildi) hiç gönderilmez. Panel: gönderi detayında duruma göre aksiyonlar, her biri onay penceresiyle.
+- **Fatura:** `order/invoice-link` — sipariş bazlı link (kargo/takip boş). Bağlantı ayarı `InvoiceCreationEnabled` (varsayılan kapalı) belirler; fatura sayfasında N11 ve Pazarama listelenir.
+- **İade yazma:** `order/updateRefund` — onay (2), ret (3 + gerekçe 1-12 + açıklama + en çok 3 görsel/5 MB; 10 ve 11 dışında görsel zorunlu). İncelemeye gönderme panelde yok.
+- **Sorular:** `QuestionAnswer/getApprovalAnswersByMerchantSearch` (durum 0/1/2/3), `getApprovalAnswerById`, `sellerAnswer`; cevap Pazarama onayına düşer (kabul edildi, doğrulanmadı).
+- **Ürün:** `product/create` bileşeni (yaprak kategori, marka eşlemesi, değer kimlikli özellikler, 10 karakterlik grup kodu), `getProductBatchResult` takibi, barkodla yayın durumu, satışa aç/kapat (`product/external-status`; bağlantı sayfasında barkodla). İçerik güncelleme servisi Pazarama'da yok.
+- **Finans ve sağlamlaştırma:** `order/paymentAgreement` ile sipariş başına finans (komisyon, hakediş, aktarım, kesintiler, komisyon faturaları) canlı okunur (gönderi detayı); hata öneri eşleyicisi (`PazaramaErrorAdvice`). Temin bilgileri (ithalatçı/imalatçı, parti/seri, uyarı görseli) kapsam dışı: ihtiyaç doğarsa eklenecek.
+- **Canlıda doğrulanmamış** (ilk yazma ya da okumada bakılacak): `getRefund` ve soru servislerinin sayfa/tarih parametre biçimi; `getApprovalAnswersByMerchantSearch` tarih biçimi; `paymentAgreement` tarih aralığı sınırı; `updateRefund` yanıtı; `product/create` için `GroupCode` uzunluğu (10 varsayıldı); onaysız ürün listesinde ret durumu alanı; `packages-split` isteğinde `sellerId` gereksinimi; fatura linkinin uzantı koşulu.
