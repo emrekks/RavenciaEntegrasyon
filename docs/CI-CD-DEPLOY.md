@@ -277,14 +277,14 @@ PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açıl�
    SignalR istemcisi 11, jsdom 31, .NET 11 imajları ve `Microsoft.*`/Serilog.AspNetCore 11): PR listesi yalnız işlenebilir
    PR'ları tutar. Engel kalkınca ilgili `ignore` satırı silinir; Dependabot PR'ı o hafta yeniden açar.
 4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest dört dosyada aynı olmalı: `deploy/compose/compose.yaml`
-   (üç servis), `deploy/backup/restore-drill.sh`,
+   (dört servis), `deploy/backup/restore-drill.sh`,
    `deploy/backup/restore-drill-pitr.sh` ve `deploy/backup/offsite-drill.sh`. Sıra: (a) dalda dört yerin hepsini yeni
    digest'e çek; (b) Validate'in PostgreSQL şeritleri yeni imajla yeşil; (c) ship; deploy postgres konteynerini yeni
    imajla yeniden yaratır (veri dizini aynı, minör sürümde dump/restore gerekmez); (d) aynı gün
    `ravencia-restore-drill.service`'in bir sonraki koşusunu (ya da sahip onayıyla elle tetiklenen koşuyu) ve
    `/prod-logs status` ile postgres'in `healthy` olduğunu doğrula. Geri dönüş: eski digest'e dönen commit'i ship et
-   (minör sürümler arası veri biçimi aynıdır). Açık bekleyen: 18.6 → 18.7 (PR #49, 30 Kasım) bu sırayla yapılacak;
-   bu belgeye yazıldığı gün sürüm değiştirilmedi.
+   (minör sürümler arası veri biçimi aynıdır). Şu an PostgreSQL 18.7; 21 Aralık 2026'da bu rutinle
+   18.6'dan güncellendi.
 5. Haftalık Trivy taraması (`image-scan.yml`) kırmızıysa önce onun önerdiği güncelleme ele alınır.
 
 ## Anahtarı yenileme / kurulum
@@ -951,7 +951,7 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
 2. **Önce dockerd'nin parametreyi uyguladığını doğrulayın** (derleme adımlarının hangi cgroup'a girdiği dockerd/BuildKit
    sürümüne bağlıdır): bir derleme başlatıp çalışırken adımın cgroup'una bakın:
    ```bash
-   printf 'FROM postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336\nRUN sleep 40\n' \
+   printf 'FROM postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328\nRUN sleep 40\n' \
      | sudo docker build --pull=false --no-cache --cgroup-parent ravencia-build.slice -t ravencia-cgroup-test -
    # derleme sürerken, ikinci kabukta:
    cat /proc/"$(pgrep -f 'sleep 40' | head -n 1)"/cgroup

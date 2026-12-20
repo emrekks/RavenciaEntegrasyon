@@ -31,7 +31,7 @@ if [[ "$target" != latest ]]; then
   target_utc="$(date -u -d "@$target_epoch" '+%Y-%m-%d %H:%M:%S+00')"
 fi
 
-postgres_image="postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336"
+postgres_image="postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 archive_volume="${RAVENCIA_WAL_ARCHIVE_VOLUME:-marketplacehub_pg_wal_archive}"
 # A missing volume must fail here: "docker run -v" would create an empty one.
 sudo docker volume inspect "$archive_volume" >/dev/null 2>&1 || { echo "The WAL archive volume $archive_volume does not exist." >&2; exit 1; }

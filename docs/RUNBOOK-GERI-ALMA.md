@@ -157,7 +157,7 @@ okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayı
    sudo docker run --rm --network marketplacehub_backend -v marketplacehub_backup_staging:/backup:ro \
      -e PGHOST=postgres -e PGUSER=marketplacehub -e PGDATABASE=marketplacehub \
      -e PGPASSWORD="$(sudo cat deploy/secrets/postgres_password.txt)" \
-     postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 \
+     postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
      pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
    ```
    Dosya/anahtar volume'leri (`app_files`, `dp_keys`) gerekiyorsa `private-volumes.tar.gz`'den aynı
@@ -203,7 +203,7 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   ```bash
   sudo docker run --rm -v marketplacehub_backup_staging:/backup:ro -v marketplacehub_app_files:/files \
     -v "$PWD/deploy/backup/media-archive-restore.sh:/r.sh:ro" \
-    postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 \
+    postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
     sh -c "sh /r.sh /backup/$SET /backup/media-archive /files && chown -R 1654:1654 /files"
   ```
   Eksik/bozuk görselleri arşiv işi kaynağından yeniden okur (açıksa).
@@ -514,7 +514,7 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 
 1. **Depo:** S3 uyumlu, sunucu dışı (Backblaze B2, Cloudflare R2 ya da Hetzner Storage Box), mümkünse Object Lock;
    erişim anahtarı ve şifreleme anahtarı `deploy/secrets/walg.env` (root 0600) ve bölüm 5'teki emanete girer.
-2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.6@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
+2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.7@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
    dosyası; `tests/ops/test-postgres-digest-sync.sh` yeni dosyayı da kapsayacak şekilde genişletilir.
 3. **Ayar:** `archive_command='wal-g wal-push %p'` ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push`.
 4. **İzleme ve tatbikat:** bölüm 9a'daki healthwatch denetimi ve aylık `--pitr` tatbikatı aynen kalır.
@@ -529,7 +529,7 @@ $PSQL "select name, setting, sourcefile from pg_file_settings where sourcefile l
 df -h /                                                   # %70'in altında (bugün %21)
 $PSQL "select pg_size_pretty(sum(size)) from pg_ls_waldir()"   # pg_wal boyutu: beklenen 1-2 GB civarı; çok büyükse önce nedenini bulun
 sudo test -s deploy/secrets/alert_webhook_url.txt && echo alarm-kanali-var   # yoksa healthwatch/arşiv alarmı DIŞARI gitmez (panel e-postası ayrıca)
-sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.6@sha256:7493... ile AYNI
+sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.7@sha256:64c8... ile AYNI
 $PSQL "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
 sudo systemctl list-timers 'ravencia-*' --no-pager        # yedek (08:59/20:30) ve Drive kopyası (21:00-22:00) pencerelerinin dışındasınız
 ```
@@ -706,7 +706,7 @@ zamanlayıcılar (`install-backup-timer.sh`), healthwatch denetimi (`archive_mod
 *Deploy bittikten SONRA (deploy kilidini kendin tutma; sırayla):*
 ```bash
 # 1) açıldı mı, ayarlar canlı mı
-sudo docker inspect -f '{{.State.Health.Status}} {{.Config.StopTimeout}} {{.Config.Image}}' marketplacehub-postgres-1   # healthy 120 postgres:18.6@sha256:7493...
+sudo docker inspect -f '{{.State.Health.Status}} {{.Config.StopTimeout}} {{.Config.Image}}' marketplacehub-postgres-1   # healthy 120 postgres:18.7@sha256:64c8...
 sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
   "show shared_preload_libraries; show archive_mode; show archive_timeout; show idle_in_transaction_session_timeout; show max_wal_size; show log_parameter_max_length"
 # 2) uzantı (bölüm 8, madde 4)
@@ -736,7 +736,7 @@ küçük). Bu adımlar canlı hacimde denenmedi; izole tatbikat aynı `tar` + `r
 sınar. Gerekirse birkaç tatbikat sonrası (BASE: `sudo ls $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_pg_wal_archive)/base`,
 HEDEF: `'2026-12-10 14:37:00+03'`):
 ```bash
-IMG=postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+IMG=postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 BASE=<taban adı>; HEDEF='<zaman, saat dilimiyle>'; STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 sudo docker stop $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)
 sudo docker stop marketplacehub-postgres-1
