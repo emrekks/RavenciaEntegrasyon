@@ -1062,6 +1062,12 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   eklenip puan yükseldikçe eşik de yükseltilir, düşürmek için gerekçe gerekir. HTML ve JSON raporu `mutation-report-<yapılandırma>` adıyla 14 gün
   saklanır, puan tablosu koşu özetine yazılır. `paths` listesinin `stryker-*.yaml` dosyalarıyla uyumunu `tests/ops/test-ci-mutation.sh` sınar.
   Ayrıntı ve yerelde çalıştırma: `tests/mutation/README.md`.
+- **Kaskad kâhini** (`Cascade oracle` workflow'u, `.github/workflows/cascade-oracle.yml`; 20 Aralık 2026): kaskad kontrolünün dayandığı
+  işaretleme gerçeklerini (`cascade-markup.mjs`) gerçek sayfada sınar (`tests/visual/cascade-oracle.mjs`). Validate'in işi **değildir**,
+  `gate`'e girmez ve yalnız rapor verir: çelişki koşu özetinde tablo ve uyarı olur, koşu kırmızı olmaz; yalnız rapor hiç yazılamazsa
+  (çökme ya da 75 dakikada kesilme) iş kırmızı olur. Pazar 06:00'da, elle ve `tests/visual/cascade*.mjs` değişen `main`/`codex/**`
+  push'unda koşar; stil anlık görüntülerinin her genişliği (1440, 1024, 390) ayrı koşucuda. JSON raporu ve günlük
+  `cascade-oracle-<genişlik>` adıyla 14 gün saklanır. Kuralı `tests/ops/test-ci-cascade-oracle.sh` sınar.
 - **Yedek zinciri** (`backup-chain` işi, zorunlu): `BackupChainEndToEndTests` gerçek `backup.sh` (pg_dump), Worker'ın set
   denetimi ve tar'ı, gerçek `age`, sahte Drive'a yükleme, `offsite-drill.sh` (indirme tarafı: şifre çözme, denetimler) ve `pg_restore` ile
   uçtan uca koşar, geri yüklenen veritabanını kaynakla karşılaştırır. Bozuk bir halka, yanlış anahtar ya da hasarlı kopya sesle kırar.

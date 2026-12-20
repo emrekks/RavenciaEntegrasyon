@@ -1,0 +1,155 @@
+name: Cascade oracle
+
+# The DOM oracle of the cascade model (src/MarketplaceHub.Web/tests/visual/cascade-oracle.mjs): the markup facts the cascade
+# check (check:cascade, a Validate job) relies on, each class on an allowed tag, no dead class, two classes on one element only
+# where the TSX can give them together, and every selector pair called apart by those facts, are read from the real page on
+# every style-snapshot screen and width. If the model drifts from the page, the cascade check is silently wrong; this run
+# shows it. It took about 70 minutes on a developer machine, so it was never run in CI (rule audit of 19 Dec 2026, P14).
+# Its own workflow, not a job of Validate: Deploy follows Validate only and ship.sh watches Validate only, and it only
+# reports. A contradiction is a warning annotation and a table on the run summary, never a red run; the job is red only when
+# the oracle could not run at all (no report written). The report and the log are kept as artifacts.
+#   - A push that changes the cascade model (tests/visual/cascade*.mjs) or this workflow runs it.
+#   - Every Sunday and by hand on main.
+on:
+  push:
+    branches: [main, "codex/**"]
+    paths:
+      - src/MarketplaceHub.Web/tests/visual/cascade*.mjs
+      - .github/workflows/cascade-oracle.yml
+  schedule:
+    - cron: "0 3 * * 0" # Sunday 06:00 Istanbul (the mutation run starts at 05:00)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cascade-oracle-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned by commit SHA (the comment names the release); Dependabot (.github/dependabot.yml) proposes updates.
+jobs:
+  # One runner per width of the style snapshots (tests/visual/style-scenarios.mjs styleWidths; tests/ops/test-ci-cascade-oracle.sh
+  # keeps the lists equal), so the run takes about a third of the time and one slow width does not hold the others.
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [1440, 1024, 390]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.1
+          cache: npm
+          cache-dependency-path: src/MarketplaceHub.Web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: src/MarketplaceHub.Web
+        run: npm ci --ignore-scripts
+
+      - name: Read Playwright version
+        id: playwright
+        working-directory: src/MarketplaceHub.Web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # Read-only: Validate's ui-layout job writes this cache; a miss downloads the browser for this run only.
+      - name: Restore Chromium cache
+        id: chromium-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # As in Validate's ui-layout job: the Ubuntu archive only, three attempts against a flaky apt mirror.
+      - name: Install Chromium
+        working-directory: src/MarketplaceHub.Web
+        env:
+          CACHE_HIT: ${{ steps.chromium-cache.outputs.cache-hit }}
+        run: |
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
+          for attempt in 1 2 3; do
+            status=0
+            if [[ "$CACHE_HIT" == "true" ]]; then
+              npx playwright install-deps chromium || status=$?
+            else
+              npx playwright install --with-deps chromium || status=$?
+            fi
+            [[ "$status" -ne 0 ]] || exit 0
+            echo "::warning::Chromium install failed on attempt $attempt of 3 (exit code $status)"
+            [[ "$attempt" -lt 3 ]] || exit "$status"
+            sleep 20
+          done
+
+      - name: Build frontend
+        working-directory: src/MarketplaceHub.Web
+        run: npx vite build --logLevel warn
+
+      # The oracle's own exit code is 1 on a contradiction: that is the finding, reported below, not a failed run. Only a run
+      # that wrote no report (a crash, or the 75-minute cut) fails the job.
+      - name: Run the cascade oracle (${{ matrix.width }} px)
+        working-directory: src/MarketplaceHub.Web
+        env:
+          WIDTH: ${{ matrix.width }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p tests/visual/.out
+          status=0
+          timeout 75m node tests/visual/cascade-oracle.mjs --widths "$WIDTH" --out "tests/visual/.out/cascade-oracle-$WIDTH.json" \
+            > "tests/visual/.out/cascade-oracle-$WIDTH.log" 2>&1 || status=$?
+          tail -n 60 "tests/visual/.out/cascade-oracle-$WIDTH.log"
+          if [[ ! -s "tests/visual/.out/cascade-oracle-$WIDTH.json" ]]; then
+            if (( status == 124 )); then echo "::error::The cascade oracle ($WIDTH px) did not finish in 75 minutes."; fi
+            echo "::error::The cascade oracle ($WIDTH px) wrote no report (exit code $status)."
+            exit 1
+          fi
+          echo "The cascade oracle ($WIDTH px) ended with exit code $status (1: contradictions or pages that did not open)."
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        working-directory: src/MarketplaceHub.Web
+        env:
+          WIDTH: ${{ matrix.width }}
+        run: |
+          set -Eeuo pipefail
+          report="tests/visual/.out/cascade-oracle-$WIDTH.json"
+          [[ -s "$report" ]] || exit 0
+          node --input-type=module - "$report" "$WIDTH" >> "$GITHUB_STEP_SUMMARY" <<'JS'
+          import { readFileSync } from 'node:fs'
+          const [file, width] = process.argv.slice(2)
+          const report = JSON.parse(readFileSync(file, 'utf8'))
+          const contradictions = report.factProblems.length + report.pairProblems.length
+          const lines = [
+            `### Cascade oracle, ${width} px`,
+            '',
+            `${report.pages} pages, ${report.elements} elements; ${report.pairs} pairs called apart by markup facts, ${report.exercised} with a side on some page, ${report.bothSidesOnOnePage} with both sides on one page.`,
+            '',
+            `| Contradicted element-type facts | Contradicted pairs | Pages that did not open |`,
+            `|---|---|---|`,
+            `| ${report.factProblems.length} | ${report.pairProblems.length} | ${report.failures.length} |`,
+            ''
+          ]
+          for (const line of report.factProblems.slice(0, 30)) lines.push(`- fact: \`${line}\``)
+          for (const line of report.pairProblems.slice(0, 30)) lines.push(`- pair: \`${line}\``)
+          for (const line of report.failures.slice(0, 30)) lines.push(`- page: ${line}`)
+          console.log(lines.join('\n'))
+          if (contradictions || report.failures.length) {
+            console.error(`::warning title=Cascade oracle ${width} px::${contradictions} contradiction(s) of the cascade model by the page, ${report.failures.length} page(s) that did not open; see the run summary and the cascade-oracle-${width} artifact.`)
+          }
+          JS
+
+      - name: Upload the oracle report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cascade-oracle-${{ matrix.width }}
+          path: src/MarketplaceHub.Web/tests/visual/.out
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: ignore
