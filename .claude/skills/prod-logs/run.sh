@@ -2,7 +2,7 @@
 # Read-only look at the live containers: which image each one runs, their state, and their logs.
 # Requests go to the server's ravencia-ro command (fixed docker ps / inspect / logs and journalctl reads);
 # nothing on the server is changed.
-# Usage: run.sh status | run.sh logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX]
+# Usage: run.sh status | run.sh images | run.sh logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX]
 #        run.sh host [--since 6h] | run.sh errors [--since 30m] | run.sh journal <api|worker|caddy|postgres> [--since 30m] [--grep REGEX]
 #        run.sh top-queries [N]
 set -u
@@ -17,7 +17,7 @@ else sshx=(ssh -o BatchMode=yes); fi
 
 remote() { "${sshx[@]}" "$host" "ravencia-ro $*"; }
 
-usage() { echo "usage: run.sh status | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] [--max N] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] [--max N] | top-queries [N]" >&2; exit 2; }
+usage() { echo "usage: run.sh status | images | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] [--max N] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] [--max N] | top-queries [N]" >&2; exit 2; }
 
 since="30m"; tail_n="-"; pattern=""; max=""
 parse_opts() {
@@ -42,6 +42,8 @@ pattern_slot() { if [ -n "$pattern" ]; then encoded_pattern; else printf -- '-';
 
 case "${1:-}" in
   status) remote status ;;
+  # The image of the running caddy, api and worker, one line each (ship.sh's live check; several copies comma-joined).
+  images) remote images ;;
   host)
     shift; since="6h"; parse_opts "$@"
     remote host "$since"
