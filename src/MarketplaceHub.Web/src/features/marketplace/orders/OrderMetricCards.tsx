@@ -45,11 +45,11 @@ export function microCountryRows(countries: Record<string, number> | undefined) 
     .sort(([leftCode, left], [rightCode, right]) => (leftCode === '' ? 1 : 0) - (rightCode === '' ? 1 : 0) || right - left || leftCode.localeCompare(rightCode))
 }
 
-// An İptal store row: "N paket · M adet" for the orders cancelled whole and, while some were cancelled in part,
-// "K kısmi · L adet"; units are left out while unknown (an older API).
+// An İptal store row: "N paket, M adet" for the orders cancelled whole and, while some were cancelled in part,
+// "K kısmi, L adet" after a semicolon; units are left out while unknown (an older API).
 export function cancelRowText(row: Omit<CancelRow, keyof Store>) {
-  const part = (packages: number, units: number | undefined, label: string) => `${count(packages)} ${label}${units !== undefined ? ` · ${count(units)} adet` : ''}`
-  return [row.packages > 0 ? part(row.packages, row.units, 'paket') : undefined, row.partial > 0 ? part(row.partial, row.partialUnits, 'kısmi') : undefined].filter(Boolean).join(', ')
+  const part = (packages: number, units: number | undefined, label: string) => `${count(packages)} ${label}${units !== undefined ? `, ${count(units)} adet` : ''}`
+  return [row.packages > 0 ? part(row.packages, row.units, 'paket') : undefined, row.partial > 0 ? part(row.partial, row.partialUnits, 'kısmi') : undefined].filter(Boolean).join('; ')
 }
 
 // "N Paket | M Adet Ürün": the package count big, the rest smaller on the same line. The units are left out while they
@@ -87,7 +87,7 @@ function UnitsCard({ title, icon, tone, packages, units, rows, cargo }: { title:
     <small>{title}{stores.length > 0 && <MetricTipMark label={title} tipId={tipId} />}</small><Packages packages={packages} units={units} />
     {
       stores.length > 0 && <StoreTip id={tipId} rows={
-        stores.map(row => ({ ...row, value: row.packages !== undefined ? `${count(row.packages)} paket · ${count(row.units)} adet` : `${count(row.units)} adet` }))
+        stores.map(row => ({ ...row, value: row.packages !== undefined ? `${count(row.packages)} paket, ${count(row.units)} adet` : `${count(row.units)} adet` }))
       }
         cargo={
         (cargo ?? []).filter(row => row.orders > 0)
@@ -98,12 +98,12 @@ function UnitsCard({ title, icon, tone, packages, units, rows, cargo }: { title:
 
 const packageTip = (rows: PackageRow[]) => rows.map(row => ({ ...row, value: `${count(row.packages)} paket` }))
 
-// A Yeniden Gönderim store row says what it counts (owner, 23 Nov 2026): "1 paket · değişim, kargoya verilmesi bekleniyor"
-// when all are exchanges (Trendyol names their package but no tracking link), "3 paket · 1 değişim" when some are.
+// A Yeniden Gönderim store row says what it counts (owner, 23 Nov 2026): "1 paket (değişim, kargoya verilmesi bekleniyor)"
+// when all are exchanges (Trendyol names their package but no tracking link), "3 paket, 1 değişim" when some are.
 export function resentTipText(row: { packages: number; exchanges?: number }) {
   const exchanges = row.exchanges ?? 0
   if (exchanges <= 0) return `${count(row.packages)} paket`
-  return exchanges >= row.packages ? `${count(row.packages)} paket · değişim, kargoya verilmesi bekleniyor` : `${count(row.packages)} paket · ${count(exchanges)} değişim`
+  return exchanges >= row.packages ? `${count(row.packages)} paket (değişim, kargoya verilmesi bekleniyor)` : `${count(row.packages)} paket, ${count(exchanges)} değişim`
 }
 
 // Touch screens: a tap on a card shows its stores (the shared tap handler opens the breakdown) and never switches the
@@ -256,7 +256,7 @@ export function OrderMetricCards({
           activeCard === 'partial'
         }
           title={
-          cancelStores.length > 0 ? (partialUnits !== undefined ? `${count(partialUnits)} adet ürün` : undefined) : `Bugün kısmen iptal edilen ${count(partial)} sipariş${partialUnits !== undefined ? ` · ${count(partialUnits)} adet ürün` : ''}`
+          cancelStores.length > 0 ? (partialUnits !== undefined ? `${count(partialUnits)} adet ürün` : undefined) : `Bugün kısmen iptal edilen ${count(partial)} sipariş${partialUnits !== undefined ? `, ${count(partialUnits)} adet ürün` : ''}`
         }
           onClick={
           () => openOnPointer('partial')

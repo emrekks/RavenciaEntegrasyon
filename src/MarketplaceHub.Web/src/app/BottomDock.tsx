@@ -264,7 +264,7 @@ export function FullScreenMenu({ groups, profile, onLogout, onClose, onNavigate,
       {
         profile.role || profile.email ? <small>
           {profile.role ? <span className="rv-fullmenu-role">{profile.role}</span> : null}
-          {profile.email ? <span className="rv-fullmenu-email">{profile.role ? ' · ' : ''}{profile.email}</span> : null}
+          {profile.email ? <span className="rv-fullmenu-email">{profile.role ? ', ' : ''}{profile.email}</span> : null}
         </small> : null
       }
     </span>

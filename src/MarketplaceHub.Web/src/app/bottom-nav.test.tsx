@@ -228,7 +228,7 @@ describe('Ravencia Dock', () => {
     expect(card.querySelector('a, button, [tabindex]')).toBeNull()
     expect(card.querySelector('.rv-fullmenu-avatar')?.textContent).toBe('AY')
     expect(card.querySelector('strong')?.textContent).toBe('Ayşe Yılmaz')
-    expect(card.querySelector('small')?.textContent).toBe('Hesap Sahibi · ayse@ravencia.com')
+    expect(card.querySelector('small')?.textContent).toBe('Hesap Sahibi, ayse@ravencia.com')
     expect(card.querySelector('.rv-fullmenu-role')?.textContent).toBe('Hesap Sahibi')
     expect(card.querySelector('.rv-fullmenu-chev')).toBeNull()
     const rows = [...system.querySelectorAll('.rv-fullmenu-row')]
