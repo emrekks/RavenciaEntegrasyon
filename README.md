@@ -56,6 +56,7 @@ npm run check:bundle
 - Runbook'lar: [Olay](docs/RUNBOOK-OLAY.md), [Geri Alma](docs/RUNBOOK-GERI-ALMA.md), [Felaket](docs/RUNBOOK-FELAKET.md),
   [Kuyruk Dağıtıcı](docs/RUNBOOK-KUYRUK-DAGITICI.md).
 - [Saklama Süreleri](docs/SAKLAMA-SURELERI.md).
+- Sürüm notları: panelin "Yeni Sürüm Hazır" kartındaki kısa metinler `src/MarketplaceHub.Web/release-notes/` altındadır (kurallar oradaki `README.md`).
 - Entegrasyon planları: [N11](docs/N11-ENTEGRASYON-PLANI.md), [Pazarama](docs/PAZARAMA-ENTEGRASYON-PLANI.md),
   [PttAVM](docs/PTTAVM-ENTEGRASYON-PLANI.md), [Pazaryeri Veri Çekimi](docs/PAZARYERI-VERI-CEKIMI-PLANI.md).
 - [Kargo Tarifeleri 2026](docs/KARGO-TARIFELERI-2026.md), [E-Fatura Mükellef Sorgusu](docs/EFATURA-MUKELLEF-SORGUSU.md).
