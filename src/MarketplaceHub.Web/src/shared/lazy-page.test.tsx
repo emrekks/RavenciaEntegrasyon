@@ -56,6 +56,27 @@ describe('lazy pages', () => {
     expect(first.host.querySelector('[role="alert"]')).toBeNull()
   })
 
+  it('draws the waiting blocks while a preload is under way and then the screen itself, without suspending', async () => {
+    let finish: (module: { default: typeof Screen }) => void = () => undefined
+    const loader = vi.fn(() => new Promise<{ default: typeof Screen }>(resolve => { finish = resolve }))
+    const Page = lazyPage(loader, { retryDelaysMs: [], waiting: <p className="waiting">Bekleniyor</p> })
+    void Page.preload()
+    const { host } = render(<Suspense fallback={<p className="fallback">Yükleniyor</p>}><Page /></Suspense>)
+    expect(host.querySelector('.waiting')).not.toBeNull()
+    expect(host.querySelector('.fallback')).toBeNull()
+    finish({ default: Screen })
+    await waitFor(() => host.querySelector('.loaded'))
+    expect(host.querySelector('.fallback')).toBeNull()
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws a screen whose code is already in at once, with no Suspense fallback', async () => {
+    const Page = lazyPage(() => Promise.resolve({ default: Screen }), [])
+    await Page.preload()
+    const { host } = render(<Suspense fallback={<p className="fallback">Yükleniyor</p>}><Page /></Suspense>)
+    expect(host.querySelector('.loaded')).not.toBeNull()
+  })
+
   it('tells a chunk load failure from other errors', () => {
     expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: x.js'))).toBe(true)
     expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(false)

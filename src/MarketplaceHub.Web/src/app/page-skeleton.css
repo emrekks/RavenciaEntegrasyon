@@ -1,0 +1,35 @@
+/* The page's blocks while its code or the sign-in check is on the way (PageSkeleton.tsx). Their sizes come from the page this
+   address showed last in this window (inline); without one, these: the heights of the real header (52 px, Raporlar 73),
+   summary cards (one row 90, two rows 192), filter card (160) and list, measured on the panel at 1440 px; the card rows of
+   Siparişler and Ürünler follow the pages' own container rules (one-row.css, products-sade.css). Still blocks, no shimmer:
+   nothing moves before the page is there. */
+@layer components {
+  .rv-page-skeleton { align-content: start; container: rv-page-skeleton / inline-size; }
+  .rv-sk-kept { display: flow-root; min-width: 0; }
+  .rv-sk { box-sizing: border-box; min-width: 0; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 14px; }
+  .rv-sk-head, .rv-sk-head-tall { position: relative; height: 52px; background: none; border: 0; }
+  .rv-sk-head-tall { height: 73px; }
+  .rv-sk-head::before, .rv-sk-head-tall::before { position: absolute; bottom: 2px; left: 0; width: 180px; height: 24px; content: ""; background: var(--rv-color-surface-soft); border-radius: 7px; }
+  .rv-sk-head::after, .rv-sk-head-tall::after { position: absolute; bottom: 34px; left: 0; width: 110px; height: 12px; content: ""; background: var(--rv-color-surface-soft); border-radius: 7px; }
+  .rv-sk-cards, .rv-sk-products-cards { height: 90px; }
+  .rv-sk-cards-2, .rv-sk-orders-cards { height: 192px; }
+  .rv-sk-filters { height: 160px; }
+  .rv-sk-bar { height: 70px; }
+  .rv-sk-tabs { height: 48px; }
+  .rv-sk-panel { min-height: max(320px, calc(100dvh - 520px)); }
+  @container rv-page-skeleton (min-width: 1560px) {
+    .rv-sk-orders-cards { height: 90px; }
+  }
+  @container rv-page-skeleton (max-width: 1139.98px) {
+    .rv-sk-products-cards { height: 192px; }
+  }
+  @media (max-width: 1280px) {
+    .rv-sk-products-cards { height: 192px; }
+  }
+  @media (max-width: 1247px) {
+    .rv-sk-filters { height: 208px; }
+  }
+  @media (max-width: 760px) {
+    .rv-sk-cards-2, .rv-sk-orders-cards, .rv-sk-products-cards, .rv-sk-filters { height: 120px; }
+  }
+}

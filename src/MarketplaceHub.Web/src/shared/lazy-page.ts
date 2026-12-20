@@ -1,4 +1,4 @@
-import { createElement, lazy, type ComponentProps, type ComponentType, type LazyExoticComponent } from 'react'
+import { createElement, lazy, useEffect, useReducer, type ComponentProps, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
 
 // After a deploy the previous build's chunks are gone: the server answers their URLs with 404, so a tab that still runs
 // the old build cannot load the next screen and stays stuck until F5. When a screen's code fails to load, reload once to
@@ -36,14 +36,31 @@ export function retryFailedLazyPages() {
   failedPages.clear()
 }
 
-/** A screen loaded on first use; a short network drop is tried again, a build replaced by a deploy reloads once. */
+/** A screen loaded on first use, or ahead of it (preload); the options' array form is the retry delays alone. */
+export type LazyPageOptions = readonly number[] | { retryDelaysMs?: readonly number[]; waiting?: ReactNode }
+export type PreloadablePage<T extends ComponentType<any>> = LazyExoticComponent<T> & { preload: () => Promise<void> } // eslint-disable-line @typescript-eslint/no-explicit-any -- same constraint as React.lazy
+
+/**
+ * A screen loaded on first use; a short network drop is tried again, a build replaced by a deploy reloads once.
+ *
+ * Once its code is in, the screen is drawn directly: through React.lazy even a loaded screen suspends on its first render,
+ * and React holds a Suspense boundary's content back until 300 ms after its fallback showed (React's FALLBACK_THROTTLE_MS),
+ * so a reload of Siparişler drew the shell and then waited ~300 ms more for a page whose code was already there (20 Dec
+ * 2026). `preload()` starts the download ahead (the address a reload opens, main.tsx); a screen whose preload is still
+ * under way draws `waiting` (a skeleton of the page) instead of suspending, and itself as soon as its code is in.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same constraint as React.lazy
-export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ default: T }>, retryDelaysMs: readonly number[] = loadRetryDelaysMs) {
-  const renew = () => { current = lazy(load) }
+export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ default: T }>, options: LazyPageOptions = loadRetryDelaysMs): PreloadablePage<T> {
+  const { retryDelaysMs = loadRetryDelaysMs, waiting = null } = Array.isArray(options) ? { retryDelaysMs: options as readonly number[] } : options as Exclude<LazyPageOptions, readonly number[]>
+  let loaded: T | null = null
+  let pending: Promise<{ default: T }> | null = null
+  let preloading: Promise<unknown> | null = null
   const load = async (): Promise<{ default: T }> => {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await loader()
+        const module = await loader()
+        loaded = module.default
+        return module
       } catch (error) {
         if (isChunkLoadError(error) && attempt < retryDelaysMs.length) { await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt])); continue }
         if (isChunkLoadError(error) && reloadForNewBuild()) return new Promise(() => {})
@@ -52,9 +69,29 @@ export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ d
       }
     }
   }
-  let current: LazyExoticComponent<T> = lazy(load)
+  // One download however many ask: the preload and React.lazy share it; a failed one is tried afresh next time.
+  const loadOnce = () => pending ??= load().catch(error => { pending = null; throw error })
+  const renew = () => { current = lazy(loadOnce) }
+  let current: LazyExoticComponent<T> = lazy(loadOnce)
   function LazyPage(props: ComponentProps<T>) {
+    const [, settle] = useReducer((count: number) => count + 1, 0)
+    const waitFor = loaded ? null : preloading
+    useEffect(() => {
+      if (!waitFor) return undefined
+      let live = true
+      const done = () => { if (live) settle() }
+      void waitFor.then(done, done)
+      return () => { live = false }
+    }, [waitFor])
+    if (loaded) return createElement(loaded, props)
+    if (waitFor) return waiting
     return createElement(current, props)
   }
-  return LazyPage as unknown as LazyExoticComponent<T>
+  const page = LazyPage as unknown as PreloadablePage<T>
+  page.preload = () => {
+    if (loaded) return Promise.resolve()
+    const started = preloading ??= loadOnce().finally(() => { if (preloading === started) preloading = null })
+    return started.then(() => undefined, () => undefined)
+  }
+  return page
 }

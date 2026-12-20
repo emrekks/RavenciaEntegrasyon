@@ -18,3 +18,11 @@ main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top
 .rr-unreadable-tbl .rr-uq-acts { width: 256px; }
 /* İadeler › Okunamayan İadeler (UnreadableReturnsPage) uses the same table; its action column holds "Görüldü" only. */
 .rr-unreadable-tbl .rr-uq-seen { width: 130px; }
+/* The header's actions take the room right of the title and stand at its right end: the Okunamayan link that comes in with
+   its count (a moment after the page) is added to their left without moving the row's start (20 Dec 2026: a reload counted
+   that move as a layout shift of Siparişler's head). Phones keep their own full-width row (rr-components.css). */
+@layer features {
+  @media (min-width: 761px) {
+    :is(main .rr.rr-orders, main .rr.rr-returns) > .rr-ph > .rr-acts { flex: 1 1 auto; justify-content: flex-end; }
+  }
+}

@@ -38,7 +38,9 @@ export const personalStorageKeyPrefixes = [
   // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
   'rv-answer-drafts',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
-  'ravencia.reset-marketplace-rows'
+  'ravencia.reset-marketplace-rows',
+  // The first load's head start (shared/boot.ts): the session hint, the last colours and font, the last reads per address.
+  'rv-boot-'
 ] as const
 
 // Keys that belong to this browser rather than to the person signed in, kept at sign-out on purpose: layout and theme

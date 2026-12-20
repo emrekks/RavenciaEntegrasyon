@@ -1,0 +1,184 @@
+import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
+
+// The first load (F5, a new tab): index.html runs a small script before the first paint (its text is hashed in the
+// Content-Security-Policy of both Caddyfiles; boot-script.test.ts keeps the three in step). It
+//   - puts the saved light or dark theme on <html> and, while this browser holds a session, the colours and font that
+//     session's panel showed last (bootLookKey), so the first paint already has them;
+//   - for that session, asks for /auth/me and for the reads this address made the last time it opened (bootReadsKey) at
+//     once, while the scripts still load, instead of after them and after the sign-in check (20 Dec 2026: Siparişler's own
+//     reads started ~240 ms after the shell on a fast machine, ~1.2 s after the page was asked for on a slow one).
+// The answers wait in window.__rvBoot; the panel's own request for the same address takes one (takeEarlyResponse) within
+// 15 s, once. A browser that holds no session (no hint, or one older than a session lives) asks for nothing, so a
+// signed-out visit sends no request that would only be refused.
+export const bootSessionKey = 'rv-boot-session'
+export const bootLookKey = 'rv-boot-look'
+export const bootReadsKey = 'rv-boot-reads'
+
+// A session ends after 30 idle minutes, or 7 idle days with "Beni Hatırla" (the sign-in screen's choice, kept on this
+// device; SessionLifetime.Idle and RememberedIdle on the server). The hint is the last time the person used the panel, so a
+// load after that has nothing to ask for ahead: its reads would only be refused.
+const idleSessionMs = 30 * 60_000
+const rememberedSessionMs = 7 * 24 * 60 * 60_000
+const earlyAnswerMs = 15_000
+
+type BootState = { at: number; me?: Promise<Response>; reads: Record<string, Promise<Response> | undefined>; vars?: string[] }
+const bootState = () => (typeof window === 'undefined' ? undefined : (window as { __rvBoot?: BootState }).__rvBoot)
+
+/** True while this browser holds a session that may still be valid: the boot script asked for its answers. */
+export function hasSessionHint(now = Date.now()) {
+  const at = Number(readStoredItem(bootSessionKey)) || 0
+  const lifetime = readStoredItem('ravencia.rememberMe') === '0' ? idleSessionMs : rememberedSessionMs
+  return at > 0 && now - at <= lifetime
+}
+
+let touchedAt = 0
+/** The session answered as signed in: the next load may ask for its answers at once. Written at most once a minute. */
+export function touchSessionHint(now = Date.now()) {
+  if (now - touchedAt < 60_000 && readStoredItem(bootSessionKey)) return
+  touchedAt = now
+  writeStoredItem(bootSessionKey, String(now))
+}
+
+/** The session is gone (signed out, refused): the next load asks for nothing before the sign-in check answers. */
+export function forgetSessionHint() {
+  touchedAt = 0
+  removeStoredItem(bootSessionKey)
+  const state = bootState()
+  if (!state) return
+  state.me = undefined
+  state.reads = {}
+}
+
+/** The sign-in screen opens instead of the workspace: it does not keep the colours the boot script put on for that session. */
+export function dropBootLook() {
+  const state = bootState()
+  state?.vars?.forEach(name => document.documentElement.style.removeProperty(name))
+  if (state) state.vars = []
+}
+
+/** The theme, colours and font the panel shows now (CSS variables on <html>), for the next load's first paint. */
+export function rememberBootLook(theme: string, variables: Record<string, string>) {
+  const text = JSON.stringify({ theme, vars: variables })
+  if (readStoredItem(bootLookKey) !== text) writeStoredItem(bootLookKey, text)
+}
+
+/**
+ * The boot script's answer for this GET, once and within 15 s of the load; null when there is none (or it failed, was
+ * refused or came back with an error: the request is then sent as usual). An abort of the caller stops the wait.
+ */
+export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Promise<Response | null> | null {
+  const state = bootState()
+  if (!state) return null
+  const isMe = url === '/api/v1/auth/me'
+  const early = isMe ? state.me : state.reads[url]
+  if (!early) return null
+  if (isMe) state.me = undefined
+  else delete state.reads[url]
+  if (Date.now() - state.at > earlyAnswerMs) return null
+  const answer = early.then(response => response.ok ? response : null, () => null)
+  if (!signal) return answer
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+    if (signal.aborted) { abort(); return }
+    signal.addEventListener('abort', abort, { once: true })
+    void answer.then(response => { signal.removeEventListener('abort', abort); resolve(response) })
+  })
+}
+
+// Reads that carry what the person typed or one record they picked are not kept for the next load.
+const personalQuery = /[?&](?:search|q|query|barcode|orderNumber|packageNumber)=[^&]/i
+// The sign-in check is asked for on its own (state.me); a security token is never asked for ahead.
+const keptRead = (url: string) => url.startsWith('/api/v1/') && !/^\/api\/v1\/auth\/(me|csrf)\b/.test(url) && !url.includes('/product-image') && !personalQuery.test(url)
+const recordWindowMs = 2500
+const maxReadsPerAddress = 24
+const maxAddresses = 12
+
+/** A map kept as JSON in localStorage; empty when it is missing or not an object (a store edited or cut short). */
+function readStoredMap<T>(key: string): Record<string, T> {
+  try {
+    const map: unknown = JSON.parse(readStoredItem(key) ?? '{}')
+    return map && typeof map === 'object' && !Array.isArray(map) ? map as Record<string, T> : {}
+  } catch { return {} }
+}
+
+let recording: { address: string; until: number; urls: string[] } | null = null
+let recordTimer: ReturnType<typeof setTimeout> | null = null
+
+/** An address opened: the GETs of the next 2.5 s are what its next load asks for at once. */
+export function recordReadsFor(address: string, now = Date.now()) {
+  finishRecording()
+  if (personalQuery.test(address)) return
+  recording = { address, until: now + recordWindowMs, urls: [] }
+  recordTimer = setTimeout(finishRecording, recordWindowMs)
+}
+
+/** Every GET the panel sends (client.ts): kept while an address records. */
+export function noteRead(url: string, now = Date.now()) {
+  if (!recording || now > recording.until || !keptRead(url)) return
+  if (recording.urls.length < maxReadsPerAddress && !recording.urls.includes(url)) recording.urls.push(url)
+}
+
+export function finishRecording() {
+  if (recordTimer !== null) { clearTimeout(recordTimer); recordTimer = null }
+  const done = recording
+  recording = null
+  if (!done || !done.urls.length) return
+  const reads = readStoredMap<string[]>(bootReadsKey)
+  delete reads[done.address]
+  reads[done.address] = done.urls
+  const addresses = Object.keys(reads)
+  for (const old of addresses.slice(0, Math.max(0, addresses.length - maxAddresses))) delete reads[old]
+  writeStoredItem(bootReadsKey, JSON.stringify(reads))
+}
+
+// The skeleton a load draws while the sign-in check or the page's code is on the way (app/PageSkeleton.tsx) takes the size
+// of the page this address showed last in this window: each block of the content area (its children) as the space above it
+// and its height, kept when the page is left (a reload, a closed or hidden tab) for this window width and menu state. The
+// blocks then stand where the page's own blocks come in (20 Dec 2026, "kayma olmasın"); without a kept layout the skeleton
+// draws its fixed desktop heights (page-skeleton.css).
+export const bootLayoutKey = 'rv-boot-layout'
+export type KeptBlock = [space: number, height: number]
+type KeptLayout = { width: number; pinned: boolean; blocks: KeptBlock[] }
+const maxKeptBlocks = 12
+const maxBlockHeight = 4000
+const tenth = (value: number) => Math.round(value * 10) / 10
+
+/** The blocks of a content area as the skeleton draws them; none while one of them still plays its entry (usePageEntryReveal's moving box). */
+export function measurePageBlocks(content: Element): KeptBlock[] {
+  if (content.querySelector('.rv-reveal')) return []
+  const style = getComputedStyle(content)
+  let edge = content.getBoundingClientRect().top + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0)
+  const blocks: KeptBlock[] = []
+  for (const child of Array.from(content.children)) {
+    const box = child.getBoundingClientRect()
+    const position = getComputedStyle(child).position
+    if (box.height < 2 || position === 'absolute' || position === 'fixed') continue
+    blocks.push([tenth(Math.max(0, box.top - edge)), tenth(Math.min(box.height, maxBlockHeight))])
+    edge = box.bottom
+    if (blocks.length === maxKeptBlocks) break
+  }
+  return blocks
+}
+
+
+/** The page on screen is left: its blocks are what the next load of `address` draws first, in a window this wide. */
+export function rememberPageLayout(address: string, content: Element | null | undefined, pinned: boolean, width = window.innerWidth) {
+  if (!content || personalQuery.test(address)) return
+  const blocks = measurePageBlocks(content)
+  if (!blocks.length) return
+  const layouts = readStoredMap<KeptLayout>(bootLayoutKey)
+  delete layouts[address]
+  layouts[address] = { width, pinned, blocks }
+  const addresses = Object.keys(layouts)
+  for (const old of addresses.slice(0, Math.max(0, addresses.length - maxAddresses))) delete layouts[old]
+  writeStoredItem(bootLayoutKey, JSON.stringify(layouts))
+}
+
+/** The blocks `address` showed last in a window of this width and menu state, or null. */
+export function lastPageLayout(address: string, pinned: boolean, width = window.innerWidth): KeptBlock[] | null {
+  const kept = readStoredMap<KeptLayout>(bootLayoutKey)[address]
+  if (!kept || kept.width !== width || kept.pinned !== pinned || !Array.isArray(kept.blocks) || !kept.blocks.length || kept.blocks.length > maxKeptBlocks) return null
+  // One block that is not a pair of sizes and the rest would stand in the wrong places: none is drawn.
+  const sizes = (block: unknown) => Array.isArray(block) && block.length === 2 && block.every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= maxBlockHeight)
+  return kept.blocks.every(sizes) ? kept.blocks : null
+}

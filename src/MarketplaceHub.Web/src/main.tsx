@@ -16,6 +16,13 @@ import { reloadForNewBuild } from './shared/lazy-page'
 import { ApiRequestError } from './shared/api'
 import { installSheetSwipeClose } from './shared/sheet-swipe'
 import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snapshot'
+import { hasSessionHint } from './shared/boot'
+import { preloadRoute } from './app/route-components'
+
+// A load of an address while this browser holds a session: that screen's code is asked for at once, alongside the sign-in
+// check and the page's reads that index.html's boot script already sent (shared/boot.ts), so the shell and the page come
+// up together instead of the page ~300 ms after the bar (20 Dec 2026).
+if (hasSessionHint()) preloadRoute(window.location.pathname)
 
 // Phone and tablet rules for the main-bundle screens live in their own files, linked for small screens only, so desktop
 // never applies them and the main CSS budget stays as it is. The build links them from index.html (vite.config.ts,

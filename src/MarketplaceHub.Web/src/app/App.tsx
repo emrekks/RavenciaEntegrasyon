@@ -16,7 +16,7 @@ import { RrModal } from '../shared/ui/rr-components'
 import { SessionExpiredDialog } from './SessionExpiredDialog'
 import { MfaReminder } from './MfaReminder'
 import { NewBuildNotice } from './NewBuildNotice'
-import { ImportDetailPage, ImportsPage, NewProductPage, ProductDetailPage, ProductsPage, PromotionsPage, IntegrationDetailRedirect, IntegrationsPage, MappingPage, OrdersPage, UnreadableOrdersPage, UnreadableReturnsPage, QuestionsPage, ReturnDetailPage, ReturnsPage, ShipmentDetailPage, InvoiceDetailPage, InvoicesPage, JobsPage, ReportsPage } from './route-components'
+import { Dashboard, GoogleDriveCallbackPage, SystemSettingsPage, ImportDetailPage, ImportsPage, NewProductPage, ProductDetailPage, ProductsPage, PromotionsPage, IntegrationDetailRedirect, IntegrationsPage, MappingPage, OrdersPage, UnreadableOrdersPage, UnreadableReturnsPage, QuestionsPage, ReturnDetailPage, ReturnsPage, ShipmentDetailPage, InvoiceDetailPage, InvoicesPage, JobsPage, ReportsPage } from './route-components'
 import { useOperationsRealtime } from './hooks/useOperationsRealtime'
 import { usePageEntryReveal } from './hooks/usePageEntryReveal'
 import { releaseOrphanedScrollLock, useScrollLock } from '../shared/hooks/useScrollLock'
@@ -30,6 +30,7 @@ import { orderNavigationCount, pendingOrdersQuery } from '../shared/order-naviga
 import { clearPersonalStorage, scopedStorageKey, setStorageScope } from '../shared/storage-scope'
 import { clearQuerySnapshot, confirmQuerySnapshotScope, forgetPreviousSession, leaveForAnotherAccount } from '../shared/query-snapshot'
 import { questionWaitingSummaryPath } from './questionNavigationSummary'
+import { ShellSkeleton, sidebarPinnedSetting } from './PageSkeleton'
 import { readVisualThemePreference, switchVisualThemeSmoothly, visualThemeChangeEvent, type VisualTheme } from '../features/settings/visual-theme'
 import { readSessionItem, readStoredItem, removeStoredItem, writeSessionItem, writeStoredItem } from '../shared/local-storage'
 import { focusOnMount } from '../shared/focus'
@@ -42,6 +43,7 @@ import { followNotificationBell } from './notification-history-placement'
 import { RunningWorkButton } from './RunningWorkButton'
 import { queryKeys } from '../shared/api/query-keys'
 import './bottom-nav.css'
+import './topbar-steady.css'
 import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components'
@@ -49,6 +51,7 @@ import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, phoneMenuLay
 import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
+import { dropBootLook, forgetSessionHint, hasSessionHint, recordReadsFor, rememberBootLook, rememberPageLayout, touchSessionHint } from '../shared/boot'
 
 // Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
 // Once loaded it is rendered directly: through React.lazy even a loaded panel suspends on its first render,
@@ -58,9 +61,6 @@ const loadNotificationPanel = () => import('./NotificationPanel').then(module =>
 const NotificationPanel = lazyPage(() => loadNotificationPanel().then(module => ({ default: module.NotificationPanel })))
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
-const Dashboard = lazyPage(() => import('../features/dashboard/DashboardPage').then(module => ({ default: module.DashboardPage })))
-const SystemSettingsPage = lazyPage(() => import('../features/settings/SystemSettingsPage').then(module => ({ default: module.SystemSettingsPage })))
-const GoogleDriveCallbackPage = lazyPage(() => import('../features/settings/GoogleDriveCallbackPage').then(module => ({ default: module.GoogleDriveCallbackPage })))
 
 // Callback ref for a PanelSelect wrapper: focuses its trigger once when it appears.
 const focusFirstControl = (element: HTMLElement | null) => focusOnMount(element?.querySelector('button') ?? null)
@@ -134,11 +134,22 @@ function Shell({ me }: { me: Me }) {
   const navigate = useNavigate()
   // Every block of a page plays the page entry (styles/motion.css) once, when it is first on screen.
   const mainRef = useRef<HTMLElement>(null)
-  usePageEntryReveal(mainRef)
+  usePageEntryReveal(mainRef, { quietFirstPage: true })
   // Every overlay holds the one counted page lock (shared/hooks/useScrollLock). After a page change, or when the browser
   // brings the tab back from its cache (iPhone browsers kept a stale lock until a reload), a lock style that no overlay
   // holds any more is cleared.
   useEffect(() => { releaseOrphanedScrollLock() }, [location.pathname, location.search])
+  // The reads this address makes as it opens are asked for at once on its next load (shared/boot.ts); a layout effect, so it
+  // starts before the page's queries send theirs.
+  useLayoutEffect(() => recordReadsFor(location.pathname + location.search), [location.pathname, location.search])
+  // The page on screen when the tab is reloaded, closed or hidden: its blocks are what the next load's skeleton draws (shared/boot.ts).
+  useEffect(() => {
+    const keep = () => rememberPageLayout(window.location.pathname + window.location.search, mainRef.current?.querySelector(':scope > .content:not([data-route-skeleton])'), sidebarPinnedSetting())
+    const onHidden = () => { if (document.visibilityState === 'hidden') keep() }
+    window.addEventListener('pagehide', keep)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => { window.removeEventListener('pagehide', keep); document.removeEventListener('visibilitychange', onHidden) }
+  }, [])
   useEffect(() => {
     const onReturn = () => { if (document.visibilityState === 'visible') releaseOrphanedScrollLock() }
     document.addEventListener('visibilitychange', onReturn)
@@ -278,6 +289,10 @@ function Shell({ me }: { me: Me }) {
       appearanceColorTokenOptions.forEach(({ key }) => document.documentElement.style.setProperty(appearanceColorCssVariable(key), palette[key]))
     }
     applyTheme()
+    // The next load paints with these from its first frame (index.html's boot script).
+    const variables: Record<string, string> = { '--rv-font-ui': appearanceFontFamilyCss[appearanceSettings.settings.fontFamily], '--rv-font-scale': String(appearanceFontScale[appearanceSettings.settings.fontSize]) }
+    appearanceColorTokenOptions.forEach(({ key }) => { variables[appearanceColorCssVariable(key)] = appearanceSettings.settings.colors[visualTheme][key] })
+    rememberBootLook(visualTheme, variables)
   })
   useLayoutEffect(() => applyAppearance(), [appearanceSettings.settings.fontFamily, appearanceSettings.settings.fontSize, appearanceSettings.settings.themeMode, appearanceColorsKey, visualTheme])
   const pageNames: Record<string, string> = { '/dashboard': 'Genel Bakış', '/products': 'Ürünler', '/products/new': 'Yeni Ürün', '/imports': 'İçe Aktarımlar', '/orders': 'Siparişler', '/orders/unreadable': 'Okunamayan Siparişler', '/returns': 'İadeler', '/returns/unreadable': 'Okunamayan İadeler', '/invoices': 'Faturalar', '/reports': 'Raporlar', '/promotions': 'Promosyon', '/questions': 'Ürün Soruları', '/jobs': 'İşlem Takibi', '/integrations': 'Entegrasyonlar', '/mappings/categories': 'Eşleştirmeler', '/settings': 'Sistem Ayarları', '/settings/appearance': 'Görünüm Ayarları' }
@@ -374,6 +389,7 @@ export function App() {
     const held = heldMe.current
     if (held && (current.id !== held.id || current.tenantId !== held.tenantId)) { leaveForAnotherAccount(client); return new Promise<Me>(() => undefined) }
     confirmQuerySnapshotScope(client, current.tenantId, current.id)
+    if (current.state === 'ACTIVE') touchSessionHint(); else forgetSessionHint()
     return current
   }, retry: false })
   // A request heard 401: the session ended while the panel was open. The workspace stays, behind a 'Oturum Doldu' window
@@ -389,8 +405,10 @@ export function App() {
   useEffect(() => setUnauthorizedHandler(() => {
     const current = client.getQueryData<Me>(queryKeys.me())
     if (!current || current.state !== 'ACTIVE') return
-    // Nothing of the ended session stays in, or is written again to, this tab's reload snapshot until the next sign-in.
+    // Nothing of the ended session stays in, or is written again to, this tab's reload snapshot until the next sign-in, and
+    // the next load does not ask for its answers before the sign-in check.
     clearQuerySnapshot()
+    forgetSessionHint()
     void client.cancelQueries({ predicate: query => query.queryKey[0] !== 'me' })
     holdWorkspace(current)
   }), [client, holdWorkspace])
@@ -408,7 +426,9 @@ export function App() {
   const authPreview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('authPreview') : null
   if (authPreview === 'password') return <ChangePassword />
   if (authPreview === 'mfa') return <MfaChallenge />
-  if (me.isLoading) return <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
+  // A browser that holds a session asked for this check before its scripts loaded (shared/boot.ts): the shell's frame and the
+  // page's blocks stand where they will be while it answers (a splash that gave way to the shell a moment later was a jump).
+  if (me.isLoading) return hasSessionHint() ? <ShellSkeleton pathname={window.location.pathname} /> : <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
   // The session ended under an open workspace (a request, or the session read itself, heard 401): it stays, with the window.
   const resumeMe = expiredMe ?? (sessionReadSignedOut ? me.data ?? null : null)
   // One tree shape with and without the window, so the workspace (and every form in it) is never mounted afresh.
@@ -416,7 +436,7 @@ export function App() {
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
-  if (me.isError && isSignedOut(me.error)) clearQuerySnapshot()
+  if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook() }
   if (me.isError) return isSignedOut(me.error) ? <Routes><Route path="*" element={<Login />} /></Routes> : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
@@ -561,6 +581,7 @@ function Login({ notice }: { notice?: string }) {
       forgetPreviousSession(client)
       confirmQuerySnapshotScope(client, currentUser.tenantId, currentUser.id)
       client.setQueryData(queryKeys.me(), currentUser)
+      if (currentUser.state === 'ACTIVE') touchSessionHint()
       if (location.pathname === '/' || location.pathname === '') navigate('/dashboard', { replace: true })
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.code === 'TENANT_SELECTION_REQUIRED') { setTenantOptions(reason.tenants ?? []); setError('Bir çalışma alanı seçip girişe devam edin.') }
