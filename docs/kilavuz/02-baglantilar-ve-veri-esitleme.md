@@ -726,7 +726,6 @@ Hangi değerin gönderileceği, neyin yolda olduğu ve neyin onaylandığı soru
     (`AMBIGUOUS_VS_OBSERVED`, koşu ve şerit başına bir satır: `VERIFIED` ya da `DIFFERENT`); `DIFFERENT` şerit `AMBIGUOUS` kalır ve F2 öncesi tek tek açıklanacak gerçek farktır.
     Gerekçe: canlıdaki belirsiz şeritlerin hepsinde panel = onaylı = `LastSent*` ve okumalar fark görmemişti; bu geçişle o şeritler bir sonraki derin gece okumasında kendiliğinden kalkar, tek seferlik veri
     değişikliği ya da migration gerekmez.
-- **F2 ve sonrası (plan, kodda YOK):** F2'de okuyucular (gönderim kararı) modele taşınır; ondan sonra eski kayıtların sadeleşmesi ayrı bir iştir. Bunlar gönderim davranışını değiştirir; ayrı işler olarak planlanır ve her biri sahibin onayıyla başlar.
 
 **Anahtar `MarketplaceSync:OfferWriteModel:Mirror`:** 19 Aralık 2026'dan (F3) beri kodda ve compose'da varsayılan AÇIK (`MARKETPLACEHUB_OFFER_WRITE_MIRROR`, boşken `true`). Aşağıdaki "kapalıyken" cümleleri testler ve acil geri dönüş içindir: `production.env` içinde `MARKETPLACEHUB_OFFER_WRITE_MIRROR=false` ve kapsayıcıların yeniden oluşturulması (`docs/CI-CD-DEPLOY.md`). Kapalıyken yoklanan cevabın kaydı düz `SaveChangesAsync`'tir, tek bir ek ifade çalışmaz ve modeli yalnız
 F0'ın arka plan katlaması yazar; yani yol, ayna koduna hiç girilmemiş gibi, eski haliyle çalışır. Açıkken kayıt, açık bir işlem içinde yapılır (çağıranın işlemi yoksa burada açılır): ayna katlar, sonra tek commit olur.
