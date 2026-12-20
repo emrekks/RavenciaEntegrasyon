@@ -66,6 +66,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   // slice names its stores: a store with records that have required gaps gets only its ready records.
   const planRef = useRef<{ chunks: Array<{ productIds: string[]; connectionIds: string[] }>; total: number } | null>(null)
   const runIdRef = useRef<string | null>(null)
+  const publishing = useRef(false)
   const [resumeAt, setResumeAt] = useState<number | null>(null)
   // A selected id the list no longer holds counts as unknown in the summary instead of being dropped from the total.
   const selectedRecords = useMemo(() => {
@@ -105,6 +106,10 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   }
 
   async function publish(resume: boolean) {
+    // One run per press: a second click before `running` is drawn queued every chunk again under new keys (write-flow review,
+    // 20 Dec 2026).
+    if (publishing.current) return
+    publishing.current = true
     const plan = resume && planRef.current ? planRef.current : bulkPublishPlan(productIds, knownRecords, connectionIds, readiness.byConnection)
     planRef.current = plan
     // One id for the whole run, its resumed rest included: İşlem Takibi lists a model's cards of it as one row.
@@ -131,6 +136,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
       if (index === 0) { setResult(null); planRef.current = null }
       else setResumeAt(index)
     } finally {
+      publishing.current = false
       setRunning(false)
     }
     if (index === first) return

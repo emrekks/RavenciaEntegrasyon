@@ -241,6 +241,17 @@ describe('BulkPublishDialog readiness', () => {
     expect(api.posts).toEqual([{ productIds: ['p7'], connectionIds: ['ty'] }])
   })
 
+  // Write-flow review (20 Dec 2026): a double click on Yayınla queues the publication jobs once.
+  it('a double click on Yayınla sends the run once', async () => {
+    await render(['p6', 'p7'])
+    await settle()
+    act(() => cardButton().click())
+    const publish = button('Yayınla')
+    await act(async () => { publish.click(); publish.click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p7'], connectionIds: ['ty'] }])
+  })
+
   it('locks a store where every record has gaps', async () => {
     await render(['p6'])
     await settle()
