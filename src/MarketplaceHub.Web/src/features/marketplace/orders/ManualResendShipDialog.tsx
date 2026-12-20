@@ -37,5 +37,5 @@ export function ManualResendShipDialog({ record, marked, onClose, onDone }: { re
 /** "Elle Eklendi" beside an order the owner added to Yeniden Gönderimler by hand; no tag when it is no such order. */
 export function ManualResendTag({ resend }: { resend: { shipped: boolean } | null | undefined }) {
   if (!resend) return null
-  return <RowTip named className="rr-buyer-tag rr-return-exchange" tip={resend.shipped ? 'Elle eklenen yeniden gönderim · kargoya verildi (elle işaretlendi)' : 'Elle eklenen yeniden gönderim · kargoya verilmesi bekleniyor'}>Elle Eklendi</RowTip>
+  return <RowTip named className="rr-buyer-tag rr-return-exchange" tip={resend.shipped ? 'Elle eklenen yeniden gönderim, kargoya verildi (elle işaretlendi)' : 'Elle eklenen yeniden gönderim, kargoya verilmesi bekleniyor'}>Elle Eklendi</RowTip>
 }

@@ -46,7 +46,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             return Fail("CATEGORY_MAPPING_INVALID", "PttAVM kategori kimliği sayı olmalıdır.", "categoryId");
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
             return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409);
-        if (!await db.ReferenceItems.AsNoTracking()
+        if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
             return Fail("CATEGORY_LEAF_REQUIRED", "PttAVM'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");

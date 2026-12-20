@@ -123,7 +123,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
         if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.");
-        var remoteAttributes = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
@@ -540,13 +540,11 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             if (!string.IsNullOrWhiteSpace(attributeDefault.ExternalValueId))
             {
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
-                var offeredName = await (from snapshot in db.ReferenceSnapshots.AsNoTracking()
-                                         join item in db.ReferenceItems.AsNoTracking() on snapshot.Id equals item.SnapshotId
-                                         where snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES"
-                                             && snapshot.ScopeExternalId == scope && snapshot.IsCurrent
-                                             && item.TenantId == tenantId && item.ResourceType == "ATTRIBUTE_VALUES" && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive
-                                         orderby snapshot.FetchedAt descending
-                                         select item.Name).FirstOrDefaultAsync(cancellationToken);
+                var offeredName = await db.ReferenceListEntriesOf(tenantId)
+                    .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
+                        && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive)
+                    .OrderByDescending(item => item.SnapshotFetchedAt)
+                    .Select(item => item.Name).FirstOrDefaultAsync(cancellationToken);
                 if (!string.IsNullOrWhiteSpace(offeredName)) resolved[attributeDefault.ExternalAttributeId] = offeredName.Trim();
             }
             else if (!string.IsNullOrWhiteSpace(attributeDefault.CustomValue) && remote.AllowsCustomValue == true)
@@ -592,7 +590,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (mappings.Count == 0)
             return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
         var externalIds = mappings.Select(mapping => mapping.ExternalId).ToArray();
-        var remoteValues = await db.ReferenceItems.AsNoTracking()
+        var remoteValues = await db.ReferenceEntriesOf(tenantId)
             .Where(item => item.TenantId == tenantId && item.SnapshotId == snapshotId && item.ResourceType == "ATTRIBUTE_VALUES" && item.IsActive && externalIds.Contains(item.ExternalId))
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)

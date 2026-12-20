@@ -173,7 +173,8 @@ internal sealed class OfferWriteModelDecider
         // A price not in force never goes whatever the marks say (the build: price = priceKnown && …), and the model has no desired
         // price then: the legacy price field is compared as the build uses it, so that alone is no parting.
         var legacyFields = new OfferWriteDecision.Fields(legacy.Quantity, legacy.Price && desired.PriceKnown);
-        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyFields, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id));
+        var choice = Decide(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyFields, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id),
+            PriceRecordsDisagree(offer, code));
         Record(offer, choice, legacyFields);
         return new(choice.Fields.Stock, choice.Fields.Price);
     }
@@ -191,7 +192,8 @@ internal sealed class OfferWriteModelDecider
         if (observations is null || shadow is null) return legacyDue;
         if (fieldLevel) return legacyDue || uncertain.Contains(offer.Id);
         if (!legacyDue && !uncertain.Contains(offer.Id)) return false;
-        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id));
+        var choice = DecideLine(rows!.GetValueOrDefault(offer.Id), unreadable, offer, code, desired, legacyDue, accepted, Barred(offer, code), activeInFlightJobs, exhausted.GetValueOrDefault(offer.Id),
+            PriceRecordsDisagree(offer, code));
         Record(offer, choice, new(legacyDue, legacyDue));
         return choice.Fields.Stock;
     }
@@ -223,24 +225,36 @@ internal sealed class OfferWriteModelDecider
             || FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code) || ConfirmedSaleAt(offer, code) is null
             || refusedPriceVariants.Contains(offer.VariantId));
 
+    // ARC-001 exit review (20 Dec 2026): no reason is accepted on the price lane while the two records of the price confirmed at this
+    // code disagree: LastSent* holds a price at this code other than the model row's (sale, or list). "Fiyat ve Stokları Güncelle"
+    // writes the price it read from the marketplace into LastSent* at the offer's code and never tells the model
+    // (CatalogImportService.UpsertCatalogOfferAndInventory): the model's confirmed 120 then stands beside a marketplace showing 99,
+    // and a panel price set back to 120 would be left out as VALUE_ALREADY_CONFIRMED while legacy sends it. A confirmation the
+    // other record contradicts is not known (the owner's rule): the price lane takes legacy's answer, as PTT AVM's build takes a
+    // price as confirmed only by both records. The stock lane keeps its own answer.
+    private bool PriceRecordsDisagree(ChannelOffer offer, string code) =>
+        accepted.Count > 0 && rows?.GetValueOrDefault(offer.Id) is { } row
+        && FullStockReconcileRuns.ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, code) is { } sale
+        && (OfferConfirmed.Model(row).SaleAt(code) != sale || OfferConfirmed.Model(row).ListAt(code) != (offer.LastSentListPrice ?? sale));
+
     // The offer's lanes as the background fold would make them for this build (a moved address or cleared marks forget what was
     // confirmed; the desired values are the build's own, from OfferDesiredValues). Holds are not folded in: the build applies its
     // holds after the decision, the same way for every answer. A send in flight past its window is not given up here (that needs
     // the job's state): the model then waits where legacy sends, a parting that falls back to legacy unless accepted.
     internal static OfferWriteDecision.Choice Decide(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, OfferWriteDecision.Fields legacy,
-        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default, bool priceBarred = false)
     {
         if (row is null) return OfferWriteDecision.Choose(legacy, null, null, code, unreadable);
         var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
-        return OfferWriteDecision.Choose(legacy, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted);
+        return OfferWriteDecision.Choose(legacy, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted, priceBarred: priceBarred);
     }
 
     internal static OfferWriteDecision.Choice DecideLine(OfferWriteState? row, bool unreadable, ChannelOffer offer, string code, OfferDesired desired, bool legacyDue,
-        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default)
+        IReadOnlySet<string>? accepted = null, bool barred = false, IReadOnlySet<Guid>? activeInFlightJobs = null, OfferWriteDecision.Fields exhausted = default, bool priceBarred = false)
     {
         if (row is null) return OfferWriteDecision.ChooseLine(legacyDue, null, null, code, unreadable);
         var (stock, price) = Lanes(row, offer, code, desired, activeInFlightJobs);
-        return OfferWriteDecision.ChooseLine(legacyDue, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted);
+        return OfferWriteDecision.ChooseLine(legacyDue, stock, price, code, accepted: accepted, barred: barred, exhausted: exhausted, priceBarred: priceBarred);
     }
 
     // activeInFlightJobs (when a reason is accepted): a send in flight whose job is over is no longer on its way: like the fold's

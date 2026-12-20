@@ -98,7 +98,7 @@ export function ManualResendDialog({ legacyCount, onClearLegacy, onClose }: { le
         : records.items.length === 0 ? <p className="rr-mresend-empty">Elle eklenen yeniden gönderim yok.</p>
         : <ul className="rr-mresend-list">{records.items.map(record => <li key={record.id}>
           <RrLogo code={record.platformCode} />
-          <span className="rr-mresend-main"><b className="rr-num">{displayOrderNumber(record.orderNumber)}</b><small>{record.connectionName} · {formatDateTime(record.createdAt)}</small></span>
+          <span className="rr-mresend-main"><b className="rr-num">{displayOrderNumber(record.orderNumber)}</b><small>{record.connectionName}, {formatDateTime(record.createdAt)}</small></span>
           <span className={`rr-mresend-state${record.shippedAt ? ' is-shipped' : ''}`}>{manualResendStatus(record)}</span>
           {
             !lacksElevated && <button type="button"

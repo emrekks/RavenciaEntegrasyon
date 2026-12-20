@@ -182,6 +182,6 @@ public sealed class AiSettingsEndToEndTests(ApiEndToEndFixture fixture) : IClass
 
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.True(await db.AiUsageLogs.AnyAsync(x => x.TenantId == fixture.TenantId && x.Feature == "SKILL_UPLOAD" && x.SubjectLabel == "Beden Tablosu · ravencia-beden-tablosu.skill"));
+        Assert.True(await db.AiUsageLogs.AnyAsync(x => x.TenantId == fixture.TenantId && x.Feature == "SKILL_UPLOAD" && x.SubjectLabel == "Beden Tablosu (ravencia-beden-tablosu.skill)"));
     }
 }

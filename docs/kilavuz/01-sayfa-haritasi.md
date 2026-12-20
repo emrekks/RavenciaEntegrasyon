@@ -46,7 +46,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 ## 1.3 Üst çubuk, arama, tema
 
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 20 Aralık 2026._
 
 - **Menüyü sabitle / daralt**: üstteki iğne düğmesi; tercih yalnız bu tarayıcıda tutulur (`App.tsx` › `toggleSidebarPinned`). Daralmış
   menü fare üstüne gelince geçici açılır, sayfa kaymaz.
@@ -68,6 +68,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
 - **Zil** (bildirim geçmişi): 7.4.
+- **Çalışanlar** (zilin sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
+- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın altında çıkar. "Bu sürümde" altında sürümün getirdiği notları (`src/MarketplaceHub.Web/release-notes/`) listeler; yeni not yoksa "Son Değişiklikler" en yeni notları gösterir. **Yenile** sayfayı yeniler (kaydedilmemiş iş varsa önce sorar), **Sonra** kartı daha yeni bir sürüme kadar gizler; sayfayı kendiliğinden yenilemez.
 
 ## 1.4 Oturum ve giriş
 

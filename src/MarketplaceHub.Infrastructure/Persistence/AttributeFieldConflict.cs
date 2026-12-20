@@ -86,7 +86,7 @@ internal static class AttributeFieldConflict
     // The category's name in the store's current category list; its id when the list does not hold it.
     public static async Task<string> CategoryNameAsync(AppDbContext db, Guid tenantId, Guid connectionId, string categoryExternalId, CancellationToken cancellationToken)
     {
-        var name = await db.ReferenceItems.AsNoTracking()
+        var name = await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.ExternalId == categoryExternalId)
             .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
                 item => item.SnapshotId, snapshot => snapshot.Id, (item, _) => item.Name)

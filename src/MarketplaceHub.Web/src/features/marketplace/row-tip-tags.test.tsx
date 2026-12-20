@@ -9,7 +9,7 @@ afterEach(cleanup)
 // so a table's scroll box cannot cut it), not with the browser's title.
 describe('row tags with a tip', () => {
   it.each([
-    ['the manual resend tag', <ManualResendTag key="m" resend={{ shipped: false }} />, 'Elle Eklendi', 'Elle eklenen yeniden gönderim · kargoya verilmesi bekleniyor'],
+    ['the manual resend tag', <ManualResendTag key="m" resend={{ shipped: false }} />, 'Elle Eklendi', 'Elle eklenen yeniden gönderim, kargoya verilmesi bekleniyor'],
     ['the return exchange request tag', <ReturnRequestTag key="r" customerRequest="CHANGE" />, 'Değişim Talebi', 'Müşteri ürünün değişimini istedi'],
   ])('%s has its text as a body-level tooltip', (_name, element, text, tip) => {
     const { host } = render(element)

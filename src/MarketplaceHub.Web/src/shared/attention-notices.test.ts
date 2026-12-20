@@ -27,7 +27,7 @@ describe('background notices in the notification center', () => {
     const approval = entries.find(item => item.code === 'PRODUCT_APPROVAL_DEADLINE_EXPIRED')!
     expect(approval.kind).toBe('error')
     expect(approval.read).toBe(false)
-    expect(approval.items?.map(item => item.label)).toEqual(['Elbise · MZ0301', 'Gömlek · MZ0302, MZ0303'])
+    expect(approval.items?.map(item => item.label)).toEqual(['Elbise (MZ0301)', 'Gömlek (MZ0302, MZ0303)'])
     expect(approval.details?.find(detail => detail.label === 'Süresi Dolan Kontrol')?.value).toBe('2')
     expect(approval.details?.some(detail => detail.label === 'Son Deneme')).toBe(true)
     const cursor = entries.find(item => item.code === 'SYNC_CURSOR_FAILING')!

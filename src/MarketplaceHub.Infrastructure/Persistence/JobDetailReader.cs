@@ -136,7 +136,7 @@ internal sealed class JobDetailReader(AppDbContext db)
         var attributeIds = write.Parts.SelectMany(x => x.Attributes).Select(x => x.Id).Distinct(StringComparer.Ordinal).ToArray();
         if (attributeIds.Length > 0 && job.ConnectionId is Guid connectionId)
         {
-            var names = (await db.ReferenceItems.AsNoTracking()
+            var names = (await db.ReferenceEntriesOf(job.TenantId)
                     .Where(x => x.TenantId == job.TenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && attributeIds.Contains(x.ExternalId))
                     .Select(x => new { x.ExternalId, x.Name })
                     .ToListAsync(cancellationToken))

@@ -79,8 +79,8 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
           {itemList.groups.map(group => <li key={group.key}>
             {group.entries.length === 1 && group.entries[0].href ? <button type="button" className="ncl-link" onClick={() => onOpen(group.entries[0].href!)}>{group.name}</button> : group.name}
             {group.code && <span className="ncl-item-code"> {group.code}</span>}
-            {group.entries.length === 1 && group.entries[0].note && <em className={`is-${group.entries[0].result}`}> · {group.entries[0].note}</em>}
-            {group.entries.length > 1 && <span className="ncl-item-colours"> · {group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}: {group.entries.map((entry, index) => <span key={`${entry.id ?? index}`}>
+            {group.entries.length === 1 && group.entries[0].note && <em className={`is-${group.entries[0].result}`}>, {group.entries[0].note}</em>}
+            {group.entries.length > 1 && <span className="ncl-item-colours">, {group.colours ? `${group.entries.length} renk` : `${group.entries.length} kayıt`}: {group.entries.map((entry, index) => <span key={`${entry.id ?? index}`}>
               {index > 0 && ', '}
               {entry.href ? <button type="button" className="ncl-link" onClick={() => onOpen(entry.href!)}>{entry.colour ?? index + 1}</button> : entry.colour ?? index + 1}
             </span>)}</span>}

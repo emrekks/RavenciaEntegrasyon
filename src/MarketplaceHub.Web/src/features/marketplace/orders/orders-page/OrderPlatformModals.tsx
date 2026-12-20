@@ -75,7 +75,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
   return <RrModal crumb="Hepsiburada Siparişi"
     title="Kargo Paketi Oluştur"
     desc={
-    `${displayOrderNumber(item.orderNumber)} · ${customerDisplayName(item)}`
+    `${displayOrderNumber(item.orderNumber)}, ${customerDisplayName(item)}`
   }
     hint="Paket oluşturma Hepsiburada’ya veri gönderir; uygun sipariş kalemleri önce doğrulanır. Bağlantı veya yazma ayarları kapalıysa işlem reddedilir."
     size="lg"
@@ -125,7 +125,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
                     event => setSelected(current => { const next = { ...current }; if (event.target.checked) next[line.id] = available; else delete next[line.id]; return next })
                   } />
                   <RrThumb src={line.imageUrl ?? item.primaryImageUrl} fallbackSrc={line.fallbackImageUrl} quantity={productLineQuantity(line)} large alt={line.title} />
-                  <span className="rr-ptext"><b>{line.title}</b><small>{line.sku} · kalan {available} adet</small></span>
+                  <span className="rr-ptext"><b>{line.title}</b><small>{line.sku}, kalan {available} adet</small></span>
                 </label>
                 <div className="rr-apr-side">
                   {
@@ -268,7 +268,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
           setConnectionId
         }
           options={
-          [{ value: '', label: 'Bağlantılar Arasında Eşleştir' }, ...connections.map(connection => ({ value: connection.id, label: `${connection.displayName} · ${connection.externalStoreId}` }))]
+          [{ value: '', label: 'Bağlantılar Arasında Eşleştir' }, ...connections.map(connection => ({ value: connection.id, label: `${connection.displayName}, ${connection.externalStoreId}` }))]
         } />
       </label>
     }
@@ -279,7 +279,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
         <input type="file" hidden accept=".csv,text/csv" onChange={chooseFile} disabled={upload.isPending} />
         <RrIcon name="upload" />
         <b>{file ? file.name : 'Dosya Seç veya Sürükle'}</b>
-        <small>{file ? `${(file.size / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 0 })} KB` : 'CSV · en fazla 10 MiB'}</small>
+        <small>{file ? `${(file.size / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 0 })} KB` : 'CSV, en fazla 10 MiB'}</small>
       </label>
     </div>
     {fileError && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{fileError}</span></div>}
@@ -288,7 +288,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
         aria-live="polite">
         <header>
           <div className="rr-h3">Aktarım Sonucu</div>
-          <p>{result.fileRows} CSV satırı / {result.fileOrders} sipariş · {result.unmatchedOrders} eşleşmeyen · {result.ambiguousOrders} belirsiz · {result.unmatchedLines} eşleşmeyen ürün satırı</p>
+          <p>{result.fileRows} CSV satırı / {result.fileOrders} sipariş, {result.unmatchedOrders} eşleşmeyen, {result.ambiguousOrders} belirsiz, {result.unmatchedLines} eşleşmeyen ürün satırı</p>
         </header>
         <div className="rr-facts">
           <div><small>Eşleşen Sipariş</small><b className="rr-num">{result.matchedOrders}</b></div>
@@ -300,7 +300,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
             result.unmatchedOrderNumbers.length > 0 || result.issues.length > 0
           ) && <dl className="rr-kv">
             {result.unmatchedOrderNumbers.length > 0 && <><dt>Eşleşmeyen Siparişler</dt><dd className="rr-num">{result.unmatchedOrderNumbers.join(', ')}</dd></>}
-            {result.issues.length > 0 && <><dt>Notlar</dt><dd>{result.issues.join(' · ')}</dd></>}
+            {result.issues.length > 0 && <><dt>Notlar</dt><dd>{result.issues.join('; ')}</dd></>}
           </dl>
         }
       </section>
@@ -323,7 +323,7 @@ export function ShopifyOrderStatusModal({ item, onClose, onFeedback }: { item: O
   return <RrModal crumb="Shopify"
     title="Sipariş Durumunu Değiştir"
     desc={
-    `${displayOrderNumber(item.orderNumber)} · ${customerDisplayName(item)}`
+    `${displayOrderNumber(item.orderNumber)}, ${customerDisplayName(item)}`
   }
     hint="Durum yalnız panelde güncellenir; Shopify’daki durum değişmez. Shopify’dan sonradan gelen durum seçiminizin yerine geçer."
     size="sm"

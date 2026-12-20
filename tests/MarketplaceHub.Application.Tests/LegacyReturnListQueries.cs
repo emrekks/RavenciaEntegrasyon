@@ -17,7 +17,8 @@ internal static class LegacyReturnListQueries
     {
         var query = service.ReturnQueries.ReturnBaseQuery(tenantId);
         service.ReturnQueries.ApplyReturnFilters(ref query, applyTab ? options : options with { Status = null });
-        if (applyRefinements) service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, options);
+        var cargoNames = applyRefinements ? await CargoCompanyFilter.ClaimNamesAsync(db, tenantId, options.Cargo, cancellationToken) : null;
+        if (applyRefinements) service.ReturnQueries.ApplyReturnRefinements(ref query, tenantId, options, cargoNames);
         var rows = await query.OrderBy(x => x.Id)
             .Select(x => new ReturnQueryService.ReturnClaimRow(x.Id, x.Status, x.OrderId, x.ConnectionId, x.ExternalClaimId, x.CargoProviderName, x.ReasonCode, x.ReasonText, x.LastRemoteModifiedAt, x.RejectedPackageState, x.DecidedAt, x.RequestedAt))
             .ToListAsync(cancellationToken);
@@ -147,7 +148,7 @@ internal static class LegacyReturnListQueries
         {
             if (!platformNames.ContainsKey(card.PlatformCode)) platforms.Add(card.PlatformCode);
             platformNames[card.PlatformCode] = card.PlatformName;
-            if (card.CargoProviderName?.Trim() is { Length: > 0 } provider && !cargo.Contains(provider, StringComparer.Ordinal)) cargo.Add(provider);
+            if (CargoCompanies.Name(card.CargoProviderName) is { } company && !cargo.Contains(company, StringComparer.OrdinalIgnoreCase)) cargo.Add(company);
             var reason = ReturnQueryService.ReturnReasonKey(card.ReasonCode, card.ReasonText);
             if (reason.Length == 0) continue;
             if (!reasonSources.ContainsKey(reason)) reasons.Add(reason);
@@ -164,7 +165,7 @@ internal static class LegacyReturnListQueries
             .Select(key).Where(value => !string.IsNullOrEmpty(value)).GroupBy(value => value!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
         var platformCounts = CountBy(card => Matches(card, options with { Platforms = null }) && InvoiceMatches(card), card => card.PlatformCode);
-        var cargoCounts = CountBy(card => Matches(card, options with { Cargo = null }) && InvoiceMatches(card), card => card.CargoProviderName?.Trim());
+        var cargoCounts = CountBy(card => Matches(card, options with { Cargo = null }) && InvoiceMatches(card), card => CargoCompanies.Name(card.CargoProviderName));
         var reasonCounts = CountBy(card => Matches(card, options with { ReasonKey = null }) && InvoiceMatches(card), card => ReturnQueryService.ReturnReasonKey(card.ReasonCode, card.ReasonText));
         var invoiceCounts = CountBy(card => Matches(card, options), card => labels.GetValueOrDefault(card.ClaimId));
         var metrics = await service.ReturnQueries.ReturnMetricsAsync(tenantId, counted, cancellationToken);
