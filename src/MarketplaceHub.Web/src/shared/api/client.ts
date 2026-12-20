@@ -3,6 +3,7 @@ export type SessionState = 'PASSWORD_CHANGE_REQUIRED' | 'MFA_CHALLENGE' | 'ACTIV
 export type Me = { id: string; email: string; displayName: string; role: string | null; state: SessionState; tenantId: string | null; twoFactorEnabled?: boolean; mfaRequired?: boolean }
 export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
+import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
 
 let csrfToken: string | null = null
 
@@ -89,6 +90,10 @@ async function fetchWithCsrf(url: string, init?: RequestInit, refusedToken?: str
   const method = init?.method?.toUpperCase() ?? 'GET'
   const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method)
   const headers = new Headers(init?.headers)
+  // A plain read may already have its answer: the boot script asked for it while the scripts loaded (shared/boot.ts).
+  const pending = method === 'GET' && !init?.body && [...headers.keys()].every(name => name === 'x-background-poll') ? takeEarlyResponse(url, init?.signal) : null
+  const early = pending ? await pending : null
+  if (early) return early
   const token = mutating ? await csrf(refusedToken) : undefined
   if (token) headers.set('X-CSRF-TOKEN', token)
   if (init?.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
@@ -242,6 +247,8 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
   if (init && 'timeoutMs' in init) { const { timeoutMs: _timeoutMs, ...rest } = init; requestInit = rest }
   if (deadline) requestInit = { ...requestInit, signal: deadline.signal }
   if (sessionHold) { deadline?.dispose(); throw sessionHeldError() }
+  // The reads an address makes as it opens are asked for at once on its next load (shared/boot.ts).
+  if ((init?.method?.toUpperCase() ?? 'GET') === 'GET') noteRead(`/api/v1${path}`)
   try {
     const response = await fetchThroughRestart(`/api/v1${path}`, automaticReadInit(requestInit))
     if (!response.ok) {
@@ -250,6 +257,8 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
       const message = response.status === 409 && problem.code === 'IDEMPOTENCY_IN_PROGRESS' ? stillRunningMessage : problemMessage(problem, response.status)
       throw new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
     }
+    // The person is using the panel and the session answered: the next load may ask for its answers at once.
+    if (isUserRecentlyActive()) touchSessionHint()
     if (response.status === 204) return undefined as T
     return await readSuccessJson<T>(response)
   } catch (error) {

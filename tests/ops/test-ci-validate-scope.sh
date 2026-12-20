@@ -62,7 +62,7 @@ done
 # in doc-tests; every other reader's file is in shared_files. A new reader fails here: list its file in
 # .github/scripts/validate-scope.sh shared_files (or, reading the whole tree, add the class to doc-tests), then add it below.
 cs_readers="$(cd "$repository_root" && grep -rlE '"[^"]*MarketplaceHub\.Web[/"]|"docs[/"]|"\.claude[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
-assert_eq "DocReferenceTests.cs EnumNameInputTests.cs GuideBehaviourTests.cs GuideDocument.cs GuideStructureTests.cs HistoryRetentionPostgreSqlTests.cs InvoiceProblemNoticeTests.cs PublicationValueRuleAgreementPostgreSqlTests.cs RunbookReferenceTests.cs ShadowCodeRegistryArchitectureTests.cs " \
+assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs GuideBehaviourTests.cs GuideDocument.cs GuideStructureTests.cs HistoryRetentionPostgreSqlTests.cs InvoiceProblemNoticeTests.cs PublicationValueRuleAgreementPostgreSqlTests.cs RunbookReferenceTests.cs ShadowCodeRegistryArchitectureTests.cs " \
   "$cs_readers" "the C# tests that read web, docs or .claude files are the known ones"
 web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'MarketplaceHub\.(Api|Application|Domain|Infrastructure|Worker)/|\.\./\.\./src/MarketplaceHub\.' src scripts tests --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' | sed 's#.*/##' | sort | tr '\n' ' ')"
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other three read one.
