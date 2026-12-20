@@ -179,10 +179,10 @@ internal static partial class JobGolden
         "PriceStockSendLog.StockDesiredVersion", "PriceStockSendLog.PriceDesiredVersion", "PriceStockSendLog.ShadowResult"
     };
 
-    // Offer write model, phase F0 (5 Dec 2026): the shadow's own tables. The shadow writes them after the job's save and no
-    // decision reads them, so they say nothing about what a job sends or stores; the goldens leave them out and stay as they
-    // were (OfferWriteShadowPostgreSqlTests checks them, and that a failing shadow leaves every golden as it is).
-    private static readonly HashSet<Type> ShadowOnly = [typeof(OfferWriteState), typeof(OfferWriteShadowDiff)];
+    // Offer write model (5 Dec 2026): the model's own table, written after the job's save. The goldens pin what a job sends and
+    // stores and leave the model's rows out, so they stayed as they were when the model came (OfferWriteShadowPostgreSqlTests checks
+    // the rows, and that a failing model leaves every golden as it is; its measurement table left with the ARC-001 exit).
+    private static readonly HashSet<Type> ShadowOnly = [typeof(OfferWriteState)];
 
     // Card attribute reads (19 Dec 2026): written by a catalog read alone, beside what a job sends or stores; a row shows them only
     // once a read wrote them, so every golden made before keeps its rows (CardAttributeReadsPostgreSqlTests pins what they hold).

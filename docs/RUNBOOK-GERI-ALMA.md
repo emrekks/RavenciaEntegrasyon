@@ -979,7 +979,7 @@ birinci sürüme kod geri dönüşünü bozardı.
 
 Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).
 
-## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3; migration `20261209181530_DropUnusedReconciliationTables` ve `20261219010945_DropUnusedFeatureFlagsTable`)
+## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3, ARC-001 çıkışı; migration `20261209181530_DropUnusedReconciliationTables`, `20261219010945_DropUnusedFeatureFlagsTable` ve `20261221010004_DropOfferWriteShadowDiffs`)
 
 `integration.reconciliation_runs` ve `integration.reconciliation_differences` hiç yazılmamış eski tasarım tablolarıydı
 (canlıda 0 satır, 9 Aralık 2026 salt okuma kontrolü; kod, sıfırlama envanteri, yedek ve rol betikleri onlara dokunmuyordu).
@@ -992,14 +992,20 @@ kontrolü). Sahip onayıyla (19 Aralık 2026, satırıyla birlikte)
 `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261219010945_DropUnusedFeatureFlagsTable.cs` düşürür; `Down` tabloyu boş
 ve aynı şemayla yeniden yaratır, satır geri gelmez (hiçbir kod okumuyordu).
 
+`integration.offer_write_shadow_diffs` teklif yazma modelinin eski gönderim kuralına karşı ölçümüydü (kılavuz §2.11 "Çıkış"; sahibin 21 Aralık
+2026 kararıyla, koşulun en erken tarihi 26 Aralık beklenmeden kaldırıldı). Önce bir sürüm hiçbir kodun onu okumadığı ya da yazmadığı haliyle yayına çıkar (saklama
+adımı, sıfırlamalar ve bağlantı silme dahil); ardından `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261221010004_DropOfferWriteShadowDiffs.cs`
+düşürür. `Down` tabloyu boş ve aynı şemayla (sütunlar, birincil anahtar, iki dizin) yeniden yaratır; ölçüm satırları geri gelmez (hiçbir
+karar onları okumuyordu).
+
 **Yedek durumu.** Gece yedeği tüm veritabanının tek `pg_dump`'ıdır (`deploy/backup/backup.sh` › `pg_dump`; şema ya da tablo süzgeci
 yok), yani her set tabloları şemalarıyla içerir. Tabloların son bulunduğu set, migration'ı taşıyan deploy'un migration'dan önce aldığı
 taze settir (§3: "Backup set created at …" satırı, deploy zamanı `releases.tsv`'de); ondan önceki setler ve o set tabloları içerir, ondan
-sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep -E 'reconciliation_|feature_flags'` (tablolar
+sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep -E 'reconciliation_|feature_flags|offer_write_shadow_diffs'` (tablolar
 listeleniyorsa içerir) ya da geri yüklenmiş kopyada `public."__EFMigrationsHistory"` içinde ilgili migration'ın satırı
 yoksa içerir.
 
-**Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
+**Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, `integration.offer_write_shadow_diffs` ölçüm satırlarıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 
