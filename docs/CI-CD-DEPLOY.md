@@ -1030,6 +1030,24 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 - Backend ve frontend işleri, **aynı içerik** (git tree hash) daha önce geçtiyse atlanır; geçen içerik
   için Actions cache'ine `validated-backend-*` / `validated-frontend-*` işareti yazılır. Hash'ler
   Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz.
+- **Değişen yollara göre iş seçimi** (20 Aralık 2026; `plan` › "Choose the jobs from the changed paths",
+  `.github/scripts/validate-scope.sh`): işaret aynı kararı ancak doğru önbellekte bulunduğunda verir (dal yalnız kendi ve `main`'in
+  önbelleğini okur; `main`'in işareti main koşusu bitince yazılır), bu yüzden ship.sh'in main ile birleştirdiği commit çoğu kez her şeyi
+  yeniden koşuyordu. Plan, Validate'i bir **push** koşusunda yeşil geçmiş bir tabana karşı değişen yolları okur (`codex/**`: `main` ile
+  birleşme tabanı; `main` push'u: önceki `main`) ve karar verir:
+  yalnız `src/MarketplaceHub.Web/`, `docs/`, `.claude/` ya da `*.md` (hiçbiri backend girdisi değilse; `skills/`, `src/`, `tests/` altındaki
+  `.md` girdidir) değiştiyse `backend-format`, `backend-build`, `backend`, `backend-postgres` ve `image-app` atlanır; yalnız
+  `src/MarketplaceHub.{Api,Application,Domain,Infrastructure,Worker}/` altındaki `.cs` dosyaları ve `tests/**.cs` (hiçbiri ön yüz girdisi
+  değilse) değiştiyse `frontend`, `image-edge`, `ui-layout` ve `ui-design` atlanır. API sözleşmesi (`openapi.v1.json`, `api-types.ts`) ve bir
+  tarafın testlerinin öteki taraftan okuduğu dosyalar (`shared_files`: ör. web testlerinin okuduğu `ProductRequiredFields.cs`, C# testlerinin
+  okuduğu `publication-value-rule.cases.json`) iki tarafı da koşturur; karışık, bilinmeyen ya da boş değişiklikte, taban yoksa, yeşil bir
+  push koşusu bulunamazsa, pull request'te, elle çalıştırmada ve adım hata verirse (`continue-on-error`, çıktısı boş kalır) her şey koşar.
+  Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
+  atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
+  koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
+  ve değişmedi. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
+  tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
@@ -1055,8 +1073,10 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
 - **Belge testleri yalnız-belge değişikliğinde de koşar** (`doc-tests` işi, zorunlu; 16 Aralık 2026, bağımsız denetim): `docs/` backend girdisi
   değildir ve öyle kalır (yalnız-belge değişikliği yalnız-web sürümdür), bu yüzden eskiden kılavuzu, bir bağlantıyı ya da atıf yapılan bir yolu bozan
-  commit backend işleri atlanırken yeşil geçiyordu. `doc-tests` yalnız `GuideStructureTests`, `GuideBehaviourTests` ve `DocReferenceTests`'i koşar
-  (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var) **ve** bu ağacın
+  commit backend işleri atlanırken yeşil geçiyordu. `doc-tests` yalnız `GuideStructureTests`, `GuideBehaviourTests`, `DocReferenceTests`'i
+  ve 20 Aralık 2026'dan beri `RunbookReferenceTests`'i (runbook'ları ve atıf yaptıkları her yolu okur) koşar
+  (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var ya da
+  yalnız web tarafı yollar değişti) **ve** bu ağacın
   tamamı bu testlerden daha önce geçmediyse (`validated-docs-<ağaç hash'i>` işareti yok). Anahtar bütün ağaçtır (`release-scope.sh` ›
   `doc_inputs_hash`), çünkü bu testler `docs/` ve `README.md` yanında belgelerin atıf yaptığı her dosyayı okur: `deploy/`, `.claude/`, `.github/`,
   `tests/ops` ve web uygulaması (`App.tsx` menü ve rotaları, `job-presentation.ts`); yalnız-web ya da yalnız-deploy değişikliği de bir atfı bozabilir.

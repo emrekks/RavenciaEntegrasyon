@@ -19,7 +19,9 @@ concurrency:
 jobs:
   # A backend or frontend check is skipped only when the exact same content
   # (git tree hashes) already passed it, so a CSS-only push does not rerun the
-  # backend and an earlier failing backend commit can never be skipped.
+  # backend and an earlier failing backend commit can never be skipped. The changed paths against a commit that passed
+  # Validate decide the same thing without a marker (step "Choose the jobs from the changed paths", 20 Dec 2026): a web-side
+  # change skips the backend checks, a C#-only change the frontend checks (.github/scripts/validate-scope.sh).
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -29,16 +31,19 @@ jobs:
     outputs:
       backend_hash: ${{ steps.hash.outputs.backend }}
       frontend_hash: ${{ steps.hash.outputs.frontend }}
-      backend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit != 'true' }}
-      frontend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.frontend-marker.outputs.cache-hit != 'true' }}
-      # The guide and document tests are part of the backend job's run. doc-tests runs them alone when the backend jobs
-      # skip (their inputs already passed) and this exact tree has not passed them: a docs-only or web-only change.
+      backend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.backend != 'false' }}
+      frontend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.frontend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.frontend != 'false' }}
+      # The guide and document tests are part of the backend job's run. doc-tests runs them alone when the backend jobs skip
+      # (their inputs already passed, or only web-side paths changed) and this exact tree has not passed them: a docs-only or
+      # web-only change.
       docs_hash: ${{ steps.hash.outputs.docs }}
-      docs_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit == 'true' && steps.docs-marker.outputs.cache-hit != 'true' }}
+      docs_needed: ${{ steps.prior-run.outputs.validated != 'true' && (steps.backend-marker.outputs.cache-hit == 'true' || steps.scope.outputs.backend == 'false') && steps.docs-marker.outputs.cache-hit != 'true' }}
       prior_validated: ${{ steps.prior-run.outputs.validated == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the changed paths are read against the merge base with main (or the previous main)
 
       # The image inputs are part of each hash, so a Dockerfile change reruns the
       # matching image build (and its tests) instead of being skipped.
@@ -97,6 +102,43 @@ jobs:
           else
             echo "validated=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # The base: on a codex/** push the merge base with main, on a main push the previous main. It counts only when that exact
+      # commit passed Validate on a push (a pull_request run tests a merge commit, not the commit itself); then the paths
+      # changed since it choose the halves (.github/scripts/validate-scope.sh). No base, an unanswered lookup, a pull request,
+      # a manual run or any error: both halves run (the step cannot fail the plan, its outputs are then empty).
+      - name: Choose the jobs from the changed paths
+        id: scope
+        if: steps.prior-run.outputs.validated != 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -Eeuo pipefail
+          # shellcheck source=.github/scripts/validate-scope.sh
+          source .github/scripts/validate-scope.sh
+          base=""
+          if [[ "$EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ && ! "$BEFORE_SHA" =~ ^0+$ ]]; then base="$BEFORE_SHA"; fi
+          elif [[ "$EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/codex/* ]]; then
+            base="$(git merge-base HEAD origin/main)" || base=""
+          fi
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "No base commit for this ${EVENT_NAME} on ${GITHUB_REF}: everything runs."
+            exit 0
+          fi
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$base&status=success&event=push" --jq '.total_count')" || n=0
+          if [[ ! "$n" =~ ^[0-9]+$ ]] || ((n == 0)); then
+            echo "Base $base has no green Validate push run: everything runs."
+            exit 0
+          fi
+          git diff --no-renames --name-only "$base" HEAD -- > "$RUNNER_TEMP/changed-paths.txt"
+          decision="$(validate_scope < "$RUNNER_TEMP/changed-paths.txt")"
+          echo "Base $base (green in $n run(s)); $(grep '^scope=' <<<"$decision" | cut -d= -f2-)."
+          sed -n '1,40p' "$RUNNER_TEMP/changed-paths.txt"
+          grep -E '^(backend|frontend)=(true|false)$' <<<"$decision" >> "$GITHUB_OUTPUT"
 
   ops:
     runs-on: ubuntu-latest
@@ -490,7 +532,8 @@ jobs:
         if: matrix.part == 'unit-1'
         run: dotnet list MarketplaceHub.sln package --vulnerable --include-transitive
 
-  # The guide and document tests (GuideStructureTests, GuideBehaviourTests, DocReferenceTests) without the rest of the
+  # The guide and document tests (GuideStructureTests, GuideBehaviourTests, DocReferenceTests, RunbookReferenceTests: they read
+  # the documents and every file they cite, anywhere in the repository) without the rest of the
   # backend: docs/ is not a backend input (a docs-only change must stay a web-only release, deploy/scripts/release-scope.sh),
   # so before this job a commit that broke the guide, a link or a cited path passed Validate with the backend jobs skipped.
   # It runs only then: when the backend jobs run, `backend` runs these tests with all the others. No PostgreSQL, no build
@@ -530,11 +573,11 @@ jobs:
         run: |
           set -Eeuo pipefail
           dotnet test tests/MarketplaceHub.Application.Tests/MarketplaceHub.Application.Tests.csproj --no-build --configuration Release \
-            --filter "FullyQualifiedName~.GuideStructureTests.|FullyQualifiedName~.GuideBehaviourTests.|FullyQualifiedName~.DocReferenceTests." \
+            --filter "FullyQualifiedName~.GuideStructureTests.|FullyQualifiedName~.GuideBehaviourTests.|FullyQualifiedName~.DocReferenceTests.|FullyQualifiedName~.RunbookReferenceTests." \
             --logger "trx;LogFileName=doc-tests.trx" --results-directory "$RUNNER_TEMP/doc-tests"
           executed="$(grep -oE '<Counters [^>]*executed="[0-9]+"' "$RUNNER_TEMP/doc-tests/doc-tests.trx" | grep -oE 'executed="[0-9]+"' | grep -oE '[0-9]+')"
           echo "Guide and document tests run: $executed"
-          (( executed >= 30 )) || { echo "Only $executed guide/document tests ran; the filter no longer selects the three classes." >&2; exit 1; }
+          (( executed >= 30 )) || { echo "Only $executed guide/document tests ran; the filter no longer selects the four classes." >&2; exit 1; }
 
   # The PostgreSQL image of deploy/compose/compose.yaml, copied with the same digest into GHCR (ghcr.io/<owner>/ci-mirror/postgres)
   # when it is not there yet, so the PostgreSQL jobs pull it from a registry the runners are not rate-limited on (Docker Hub
