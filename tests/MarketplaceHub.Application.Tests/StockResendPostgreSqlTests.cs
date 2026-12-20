@@ -948,8 +948,14 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
     // "Pazaryerinde Şu An": the newest of a send the marketplace confirmed, the nightly read and the owner's comparison, with its
     // time and source; a LEGACY lane (the panel's own marks) and a variant never read are unknown, never the send marks or 0.
-    [PostgreSqlFact]
-    public async Task Preview_ShowsWhatTheMarketplaceIsLastKnownToHold_UnknownStaysUnknown()
+    // "Son gönderilen" reads the model rows only while the offer write model's mirror is on (F4, OfferConfirmedReader), and the
+    // shadow is the process's (OfferWriteModel.Current): a host or registration built earlier in the same test run
+    // (AddMarketplaceInfrastructure -> OfferWriteModel.Configure) turns the mirror on for every later test. So the preview runs
+    // under a shadow of its own, both ways (20 Dec 2026: failed in bulk PostgreSQL runs after UserManagementEndToEndTests).
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Preview_ShowsWhatTheMarketplaceIsLastKnownToHold_UnknownStaysUnknown(bool mirror)
     {
         var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
         var connectionId = seed.Connections["TRENDYOL"];
@@ -973,10 +979,13 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             var sent = State("A-S");
             (sent.StockConfirmed, sent.StockConfirmedState, sent.StockConfirmedAt) = (3m, OfferConfirmedStates.Confirmed, t1);
             (sent.ObservedStock, sent.ObservedSale, sent.ObservedAt) = (5m, 480m, t2);
-            // A-M: LEGACY only (seeded from the panel's own marks): unknown.
+            // A-M: LEGACY only (seeded from the panel's own marks): unknown. As live, the row is the offer's own LastSent* copied
+            // (OfferWriteModel.SeedLegacy), so the offer carries the same marks.
             var legacy = State("A-M");
-            (legacy.StockConfirmed, legacy.StockConfirmedState, legacy.StockConfirmedAt, legacy.PriceConfirmedSale, legacy.PriceConfirmedState, legacy.PriceConfirmedAt) = (9m, OfferConfirmedStates.Legacy, t1, 500m, OfferConfirmedStates.Legacy, t1);
+            (legacy.StockConfirmed, legacy.StockConfirmedState, legacy.StockConfirmedAt, legacy.PriceConfirmedSale, legacy.PriceConfirmedList, legacy.PriceConfirmedState, legacy.PriceConfirmedAt) = (9m, OfferConfirmedStates.Legacy, t1, 500m, 600m, OfferConfirmedStates.Legacy, t1);
             db.OfferWriteStates.AddRange(sent, legacy);
+            var legacyOffer = await db.ChannelOffers.SingleAsync(x => x.Id == offers[seed.Variants["A-M"]]);
+            (legacyOffer.LastSentQuantity, legacyOffer.LastSentSalePrice, legacyOffer.LastSentListPrice, legacyOffer.LastSentAt) = (9m, 500m, 600m, t1);
             // B-S: the owner's comparison read 4 and 450 TL at t3; a nightly read's row and a failed run say nothing here.
             var run = new MarketplaceComparisonRun
             {
@@ -1011,6 +1020,9 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
         await using (var db = fixture.CreateContext())
         {
+            // The live process's mirror is on (compose.production.yaml); a fixed shadow's is off unless set. 10 s for the model read,
+            // as the golden tests give it: at the default 3 s a slow runner would fall back to LastSent* without a word.
+            using var shadow = OfferWriteModel.Use(new OfferWriteModel(enabled: true, logger: null, timeout: TimeSpan.FromSeconds(10)) { Mirror = mirror });
             var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.StockAndPrice), CancellationToken.None);
 
             var rows = Assert.Single(preview.Value!.Connections).Variants.ToDictionary(x => x.VariantId);
@@ -1023,8 +1035,9 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
             Assert.Equal((4m, t3, StockResendKnownSources.Comparison), (compared.MarketQuantity, compared.MarketQuantityAt, compared.MarketQuantitySource));
             Assert.Equal((450m, StockResendKnownSources.Comparison), (compared.MarketSalePrice, compared.MarketPriceSource));
             Assert.Null(rows[seed.Variants["B-M"]].MarketQuantity);
-            // The panel's own marks are still there and still not read as the marketplace's value.
-            Assert.Null(legacy.LastSentAt);
+            // The panel's own marks are still there and still not read as the marketplace's value: "Son gönderilen" shows them, the
+            // offer's LastSent* with the mirror off and the model row's LEGACY lanes with it on (F4), the same either way.
+            Assert.Equal(((decimal?)9m, (decimal?)500m, (decimal?)600m, (DateTimeOffset?)t1), (legacy.LastSentQuantity, legacy.LastSentSalePrice, legacy.LastSentListPrice, legacy.LastSentAt));
         }
     }
 

@@ -38,6 +38,25 @@ onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`.
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; `ship.sh` caddy yeni sha'dayken ve aradaki fark yalnız-web ise "live" der.
 
+### Yayın treni (`ship.sh`, 20 Aralık 2026)
+
+Oturumlar `.claude/skills/ship/ship.sh` ile yayınlar: commit önce kendi `codex/*` dalında doğrulanır, sonra `main`'e çıkmak için bütün
+worktree'lerin paylaştığı kilitte (`<git-common-dir>/ship.lock`) sıra beklenir; `main` ilerlediyse kilidi tutan yayın `origin/main`'i
+birleştirir ve birleşmeyi yeniden doğrular. Aynı anda birkaç yayın beklerken her biri bu ikinci Validate'i (10–14 dk) sırayla koşuyordu.
+**Tren:** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
+(`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):
+`origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri `main` ve her konunun commit'i; `git merge-tree` ile, çalışma
+ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** doğrulanır, `main`'e **bir kez** itilir ve **tek deploy**
+hepsini canlıya çıkarır; her yayın kendi `pushed (train: …)` ve `live:` satırını yazar. Kurallar aynıdır: `main`'e force-push yok;
+itme yalnız `git merge-base --is-ancestor origin/main <sha>` iken; birleşik sha Validate'ten geçmeden `main`'e gitmez. Birleştirmede
+çakışma, kırmızı tren Validate'i, itmeden önce durdurulmuş bir yayın (canlılık işareti iki dakikadır yenilenmemiş), ship dışından ilerlemiş
+`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, kendi Validate'ini
+koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
+olur. Trenden düşen yayın bir daha trene alınmaz; `SHIP_TRAIN=0` ile başlayan yayın tek başına gider ve trene alınmaz. Deploy'un SSH
+yeniden denemesini yalnız treni süren yayın ister. Bugünkü "main ilerledi → birleştir → yeniden doğrula" yolu tek başına giden her yayında
+aynen durur. Satırların anlamı `.claude/skills/ship/SKILL.md`'de; davranışı sahte bir uzak depo, sahte `gh` ve sahte `ssh` ile
+`tests/ops/test-ship-train.sh` sınar (iki konu tek trende, çakışma, kırmızı tren Validate'i).
+
 ### Kesintisiz API değişimi (OPS-006, 19 Aralık 2026)
 
 Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) üç adımı ayrı Compose çağrılarında yapar
@@ -109,7 +128,7 @@ süren bir deploy yarıda kesilebilir.
   derleme adımlarını dockerd çalıştırır. Gerçek sınır, adımların başladığı cgroup'tur: sahip `production.env`'e
   `MARKETPLACEHUB_BUILD_CGROUP_PARENT=<slice>` yazarsa `docker build --cgroup-parent <slice>` verilir. **Varsayılan boştur,
   canlıda hiçbir şey değişmez.** Kurulum ve doğrulama sahibin adımıdır (aşağıda "Derleme cgroup sınırı"). CI imajı
-  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)" ve "GHCR seçeneği").
+  GHCR'a iter ama deploy kullanmaz, sunucu kendi derler (bkz. "GHCR'a itme (F1)").
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
@@ -167,6 +186,9 @@ bu kural ona engel olmaz).
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
 | `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
+
+Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
+environment'ında durur: "Buluttan yayın ve canlı denetim".
 
 Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) bir turda en çok 3 kez
 dener; denemeler arasında 20 ve 40 sn beklenir. Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
@@ -945,9 +967,9 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
    `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
    (ör. dilim yok) deploy derleme adımında, canlıya hiçbir şey dokunulmadan durur.
 
-## GHCR'a itme (F1): imaj itilir, deploy henüz kullanmaz
+## GHCR'a itme (F1): imaj itilir, deploy kullanmaz
 
-Büyük iş 3'ün ilk fazı (9 Aralık 2026). Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
+Validate'in `image-app` ve `image-edge` işleri, imaj denetimlerinden (Trivy
 taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA aynı imajı GitHub Container Registry'ye iter:
 `ghcr.io/<depo sahibi, küçük harf>/ravencia-app:<sha>` ve `ravencia-edge:<sha>`. Digest iş çıktısına
 (`image_digest`, `image_ref`) ve iş özetine (Actions çalışma sayfası) yazılır. Kaynak: `.github/workflows/ci.yml` › `image-app`.
@@ -967,29 +989,15 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
   Bağlantı dizesi ve anahtarlar çalışma zamanında `production.env`'den gelir. Kaynak: `Dockerfile`,
   `src/MarketplaceHub.Api/MarketplaceHub.Api.csproj` › `appsettings.Development.json`.
 - **Başarısızlık kapıyı düşürmez:** itme adımı `continue-on-error`; başarısız olursa sonraki adım `::warning` ve özet uyarısı
-  yazar, Validate yeşil kalır (deploy imajı kullanmıyor). F2'de deploy imajı çekmeye başlayınca bu değişir.
-- **Sınır (F2'de çözülür):** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
-  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy bu imaja bağlanmadan önce yedek
-  yol (sunucuda derleme) kalır.
+  yazar, Validate yeşil kalır (deploy imajı kullanmıyor).
+- **Sınır:** iki iş, aynı içerik daha önce doğrulandıysa atlanır (`plan` çıktıları) ve yalnız-web
+  sürümde app imajı hiç derlenmez; yani her sha için GHCR imajı olmayabilir. Deploy imajı sunucuda derler.
 - **Sahibin sırası (depoda yapılmaz):** (1) ilk itmede oluşan paketlerin görünürlüğünü seç: özel yapmak için GitHub ›
   Packages › `ravencia-app` ve `ravencia-edge` › Package settings › Change visibility; ya da bilerek açık bırak
-  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa F2'den önce sunucuda bir kez salt-okuma PAT'iyle
-  `docker login ghcr.io` gerekir). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
+  (yayınlanmış ikililer, `.pdb` dahil, herkese açık olur; özel kalırsa deploy yine sunucuda derlediği için ek adım gerekmez). (2) Şu an GHCR'da duran açık sürümleri sil (paket sayfası › Versions; bu da sahibin
   adımı). (3) Ancak ondan sonra depo değişkenini aç: Settings › Secrets and variables › Actions › Variables ›
   `GHCR_PUSH` = `true`. Geri almak için değişkeni sil. (4) GitHub Actions "select actions" ayarı açılırsa yeni eylem
   gerekmediği için ek izin yok.
-- **Saklama (öneri, yazılmadı):** her `main`/`codex/*` itmesi yeni bir sha etiketi bırakır. Haftalık bir temizlik işi
-  (GitHub paket sürümü silme API'si, ör. `actions/delete-package-versions`; SHA'sı resmi depodan doğrulanıp sabitlenerek)
-  `main` imajlarından son 30 sha'yı ya da 60 günü, `codex/*` imajlarından 14 günü tutup gerisini silebilir; canlıda
-  çalışan ve N-2 sha'lar (`releases.tsv`) hiçbir koşulda silinmemeli. F2 dağıtımı başlamadan karar verilir.
-
-## GHCR seçeneği (sonraki adımlar: F2, F3)
-
-Bugün imajlar sunucuda (Hostinger KVM 4: 4 vCPU, 16 GB) derlenir; CI aynı imajları derler, doğrular ve (F1) GHCR'a iter
-ama deploy onları kullanmaz. Denetim (OPS-007) kayıt defterine geçişi doğru yön ama acil değil buldu; bugünkü
-karşılığı yukarıdaki derleme önceliği ve N-2 imajıdır. Sonraki adım (F2): `fast-deploy.sh` derlemeden önce imajı digest
-ile çeker, çekilemezse yerel derlemeye düşer (`manual-<rev>` etiketi korunur). Sunucuya GHCR okuma için ince bir PAT ya da
-paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşer, CI'da test edilen imaj birebir üretime gider.
 
 ## Notlar
 
@@ -1000,22 +1008,168 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
 - `appsettings.Development.json` (API) yayın çıktısına ve imaja girmez (`CopyToPublishDirectory=Never`);
   CI `image-app` işi bunu denetler.
 
+## Uygulamanın gizli dosyaları
+
+API ve Worker gizli değerlerini Compose secret dosyalarından okur: ortamda `Bölüm__Anahtar_FILE` dosyanın yolunu verir
+(`/run/secrets/...`), uygulama açılırken dosyayı okuyup değeri `Bölüm:Anahtar`'a koyar
+(`src/MarketplaceHub.Infrastructure/DependencyInjection.cs` › `ApplyFileBackedSecrets`). Yalnız uygulamanın kendi anahtarları
+okunur: `ConnectionStrings:AppDb`, `Security:CredentialKey`, `DataProtection:CertificatePassword`, `Alerts:HostSyncToken`,
+`Bootstrap:OwnerPassword` (`src/MarketplaceHub.Infrastructure/DependencyInjection.cs` › `FileBackedSecrets`). Adı verilen dosya
+yoksa, boşsa ya da 64 KB'tan büyükse uygulama açılmaz. Ortamın öteki `*_FILE` değişkenleri (`SSL_CERT_FILE`,
+`NIX_SSL_CERT_FILE`, `FONTCONFIG_FILE` gibi) gizli değer sayılmaz, okunmaz. `deploy/`'a yeni bir gizli dosya eklenirse liste de
+aynı committe güncellenir: `tests/MarketplaceHub.Application.Tests/FileBackedSecretsTests.cs` ikisinin aynı olduğunu denetler.
+
+## Bulut oturumları
+
+Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar); `main`'e birleştirme ve yayın yerel yöneticiye aittir. Canlı sunucuya erişim yoktur. GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
+
+Başka bir Claude oturumuna mesaj göndermek (`mcp__claude-code-remote__send_message`) `.claude/settings.json`'daki `permissions.allow` kuralıyla sorulmadan çalışır; öteki araçlar oturumun izin moduna göre sorar.
+
+## Buluttan yayın ve canlı denetim
+
+**Sahibin kurulumu, bu sırayla:**
+
+1. `ship` environment'ını yalnız `main`'e açık olarak kur: Settings → Environments → New environment `ship` → Deployment branches
+   and tags: Selected branches and tags → `main` (onay isteyen kural yok). Var olmayan bir environment'ı adlandıran ilk çalışma onu
+   dal kuralı olmadan kendisi açar; bu yüzden önce bu adım.
+2. Gizli değerleri bu environment'a ekle (aşağıdaki tablo).
+3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
+
+`.github/workflows/ship.yml` (`Ship`) `ship.sh`'ın yaptığını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken
+de yayın olur. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu salt okunur `ravencia-ro` girişiyle okur.
+`ship.sh` yerel yol ve yedek olarak aynen durur. İkisi aynı kuralları uygular ama kilitleri ayrıdır (yerel kilit bir
+bilgisayarda, Ship'in kuyruğu GitHub'da): aynı anda ikisi `main`'e çıkmak isterse biri `not pushed: main moved outside ship`
+ile durur, `main`'e hiçbir zaman zorla itilmez.
+
+**İstemek.** Yalnız `main` üzerindeki iş akışı yayın yapar:
+
+```bash
+gh api -X POST repos/emrekks/RavenciaEntegrasyon/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>'
+```
+
+`-f 'inputs[dry_run]=true'` kuru çalıştırma, `-f 'inputs[sha]=<sha>'` dalın ucu olması gereken commit'i verir; Actions → Ship → Run
+workflow da aynıdır. Öteki yol `ship/<konu>` (kuru çalıştırma için `ship-dry/<konu>`) dalını `codex/<konu>` commit'ine itmektir:
+push, itilen commit'teki iş akışı dosyasını çalıştırır (o commit `ship.yml`'i içermelidir); bu iş hiçbir gizli değer görmez,
+yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını siler (`.github/ship/ship-actions.sh` › `forward`).
+
+**Adımlar.** Satırlar `ship.sh`'ınkilerdir (`.claude/skills/ship/SKILL.md`); her biri iş loguna ve çalışmanın özet sayfasına yazılır.
+
+1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
+   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer.
+2. O sha'nın daldaki Validate'i yeşil olmalı (`validate=0`); kırmızıysa `validate=1` ve başarısız işlerin adları.
+3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
+   çıkar, sıradakiler bekler, her istek sırayla yayınlanır. Biletin zamanı çalıştırıcının saatidir ama kuyruktaki en yeni biletten
+   eski olamaz (saati geri kalan bir çalıştırıcı öne geçmez). Önünde canlı bilet ve başka bir çalışmanın kilit dalı olmayan yayın bunu
+   `SHIP_QUEUE_CONFIRM_SECONDS` (15 sn) arayla iki kez görür, `ship-lock/<bilet>` dalıyla kendini duyurur ve kilit dallarını yeniden
+   listeler: yalnızsa kilit onundur. Aynı anda iki çalışma duyurduysa yenisi dalını geri alır, eskisi ötekinin dalı kalkana kadar
+   bekler; geç gelen eski zamanlı bir bilet de kilidi tutan çalışmanın dalını görüp bekler. Böylece iki çalışma kilidi birlikte
+   tutmaz. Cevabı kaybolan bir POST'tan sonra dalın kendisine bakılır (dal varsa POST işlemiştir). Biletler ve kilit dalları iş
+   akışının kendi anahtarıyla açılır, hiçbir iş akışı başlatmaz ve yayınlanan commit'e değil `main`'in commit'ine işaret eder: bu
+   anahtar `.github/workflows/` değişikliği getiren bir dal açamaz, `main`'deki bir commit ise hiçbir şey getirmez. Çalışması bitmiş
+   (iptal, öldürülmüş), yeniden denenmiş ya da silinmiş bir çalışmanın bileti ve kilit dalı sonraki yayın tarafından silinir; durumu
+   okunamayan çalışmanınki silinmez. Bekleme, istekten 170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
+   kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
+   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   kaybolurdu.
+4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
+   yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
+   itmeden hemen sonra (ya da çalışma durunca) bırakılır.
+6. O commit'in Deploy'u beklenir; yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden koşturulur
+   (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur. Deploy'un kendi `concurrency` grubu, arkasına yeni bir
+   `main` commit'i girince bekleyen çalışmayı iptal eder: yeni çalışmanın commit'i bu commit'i taşıyorsa yayın düşmez,
+   `deploy superseded: …` yazılır ve o çalışma izlenir; taşıyan yoksa `deploy cancelled: …` ile durur.
+7. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
+   sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
+   Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
+   (`the release <sha> carries <sha>`).
+
+Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. `ship.sh`'tan alınmayanlar: tren (her istek kendi sırasında tek başına gider),
+itmeden önce `check:fast` (Validate onu zaten koşar) ve yalnız üretilmiş dosyalarda (`openapi.v1.json`, servis anlık görüntüsü,
+`api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur; dalda birleştirip yeniden istenir ya da
+`ship.sh` ile yayınlanır.
+
+**Gizli değerler: `ship` environment'ı** (kurulum sırası bölümün başında). Değerler repo düzeyinde değil burada durur, çünkü push itilen dalın iş akışı dosyasını çalıştırır ve repo
+düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'den koşan işlere açıktır. Ship'in yayın işi yalnız
+`main` üzerinde dispatch ile, Live check yalnız `main`'de koşar; gizli değeri yalnız bu iki iş adlandırır
+(`tests/ops/test-ship-actions-refs.sh`). İstek adımı gizli değerlerin kendisini değil, yalnız ayarlı olup olmadıklarını görür.
+
+| Secret (`ship` environment) | Değer |
+| --- | --- |
+| `SHIP_TOKEN` | Sahibin fine-grained personal access token'ı: Repository access → Only select repositories → `emrekks/RavenciaEntegrasyon`; Repository permissions → **Contents: Read and write** (`codex/<konu>` ve `main`'e push), **Workflows: Read and write** (yayınlanan commit `.github/workflows/` dosyası değiştirdiğinde push'un kabulü), **Actions: Read and write** (Deploy çalışmalarını okumak, SSH'ı bağlanamayan çalışmayı yeniden koşturmak); Metadata: Read-only kendiliğinden eklenir, başka izin yok. İş akışının kendi anahtarıyla yapılan push Validate ve Deploy başlatmadığı için gerekir; push sahibin adıyla olur. Süresi dolunca yenilenir. |
+| `RAVENCIA_RO_SSH_KEY` | `ravencia-ro` girişinin özel anahtarı (tüm içerik). `deploy/scripts/install-readonly-access.sh` tek bir anahtar yazar; bu yüzden yerel `~/.ssh/ravencia_ro` ile aynı anahtardır. |
+| `RAVENCIA_RO_KNOWN_HOSTS` | Sunucunun host key satırı (`187.126.24.163 ssh-ed25519 AAAA...`, `DEPLOY_KNOWN_HOSTS` ile aynı biçim). |
+
+**Herkese açık log kuralı.** Repo herkese açık, Actions logları ve özet sayfaları da öyle. Ship ve Live check yalnız durum, sha, dal adı,
+imaj etiketi, sayı ve hata kategorisi yazar; bir log satırı, mesaj ya da satır değeri asla yazılmaz. `.github/ship/live-check.sh` sunucunun
+cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu yazar.
+`tests/ops/test-live-check.sh` sahte cevaplara bir müşteri adı, telefon, adres, sipariş numarası ve token koyar ve hiçbirinin yazılmadığını
+denetler.
+
+**Canlı denetim (`Live check`).** Hazır seçimler (Actions → Live check → Run workflow ya da
+`gh api -X POST repos/emrekks/RavenciaEntegrasyon/actions/workflows/live-check.yml/dispatches -f ref=main -f 'inputs[preset]=errors' -f 'inputs[since]=2h'`):
+
+- `status`: her konteyner için `container= image= state= health= restarts=`.
+- `images`: caddy, api ve worker'ın imajı (`.claude/skills/prod-logs/run.sh images` ile aynı okuma).
+- `errors` (`since`, varsayılan `30m`): api ve worker'ın Error/Fatal satır sayısı; düzey, logger sınıfı (`SourceContext`), istisna türü
+  ve iş türüne göre gruplanmış en çok 20 satır. Bu biçimlere uymayan değer `other` ya da `-` olur.
+- `sql`: yalnız `.github/live-checks/*.sql` dosyalarından biri (`jobs-by-status`, `open-issues`); keyfi SQL çalışmaz, cevaptaki her
+  değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
+  `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
+  sorgunun yalnız saydığını denetler.
+
+Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
+eylem) ile çalıştırır.
+
 ## Hız
 
-- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend`, `doc-tests`, `backend-postgres`
-  (iki şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (5 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
-  Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` ve iki PostgreSQL şeridine geçer, onlar
+- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
+  (11 şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (8 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
   `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
   tamamlayıcı filtrelerle bölünür:
   `backend` PostgreSQL'siz testleri (`Category!=PostgreSql`), `backend-postgres (main)` diğer PostgreSQL
   testlerini, `backend-postgres (load)` `[PostgreSqlFact(Lane = PostgreSqlLane.Load)]` ile işaretli uzun
   yük testini koşar; filtreler birlikte her testi kapsar. İşlerin süre sınırı 5 ya da 15 dakika (`timeout-minutes`).
+- **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
+  `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
+  `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
+  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir (dokuz şerit, her biri ~300 sn test; önceki şeritler
+  5,5–10,7 dk sürüyordu). `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
+  düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
+  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
+  en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
+  yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
+  `pg-lane-trx-<şerit>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
+  `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`, sonra `--write`. Test adımı 8 dakikayı geçen
+  şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
+  kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
+  PostgreSQL için yansımayla yöntem yöntem yineler.
 - Ön yüz denetimleri (typecheck, lint, test, build, paket bütçesi) yalnız `frontend` işinde koşar; kenar imajı
   (`Dockerfile.production`, CI `image-edge` ve sunucu) yalnızca `npm run build:assets` ile paketi üretir
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
 - Backend ve frontend işleri, **aynı içerik** (git tree hash) daha önce geçtiyse atlanır; geçen içerik
   için Actions cache'ine `validated-backend-*` / `validated-frontend-*` işareti yazılır. Hash'ler
   Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz.
+- **Değişen yollara göre iş seçimi** (20 Aralık 2026; `plan` › "Choose the jobs from the changed paths",
+  `.github/scripts/validate-scope.sh`): işaret aynı kararı ancak doğru önbellekte bulunduğunda verir (dal yalnız kendi ve `main`'in
+  önbelleğini okur; `main`'in işareti main koşusu bitince yazılır), bu yüzden ship.sh'in main ile birleştirdiği commit çoğu kez her şeyi
+  yeniden koşuyordu. Plan, Validate'i bir **push** koşusunda yeşil geçmiş bir tabana karşı değişen yolları okur (`codex/**`: `main` ile
+  birleşme tabanı; `main` push'u: önceki `main`) ve karar verir:
+  yalnız `src/MarketplaceHub.Web/`, `docs/`, `.claude/` ya da `*.md` (hiçbiri backend girdisi değilse; `skills/`, `src/`, `tests/` altındaki
+  `.md` girdidir) değiştiyse `backend-format`, `backend-build`, `backend`, `backend-postgres` ve `image-app` atlanır; yalnız
+  `src/MarketplaceHub.{Api,Application,Domain,Infrastructure,Worker}/` altındaki `.cs` dosyaları ve `tests/**.cs` (hiçbiri ön yüz girdisi
+  değilse) değiştiyse `frontend`, `image-edge`, `ui-layout` ve `ui-design` atlanır. API sözleşmesi (`openapi.v1.json`, `api-types.ts`) ve bir
+  tarafın testlerinin öteki taraftan okuduğu dosyalar (`shared_files`: ör. web testlerinin okuduğu `ProductRequiredFields.cs`, C# testlerinin
+  okuduğu `publication-value-rule.cases.json`) iki tarafı da koşturur; karışık, bilinmeyen ya da boş değişiklikte, taban yoksa, yeşil bir
+  push koşusu bulunamazsa, pull request'te, elle çalıştırmada ve adım hata verirse (`continue-on-error`, çıktısı boş kalır) her şey koşar.
+  Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
+  atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
+  koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
+  ve değişmedi. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
+  tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
@@ -1041,8 +1195,10 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   yasaktır (`DocReferenceTests.cs` › `DocReferenceTests`); atıf bozulursa Validate kırmızı olur.
 - **Belge testleri yalnız-belge değişikliğinde de koşar** (`doc-tests` işi, zorunlu; 16 Aralık 2026, bağımsız denetim): `docs/` backend girdisi
   değildir ve öyle kalır (yalnız-belge değişikliği yalnız-web sürümdür), bu yüzden eskiden kılavuzu, bir bağlantıyı ya da atıf yapılan bir yolu bozan
-  commit backend işleri atlanırken yeşil geçiyordu. `doc-tests` yalnız `GuideStructureTests`, `GuideBehaviourTests` ve `DocReferenceTests`'i koşar
-  (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var) **ve** bu ağacın
+  commit backend işleri atlanırken yeşil geçiyordu. `doc-tests` yalnız `GuideStructureTests`, `GuideBehaviourTests`, `DocReferenceTests`'i
+  ve 20 Aralık 2026'dan beri `RunbookReferenceTests`'i (runbook'ları ve atıf yaptıkları her yolu okur) koşar
+  (`dotnet test --filter`, PostgreSQL yok; test projesini kendisi derler). Ne zaman: backend işleri atlanıyorsa (backend işareti var ya da
+  yalnız web tarafı yollar değişti) **ve** bu ağacın
   tamamı bu testlerden daha önce geçmediyse (`validated-docs-<ağaç hash'i>` işareti yok). Anahtar bütün ağaçtır (`release-scope.sh` ›
   `doc_inputs_hash`), çünkü bu testler `docs/` ve `README.md` yanında belgelerin atıf yaptığı her dosyayı okur: `deploy/`, `.claude/`, `.github/`,
   `tests/ops` ve web uygulaması (`App.tsx` menü ve rotaları, `job-presentation.ts`); yalnız-web ya da yalnız-deploy değişikliği de bir atfı bozabilir.
@@ -1092,7 +1248,9 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
-  büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler.
+  büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
+  (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
+  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes.json` olur ve panelin "Yeni Sürüm Hazır" kartında listelenir.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
@@ -1104,11 +1262,12 @@ paketleri public yapmak gerekir. Böylece deploy süresi ve sunucu yükü düşe
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
-  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları sırayla 5 paralel dilime dağıtılır
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 8 paralel dilime dağıtılır
   (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
   her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
-  pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Beklenen dilim süresi
-  yaklaşık 7 dk (en çok 9 dk; `timeout-minutes: 20`). `fail-fast: false`: kırmızı bir dilim ötekileri iptal etmez, bir koşu tüm bulguları listeler;
+  pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Rota süreleri
+  `route-shard.mjs` › `ROUTE_SECONDS`'tadır (20 Aralık 2026'da iki koşunun dilim süreleriyle yeniden ölçüldü; altı dilim 5,5–8,6 dk
+  sürüyordu). Beklenen dilim süresi ~300 sn denetim, iş başına 5,5–6 dk (`timeout-minutes: 20`). `fail-fast: false`: kırmızı bir dilim ötekileri iptal etmez, bir koşu tüm bulguları listeler;
   her dilimin çıktısı `ui-design-out-<n>` adıyla 7 gün saklanır. Dilimlerin birleşiminin tüm rotalar olduğunu
   `route-shard.test.mjs` kanıtlar (vitest), kapı kuralını `tests/ops/test-ci-ui-gate.sh` sınar.
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır

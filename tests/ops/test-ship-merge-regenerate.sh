@@ -129,7 +129,7 @@ assert_eq "clean" "$(clean_tree)" "the merge is aborted when a marker is left"
 
 echo "the real script"
 # shellcheck disable=SC2016 # the $full of the script's own line, not of this one
-main_flow="$(sed -n '/^if ! git merge-base --is-ancestor origin\/main "\$full"; then/,/^fi/p' "$ship")"
+main_flow="$(sed -n '/^ *if ! git merge-base --is-ancestor origin\/main "\$full"; then/,/^ *fi$/p' "$ship")"
 assert_contains "$main_flow" "merge_main || exit 1" "ship.sh merges main through merge_main"
 assert_not_contains "$main_flow" "git merge --no-edit" "and nowhere else"
 # shellcheck disable=SC2154 # generated_files is defined by the eval above

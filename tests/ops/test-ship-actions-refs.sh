@@ -1,0 +1,369 @@
+#!/usr/bin/env bash
+# The Ship workflow's steps (.github/ship/ship-actions.sh) with real git (a bare origin and a runner's clone) and a fake GitHub
+# (ship-actions-gh-stub.sh): which request ships what, the merge of a moved main (pushed only to the codex branch, never forced,
+# a conflict stops), main pushed only when it is an ancestor, Validate found and read, Deploy's one SSH rerun.
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+echo "ship actions refs"
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/bin"
+ln -s "$tests_dir/ship-actions-gh-stub.sh" "$work/bin/gh"
+export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_API_RETRY_SECONDS=0 SHIP_VALIDATE_POLL_SECONDS=0 SHIP_DEPLOY_POLL_SECONDS=0
+export GIT_AUTHOR_NAME=ops-test GIT_AUTHOR_EMAIL=ops-test@example.invalid
+export GIT_COMMITTER_NAME=ops-test GIT_COMMITTER_EMAIL=ops-test@example.invalid
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+steps="$repository_root/.github/ship/ship-actions.sh"
+unset GITHUB_STEP_SUMMARY GITHUB_OUTPUT DRY_RUN
+
+# The origin: main with one commit, codex/topic one commit ahead of it.
+git init --quiet --bare --initial-branch=main "$work/origin.git"
+git clone --quiet "$work/origin.git" "$work/dev" 2>/dev/null
+cd "$work/dev"
+commit() { printf '%s\n' "$2" > "$1"; git add "$1"; git commit --quiet -m "$3"; }
+commit shared.txt "base" "base"
+git push --quiet origin main
+git checkout --quiet -b codex/topic
+commit feature.txt "feature" "feature"
+git push --quiet origin codex/topic
+feature="$(git rev-parse HEAD)"
+remote() { git --git-dir="$work/origin.git" rev-parse "$1"; }
+
+# The runner's clone (actions/checkout of main, fetch-depth 0).
+fresh_clone() { rm -rf "$work/runner"; git clone --quiet "$work/origin.git" "$work/runner" 2>/dev/null; }
+fresh_gh() { export FAKE_GH_STATE="$work/gh-$1"; mkdir -p "$FAKE_GH_STATE/answers" "$FAKE_GH_STATE/runs"; }
+# answer <METHOD> <path after repos/owner/repo/> <n> <json>: the n-th answer of that call.
+answer() { printf '%s\n' "$4" > "$FAKE_GH_STATE/answers/$(printf '%s %s' "$1" "$2" | tr -c 'A-Za-z0-9.-' '_').$3"; }
+step() { (cd "$work/runner" && bash "$steps" "$@" 2>&1); }
+# req <VAR=value>...: the request step with that environment.
+req() { (cd "$work/runner" && env "$@" bash "$steps" request 2>&1); }
+fresh_clone
+fresh_gh request
+
+# --- request -------------------------------------------------------------------------------------------------------------
+secrets=(HAS_SHIP_TOKEN=true HAS_RO_KEY=true HAS_RO_HOSTS=true)
+outputs="$work/outputs"
+: > "$outputs"
+summary="$work/summary"
+: > "$summary"
+out="$(req "${secrets[@]}" INPUT_TOPIC=topic INPUT_DRY_RUN=false GITHUB_OUTPUT="$outputs" GITHUB_STEP_SUMMARY="$summary")"
+assert_eq "sha=$feature branch=codex/topic" "$out" "a dispatch ships the branch tip, as ship.sh's result line says"
+assert_contains "$(cat "$outputs")" "sha=$feature" "the sha is a step output"
+assert_contains "$(cat "$outputs")" "branch=codex/topic" "the branch is a step output"
+assert_contains "$(cat "$outputs")" "dry_run=false" "a dispatch without dry_run is a real ship"
+deadline="$(sed -n 's/^queue_deadline=//p' "$outputs")"
+assert_eq 170 "$(( (deadline - $(date +%s) + 30) / 60 ))" "the queue may wait until 170 min after the request (the rest of the 350 min job is for after the lock)"
+assert_eq "- \`sha=$feature branch=codex/topic\`" "$(cat "$summary")" "the result line is on the run's summary page too"
+
+out="$(req "${secrets[@]}" INPUT_TOPIC=codex/topic INPUT_SHA="$feature" INPUT_DRY_RUN=true)"
+assert_eq "sha=$feature branch=codex/topic (dry run)" "$out" "codex/ may be given, a sha that is the tip is taken, a dry run says so"
+
+status=0
+out="$(req "${secrets[@]}" INPUT_TOPIC=topic INPUT_SHA="$(git rev-parse main)")" || status=$?
+assert_eq 1 "$status" "a sha that is not the branch tip is refused"
+assert_contains "$out" "is not the tip of codex/topic" "it says why"
+
+for bad in "../main" "topic/" "-x" "a//b" 'a;b' "topic name"; do
+  status=0
+  out="$(req "${secrets[@]}" INPUT_TOPIC="$bad")" || status=$?
+  assert_eq "1 not shipped: bad topic" "$status $out" "a bad topic is refused: '$bad'"
+done
+
+status=0
+out="$(req "${secrets[@]}" INPUT_TOPIC=missing)" || status=$?
+assert_eq "1 not shipped: no branch codex/missing" "$status $out" "a topic without a codex branch is refused"
+
+# --- forward: a push of ship/<topic> asks for the ship on main and removes itself ------------------------------------------
+# fwd <ref> <sha>: the forward step; the request branch exists in the fake GitHub until it is removed.
+fwd() {
+  mkdir -p "$FAKE_GH_STATE/refs/heads/$(dirname -- "${1#refs/heads/}")"
+  echo "$2" > "$FAKE_GH_STATE/refs/heads/${1#refs/heads/}"
+  (cd "$work/runner" && REF="$1" PUSHED_SHA="$2" bash "$steps" forward 2>&1)
+}
+dispatches() { grep '^POST .*/actions/workflows/ship.yml/dispatches' "$FAKE_GH_STATE/calls.log" 2>/dev/null || true; }
+fresh_gh forward
+out="$(fwd refs/heads/ship/topic "$feature")"
+assert_contains "$out" "ship requested on main: topic=topic sha=$feature" "a push of ship/<topic> starts the ship on main"
+assert_eq "POST repos/owner/repo/actions/workflows/ship.yml/dispatches ref=main inputs[topic]=topic inputs[sha]=$feature inputs[dry_run]=false" \
+  "$(dispatches)" "with the pushed commit, so the ship checks it is the codex tip"
+assert_contains "$out" "request branch removed: ship/topic" "and removes the request branch"
+assert_no_dir "$FAKE_GH_STATE/refs/heads/ship/topic" "(it is gone)"
+fresh_gh forward-dry
+out="$(fwd refs/heads/ship-dry/team/topic "$feature")"
+assert_contains "$out" "ship requested on main: topic=team/topic sha=$feature (dry run)" "ship-dry/<topic> asks for a dry run"
+assert_contains "$(dispatches)" "inputs[dry_run]=true" "(dry_run=true)"
+fresh_gh forward-bad
+status=0
+out="$(fwd "refs/heads/ship/a..b" "$feature")" || status=$?
+assert_eq "1 not shipped: bad request branch" "$status $out" "a request branch that is not a topic asks for nothing"
+assert_eq "" "$(dispatches)" "(no dispatch)"
+status=0
+out="$(cd "$work/runner" && REF=refs/heads/main PUSHED_SHA="$feature" bash "$steps" forward 2>&1)" || status=$?
+assert_eq "1 not shipped: refs/heads/main is not a ship request" "$status $out" "any other pushed branch is not a ship request"
+fresh_gh forward-refused
+answer POST "actions/workflows/ship.yml/dispatches" 1 "!HTTP 403"
+status=0
+out="$(fwd refs/heads/ship/topic "$feature")" || status=$?
+assert_eq 1 "$status" "a refused dispatch fails the run"
+assert_contains "$out" "not shipped: the Ship workflow could not be started on main (GitHub API)" "and says so"
+assert_contains "$out" "request branch removed: ship/topic" "the request branch is removed all the same"
+
+status=0
+out="$(req INPUT_TOPIC=topic)" || status=$?
+assert_eq 1 "$status" "a real ship without the secrets stops before anything"
+assert_contains "$out" "not shipped: secret(s) not set: SHIP_TOKEN RAVENCIA_RO_SSH_KEY RAVENCIA_RO_KNOWN_HOSTS" "and names them"
+status=0
+out="$(req INPUT_TOPIC=topic INPUT_DRY_RUN=true HAS_SHIP_TOKEN=true HAS_RO_KEY=false)" || status=$?
+assert_eq 0 "$status" "a dry run without them goes on"
+assert_contains "$out" "dry run: secret(s) not set: RAVENCIA_RO_SSH_KEY RAVENCIA_RO_KNOWN_HOSTS" "and says which are missing"
+
+# --- merge -----------------------------------------------------------------------------------------------------------------
+: > "$outputs"
+out="$(cd "$work/runner" && GITHUB_OUTPUT="$outputs" bash "$steps" merge "$feature" codex/topic 2>&1)"
+assert_eq "main has not moved" "$out" "a branch that holds main is not merged again"
+assert_contains "$(cat "$outputs")" "sha=$feature" "and ships its own commit"
+
+# main moves (another ship).
+git checkout --quiet main
+commit other.txt "other" "other change on main"
+git push --quiet origin main
+moved_main="$(git rev-parse HEAD)"
+
+fresh_clone
+: > "$outputs"
+out="$(cd "$work/runner" && DRY_RUN=true GITHUB_OUTPUT="$outputs" bash "$steps" merge "$feature" codex/topic 2>&1)"
+assert_contains "$out" "main moved: merging origin/main" "a moved main is merged"
+assert_contains "$out" "dry run: the merge with main is clean" "a dry run only tries the merge"
+assert_eq "$feature" "$(remote codex/topic)" "and pushes nothing"
+
+fresh_clone
+: > "$outputs"
+out="$(cd "$work/runner" && GITHUB_OUTPUT="$outputs" bash "$steps" merge "$feature" codex/topic 2>&1)"
+merged="$(remote codex/topic)"
+assert_contains "$out" "sha=$merged" "the merge is pushed to the codex branch and is the new sha"
+assert_contains "$(cat "$outputs")" "sha=$merged" "the merged sha is the step output"
+assert_eq "$feature $moved_main" "$(git --git-dir="$work/origin.git" log -1 --format=%P "$merged")" "the merge commit has the branch and main as parents"
+assert_eq "$moved_main" "$(remote main)" "main is not touched by the merge"
+assert_eq "main $moved_main" "$(cd "$work/runner" && echo "$(git rev-parse --abbrev-ref HEAD) $(git rev-parse HEAD)")" "the job's checkout (main's scripts) is left as it was"
+assert_eq 1 "$(cd "$work/runner" && git worktree list | wc -l)" "the merge's worktree is gone"
+assert_eq "Merge remote-tracking branch 'origin/main' into codex/topic" "$(git --git-dir="$work/origin.git" log -1 --format=%s "$merged")" "the merge says what it merged"
+
+# The branch moved on origin while the ship ran: the merge of the old tip is refused, never forced over it.
+git fetch --quiet origin
+git checkout --quiet -B codex/topic "$merged"
+commit late.txt "late" "late push to the branch"
+git push --quiet origin codex/topic
+late="$(git rev-parse HEAD)"
+git checkout --quiet main
+commit more.txt "more" "main moves again"
+git push --quiet origin main
+fresh_clone
+status=0
+out="$(cd "$work/runner" && bash "$steps" merge "$merged" codex/topic 2>&1)" || status=$?
+assert_eq 1 "$status" "a branch that moved meanwhile stops the ship"
+assert_contains "$out" "not pushed: codex/topic moved while shipping; ship again" "and says so"
+assert_eq "$late" "$(remote codex/topic)" "the newer branch commit stays"
+
+# A conflict with main stops the ship; nothing is pushed and the clone is left clean.
+git checkout --quiet codex/topic
+git reset --quiet --hard "$late"
+commit shared.txt "branch side" "branch edits shared"
+git push --quiet origin codex/topic
+conflicting="$(git rev-parse HEAD)"
+git checkout --quiet main
+commit shared.txt "main side" "main edits shared"
+git push --quiet origin main
+fresh_clone
+status=0
+out="$(cd "$work/runner" && bash "$steps" merge "$conflicting" codex/topic 2>&1)" || status=$?
+assert_eq 1 "$status" "a conflict with main stops the ship"
+assert_contains "$out" "not pushed: merge conflict with main (shared.txt)" "and names the file"
+assert_eq "$conflicting" "$(remote codex/topic)" "the branch is not pushed"
+assert_eq "main" "$(cd "$work/runner" && git status --porcelain; git rev-parse --abbrev-ref HEAD; git worktree list | sed 1d)" "the merge is aborted and its worktree removed"
+
+# --- push-main -------------------------------------------------------------------------------------------------------------
+git checkout --quiet codex/topic
+git merge --quiet --no-edit -X ours main >/dev/null
+ready="$(git rev-parse HEAD)"
+git push --quiet origin codex/topic
+main_before="$(remote main)"
+
+fresh_clone
+out="$(cd "$work/runner" && DRY_RUN=true bash "$steps" push-main "$ready" 2>&1)"
+assert_eq "dry run: main is an ancestor of $ready; would push it to main" "$out" "a dry run says it would push"
+assert_eq "$main_before" "$(remote main)" "and does not"
+
+status=0
+out="$(cd "$work/runner" && bash "$steps" push-main "$feature" 2>&1)" || status=$?
+assert_eq 1 "$status" "a commit that does not hold main is never pushed to main"
+assert_contains "$out" "not pushed: main moved outside ship" "and says so, as ship.sh"
+assert_eq "$main_before" "$(remote main)" "main stays"
+
+status=0
+out="$(cd "$work/runner" && bash "$steps" push-main "not-a-sha" 2>&1)" || status=$?
+assert_eq "1 not pushed: bad sha" "$status $out" "a bad sha is refused"
+
+out="$(cd "$work/runner" && bash "$steps" push-main "$ready" 2>&1)"
+assert_eq "pushed" "$out" "main is pushed when it is an ancestor"
+assert_eq "$ready" "$(remote main)" "main is at the shipped commit (a fast-forward)"
+out="$(cd "$work/runner" && bash "$steps" push-main "$ready" 2>&1)"
+assert_eq "pushed (main already at $ready)" "$out" "a second request for the same commit is already shipped"
+
+no_force="$(grep -nE 'git push' "$steps" | grep -E -- '(--force|-f( |$)|\+[a-z$])' || true)"
+assert_eq "" "$no_force" "no git push in the steps can force"
+
+# --- validate --------------------------------------------------------------------------------------------------------------
+sha="0123456789abcdef0123456789abcdef01234567"
+filtered="actions/runs?branch=codex/topic&head_sha=$sha&per_page=10"
+fresh_gh validate-ok
+answer GET "$filtered" 1 '{"workflow_runs":[{"id":900,"name":"Validate"}]}'
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/900"
+out="$(step validate "$sha" codex/topic)"
+assert_contains "$out" "validate run: 900" "the commit's Validate run is found"
+assert_contains "$out" "validate=0 (success)" "a green run passes, as ship.sh's result line says"
+
+fresh_gh validate-wait
+answer GET "$filtered" 1 '{"workflow_runs":[{"id":901,"name":"Validate"}]}'
+echo "in_progress 1 Validate" > "$FAKE_GH_STATE/runs/901"
+( sleep 1; echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/901" ) &
+out="$(SHIP_VALIDATE_POLL_SECONDS=0.2 step validate "$sha" codex/topic)"
+wait
+assert_contains "$out" "validate=0 (success)" "a running Validate is waited for"
+
+fresh_gh validate-red
+answer GET "$filtered" 1 '{"workflow_runs":[{"id":902,"name":"Validate"}]}'
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/902"
+echo failure > "$FAKE_GH_STATE/runs/902.conclusion"
+answer GET "actions/runs/902/jobs?per_page=100" 1 '{"jobs":[{"name":"web","conclusion":"failure"},{"name":"ops","conclusion":"success"}]}'
+status=0
+out="$(step validate "$sha" codex/topic)" || status=$?
+assert_eq 1 "$status" "a red Validate stops the ship"
+assert_contains "$out" "validate=1 (failure)" "with ship.sh's result line"
+assert_contains "$out" "failed job: web" "and the failed job by name"
+assert_not_contains "$out" "failed job: ops" "but not the jobs that passed"
+
+fresh_gh validate-fallback
+answer GET "$filtered" 1 '{"workflow_runs":[]}'
+answer GET "actions/runs?per_page=50" 1 "{\"workflow_runs\":[{\"id\":903,\"name\":\"Validate\",\"head_sha\":\"$sha\",\"head_branch\":\"codex/other\"},{\"id\":904,\"name\":\"Deploy\",\"head_sha\":\"$sha\",\"head_branch\":\"codex/topic\"},{\"id\":905,\"name\":\"Validate\",\"head_sha\":\"$sha\",\"head_branch\":\"codex/topic\"}]}"
+echo "completed 1 Validate" > "$FAKE_GH_STATE/runs/905"
+out="$(step validate "$sha" codex/topic)"
+assert_contains "$out" "validate run: 905" "a lagging filtered list falls back to the full list, same commit, branch and workflow"
+
+fresh_gh validate-none
+answer GET "$filtered" 1 '{"workflow_runs":[]}'
+answer GET "actions/runs?per_page=50" 1 '{"workflow_runs":[]}'
+status=0
+out="$(SHIP_VALIDATE_FIND_TRIES=2 step validate "$sha" codex/topic)" || status=$?
+assert_eq "1 validate run not found" "$status $out" "no Validate run stops the ship"
+status=0
+out="$(step validate "$sha" 'codex/../main')" || status=$?
+assert_eq "1 validate result unknown: bad sha or branch" "$status $out" "a bad branch is never put into an API call"
+
+# --- deploy-wait -----------------------------------------------------------------------------------------------------------
+runs="actions/workflows/deploy.yml/runs?branch=main&per_page=30"
+deploy_run() { printf '{"workflow_runs":[{"id":699,"head_sha":"%s","status":"completed","conclusion":"failure","run_attempt":1},{"id":700,"head_sha":"%s","status":"%s","conclusion":%s,"run_attempt":%s}]}' "$(printf 'f%.0s' {1..40})" "$sha" "$1" "$2" "$3"; }
+ssh_failed='{"jobs":[{"steps":[{"name":"Set up job","conclusion":"success"},{"name":"SSH never connected","conclusion":"failure"}]}]}'
+reruns() { grep -c '^POST .*rerun-failed-jobs' "$FAKE_GH_STATE/calls.log" || true; }
+
+fresh_gh deploy-ok
+answer GET "$runs" 1 "$(deploy_run in_progress null 1)"
+answer GET "$runs" 2 "$(deploy_run completed '"success"' 1)"
+out="$(step deploy-wait "$sha")"
+assert_eq "deploy: run 700 succeeded" "$out" "the commit's Deploy run is waited for (another commit's failed run is not its)"
+
+fresh_gh deploy-rerun
+answer GET "$runs" 1 "$(deploy_run completed '"failure"' 1)"
+answer GET "$runs" 2 "$(deploy_run completed '"failure"' 1)"
+answer GET "$runs" 3 "$(deploy_run in_progress null 2)"
+answer GET "$runs" 4 "$(deploy_run completed '"success"' 2)"
+answer GET "actions/runs/700/attempts/1/jobs?per_page=100" 1 "$ssh_failed"
+out="$(step deploy-wait "$sha")"
+assert_contains "$out" "deploy rerun: run 700 requested (the SSH connection to the server never got through; nothing ran there)" "a Deploy whose SSH never connected is rerun"
+assert_contains "$out" "deploy: run 700 succeeded" "and its rerun is waited for"
+assert_eq 1 "$(reruns)" "once"
+
+fresh_gh deploy-twice
+answer GET "$runs" 1 "$(deploy_run completed '"failure"' 1)"
+answer GET "$runs" 2 "$(deploy_run completed '"failure"' 2)"
+answer GET "actions/runs/700/attempts/1/jobs?per_page=100" 1 "$ssh_failed"
+answer GET "actions/runs/700/attempts/2/jobs?per_page=100" 1 "$ssh_failed"
+status=0
+out="$(step deploy-wait "$sha")" || status=$?
+assert_eq 1 "$status" "a rerun that fails again stops the ship"
+assert_contains "$out" "deploy rerun: run 700 failed again (attempt 2); not rerun again" "with ship.sh's line"
+assert_contains "$out" "not live yet: deploy run 700 failed" "and is not called live"
+assert_eq 1 "$(reruns)" "never a second rerun"
+
+fresh_gh deploy-other
+answer GET "$runs" 1 "$(deploy_run completed '"failure"' 1)"
+answer GET "actions/runs/700/attempts/1/jobs?per_page=100" 1 '{"jobs":[{"steps":[{"name":"SSH never connected","conclusion":"success"},{"name":"Deploy","conclusion":"failure"}]}]}'
+status=0
+out="$(step deploy-wait "$sha")" || status=$?
+assert_eq 1 "$status" "any other Deploy failure stops the ship"
+assert_contains "$out" "deploy failed: run 700 is not an SSH connection failure; not rerun" "and is never rerun"
+assert_eq 0 "$(reruns)" "no rerun asked"
+
+fresh_gh deploy-none
+answer GET "$runs" 1 '{"workflow_runs":[]}'
+status=0
+out="$(SHIP_DEPLOY_WAIT_TRIES=2 step deploy-wait "$sha")" || status=$?
+assert_eq 1 "$status" "no Deploy run is not live"
+assert_contains "$out" "not live yet: no finished Deploy run of $sha" "and says so"
+
+# Deploy's own concurrency cancels a waiting run when a later main commit queues behind it: superseded, not failed, when the
+# newer run's commit carries this one.
+shipped="$(remote main)"
+git checkout --quiet main
+git reset --quiet --hard "$shipped"
+commit next.txt "next" "the next ship"
+git push --quiet origin main
+next="$(git rev-parse HEAD)"
+two_runs() { printf '{"workflow_runs":[{"id":701,"head_sha":"%s","status":"%s","conclusion":%s,"run_attempt":1},{"id":700,"head_sha":"%s","status":"completed","conclusion":"cancelled","run_attempt":1}]}' "$1" "$2" "$3" "$shipped"; }
+fresh_gh deploy-superseded
+answer GET "$runs" 1 "$(two_runs "$next" in_progress null)"
+answer GET "$runs" 2 "$(two_runs "$next" completed '"success"')"
+out="$(step deploy-wait "$shipped")"
+assert_contains "$out" "deploy superseded: run 700 was cancelled; run 701 deploys ${next:0:12}, which carries ${shipped:0:12}" "a cancelled Deploy replaced by one that carries the commit is superseded"
+assert_contains "$out" "deploy: run 701 succeeded" "and the newer run is followed"
+fresh_gh deploy-cancelled
+answer GET "$runs" 1 "$(two_runs "$moved_main" completed '"success"')"
+status=0
+out="$(step deploy-wait "$shipped")" || status=$?
+assert_eq 1 "$status" "a cancelled Deploy that no newer run carries stops the ship"
+assert_contains "$out" "deploy cancelled: run 700; no newer Deploy run carries ${shipped:0:12}" "and says so"
+assert_contains "$out" "not live yet: deploy run 700 was cancelled" "it is not called live"
+
+# --- where the secrets are ------------------------------------------------------------------------------------------------
+# A push runs the workflow file of the pushed commit, any branch's: only jobs in the environment "ship" (open to main alone)
+# name a secret, and the ship job runs only for a dispatch on main. Read as text: no YAML library on the runner.
+jobs="$(python3 - "$repository_root" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+for path in (".github/workflows/ship.yml", ".github/workflows/live-check.yml"):
+    with open(os.path.join(root, path), encoding="utf-8") as f:
+        text = f.read()
+    body = text.split("\njobs:\n", 1)[1]
+    for name, block in re.findall(r"^  ([a-z][a-z0-9_-]*):\n((?:    .*\n|\s*\n)*)", body, re.M):
+        secrets = "secrets." in block
+        env = re.search(r"^    environment: (\S+)$", block, re.M)
+        cond = re.search(r"^    if: (.+)$", block, re.M)
+        print(os.path.basename(path), name, "secrets" if secrets else "no-secrets", env.group(1) if env else "-", cond.group(1) if cond else "-")
+PY
+)"
+assert_contains "$jobs" "ship.yml forward no-secrets - github.event_name == 'push'" "the job a ship/<topic> push runs holds no secret"
+assert_contains "$jobs" "ship.yml ship secrets ship github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" \
+  "the ship job runs in the environment ship, for a dispatch on main only"
+assert_contains "$jobs" "live-check.yml check secrets ship github.ref == 'refs/heads/main'" "the live check too"
+assert_eq "" "$(grep -E ' secrets [^s]| secrets ship [^g]' <<<"$jobs" || true)" "no other job names a secret"
+# step <name>: the lines of that ship.yml step, up to the next one.
+step_block() { awk -v name="      - name: $1" '$0 == name { on = 1; print; next } on && /^      - name: / { exit } on { print }' "$repository_root/.github/workflows/ship.yml"; }
+assert_eq "" "$(step_block Request | grep -F 'secrets.' | grep -vF "!= ''" || true)" "the Request step sees only whether each secret is set"
+assert_contains "$(step_block "Queue for main")" "if: steps.request.outputs.dry_run != 'true'" "a dry run does not queue, so it never holds up a real ship"
+assert_contains "$(step_block "Queue for main")" "SHIP_QUEUE_DEADLINE: \${{ steps.request.outputs.queue_deadline }}" "the queue ends in the run's time budget"
+
+finish "ship actions refs"

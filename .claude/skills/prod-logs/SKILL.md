@@ -1,7 +1,7 @@
 ---
 name: prod-logs
 description: Reads the live Hostinger server without changing anything - which image and sha each container (the api, worker, caddy and postgres services; named marketplacehub-<service>-<n>) runs, its state and health, its recent logs filtered by time or a pattern, and the host itself (disk, timers, failed units, backup sets, CrowdSec). Use to check a deploy reached live, to see why a job or request failed, or to look for errors after a change.
-argument-hint: "[status | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] | top-queries [N]]"
+argument-hint: "[status | images | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] | top-queries [N]]"
 ---
 
 # Read-only logs and state on live
@@ -13,6 +13,9 @@ The live server is read-only for us: never restart, edit or write anything there
 ```bash
 # Image (sha tag), state, health, start time and restart count of every container:
 bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-logs/run.sh" status
+
+# The image of the running caddy, api and worker, one line each (what ship.sh and the Ship workflow compare with the sha):
+bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-logs/run.sh" images
 
 # The host: disk, ravencia-* timers and their journal, failed units, backup sets with sizes, CrowdSec
 # simulation state, alerts, decisions and parsed lines (--since applies to the journal part, default 6h):

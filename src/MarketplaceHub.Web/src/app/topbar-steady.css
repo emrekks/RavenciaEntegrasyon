@@ -1,0 +1,7 @@
+/* The top bar holds still from its first paint: the theme button keeps one width whichever label it shows ("Açık Tema" is
+   128 px in Inter, "Koyu Tema" 133 px) and whichever font draws it (the system font until Inter has loaded), so the bell and
+   Çalışanlar left of it never move (owner, 20 Dec 2026). Tablets and phones show the icon alone at their own width: those
+   rules are unlayered and win over this one. */
+@layer components {
+  .rv-topbar-theme { box-sizing: border-box; width: 136px; justify-content: center; white-space: nowrap; }
+}

@@ -1,0 +1,50 @@
+name: Live check
+run-name: Live check (${{ inputs.preset }})
+
+# Read-only checks of the live server from GitHub (docs/CI-CD-DEPLOY.md "Buluttan yayın ve canlı denetim"): a cloud session sees
+# the containers, their errors and the checked-in count queries without the owner's computer. Through the server's read-only
+# ravencia-ro login only (.claude/skills/prod-logs/run.sh, prod-sql/run.sh). The repository is public, so its run logs are
+# too: .github/ship/live-check.sh prints states, image tags, counts and error categories, never a log line or a row value, and
+# runs no SQL but the reviewed queries of .github/live-checks. The Ship workflow runs the same check through the composite
+# action .github/actions/live-check. The key is a secret of the environment "ship", which admits main only.
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: "status: containers; images: the release; errors: error counts; sql: a checked-in count query"
+        type: choice
+        options: [status, images, errors, sql]
+        default: status
+      since:
+        description: "errors: the window (30m, 2h, 1d)"
+        type: string
+        default: 30m
+      query:
+        description: "sql: which checked-in query (.github/live-checks)"
+        type: choice
+        options: [jobs-by-status, open-issues]
+        default: jobs-by-status
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ship
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Live check
+        uses: ./.github/actions/live-check
+        with:
+          preset: ${{ inputs.preset }}
+          since: ${{ inputs.since }}
+          query: ${{ inputs.query }}
+          ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
+          known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}

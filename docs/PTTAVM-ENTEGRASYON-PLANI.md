@@ -1,10 +1,5 @@
 # PTT AVM Entegrasyonu Planı
 
-Durum (22 Ekim 2026; ayrıntı §6.1): 1. aşama (bağlantı) kodda hazır: platform kodu, adaptör, bağlantı formu ve bağlantı testi. Aynı gün
-kimlik **SOAP web servisine** çevrildi (`feat/pttavm-soap`, §2): satıcı paneli API Key/Token değil, Mağaza ID + API
-kullanıcı adı + API şifresi veriyor. Canlı mağazayla doğrulama kullanıcının bilgileriyle yapılacak. Dış yazma kapalı başlar; her yazma
-yeteneği kullanıcı onayıyla, tek kayıtla açılır.
-
 Bu plan Pazarama (`docs/PAZARAMA-ENTEGRASYON-PLANI.md`) ve N11 (`docs/N11-ENTEGRASYON-PLANI.md`) planlarında izlenen
 yolu izler. Yeni platform kontrol listesi Pazarama planı §5.3'tedir; burada yalnız PTT AVM'ye özgü olanlar yazılır.
 

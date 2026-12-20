@@ -45,7 +45,8 @@ internal sealed partial class OfferWriteModel
     // The process's shadow (Configure at start-up); a test can put its own in place for one flow (Use).
     public static OfferWriteModel Current => Scoped.Value ?? configured;
 
-    public static void Configure(IConfiguration configuration, ILogger? logger) => configured = ForConfiguration(configuration, logger);
+    // Not in a test process, which keeps the fixed shadow above for its whole run (OfferWriteModelTestHold).
+    public static void Configure(IConfiguration configuration, ILogger? logger) => configured = OfferWriteModelTestHold.Held ? configured : ForConfiguration(configuration, logger);
 
     // A shadow that reads its switch from the configuration every `refresh` (the process: ten seconds).
     internal static OfferWriteModel ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
