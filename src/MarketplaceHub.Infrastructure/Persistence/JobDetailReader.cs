@@ -150,6 +150,9 @@ internal sealed class JobDetailReader(AppDbContext db)
         return write;
     }
 
+    // The packages a delivery state names, of the job's tenant (ARC-011): a state's package is its tenant's, so the rows are the same.
+    internal static IQueryable<ShipmentPackage> PackagesOf(AppDbContext db, Guid tenantId) => db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId);
+
     // Each item's answer for the other write jobs, only from the records the job itself wrote: the price/stock send log
     // (one row per line), the package action's or label's external-effect record, the return decision, the invoice's
     // submission attempts within the job's run and its delivery states. A missing record adds nothing; values that name
@@ -230,7 +233,7 @@ internal sealed class JobDetailReader(AppDbContext db)
                 {
                     var packageId = PayloadGuid(job.PayloadJson, "packageId");
                     var states = await (from state in db.MarketplaceDeliveryStates.AsNoTracking()
-                                        join package in db.ShipmentPackages.AsNoTracking() on state.PackageId equals package.Id into packages
+                                        join package in PackagesOf(db, tenantId) on state.PackageId equals package.Id into packages
                                         from package in packages.DefaultIfEmpty()
                                         where state.TenantId == tenantId && state.InvoiceId == deliveryInvoiceId && (packageId == null || state.PackageId == packageId)
                                         orderby state.CreatedAt
@@ -248,7 +251,7 @@ internal sealed class JobDetailReader(AppDbContext db)
                 {
                     var packageId = PayloadGuid(job.PayloadJson, "packageId");
                     var states = await (from state in db.ManualOrderInvoiceDeliveryStates.AsNoTracking()
-                                        join package in db.ShipmentPackages.AsNoTracking() on state.PackageId equals package.Id into packages
+                                        join package in PackagesOf(db, tenantId) on state.PackageId equals package.Id into packages
                                         from package in packages.DefaultIfEmpty()
                                         where state.TenantId == tenantId && state.DocumentId == documentId && (packageId == null || state.PackageId == packageId)
                                         orderby state.CreatedAt

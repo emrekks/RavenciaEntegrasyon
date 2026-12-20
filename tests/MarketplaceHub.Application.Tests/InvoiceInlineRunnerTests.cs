@@ -150,14 +150,14 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
             return Task.FromResult(true);
         }
 
-        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+        public Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
         {
             Releasing?.Invoke();
             return Task.FromResult(true);
         }
-        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class PendingThenDone(List<string> events) : IInvoicingJobProcessor

@@ -164,4 +164,5 @@ src/MarketplaceHub.Infrastructure/Persistence/StandardPriceInventoryBuild.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs|12
 src/MarketplaceHub.Infrastructure/Persistence/WebhookRouteLookup.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/WritePermission.cs|28
-src/MarketplaceHub.Worker/Program.cs|1
+# why (20 Dec 2026): the e-invoice connection test command moved out of Program.cs with its one branch (the TRENDYOL_EFATURAM connection it tests by public id); Program.cs keeps none.
+src/MarketplaceHub.Worker/EfaturamConnectionTest.cs|1

@@ -147,12 +147,12 @@ public sealed class MultiWorkerWriteSafetyPostgreSqlTests(PostgreSqlTenantIsolat
             var jobId = await AddJobAsync(seed, MarketplaceJobTypes.PriceInventorySync, clock);
             var leasedByA = await LeaseAsync("a", clock, onlyJobId: jobId) ?? throw new InvalidOperationException("A did not lease the job.");
             clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
-            Assert.False(await WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None)));
+            Assert.False(await WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(leasedByA.TenantId, jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None)));
             Assert.False(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(jobId, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
 
             var leasedByB = await ExpireAndReleaseToBAsync(jobId, clock, alreadyExpired: true);
             Assert.NotEqual(leasedByA.LeaseToken, leasedByB.LeaseToken);
-            Assert.False(await WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None)));
+            Assert.False(await WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(leasedByA.TenantId, jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None)));
             Assert.False(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(jobId, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
             await using (var db = fixture.CreateContext())
             {

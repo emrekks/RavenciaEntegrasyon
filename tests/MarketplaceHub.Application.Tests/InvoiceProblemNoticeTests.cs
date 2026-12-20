@@ -708,10 +708,10 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
 
         public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null) => Task.FromResult(true);
-        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
-        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     // The delivery step stops with a code and a summary, as a blocked job does.

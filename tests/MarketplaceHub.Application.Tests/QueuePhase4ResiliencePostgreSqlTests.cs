@@ -138,9 +138,9 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var lease = await LeaseAsync(jobId, clock);
-            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(lease.TenantId, jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
             // A token that is not this run's cannot mark it.
-            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(jobId, "not-the-token", ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(lease.TenantId, jobId, "not-the-token", ShutdownHandover.LeaseAfterMark, CancellationToken.None));
             await using (var db = fixture.CreateContext())
             {
                 var marked = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
@@ -193,8 +193,8 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
             var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock, JobLeases.Mask());
             await using (var write = control.Open())
             {
-                Assert.True(await write.Jobs.HeartbeatAsync(jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
-                Assert.True(await write.Jobs.MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+                Assert.True(await write.Jobs.HeartbeatAsync(lease.TenantId, jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
+                Assert.True(await write.Jobs.MarkShutdownHandoverAsync(lease.TenantId, jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
             }
             clock.Advance(TimeSpan.FromSeconds(5));
             await using (var write = control.Open())
@@ -223,7 +223,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
             for (var handover = 1; handover <= ShutdownHandover.MaximumHandovers + 1; handover++)
             {
                 var lease = await LeaseAsync(jobId, clock);
-                Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+                Assert.True(await Leases(clock).MarkShutdownHandoverAsync(lease.TenantId, jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
                 clock.Advance(ShutdownHandover.LeaseAfterMark + TimeSpan.FromSeconds(1));
                 await Leases(clock).ReapExpiredAsync(CancellationToken.None);
                 clock.Advance(TimeSpan.FromMinutes(10));
@@ -251,13 +251,13 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var lease = await LeaseAsync(jobId, clock);
-            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(lease.TenantId, jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
             DateTimeOffset? cut;
             await using (var db = fixture.CreateContext())
                 cut = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).LeaseExpiresAt;
             clock.Advance(TimeSpan.FromSeconds(5));
             // Still this run's valid lease (true: the worker must not cancel a write in flight), but not renewed.
-            Assert.True(await Leases(clock).HeartbeatAsync(jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
+            Assert.True(await Leases(clock).HeartbeatAsync(lease.TenantId, jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
             await using (var db = fixture.CreateContext())
                 Assert.Equal(cut, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).LeaseExpiresAt);
         }
@@ -276,8 +276,8 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         {
             // Marked for hand-over: the park (queue phase 3) refuses it, so the mark stays for the reaper.
             var marked = await LeaseAsync(jobId, clock);
-            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, marked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
-            Assert.False(await Leases(clock).ParkForQuotaAsync(jobId, marked.LeaseToken, CancellationToken.None));
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(marked.TenantId, jobId, marked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.False(await Leases(clock).ParkForQuotaAsync(marked.TenantId, jobId, marked.LeaseToken, CancellationToken.None));
             clock.Advance(ShutdownHandover.LeaseAfterMark + TimeSpan.FromSeconds(1));
             await Leases(clock).ReapExpiredAsync(CancellationToken.None);
             await using (var db = fixture.CreateContext())
@@ -285,8 +285,8 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
 
             // Parked: it has no lease left, so it can never be marked.
             var parked = await LeaseAsync(jobId, clock);
-            Assert.True(await Leases(clock).ParkForQuotaAsync(jobId, parked.LeaseToken, CancellationToken.None));
-            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(jobId, parked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.True(await Leases(clock).ParkForQuotaAsync(parked.TenantId, jobId, parked.LeaseToken, CancellationToken.None));
+            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(parked.TenantId, jobId, parked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
         }
         finally
         {

@@ -204,6 +204,120 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
         }
     }
 
+    // ARC-011 (20 Dec 2026): the worker's lease writes (heartbeat, release, park, shutdown mark) go over the lease pool (LeaseControlDatabase).
+    // Its contexts have no tenant scope, so with the switch on the pool's model carries no filter and no write loses its job; what fences a
+    // write to its own tenant is its own condition (the leased job's tenant, given with its id). A write named with another tenant finds no
+    // job and changes nothing, while a context scoped to that other tenant does not see the job at all.
+    [PostgreSqlFact]
+    public async Task The_lease_pool_has_no_tenant_scope_and_each_lease_write_is_fenced_by_its_own_tenant()
+    {
+        var s = await SeedAsync();
+        var now = DateTimeOffset.UtcNow;
+        LeasedJob Lease(AppDbContext db) => JobLeases.For(db, fixture.TokenHasher, TimeProvider.System)
+            .AddLeased(new IntegrationJobRequest(s.A.Id, null, MarketplaceJobTypes.ReturnSync, "{}", $"lease-pool:{Guid.NewGuid():N}", "test", now), JobRetryPolicy.DefaultLeaseDuration);
+        LeasedJob first, second, third;
+        await using (var db = Context(enforced: true, s.A.Id))
+        {
+            (first, second, third) = (Lease(db), Lease(db), Lease(db));
+            await db.SaveChangesAsync();
+        }
+        await using (var scopedToB = Context(enforced: true, s.B.Id))
+            Assert.False(await scopedToB.IntegrationJobs.AnyAsync(x => x.Id == first.Id));
+
+        var pool = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
+            fixture.TokenHasher, TimeProvider.System, JobLeases.Mask());
+        async Task<bool> WriteAsync(Func<IJobLeaseService, Task<bool>> write)
+        {
+            await using var control = pool.Open();
+            Assert.False(control.Context.TenantFilterEnforced);
+            return await write(control.Jobs);
+        }
+        var extension = TimeSpan.FromMinutes(2);
+        async Task<(JobStatus, DateTimeOffset?, DateTimeOffset?, int, long, string?)> StateAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == first.Id);
+            var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == first.Id);
+            return (job.Status, job.HeartbeatAt, job.LeaseExpiresAt, job.AttemptCount, job.Version, attempt.ErrorCode);
+        }
+        var before = await StateAsync();
+        Assert.Equal(JobStatus.Leased, before.Item1);
+        // Named with B's tenant: no job, nothing written.
+        Assert.False(await WriteAsync(jobs => jobs.HeartbeatAsync(s.B.Id, first.Id, first.LeaseToken, extension, CancellationToken.None)));
+        Assert.False(await WriteAsync(jobs => jobs.MarkShutdownHandoverAsync(s.B.Id, first.Id, first.LeaseToken, TimeSpan.FromSeconds(30), CancellationToken.None)));
+        Assert.False(await WriteAsync(jobs => jobs.ParkForQuotaAsync(s.B.Id, first.Id, first.LeaseToken, CancellationToken.None)));
+        Assert.False(await WriteAsync(jobs => jobs.ReleaseAsync(s.B.Id, first.Id, first.LeaseToken, CancellationToken.None)));
+        Assert.Equal(before, await StateAsync());
+        // Named with its own tenant: each write lands.
+        Assert.True(await WriteAsync(jobs => jobs.HeartbeatAsync(s.A.Id, first.Id, first.LeaseToken, extension, CancellationToken.None)));
+        Assert.True(await WriteAsync(jobs => jobs.ParkForQuotaAsync(s.A.Id, first.Id, first.LeaseToken, CancellationToken.None)));
+        Assert.True(await WriteAsync(jobs => jobs.MarkShutdownHandoverAsync(s.A.Id, second.Id, second.LeaseToken, TimeSpan.FromSeconds(30), CancellationToken.None)));
+        Assert.True(await WriteAsync(jobs => jobs.ReleaseAsync(s.A.Id, third.Id, third.LeaseToken, CancellationToken.None)));
+        await using (var db = fixture.CreateContext())
+        {
+            var states = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == first.Id || x.Id == second.Id || x.Id == third.Id).ToDictionaryAsync(x => x.Id, x => x.Status);
+            Assert.Equal((JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled), (states[first.Id], states[second.Id], states[third.Id]));
+            Assert.Equal(MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code, (await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == second.Id)).ErrorCode);
+        }
+    }
+
+    // ARC-011 (20 Dec 2026): the worker's diagnostic command (efaturam-connection-test, a process of its own) names its connection by the
+    // public id before any tenant is known: with the switch on, the marked read finds it even from another tenant's scope, and the rest of
+    // the run is scoped to the connection's tenant (the provider is called while the scope serves that tenant only).
+    [PostgreSqlFact]
+    public async Task The_e_invoice_connection_test_command_finds_its_connection_and_runs_in_its_tenant_with_the_switch_on()
+    {
+        var s = await SeedAsync();
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = s.A.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "TRENDYOL_EFATURAM",
+            Environment = "PRODUCTION",
+            DisplayName = "E-Faturam",
+            ExternalStoreId = $"efaturam-{Guid.NewGuid():N}"[..30],
+            Status = "ACTIVE",
+            ApiVersion = "V1"
+        };
+        await using (var db = fixture.CreateContext())
+        {
+            db.PlatformConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+        await using (var scopedToB = Context(enforced: true, s.B.Id))
+        {
+            Assert.Null(await scopedToB.PlatformConnections.AsNoTracking().FirstOrDefaultAsync(x => x.PublicId == connection.PublicId));
+            Assert.Equal(connection.Id, (await MarketplaceHub.Worker.EfaturamConnectionTest.FindAsync(scopedToB, connection.PublicId, CancellationToken.None))?.Id);
+        }
+
+        var calls = new List<(Guid Context, Guid? Scope)>();
+        var services = new ServiceCollection();
+        services.AddScoped(_ => new TenantQueryScope(enforced: true));
+        services.AddScoped(provider => new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options,
+            TimeProvider.System, provider.GetRequiredService<TenantQueryScope>()));
+        services.AddScoped<IInvoiceProviderPort>(provider => new RecordingProvider(provider.GetRequiredService<TenantQueryScope>(), calls));
+        await using var root = services.BuildServiceProvider();
+        var output = new StringWriter();
+        await MarketplaceHub.Worker.EfaturamConnectionTest.RunAsync(root, connection.PublicId, output, CancellationToken.None);
+        Assert.Contains("\"success\":true", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal([(s.A.Id, (Guid?)s.A.Id)], calls);
+    }
+
+    private sealed class RecordingProvider(TenantQueryScope scope, List<(Guid Context, Guid? Scope)> calls) : IInvoiceProviderPort
+    {
+        public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken)
+        {
+            calls.Add((context.TenantId, scope.TenantId));
+            return Task.FromResult(AdapterResult<ConnectionIdentity>.Success(new ConnectionIdentity("TRENDYOL_EFATURAM", "PRODUCTION", "store", "V1", "scope")));
+        }
+
+        public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class TenantFilterApiTestHost(string connectionString) : ApiTestHost(connectionString)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)

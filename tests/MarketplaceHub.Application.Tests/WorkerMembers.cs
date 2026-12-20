@@ -141,7 +141,7 @@ internal sealed class ScriptedLeases : IJobLeaseService
         return Task.FromResult(Lease(call));
     }
 
-    public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken)
+    public Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref heartbeats);
         return Task.FromResult(true);
@@ -155,7 +155,7 @@ internal sealed class ScriptedLeases : IJobLeaseService
         return Task.FromResult(Complete());
     }
 
-    public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    public Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
         Calls.Enqueue("release");
         Released.Enqueue((jobId, leaseToken));
@@ -163,7 +163,7 @@ internal sealed class ScriptedLeases : IJobLeaseService
         return Task.FromResult(Release());
     }
 
-    public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
     {
         Calls.Enqueue("park");
         return Task.FromResult(Park());

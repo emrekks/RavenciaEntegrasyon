@@ -46,7 +46,7 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             var handedOver = await AddJobAsync(seed, seed.JobType, clock);
             foreach (var id in plain) Assert.NotNull(await LeaseAsync("a", clock, onlyJobId: id));
             var writing = await LeaseAsync("a", clock, onlyJobId: handedOver) ?? throw new InvalidOperationException("A did not lease the job.");
-            Assert.True(await WithLeasesAsync("a", clock, leases => leases.MarkShutdownHandoverAsync(handedOver, writing.LeaseToken, TimeSpan.FromSeconds(30), CancellationToken.None)));
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.MarkShutdownHandoverAsync(writing.TenantId, handedOver, writing.LeaseToken, TimeSpan.FromSeconds(30), CancellationToken.None)));
             var all = plain.Append(handedOver).ToArray();
 
             // A is gone, its leases still run: B's reaper takes none of them.
@@ -108,7 +108,7 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             // The renewal comes a while into the run (at the moment of the lease it would change nothing and save nothing).
             clock.Advance(TimeSpan.FromSeconds(30));
             var pause = new PauseBeforeFirstSave();
-            var renewal = Task.Run(() => WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None), pause));
+            var renewal = Task.Run(() => WithLeasesAsync("a", clock, leases => leases.HeartbeatAsync(leasedByA.TenantId, jobId, leasedByA.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None), pause));
             await pause.Reached.Task.WaitAsync(Wait);
 
             clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
@@ -295,7 +295,7 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             var (parkingA, parkingB) = (new QuotaParking(clock), new QuotaParking(clock));
             var leasedByA = await LeaseAsync("a", clock, onlyJobId: jobId) ?? throw new InvalidOperationException("A did not lease the job.");
             Assert.True(parkingA.Park(jobId, clock.GetUtcNow().AddMinutes(5)));
-            Assert.True(await WithLeasesAsync("a", clock, leases => leases.ParkForQuotaAsync(jobId, leasedByA.LeaseToken, CancellationToken.None)));
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.ParkForQuotaAsync(leasedByA.TenantId, jobId, leasedByA.LeaseToken, CancellationToken.None)));
 
             // The parking worker itself keeps off it.
             Assert.Null(await LeaseAsync("a", clock, onlyJobId: jobId, quotaPark: parkingA.Now(clock.GetUtcNow())));

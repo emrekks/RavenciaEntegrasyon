@@ -14,9 +14,9 @@ internal sealed partial class ProductJobService
 
     // A Trendyol placeholder link (the unapproved list's model code) takes the approved content's id, or is dropped when
     // that content belongs to a sibling card of the model.
-    internal async Task ReplacePlaceholderProductLink(Guid linkId, string? contentId, CancellationToken cancellationToken)
+    internal async Task ReplacePlaceholderProductLink(Guid tenantId, Guid linkId, string? contentId, CancellationToken cancellationToken)
     {
-        var link = await db.MarketplaceProductLinks.SingleAsync(x => x.Id == linkId, cancellationToken);
+        var link = await TenantOwnedRows.ProductLink(db, tenantId, linkId).SingleAsync(cancellationToken);
         if (contentId is null)
         {
             db.MarketplaceProductLinks.Remove(link);

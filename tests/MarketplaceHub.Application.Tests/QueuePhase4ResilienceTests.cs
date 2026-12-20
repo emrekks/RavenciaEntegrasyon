@@ -383,20 +383,20 @@ public sealed class QueuePhase4ResilienceTests
 
         public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null) =>
             Task.FromResult<LeasedJob?>(null);
-        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> HeartbeatAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
         {
             Completed.Enqueue(result);
             return Task.FromResult(true);
         }
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
-        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(false);
-        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+        public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ReleaseAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref released);
             return Task.FromResult(true);
         }
-        public Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken)
+        public Task<bool> MarkShutdownHandoverAsync(Guid tenantId, Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken)
         {
             Marked.Enqueue((jobId, leaseToken, remainingLease));
             MarkedOnce.TrySetResult();

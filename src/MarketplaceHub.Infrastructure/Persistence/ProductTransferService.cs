@@ -657,7 +657,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                                 : change.VatRate is decimal vat && other.VatRate is decimal otherVat && vat != otherVat ? "KDV oranı"
                                 : descriptionOf.TryGetValue(change.ProductId, out var text) && descriptionOf.TryGetValue(other.ProductId, out var otherText) && text != otherText ? "açıklama" : null;
                         var modelName = label is null ? null : await (from product in db.Products.AsNoTracking()
-                                                                      join model in db.ProductModels.AsNoTracking() on product.FamilyId equals model.Id
+                                                                      join model in TenantOwnedRows.Models(db, tenantId) on product.FamilyId equals model.Id
                                                                       where product.TenantId == tenantId && product.Id == change.ProductId
                                                                       select model.ModelCode).FirstOrDefaultAsync(cancellationToken);
                         if (label is not null)
@@ -680,7 +680,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 var modelOf = new Dictionary<Guid, (Guid? ModelId, string? Code)>();
                 foreach (var chunk in desiProductIds.Chunk(Chunk))
                     foreach (var row in await (from product in db.Products.AsNoTracking()
-                                               join model in db.ProductModels.AsNoTracking() on product.FamilyId equals model.Id into models
+                                               join model in TenantOwnedRows.Models(db, tenantId) on product.FamilyId equals model.Id into models
                                                from model in models.DefaultIfEmpty()
                                                where product.TenantId == tenantId && chunk.Contains(product.Id)
                                                select new { product.Id, product.FamilyId, Code = model == null ? null : model.ModelCode }).ToListAsync(cancellationToken))

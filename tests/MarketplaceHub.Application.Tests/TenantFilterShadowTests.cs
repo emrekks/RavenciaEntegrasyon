@@ -384,6 +384,67 @@ public sealed class TenantFilterShadowTests
         Assert.False(TenantFilterShadowKnownPaths.Contains("PlatformConnection", "JobFailureAlerts.RaiseAsync"));
     }
 
+    // ARC-011 (20 Dec 2026): the rarely run reads and writes a scan found without a tenant condition (each would have restarted the shadow's
+    // clean window the day it ran, and read empty with the tenant filter on). Each now names its tenant through the query below, which is the
+    // one its path runs: compiled, it has no root without a TenantId condition. One case per path, so dropping one condition turns its case red.
+    private static readonly Guid Id = Guid.NewGuid();
+
+    private static readonly Dictionary<string, Func<AppDbContext, string>> TenantConditionPaths = new(StringComparer.Ordinal)
+    {
+        // JobLeaseService.HeartbeatAsync / ReleaseAsync / ParkForQuotaAsync / MarkShutdownHandoverAsync and InlineJobRunner.CancelQueuedAsync.
+        ["lease-job"] = db => MarketplaceHub.Infrastructure.Jobs.JobStateMachine.JobOf(db, Tenant, Id).ToQueryString(),
+        ["lease-attempt"] = db => JobLeaseService.AttemptOf(db, Tenant, Id, 1).AsNoTracking().ToQueryString(),
+        // IdempotencyMiddleware.SettleExpiredRecordAsync (the expired record's delete and its recovery state).
+        ["idempotency-record"] = db => MarketplaceHub.Api.Catalog.IdempotencyMiddleware.RecordOf(db.ApiIdempotencyRecords, Tenant, Id).Where(x => x.State == "COMPLETED").ToQueryString(),
+        // ClaudeService.MarkFailedAsync.
+        ["ai-usage-log"] = db => MarketplaceHub.Infrastructure.Ai.ClaudeService.UsageLogOf(db, Tenant, Id).ToQueryString(),
+        // JobDetailReader.WithSentItemsAsync: the delivery states' packages, the inner side of a left join.
+        ["job-detail-packages"] = db => (from state in db.MarketplaceDeliveryStates.AsNoTracking()
+                                         join package in JobDetailReader.PackagesOf(db, Tenant) on state.PackageId equals package.Id into packages
+                                         from package in packages.DefaultIfEmpty()
+                                         where state.TenantId == Tenant
+                                         select new { state.Id, Package = package == null ? null : package.ExternalPackageId }).ToQueryString(),
+        // ProductTransferService's apply (ApplyRun.CheckModelFieldsAsync and CheckDesiAsync): the cards' models.
+        ["transfer-models"] = db => (from product in db.Products.AsNoTracking()
+                                     join model in TenantOwnedRows.Models(db, Tenant) on product.FamilyId equals model.Id into models
+                                     from model in models.DefaultIfEmpty()
+                                     where product.TenantId == Tenant
+                                     select new { product.Id, Code = model == null ? null : model.ModelCode }).ToQueryString(),
+        // ImportService.DecideAsync: the session's decisions and, inside, its candidates.
+        ["import-decisions"] = db => MarketplaceHub.Infrastructure.Imports.ImportService.SessionDecisions(db, Tenant, Id).ToQueryString(),
+        // ProductJobService.ReplacePlaceholderProductLink.
+        ["placeholder-product-link"] = db => TenantOwnedRows.ProductLink(db, Tenant, Id).ToQueryString(),
+        // SeenMarks (JobAcknowledgements.StreakSeenAsync and every open-failure count): the job's mark, correlated by its tenant too.
+        ["seen-mark"] = db => db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == Tenant)
+            .Select(SeenMarks.Expand((IntegrationJob job) => new { job.Status, Seen = SeenMarks.JobSeen(db, job) })).ToQueryString(),
+        ["seen-mark-at"] = db => db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == Tenant)
+            .Select(SeenMarks.Expand((IntegrationJob job) => new { job.Id, Seen = SeenMarks.JobSeenAt(db, job) })).ToQueryString(),
+        ["unseen-jobs"] = db => db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == Tenant).Where(SeenMarks.JobUnseen(db)).Select(x => x.Id).ToQueryString(),
+    };
+
+    public static TheoryData<string> TenantConditionPathNames => [.. TenantConditionPaths.Keys];
+
+    [Theory]
+    [MemberData(nameof(TenantConditionPathNames))]
+    public void A_rarely_run_path_carries_its_tenant_condition(string path)
+    {
+        var (db, shadow) = Context();
+        using (db) _ = TenantConditionPaths[path](db);
+        Assert.Equal((1L, 1L), (shadow.QueriesCompiled, shadow.TenantScopedQueries));
+        Assert.Empty(shadow.Entries);
+        Assert.Equal(0L, shadow.Failures);
+    }
+
+    // The same scan's reads that come before any tenant (no condition to give): each is a named path of the list and marks its query
+    // (TenantQueryFilterArchitectureTests holds the marks), so the shadow counts it as known and the filter lets it through.
+    [Fact]
+    public void The_reads_before_any_tenant_are_named_paths()
+    {
+        foreach (var (entity, caller) in new[] { ("AuditLog", "AuthEndpoints.ChangePasswordAsync"), ("AuditLog", "AuthEndpoints.MfaChallengeAsync"),
+                     ("BootstrapState", "BootstrapService.RunAsync"), ("PlatformConnection", "EfaturamConnectionTest.FindAsync") })
+            Assert.Equal(TenantFilterShadowKnownPaths.BeforeTenant, TenantFilterShadowKnownPaths.Paths[TenantFilterShadowKnownPaths.Key(entity, caller)].Category);
+    }
+
     [Fact]
     public void The_production_list_names_the_paths_the_live_log_showed_and_is_one_frozen_table()
     {
