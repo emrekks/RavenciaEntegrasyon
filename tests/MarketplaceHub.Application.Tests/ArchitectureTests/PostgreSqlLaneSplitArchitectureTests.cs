@@ -60,12 +60,12 @@ public sealed class PostgreSqlLaneSplitArchitectureTests
             foreach (var hit in hits) perLane[hit].Add(test.FullName);
         }
 
-        Assert.True(uncovered.Count == 0, $"PostgreSQL tests no backend-postgres lane runs (fix the filters in ci.yml):\n    {string.Join("\n    ", uncovered.Take(20))}");
+        Assert.True(uncovered.Count == 0, $"PostgreSQL tests no backend-postgres lane runs (the lanes come from .github/scripts/ci-lanes.mjs --write):\n    {string.Join("\n    ", uncovered.Take(20))}");
         Assert.True(duplicated.Count == 0, $"PostgreSQL tests that run in more than one lane:\n    {string.Join("\n    ", duplicated.Take(20))}");
         var tooBig = perLane.Where(x => x.Key != "load" && x.Value.Count > MaxMethodsPerLane)
             .Select(x => $"{x.Key}: {x.Value.Count} methods (limit {MaxMethodsPerLane})").ToList();
-        Assert.True(tooBig.Count == 0, "A PostgreSQL lane grew past its budget: move its heaviest classes into a new or lighter lane "
-            + "(add them to that lane's filter AND as !~ terms to the complement lane main-3 in ci.yml).\n    " + string.Join("\n    ", tooBig)
+        Assert.True(tooBig.Count == 0, "A PostgreSQL lane grew past its budget: measure the class times again or add a lane "
+            + "(.github/scripts/ci-lanes.json, then node .github/scripts/ci-lanes.mjs --write).\n    " + string.Join("\n    ", tooBig)
             + "\nPer lane: " + string.Join(", ", perLane.Select(x => $"{x.Key} {x.Value.Count}")));
     }
 

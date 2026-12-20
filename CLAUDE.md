@@ -77,7 +77,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 ## Repository hygiene
 - The owner wants git and the server clean like a shipped SaaS product. Git holds code, migrations, tests (Validate
   runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md` (the
-  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
+  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, `docs/SAKLAMA-SURELERI.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
   `docs/kargo-tarifeleri/`, `docs/*-ENTEGRASYON-PLANI.md`, `docs/PAZARYERI-VERI-CEKIMI-PLANI.md`,
   `docs/EFATURA-MUKELLEF-SORGUSU.md`), and the web's release notes (`src/MarketplaceHub.Web/release-notes/`, product text).
 - Never commit reports, handoff notes, scans, audits, one-task plans, HTML proposal or check pages, screenshots, logs or
@@ -88,6 +88,14 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   `.dockerignore` unless the build needs it.
 - The server checkout is meant to be sparse: deploy needs the root build files, `deploy/`, `skills/`, `src/` and the
   test project's `.csproj` + `packages.lock.json` only.
+
+## Docs stay current
+- The lasting docs describe the panel as it is today: `docs/ISLEYIS-KILAVUZU.md` with `docs/kilavuz/`, `docs/CI-CD-DEPLOY.md`,
+  `docs/RUNBOOK-*.md`, `README.md` and the `marketplace-docs` skill.
+- When a change alters a screen, a rule, a flow, a job, a setting or a deploy step, the same commit updates the matching
+  doc: it fills in what is missing and corrects what is wrong.
+- A doc that nobody uses any more is removed together with the references to it.
+- Write what is true now. No history, no plans, no "yakında". Unknown stays unknown.
 
 ## Domain notes
 - Marketplace API facts (limits, date windows, page sizes, time zones, endpoints, statuses, quirks) are in

@@ -38,6 +38,22 @@ describe('usePageEntryReveal', () => {
     expect(host.querySelector('#late')!.classList.contains(revealClass)).toBe(true)
   })
 
+  it('lets the first page of a load stand in place: no entry for its blocks, nor for a panel that mounts with its data', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ matches: false, media: query, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }))
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 10, bottom: 50, left: 0, right: 100, width: 100, height: 40, x: 0, y: 10, toJSON: () => ({}) } as DOMRect)
+    let setLate: (value: boolean) => void = () => undefined
+    function QuietShell({ late }: { late: boolean }) {
+      const ref = useRef<HTMLElement>(null)
+      usePageEntryReveal(ref, { quietFirstPage: true })
+      return <main ref={ref}><section className="content"><header id="head">Başlık</header>{late && <section id="late" className="rr-panel" />}</section></main>
+    }
+    function Host() { const [late, set] = useState(false); setLate = set; return <QuietShell late={late} /> }
+    const { host } = render(<Host />)
+    expect(host.querySelector('.' + revealClass)).toBeNull()
+    await act(async () => { setLate(true); await Promise.resolve() })
+    expect(host.querySelector('#late')!.classList.contains(revealClass)).toBe(false)
+  })
+
   it('plays nothing when the device asks for less motion', () => {
     const { host } = render(<Shell late />)
     expect(host.querySelector('.' + revealClass)).toBeNull()

@@ -22,6 +22,14 @@ changes: commit first (English message, no attribution lines).
    then queues for `main` behind a lock shared by every worktree (`<git-common-dir>/ship.lock`, taken over after
    60 minutes), so only one ship moves `main` at a time. If `main` moved, it merges `origin/main` while holding the
    lock, validates that merge and pushes it. This takes 15 to 60 minutes when other ships are queued.
+   **Train:** while it waits, a ship stands in a queue beside the lock (`<git-common-dir>/ship.queue`, one entry per
+   ship with its validated commit and a heartbeat). The ship that gets the lock takes the waiting ones along (at most
+   `SHIP_TRAIN_MAX`, default 5, oldest first): one commit with `origin/main` and every ship's commit as parents (built
+   with `git merge-tree`, nothing checked out) is validated once on its own `codex/train-<topic>-<time>` branch and
+   pushed to `main` once, under the same rules (only when `main` is its ancestor, never before a green Validate, no
+   force-push), so one deploy ships them all. A conflict, a red train Validate, a ship stopped before the push, a moved
+   `main` or a failed push disbands the train: every ship then goes on alone exactly as without a train (a red train
+   costs one Validate more than shipping alone). `SHIP_TRAIN=0` ships alone and is never taken along.
    The Validate run is found by the branch/sha filter and, when GitHub's filtered index lags, in the unfiltered run list by exact name, full sha and branch.
 3. Read its result lines when it ends:
    - Before every push (the branch, and again after a merge with main) the web's `npm run check:fast` runs (about two
@@ -31,6 +39,17 @@ changes: commit first (English message, no attribution lines).
      (`bash .claude/scripts/link-web-deps.sh`); Validate still runs every check.
    - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again.
    - `waiting for ship lock: <branch> <time>`: another ship is ahead; nothing to do.
+   - `train: codex/<this> codex/<other> …`: this ship holds the lock and takes the listed ships along; then
+     `train: sha=<sha> branch=codex/train-…` (the one commit for all of them), its `validate=` line and
+     `pushed (train: …)` with `sha=` of that commit. The live wait below is for that commit.
+   - `train: codex/<other> took this commit along`, `sha=<train commit>`, `pushed (train: …)`: another ship's train took
+     this commit to `main`; this ship then waits for the live images of that commit and prints its own `live:` line.
+   - `train disbanded (<reason>): every ship goes on alone` (the ship that held the lock) or
+     `train disbanded (<reason>): shipping alone` (a ship it took along): the reason is a conflict (`merging <sha>
+     conflicts`), `the train failed Validate`, `<branch> stopped`, `main moved outside ship`, `the push to main failed`
+     or `the ship that took it along stopped`. Each ship goes on as without a train; read its later lines as usual.
+   - `train: the ship that took this one along stopped; waiting for the lock again`: that ship ended without an answer;
+     this one queues again and may still go in another train.
    - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again.
    - `merge conflict only in generated files, generating them again: <files>`, then `merge finished, generated again:
      <files>`: the merge conflicted only in `openapi.v1.json`, `ServiceRegistrations.snapshot.txt` or `api-types.ts`;
@@ -51,6 +70,8 @@ changes: commit first (English message, no attribution lines).
        `SSH never connected` failed, read with `gh run view <id> --json jobs`, so nothing ran on the server) and the script reran it once with `gh run rerun <id> --failed`. Keep waiting for `live:`.
      - `deploy rerun: run <id> failed again (attempt N); not rerun again`: the single rerun failed too; it ends with
        `not live yet`. Look at `gh run view <id> --log-failed` and the server (`/prod-logs status`) before any manual rerun.
+     - `deploy rerun: run <id> left to the ship whose train took this commit along`: several ships wait for the same deploy
+       run; only the ship that held the lock reruns it.
      - `deploy rerun: run <id> could not be requested`: `gh` refused the rerun (permission, expired token); it is not tried
        again. Rerun by hand with `gh run rerun <id> --failed` only if the run's step `SSH never connected` failed.
      - `deploy failed: run <id> is not an SSH connection failure; not rerun`: a migration rehearsal, health check or a
@@ -59,4 +80,6 @@ changes: commit first (English message, no attribution lines).
    - `not live yet: …`: the images never reached the commit within 40 minutes; the deploy failed or is still running.
 4. Only after `live:` check the change on the live panel (your own browser tab) before calling it done.
 
-To stop a running ship, stop its background task; nothing is pushed to `main` before Validate is green.
+To stop a running ship, stop its background task; nothing is pushed to `main` before Validate is green. A ship that is
+stopped while another ship's train carries it disbands that train before its push (the train checks every heartbeat
+first); once the train is pushed, its commit is on `main`.

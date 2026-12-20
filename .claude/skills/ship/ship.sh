@@ -3,6 +3,10 @@
 # Many sessions ship at once and main moves faster than a Validate run, so the step that reaches main is queued:
 # one ship at a time holds a lock shared by every worktree of this repository. Holding it, a ship whose main moved
 # merges origin/main, validates that merge and pushes it; no other ship can move main meanwhile.
+# Train (20 Dec 2026): ships that wait for the lock with a validated commit register in a queue beside it. The ship that
+# gets the lock takes the waiting ones along: one commit merges origin/main with all of them, one Validate, one push to main,
+# one deploy, and every ship prints its own live line. A conflict, a red Validate or a stopped ship disbands the train and
+# every ship goes on alone as before. SHIP_TRAIN=0 ships alone.
 # Read-only on the server (docker inspect). Usage: ship.sh [topic]
 set -u
 host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
@@ -15,8 +19,16 @@ elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/
 else sshx=(ssh -o BatchMode=yes); fi
 topic="${1:-$(git rev-parse --abbrev-ref HEAD)}"
 branch="codex/${topic#codex/}"
-lock="$(git rev-parse --path-format=absolute --git-common-dir)/ship.lock"
+common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
+lock="$common_dir/ship.lock"
 lock_stale_min=60
+# The waiting ships of the train: one directory each (branch, sha, a heartbeat; boarded, result or solo when set).
+queue="$common_dir/ship.queue"
+poll="${SHIP_POLL_SECONDS:-15}"
+validate_poll="${SHIP_VALIDATE_POLL_SECONDS:-30}"
+train_on="${SHIP_TRAIN:-1}"
+train_max="${SHIP_TRAIN_MAX:-5}"
+ship_id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
 full=$(git rev-parse HEAD)
 echo "sha=$full branch=$branch"
 
@@ -42,34 +54,37 @@ fast_check() {
 # Many ships poll GitHub at once and share one API rate limit, so it asks the REST API directly, once every 30 s
 # (`gh run list` / `gh run watch` also fetch the workflow list on every call), and a poll that fails on an API error
 # is retried instead of being taken for a failed Validate.
+# validate [<sha> <branch> [nofast]]: another commit and branch (the train's); nofast leaves out check:fast, which reads this
+# worktree, not that commit.
 validate() {
-  fast_check || return 1
-  git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; return 1; }
+  [[ "${3:-}" == nofast ]] || fast_check || return 1
+  local sha="${1:-$full}" ref="${2:-$branch}"
+  git push -q origin "$sha:refs/heads/$ref" || { echo "push to $ref failed"; return 1; }
   local id="" status conclusion="" out
   # On an API error gh prints the error body to stdout, so only a well-formed answer counts.
   for _ in $(seq 1 20); do
-    out=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$branch&head_sha=$full&per_page=10" \
+    out=$(gh api "repos/{owner}/{repo}/actions/runs?branch=$ref&head_sha=$sha&per_page=10" \
       -q '.workflow_runs[] | select(.name=="Validate") | .id' 2>/dev/null) && id=$(echo "$out" | head -1)
     [[ "$id" =~ ^[0-9]+$ ]] && break
     id=""
     # GitHub's filtered index (branch=/head_sha=) can lag by 30+ minutes for new branches while the unfiltered list
     # already shows the run: fall back to it and match name, full sha and branch on the client. Only characters that
     # are safe inside a jq string are interpolated.
-    if [[ "$full" =~ ^[0-9a-f]{40}$ && "$branch" =~ ^[A-Za-z0-9/_.-]+$ ]]; then
+    if [[ "$sha" =~ ^[0-9a-f]{40}$ && "$ref" =~ ^[A-Za-z0-9/_.-]+$ ]]; then
       out=$(gh api "repos/{owner}/{repo}/actions/runs?per_page=50" \
-        -q ".workflow_runs[] | select(.name==\"Validate\" and .head_sha==\"$full\" and .head_branch==\"$branch\") | .id" 2>/dev/null) \
+        -q ".workflow_runs[] | select(.name==\"Validate\" and .head_sha==\"$sha\" and .head_branch==\"$ref\") | .id" 2>/dev/null) \
         && id=$(echo "$out" | head -1)
       [[ "$id" =~ ^[0-9]+$ ]] && break
       id=""
     fi
-    sleep 30
+    sleep "${validate_poll:-30}"
   done
   [ -z "$id" ] && { echo "validate run not found"; return 1; }
   # Up to 90 minutes.
   for _ in $(seq 1 180); do
     out=$(gh api "repos/{owner}/{repo}/actions/runs/$id" -q 'select(.status=="completed") | .conclusion' 2>/dev/null) \
       && [[ "$out" =~ ^[a-z_]+$ ]] && { conclusion=$out; break; }
-    sleep 30
+    sleep "${validate_poll:-30}"
   done
   [ "$conclusion" = "success" ] && status=0 || status=1
   echo "validate=$status${conclusion:+ ($conclusion)}"
@@ -80,24 +95,159 @@ validate() {
 }
 
 held=""
-release() { [ -n "$held" ] && rm -rf "$lock"; held=""; }
-trap release EXIT
-trap 'release; exit 130' INT TERM
+entry=""        # this ship's queue entry while it waits for the lock
+solo=""         # set after a disbanded train: this ship goes alone and takes nobody along
+no_rerun=""     # a ship shipped by another's train leaves the deploy rerun to that ship
+boarded=()      # the queue entries of the ships this one took along
+# On any exit: ships taken along whose train did not end hear that it disbanded; the lock and this ship's entry go.
+release() {
+  local e
+  if [ -n "$held" ]; then
+    for e in "${boarded[@]}"; do [[ -d "$e" && ! -f "$e/result" ]] && answer "$e" disband - "the ship that took it along stopped"; done
+    boarded=()
+    rm -rf "$lock"
+  fi
+  held=""
+}
+leave_queue() { [[ -n "$entry" ]] && rm -rf "$entry"; entry=""; }
+trap 'release; leave_queue' EXIT
+trap 'release; leave_queue; exit 130' INT TERM
 
+# Writes a queue entry's result in one rename, so the waiting ship never reads half of it.
+answer() {
+  local e="$1"
+  shift
+  printf '%s\n' "$*" > "$e/result.tmp" && mv -f "$e/result.tmp" "$e/result"
+}
+
+# Waits for the lock in the queue. Returns 0 holding the lock, 2 when another ship's train took this commit to main (full is
+# then the train's commit). A train that disbanded leaves this ship waiting again, alone (solo).
 acquire() {
-  local waited=0
-  until mkdir "$lock" 2>/dev/null; do
+  local waited=0 conductor kind sha rest
+  mkdir -p "$queue"
+  entry="$queue/$ship_id"
+  mkdir "$entry"
+  printf '%s\n' "$branch" > "$entry/branch"
+  printf '%s\n' "$full" > "$entry/sha"
+  [[ "$train_on" == 1 ]] || : > "$entry/solo"   # SHIP_TRAIN=0: never taken along either
+  while true; do
+    touch "$entry/alive"
+    if [[ -f "$entry/result" ]]; then
+      read -r kind sha rest < "$entry/result"
+      if [[ "$kind" == pushed && "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "train: $(cat "$entry/boarded" 2>/dev/null | cut -d' ' -f2-) took this commit along"
+        full="$sha"
+        no_rerun=1
+        echo "sha=$full"
+        echo "pushed (train: $rest)"
+        leave_queue
+        return 2
+      fi
+      echo "train disbanded ($rest): shipping alone"
+      solo=1
+      rm -f "$entry/boarded" "$entry/result"
+      : > "$entry/solo"
+      continue
+    fi
+    if [[ -f "$entry/boarded" ]]; then
+      # Taken along: wait for the answer. A conductor that no longer holds the lock without answering has stopped.
+      conductor="$(cut -d' ' -f1 < "$entry/boarded")"
+      if [[ "$(cat "$lock/id" 2>/dev/null)" != "$conductor" && ! -f "$entry/result" ]]; then
+        echo "train: the ship that took this one along stopped; waiting for the lock again"
+        rm -f "$entry/boarded"
+      fi
+      sleep "$poll"
+      continue
+    fi
+    if mkdir "$lock" 2>/dev/null; then
+      held=1
+      printf '%s\n' "$ship_id" > "$lock/id"
+      echo "$branch $(date -u +%FT%TZ)" > "$lock/owner"
+      leave_queue
+      return 0
+    fi
     if [ -n "$(find "$lock" -maxdepth 0 -mmin +"$lock_stale_min" 2>/dev/null)" ]; then
       echo "removing stale ship lock: $(cat "$lock/owner" 2>/dev/null)"
       rm -rf "$lock"
       continue
     fi
-    [ $((waited % 300)) = 0 ] && echo "waiting for ship lock: $(cat "$lock/owner" 2>/dev/null)"
-    sleep 15
-    waited=$((waited + 15))
+    [ $((waited % 300)) -lt "$poll" ] && echo "waiting for ship lock: $(cat "$lock/owner" 2>/dev/null)"
+    sleep "$poll"
+    waited=$((waited + poll))
   done
-  held=1
-  echo "$branch $(date -u +%FT%TZ)" > "$lock/owner"
+}
+
+# Tells every ship taken along that the train disbanded; they wait for the lock again and ship alone.
+disband() {
+  local e
+  echo "train disbanded ($1): every ship goes on alone"
+  for e in "${boarded[@]}"; do [[ -d "$e" ]] && answer "$e" disband - "$1"; done
+  boarded=()
+  solo=1
+}
+
+# The train, holding the lock with origin/main fetched: the other waiting ships (validated, alive, not alone after a disbanded
+# train; at most SHIP_TRAIN_MAX, oldest first) are taken along. One commit with origin/main and every ship's commit as parents
+# (the tree of merging them in turn, git merge-tree: nothing is checked out) is validated on its own codex/train-* branch and
+# pushed to main. Returns 0 when the train reached main (full is its commit), 1 when there was nobody to take along or the
+# train disbanded (this ship goes on alone), 3 when main moved outside ship or the push failed (this ship stops as before).
+train() {
+  [[ "$train_on" == 1 && -z "$solo" && -d "$queue" ]] || return 1
+  local e sha tree tip current train_sha train_branch names="$branch" parents=() status
+  # An entry whose heartbeat stopped an hour ago belongs to a ship that was killed without its exit trap: drop it.
+  for e in "$queue"/*; do
+    [[ -d "$e" && -z "$(find "$e/alive" -mmin -60 2>/dev/null)" && -n "$(find "$e" -maxdepth 0 -mmin +60 2>/dev/null)" ]] && rm -rf "$e"
+  done
+  for e in "$queue"/*; do
+    [[ -d "$e" && -f "$e/sha" && ! -f "$e/boarded" && ! -f "$e/result" && ! -f "$e/solo" ]] || continue
+    [[ -n "$(find "$e/alive" -mmin -2 2>/dev/null)" ]] || continue
+    sha="$(cat "$e/sha")"
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+    git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+    ((${#boarded[@]} < train_max)) || break
+    printf '%s %s\n' "$ship_id" "$branch" > "$e/boarded"
+    boarded+=("$e")
+  done
+  ((${#boarded[@]})) || return 1
+  for e in "${boarded[@]}"; do names+=" $(cat "$e/branch")"; done
+  echo "train: $names"
+  tip="$(git rev-parse origin/main)"
+  current="$tip"
+  tree="$(git rev-parse "$tip^{tree}")"
+  for sha in "$full" $(for e in "${boarded[@]}"; do cat "$e/sha"; done); do
+    git merge-base --is-ancestor "$sha" "$current" && continue
+    if ! tree="$(git merge-tree --write-tree --no-messages "$current" "$sha" 2>/dev/null)"; then
+      disband "merging $sha conflicts"
+      return 1
+    fi
+    tree="$(head -n 1 <<<"$tree")"
+    current="$(git commit-tree "$tree" -p "$current" -p "$sha" -m "train step")" || { disband "git commit-tree failed"; return 1; }
+    parents+=(-p "$sha")
+  done
+  ((${#parents[@]})) || { disband "nothing new to merge"; return 1; }
+  train_sha="$(git commit-tree "$tree" -p "$tip" "${parents[@]}" -m "Ship train: $names")" || { disband "git commit-tree failed"; return 1; }
+  train_branch="codex/train-$(tr '/' '-' <<<"${branch#codex/}")-$(date -u +%Y%m%d%H%M%S)"
+  echo "train: sha=$train_sha branch=$train_branch"
+  validate "$train_sha" "$train_branch" nofast || { disband "the train failed Validate"; return 1; }
+  for e in "${boarded[@]}"; do
+    [[ -d "$e" && -n "$(find "$e/alive" -mmin -2 2>/dev/null)" ]] || { disband "$(cat "$e/branch" 2>/dev/null || echo a ship) stopped"; return 1; }
+  done
+  git fetch -q origin main
+  if ! git merge-base --is-ancestor origin/main "$train_sha"; then
+    disband "main moved outside ship"
+    echo "not pushed: main moved outside ship"
+    git log --oneline -3 origin/main
+    return 3
+  fi
+  git push -q origin "$train_sha:refs/heads/main"
+  status=$?
+  if ((status != 0)); then disband "the push to main failed"; echo "not pushed"; return 3; fi
+  for e in "${boarded[@]}"; do answer "$e" pushed "$train_sha" "$names"; done
+  boarded=()
+  full="$train_sha"
+  echo "sha=$full"
+  echo "pushed (train: $names)"
+  return 0
 }
 
 # Files generated from other sources. A merge with main that conflicts in nothing else is finished by generating them again
@@ -166,22 +316,33 @@ merge_main() {
 # 1. Validate the commit as it is, in parallel with other ships, so a failing test shows up without queueing.
 validate || exit 1
 
-# 2. Queue for main.
-acquire
-# Only main is needed here; a plain fetch also pulls the ~200 codex/** branches every ship.
-git fetch -q origin main
-if ! git merge-base --is-ancestor origin/main "$full"; then
-  echo "main moved: merging origin/main"
-  git log --oneline -3 origin/main
-  merge_main || exit 1
-  full=$(git rev-parse HEAD)
-  echo "sha=$full"
-  validate || { echo "not pushed: the merge with main failed Validate"; exit 1; }
+# 2. Alone: merge a moved main, validate the merge, push.
+ship_alone() {
+  # Only main is needed here; a plain fetch also pulls the ~200 codex/** branches every ship.
   git fetch -q origin main
-  git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
+  if ! git merge-base --is-ancestor origin/main "$full"; then
+    echo "main moved: merging origin/main"
+    git log --oneline -3 origin/main
+    merge_main || exit 1
+    full=$(git rev-parse HEAD)
+    echo "sha=$full"
+    validate || { echo "not pushed: the merge with main failed Validate"; exit 1; }
+    git fetch -q origin main
+    git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
+  fi
+  git push -q origin "$full:refs/heads/main" && echo "pushed" || { echo "not pushed"; exit 1; }
+}
+
+# 3. Queue for main: alone, as the train that takes the other waiting ships along, or taken along by another's train.
+acquire
+if (($? != 2)); then
+  git fetch -q origin main
+  train
+  status=$?
+  ((status == 3)) && exit 1
+  ((status == 0)) || ship_alone
+  release
 fi
-git push -q origin "$full:refs/heads/main" && echo "pushed" || { echo "not pushed"; exit 1; }
-release
 
 # Live: caddy runs the commit, and api and worker run it too, or (a web-only release, deploy/scripts/fast-deploy.sh)
 # they still run one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
@@ -222,6 +383,8 @@ deploy_failure_check() {
   failure_seen="$id:$attempt"
   if [[ -n "$rerun_attempt" ]]; then
     echo "deploy rerun: run $id failed again (attempt $attempt); not rerun again"
+  elif grep -qxF 'SSH never connected|failure' <<<"$steps" && [[ -n "${no_rerun:-}" ]]; then
+    echo "deploy rerun: run $id left to the ship whose train took this commit along"
   elif grep -qxF 'SSH never connected|failure' <<<"$steps"; then
     rerun_attempt="$attempt"
     if gh run rerun "$id" --failed >/dev/null 2>&1; then
@@ -235,11 +398,11 @@ deploy_failure_check() {
 }
 
 images=""
-for _ in $(seq 1 80); do
+for _ in $(seq 1 "${SHIP_LIVE_TRIES:-80}"); do
   images=$("${sshx[@]}" "$host" "ravencia-ro images" 2>/dev/null | tr '\n' ' ')
   is_live "$images" && { echo "live: $images"; exit 0; }
   deploy_failure_check
-  sleep 30
+  sleep "${SHIP_LIVE_POLL_SECONDS:-30}"
 done
 echo "not live yet: $images"
 exit 1

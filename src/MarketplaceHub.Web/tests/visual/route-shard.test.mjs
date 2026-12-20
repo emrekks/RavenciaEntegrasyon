@@ -19,8 +19,8 @@ describe('route slices of the ui-design jobs', () => {
   it('every route in the time table is a route of routes.mjs (a renamed route keeps its measured time)', () => {
     expect(Object.keys(ROUTE_SECONDS).filter(name => !all.includes(name))).toEqual([])
   })
-  it('the six slices of CI differ by less than the heaviest route', () => {
-    const totals = Array.from({ length: 6 }, (_, index) => shardRoutes(index, 6).reduce((sum, name) => sum + routeSeconds(name), index === 0 ? 30 : 0))
+  it('the eight slices of CI differ by less than the heaviest route', () => {
+    const totals = Array.from({ length: 8 }, (_, index) => shardRoutes(index, 8).reduce((sum, name) => sum + routeSeconds(name), index === 0 ? 30 : 0))
     expect(Math.max(...totals) - Math.min(...totals)).toBeLessThan(Math.max(...all.map(routeSeconds)))
   })
   it('route names are unique (a name stands for one route in --only)', () => {
