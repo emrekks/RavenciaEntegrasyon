@@ -90,11 +90,10 @@ services:
       # nothing is set on the host. On: this default "true" in a release, or MARKETPLACEHUB_WAL_DELTA_DRIVE=true in production.env
       # and a redeploy; compose passes only the variables named here.
       OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"
-      # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceVerifier / SharedReferenceReads): empty is the code
-      # default (all three on: Writes and Verify since 19 Dec 2026, Reads since 20 Dec); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*)
-      # and a redeploy overrides it. Docs: ISLEYIS-KILAVUZU 2.13.
+      # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceReads): empty is the code default (both on: Writes
+      # since 19 Dec 2026, Reads since 20 Dec); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*) and a redeploy
+      # overrides it. The daily verifier (and its Verify switch) went with D7 on 20 Dec 2026. Docs: ISLEYIS-KILAVUZU 2.13.
       References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"
-      References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"
       References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"
       # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
       # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).

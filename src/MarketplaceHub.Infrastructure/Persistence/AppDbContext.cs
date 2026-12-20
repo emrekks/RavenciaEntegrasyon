@@ -189,7 +189,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        // Trigram indexes (the brand name search on integration.reference_items).
+        // Trigram indexes (the brand name search on integration.shared_reference_items).
         builder.HasPostgresExtension("pg_trgm");
         // The Turkish case folding of list searches (TurkishSearchText.Folded): a function mapping, no schema change.
         TurkishSearchText.MapFolded(builder);

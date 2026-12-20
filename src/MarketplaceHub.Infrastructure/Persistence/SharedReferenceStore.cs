@@ -42,7 +42,7 @@ internal static class SharedReferenceScopes
     public static bool IsShared(string platformCode, string resourceType) =>
         SharedPlatforms.Contains(platformCode) && SharedResourceTypes.Contains(resourceType);
 
-    // The SQL IN list of the shared platforms (constants only), for the verifier's scan.
+    // The SQL IN list of the shared platforms (constants only), for the fill's scan (SharedReferenceBackfill).
     internal static IReadOnlyCollection<string> Platforms => SharedPlatforms;
 }
 

@@ -167,7 +167,7 @@ run_gate 2 "no usable base is an error" "" HEAD
 echo "the real table"
 cd "$repository_root"
 run_gate 0 "the real table parses and compares" HEAD HEAD
-for family in offer-write-shadow offer-write-mirror tenant-filter-shadow shared-reference-store save-hook-budgets; do
+for family in offer-write-shadow offer-write-mirror tenant-filter-shadow save-hook-budgets; do
   assert_contains "$out" "  $family: " "the real family $family is read"
 done
 cd "$repo"
