@@ -116,6 +116,14 @@ public sealed record PlatformProfile
     /// </summary>
     public bool ReadsCardAttributes { get; init; }
 
+    /// <summary>
+    /// The sale-state reasons (ListingSaleState) a catalog read names for which the marketplace refuses every price and stock write
+    /// of the listing, so no send carries it while its link reads so (SaleClosedPriceStock). Trendyol: a blacklisted listing. Live
+    /// 13-19 Dec 2026 (integration.price_stock_send_log, 7 days): BLACKLISTED 8 of 8 sends REJECTED with "Satışa kapatılan ürünlerin
+    /// fiyat stoğu güncellenemez.", stock alone too; ARCHIVED 55 of 55 and STOCK_ZERO 1,423 of 1,423 APPLIED, so those still go.
+    /// </summary>
+    public IReadOnlyList<string> SaleReasonsRefusingPriceStock { get; init; } = [];
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -125,6 +133,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true,
+            SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted],
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,

@@ -113,6 +113,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         if (connection is null) return ServiceResult<PriceInventoryDraft>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var invalid = new List<InvalidPriceInventoryOffer>();
         listingPending.Clear();
+        saleClosed.Clear();
         var resend = options.ResendVariantIds?.Distinct().ToArray();
         heldPrices = options.PriceHeldVariantIds is { Count: > 0 } held ? held.ToHashSet() : [];
         observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
@@ -162,6 +163,22 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // The stock codes the last build left out because Hepsiburada has not shown their listing yet (LISTING_PENDING).
     public IReadOnlyList<string> ListingPendingSkus => listingPending;
     internal readonly List<string> listingPending = [];
+
+    // The variants the last build left out because the marketplace closed their listing for a reason under which it refuses every
+    // price and stock write (SaleClosedPriceStock: Trendyol's blacklist), with the reason their link reads.
+    public IReadOnlyList<(Guid VariantId, string Sku, string Reason)> SaleClosed => saleClosed;
+    internal readonly List<(Guid VariantId, string Sku, string Reason)> saleClosed = [];
+
+    // The offers the last build left out, each with why: the invalid ones and those closed for good ("Stok ve Fiyatı Gönder" shows it per row).
+    internal IReadOnlyList<InvalidPriceInventoryOffer> InvalidOrSaleClosed(string platformCode) =>
+        [.. InvalidOffers, .. saleClosed.Select(x => new InvalidPriceInventoryOffer(x.VariantId, x.Sku, SaleClosedPriceStock.Code, SaleClosedPriceStock.Note(platformCode, x.Reason)))];
+
+    // What a send whose build had nothing to send says: everything left out waits for its Hepsiburada listing, or is closed for good
+    // on the marketplace (SaleClosedPriceStock: Trendyol's blacklist); else a plain success.
+    internal JobExecutionResult NothingBuiltResult(string? platformCode) =>
+        listingPending.Count > 0 ? JobExecutionResult.SuccessWithNote("HEPSIBURADA_LISTING_PENDING", PriceStockService.ListingPendingNote(listingPending))
+        : saleClosed.Count > 0 ? JobExecutionResult.SuccessWithNote(SaleClosedPriceStock.Code, SaleClosedPriceStock.SkippedNote(platformCode, [.. saleClosed.Select(x => x.Sku)]))
+        : JobExecutionResult.Success();
 
     // An automatic build that left offers out: with other lines to send they ride along on the draft; with none, the
     // first one is the build's outcome (the dispatch reports it as an issue, as before).

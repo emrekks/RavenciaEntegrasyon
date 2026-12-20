@@ -416,10 +416,15 @@ internal sealed class MarketplaceComparisonJob(
             }
             else
             {
-                var skip = PlatformSkipNote(connection.PlatformCode, link) ?? MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
-                    ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
+                // A listing closed for a reason under which the marketplace refuses every price and stock write (SaleClosedPriceStock:
+                // Trendyol's blacklist) is skipped by every send: its difference, and an unknown it would answer none for, is its own group.
+                var closedForGood = SaleClosedPriceStock.Refuses(connection.PlatformCode, remote.SaleState, remote.SaleStateReason);
+                var skip = closedForGood ? MarketplaceComparisonNotes.SaleClosedRefused
+                    : PlatformSkipNote(connection.PlatformCode, link) ?? MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
+                        ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
                 var outcome = MarketplaceComparisonCells.RowOutcome(cells);
-                row.Outcome = outcome == MarketplaceComparisonOutcomes.Different && skip is not null ? MarketplaceComparisonOutcomes.Skipped : outcome;
+                row.Outcome = (outcome == MarketplaceComparisonOutcomes.Different || closedForGood && outcome == MarketplaceComparisonOutcomes.Unreadable) && skip is not null
+                    ? MarketplaceComparisonOutcomes.Skipped : outcome;
                 row.Direction = stockCell?.Direction;
                 row.Difference = stockCell?.Difference;
                 row.Note = row.Outcome == MarketplaceComparisonOutcomes.Skipped ? skip

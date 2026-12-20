@@ -294,6 +294,8 @@ public static class MarketplaceComparisonNotes
     public const string LinkSkipped = "Bağ pazaryerinde bulunamadı/reddedildi: stok gönderimi bu ilanı atlıyor";
     public const string ListingArchived = "İlan pazaryerinde arşivde: stok gönderimi satışı açmaz";
     public const string ListingClosed = "İlan pazaryerinde satışa kapalı: stok gönderimi satışı açmaz";
+    // SaleClosedPriceStock (owner, 20 Dec 2026): Trendyol refuses every price and stock write of a blacklisted listing.
+    public const string SaleClosedRefused = "İlan pazaryerinde kara listede: pazaryeri fiyat ve stok güncellemesini reddeder, gönderilmez";
 }
 
 // İşlem Takibi › Pazaryeri Karşılaştırması: the start window, the runs and a run's result.
