@@ -16,7 +16,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     public async Task BrandReferenceSync_AnUnchangedListWritesNoRowAndAChangedOneIsStoredWhole()
     {
         var tenant = NewTenant("brand-stream");
-        var connection = NewQuestionConnection(tenant);
+        var connection = NewBrandListConnection(tenant);
         static RemoteReferenceItem Brand(string id, string name) => new("BRANDS", id, null, name, name, 0, false, true, $$"""{"id":{{id}},"name":"{{name}}"}""");
         RemoteReferenceItem[] list = [Brand("101", "Ravencia"), Brand("102", "Çiçek"), Brand("103", "İpek"), Brand("104", "Şal")];
         await using (var seed = fixture.CreateContext())
@@ -92,7 +92,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     private async Task<string> FreshBrandHashAsync(IReadOnlyList<RemoteReferenceItem> items)
     {
         var tenant = NewTenant("brand-stream-fresh");
-        var connection = NewQuestionConnection(tenant);
+        var connection = NewBrandListConnection(tenant);
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
