@@ -146,8 +146,11 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await transaction.RollbackAsync();
     }
 
+    // The rollback setting (References:SharedStore:ConnectionWrites) turned on after D6 ran: a read writes the connection's rows as before
+    // D6 and copies them. A mapping its new list cannot hold keeps the entry read before the copy moved the store (RETIRED-), and a list
+    // read again unchanged gets its rows back, so every list has its rows again after its next read.
     [PostgreSqlFact]
-    public async Task D6_TheRollbackSetting_WritesTheConnectionsRowsAsBefore_AndCopiesThem()
+    public async Task D6_TheRollbackSetting_WritesTheConnectionsRowsAsBefore_KeepsEveryMappingsEntry_AndGivesAnUnchangedListItsRowsBack()
     {
         var environment = NewEnvironment();
         await using var db = fixture.CreateContext();
@@ -156,18 +159,33 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         RemoteReferenceItem[] first = [Category("5", "Ayakkabı"), Category("6", "Çanta")];
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", first, StoreOnly)).Succeeded);
         Assert.Equal(0, await OwnRowsAsync(db, tenant.Id));
+        var rowless = await CurrentAsync(db, connection, "CATEGORIES");
+        var (_, staying) = await MapCategoryAsync(db, tenant, connection, rowless.Id, "5");
+        var (_, changing) = await MapCategoryAsync(db, tenant, connection, rowless.Id, "6");
 
-        // The setting turned on after D6 ran: the same list again keeps its rowless snapshot, which still reads the store (never empty).
+        // The setting on, the list changed: the new list goes into the connection's rows and is copied into the store. The mapping whose
+        // entry changed cannot move; its earlier list keeps no rows and the copy moves the store, so it keeps the entry it was verified on.
         var back = Switches(connectionWrites: true);
-        Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", first, back)).Succeeded);
-        Assert.Equal(0, await OwnRowsAsync(db, tenant.Id));
-        Assert.Equal(["5", "6"], (await db.ReferenceEntriesOf(tenant.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
-
-        // A changed list is written into the connection's rows as before D6 and copied into the store.
-        Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", [.. first, Category("7", "Cüzdan")], back)).Succeeded);
+        RemoteReferenceItem[] changed = [Category("5", "Ayakkabı"), Category("6", "Çanta ve Valiz"), Category("7", "Cüzdan")];
+        Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", changed, back)).Succeeded);
         var current = await CurrentAsync(db, connection, "CATEGORIES");
         Assert.Equal(3, await db.ReferenceItems.CountAsync(x => x.TenantId == tenant.Id && x.SnapshotId == current.Id));
         Assert.Equal((current.ContentHash, 3), ((await ListAsync(db, environment, "CATEGORIES")).ContentHash, (await ListAsync(db, environment, "CATEGORIES")).ItemCount));
+        Assert.Equal(current.Id, (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == staying.Id)).SnapshotId);
+        var kept = (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == changing.Id)).SnapshotId;
+        Assert.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, (await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == kept)).ContentHash, StringComparison.Ordinal);
+        Assert.Equal("Çanta", Assert.Single(await db.ReferenceEntriesOf(tenant.Id).Where(x => x.SnapshotId == kept).ToListAsync()).Name);
+        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+
+        // D6 again: the store holds exactly this list, so the connection's rows of it go.
+        Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", changed, StoreOnly)).Succeeded);
+        Assert.Equal(0, await db.ReferenceItems.CountAsync(x => x.TenantId == tenant.Id && x.SnapshotId == current.Id));
+        Assert.Equal(["5", "6", "7"], (await db.ReferenceEntriesOf(tenant.Id).Where(x => x.SnapshotId == current.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
+
+        // The setting on again, the list unchanged: its snapshot gets its rows back (the rollback really restores them).
+        Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", changed, back)).Succeeded);
+        Assert.Equal(current.Id, (await CurrentAsync(db, connection, "CATEGORIES")).Id);
+        Assert.Equal(["5", "6", "7"], (await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.SnapshotId == current.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
         Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
         await transaction.RollbackAsync();
     }
@@ -247,8 +265,10 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await transaction.RollbackAsync();
     }
 
-    // A brand list read before D6 keeps its own rows until D7 removes them: the in-place difference of a D6 read keeps them equal to the
-    // store's list (the same hash names both), so the brand picker with Reads off and the verifier never meet a stale list.
+    // A brand list read before D6 keeps its own rows until D7 removes them: a D6 read of it takes the connection's diff path (the rows
+    // change in place, the copy follows), so the brand picker with Reads off and the verifier never meet a stale list. When another
+    // connection still reads the store's version, the copy waits (Kept) and the rows hold the newer list; the other connection's own
+    // read of it then moves the store, and both name one list again.
     [PostgreSqlFact]
     public async Task D6_ABrandListReadBeforeD6_KeepsItsOwnRowsEqualToTheStoresList()
     {
@@ -256,14 +276,27 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var (tenant, connection) = await AddAsync(db, NewConnection("shared-ref-d6-before", PlatformCodes.Trendyol, environment));
+        var (otherTenant, other) = await AddAsync(db, NewConnection("shared-ref-d6-before-other", PlatformCodes.Trendyol, environment));
         var brands = Enumerable.Range(0, 120).Select(i => Brand($"P{i:D4}", $"Marka {i}")).ToList();
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, Switches(connectionWrites: true))).Succeeded);
         Assert.Equal(120, await OwnRowsAsync(db, tenant.Id));
+        Assert.True((await ReadAsync(db, other, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
+        Assert.Equal(0, await OwnRowsAsync(db, otherTenant.Id));
+        var stamps = await StampMapAsync(db, environment);
 
         var next = brands.Where(x => x.ExternalId != "P0005").Select(x => x.ExternalId == "P0009" ? Brand("P0009", "Yeni Ad") : x).Append(Brand("P9999", "Eklenen")).ToList();
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", next, StoreOnlyBrands(diff: true))).Succeeded);
+        // The other connection still reads the store's version: the store stays, the connection's rows hold the newer list.
+        Assert.Equal(stamps, await StampMapAsync(db, environment));
+        Assert.Contains(await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ResourceType == "BRANDS").ToListAsync(), x => x is { ExternalId: "P0009", Name: "Yeni Ad" });
+        Assert.Equal(SharedReferenceVerifier.Outcome.Different, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+
+        // The other connection meets the newer list on its own read and moves the store to it.
+        Assert.True((await ReadAsync(db, other, """{"resourceType":"BRANDS"}""", next, StoreOnlyBrands(diff: true))).Succeeded);
+        Assert.Equal(0, await OwnRowsAsync(db, otherTenant.Id));
         var snapshot = await CurrentAsync(db, connection, "BRANDS");
         var list = await ListAsync(db, environment, "BRANDS");
+        Assert.Equal(list.ContentHash, (await CurrentAsync(db, other, "BRANDS")).ContentHash);
         Assert.Equal((snapshot.ContentHash, 120), (list.ContentHash, list.ItemCount));
         var own = await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.SnapshotId == snapshot.Id).OrderBy(x => x.ExternalId)
             .Select(x => new SharedRow(x.ExternalId, x.ParentExternalId, x.Name, x.NormalizedName, x.PayloadHash)).ToListAsync();
@@ -271,49 +304,6 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.Contains(own, x => x is { ExternalId: "P0009", Name: "Yeni Ad" });
         Assert.DoesNotContain(own, x => x.ExternalId == "P0005");
         Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
-        await transaction.RollbackAsync();
-    }
-
-    // Two connections of one marketplace share the list: the later read is the store's list; the other connection reads it too and is
-    // never left empty, its snapshot is never copied over the store, and a part of a list read by one never removes the rest.
-    [PostgreSqlFact]
-    public async Task D6_TwoConnectionsShareTheList_OnesReadNeverEmptiesTheOthers_AndAShrunkReadChangesNothing()
-    {
-        var environment = NewEnvironment();
-        await using var db = fixture.CreateContext();
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var (first, a) = await AddAsync(db, NewConnection("shared-ref-d6-a", PlatformCodes.Hepsiburada, environment));
-        var (second, b) = await AddAsync(db, NewConnection("shared-ref-d6-b", PlatformCodes.Hepsiburada, environment));
-        Assert.True((await ReadAsync(db, a, """{"resourceType":"CATEGORIES"}""", [Category("1", "Giyim"), Category("2", "Ev")], StoreOnly)).Succeeded);
-        RemoteReferenceItem[] newer = [Category("1", "Giyim"), Category("2", "Ev ve Yaşam"), Category("3", "Spor")];
-        Assert.True((await ReadAsync(db, b, """{"resourceType":"CATEGORIES"}""", newer, StoreOnly)).Succeeded);
-
-        // A's snapshot still names the older list; it is current and keeps no rows, so A reads the store's list (the newer one).
-        var ofA = await CurrentAsync(db, a, "CATEGORIES");
-        Assert.NotEqual(ofA.ContentHash, (await ListAsync(db, environment, "CATEGORIES")).ContentHash);
-        Assert.Equal(["1", "2", "3"], (await db.ReferenceEntriesOf(first.Id).Where(x => x.SnapshotId == ofA.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
-        Assert.NotNull(await SharedReferenceReads.ListForAsync(db, first.Id, a.Id, "CATEGORIES", "", ofA.ContentHash, ofA.ItemCount, CancellationToken.None, ofA.Id));
-        // Neither the fill nor a copy ever takes A's rowless snapshot over the store.
-        var stamps = await SharedStampsAsync(db, environment);
-        Assert.Empty(await SharedReferenceBackfill.CandidatesAsync(db, CancellationToken.None, first.Id));
-        Assert.Equal(SharedReferenceCopy.Skipped, await new SharedReferenceStore(db, fixture.TimeProvider, null).CopyAsync(first.Id, ofA.Id, CancellationToken.None));
-        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
-
-        // A reads the newer list: nothing is written to the store, A's snapshot now names it.
-        Assert.True((await ReadAsync(db, a, """{"resourceType":"CATEGORIES"}""", newer, StoreOnly)).Succeeded);
-        Assert.Equal(stamps, await SharedStampsAsync(db, environment));
-        Assert.Equal((await ListAsync(db, environment, "CATEGORIES")).ContentHash, (await CurrentAsync(db, a, "CATEGORIES")).ContentHash);
-
-        // Brands: A stores 200; B's read of 10 is a part of the list (the shrink rule against the store's 200): refused, nothing changes.
-        var brands = Enumerable.Range(0, 200).Select(i => Brand($"H{i:D4}", $"Marka {i}")).ToList();
-        Assert.True((await ReadAsync(db, a, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
-        var brandStamps = await SharedStampsAsync(db, environment);
-        var shrunk = await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", brands.Take(10).ToList(), StoreOnlyBrands(diff: true));
-        Assert.False(shrunk.Succeeded);
-        Assert.Equal(ReferenceSyncService.BrandListShrankCode, shrunk.ErrorCode);
-        Assert.Equal(brandStamps, await SharedStampsAsync(db, environment));
-        Assert.Equal(200, (await ListAsync(db, environment, "BRANDS")).ItemCount);
-        _ = second;
         await transaction.RollbackAsync();
     }
 

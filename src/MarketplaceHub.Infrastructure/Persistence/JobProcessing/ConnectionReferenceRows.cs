@@ -1,0 +1,67 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// ARC-010 D6: a connection's own rows of a reference list (integration.reference_items). Since D6 a shared list keeps none while the
+// store holds it; a read writes them when the store cannot take its list (another connection still reads the store's version:
+// SharedReferenceHolders), with the rollback setting (References:SharedStore:ConnectionWrites), and for Shopify's own types.
+internal static class ConnectionReferenceRows
+{
+    public static Task<bool> AnyAsync(AppDbContext db, Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
+        db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshotId, cancellationToken);
+
+    // The read's list (ordered, one entry per id) as the snapshot's rows, as every read wrote them before D6.
+    public static void Add(AppDbContext db, Guid tenantId, Guid connectionId, Guid snapshotId, string resourceType, IReadOnlyList<RemoteReferenceItem> ordered)
+    {
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var item = ordered[index];
+            db.ReferenceItems.Add(new ReferenceItem
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                SnapshotId = snapshotId,
+                ResourceType = resourceType,
+                ExternalId = item.ExternalId,
+                ParentExternalId = item.ParentExternalId,
+                Name = item.Name,
+                NormalizedName = item.Name.Trim().ToUpperInvariant(),
+                Path = item.Path,
+                Depth = item.Depth,
+                IsLeaf = item.IsLeaf,
+                IsActive = item.IsActive,
+                IsRequired = item.IsRequired,
+                AllowsCustomValue = item.AllowsCustomValue,
+                AllowsMultipleValues = item.AllowsMultipleValues,
+                PayloadHash = TextValues.Sha256Hex(item.RawJson),
+                SortOrder = index
+            });
+        }
+    }
+
+    // A staged list kept on the connection whose content an existing snapshot already names: that snapshot takes the rows (it kept
+    // none: its list lived in the store) before the staging snapshot goes.
+    public static Task MoveAsync(AppDbContext db, Guid tenantId, Guid fromSnapshotId, Guid toSnapshotId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE integration.reference_items SET "SnapshotId" = {toSnapshotId} WHERE "TenantId" = {tenantId} AND "SnapshotId" = {fromSnapshotId}
+            """, cancellationToken);
+
+    private static IQueryable<ReferenceSnapshot> CurrentBrandSnapshot(AppDbContext db, Guid tenantId, Guid connectionId) =>
+        db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "BRANDS" && x.ScopeExternalId == "" && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt);
+
+    public static async Task<bool> CurrentBrandSnapshotKeepsRowsAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var current = await CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+        return current is { } id && await AnyAsync(db, tenantId, id, cancellationToken);
+    }
+
+    // The count of the connection's current brand list: a snapshot that keeps no rows of its own (D6) reads the store's version, which
+    // has this many entries, so the shrink rule holds against it as against the rows of a snapshot that has them.
+    public static Task<int> CurrentBrandSnapshotCountAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken);
+}

@@ -10,11 +10,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   1. the shared list (integration.shared_reference_items), when the store holds the snapshot's list: the same marketplace,
 //      environment, region, kind and scope, and the same ContentHash and entry count as the connection's snapshot. The entry
 //      carries the snapshot's TenantId, ConnectionId and SnapshotId, and an Id made from the snapshot and the marketplace's id
-//      (stable from read to read, never a reference_items id);
-//      since D6 (SharedReferenceWriter) also when the snapshot is current and keeps no rows of its own: its list lives in the store only,
-//      and the store's list of its key is read whatever version it holds (another connection of the marketplace may have read it since);
+//      (stable from read to read, never a reference_items id). Since D6 (SharedReferenceWriter) a read of a shared list keeps no rows
+//      on the connection: its list is the store's, and the store's version never moves while another connection still reads it
+//      (SharedReferenceHolders), so a snapshot that keeps no rows always finds its own version here (a mapping's earlier snapshot whose
+//      version moved on with its own connection's read has its entry kept in a RETIRED- list: ReferenceMappingArchive);
 //   2. otherwise the connection's own rows (integration.reference_items): Shopify's store-own types, a kept RETIRED- list, a
-//      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's newer read of).
+//      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's version of: that connection keeps
+//      its newer read in its own rows until no other connection reads the store's version).
 // The same snapshot gives the same entries either way (the store's copy is entry for entry the snapshot's, which the daily
 // verifier checks), so nothing a reader returns changes. A read of a shared list writes it into the store (D6, SharedReferenceWriter;
 // the connection keeps its snapshot row), or with References:SharedStore:ConnectionWrites into reference_items as before D6.
@@ -47,9 +49,7 @@ internal static class ReferenceEntries
         FROM integration.reference_snapshots s
         JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
         JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
-             AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId"
-             AND (l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
-                  OR s."IsCurrent" AND NOT EXISTS (SELECT 1 FROM integration.reference_items o WHERE o."TenantId" = s."TenantId" AND o."SnapshotId" = s."Id"))
+             AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId" AND l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
         JOIN integration.shared_reference_items i ON i."ListId" = l."Id"
         """;
 

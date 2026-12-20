@@ -107,31 +107,6 @@ internal sealed partial class ReferenceSyncService
                 ItemCount = ordered.Count
             };
             db.ReferenceSnapshots.Add(snapshot);
-            for (var index = 0; shared is null && index < ordered.Count; index++)
-            {
-                var item = ordered[index];
-                db.ReferenceItems.Add(new ReferenceItem
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenantId,
-                    ConnectionId = connectionId,
-                    SnapshotId = snapshot.Id,
-                    ResourceType = resourceType,
-                    ExternalId = item.ExternalId,
-                    ParentExternalId = item.ParentExternalId,
-                    Name = item.Name,
-                    NormalizedName = item.Name.Trim().ToUpperInvariant(),
-                    Path = item.Path,
-                    Depth = item.Depth,
-                    IsLeaf = item.IsLeaf,
-                    IsActive = item.IsActive,
-                    IsRequired = item.IsRequired,
-                    AllowsCustomValue = item.AllowsCustomValue,
-                    AllowsMultipleValues = item.AllowsMultipleValues,
-                    PayloadHash = Hash(item.RawJson),
-                    SortOrder = index
-                });
-            }
         }
         else
         {
@@ -139,9 +114,24 @@ internal sealed partial class ReferenceSyncService
             snapshot.FetchedAt = now;
             snapshot.SourceVersion = sourceVersion;
         }
-        var previous = shared is null ? null : await shared.PreviousMappedItemsAsync(snapshot.Id, cancellationToken);
+        // The entries the connection's mappings on its earlier snapshots point at, read before the list changes (D6: those snapshots may
+        // keep no rows of their own; their entries are the store's version until it moves).
+        var previous = await ReferenceMappingArchive.PreviousEntriesAsync(db, tenantId, connectionId, resourceType, scope, snapshot.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        if (shared is not null) await shared.WriteAsync(ordered, contentHash, sourceVersion, now, cancellationToken);
+        var ownRows = await ConnectionReferenceRows.AnyAsync(db, tenantId, snapshot.Id, cancellationToken);
+        // D6: a shared list goes into the store. The connection keeps rows of it only when another connection still reads the store's
+        // other version (SharedReferenceHolders: WriteAsync false) or the read keeps the connection's rows (shared null: the rollback
+        // setting, the store off, Shopify); a snapshot without rows then gets them, a list read again unchanged included.
+        if (shared is not null && await shared.WriteAsync(ordered, contentHash, sourceVersion, now, cancellationToken))
+        {
+            // The store holds exactly this list now: rows the snapshot still keeps (read before D6) are the same entries; they go.
+            if (ownRows) await shared.DropConnectionRowsAsync(snapshot.Id, cancellationToken);
+        }
+        else if (!ownRows)
+        {
+            ConnectionReferenceRows.Add(db, tenantId, connectionId, snapshot.Id, resourceType, ordered);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, resourceType, scope, snapshot, now, cancellationToken, previous);
         // A category's attribute or value list just arrived: fill it from the connection-wide templates.
         if (resourceType == "CATEGORY_ATTRIBUTES")
@@ -149,7 +139,7 @@ internal sealed partial class ReferenceSyncService
         else if (resourceType == "ATTRIBUTE_VALUES")
             await MappingTemplateFiller.FillValuesAsync(db, tenantId, connectionId, scope, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        if (shared is not null) await shared.RetireUnreadableMappingsAsync(previous!, snapshot.Id, now, cancellationToken);
+        await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, resourceType, scope, previous, snapshot.Id, now, cancellationToken);
         if (sharedStore is not null && shared is null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
@@ -233,7 +223,7 @@ internal sealed partial class ReferenceSyncService
             .Select(x => x.Id)
             .ToHashSetAsync(cancellationToken);
         var activeLocalIds = await loadActiveLocalIds(mappings.Select(x => x.LocalId).Distinct().ToArray(), cancellationToken);
-        // D6: a shared list written into the store before this point was read beforehand (SharedReferenceWriter.PreviousMappedItemsAsync).
+        // D6: a shared list written into the store before this point was read beforehand (ReferenceMappingArchive.PreviousEntriesAsync).
         var previousByMapping = preloaded ?? (await db.ReferenceEntriesOf(tenantId)
             .Where(x => x.TenantId == tenantId && x.ResourceType == resourceType
                 && validOldSnapshotIds.Contains(x.SnapshotId) && externalIds.Contains(x.ExternalId))
@@ -330,11 +320,17 @@ internal sealed partial class ReferenceSyncService
     {
         // Kuyruk Faz 1B (27 Nov 2026): with the switch on (the default) a list read again changes the current snapshot in
         // place, row by row (ReferenceSyncService.BrandDiff); the first list of a connection is still stored whole below.
-        // D6: a shared brand list is compared with the store's list and changed there (SharedReferenceWriter.SyncBrandsByDiffAsync).
+        // D6: a shared brand list the connection keeps no rows of is compared with the store's list and changed there
+        // (SharedReferenceWriter.SyncBrandsByDiffAsync). A connection that still keeps its rows (read before D6, or with the rollback
+        // setting) takes the connection's diff path, its rows change in place and the copy follows (SharedReferenceStore.CopyAsync).
         var shared = await SharedReferenceWriter.ForAsync(db, sharedStore, tenantId, connectionId, "BRANDS", "", cancellationToken);
-        if (brandDiffWrites && (shared is null ? await SyncBrandReferencesByDiffAsync(tenantId, connectionId, correlationId, cancellationToken)
-            : await shared.SyncBrandsByDiffAsync(ReadBrandPagesAsync(tenantId, connectionId, correlationId, cancellationToken), BrandHooks(tenantId, connectionId), timeProvider, run, cancellationToken)))
-            return true;
+        if (brandDiffWrites)
+        {
+            var keepsRows = shared is null || await ConnectionReferenceRows.CurrentBrandSnapshotKeepsRowsAsync(db, tenantId, connectionId, cancellationToken);
+            if (keepsRows ? await SyncBrandReferencesByDiffAsync(tenantId, connectionId, correlationId, cancellationToken)
+                : await shared!.SyncBrandsByDiffAsync(ReadBrandPagesAsync(tenantId, connectionId, correlationId, cancellationToken), BrandHooks(tenantId, connectionId), timeProvider, run, cancellationToken))
+                return true;
+        }
         var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         // While the read agrees with the current snapshot nothing is written (MarketplaceJobProcessor.BrandReferences).
@@ -408,8 +404,10 @@ internal sealed partial class ReferenceSyncService
 
             if (itemCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
             // Scan 4 Dec 2026, B9: a list much shorter than the stored one is not taken here either (the diff path's rule);
-            // the staging rows are removed below and the stored list stays current.
-            if (stored is not null) await RefuseUntrustedBrandListAsync(tenantId, connectionId, stored.Digests.Length, itemCount, now, cancellationToken);
+            // the staging rows are removed below and the stored list stays current. D6: held against the connection's rows or, when its
+            // current snapshot keeps none (the list lives in the store), the snapshot's count: a cut read never shrinks the list it reads.
+            var heldAgainst = Math.Max(stored?.Digests.Length ?? 0, await ConnectionReferenceRows.CurrentBrandSnapshotCountAsync(db, tenantId, connectionId, cancellationToken));
+            if (heldAgainst > 0) await RefuseUntrustedBrandListAsync(tenantId, connectionId, heldAgainst, itemCount, now, cancellationToken);
             // Fewer items than the current snapshot holds: the list changed after all.
             if (staging is null && itemCount != stored!.Digests.Length) await OpenStagingAsync(itemCount);
             // Every item agreed with the current snapshot: its hash is the read's hash.
@@ -430,16 +428,21 @@ internal sealed partial class ReferenceSyncService
             current.ItemCount = itemCount;
             current.IsCurrent = true;
             if (existing is not null && stagingId is not null) db.ReferenceSnapshots.Remove(snapshots.Single(x => x.Id == stagingId));
-            // D6: the staged rows go into the store before the staging snapshot goes, the mapped entries read before the store changes.
-            var previous = shared is null ? null : await shared.PreviousMappedItemsAsync(current.Id, cancellationToken);
-            if (shared is not null) await shared.CopyFromSnapshotAsync(stagingId ?? current.Id, contentHash, itemCount, sourceVersion, now, cancellationToken);
+            // The mapped entries are read before the list changes. D6: the staged rows go into the store before the staging snapshot goes,
+            // unless another connection still reads the store's other version (CopyFromSnapshotAsync false); then, and with the rollback
+            // setting, they stay the connection's own, and an existing snapshot of the same list that keeps no rows takes them.
+            var previous = await ReferenceMappingArchive.PreviousEntriesAsync(db, tenantId, connectionId, "BRANDS", "", current.Id, cancellationToken);
+            var copied = shared is not null && await shared.CopyFromSnapshotAsync(stagingId ?? current.Id, contentHash, itemCount, sourceVersion, now, cancellationToken);
+            if (!copied && existing is not null && stagingId is { } moving
+                && !await ConnectionReferenceRows.AnyAsync(db, tenantId, existing.Id, cancellationToken))
+                await ConnectionReferenceRows.MoveAsync(db, tenantId, moving, existing.Id, cancellationToken);
             // A taken list ends an earlier refused shrink (and uses up an approval of it), as on the diff path.
             if (issues is not null) await issues.ResolveAsync(tenantId, BrandListShrankIssueKey(connectionId), now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            if (shared is not null && existing is null && stagingId is { } staged) await shared.DropConnectionRowsAsync(staged, cancellationToken);
+            if (copied && existing is null && stagingId is { } staged) await shared!.DropConnectionRowsAsync(staged, cancellationToken);
             await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", current, now, cancellationToken, previous);
             await db.SaveChangesAsync(cancellationToken);
-            if (shared is not null) await shared.RetireUnreadableMappingsAsync(previous!, current.Id, now, cancellationToken);
+            await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, "BRANDS", "", previous, current.Id, now, cancellationToken);
             if (sharedStore is not null && shared is null) await sharedStore.CopyAsync(tenantId, current.Id, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return true;

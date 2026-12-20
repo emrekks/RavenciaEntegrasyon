@@ -454,13 +454,14 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
         Assert.All(after.Where(x => x.ConnectionId == shopify.Id), x => Assert.Contains(own, row => row.Id == x.Id));
         Assert.DoesNotContain(after.Where(x => x.ConnectionId == trendyol.Id), x => own.Any(row => row.Id == x.Id));
 
-        // The store holds another version of the field list than the connection's snapshot names (another connection's newer read):
-        // a current snapshot that keeps no rows of its own reads the store's list all the same (D6), never an empty list.
+        // A shared list that holds another version than the connection's snapshot (another connection's newer read) is never read for
+        // it: here, with the connection's own rows gone, its field list reads empty rather than another list. Since D6 the store's
+        // version never moves while a connection still reads it (SharedReferenceHolders), so a live snapshot never meets this.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE integration.shared_reference_lists SET "ContentHash" = 'ANOTHER' WHERE "Environment" = {environment} AND "ResourceType" = 'CATEGORY_ATTRIBUTES'
             """);
-        var attributes = await db.ReferenceEntriesOf(tenant.Id).Where(x => x.ResourceType == "CATEGORY_ATTRIBUTES").OrderBy(x => x.ExternalId).ToListAsync();
-        Assert.Equal(["beden", "renk"], attributes.Select(x => x.ExternalId));
+        var attributes = await db.ReferenceEntriesOf(tenant.Id).Where(x => x.ResourceType == "CATEGORY_ATTRIBUTES").ToListAsync();
+        Assert.Empty(attributes);
         await transaction.RollbackAsync();
     }
 

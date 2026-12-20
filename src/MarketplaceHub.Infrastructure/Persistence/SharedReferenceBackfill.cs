@@ -93,7 +93,7 @@ internal static class SharedReferenceBackfill
             {
                 case SharedReferenceCopy.Written: copied++; entries += candidate.ItemCount; break;
                 case SharedReferenceCopy.Unchanged: unchanged++; break;
-                case SharedReferenceCopy.Skipped: skipped++; break;
+                case SharedReferenceCopy.Skipped or SharedReferenceCopy.Kept: skipped++; break;
                 default: failed++; break;
             }
             db.ChangeTracker.Clear();

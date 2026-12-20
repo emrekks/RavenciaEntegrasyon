@@ -1036,13 +1036,18 @@ Tek yönlü olan şu: D6'dan sonra okunan bir listenin bağlantıda satırı yok
 Geri dönüş, en hafifinden başlayarak:
 
 1. **Tek ayar (kod aynı kalır, önerilen).** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true`
-   ve yeniden deploy (`gh workflow run deploy.yml --ref main`). Okumalar listeyi bağlantıya D6 öncesindeki gibi yazar ve ortak depoya kopyalar.
-   D6 kodu çalıştığı sürece hiçbir liste boş görünmez: satırı olmayan güncel anlık görüntü listesini ortak depodan okur; her liste bir sonraki
-   okumasında yine satırlarını alır. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__ConnectionWrites`
-   `true` vermeli; bir sonraki kategori okumasından sonra `/prod-sql` ile
-   `SELECT count(*) FROM integration.reference_items r JOIN integration.reference_snapshots s ON s."Id" = r."SnapshotId" WHERE s."IsCurrent"` artar.
+   ve yeniden deploy (`gh workflow run deploy.yml --ref main`). Ne yapar, tam olarak: o andan sonra okunan her ortak liste bağlantıya D6
+   öncesindeki gibi yazılır ve ortak depoya kopyalanır; satırı olmayan bir anlık görüntü, liste değişmemiş olsa da, bir sonraki okumasında
+   satırlarını geri alır (kategori ağacı ve markalar her gün okunur). Yeni listeye taşınamayan bir eşleme, kopya depoyu değiştirmeden önce
+   okunan kaydını `RETIRED-` anlık görüntüsünde tutar; başka bir bağlantının hâlâ okuduğu sürüm depoda değişmez (`SharedReferenceHolders`).
+   Ne yapmaz: okunmayan listeler (alan ve değer listeleri yalnız açıldıklarında okunur) satırsız kalır ve depodan okunmaya devam eder; hiçbir
+   liste boş görünmez, ama satırları geri gelmez. Hepsinin satırını hemen geri yazmak için 2. adımdaki SQL'i çalıştırın (kod geri alınmasa da
+   güvenlidir). Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__ConnectionWrites`
+   `true` vermeli; `/prod-sql` ile satırı olmayan güncel ortak liste sayısı her okumayla azalır (2. adımdan sonra 0):
+   `SELECT count(*) FROM integration.reference_snapshots s JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId" WHERE s."IsCurrent" AND c."PlatformCode" <> 'SHOPIFY' AND NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id")`.
 2. **D6 öncesi koda dönmek (kod geri alma, §2).** Önce bağlantı satırlarını ortak depodan geri yazın, sonra kodu geri alın; aksi halde D6'dan
-   sonra okunan listeler eski kodda boş görünür. Sunucuda, sahibin adımı, tek işlem (yalnız satırı olmayan güncel anlık görüntüleri doldurur,
+   sonra okunan listeler eski kodda boş görünür. Sunucuda, sahibin adımı, tek işlem (yalnız depodaki sürümü tutan ve satırı olmayan anlık
+   görüntüleri doldurur; güncel olanlar ve eşlemelerin durduğu eskiler hep böyledir;
    tekrar çalıştırmak bir şey eklemez):
 
    ```sql
@@ -1055,10 +1060,9 @@ Geri dönüş, en hafifinden başlayarak:
    FROM integration.reference_snapshots s
    JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
    JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
-        AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId"
+        AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId" AND l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
    JOIN integration.shared_reference_items i ON i."ListId" = l."Id"
-   WHERE s."IsCurrent"
-     AND NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id");
+   WHERE NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id");
    COMMIT;
    ```
 

@@ -10,8 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // connection's current snapshot is copied into the marketplace's shared list, in the same transaction, as a difference:
 //   - nothing is written while the shared list already holds the snapshot's ContentHash and item count;
 //   - otherwise the shared list row is locked (FOR UPDATE: two connections of one marketplace take turns), the entries the
-//     snapshot no longer holds are deleted, the changed ones updated (only where a content column IS DISTINCT FROM it;
-//     SortOrder alone moves nothing, as on the per-connection brand diff) and the new ones inserted, all in SQL, and the
+//     snapshot no longer holds are deleted, the changed ones updated (only where a column IS DISTINCT FROM it, SortOrder
+//     included since D6: the mapping screens list by it) and the new ones inserted, all in SQL, and the
 //     entry count is checked against the snapshot's.
 // It can never fail the read: the copy runs inside a savepoint, and any error rolls the copy back to it (the connection's
 // own list, its mappings and the job's result stay exactly as without the store), logs a warning and the read goes on. A
@@ -49,6 +49,8 @@ internal static class SharedReferenceScopes
 internal enum SharedReferenceCopy
 {
     Skipped,
+    // Another connection still reads the store's version (SharedReferenceHolders): the connection keeps its own rows.
+    Kept,
     Unchanged,
     Written,
     Failed,
@@ -88,7 +90,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             : null;
 
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
-        int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
+        int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent, Guid ConnectionId);
 
     internal sealed record ListRow(Guid Id, string ContentHash, int ItemCount);
 
@@ -136,7 +138,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     private async Task<SourceSnapshot?> SourceAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<SourceSnapshot>($"""
             /* shared_reference_store: the snapshot to copy */
-            SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent"
+            SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent", s."ConnectionId"
             FROM integration.reference_snapshots s
             JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
             WHERE s."TenantId" = {tenantId} AND s."Id" = {snapshotId}
@@ -181,6 +183,11 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         var list = (await ListAsync(source, lockRow: true, cancellationToken))!;
         // Another connection of the marketplace copied the same list while this one waited for the lock.
         if (SameContent(list, source)) return SharedReferenceCopy.Unchanged;
+        // D6: another connection still reads the store's version of the list (SharedReferenceHolders): it is not moved under it; this
+        // connection keeps its own rows, and the other connection's own read moves the store later.
+        if (await SharedReferenceHolders.OthersReadAsync(db, source.PlatformCode, source.Environment, source.ResourceType, source.ScopeExternalId, list.ContentHash, list.ItemCount,
+                tenantId, source.ConnectionId, cancellationToken))
+            return SharedReferenceCopy.Kept;
         var resourceType = source.ResourceType;
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM integration.shared_reference_items t
@@ -196,8 +203,8 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             FROM integration.reference_items r
             WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
               AND t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId"
-              AND (t."ParentExternalId", t."Name", t."NormalizedName", t."Path", t."Depth", t."IsLeaf", t."IsActive", t."IsRequired", t."AllowsCustomValue", t."AllowsMultipleValues", t."PayloadHash")
-                  IS DISTINCT FROM (r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash")
+              AND (t."ParentExternalId", t."Name", t."NormalizedName", t."Path", t."Depth", t."IsLeaf", t."IsActive", t."IsRequired", t."AllowsCustomValue", t."AllowsMultipleValues", t."PayloadHash", t."SortOrder")
+                  IS DISTINCT FROM (r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash", r."SortOrder")
             """, cancellationToken);
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO integration.shared_reference_items ("ListId", "ExternalId", "ParentExternalId", "Name", "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired",
