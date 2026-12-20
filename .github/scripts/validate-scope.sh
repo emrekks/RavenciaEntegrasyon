@@ -24,6 +24,7 @@ shared_files=(
   src/MarketplaceHub.Web/src/features/marketplace/returns/return-disposition-options.ts
   src/MarketplaceHub.Web/src/features/invoicing/invoice-review-copy.ts
   src/MarketplaceHub.Web/src/features/invoicing/invoice-failure-reasons.ts
+  src/MarketplaceHub.Web/src/shared/boot-reads.ts
   docs/SAKLAMA-SURELERI.md
   .claude/scripts/shadow-code-growth-gate.sh
   # read by web tests
