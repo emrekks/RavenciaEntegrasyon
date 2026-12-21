@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // later run read the same data again, so the old failure no longer stands for anything. It becomes CANCELLED with the
 // code SUPERSEDED_BY_LATER_RUN. Only untargeted scheduled reads qualify (the scheduler's "scheduled:" key, a read job
 // type from the list below, the same key series without its time bucket); a write, a user request, or a targeted read
-// (one order, one package) is never touched.
+// (one order, one package) is never touched. A marketplace list read (the reference syncs) is answered by any later successful
+// read of the same list, whoever started it (CloseReferenceReadsAsync, below).
 // A read that went to manual review for a passing cause is closed the same way (audit 2026-11-06 O1: 7 Pazarama reads
 // on a refused token of 4 Nov and 24 Trendyol return reads on an unreadable answer of 5 Nov stayed in review although
 // the next runs read the same data): only the codes below qualify, never a review a person has to settle.
@@ -116,9 +117,103 @@ public static class ScheduledReadSupersession
         return retried;
     }
 
+    // A marketplace list read (the reference syncs) reads its whole list each time, so any later successful read of the same list
+    // answers an earlier failed or waiting one, whoever started either (owner's problem rule, 2 Dec 2026: an old error drops once a
+    // later run of the same thing succeeds). Live 18 Dec 2026: the scheduled Trendyol brand read stopped BLOCKED as
+    // REFERENCE_LIST_SHRANK at 03:43 UTC, the owner's read of 16:26 UTC applied 825,743 brands, and the scheduled series (weekly)
+    // had not run again, so the block and its problem stayed open. The same list: the same connection, job type, resourceType
+    // and parentExternalId; a read with values (includeValues) or following the mapped categories (followMappedCategories) is
+    // answered only by a read that did the same. The failure is BLOCKED, DEAD or waiting for its retry (RETRY_SCHEDULED); a
+    // review stays with the rules above. It becomes CANCELLED with Code and ReferenceSummary.
+    internal sealed record ReferenceTarget(string ResourceType, string? ParentExternalId, bool IncludeValues, bool FollowMappedCategories);
+
+    internal static readonly IReadOnlySet<string> ReferenceJobTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        MarketplaceJobTypes.ReferenceSync, MarketplaceJobTypes.HepsiburadaReferenceSync, MarketplaceJobTypes.N11ReferenceSync,
+        MarketplaceJobTypes.PazaramaReferenceSync, MarketplaceJobTypes.PttAvmReferenceSync
+    };
+
+    internal static readonly JobStatus[] ReferenceClosableStatuses = [JobStatus.Blocked, JobStatus.Dead, JobStatus.RetryScheduled];
+
+    // The list a reference read's payload names; null when it cannot be read (unknown stays unknown: never closed).
+    internal static ReferenceTarget? ReferenceTargetOf(string payloadJson)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !root.TryGetProperty("resourceType", out var resource) || resource.ValueKind != System.Text.Json.JsonValueKind.String
+                || resource.GetString() is not { Length: > 0 } resourceType) return null;
+            string? parent = root.TryGetProperty("parentExternalId", out var parentElement) && parentElement.ValueKind == System.Text.Json.JsonValueKind.String ? parentElement.GetString() : null;
+            static bool Flag(System.Text.Json.JsonElement element, string name) => element.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.True;
+            return new(resourceType, string.IsNullOrEmpty(parent) ? null : parent, Flag(root, "includeValues"), Flag(root, "followMappedCategories"));
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    public static bool ReferenceReadCovers(string failedPayloadJson, string laterPayloadJson) =>
+        ReferenceTargetOf(failedPayloadJson) is { } failed && ReferenceTargetOf(laterPayloadJson) is { } later
+        && string.Equals(failed.ResourceType, later.ResourceType, StringComparison.Ordinal)
+        && string.Equals(failed.ParentExternalId, later.ParentExternalId, StringComparison.Ordinal)
+        && (!failed.IncludeValues || later.IncludeValues)
+        && (!failed.FollowMappedCategories || later.FollowMappedCategories);
+
+    internal const string ReferenceSummary =
+        "Aynı mağazadaki aynı listenin sonraki okuması başarılı oldu; bu eski hata kaydı kapatıldı.";
+
+    internal sealed record ReferenceFailure(Guid Id, Guid TenantId, Guid ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorCode, string PayloadJson);
+
+    // The reference reads still failed or waiting, of every tenant (the job pass's one cross-tenant read, CloseAsync).
+    private static IQueryable<ReferenceFailure> ReferenceFailures(IQueryable<IntegrationJob> jobs)
+    {
+        var types = ReferenceJobTypes.ToArray();
+        var statuses = ReferenceClosableStatuses;
+        return jobs.AsNoTracking()
+            .Where(x => statuses.Contains(x.Status) && x.ConnectionId != null && types.Contains(x.JobType))
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new ReferenceFailure(x.Id, x.TenantId, x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson))
+            .Take(2000);
+    }
+
+    // Closes the reference reads a later successful read of the same list answered; returns how many. Every query here carries
+    // the failed job's tenant.
+    internal static async Task<int> CloseReferenceReadsAsync(AppDbContext db, IReadOnlyList<ReferenceFailure> failed, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var closed = 0;
+        var byTenant = new Dictionary<Guid, int>();
+        // One query per list: the successes of the same connection and type whose payload names the list (the exact check is
+        // ReferenceReadCovers; the text match only narrows what is read).
+        foreach (var group in failed.Select(x => (Job: x, Target: ReferenceTargetOf(x.PayloadJson))).Where(x => x.Target is not null)
+                     .GroupBy(x => (x.Job.TenantId, x.Job.ConnectionId, x.Job.JobType, x.Target!.ResourceType, x.Target.ParentExternalId), x => x.Job))
+        {
+            var since = group.Min(x => x.CreatedAt);
+            var resource = $"\"{group.Key.ResourceType}\"";
+            var parent = group.Key.ParentExternalId is { } id ? $"\"{id}\"" : null;
+            var successes = await db.IntegrationJobs.AsNoTracking()
+                .Where(x => x.TenantId == group.Key.TenantId && x.ConnectionId == group.Key.ConnectionId && x.JobType == group.Key.JobType
+                    && x.Status == JobStatus.Succeeded && x.CreatedAt > since && x.PayloadJson.Contains(resource) && (parent == null || x.PayloadJson.Contains(parent)))
+                .Select(x => new { x.CreatedAt, x.PayloadJson })
+                .ToListAsync(cancellationToken);
+            foreach (var job in group.Where(job => successes.Any(success => success.CreatedAt > job.CreatedAt && ReferenceReadCovers(job.PayloadJson, success.PayloadJson))))
+            {
+                var one = await Jobs.JobStateMachine.CancelWhereAsync(
+                    db.IntegrationJobs.Where(x => x.Id == job.Id && x.TenantId == job.TenantId && x.Status == job.Status && x.LastErrorCode == job.LastErrorCode),
+                    now, Code, ReferenceSummary, keepEarlierCompletedAt: true, cancellationToken);
+                closed += one;
+                byTenant[job.TenantId] = byTenant.GetValueOrDefault(job.TenantId) + one;
+            }
+        }
+        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
+        return closed;
+    }
+
     // Closes the superseded failures; returns how many. Each pass looks at a bounded number of failures.
     internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // Marketplace list reads first: any later successful read of the same list answers them (CloseReferenceReadsAsync).
+        var referenceFailures = await ReferenceFailures(db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseAsync")).ToListAsync(cancellationToken);
+        var references = await CloseReferenceReadsAsync(db, referenceFailures, now, cancellationToken);
         var types = ReadJobTypes.ToArray();
         var reviewCodes = TransientReviewCodes.ToArray();
         var failed = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseAsync").AsNoTracking()
@@ -160,6 +255,6 @@ public static class ScheduledReadSupersession
         }
         // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
         await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
-        return closed;
+        return references + closed;
     }
 }

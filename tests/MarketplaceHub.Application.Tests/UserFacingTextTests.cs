@@ -69,7 +69,8 @@ public sealed class UserFacingTextTests
             JobOperationsService.CancelledNote,
             ProductWriteSupersession.Summary(DateTimeOffset.Parse("2026-11-07T00:48:00Z")),
             PublicationJobSupersession.Summary,
-            ScheduledReadSupersession.Summary
+            ScheduledReadSupersession.Summary,
+            ScheduledReadSupersession.ReferenceSummary
         };
         foreach (var status in Enum.GetValues<InvoiceStatus>())
             foreach (var confirmed in new[] { false, true })
