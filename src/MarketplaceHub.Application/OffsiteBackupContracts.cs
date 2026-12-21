@@ -12,7 +12,7 @@ public static partial class OffsiteBackupRules
     public const string DefaultFolderName = "Ravencia Yedek";
     public const string FolderModeName = "NAME";
     public const string FolderModeId = "ID";
-    public const int DefaultKeepDays = 14;
+    public const int DefaultKeepDays = 7;
     public const int MinimumKeepDays = 3;
     public const int MaximumKeepDays = 365;
     public const int DefaultKeepMonths = 12;
@@ -174,6 +174,32 @@ public static partial class OffsiteBackupRules
     // deltas) may eat into it. Without a copy yet nothing is reserved.
     public const double SetCopyReserveFactor = 1.1;
     public static long SetCopyReserve(long? lastCopySize) => lastCopySize is > 0 ? (long)Math.Ceiling(lastCopySize.Value * SetCopyReserveFactor) : 0;
+
+    // "Drive will be full soon": the nights left until the Drive storage cannot hold the next copies, from the last copies'
+    // sizes (oldest first, the last few nights). The per-night growth is the compound rate between the first and the last size
+    // (never below flat, never above +50 % a night); each night a copy of the projected size is added. Retention frees older
+    // copies, which is not counted: the projection is the cautious one. Null: unknown (no free figure, unlimited storage) or
+    // not full within MaximumProjectedNights.
+    public const int FullWarningNights = 2;
+    public const int MaximumProjectedNights = 30;
+    public const int RecentSetSamples = 4;
+
+    public static int? NightsUntilFull(long? freeBytes, IReadOnlyList<long> recentSizes)
+    {
+        if (freeBytes is not { } free || recentSizes.Count == 0 || recentSizes[^1] <= 0) return null;
+        var last = (double)recentSizes[^1];
+        var growth = 1.0;
+        if (recentSizes.Count >= 2 && recentSizes[0] > 0)
+            growth = Math.Clamp(Math.Pow(last / recentSizes[0], 1.0 / (recentSizes.Count - 1)), 1.0, 1.5);
+        double remaining = Math.Max(0, free), next = last;
+        for (var night = 1; night <= MaximumProjectedNights; night++)
+        {
+            next *= growth;
+            remaining -= next;
+            if (remaining < 0) return night;
+        }
+        return null;
+    }
 
     // Bytes as the panel shows them (offsite-backup.ts formatBackupSize): 1024-based, Turkish decimals, one digit from MB on.
     public static string FormatSize(long bytes)

@@ -95,6 +95,26 @@ status=0; output="$(run wal-archive.sh ship)" || status=$?
 assert_eq "0" "$status" "the WAL archive is shipped ($output)"
 shipped="$(tail -c +23 "$work/backup/offsite-extra/wal/wal-archive.tar.age" | tar -tf - | grep -v '/$' | sort | tr '\n' ' ')"
 assert_eq "base/20261116T030000Z/base.tar.gz wal/000000010000000000000005.00000028.backup.gz wal/000000010000000000000005.gz wal/000000010000000000000006.gz wal/000000010000000000000007.gz wal/00000002.history.gz " "$shipped" "base backup and the WAL from its start on"
+# Trimmed (delta stream on): the base backup history file names the stop segment 06; 07 and later ride the deltas.
+printf 'START WAL LOCATION: 0/5000028 (file 000000010000000000000005)\nSTOP WAL LOCATION: 0/6000100 (file 000000010000000000000006)\n' | gzip > "$work/wal/wal/000000010000000000000005.00000028.backup.gz"
+status=0; output="$(RAVENCIA_WAL_DELTA_SWITCH=on run wal-archive.sh ship)" || status=$?
+assert_eq "0" "$status" "the trimmed WAL archive is shipped ($output)"
+assert_contains "$output" "000000010000000000000005..000000010000000000000006 (trimmed" "and says it was trimmed"
+shipped="$(tail -c +23 "$work/backup/offsite-extra/wal/wal-archive.tar.age" | tar -tf - | grep -v '/$' | sort | tr '\n' ' ')"
+assert_eq "base/20261116T030000Z/base.tar.gz wal/000000010000000000000005.00000028.backup.gz wal/000000010000000000000005.gz wal/000000010000000000000006.gz wal/00000002.history.gz " "$shipped" "with delta stream on: base backup and only its own WAL (start..stop), the rest rides the deltas"
+# Delta stream off, or no STOP line: all the WAL stays in, as before.
+status=0; output="$(RAVENCIA_WAL_DELTA_SWITCH=off run wal-archive.sh ship)" || status=$?
+shipped="$(tail -c +23 "$work/backup/offsite-extra/wal/wal-archive.tar.age" | tar -tf - | grep -c 'wal/00000001000000000000000[567].gz')"
+assert_eq "3" "$shipped" "with the delta stream off the whole WAL is shipped"
+status=0; output="$(RAVENCIA_WAL_DELTA_SWITCH=on RAVENCIA_WAL_SHIP_FULL=1 run wal-archive.sh ship)" || status=$?
+shipped="$(tail -c +23 "$work/backup/offsite-extra/wal/wal-archive.tar.age" | tar -tf - | grep -c 'wal/00000001000000000000000[567].gz')"
+assert_eq "3" "$shipped" "RAVENCIA_WAL_SHIP_FULL=1 ships the whole WAL"
+printf 'backup' | gzip > "$work/wal/wal/000000010000000000000005.00000028.backup.gz"
+status=0; output="$(RAVENCIA_WAL_DELTA_SWITCH=on run wal-archive.sh ship)" || status=$?
+assert_contains "$output" "No STOP WAL LOCATION found" "no stop line: warned"
+shipped="$(tail -c +23 "$work/backup/offsite-extra/wal/wal-archive.tar.age" | tar -tf - | grep -c 'wal/00000001000000000000000[567].gz')"
+assert_eq "3" "$shipped" "and all the WAL is kept"
+
 if [[ -f "$escrow_part/.verified" ]]; then pass "the escrow part is untouched by the WAL part"; else fail "the escrow part is untouched by the WAL part"; fi
 
 # The age key read from the panel setting (no RAVENCIA_EXTRA_RECIPIENT, no backup_age_recipient.txt): only the host

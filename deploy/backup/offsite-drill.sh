@@ -23,7 +23,7 @@
 #   offsite-drill.sh pitr COPY.tar.age WAL_DELTA_DIR AGE_IDENTITY_FILE [TIME|latest]
 #       The off-site WAL drill (OPS-004, docs/RUNBOOK-GERI-ALMA.md section 9a "Sunucu dışı WAL tatbikatı"): what a lost host
 #       leaves on Google Drive, replayed. COPY.tar.age is the newest set copy from Drive (it carries extra/wal/wal-archive.tar.age:
-#       the newest base backup and the WAL after it, shipped at 20:45 UTC; that file itself is taken too), WAL_DELTA_DIR the
+#       the newest base backup and, since 21 Dec 2026, only the WAL that base backup needs to be consistent (wal-archive.sh ship trims the rest; before that the WAL up to 20:45 UTC too); that file itself is taken too), WAL_DELTA_DIR the
 #       Drive folder "wal-delta" downloaded (the 15-minute deltas; other files in it are ignored). Every file is decrypted with
 #       the owner's key as in restore, every archive's paths are checked, the deltas are laid over the archive (a segment two
 #       files hold must be the same bytes; deltas that end before the base backup are not needed and skipped), the chain from
@@ -436,7 +436,7 @@ run_pitr() {
   rm -rf -- "$work_dir/delta"
   echo "Off-site PITR drill: $used delta(s) laid over the archive ($added WAL file(s) added, $same already there), $skipped older delta(s) not needed${ignored:+, $ignored other file(s) in the folder ignored}."
   if (( used == 0 )); then
-    echo "Off-site PITR drill: no delta after the base backup; recovery ends with the WAL the set copy carries."
+    echo "Off-site PITR drill: no delta after the base backup; recovery ends with the WAL the set copy carries, which since 21 Dec 2026 is only the base backup's own WAL (its stop point). Without the Drive folder wal-delta there is no point-in-time recovery beyond the base backup."
   fi
 
   # The chain from the base backup's first segment on its timeline must have no hole: recovery would stop quietly at the first
@@ -456,7 +456,7 @@ run_pitr() {
   done < <(find "$work_dir/archive/wal" -maxdepth 1 -type f -name '*.gz' -printf '%f\n' | sed -n 's/^\([0-9A-F]\{24\}\)\.gz$/\1/p' | sort)
   [[ -n "$last_seg" ]] || { echo "Off-site PITR drill FAILED: the first WAL segment the base backup needs ($start) is in neither the WAL archive nor a delta." >&2; exit 1; }
   if [[ -n "$gap" ]]; then
-    echo "Off-site PITR drill FAILED: WAL gap, segment $gap is missing after $last_seg, so $later later segment(s) cannot be replayed. Download every file of the Drive folder wal-delta and the newest set copy." >&2
+    echo "Off-site PITR drill FAILED: WAL gap, segment $gap is missing after $last_seg, so $later later segment(s) cannot be replayed. The set copy carries only the base backup and its own WAL; everything after it comes from the Drive folder wal-delta: download EVERY file of it (and the newest set copy) and run again." >&2
     exit 1
   fi
   echo "Off-site PITR drill: WAL chain $start..$last_seg has no gap$( (( other == 0 )) || printf ' (%s segment(s) of another timeline: PostgreSQL follows its history file)' "$other")."
