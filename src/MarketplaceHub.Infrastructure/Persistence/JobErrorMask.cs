@@ -26,7 +26,7 @@ public sealed class JobErrorMask(IDataProtectionProvider protection, ILogger<Job
             // A saved credential that exists but could not be read gives the fixed sentence here too (its keys are unknown).
             return InlineRunSecrets.Masked(summary, secrets);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             InlineRunSecrets.Warn(logger, id, exception);
             return Hidden;

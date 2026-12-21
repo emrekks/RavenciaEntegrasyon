@@ -33,13 +33,13 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         {
             await ScheduledReadSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
         // Reads asked for by hand that wait in review on refused credentials run again once a later run of the same read got through.
         try
         {
             await ScheduledReadSupersession.RetryCredentialReviewsAsync(db, timeProvider.GetUtcNow(), cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
         // Old failures a later success answers leave the job queue and the review counts, each pass on its own (one failing
         // never stops the others): publishes and approvals a later one of the same profile replaced; product writes a later
         // write of the same type and product replaced; price/stock sends whose every line and field later successful sends of
@@ -52,7 +52,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
                  })
         {
             try { await close(); }
-            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
         }
         // Marketplace lists a connection supports but has never read (at startup and hourly; once a day per gap).
         if (includeDefaults)
@@ -65,14 +65,14 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             {
                 await ShopifyListingLinkBackfill.EnsureAsync(db, timeProvider, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
             db.ChangeTracker.Clear();
             // Orders saved before their buyer kind was kept get it, by the invoice's rule (the "Fatura Türü" filter).
             try
             {
                 await OrderBuyerTypes.BackfillAsync(db, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
             db.ChangeTracker.Clear();
             // Orders without a kept customer name (older ones, or snapshots written outside the tracker) get it, so the
             // Returns search decides them in the database (SIPARIS-STOK-9).
@@ -80,7 +80,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             {
                 await OrderCustomerSearchNames.BackfillAsync(db, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
             db.ChangeTracker.Clear();
         }
     }
@@ -173,7 +173,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         {
             await ReactivationCatchUpNotice.SweepAsync(db, now, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             log.LogWarning(exception, "Re-activation catch-up notes could not be swept; the next pass tries again");
         }

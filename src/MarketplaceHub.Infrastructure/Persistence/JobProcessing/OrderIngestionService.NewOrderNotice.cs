@@ -68,7 +68,7 @@ internal sealed partial class OrderIngestionService
                 .FirstOrDefaultAsync(cancellationToken);
             caughtUp = lastCompleted is { } completed && !await ReactivationCatchingUpAsync(tenantId, connectionId, completed, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             caughtUp = false;
         }

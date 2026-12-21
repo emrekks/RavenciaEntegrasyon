@@ -215,7 +215,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         {
             await NewOrderNotice.RecordAsync(db, tenantId, run, CancellationToken.None);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger?.LogWarning(exception, "New-order notifications of a run could not be recorded");
         }
@@ -228,7 +228,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         {
             await CancelledOrderNotice.RecordAsync(db, tenantId, run, CancellationToken.None);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger?.LogWarning(exception, "Cancelled-order notifications of a run could not be recorded");
         }
@@ -251,7 +251,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         {
             await ReactivationCatchUpNotice.RecordForJobAsync(db, tenantId, connectionId, id, CancellationToken.None);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger?.LogWarning(exception, "The re-activation catch-up notice could not be recorded");
         }

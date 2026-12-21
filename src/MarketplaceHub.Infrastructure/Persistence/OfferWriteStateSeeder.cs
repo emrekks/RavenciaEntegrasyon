@@ -165,7 +165,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                         ORDER BY o."Id" LIMIT {batchSize}
                         """).ToListAsync(cancellationToken);
                 }
-                catch (Exception exception) when (Failed(exception, connection.Id)) { break; }
+                catch (Exception exception) when ((DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException) && Failed(exception, connection.Id)) { break; }
                 if (ids.Count == 0) break;
                 cursor = ids[^1];
                 try

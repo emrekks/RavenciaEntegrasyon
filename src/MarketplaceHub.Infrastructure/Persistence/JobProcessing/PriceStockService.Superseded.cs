@@ -43,7 +43,7 @@ internal sealed partial class PriceStockService
     {
         if (confirmedOffers.Count == 0) return;
         try { await PriceInventoryEffectSupersession.SettleAsync(db, tenantId, connectionId, confirmedOffers, timeProvider, cancellationToken); }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger?.LogWarning(exception, "Settling superseded price/stock effect records of connection {ConnectionId} failed; the next confirmed send tries again", connectionId);
         }

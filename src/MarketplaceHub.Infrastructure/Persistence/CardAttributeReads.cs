@@ -75,7 +75,7 @@ internal static class CardAttributeReads
         {
             return await RecordAsync(db, tenantId, connectionId, platformCode, page, readAt, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is JsonException)
         {
             return 0;
         }

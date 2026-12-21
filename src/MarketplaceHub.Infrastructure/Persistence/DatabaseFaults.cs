@@ -8,8 +8,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (DbUpdateException, its concurrency form included) and EF's own state errors (InvalidOperationException, ObjectDisposedException
 // among them: a closed or broken connection, a finished transaction). A catch around nothing but database work that must not fail
 // its caller narrows to these instead of catching every exception, so a programming error (a null, a bad cast) still surfaces.
-// BroadCatchRatchetTests counts a catch filtered by IsStoreFault as narrow.
-internal static class DatabaseFaults
+// Public so the API's handlers around database work use the same set. BroadCatchRatchetTests counts a catch filtered by
+// IsStoreFault as narrow.
+public static class DatabaseFaults
 {
-    internal static bool IsStoreFault(Exception exception) => exception is DbException or DbUpdateException or InvalidOperationException;
+    public static bool IsStoreFault(Exception exception) => exception is DbException or DbUpdateException or InvalidOperationException;
 }

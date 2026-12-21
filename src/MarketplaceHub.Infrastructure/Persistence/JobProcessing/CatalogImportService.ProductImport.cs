@@ -501,7 +501,7 @@ internal sealed partial class CatalogImportService
             {
                 await RecordProductImportFailure(tenantId, connectionId, invalidSnapshot, new InvalidOperationException("Pazar yeri ürün kimliği boş döndü."), cancellationToken);
             }
-            catch (Exception issueException) when (issueException is not OperationCanceledException)
+            catch (Exception issueException) when (DatabaseFaults.IsStoreFault(issueException) || issueException is JsonException or NotSupportedException)
             {
                 db.ChangeTracker.Clear();
             }
