@@ -134,6 +134,31 @@ public sealed class TenantQueryFilterPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(await Read(off), await Read(on));
     }
 
+    // ARC-011 (21 Dec 2026, before the switch went on): the locked raw reads that job scopes run without AcrossTenants
+    // (BackgroundRuns.TryCompleteAsync, InvoiceRunFences, ProductJobService's related jobs, PriceStockMonitorService's link unlock)
+    // are "SELECT * ... FOR UPDATE" roots. With the filter EF wraps them in a subquery with the tenant condition; PostgreSQL accepts a
+    // locking clause inside a sub-SELECT, so a scoped context still locks and reads its own tenant's rows, and without a scope every row.
+    [PostgreSqlFact]
+    public async Task A_locked_raw_read_runs_under_the_filter_with_and_without_a_scope()
+    {
+        var s = await SeedAsync();
+        Guid[] variants = [s.VariantA, s.VariantB];
+        async Task<List<Guid>> LockedAsync(AppDbContext db)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var rows = await db.ProductVariants.FromSqlInterpolated($"""
+                SELECT * FROM catalog.product_variants
+                WHERE "Id" = ANY({variants})
+                FOR UPDATE
+                """).ToListAsync();
+            await transaction.RollbackAsync();
+            return rows.Select(x => x.Id).Order().ToList();
+        }
+        await using (var db = Context(enforced: true, s.A.Id)) Assert.Equal(new[] { s.VariantA }, await LockedAsync(db));
+        await using (var db = Context(enforced: true)) Assert.Equal(variants.Order().ToList(), await LockedAsync(db));
+        await using (var db = Context(enforced: false)) Assert.Equal(variants.Order().ToList(), await LockedAsync(db));
+    }
+
     // The API with the switch on: each request's context is scoped to the signed-in tenant (the session lookup before it is not), and a
     // person who belongs to two workspaces still sees and ends the sessions of both.
     [PostgreSqlFact]

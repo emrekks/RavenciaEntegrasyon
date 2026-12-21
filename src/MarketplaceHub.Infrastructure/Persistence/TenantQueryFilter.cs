@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -46,8 +47,11 @@ public static class TenantQueryFilter
     // The filter's name (EF 10 named query filters): AcrossTenants ignores this filter only, never another one.
     public const string Name = "Tenant";
 
-    // Off by default. Turning it on is an owner-approved server step (docs/RUNBOOK-GERI-ALMA.md, "Kiracı filtresi").
+    // On by code default since 21 Dec 2026 (owner's decision of 19 Dec: on through the code default after a clean shadow window; the
+    // shadow had no unknown pair in the api or the worker since 20 Dec 02:19Z). The one-line way back is the setting itself:
+    // MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false in production.env and a redeploy (docs/RUNBOOK-GERI-ALMA.md, "Kiracı filtresi").
     public const string SwitchKey = "Database:TenantFilter:Enforce";
+    public const bool EnforcedByDefault = true;
 
     private const string TenantIdName = "TenantId";
     private static readonly string[] Names = [Name];
@@ -113,4 +117,20 @@ public static class TenantQueryFilter
     {
         public object Create(DbContext context, bool designTime) => (context.GetType(), context is AppDbContext { TenantFilterEnforced: true }, designTime);
     }
+}
+
+// ARC-011 F2 (21 Dec 2026): one start-up line in each process saying whether the global tenant filter is in the model, so the live switch
+// can be read from the logs (the read-only checks cannot read a container's environment): "Tenant filter (ARC-011 F2) is on" or "is off".
+internal sealed class TenantQueryFilterStartup(bool enforced, ILogger<TenantQueryFilterStartup> logger) : Microsoft.Extensions.Hosting.IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (enforced)
+            logger.LogInformation("Tenant filter (ARC-011 F2) is on: requests and jobs see only their own tenant's rows; unscoped loops see every row; back: {Key}=false and a redeploy", TenantQueryFilter.SwitchKey);
+        else
+            logger.LogWarning("Tenant filter (ARC-011 F2) is off ({Key}=false): queries rely on their own TenantId conditions only", TenantQueryFilter.SwitchKey);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

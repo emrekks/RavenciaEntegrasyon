@@ -52,7 +52,13 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
             "2.12",
-            "Unknown (entity, caller) pairs 0 for 3 days in the api and the worker, then F2 (HasQueryFilter per entity, owner approval); the shadow evolves into F2 and is not simply deleted",
+            "F2 met: the global filter (TenantQueryFilter) is on by code default since 21 Dec 2026. Next: F5, contexts without a tenant scope fail closed "
+            + "(nothing without an AcrossTenants mark); until then the shadow keeps naming the unscoped paths F2 lets through, then its counting goes and "
+            + "its known-path list stays as the AcrossTenants registry",
+            // 31 Dec 2026 -> 31 Jan 2027, 21 Dec 2026: exit met. The shadow had 0 unknown pairs in the api (90 summary lines) and the worker (267)
+            // from 20 Dec 02:19Z to 21 Dec 06:45Z (journald, "Tenant filter shadow" lines; no "compiled without a TenantId condition" warning),
+            // live has one tenant and no row of any of the 147 TenantId tables is null, empty or of another tenant; the owner said not to wait
+            // for the formal window's end (23 Dec 12:01Z). F2 is switched on by code default; the date now gives F5 its first review.
             // 20 -> 24 Dec 2026, measured 17 Dec 2026 (journal of both processes 13 Dec 14:27Z - 17 Dec 18:20Z, "Tenant filter shadow" lines): the
             // 13 Dec pairs were reviewed (known paths or tenant conditions on main), but two newer pairs are still unknown: the worker's
             // IntegrationJob@StockDispatchOrigin.ReadAsync (7 warnings 16 Dec 18:57Z - 17 Dec 17:51Z, a job read by id without TenantId) and the
@@ -63,9 +69,10 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             // store read by id alone, which runs only when a new alert names a store), so the clean window restarts once its fix is live; the same
             // change gives that read and the other rarely run background reads found by a scan their tenant condition. The window ends at the
             // earliest on 23-24 Dec, plus the days to read it.
-            new DateOnly(2026, 12, 31), "Exit not met on 19 Dec 2026: the worker logged PlatformConnection@JobFailureAlerts.RaiseAsync as unknown; the clean window "
-            + "restarted after that fix (earliest end 23-24 Dec 2026). Before: 2 unknown pairs on 17 Dec 2026 (IntegrationJob@StockDispatchOrigin.ReadAsync, "
-            + "Brand@InventoryService.PreviewStockResendAsync), fixed. F2 itself waits for the owner"),
+            new DateOnly(2027, 1, 31), "F2 on by code default since 21 Dec 2026 (0 unknown pairs in both processes since 20 Dec 02:19Z, one tenant on live); "
+            + "the shadow now watches the unscoped paths F2 lets through until F5. Before: the clean window restarted after the 19 Dec fix of "
+            + "PlatformConnection@JobFailureAlerts.RaiseAsync; 2 unknown pairs on 17 Dec 2026 (IntegrationJob@StockDispatchOrigin.ReadAsync, "
+            + "Brand@InventoryService.PreviewStockResendAsync), fixed"),
         new("shared-reference-store",
             [Persistence + "SharedReferenceVerifier.cs"],
             "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "

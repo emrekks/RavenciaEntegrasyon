@@ -233,6 +233,7 @@ Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infras
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.SharedReferenceReadsLog
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:Microsoft.AspNetCore.DataProtection.Internal.DataProtectionHostedService
+Microsoft.Extensions.Hosting.IHostedService|Singleton|factory
 Microsoft.Extensions.Http.DefaultHttpClientFactory|Singleton|type:Microsoft.Extensions.Http.DefaultHttpClientFactory
 Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>|Singleton|type:Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>
 Microsoft.Extensions.Http.HttpMessageHandlerBuilder|Transient|type:Microsoft.Extensions.Http.DefaultHttpMessageHandlerBuilder
@@ -568,6 +569,7 @@ Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infras
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.WriteGateLogStartup
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:MarketplaceHub.Infrastructure.Persistence.SharedReferenceReadsLog
 Microsoft.Extensions.Hosting.IHostedService|Singleton|type:Microsoft.AspNetCore.DataProtection.Internal.DataProtectionHostedService
+Microsoft.Extensions.Hosting.IHostedService|Singleton|factory
 Microsoft.Extensions.Http.DefaultHttpClientFactory|Singleton|type:Microsoft.Extensions.Http.DefaultHttpClientFactory
 Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>|Singleton|type:Microsoft.Extensions.Http.DefaultTypedHttpClientFactory`1+Cache<TClient>
 Microsoft.Extensions.Http.HttpMessageHandlerBuilder|Transient|type:Microsoft.Extensions.Http.DefaultHttpMessageHandlerBuilder
