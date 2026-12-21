@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Ships HEAD: codex/<topic> branch -> Validate -> fast-forward main (only when main is its ancestor) -> live images.
-# Many sessions ship at once and main moves faster than a Validate run, so the step that reaches main is queued:
-# one ship at a time holds a lock shared by every worktree of this repository. Holding it, a ship whose main moved
-# merges origin/main, validates that merge and pushes it; no other ship can move main meanwhile.
-# Train (20 Dec 2026): ships that wait for the lock with a validated commit register in a queue beside it. The ship that
-# gets the lock takes the waiting ones along: one commit merges origin/main with all of them, one Validate, one push to main,
-# one deploy, and every ship prints its own live line. A conflict, a red Validate or a stopped ship disbands the train and
-# every ship goes on alone as before. SHIP_TRAIN=0 ships alone.
+# One queue for main: every ship, from this computer or from GitHub, waits its turn in the GitHub queue of the Ship workflow
+# (.github/ship/queue.sh: ship-queue/* tickets, ship-lock/* lock refs), so two ships never race for main.
+# By default this script runs check:fast, pushes codex/<topic>, dispatches the Ship workflow (.github/workflows/ship.yml) for
+# that commit, follows the run to its end and prints the run's result lines (the same lines as below; SKILL.md).
+# Local fallback, only when the dispatch is refused (gh cannot reach GitHub, no permission) or SHIP_LOCAL=1: the ship runs
+# here. A lock shared by every worktree of this repository orders the local ships; the ship that holds it then takes the
+# GitHub queue's lock too (queue.sh, a local ticket with a heartbeat) before it touches main. Holding both, a ship whose main
+# moved merges origin/main, validates that merge and pushes it; no other ship can move main meanwhile.
+# Train (local fallback): ships that wait for the local lock with a validated commit register in a queue beside it. The ship
+# that gets the lock takes the waiting ones along: one commit merges origin/main with all of them, one Validate, one push to
+# main, one deploy, and every ship prints its own live line. A conflict, a red Validate or a stopped ship disbands the train
+# and every ship goes on alone as before. SHIP_TRAIN=0 ships alone.
 # Read-only on the server (docker inspect). Usage: ship.sh [topic]
 set -u
 host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
@@ -29,10 +34,13 @@ validate_poll="${SHIP_VALIDATE_POLL_SECONDS:-30}"
 train_on="${SHIP_TRAIN:-1}"
 train_max="${SHIP_TRAIN_MAX:-5}"
 ship_id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
+# The GitHub queue's script, from this script's own checkout.
+queue_sh="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)/.github/ship/queue.sh"
+run_poll="${SHIP_RUN_POLL_SECONDS:-30}"
 full=$(git rev-parse HEAD)
 echo "sha=$full branch=$branch"
 
-git diff --quiet && git diff --cached --quiet || { echo "uncommitted changes: commit first"; exit 1; }
+if ! git diff --quiet || ! git diff --cached --quiet; then echo "uncommitted changes: commit first"; exit 1; fi
 
 # Before every push: the quick source checks of Validate's frontend job (npm run check:fast, about two seconds: size, CSS
 # counts, platform branches, release notes, api-types.ts, layout exceptions, test code in the source). A failure is printed
@@ -99,19 +107,108 @@ entry=""        # this ship's queue entry while it waits for the lock
 solo=""         # set after a disbanded train: this ship goes alone and takes nobody along
 no_rerun=""     # a ship shipped by another's train leaves the deploy rerun to that ship
 boarded=()      # the queue entries of the ships this one took along
-# On any exit: ships taken along whose train did not end hear that it disbanded; the lock and this ship's entry go.
+keep_pid=""     # the loop that keeps the held local lock fresh
+beat_pid=""     # the GitHub queue heartbeat of this ship's ticket
+ticket_file="$common_dir/ship-ticket-$ship_id"
+# On any exit: ships taken along whose train did not end hear that it disbanded; the local lock, the GitHub queue ticket and
+# lock, and this ship's entry go.
 release() {
   local e
   if [ -n "$held" ]; then
     for e in "${boarded[@]}"; do [[ -d "$e" && ! -f "$e/result" ]] && answer "$e" disband - "the ship that took it along stopped"; done
     boarded=()
+    stop_bg "$keep_pid"
+    keep_pid=""
     rm -rf "$lock"
   fi
   held=""
+  github_unlock
 }
 leave_queue() { [[ -n "$entry" ]] && rm -rf "$entry"; entry=""; }
+# stop_bg <pid>: stops a background loop of this script (nothing when the pid is empty).
+stop_bg() {
+  [[ -n "$1" ]] || return 0
+  kill "$1" 2>/dev/null
+  wait "$1" 2>/dev/null
+  return 0
+}
 trap 'release; leave_queue' EXIT
 trap 'release; leave_queue; exit 130' INT TERM
+
+# The GitHub queue (.github/ship/queue.sh), the lock the Ship workflow takes as well: a local ticket (run id 0) with a
+# heartbeat while this script lives. Returns 0 holding it; on a failure queue.sh prints the "not pushed: …" line.
+github_lock() {
+  export SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$ticket_file"
+  if [[ -z "${GH_REPO:-}" ]]; then
+    GH_REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)"
+    export GH_REPO
+  fi
+  [[ "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "not pushed: the GitHub repository could not be read for the ship queue"; return 1; }
+  rm -f "$ticket_file.stop"
+  bash "$queue_sh" enter || return 1
+  # Its output is this ship's: a heartbeat that keeps failing is said here.
+  bash "$queue_sh" beat "$$" &
+  beat_pid=$!
+  bash "$queue_sh" wait
+}
+# The heartbeat stops through its stop file (queue.sh beat): the loop removes a heartbeat it made after the file appeared,
+# so no ship-beat ref outlives it; it ends within a second or one GitHub call (killed after 30 s). Then leave drops the
+# ticket, the lock ref and every heartbeat ref.
+github_unlock() {
+  if [[ -n "$beat_pid" ]]; then
+    touch "$ticket_file.stop"
+    for _ in $(seq 1 60); do kill -0 "$beat_pid" 2>/dev/null || break; sleep 0.5; done
+    stop_bg "$beat_pid"
+    beat_pid=""
+  fi
+  [[ -f "$ticket_file" ]] && SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$ticket_file" bash "$queue_sh" leave
+  rm -f "$ticket_file.stop"
+  return 0
+}
+# Right before a push to main: this ship's GitHub lock ref is still there and still ours. A ship whose heartbeat stopped for
+# ten minutes (the computer slept, the network was down) may have lost it to a Ship run; on a doubt nothing is pushed.
+github_lock_held() {
+  SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$ticket_file" bash "$queue_sh" held && return 0
+  echo "not pushed: lost the ship lock (another ship took it)"
+  return 1
+}
+# Before the local fallback enters the GitHub queue it waits until no Ship run is queued or running (runs older than the
+# job's 350-minute limit are left out): a Ship run that started from an older main has a queue.sh that does not know a local
+# ticket and would remove it as stale.
+wait_ship_runs_idle() {
+  local out id created now ids start said_at=0 unread=0
+  start="$(date -u +%s)"
+  while true; do
+    if out="$(gh run list --workflow ship.yml -L 50 --json status,databaseId,createdAt \
+        --jq '.[] | select(.status != "completed") | "\(.databaseId) \(.createdAt)"' 2>/dev/null)"; then
+      unread=0 ids="" now="$(date -u +%s)"
+      while read -r id created; do
+        [[ "$id" =~ ^[0-9]+$ ]] || continue
+        created="$(date -u -d "$created" +%s 2>/dev/null)" || continue
+        ((now - created > ${SHIP_RUN_MAX_AGE_MINUTES:-350} * 60)) && continue
+        ids+=" $id"
+      done <<<"$out"
+      [[ -z "$ids" ]] && return 0
+      if (($(date -u +%s) - said_at >= 300)); then echo "waiting for Ship runs to finish before the GitHub queue:$ids"; said_at="$(date -u +%s)"; fi
+    else
+      unread=$((unread + 1))
+      ((unread >= 3)) && { echo "not pushed: the Ship runs could not be listed (GitHub API)"; return 1; }
+    fi
+    if (($(date -u +%s) - start >= ${SHIP_IDLE_MAX_MINUTES:-240} * 60)); then
+      echo "not pushed: waited $((($(date -u +%s) - start) / 60)) min for Ship runs to finish; ship again"
+      return 1
+    fi
+    sleep "${SHIP_IDLE_POLL_SECONDS:-30}"
+  done
+}
+# While this ship holds the local lock (also while it waits in the GitHub queue, which can take long), the lock's time is
+# renewed every minute, so the 60-minute takeover never takes a lock whose ship still runs.
+keep_lock() {
+  while kill -0 "$1" 2>/dev/null && [[ "$(cat "$lock/id" 2>/dev/null)" == "$ship_id" ]]; do
+    touch "$lock"
+    sleep "${SHIP_KEEP_SECONDS:-60}"
+  done
+}
 
 # Writes a queue entry's result in one rename, so the waiting ship never reads half of it.
 answer() {
@@ -163,6 +260,8 @@ acquire() {
       held=1
       printf '%s\n' "$ship_id" > "$lock/id"
       echo "$branch $(date -u +%FT%TZ)" > "$lock/owner"
+      keep_lock "$$" > /dev/null 2>&1 &
+      keep_pid=$!
       leave_queue
       return 0
     fi
@@ -233,6 +332,10 @@ train() {
     [[ -d "$e" && -n "$(find "$e/alive" -mmin -2 2>/dev/null)" ]] || { disband "$(cat "$e/branch" 2>/dev/null || echo a ship) stopped"; return 1; }
   done
   git fetch -q origin main
+  if ! github_lock_held; then
+    disband "lost the ship lock"
+    return 3
+  fi
   if ! git merge-base --is-ancestor origin/main "$train_sha"; then
     disband "main moved outside ship"
     echo "not pushed: main moved outside ship"
@@ -313,6 +416,126 @@ merge_main() {
   return 1
 }
 
+# Default: the Ship workflow ships this commit and this script follows it. The run waits for Validate, queues for main in
+# the GitHub queue, merges a moved main, validates that merge, pushes main only when main is its ancestor, waits for Deploy
+# and the live images: the same rules as the local path below. Its result lines are read from the run's log at the end.
+ship_topic="${branch#codex/}"
+# A Ship run's log has "<time> <text>" lines. Only lines that begin with a result line's words pass, so the step scripts
+# GitHub echoes (colour codes first), its own markers and anything else never do.
+result_pattern='^(sha=|validate|failed job: |waiting for ship lock: |ship lock: |ship ticket|removing stale |main moved|main has not moved|not pushed|pushed|not shipped|dry run|deploy|images: |live: |live check |not live yet|web-only release: |the release )'
+run_lines() {
+  sed -e 's/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z \{0,1\}//' "$1" | grep -E "$result_pattern" || true
+}
+
+# report_run <run id> <conclusion> <log file, may be empty>: prints the run's result lines and, when the run ended without
+# one that explains it, a last line of the same kind. Returns 0 only when the commit is live.
+report_run() {
+  local id="$1" conclusion="$2" log="$3" lines="" vid
+  [[ -s "$log" ]] && lines="$(run_lines "$log")"
+  [[ -n "$lines" ]] && printf '%s\n' "$lines"
+  if [[ "$conclusion" == success ]]; then
+    grep -q '^live: ' <<<"$lines" && return 0
+    if [[ -z "$lines" ]]; then echo "live: ship run $id succeeded (its log could not be read)"; return 0; fi
+    echo "not live yet: ship run $id succeeded without a live line"
+    return 1
+  fi
+  if grep -q '^validate=1' <<<"$lines"; then
+    # The failing tests, as the local path prints them: from the Validate run the Ship run named.
+    vid="$(sed -n 's/^validate run: \([0-9][0-9]*\)$/\1/p' <<<"$lines" | tail -1)"
+    [[ -n "$vid" ]] && gh run view "$vid" --log-failed 2>/dev/null | grep -E "FAIL |AssertionError|\[FAIL\]| error |Error Message" | head -20
+    return 1
+  fi
+  grep -qE '^(not pushed|not shipped|not live yet|validate result unknown|validate run not found)' <<<"$lines" && return 1
+  if grep -q '^pushed' <<<"$lines"; then echo "not live yet: ship run $id ended $conclusion after the push"
+  else echo "not pushed: ship run $id ended $conclusion"; fi
+  return 1
+}
+
+# find_ship_run <dispatch epoch>: the Ship run of this dispatch when gh did not name it: the earliest workflow_dispatch run
+# titled "Ship <topic>" created at or after the dispatch (SHIP_RUN_SKEW_SECONDS, 10, of clock difference allowed), so an
+# earlier run of the same topic is never followed.
+find_ship_run() {
+  local started="$1" out id created best="" best_created=""
+  [[ "$ship_topic" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
+  for _ in $(seq 1 "${SHIP_RUN_FIND_TRIES:-20}"); do
+    out="$(gh api "repos/{owner}/{repo}/actions/workflows/ship.yml/runs?event=workflow_dispatch&branch=main&per_page=30" \
+      --jq ".workflow_runs[] | select(.display_title == \"Ship $ship_topic\") | \"\(.id) \(.created_at)\"" 2>/dev/null)" || out=""
+    while read -r id created; do
+      [[ "$id" =~ ^[0-9]+$ ]] || continue
+      created="$(date -u -d "$created" +%s 2>/dev/null)" || continue
+      ((created >= started - ${SHIP_RUN_SKEW_SECONDS:-10})) || continue
+      if [[ -z "$best" ]] || ((created < best_created)); then best="$id" best_created="$created"; fi
+    done <<<"$out"
+    [[ -n "$best" ]] && { echo "$best"; return 0; }
+    sleep "${SHIP_RUN_FIND_POLL_SECONDS:-15}"
+  done
+  return 1
+}
+
+# follow_run <run id>: waits for the run (up to 380 minutes: its job may take 350 after waiting for a runner), says which
+# step it is in, then reads the ship job's log and reports it.
+follow_run() {
+  local id="$1" line status="" conclusion="-" url said="" said_step="" job="" step tries="${SHIP_RUN_WAIT_TRIES:-760}" log
+  for _ in $(seq 1 "$tries"); do
+    line="$(gh api "repos/{owner}/{repo}/actions/runs/$id" --jq '"\(.status) \(.conclusion // "-") \(.html_url)"' 2>/dev/null)" || line=""
+    read -r status conclusion url <<<"$line"
+    if [[ ! "${status:-}" =~ ^[a-z_]+$ ]]; then sleep "$run_poll"; continue; fi
+    [[ -z "$said" ]] && { echo "ship run: $id ${url:-}"; said=1; }
+    [[ "$status" == completed ]] && break
+    line="$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs" \
+      --jq '.jobs[] | select(.name == "ship") | "\(.id) \([.steps[]? | select(.status == "in_progress") | .name][0] // "")"' 2>/dev/null | head -1)"
+    read -r job step <<<"$line"
+    if [[ -n "${step:-}" && "$step" != "$said_step" ]]; then echo "ship run step: $step"; said_step="$step"; fi
+    sleep "$run_poll"
+  done
+  if [[ "$status" != completed ]]; then
+    echo "not live yet: ship run $id is still ${status:-unread} after $((tries * run_poll / 60)) min; it goes on in Actions (gh run watch $id)"
+    return 1
+  fi
+  [[ "$conclusion" =~ ^[a-z_]+$ ]] || conclusion=unknown
+  log="$(mktemp)"
+  for _ in 1 2 3; do
+    [[ "$job" =~ ^[0-9]+$ ]] || job="$(gh api "repos/{owner}/{repo}/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "ship") | .id' 2>/dev/null | head -1)"
+    if [[ "$job" =~ ^[0-9]+$ ]]; then
+      gh api --allow-escape-sequences "repos/{owner}/{repo}/actions/jobs/$job/logs" > "$log" 2>/dev/null \
+        || gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" > "$log" 2>/dev/null || : > "$log"
+      [[ -s "$log" ]] && break
+    fi
+    sleep "$run_poll"
+  done
+  report_run "$id" "$conclusion" "$log"
+  status=$?
+  rm -f "$log"
+  return "$status"
+}
+
+# Pushes the branch (after check:fast) and dispatches the Ship workflow for this commit. Returns 0 when it is live, 1 when the
+# ship failed, 3 when the dispatch was refused (the local fallback then ships).
+ship_by_workflow() {
+  local out started id
+  fast_check || return 1
+  git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; return 1; }
+  started="$(date -u +%s)"
+  if ! out="$(gh workflow run ship.yml --ref main -f "topic=$ship_topic" -f "sha=$full" 2>&1)"; then
+    echo "ship workflow unavailable: the dispatch was refused ($(tr '\n' ' ' <<<"$out" | cut -c1-200))"
+    return 3
+  fi
+  # gh names the run when GitHub returns it (a run URL, or a "gh run view <id>" hint).
+  id="$(grep -oE '(/actions/runs/|gh run view )[0-9]+' <<<"$out" | head -1 | grep -oE '[0-9]+$')"
+  if [[ -z "$id" ]] && ! id="$(find_ship_run "$started")"; then
+    echo "not pushed: ship run not found: the dispatch was accepted but no Ship run of $branch appeared; look in Actions → Ship before shipping again"
+    return 1
+  fi
+  follow_run "$id"
+}
+
+if [[ "${SHIP_LOCAL:-0}" != 1 ]]; then
+  ship_by_workflow
+  status=$?
+  ((status == 3)) || exit "$status"
+  echo "local fallback: shipping from this computer, in the same GitHub queue"
+fi
+# Local fallback.
 # 1. Validate the commit as it is, in parallel with other ships, so a failing test shows up without queueing.
 validate || exit 1
 
@@ -330,12 +553,17 @@ ship_alone() {
     git fetch -q origin main
     git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
   fi
-  git push -q origin "$full:refs/heads/main" && echo "pushed" || { echo "not pushed"; exit 1; }
+  github_lock_held || exit 1
+  if git push -q origin "$full:refs/heads/main"; then echo "pushed"; else echo "not pushed"; exit 1; fi
 }
 
-# 3. Queue for main: alone, as the train that takes the other waiting ships along, or taken along by another's train.
+# 3. Queue for main: alone, as the train that takes the other waiting ships along, or taken along by another's train. The
+# ship that holds the local lock takes the GitHub queue's lock before it touches main.
 acquire
 if (($? != 2)); then
+  wait_ship_runs_idle || exit 1
+  git fetch -q origin main
+  github_lock || exit 1
   git fetch -q origin main
   train
   status=$?
