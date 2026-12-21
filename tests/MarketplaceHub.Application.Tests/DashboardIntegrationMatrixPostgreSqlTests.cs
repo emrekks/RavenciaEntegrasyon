@@ -182,6 +182,102 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
         }
     }
 
+    // 21 Dec 2026: SuccessQuery moved from one GROUP BY over every succeeded job of the window (max(CompletedAt ?? CreatedAt)) to one
+    // index probe per connection and job type. The answer must stay the GROUP BY's to the microsecond: the newest completion
+    // wins, a job without CompletedAt counts with its CreatedAt, and coalesced reads, the owner's inline runs, other statuses,
+    // jobs before the window, other connections and other tenants never count.
+    [PostgreSqlFact]
+    public async Task The_newest_success_per_connection_and_job_type_is_the_group_by_answer()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var otherTenantId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var since = now.AddDays(-14);
+        var first = Connection(tenantId, "TRENDYOL", "A first");
+        var second = Connection(tenantId, "HEPSIBURADA", "B second");
+        var notAsked = Connection(tenantId, "N11", "C not asked");
+        var foreign = Connection(otherTenantId, "TRENDYOL", "D foreign");
+        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset createdAt, DateTimeOffset? completedAt, JobStatus status = JobStatus.Succeeded, string? code = null, string? dedup = null) => new IntegrationJob
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = connection.TenantId,
+            ConnectionId = connection.Id,
+            JobType = type,
+            PayloadJson = "{}",
+            PayloadVersion = 1,
+            PayloadHash = "h",
+            JobDedupKey = dedup ?? $"matrix:{Guid.NewGuid():N}",
+            EffectIdempotencyKey = $"matrix:{Guid.NewGuid():N}",
+            Status = status,
+            LastErrorCode = code,
+            AvailableAt = createdAt,
+            CorrelationId = "test",
+            CreatedAt = createdAt,
+            CompletedAt = completedAt,
+            Version = 1
+        }.Stamped();
+        var orders = MarketplaceJobTypes.OrderSync;
+        var stock = MarketplaceJobTypes.StockReconciliation;
+        var jobs = new List<IntegrationJob>
+        {
+            // first / orders: the newest completion wins over a later creation that completed earlier.
+            Job(first, orders, now.AddHours(-5), now.AddHours(-1).AddTicks(7)),
+            Job(first, orders, now.AddHours(-2), now.AddHours(-2).AddMinutes(1)),
+            // ...but not a coalesced read, an inline run, a failure or a job created before the window, however new.
+            Job(first, orders, now.AddMinutes(-30), now.AddMinutes(-10), code: MarketplaceSyncExecutionLock.CoalescedCode),
+            Job(first, orders, now.AddMinutes(-30), now.AddMinutes(-9), dedup: $"{InlineJobKeys.ConnectionTest}{Guid.NewGuid():N}"),
+            Job(first, orders, now.AddMinutes(-30), now.AddMinutes(-8), dedup: $"{InlineJobKeys.InstantOrderRead}{Guid.NewGuid():N}"),
+            Job(first, orders, now.AddMinutes(-30), now.AddMinutes(-7), JobStatus.Dead, "HTTP_503"),
+            Job(first, orders, since.AddMinutes(-1), now.AddMinutes(-6)),
+            // first / stock: a job without CompletedAt counts with its CreatedAt, when that is the newest.
+            Job(first, stock, now.AddHours(-3), now.AddHours(-3)),
+            Job(first, stock, now.AddMinutes(-20), null),
+            // second / stock: a completion newer than the undated job's creation still wins.
+            Job(second, stock, now.AddHours(-4), null),
+            Job(second, stock, now.AddHours(-5), now.AddHours(-1)),
+            // second / orders: only a job whose code merely resembles the coalesced one: it counts.
+            Job(second, orders, now.AddHours(-6), now.AddHours(-6), code: "SYNC_COALESCED_NOT"),
+            // Never asked for: another connection of the tenant and another tenant's connection.
+            Job(notAsked, orders, now.AddMinutes(-1), now.AddMinutes(-1)),
+            Job(foreign, orders, now.AddMinutes(-1), now.AddMinutes(-1))
+        };
+        await using (var seed = fixture.CreateContext())
+        {
+            foreach (var id in new[] { tenantId, otherTenantId })
+                seed.Tenants.Add(new Tenant { Id = id, Code = $"matrix-{Guid.NewGuid():N}", DisplayName = "matrix", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 });
+            seed.PlatformConnections.AddRange(first, second, notAsked, foreign);
+            seed.IntegrationJobs.AddRange(jobs);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var asked = new[] { first.Id, second.Id };
+            var rows = await DashboardIntegrationMatrix.SuccessQuery(db, tenantId, asked, since).ToListAsync();
+            // The GROUP BY it replaced, over the same rows as the database holds them (microsecond precision).
+            var expected = (await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId || x.TenantId == otherTenantId).ToListAsync())
+                .Where(x => x.TenantId == tenantId && x.ConnectionId is { } id && asked.Contains(id) && x.CreatedAt >= since && x.Status == JobStatus.Succeeded
+                    && DashboardIntegrationMatrix.Kinds.SelectMany(kind => kind.JobTypes).Contains(x.JobType)
+                    && x.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode
+                    && !x.JobDedupKey.StartsWith(InlineJobKeys.ConnectionTest, StringComparison.Ordinal) && !x.JobDedupKey.StartsWith(InlineJobKeys.InstantOrderRead, StringComparison.Ordinal))
+                .GroupBy(x => (x.ConnectionId, x.JobType))
+                .Select(g => (g.Key.ConnectionId, g.Key.JobType, At: g.Max(x => x.CompletedAt ?? x.CreatedAt)))
+                .OrderBy(x => x.ConnectionId).ThenBy(x => x.JobType, StringComparer.Ordinal).ToList();
+            var actual = rows.Select(x => (x.ConnectionId, x.JobType, x.At)).OrderBy(x => x.ConnectionId).ThenBy(x => x.JobType, StringComparer.Ordinal).ToList();
+            Assert.Equal(4, expected.Count);
+            Assert.Equal(expected, actual);
+            var byKey = rows.ToDictionary(x => (x.ConnectionId, x.JobType));
+            Assert.Equal(jobs[0].CompletedAt!.Value.ToUnixTimeMilliseconds(), byKey[(first.Id, orders)].At.ToUnixTimeMilliseconds());
+            Assert.Equal(jobs[8].CreatedAt.ToUnixTimeMilliseconds(), byKey[(first.Id, stock)].At.ToUnixTimeMilliseconds());
+            Assert.Equal(jobs[10].CompletedAt!.Value.ToUnixTimeMilliseconds(), byKey[(second.Id, stock)].At.ToUnixTimeMilliseconds());
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId || x.TenantId == otherTenantId).ExecuteDeleteAsync();
+        }
+    }
+
     private static PlatformConnection Connection(Guid tenantId, string platform, string name) => new()
     {
         Id = Guid.CreateVersion7(),

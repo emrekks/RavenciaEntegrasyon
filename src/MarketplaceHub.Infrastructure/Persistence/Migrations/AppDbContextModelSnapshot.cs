@@ -3129,6 +3129,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_jobs_succeeded_flow")
                         .HasFilter("\"Status\" = 'SUCCEEDED'");
 
+                    b.HasIndex(new[] { "TenantId", "CorrelationId" }, "IX_jobs_TenantId_CorrelationId");
+
+                    b.HasIndex(new[] { "TenantId", "JobType", "EffectIdempotencyKey" }, "IX_jobs_TenantId_JobType_EffectIdempotencyKey");
+
+                    b.HasIndex(new[] { "TenantId", "JobType", "JobDedupKey" }, "IX_jobs_TenantId_JobType_JobDedupKey_prefix");
+
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "TenantId", "JobType", "JobDedupKey" }, "IX_jobs_TenantId_JobType_JobDedupKey_prefix"), new[] { null, null, "text_pattern_ops" });
+
                     b.ToTable("jobs", "integration", t =>
                         {
                             t.HasCheckConstraint("ck_job_attempt_bounds", "\"AttemptCount\" >= 0 AND \"MaxAttempts\" > 0 AND \"AttemptCount\" <= \"MaxAttempts\"");
