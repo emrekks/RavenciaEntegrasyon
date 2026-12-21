@@ -7,6 +7,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -23,7 +24,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - It never touches the caller's unit of work: its own connection and transaction, raw INSERT … ON CONFLICT DO UPDATE …
 //   WHERE "Version" = expected (a row another writer moved meanwhile is folded again once, then left and counted), SET LOCAL
 //   lock_timeout (500 ms: in a deadlock with a connection reset the shadow is the victim) and statement_timeout.
-// - In the process (Configure) it runs in the background after the caller returns, at most two at a time and 32 waiting
+// - In the process (the container's singleton) it runs in the background after the caller returns, at most two at a time and 32 waiting
 //   (more are dropped and counted), so it adds nothing to a job's time or lease nor to the request that switches writes on.
 // - Every exception is caught and counted (Failures, Cancelled; a failure is logged at most once a minute, the counters
 //   in one line every five minutes by OfferWriteShadowStartup); it never writes channel_offers (never its Version).
@@ -37,18 +38,23 @@ internal sealed partial class OfferWriteModel
     private const int Chunk = 500;
     private const int MaxWaiting = 32;
 
-    private static OfferWriteModel configured = new(enabled: true, logger: null);
     private static readonly AsyncLocal<OfferWriteModel?> Scoped = new();
     // Where each connection's next whole-connection fold starts (a cut pass leaves another slice out each time).
-    private static readonly ConcurrentDictionary<Guid, int> Rotation = new();
+    private readonly ConcurrentDictionary<Guid, int> rotation = new();
 
-    // The process's shadow (Configure at start-up); a test can put its own in place for one flow (Use).
-    public static OfferWriteModel Current => Scoped.Value ?? configured;
+    // The process's model is the container's singleton (AddMarketplaceInfrastructure: ForConfiguration on the host's configuration,
+    // logging as OfferWriteShadowStartup), read through the context's own services where it is used. A context made with `new` (the
+    // migrator, the lease writes, the design-time factory, a test) has no container: it gets a fixed model (enabled, mirror off, folds
+    // inline), a new one each time, so nothing of one flow carries into another. A test can put its own model in place for one flow (Use).
+    internal static OfferWriteModel Of(DbContext db) =>
+        Scoped.Value ?? Resolve(db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider);
 
-    // Not in a test process, which keeps the fixed shadow above for its whole run (OfferWriteModelTestHold).
-    public static void Configure(IConfiguration configuration, ILogger? logger) => configured = OfferWriteModelTestHold.Held ? configured : ForConfiguration(configuration, logger);
+    internal static OfferWriteModel From(IServiceProvider services) => Scoped.Value ?? Resolve(services);
 
-    // A shadow that reads its switch from the configuration every `refresh` (the process: ten seconds).
+    private static OfferWriteModel Resolve(IServiceProvider? services) =>
+        services?.GetService(typeof(OfferWriteModel)) as OfferWriteModel ?? new OfferWriteModel(enabled: true, logger: null);
+
+    // A model that reads its switches from the configuration every `refresh` (the process: ten seconds).
     internal static OfferWriteModel ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
 
     internal static IDisposable Use(OfferWriteModel shadow)
@@ -157,7 +163,7 @@ internal sealed partial class OfferWriteModel
             foreach (var batch in observations.Batches.Where(batch => batch.Items.Count > 0))
             {
                 var slices = batch.Items.Values.Chunk(Chunk).ToList();
-                var start = slices.Count > 1 ? Rotation.AddOrUpdate(batch.ConnectionId, 1, (_, at) => at + 1) % slices.Count : 0;
+                var start = slices.Count > 1 ? rotation.AddOrUpdate(batch.ConnectionId, 1, (_, at) => at + 1) % slices.Count : 0;
                 for (var index = 0; index < slices.Count; index++)
                 {
                     var slice = slices[(start + index) % slices.Count];

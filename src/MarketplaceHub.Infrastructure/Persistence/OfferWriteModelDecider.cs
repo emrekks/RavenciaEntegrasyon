@@ -85,7 +85,7 @@ internal sealed class OfferWriteModelDecider
         IEnumerable<(ChannelOffer Offer, TInventory Inventory)> offers, Func<ChannelOffer, InventoryItem, bool>? marksCurrent, PriceInventoryComposer composer, CancellationToken cancellationToken)
     {
         if (composer.ReplayChoices is { } replayed) return Replay(replayed);
-        var shadow = OfferWriteModel.Current;
+        var shadow = OfferWriteModel.Of(db);
         if (observations is not { CurrentIsDecision: true } || !shadow.DecidesFromModel(platformCode)) return Legacy;
         var ids = offers.Where(row => row.Inventory is InventoryItem).Select(row => row.Offer.Id).Distinct().ToArray();
         var read = await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken);

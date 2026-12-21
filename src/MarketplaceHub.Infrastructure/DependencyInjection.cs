@@ -71,8 +71,9 @@ public static class DependencyInjection
             if (tenantFilterShadow) options.AddInterceptors(provider.GetRequiredService<TenantFilterShadow>());
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
-        // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
-        OfferWriteModel.Configure(configuration, null);
+        // Offer write model: one per container, its switches read from this configuration (MarketplaceSync:OfferWriteModel:*), logging as
+        // OfferWriteShadowStartup (which writes its counters every five minutes); the paths read it through their context (OfferWriteModel.Of).
+        services.AddSingleton(provider => OfferWriteModel.ForConfiguration(configuration, provider.GetService<Microsoft.Extensions.Logging.ILogger<OfferWriteShadowStartup>>()));
         services.AddHostedService<OfferWriteShadowStartup>();
         // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
         services.AddHostedService<WriteGateLogStartup>();

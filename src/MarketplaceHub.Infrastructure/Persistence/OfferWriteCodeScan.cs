@@ -60,11 +60,18 @@ public sealed class OfferWriteCodeScanner(IServiceScopeFactory scopes, TimeProvi
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
-                if (OfferWriteModel.Current.Enabled) await RunOnceAsync(stoppingToken);
+                if (ModelEnabled()) await RunOnceAsync(stoppingToken);
                 await Task.Delay(Every, timeProvider, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    // The container's offer write model (its switch read as it is now).
+    private bool ModelEnabled()
+    {
+        using var scope = scopes.CreateScope();
+        return OfferWriteModel.From(scope.ServiceProvider).Enabled;
     }
 
     internal async Task RunOnceAsync(CancellationToken stoppingToken)

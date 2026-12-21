@@ -950,10 +950,9 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
     // "Pazaryerinde Şu An": the newest of a send the marketplace confirmed, the nightly read and the owner's comparison, with its
     // time and source; a LEGACY lane (the panel's own marks) and a variant never read are unknown, never the send marks or 0.
-    // "Son gönderilen" reads the model rows only while the offer write model's mirror is on (F4, OfferConfirmedReader), and the
-    // shadow is the process's (OfferWriteModel.Current): a host or registration built earlier in the same test run
-    // (AddMarketplaceInfrastructure -> OfferWriteModel.Configure) turns the mirror on for every later test. So the preview runs
-    // under a shadow of its own, both ways (20 Dec 2026: failed in bulk PostgreSQL runs after UserManagementEndToEndTests).
+    // "Son gönderilen" reads the model rows only while the offer write model's mirror is on (F4, OfferConfirmedReader). The preview
+    // runs under a model of its own, both ways (OfferWriteModel.Use), so it states which mirror it means (20 Dec 2026: it once took the
+    // process-wide model another test's host had configured; that static is gone, each container now holds its own).
     [PostgreSqlTheory]
     [InlineData(false)]
     [InlineData(true)]

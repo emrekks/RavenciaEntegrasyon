@@ -818,7 +818,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             Run.Known[jobId] = $"job-{Run.Known.Values.Count(name => name.StartsWith("job", StringComparison.Ordinal)) + 1}";
             await using var db = Context();
             // With a platform deciding from the model (F2; any platform since slice 3) the queued draft is built as the automatic dispatch builds it: a send decision.
-            var decisions = OfferWriteModel.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
+            var decisions = OfferWriteModel.Of(db).DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var draft = await new PriceInventoryComposer(db, decisions).BuildAsync(TenantId, ConnectionId, build, CancellationToken.None);
             Assert.True(draft.Succeeded, draft.Error?.Code);
             var payload = new PriceInventoryJobPayload(jobId, ConnectionId, "SUBMIT", draft.Value!.PayloadHash, draft.Value.PayloadJson, draft.Value.Lines, null, null, VariantId: build.VariantId, ProductId: build.ProductId,

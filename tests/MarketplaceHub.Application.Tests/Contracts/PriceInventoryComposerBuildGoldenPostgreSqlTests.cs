@@ -514,7 +514,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         {
             var trace = new StatementTrace();
             await using var db = fixture.CreateContextWith(trace);
-            var decisions = OfferWriteModel.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
+            var decisions = OfferWriteModel.Of(db).DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var composer = new PriceInventoryComposer(db, decisions, Clock);
             var reads = Clock.Reads;
             var result = await composer.BuildAsync(TenantId, ConnectionId, options(this), CancellationToken.None);
