@@ -75,14 +75,17 @@ _Son doğrulama: 20 Aralık 2026._
 
 _Son doğrulama: 9 Aralık 2026._
 
-- **Beni Hatırla (30 gün)** varsayılan açıktır (`App.tsx` › `rememberMe`). Sunucu kuralları (`SessionLifetime.cs` › `SessionLifetime`):
+- Giriş, ilk parola değişikliği ve iki adımlı doğrulama ekranları `AuthScreens.tsx` içindedir ve ayrı bir parça olarak yalnız giriş
+  gerektiğinde yüklenir; tarayıcıda oturum izi yoksa indirme sayfa açılırken oturum sorgusuyla birlikte başlar (`App.tsx` ›
+  `loadAuthScreens`). Oturumu olan tarayıcı bu kodu hiç indirmez (21 Aralık 2026).
+- **Beni Hatırla (30 gün)** varsayılan açıktır (`AuthScreens.tsx` › `rememberMe`). Sunucu kuralları (`SessionLifetime.cs` › `SessionLifetime`):
   - **Hatırlanan oturum**: en çok 30 gün; 7 gün hiç kullanılmazsa kapanır; tarayıcı kapanınca da sürer.
   - **Hatırlanmayan oturum**: 30 dakika boşta kalınca, 12 saat dolunca ya da tarayıcı kapanınca biter.
   - **İkinci adımı tamamlanmamış oturum** (iki adımlı doğrulama ya da zorunlu parola değişikliği bekleyen): her zaman 30
     dakikalık kısa süre.
-- **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`App.tsx` › `Login`). Parolayı
+- **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`AuthScreens.tsx` › `Login`). Parolayı
   Sahip ya da Yönetici **Ayarlar › Kullanıcılar**'dan sıfırlar (7.5); kullanıcı yeni tek kullanımlık parola alır.
-- **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`App.tsx` › `ChangePassword`).
+- **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`AuthScreens.tsx` › `ChangePassword`).
 - Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar
   (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
   alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
@@ -95,7 +98,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 _Son doğrulama: 9 Aralık 2026._
 
-- Panel pencerelerinin çoğu tek ortak bileşenle açılır: `RrModal` (`rr-components.tsx` › `RrModal`; görsel önizleme için
+- Panel pencerelerinin çoğu tek ortak bileşenle açılır: `RrModal` (`rr-modal.tsx` › `RrModal`, `rr-components.tsx` de dışa verir; görsel önizleme için
   `RrImagePreview`). Başlık, boyut (sm/md/lg/xl/img), Escape ile kapanma, odak, sayfa kaydırma kilidi ve onay penceresi rolü
   (`alertdialog`) hepsinde aynıdır. 9 Aralık 2026'da 46 dosyada 79 `RrModal` kullanımı var (kullanıcı yönetimi, Fiyat Hesapla,
   Hesaplama Kalemleri, bağlantı onayları, ürün düzenleyici onayları, Desi Hesapla, yedek içe aktarma pencereleri …).

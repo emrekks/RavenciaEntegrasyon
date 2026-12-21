@@ -6,7 +6,7 @@ import { focusOnMount } from '../shared/focus'
 import { readStoredItem } from '../shared/local-storage'
 import { clearPersonalStorage } from '../shared/storage-scope'
 import { clearQuerySnapshot, leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
-import { RrModal } from '../shared/ui/rr-components'
+import { RrModal } from '../shared/ui/rr-modal'
 import './session-expired.css'
 
 // Scan 25 Nov 2026 (D-7): the session ended while the panel was open (idle timeout, revoked elsewhere). The workspace
