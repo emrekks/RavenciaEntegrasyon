@@ -62,8 +62,7 @@ class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.Sc
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ShipmentService|965
 file|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs|808
 file|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|975
-file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|959
-file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1025
+file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|834
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
 file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
 file|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
