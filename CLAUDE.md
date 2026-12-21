@@ -19,7 +19,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 ## Checks
 - Backend: `dotnet build MarketplaceHub.sln`, `dotnet test tests/MarketplaceHub.Application.Tests`,
   `dotnet format MarketplaceHub.sln --verify-no-changes --include <files>`.
-- Web (in `src/MarketplaceHub.Web`): `npm run typecheck` (it is `tsc -b`; `tsc -p .` misses project references),
+- Web (in `src/MarketplaceHub.Web`): `npm run typecheck` (it is `tsc -b` on TypeScript 7 via the `typescript-7` alias; eslint and scripts stay on `typescript` 6; `tsc -p .` misses project references),
   `npx vitest run <dir>`, `npm run lint`, `npm run build`, `npm run check:bundle`.
 - Run the tests again after merging `origin/main`: another session's commits can break a test that passed before.
 - PostgreSQL tests are skipped without `MARKETPLACEHUB_TEST_CONNECTION`; run those of the classes you touched with

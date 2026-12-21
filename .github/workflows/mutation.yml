@@ -52,6 +52,10 @@ jobs:
     # Local runs (16 Dec 2026): application 1.5 min, domain 2 min, infrastructure 23.7 min. The Stryker step is cut at
     # 50 minutes, so a hung run ends with a clear message before this limit.
     timeout-minutes: 60
+    # packages: read for the GHCR copy of the PostgreSQL image (infrastructure config only, see below).
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -85,10 +89,30 @@ jobs:
         working-directory: tests/mutation
         run: dotnet tool restore
 
+      # The infrastructure config runs one PostgreSQL test (InvoiceLineArrangement.StoredInPreviewOrderAsync reads the
+      # database), started the way Validate's backend-postgres job does it (.github/scripts/pg-image.sh).
+      - name: Start PostgreSQL
+        if: matrix.config == 'infrastructure'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          bash .github/scripts/pg-image.sh pull
+          docker run -d --name ci-pg -p 5432:5432 \
+            -e POSTGRES_DB=marketplacehub_test -e POSTGRES_USER=marketplacehub -e POSTGRES_PASSWORD=development-only \
+            "$(grep '^POSTGRES_IMAGE_REF=' "$GITHUB_ENV" | tail -n 1 | cut -d= -f2-)"
+          for _ in $(seq 1 30); do
+            docker exec ci-pg pg_isready -U marketplacehub -d marketplacehub_test && exit 0
+            sleep 2
+          done
+          docker logs ci-pg >&2
+          exit 1
+
       - name: Run Stryker (${{ matrix.config }})
         working-directory: tests/mutation
         env:
           CONFIG: ${{ matrix.config }}
+          MARKETPLACEHUB_TEST_CONNECTION: "Host=localhost;Port=5432;Database=marketplacehub_test;Username=marketplacehub;Password=development-only;Options=-c jit=off"
         run: |
           set -Eeuo pipefail
           status=0

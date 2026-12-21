@@ -279,10 +279,10 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(3, preview.Value.Connections[0].SendCount);
     }
 
-    // Owner, 20 Dec 2026 (SaleClosedPriceStock): a listing Trendyol blacklisted is left out row by row and says why; an archived,
-    // a stock-zero and an unread listing still go, and the queued job carries none of the blacklisted one.
+    // Owner, 20 and 21 Dec 2026 (SaleClosedPriceStock, ListingSendHold): a listing Trendyol blacklisted or archived is left out row by
+    // row and says why; a stock-zero and an unread listing still go, and the queued job carries none of the held ones.
     [PostgreSqlFact]
-    public async Task Resend_LeavesABlacklistedListingOutWithItsReason_AndSendsArchivedStockZeroAndUnread()
+    public async Task Resend_LeavesABlacklistedOrArchivedListingOutWithItsReason_AndSendsStockZeroAndUnread()
     {
         var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
         await using var db = fixture.CreateContext();
@@ -295,12 +295,14 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         var connection = Assert.Single(preview.Value!.Connections);
         var blacklisted = connection.Variants.Single(row => row.VariantId == seed.Variants["A-S"]);
         Assert.Equal((StockResendRowStates.NotSent, "Trendyol bu ürünü satışa kapattı (kara liste); güncellenemez."), (blacklisted.State, blacklisted.Reason));
-        Assert.All(connection.Variants.Where(row => row.VariantId != seed.Variants["A-S"]), row => Assert.Equal(StockResendRowStates.Send, row.State));
-        Assert.Equal(3, connection.SendCount);
+        var archived = connection.Variants.Single(row => row.VariantId == seed.Variants["A-M"]);
+        Assert.Equal((StockResendRowStates.NotSent, "Trendyol'da Satışa Kapalı (arşivde); fiyat ve stok gönderilmez."), (archived.State, archived.Reason));
+        Assert.All(connection.Variants.Where(row => row.VariantId != seed.Variants["A-S"] && row.VariantId != seed.Variants["A-M"]), row => Assert.Equal(StockResendRowStates.Send, row.State));
+        Assert.Equal(2, connection.SendCount);
         var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
         Assert.True(resend.Succeeded, resend.Error?.Message);
         var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == resend.Value!.Jobs[0].JobId)).PayloadJson)!;
-        Assert.Equal(new[] { seed.Variants["A-M"], seed.Variants["B-S"], seed.Variants["B-M"] }.Order(), payload.Lines.Select(line => line.VariantId).Order());
+        Assert.Equal(new[] { seed.Variants["B-S"], seed.Variants["B-M"] }.Order(), payload.Lines.Select(line => line.VariantId).Order());
     }
 
     // The cap: more than StockResendPolicy.MaxModels models in one request are refused before anything is built.
