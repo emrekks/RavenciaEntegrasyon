@@ -78,8 +78,8 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.Equal((snapshot.ContentHash, 3, 3), (list.ContentHash, list.ItemCount, snapshot.ItemCount));
         Assert.Equal(["1", "11", "12"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
         Assert.Equal(["1", "11", "12"], (await db.ReferenceEntriesOf(tenant.Id).Where(x => x.SnapshotId == snapshot.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
-        var verified = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id));
-        Assert.Equal(SharedReferenceVerifier.Outcome.StoreOnly, verified.Outcome);
+        var verified = Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal(SharedReferenceComparison.Outcome.StoreOnly, verified.Outcome);
 
         var (_, kept) = await MapCategoryAsync(db, tenant, connection, snapshot.Id, "11");
         var (_, gone) = await MapCategoryAsync(db, tenant, connection, snapshot.Id, "12");
@@ -175,7 +175,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         var kept = (await db.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == changing.Id)).SnapshotId;
         Assert.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, (await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == kept)).ContentHash, StringComparison.Ordinal);
         Assert.Equal("Çanta", Assert.Single(await db.ReferenceEntriesOf(tenant.Id).Where(x => x.SnapshotId == kept).ToListAsync()).Name);
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
 
         // D6 again: the store holds exactly this list, so the connection's rows of it go.
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", changed, StoreOnly)).Succeeded);
@@ -186,7 +186,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"CATEGORIES"}""", changed, back)).Succeeded);
         Assert.Equal(current.Id, (await CurrentAsync(db, connection, "CATEGORIES")).Id);
         Assert.Equal(["5", "6", "7"], (await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.SnapshotId == current.Id).OrderBy(x => x.ExternalId).ToListAsync()).Select(x => x.ExternalId));
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
         await transaction.RollbackAsync();
     }
 
@@ -289,7 +289,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         // The other connection still reads the store's version: the store stays, the connection's rows hold the newer list.
         Assert.Equal(stamps, await StampMapAsync(db, environment));
         Assert.Contains(await db.ReferenceItems.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ResourceType == "BRANDS").ToListAsync(), x => x is { ExternalId: "P0009", Name: "Yeni Ad" });
-        Assert.Equal(SharedReferenceVerifier.Outcome.Different, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Different, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
 
         // The other connection meets the newer list on its own read and moves the store to it.
         Assert.True((await ReadAsync(db, other, """{"resourceType":"BRANDS"}""", next, StoreOnlyBrands(diff: true))).Succeeded);
@@ -303,7 +303,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.Equal(await SharedRowsAsync(db, environment, "BRANDS"), own);
         Assert.Contains(own, x => x is { ExternalId: "P0009", Name: "Yeni Ad" });
         Assert.DoesNotContain(own, x => x.ExternalId == "P0005");
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
         await transaction.RollbackAsync();
     }
 

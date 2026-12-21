@@ -9,7 +9,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // ARC-010 phase 1: a reference read stores its list on the connection exactly as before AND copies it into the marketplace's
-// shared list in the same transaction (SharedReferenceStore); the verifier compares the two (SharedReferenceVerifier). Each test
+// shared list in the same transaction (SharedReferenceStore); SharedReferenceComparison compares the two. Each test
 // runs inside a rolled-back transaction, on an environment name of its own, so no other test's lists share its key. The shadow
 // fixture fails the class when the store or the verifier asked a tenant-scoped entity without its TenantId condition.
 [Collection("postgres-integration")]
@@ -110,9 +110,9 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
             [new("CATEGORY_ATTRIBUTES", "beden", "11", "Beden", "Beden", 0, true, true, "{}", true, false, false)]);
         Assert.Equal(["CATEGORIES:", "CATEGORY_ATTRIBUTES:11"], (await SharedListsAsync(db, environment)).Select(x => $"{x.ResourceType}:{x.ScopeExternalId}"));
 
-        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        var verified = await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id);
         Assert.Equal(2, verified.Count);
-        Assert.All(verified, x => Assert.Equal(SharedReferenceVerifier.Outcome.Equal, x.Outcome));
+        Assert.All(verified, x => Assert.Equal(SharedReferenceComparison.Outcome.Equal, x.Outcome));
         await transaction.RollbackAsync();
     }
 
@@ -142,8 +142,8 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
         await SyncAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, Switches(brandDiff: false));
         Assert.Equal(brands.Select(x => x.ExternalId).Order(StringComparer.Ordinal), (await SharedRowsAsync(db, environment, "BRANDS")).Select(x => x.ExternalId));
 
-        var verified = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id));
-        Assert.Equal((SharedReferenceVerifier.Outcome.Equal, 250, 250, 0, 0), (verified.Outcome, verified.ConnectionEntries, verified.SharedEntries, verified.OnlyInConnection, verified.OnlyInShared));
+        var verified = Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal((SharedReferenceComparison.Outcome.Equal, 250, 250, 0, 0), (verified.Outcome, verified.ConnectionEntries, verified.SharedEntries, verified.OnlyInConnection, verified.OnlyInShared));
         await transaction.RollbackAsync();
     }
 
@@ -161,8 +161,8 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
         await SyncAsync(db, n11, """{"resourceType":"CATEGORIES"}""", [Category("5", "Ayakkabı")], Switches(writes: false));
         Assert.Empty(await SharedListsAsync(db, environment));
         Assert.True(await db.ReferenceItems.AnyAsync(x => x.TenantId == tenant.Id && x.ExternalId == "5"));
-        var missing = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id));
-        Assert.Equal(SharedReferenceVerifier.Outcome.Missing, missing.Outcome);
+        var missing = Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id));
+        Assert.Equal(SharedReferenceComparison.Outcome.Missing, missing.Outcome);
         await transaction.RollbackAsync();
     }
 
@@ -181,15 +181,15 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
 
         Assert.Single(await SharedListsAsync(db, environment));
         Assert.Equal(["1", "2", "3"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
-        var ofA = Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, first.Id));
-        Assert.Equal((SharedReferenceVerifier.Outcome.Different, 2, 3, 1, 2), (ofA.Outcome, ofA.ConnectionEntries, ofA.SharedEntries, ofA.OnlyInConnection, ofA.OnlyInShared));
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, second.Id)).Outcome);
+        var ofA = Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, first.Id));
+        Assert.Equal((SharedReferenceComparison.Outcome.Different, 2, 3, 1, 2), (ofA.Outcome, ofA.ConnectionEntries, ofA.SharedEntries, ofA.OnlyInConnection, ofA.OnlyInShared));
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, second.Id)).Outcome);
 
         // The first connection reads the newer list too: nothing is written to the store, both agree.
         var stamps = await SharedStampsAsync(db, environment);
         await SyncAsync(db, a, """{"resourceType":"CATEGORIES"}""", newer);
         Assert.Equal(stamps, await SharedStampsAsync(db, environment));
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, first.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, first.Id)).Outcome);
         await transaction.RollbackAsync();
     }
 
@@ -210,7 +210,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
         Assert.Equal(2, await db.ReferenceItems.CountAsync(x => x.TenantId == tenant.Id && x.SnapshotId == snapshot.Id));
         Assert.Empty(await SharedListsAsync(db, environment));
         // The transaction is still healthy: the read's later statements and this one run.
-        Assert.Equal(SharedReferenceVerifier.Outcome.Missing, Assert.Single(await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Missing, Assert.Single(await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id)).Outcome);
         await transaction.RollbackAsync();
     }
 
@@ -349,9 +349,9 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
         Assert.Equal("Elbise ve Tulum", (await SharedRowsAsync(db, environment, "CATEGORIES")).Single(x => x.ExternalId == "11").Name);
         Assert.Equal(180, (await SharedRowsAsync(db, environment, "BRANDS")).Count);
         // The verifier holds every copied list equal to its connection's, entry by entry; Shopify and the staging list are not its lists.
-        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        var verified = await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id);
         Assert.Equal(3, verified.Count);
-        Assert.All(verified, x => Assert.Equal((trendyol.Id, SharedReferenceVerifier.Outcome.Equal), (x.ConnectionId, x.Outcome)));
+        Assert.All(verified, x => Assert.Equal((trendyol.Id, SharedReferenceComparison.Outcome.Equal), (x.ConnectionId, x.Outcome)));
         // No connection list, snapshot or entry moved.
         Assert.Equal(connectionLists, await ConnectionListsAsync(db, tenant.Id));
 
@@ -381,9 +381,9 @@ public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenant
 
         Assert.Equal(new SharedReferenceBackfill.Summary(1, 1, 0, 0, 0, 3), await BackfillAsync(db, tenant.Id));
         Assert.Equal(["1", "2", "3"], (await SharedRowsAsync(db, environment, "CATEGORIES")).Select(x => x.ExternalId));
-        var verified = await SharedReferenceVerifier.VerifyAsync(db, CancellationToken.None, tenant.Id);
-        Assert.Equal(SharedReferenceVerifier.Outcome.Equal, verified.Single(x => x.ConnectionId == newer.Id).Outcome);
-        Assert.Equal(SharedReferenceVerifier.Outcome.Different, verified.Single(x => x.ConnectionId == older.Id).Outcome);
+        var verified = await SharedReferenceComparison.VerifyAsync(db, CancellationToken.None, tenant.Id);
+        Assert.Equal(SharedReferenceComparison.Outcome.Equal, verified.Single(x => x.ConnectionId == newer.Id).Outcome);
+        Assert.Equal(SharedReferenceComparison.Outcome.Different, verified.Single(x => x.ConnectionId == older.Id).Outcome);
         // The older connection's list is not copied over the newer one on the next pass.
         Assert.Equal(new SharedReferenceBackfill.Summary(0, 0, 0, 0, 0, 0), await BackfillAsync(db, tenant.Id));
         await transaction.RollbackAsync();
