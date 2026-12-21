@@ -167,6 +167,7 @@ jobs:
 
       # The commit now on main: the train's (train, carried) or the branch's (alone).
       - name: Wait for Deploy
+        id: deploy
         if: steps.request.outputs.dry_run != 'true'
         env:
           SHA: ${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}
@@ -177,7 +178,9 @@ jobs:
         run: bash .github/ship/ship-actions.sh deploy-wait "$SHA"
 
       # 30 tries 30 s apart, each read stopped after 60 s and all of them within 16 min (live-check.sh): the step's own limit is
-      # the last guard against a hung read (21 Dec 2026 one hung 44 min while the release was live).
+      # the last guard against a hung read (21 Dec 2026 one hung 44 min while the release was live). Some GitHub runners never
+      # reach the host's port 22 (Deploy moves such a round to a fresh runner); on one of them the wait stops after 4 failed
+      # reads of the same class, and because Deploy verified the release it ends "live (deploy verified; ...)".
       - name: Live
         if: steps.request.outputs.dry_run != 'true'
         timeout-minutes: 20
@@ -186,6 +189,7 @@ jobs:
           preset: images
           expect-sha: ${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}
           tries: "30"
+          deploy-verified: ${{ steps.deploy.outcome == 'success' }}
           ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
           known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
 

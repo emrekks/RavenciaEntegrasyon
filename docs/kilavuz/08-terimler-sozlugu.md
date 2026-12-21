@@ -158,4 +158,4 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | Sahip / Yönetici | `OWNER` / `ADMINISTRATOR`; ayarlar, sıfırlama, fatura kesme yetkisi | tek başına "admin" |
 | Validate / Deploy / Canlı | GitHub doğrulama iş akışı / sunucuya kurulum / api, worker ve caddy aynı sha'da | "main'e itildi" = canlı sanmak |
 | Geri yükleme tatbikatı / şema göçü provası | Aylık yedekten açma denemesi / deploy'da göçün yedek kopyada denenmesi | ikisini karıştırmak |
-| CrowdSec simülasyon modu | Uyarı kaydeder, engellemez | "CrowdSec koruyor" |
+| CrowdSec yürürlükte / simülasyon modu | Kararlar IP'yi engeller (canlı, 21 Ara 2026'dan beri) / uyarı kaydeder, engellemez | simülasyondayken "CrowdSec koruyor" demek |

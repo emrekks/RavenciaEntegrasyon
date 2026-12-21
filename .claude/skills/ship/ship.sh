@@ -426,7 +426,7 @@ merge_main() {
 ship_topic="${branch#codex/}"
 # A Ship run's log has "<time> <text>" lines. Only lines that begin with a result line's words pass, so the step scripts
 # GitHub echoes (colour codes first), its own markers and anything else never do.
-result_pattern='^(sha=|validate|train|failed job: |waiting for ship lock: |ship lock: |ship ticket|removing stale |main moved|main has not moved|not pushed|pushed|not shipped|dry run|deploy|images: |live: |live check |not live yet|web-only release: |the release )'
+result_pattern='^(sha=|validate|train|failed job: |waiting for ship lock: |ship lock: |ship ticket|removing stale |main moved|main has not moved|not pushed|pushed|not shipped|dry run|deploy|images: |live: |live \(deploy verified|live check |not live yet|web-only release: |the release )'
 run_lines() {
   sed -e 's/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z \{0,1\}//' "$1" | grep -E "$result_pattern" || true
 }
@@ -438,7 +438,7 @@ report_run() {
   [[ -s "$log" ]] && lines="$(run_lines "$log")"
   [[ -n "$lines" ]] && printf '%s\n' "$lines"
   if [[ "$conclusion" == success ]]; then
-    grep -q '^live: ' <<<"$lines" && return 0
+    grep -qE '^live(: | \(deploy verified)' <<<"$lines" && return 0
     if [[ -z "$lines" ]]; then echo "live: ship run $id succeeded (its log could not be read)"; return 0; fi
     echo "not live yet: ship run $id succeeded without a live line"
     return 1

@@ -31,7 +31,8 @@ changes: commit first (English message, no attribution lines).
    Alone (nobody waiting, a disbanded train, `SHIP_TRAIN=0`, which dispatches with `-f train=false`), it merges a moved
    `main` into the branch and validates that merge (or waits for the branch's Validate when `main` has not moved), pushes
    `main` only when `main` is its ancestor, waits for Deploy and the live images. When it ends the script prints the
-   run's result lines from its log (the lines below, without the log's time) and exits 0 only on `live:`. Stopping the
+   run's result lines from its log (the lines below, without the log's time) and exits 0 only on `live:` or
+   `live (deploy verified; …)`. Stopping the
    script does not stop the run: `gh run cancel <id>` does (nothing reaches `main` before Validate is green). This
    takes 15 to 60 minutes when other ships are queued.
    **Local fallback**, only when the dispatch is refused (gh cannot reach GitHub, no permission to dispatch) or with
@@ -132,8 +133,19 @@ changes: commit first (English message, no attribution lines).
      - `deploy failed: run <id> is not an SSH connection failure; not rerun`: a migration rehearsal, health check or a
        session that dropped after login. Never rerun it blindly (the server's deploy may be running or must not run twice);
        read the log, fix forward, ship again. The script still waits for the images and ends with `not live yet`.
+   - `live check failed: the read-only request exited with 255 (<class>)` (Ship run): one read of the live images failed;
+     the class is ssh's error, never its text: `connection timed out`, `connection refused`, `no route to host`, `could not
+     resolve` (the connection never reached the server), `host key verification failed`, `permission denied (publickey)`
+     (the secrets `RAVENCIA_RO_KNOWN_HOSTS` / `RAVENCIA_RO_SSH_KEY` do not match the server) or `other`. Some GitHub runners
+     never reach the host's port 22 while others do at the same minute (21 Dec 2026), so after 4 failed reads of the same class
+     `live check: 4 reads in a row failed (<class>); this runner does not reach the server, the wait stops`.
+   - `live (deploy verified; read-only check unreachable: <class>)` (Ship run): no read of the live images answered, but
+     the Deploy run of the commit (or of a later commit that carries it) succeeded, and its server-side deploy and health check
+     proved the release. It counts as live (exit 0); check the change on the live panel and, if the class is not a
+     connection class, the secrets. `not live yet: no answer (read-only check unreachable: <class>)`: the same without a
+     verified Deploy.
    - `not live yet: …`: the images never reached the commit within 40 minutes; the deploy failed or is still running.
-4. Only after `live:` check the change on the live panel (your own browser tab) before calling it done.
+4. Only after `live:` (or `live (deploy verified; …)`) check the change on the live panel (your own browser tab) before calling it done.
 
 To stop a ship on the default path, cancel its run (`gh run cancel <id>`, the id is on the `ship run:` line); stopping
 the background task only stops following it. On the local path, stop its background task; its exit gives the local lock and

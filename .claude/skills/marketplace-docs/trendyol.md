@@ -662,7 +662,7 @@ packages only, no claim events.
 - No Trendyol package with `createdBy` other than order-creation/cancel was ever stored (live
   `sales.shipment_packages`, 11 Nov 2026); the panel's Yeniden Gönderim card (`ShipmentPackageClassification.IsResend`)
   cannot count Trendyol resends from the order API. Source: one-time diagnostic read (resolved operational issue
-  TRENDYOL_RESEND_DIAGNOSTIC, `MarketplaceJobProcessor.ResendDiagnostic.cs`), 11 Nov 2026 16:10Z and 17:10Z.
+  TRENDYOL_RESEND_DIAGNOSTIC, `OrderReadService.ResendDiagnostic.cs`), 11 Nov 2026 16:10Z and 17:10Z.
 
 ## Model link (Model Kaydı Faz 2, 14 Nov 2026)
 - `catalog.marketplace_model_links.ExternalId` = the `productMainId` of the import's rows (one content per colour, the
