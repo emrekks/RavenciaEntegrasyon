@@ -102,7 +102,7 @@
   "functions": {
     "src/features/catalog/product-editor/PublishPlatformCard.tsx#PublishPlatformCard": 304,
     "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 403,
-    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 454,
+    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 452,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 765,
     "src/features/invoicing/pages.tsx#InvoicesPage": 348,
     "src/features/marketplace/integrations/IntegrationPages.tsx#IntegrationDetailWorkspace": 302,
