@@ -126,7 +126,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         [
             // Published with a link whose code differs from the listing's: the link's code goes.
             StockDue(new Item("T1", "TP-A", "8690000000011") { Listed = true, ListingBarcode = "8690000000010", Options = "Renk=Siyah|Beden=S" }),
-            // Published without a link: the listing's barcode goes.
+            // Published without a link: held since 21 Dec 2026 (ListingSendHold: Trendyol sends only confirmed links, "Eşleşmedi").
             PriceDue(new Item("T1", "TP-B", "8690000000020") { Listed = true, Linked = false, ListingBarcode = "8690000000020", Options = "Renk=Siyah|Beden=M" }),
             // Published, its code no longer known (NOT_FOUND): never sent.
             StockDue(new Item("T1", "TP-C", "8690000000030") { Listed = true, Health = MarketplaceVariantLinkHealth.NotFound, Options = "Renk=Siyah|Beden=L" }),

@@ -22,9 +22,12 @@ one project per run):
 Each config runs only the pure test classes of its classes (`test-case-filter`), so no PostgreSQL is needed and a run
 takes minutes (about 1.5 to 2 minutes each for Application and Domain, 12 to 24 for Infrastructure). When a new test class covers one of these classes, add it to the filter of its config.
 
-Two parts of these files are read from the database and are covered by the PostgreSQL tests only, so they show up
-here as not covered: `WriteGateSnapshot.LoadAsync` (the top of `WritePermission.cs`) and
-`InvoiceLineArrangement.StoredInPreviewOrderAsync`. Leave them out when reading the score.
+`WriteGateSnapshot.LoadAsync` (the top of `WritePermission.cs`) is read from the database and covered by the PostgreSQL
+tests only, so it shows up here as not covered: leave it out when reading the score. `InvoiceLineArrangement.StoredInPreviewOrderAsync`
+is the one database read the config does run: its filter names one PostgreSQL test
+(`PostgreSqlInvoicingManualStatusTests.StoredInPreviewOrder...`), so the workflow starts a PostgreSQL container for the
+infrastructure config (a local run needs `MARKETPLACEHUB_TEST_CONNECTION`, e.g. through a throwaway cluster as
+`.claude/scripts/test-pg.sh` makes).
 
 ## Run
 
@@ -62,16 +65,15 @@ the run red. The thresholds are the scores measured on 16 December 2026 (18 Dece
 | `JobPriorityPolicy` (18 Dec) | 100.00 % (68 of 68) | 98 % |
 | `SaleStatusContracts` (18 Dec) | 98.63 % (72 of 73) | 96 % |
 | `WritePermission` | 85.25 % (526 of 617) | 83 % |
-| `InvoiceLineArrangement` | 12.50 % (1 of 8) | 12 % |
+| `InvoiceLineArrangement` (21 Dec) | 100.00 % (8 of 8, with the PostgreSQL test) | 98 % |
 
-The two low figures carry the database-read parts named under Scope (37 of `WritePermission`'s 91 undetected mutants
-and all 7 of `InvoiceLineArrangement`'s are uncovered here and tested by the PostgreSQL tests).
+The low `WritePermission` figure carries the database-read part named under Scope (37 of its 91 undetected mutants are
+uncovered here and tested by the PostgreSQL tests).
 
-`InvoiceLineArrangement`'s 12 % is no gap in its pure tests: its pure part (`Arrange`, `ExternalLineIds`) has no surviving
-mutant (CI run of 18 December 2026), and every undetected one is an EF query condition in `StoredInPreviewOrderAsync`,
-which no test without a database can reach. Its threshold stays at 12 until the workflow gets a PostgreSQL service and
-the config runs the PostgreSQL tests of that method (a follow-up); production code gets no `// Stryker disable` comment
-to lift the figure. Most of `WritePermission`'s 54 survivors are equivalent too: the fallback reason codes no test may
+`InvoiceLineArrangement` was 12.5 % (1 of 8) while no database test ran here: its pure part (`Arrange`, `ExternalLineIds`) had no
+surviving mutant, and the other seven were EF query conditions in `StoredInPreviewOrderAsync`. With the PostgreSQL test
+all 8 are killed (21 December 2026, local run; the four mutants in `Arrange`'s expression-bodied line are compile errors and
+not counted). Most of `WritePermission`'s 54 survivors are equivalent too: the fallback reason codes no test may
 reach (`Reasons.Fallback`), stages whose reasons a neighbouring stage of the same chain already names, and the
 unreachable `default` branches.
 

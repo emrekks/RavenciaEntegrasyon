@@ -108,17 +108,19 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // A code the marketplace no longer knows (NOT_FOUND) gets no send at all, a variant-scoped one included.
         // A Hepsiburada product waiting for its listing ("onay bekliyor") is named, so the send says why it got nothing.
         composer.listingPending.AddRange(published.Where(row => row.Link?.HealthStatus == MarketplaceVariantLinkHealth.ListingPending).Select(row => row.Variant.Sku));
-        var skippedByHealth = published.RemoveAll(row => row.Link is not null && MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped));
-        // Owner, 20 Dec 2026 (SaleClosedPriceStock): a listing the marketplace closed for a reason under which it refuses every price
-        // and stock write (Trendyol's blacklist, as the link last read it) gets no send at all, one for the variant alone included; the
-        // build names it, so a send from the panel says why. A link without a read sale state is unknown and goes as before.
+        // Owner, 20 and 21 Dec 2026 (ListingSendHold): a listing the link last read as closed under which the marketplace refuses every
+        // write (Trendyol's blacklist) or, on a marketplace that sends only confirmed links (Trendyol), a variant without a confirmed
+        // link, one the marketplace no longer knows or one archived there gets no send at all, one for the variant alone included;
+        // the build names it with its reason, so a send from the panel says why. Asked before the link health below, so a removed or
+        // not-found Trendyol link is named too. A link without a read sale state is unknown and goes as before.
         bool SaleClosed(MarketplaceVariantLink? link, ProductVariant variant)
         {
-            if (link is null || !SaleClosedPriceStock.Refuses(scope.PlatformCode, link.SaleState, link.SaleStateReason)) return false;
-            composer.saleClosed.Add((variant.Id, variant.Sku, link.SaleStateReason!));
+            if (ListingSendHold.Reason(scope.PlatformCode, link, composer.saleOpening) is not { } reason) return false;
+            composer.saleClosed.Add((variant.Id, variant.Sku, reason, link?.LastSeenAt));
             return true;
         }
-        skippedByHealth += published.RemoveAll(row => SaleClosed(row.Link, row.Variant));
+        var skippedByHealth = published.RemoveAll(row => SaleClosed(row.Link, row.Variant));
+        skippedByHealth += published.RemoveAll(row => row.Link is not null && MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped));
         var rows = published.Select(row => new GenericPriceInventoryRow(row.Offer, row.Variant, row.Inventory,
                 isHepsiburada ? row.ListingBarcode : row.Link?.ExternalBarcode ?? row.ListingBarcode,
                 row.Link?.ExternalSku ?? row.ListingSku, row.Link?.ExternalId, row.Link?.ExternalSku is not null,
@@ -148,7 +150,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
             // Hepsiburada needs the hbSku beside the merchant SKU; a link that holds the merchant SKU instead stays out.
             if (isHepsiburada && !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)) continue;
             if (row.Link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) composer.listingPending.Add(row.Variant.Sku);
-            if (MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped) || SaleClosed(row.Link, row.Variant)) { skippedByHealth++; continue; }
+            if (SaleClosed(row.Link, row.Variant) || MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)) { skippedByHealth++; continue; }
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
                 isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));
         }
