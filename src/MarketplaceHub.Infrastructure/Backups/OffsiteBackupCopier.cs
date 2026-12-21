@@ -535,6 +535,8 @@ public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory
     internal static async Task<NpgsqlConnection?> TryLockAsync(string? connectionString, TimeSpan wait, CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, ApplicationName = "marketplacehub-offsite-lock" }.ConnectionString);
+        // Handed over only when the lock is taken; every other way out (lock still held, cancellation, a failure) closes it here.
+        var handedOver = false;
         try
         {
             await connection.OpenAsync(cancellationToken);
@@ -544,19 +546,15 @@ public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory
             while (await command.ExecuteScalarAsync(cancellationToken) is not true)
             {
                 var left = deadline - DateTimeOffset.UtcNow;
-                if (left <= TimeSpan.Zero)
-                {
-                    await connection.DisposeAsync();
-                    return null;
-                }
+                if (left <= TimeSpan.Zero) return null;
                 await Task.Delay(left < LockRetryPause ? left : LockRetryPause, cancellationToken);
             }
+            handedOver = true;
             return connection;
         }
-        catch
+        finally
         {
-            await connection.DisposeAsync();
-            throw;
+            if (!handedOver) await connection.DisposeAsync();
         }
     }
 }
