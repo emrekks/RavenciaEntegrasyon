@@ -37,6 +37,8 @@ mkdir -p "$fake"
 cat > "$work/prod-logs" <<'EOF'
 #!/usr/bin/env bash
 echo "prod-logs $*" >> "$FAKE_LIVE/calls.log"
+# hang-once: this call never answers (a stalled ssh session), the next one does.
+if [[ -f "$FAKE_LIVE/hang-once" ]]; then rm -f "$FAKE_LIVE/hang-once"; sleep 300; fi
 name="$1"; [[ "$1" == logs ]] && name="logs-$2"
 cat "$FAKE_LIVE/$name" 2>/dev/null
 echo "ssh: Ayşe Yılmaz +90 532 123 45 67" >&2
@@ -81,6 +83,32 @@ assert_eq 1 "$status" "a release not on the commit is not live"
 assert_contains "$out" "not live yet: marketplacehub-edge:manual-aaaaaaaaaaaa (withheld) (withheld)" "lines that are not image names are withheld"
 never_printed "$out" "images never prints a raw line"
 assert_eq 2 "$(grep -c '^prod-logs images$' "$fake/calls.log")" "it asks again until the tries run out"
+# A read that never answers (a stalled ssh session; a Ship run's Live step hung 44 min on one, 21 Dec 2026) is stopped after
+# LIVE_CHECK_READ_TIMEOUT and counts as a failed try; the next try reads the live release.
+printf '%s\n' "marketplacehub-edge:manual-aaaaaaaaaaaa" "marketplacehub-app:manual-aaaaaaaaaaaa" "marketplacehub-app:manual-aaaaaaaaaaaa" > "$fake/images"
+: > "$fake/calls.log"
+touch "$fake/hang-once"
+started="$(date +%s)"
+status=0
+out="$(LIVE_CHECK_READ_TIMEOUT=2 LIVE_CHECK_POLL_SECONDS=2 live images --expect "$new" --tries 3)" || status=$?
+took=$(($(date +%s) - started))
+assert_eq 0 "$status" "a hung read does not hang the live check"
+assert_contains "$out" "live check failed: the read-only request did not answer within 2 s" "the hung try says it timed out"
+assert_contains "$out" "live: marketplacehub-edge:manual-aaaaaaaaaaaa" "and the next try finds the release live"
+assert_eq 2 "$(grep -c '^prod-logs images$' "$fake/calls.log")" "(two tries)"
+if ((took < 30)); then pass "the hung read was stopped, not waited out ($took s)"; else fail "the hung read was stopped, not waited out ($took s)"; fi
+# The tries share a time budget: reads that keep hanging cannot stretch the wait past the step's limit.
+: > "$fake/calls.log"
+cat > "$work/prod-logs-hang" <<'HANG'
+#!/usr/bin/env bash
+echo "prod-logs $*" >> "$FAKE_LIVE/calls.log"
+sleep 300
+HANG
+status=0
+out="$(LIVE_CHECK_PROD_LOGS="$work/prod-logs-hang" LIVE_CHECK_READ_TIMEOUT=1 LIVE_CHECK_POLL_SECONDS=1 live images --expect "$new" --tries 10)" || status=$?
+assert_eq 1 "$status" "reads that always hang end the wait as not live"
+n="$(grep -c '^prod-logs images$' "$fake/calls.log")"
+if ((n < 10)); then pass "within the budget of tries x poll + one read's limit ($n of 10 tries)"; else fail "within the budget ($n of 10 tries)"; fi
 status=0
 out="$(live images --expect 'main; rm -rf /' --tries 1)" || status=$?
 assert_eq 2 "$status" "only a full sha is expected"

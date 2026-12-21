@@ -19,10 +19,12 @@ host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
 # RAVENCIA_SSH_KEY picks another key; another RAVENCIA_SSH_HOST without a key uses the Windows ssh-agent,
 # which only Windows OpenSSH can reach (the request then runs through the same ravencia-ro command).
+# A stalled connection ends instead of blocking the live wait (15 s to connect, 30 s without an answer).
+alive=(-o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
 if [ -n "${RAVENCIA_SSH_KEY:-}" ] || [[ "$host" == ravencia-ro@* ]]; then
-  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes)
-elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes)
-else sshx=(ssh -o BatchMode=yes); fi
+  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes "${alive[@]}")
+elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes "${alive[@]}")
+else sshx=(ssh -o BatchMode=yes "${alive[@]}"); fi
 topic="${1:-$(git rev-parse --abbrev-ref HEAD)}"
 branch="codex/${topic#codex/}"
 common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"

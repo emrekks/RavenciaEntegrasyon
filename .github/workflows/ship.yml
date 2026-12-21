@@ -176,8 +176,11 @@ jobs:
           SHIP_DEPLOY_RERUN: ${{ steps.queue.outputs.mode == 'carried' && '0' || '1' }}
         run: bash .github/ship/ship-actions.sh deploy-wait "$SHA"
 
+      # 30 tries 30 s apart, each read stopped after 60 s and all of them within 16 min (live-check.sh): the step's own limit is
+      # the last guard against a hung read (21 Dec 2026 one hung 44 min while the release was live).
       - name: Live
         if: steps.request.outputs.dry_run != 'true'
+        timeout-minutes: 20
         uses: ./.github/actions/live-check
         with:
           preset: images
@@ -189,6 +192,7 @@ jobs:
       # A dry run reads the live release once, so the read-only login is tried too.
       - name: Live (dry run, read only)
         if: steps.request.outputs.dry_run == 'true'
+        timeout-minutes: 5
         uses: ./.github/actions/live-check
         with:
           preset: images

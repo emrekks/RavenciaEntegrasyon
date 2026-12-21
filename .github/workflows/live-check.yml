@@ -40,7 +40,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # Every read stops after 60 s (live-check.sh); this is the guard above it.
       - name: Live check
+        timeout-minutes: 10
         uses: ./.github/actions/live-check
         with:
           preset: ${{ inputs.preset }}

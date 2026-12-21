@@ -1200,7 +1200,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 8. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
    sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
    Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
-   (`the release <sha> carries <sha>`).
+   (`the release <sha> carries <sha>`). Her okuma 60 sn'de kesilir (`LIVE_CHECK_READ_TIMEOUT`; kesilen okuma başarısız bir deneme
+   sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
+   `prod-logs`/`prod-sql` ssh'ı `ConnectTimeout=15`, `ServerAliveInterval=10`, `ServerAliveCountMax=3` ile açar. 21 Aralık 2026'da
+   asılı kalan tek bir ssh oturumu, sürüm canlıyken Live adımını 44 dk bekletmişti.
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
 (itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olan: yalnız üretilmiş dosyalarda

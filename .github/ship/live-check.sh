@@ -24,14 +24,17 @@ queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
 
 usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] | errors [--since 30m] | sql <name>" >&2; exit 2; }
 
-# Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only.
+# Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only. A read
+# that does not end within LIVE_CHECK_READ_TIMEOUT seconds (60) is stopped and counts as a failed try (a Ship run's Live step
+# hung 44 min on one stalled ssh session, 21 Dec 2026); timeout ends its whole process group, the ssh with it.
 read_live() {
-  local out="$1" code
+  local out="$1" code limit="${LIVE_CHECK_READ_TIMEOUT:-60}"
   shift
-  "$@" > "$out" 2>/dev/null
+  timeout -k 5 "$limit" "$@" > "$out" 2>/dev/null
   code=$?
   ((code == 0)) && return 0
-  say "live check failed: the read-only request exited with $code"
+  if ((code == 124 || code == 137)); then say "live check failed: the read-only request did not answer within $limit s"
+  else say "live check failed: the read-only request exited with $code"; fi
   return 1
 }
 
@@ -128,12 +131,20 @@ images() {
     say "images: $images"
     return 0
   fi
-  for _ in $(seq 1 "$tries"); do
-    if images="$(images_line)" && is_live "$expect" "$images"; then
+  # The tries also share a time budget (tries x poll + one read's limit: 16 min by default), so reads that run into their
+  # limit cannot stretch the wait past the step's own timeout (20 min); the first try always runs.
+  local poll="${LIVE_CHECK_POLL_SECONDS:-30}" n end
+  end=$(($(date +%s) + tries * ${poll%.*} + ${LIVE_CHECK_READ_TIMEOUT:-60}))
+  for ((n = 1; n <= tries; n++)); do
+    if ! images="$(images_line)"; then
+      # A failed read's line (its summary entry is already written) stays in the log even when a later try succeeds.
+      [[ -n "$images" ]] && printf '%s\n' "$images"
+    elif is_live "$expect" "$images"; then
       say "live: $images"
       return 0
     fi
-    sleep "${LIVE_CHECK_POLL_SECONDS:-30}"
+    ((n < tries && $(date +%s) < end)) || break
+    sleep "$poll"
   done
   say "not live yet: ${images:-no answer}"
   return 1
