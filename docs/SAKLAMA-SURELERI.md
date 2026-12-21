@@ -51,42 +51,12 @@ deploy eder (`gh workflow run deploy.yml --ref main`).
 MARKETPLACEHUB_RETENTION_CHANNEL_PRICE_HISTORY_DAYS=0
 ```
 
-## Varsayılanlar devreye girerken (16 Kasım 2026, salt-okunur SQL)
-
-Hiçbir tablo silinecek yaşta satır içermiyor: varsayılanların bugün sileceği satır sayısı üç tabloda da **0**. İlk silme
-en erken Kasım 2027'de (`ops.ai_usage_logs`, bugün boş) ve Kasım 2028'de (diğer ikisi) olabilir. Canlıda bu beş ayarın
-hiçbiri tanımlı değil (worker'ın 16 Kasım açılış logunda `History retention` satırı yok), yani canlı varsayılanlarla çalışır.
-
-| Tablo | Satır | En eski kayıt | Varsayılanın bugün sileceği |
-|---|---:|---|---:|
-| `catalog.product_change_entries` | 85 | 14 Kas 2026 | 0 |
-| `inventory.channel_price_history` | 3.725 | 14 Kas 2026 | 0 |
-| `ops.ai_usage_logs` | 0 | — | 0 |
-| `ops.audit_logs` | 39 | 13 Kas 2026 | (silinmez) |
-| `sales.order_status_history` | 2.131 | 14 Kas 2026 | (silinmez) |
-
-## İlk ölçüm (16 Kasım 2026, salt-okunur SQL)
-
-Veritabanının tamamı 1353 MB.
-
-| Tablo | Satır | Boyut | En eski kayıt | Silme sütunu ve indexi |
-|---|---:|---:|---|---|
-| `inventory.channel_price_history` | 6.092 | 4,8 MB | 14 Kas 2026 | `EffectiveAt`; `(TenantId, EffectiveAt DESC, Id DESC)` var |
-| `sales.order_status_history` | 2.020 | 1,5 MB | 14 Kas 2026 | `RecordedAt`; index yok (sipariş başına index var) |
-| `ops.audit_logs` | 35 | 0,7 MB | 13 Kas 2026 | `CreatedAt`; index yok, `Id` artan sayı |
-| `catalog.product_change_entries` | 85 | 0,3 MB | 14 Kas 2026 | `OccurredAt`; `(TenantId, OccurredAt DESC, Id DESC)` var |
-| `ops.ai_usage_logs` | 0 | 48 kB | — | `CreatedAt`; `(TenantId, CreatedAt)` var |
-
-Hepsi küçük ve yeni (en eski kayıtlar 13–14 Kasım 2026 tarihli); saklama yerden çok büyümeyi sınırlamak için. Index'i
-olmayan iki tablo için silme sorgusu tabloyu tarar; bu boyutlarda saniyenin altında. Bir tablo milyonlarca satıra çıkarsa
-`CONCURRENTLY` index migration'ı eklenir.
-
-## Öneri (kabul edildi, 16 Kasım 2026)
+## Tablolar ve gerekçeleri
 
 Kural: muhasebecinin, vergi incelemesinin ya da bir pazaryeri/müşteri anlaşmazlığının isteyebileceği hiçbir kayıt
 silinmez. Faturalar, sipariş satırları, hakediş ve finans hareketleri bu listede değil ve hiç silinmez.
 
-| Tablo | Ne tutuyor | Öneri = varsayılan | Ayar (`production.env`) | Alt sınır |
+| Tablo | Ne tutuyor | Varsayılan ve gerekçe | Ayar (`production.env`) | Alt sınır |
 |---|---|---|---|---|
 | `sales.order_status_history` | Siparişin her durum değişimi (oluştu, kargolandı, teslim, iade) ve zamanı | **Hiç silmeyin.** Teslim/iade zamanı anlaşmazlıkta ve iade süresi hesabında kanıt; sipariş aktarımı da geçmişi okuyor (toplama zamanı, elle durum). Açılsa bile okunan satırlar kalır (aşağıda "Nasıl çalışır"); bugün bu, tablonun tamamı demek. | `MARKETPLACEHUB_RETENTION_ORDER_STATUS_HISTORY_DAYS` | 1095 gün |
 | `ops.audit_logs` | Kim ne zaman ne yaptı (giriş, iki adımlı doğrulama, rol, sıfırlama, soru bildirimi) | **Hiç silmeyin.** Güvenlik ve sorumluluk kaydı; satır sayısı çok düşük. Silinecekse en az 2 yıl. | `MARKETPLACEHUB_RETENTION_AUDIT_LOG_DAYS` | 730 gün |
@@ -96,7 +66,7 @@ silinmez. Faturalar, sipariş satırları, hakediş ve finans hareketleri bu lis
 
 ## Nasıl çalışır
 
-- Worker'ın saatlik saklama turu (`Worker.RunJobRetentionAsync`) süresi (varsayılan ya da ayar) olan her tabloda 2.000
+- Worker'ın saatlik saklama turu (`WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`) süresi (varsayılan ya da ayar) olan her tabloda 2.000
   satırlık partilerle, turda en fazla 25 parti siler. Worker açılışında her tablo için
   `History retention: <tablo> keeps <gün> days` ya da `History retention: <tablo> is kept forever` logu yazar; silinen
   satırlar `History retention removed ...` logunda görünür (`/prod-logs logs worker --grep "History retention"`).
@@ -110,7 +80,7 @@ silinmez. Faturalar, sipariş satırları, hakediş ve finans hareketleri bu lis
   sipariş aktarımı toplama zamanını buradan okur); elle Shopify durumları (`MANUAL_SHOPIFY_STATUS:`); ve olay kimliği
   (`SourceEventId`) dolu her satır (sipariş aktarımı aynı olayı ikinci kez yazmamak için bunlara bakar; silinen olay
   yeniden yazılırdı). Canlıda (16 Kasım 2026) **her satırın olay kimliği dolu**: tablo açılsa da pratikte hiçbir satır
-  silinmez. Bu yüzden öneri "hiç silmeyin"dir.
+  silinmez. Bu yüzden varsayılan "hiç silinmez"dir.
 - Silinen satır yedeklerde kalır (yedek saklama planı: `docs/RUNBOOK-GERI-ALMA.md` bölüm 3).
 - Testler: `tests/MarketplaceHub.Application.Tests/HistoryRetentionPostgreSqlTests.cs` (sınırın iki yanı, son 50 fiyat,
   siparişin son satırı, varsayılanlar ve `0`).

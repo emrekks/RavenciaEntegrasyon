@@ -10,7 +10,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
 | **API** (`marketplacehub-api-<n>`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. Tam deploy yeni kopyayı eskisinin yanında açar, eskisini yeni kopya sağlıklı olunca durdurur (OPS-006); her deploy numarayı bir artırır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
-| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı, kira toplayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
+| **Worker** (`marketplacehub-worker-1`, `-worker-2`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı, kira toplayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
 | **PostgreSQL 18.7** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
 | **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
 
@@ -53,12 +53,12 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
   60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
   oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
-  dakikada en çok bir kez yazılır: tek worker'lı canlıda bu, kilidi tutan hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir;
-  ikinci worker eklendiğinde takipçide sürekli görünmesi normaldir. Canlıda doğrulama:
+  dakikada en çok bir kez yazılır: iki kopyalı canlıda takipçi kopyada sürekli görünmesi normaldir; tek worker'da kilidi tutan
+  hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
-  ("İkinci worker hazırlığı").
+  ("İkinci worker").
 - İlerleme nabzı (21 Aralık 2026, ikinci worker A6): zamanlayıcı döngüsü her turun sonunda (iş üretsin, boş geçsin ya da hata
   versin) nabız atar (`SchedulerLeadership.cs` › `Pulse`; `SchedulerLeaderLoops.cs` › `RunSchedulerAsync`). Son nabız
   `Worker:Leadership:ProgressTimeoutSeconds`'tan (varsayılan 600, 60–3600; 0 = kapalı) eskiyse lider kilidi bir döngü hatası gibi
@@ -74,7 +74,7 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   başlatmadaki gibi sıfırlanır). Ölmüş bir worker'ın kiralarını lider toplar; lider ölürse kilidi devralan worker açılış toparlamasında
   ve sonra 30 sn'de bir toplar.
 
-**İkinci worker hazırlığı** (21 Aralık 2026; kod hazır, canlıda tek worker çalışır, açmak sahibin adımıdır): iki worker aynı
+**İkinci worker** (canlıda 21 Aralık 2026'dan beri iki kopya, `MARKETPLACEHUB_WORKER_REPLICAS=2`): iki worker aynı
 veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar arası paylaşılan sayımlar.
 - **Açılış ve dönemsel geçişler tek kopyada** (A1): iş olmayan, lider döngüsü de olmayan geçişler bir anda yalnız bir worker
   kopyasında koşar (`SingleCopyWork.cs` › `SingleCopyWork.TryRunAsync`): pano özeti yenileme (her 15 sn'lik tur), ürün fotoğrafı
@@ -456,7 +456,7 @@ _Son doğrulama: 9 Aralık 2026._
   ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene
   kadar parkta durur; yazma işleri ve kullanıcı işlemleri hiç bırakılmaz. Aynı kovayı bekleyen istekler sıraya girer (ön
   plan önce, sonra ilk gelen); Pazarama okuma, Hepsiburada listeleme ve Trendyol finans kovalarında arka plan işleri en çok
-  %80 kullanır. Ayrıntı, eşikler ve geri dönüş: `docs/RUNBOOK-KUYRUK-DAGITICI.md` 6. bölüm (`QuotaAwareWork.cs`).
+  %80 kullanır. Ayrıntı, eşikler ve geri dönüş: `docs/RUNBOOK-KUYRUK-DAGITICI.md` 3. bölüm (`QuotaAwareWork.cs`).
 - Pazaryeri kota gerekçeleri politikada yazılı (ör. Trendyol sipariş servisleri dakikada 30; ön plan payı 12, arka plan 18)
   (`ScheduleCadencePolicies.cs` › `SyncCadencePolicy`). Pazaryeri limitleri: `/marketplace-docs`.
 - Panel: İşlem Takibi › **API Sağlık** tablosu (Anahtar / Yetki, Geride Kalma, Hata Oranı (24 sa), Hız Sınırı (429), Kuyruk
@@ -518,25 +518,18 @@ hesap için 15 dk durur, her yeni blokta iki katı, en çok 1 gün; hesaba topla
 yalnız daha önce o hesaba tam girmiş (30 gün) ağlar, hiç hata yapmamış ağlar ve açık oturumlar yine deneyebilir
 (`SignInThrottle.cs` › `SignInThrottle`).
 
-**CrowdSec** (saldırı engelleyici): sunucuda SSH ve Caddy günlüklerini izler. **Kurulumdan beri simülasyon modunda**: uyarı
-kaydeder, hiçbir IP'yi engellemez. Sahibin IP'si dinamiktir (ev ve mobil hat), bu yüzden izin listesi **IP'ye göre değil, isteğin
-şekline göre** kurulur: **panel beyaz listesi** (`ravencia/panel-whitelist`, ayrıştırıcı) panelin kendi API okumalarını,
-SignalR'ı, derlenmiş dosyalarını, simgelerini ve sayfa adreslerini HTTP senaryolarından düşürür; `.env`, `.git`, `*.php`, `/wp-*`
-gibi tarama yolları ve API'ye her `POST`/`PUT`/`DELETE` görünür kalır. 12 Kas 18:20Z'de sahibin tarayıcısının (TürkNet,
-159.146.51.200) aldığı `http-probing` (simul)ban'ının nedeni, silinmiş bir ürünü yoklayan açık sayfanın 404'leriydi.
-Beyaz liste **12 Kas 23:54Z'de simülasyon modunda kuruldu** (sahibin bildirimi); regex RE2 sınırına uyduruldu
-(`deploy/crowdsec/ravencia-panel-whitelist.yaml`; `deploy/scripts/install-crowdsec.sh`; çevrimdışı test
-`tests/ops/test-crowdsec-whitelist.sh`). **Sahip kararı (13 Kas):** `--enforce` **2–3 sessiz günden sonra** çalıştırılır; bu
-sürede `cscli alerts list`'te sahibin IP'siyle yeni `http-*` uyarısı çıkmamalı, çıkarsa yol kuralı eklenir, IP değil. Enforce
-yine **sahibin adımıdır**: `bash deploy/scripts/install-crowdsec.sh --enforce` simülasyonu kapatır, topluluk blok listesini açar
-ve bir işaret dosyası bırakır (`--enforce-ssh` yalnız SSH senaryolarını gerçek engellemeye alır, GitHub runner aralıkları o senaryolardan muaf kalır;
-`--simulate` geri döner); deploy bu betiği çalıştırmaz, geri dönüş yolu belgededir (`docs/CI-CD-DEPLOY.md` › "CrowdSec").
-(canlı, 13 Kas: `global simulation: enabled`; 159.146.51.200 için 12 Kas 18:20Z'den kalma (simul)ban kararı durur; 12 Kas
-23:54Z'den sonra yeni `http-*` uyarısı yok.) **13 Kas güvenlik taraması:** beyaz liste artık yalnız tarayıcı benzeri istemciye
-uygulanır; User-Agent'ı boş olan ya da bilinen tarayıcı/kütüphane (sqlmap, nikto, nmap, masscan, zgrab, nuclei, python-requests,
-curl, Go istemcisi…) olan istek, yolu ne olursa olsun senaryolara düşer. Depoda; sunucuya **sahip kurar**: deploy'dan sonra
-sunucuda depo kökünden `bash deploy/scripts/install-crowdsec.sh` (bayraksız; simülasyon açık kalır, yalnız beyaz liste yenilenir ve
-CrowdSec yeniden yüklenir), ardından `sudo cscli parsers inspect ravencia/panel-whitelist` ile durumun "enabled" olduğu görülür.
+**CrowdSec** (saldırı engelleyici): sunucuda SSH ve Caddy günlüklerini izler. **21 Aralık 2026'dan beri yürürlükte** (sahibin
+isteğiyle `install-crowdsec.sh --enforce`; `/prod-logs host`: `global simulation: disabled`): kararlar IP'yi engeller, topluluk blok
+listesi açıktır. Sahibin IP'si dinamiktir (ev ve mobil hat), bu yüzden izin listesi **IP'ye göre değil, isteğin şekline göre**
+kurulur: **panel beyaz listesi** (`ravencia/panel-whitelist`, ayrıştırıcı) panelin kendi API okumalarını, SignalR'ı, derlenmiş
+dosyalarını, simgelerini ve sayfa adreslerini HTTP senaryolarından düşürür; yalnız `Cookie` taşıyan ve sunucudan 2xx/304 (ya da API'nin
+problem+json "kayıt yok" 404'ünü) alan tarayıcı benzeri istek düşer. User-Agent'ı boş olan ya da bilinen tarayıcı/kütüphane (sqlmap,
+nikto, nmap, masscan, zgrab, nuclei, python-requests, curl, Go istemcisi…) olan istek, `.env`, `.git`, `*.php`, `/wp-*` gibi tarama
+yolları ve API'ye her `POST`/`PUT`/`DELETE` görünür kalır. Pazaryerlerinin çerezsiz görsel çekimleri ayrı bir beyaz listeyle düşer
+(`deploy/crowdsec/ravencia-marketplace-pictures-whitelist.yaml`). Kurallar: `deploy/crowdsec/ravencia-panel-whitelist.yaml`,
+`deploy/scripts/install-crowdsec.sh`; çevrimdışı test `tests/ops/test-crowdsec-whitelist.sh`. Betiği deploy çalıştırmaz, kurmak ve
+güncellemek **sahibin adımıdır**; geri dönüş `install-crowdsec.sh --simulate` (uyarı kaydeder, engellemez), yanlış ban
+`sudo cscli decisions delete --ip <IP>` (`docs/CI-CD-DEPLOY.md` › "CrowdSec").
 
 ## 6.9 Dosyalar ve saatlik kalıntı temizliği
 _Son doğrulama: 9 Aralık 2026._

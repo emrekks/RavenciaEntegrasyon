@@ -40,9 +40,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    - **`CommissionTariffLookup` silindi**: siparişin komisyonu kendi kaydında (5.4).
    - **Kuyruk ve Kota** ekranı ve **Bildirimler** merkezi İşlem Takibi'ndedir; bildirimler 7 gün saklanır (6.10).
    - **Kullanıcı yönetimi** Sistem Ayarları › Kullanıcılar'dadır, yalnız Sahip ve Yönetici (7.5).
-   - **CrowdSec**: panel beyaz listesi isteğin şekline göre kuruldu (12 Kas 23:54Z, simülasyon); sahibin IP'si dinamik olduğu için
-     IP izin listesi yok; `--enforce` 2–3 sessiz günden sonra, sahibin adımıyla (6.8; `deploy/crowdsec`,
-     `docs/CI-CD-DEPLOY.md`).
+   - **CrowdSec**: panel beyaz listesi isteğin şekline göre kurulur; sahibin IP'si dinamik olduğu için IP izin listesi yok;
+     21 Ara 2026'dan beri sahibin isteğiyle yürürlükte (`--enforce`; 6.8; `deploy/crowdsec`, `docs/CI-CD-DEPLOY.md`).
    - **Pazaryerinden aktarılan eksik alanlı ürün normal (taslak değil) kaydedilir**; klasik içe aktarmaya Garanti/Teslimat
      sütunları eklendi; **Toplu Satışa Aç eksikleri atlar ve bildirir** (3.2).
    - Kategori Eşleme'ye **"Yapıyı Pazaryerinden Çek" eklenmeyecek**; yapı ürün çekiminde gelir (6.4).

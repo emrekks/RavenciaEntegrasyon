@@ -8,7 +8,7 @@ Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayı
 ## Akış
 
 1. `.github/workflows/ci.yml` (`Validate`) derleme, test, format, imaj derlemesi ve güvenlik denetimlerini çalıştırır.
-2. Deploy iki yoldan tetiklenir (sabah 09:20 zamanlanmış çalıştırma 27 Ekim 2026'da kaldırıldı):
+2. Deploy iki yoldan tetiklenir (zamanlanmış çalıştırma yoktur):
    - `main` üzerindeki başarılı bir push'un Validate'i bittiğinde (`workflow_run`), o commit;
    - elle: Actions → Deploy → Run workflow (yalnızca `main`; isteğe bağlı `redeploy` kutusu).
    Elle çalıştırma **son yeşil Validate SHA'sını** (`main`'e push, `success`) çözer
@@ -98,14 +98,12 @@ Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) ü
    başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
    hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
    DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
-2. **worker:** `--no-deps worker`; tek kopya, Compose eskisini durdurup sonra yenisini başlatır.
+2. **worker:** `--no-deps worker`; Compose her worker kopyasını (canlıda 2, "İkinci worker") durdurup sonra yenisini başlatır.
 3. **caddy:** `--no-deps caddy`, kendi çağrısında (worker'ın kapanışını beklemez). `grace_period 2s` (Caddyfile) ile
    eski Caddy 2 sn içinde çıkar: kenarda ~2-3 sn'lik kısa bir boşluk kalır (80/443'ü tek konteyner tutabilir).
 
-Önceki tek çağrı (`up -d --no-build api worker caddy`) değişen her konteyneri önce durdurup sonra başlatıyordu ve bitmiş
-migrate'i yeniden koşturuyordu: canlıda 19 Aralık'ta site 24,5 sn, API 19,6 sn kapalı kaldı; yalnız-web sürümde Caddy
-değişimi ~10 sn sürüyordu (eski Caddy açık bağlantıları bekledi, Docker 10 sn sonra öldürdü). Geri dönüş tek değişkendir:
-`production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada `RAVENCIA_API_ROLLOVER=false`) yazılınca tam
+Eski tek çağrı (`up -d --no-build api worker caddy`) değişen her konteyneri önce durdurup sonra başlatır ve bitmiş migrate'i
+yeniden koşturur (site ~25 sn kapalı kalır). Geri dönüş tek değişkendir: `production.env`'e `MARKETPLACEHUB_API_ROLLOVER=false` (elle çalıştırmada `RAVENCIA_API_ROLLOVER=false`) yazılınca tam
 deploy önceki tek çağrıya döner (`Release path: stop-start.`). Ayrıntı, iki kopyanın birlikte çalıştığı birkaç saniyenin
 etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 10. Testler:
 `tests/ops/test-api-rollover.sh`, `test-caddy-proxy.sh`, `test-fast-deploy-web-only.sh`, `test-service-container.sh`.
@@ -395,8 +393,10 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
   `max_connections=150` altında migrate/yedek/psql için pay kalır. Gizli dosyada değişiklik gerekmez;
   mevcut sunucular yeni değerleri bir sonraki deploy'la alır. Worker açılışta havuzu loglar
   (`database pool of 55 (needs at least 50)`), küçükse uyarır. Yeni kurulumda `initialize-deployment.sh`
-  dosyayı yazar; **havuz sınırı hiç olmayan eski sunucuda elle eklenir** (bkz. İşletim). Eksikse deploy
-  betikleri uyarı basar.
+  dosyayı yazar; **havuz sınırı hiç olmayan eski sunucuda elle eklenir** (bkz. "Eski bir sunucuda eksikse"). Eksikse deploy
+  betikleri uyarı basar. Birden çok worker kopyasında (canlıda 2, "İkinci worker") her kopya havuzun ve yuvaların payını alır
+  (`WorkerReplicas.cs` › `Overrides`: iki kopyada havuz 28, kopya başına 12 yuva); toplam ~2 × 43 + 35 ≈ 121 bağlantı
+  (hesap: RUNBOOK-GERI-ALMA.md bölüm 17).
 - PostgreSQL (`compose.yaml`, 16 GB sunucuya göre): `max_connections=150`, `shared_buffers=1536MB`,
   `effective_cache_size=8GB`, `work_mem=16MB`, `maintenance_work_mem=512MB`, `log_min_duration_statement=2000`
   (2 sn üstü sorgular loglanır), `shm_size: 1g`; konteyner sınırı 6 GB / 3 CPU. API, Worker ve migrate her biri
@@ -573,7 +573,7 @@ etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdad�
 
 ## İkinci worker
 
-`MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
+`MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1, canlıda 2 21 Aralık 2026'dan beri): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
 yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
 [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
 
@@ -637,7 +637,7 @@ Nasıl çalışır:
 - **Klasör:** varsayılan "Uygulama Klasörü" (`Ravencia Yedek`): uygulama Drive kökünde klasörü bulur ya da oluşturur ve
   ID'sini saklar. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
   da elle açılan klasörü göremez.
-- **Saklama:** son N gün (varsayılan 14) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
+- **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;
   Drive kotası şişmesin), başka dosyaya dokunulmaz. Silme yalnız o çalışmanın kopyası Drive'a çıktıktan sonra yapılır.
 - **Hata:** geçici hatada (ağ, Drive 5xx, kota) artan bekleme ile tekrar (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 sa; sıradaki
@@ -737,9 +737,9 @@ kararlarını kapsamaz; `--enforce` sonrası bir GitHub runner IP'si blok listes
 (yeniden çalıştırmak başka bir runner'a gider; `sudo cscli decisions list --ip <IP>`). Kontrol:
 `sudo cscli metrics show acquisition parsers`, `sudo cscli alerts list`.
 
-İlk kurulum **simülasyon modunda** başlar (3 Kasım 2026): uyarılar kaydedilir, hiçbir IP banlanmaz ve topluluk
-blok listesi çekilmez (`/etc/crowdsec/config.yaml.local`). fail2ban bu süre boyunca çalışmaya devam eder.
-12 Kasım 2026 itibarıyla canlı hâlâ simülasyonda (`/prod-logs host`: "global simulation: enabled").
+**Canlıda yürürlükte (21 Aralık 2026'dan beri, `--enforce`):** `/prod-logs host` "global simulation: disabled" gösterir; kararlar
+nftables'a gider, topluluk blok listesi açıktır. `--simulate` ile dönülen simülasyon modunda uyarılar kaydedilir, hiçbir IP banlanmaz
+ve topluluk blok listesi çekilmez (`/etc/crowdsec/config.yaml.local`).
 **Panelin kendi istekleri (`deploy/crowdsec/ravencia-panel-whitelist.yaml`)**: sahibinin sabit IP'si yok (ev ve
 mobil hat, dinamik), bu yüzden IP izin listesi kullanılmaz; ayrıştırıcı beyaz listesi
 (`/etc/crowdsec/parsers/s02-enrich/ravencia-panel-whitelist.yaml`) isteği **şekline göre** senaryolardan düşürür.
@@ -799,22 +799,10 @@ sudo cscli metrics show acquisition whitelists     # Caddy satırında "Lines wh
 sudo cscli alerts list                             # birkaç gün içinde kendi IP'nizle http-* uyarısı kalmamalı
 ```
 
-**A-11 daraltmasını kurmak (sahibin adımı, simülasyon sürerken; bu PR canlıya çıktıktan sonra):** sunucuda repo kökünde
-`git pull` sonrası sırayla:
-
-```bash
-bash deploy/scripts/install-crowdsec.sh               # panel beyaz listesi, yeni birim ve işaret dosyası; simülasyon korunur
-sudo systemctl start ravencia-crowdsec-allowlist.service
-journalctl -u ravencia-crowdsec-allowlist -n 10       # "SSH scenarios only (reloaded)" ve "Allowlist github-actions removed"
-sudo cscli simulation status                          # "global simulation: enabled" kalmalı
-```
-Ardından yukarıdaki beş `cscli explain` ile doğrulayın ve 2–3 gün `sudo cscli alerts list`'te kendi IP'nizle `http-*`
-uyarısı olmadığını, bir deploy'un sorunsuz geçtiğini görün; `--enforce` ancak bundan sonra. Bu günlerde özellikle iki
-durumu izleyin: rolü kısıtlı bir kullanıcının yetkisi olmayan sayfalarda aldığı **403**'ler ve süresi dolmuş oturumda
-`/api/v1/auth/me`'nin **401**'leri; ikisi de artık beyaz listeden düşmez. 401 `http-probing`'e girmez ve tek yol olduğundan
-tarama kovasını doldurmaz (canlıda 7 günde 18 tane, hepsi `/auth/me`); 403 `http-probing`'e girer: kısıtlı bir kullanıcı
-10 sn içinde 10'dan fazla farklı yolda 403 alırsa "(simul)ban" görünür. Görürseniz `sudo cscli alerts inspect <ID> -d`
-ile yolları bulun ve haber verin (beyaz listeye 403 problem+json istisnası eklenebilir).
+**İzlenecekler:** rolü kısıtlı bir kullanıcının yetkisi olmayan sayfalarda aldığı **403**'ler ve süresi dolmuş oturumda
+`/api/v1/auth/me`'nin **401**'leri beyaz listeden düşmez. 401 `http-probing`'e girmez ve tek yol olduğundan tarama kovasını
+doldurmaz; 403 `http-probing`'e girer: kısıtlı bir kullanıcı 10 sn içinde 10'dan fazla farklı yolda 403 alırsa banlanır.
+Görürseniz `sudo cscli alerts inspect <ID> -d` ile yolları bulun (beyaz listeye 403 problem+json istisnası eklenebilir).
 **Geri almak:** GitHub aralıkları için `sudo rm /etc/ravencia/crowdsec-ssh-only-allowlist && sudo rm -f
 /etc/crowdsec/postoverflows/s01-whitelist/ravencia-github-actions-ssh.yaml && sudo systemctl reload crowdsec && sudo
 systemctl start ravencia-crowdsec-allowlist.service` (işaret yokken betik eski `github-actions` izin listesini yeniden
@@ -824,10 +812,10 @@ sha>:deploy/crowdsec/ravencia-panel-whitelist.yaml | sudo tee
 `install-crowdsec.sh` her çalıştığında (`--enforce` dahil) işareti yeniden yazar; geri alınmış hâli korumak için
 sonrasında işareti yeniden silin.
 
-**Banı açmak (sahibin adımı)**: beyaz liste kurulduktan sonra en az 2–3 gün normal kullanımda
-`sudo cscli alerts list` içinde sahibin IP'siyle (TurkNet/mobil) yeni `http-*` uyarısı çıkmadığını görün; çıkarsa
+**Simülasyondan yeniden yürürlüğe almak (sahibin adımı; yalnız `--simulate` ile geri dönüldüyse)**: önce 2–3 gün normal
+kullanımda `sudo cscli alerts list` içinde sahibin IP'siyle (TurkNet/mobil) yeni `http-*` uyarısı çıkmadığını görün; çıkarsa
 `sudo cscli alerts inspect <ID> -d` ile tetikleyen yolları bulun ve beyaz listeye **yol kuralı** ekleyin (IP değil).
-Geçiş iki adımdır (denetim SEC-004/OPS-011, 6 Aralık 2026: 12 Kasım'dan beri simülasyonda). Önce SSH durumu (salt okur):
+Geçiş iki adımdır. Önce SSH durumu (salt okur):
 
 ```bash
 sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|allowusers) '
@@ -982,9 +970,9 @@ bir tmpfs olduğu için volume olarak paylaşılamaz) `dotnet-counters monitor -
 
 ## fail2ban (sshd hapishanesi)
 
-CrowdSec simülasyondayken (ve `--enforce-ssh`'e kadar) SSH korumasını fail2ban yapar. 11 Aralık 2026'da bulundu: Debian'ın varsayılan
-`journalmatch`'i yalnız `_COMM=sshd`'i dinler; OpenSSH 9.8 ve sonrası kayıtları `sshd-session` süreciyle yazar, bu yüzden hapishane kurulduğundan
-beri `active` göründü ama hiçbir başarısız girişi saymadı. Düzeltme `/etc/fail2ban/jail.d/sshd.local` içindeydi ve yalnız sunucudaydı; artık depoda:
+CrowdSec simülasyondayken SSH korumasını fail2ban yapar; CrowdSec yürürlükteyken (`--enforce`) kapatılması sahibin isteğe bağlı adımıdır
+(yukarıda "2. adım"). Debian'ın varsayılan `journalmatch`'i yalnız `_COMM=sshd`'i dinler; OpenSSH 9.8 ve sonrası kayıtları `sshd-session`
+süreciyle yazar, bu yüzden hapishane `active` görünüp hiçbir başarısız girişi saymayabilir. Düzeltme depodadır:
 
 ```bash
 bash deploy/scripts/install-fail2ban-sshd.sh           # [sshd] altına journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session
@@ -998,25 +986,22 @@ Yeni sunucuda RUNBOOK-FELAKET adım 12 çalıştırır. `healthwatch.sh` her 5 d
 hiçbir girişi görmüyorsa `last.txt`'te "fail2ban sshd jail: PROBLEM: ..." satırı çıkar (iki ardışık turdan sonra uyarı); fail2ban hiç kurulu değilse yalnız not
 düşer. Başarısız-giriş deseni fail2ban süzgecinin kendisi değil bir yaklaşıktır; yanlış alarm görülürse sahibine sorulur.
 
-## Elle uygulanacaklar (bu değişikliklerden sonra bir kez)
+## Eski bir sunucuda eksikse (bir kez)
+
+Yeni sunucu bunları RUNBOOK-FELAKET.md ile alır. Eski bir sunucuda eksik çıkarsa (havuz sınırı eksikse deploy betikleri uyarır):
 
 ```bash
 cd ~/RavenciaEntegrasyon
 # 1) Bağlantı havuzu sınırı (dosya sonunda yeni satır yok; ';' ile eklenir)
 sudo grep -q 'Maximum Pool Size' deploy/secrets/app_db_connection.txt || \
   sudo sh -c 'printf ";Maximum Pool Size=25;Timeout=15;Command Timeout=120" >> deploy/secrets/app_db_connection.txt'
-# 2) Alarm kanalı: e-posta (üç satır: gönderen Gmail, alıcı, uygulama şifresi) ve/veya webhook
-sudo install -m 600 -o root -g root /dev/null deploy/secrets/alert_smtp.txt
-sudo nano deploy/secrets/alert_smtp.txt
-sudo install -m 600 -o root -g root /dev/null deploy/secrets/alert_webhook_url.txt   # isteğe bağlı
-sudo nano deploy/secrets/alert_webhook_url.txt
-# 3) Yeni ci-entrypoint (root'a ait kopya)
+# 2) ci-entrypoint (root'a ait kopya)
 bash deploy/scripts/install-ci-deploy.sh "$(cat ~/deploy_key.pub)"   # ya da aynı public key satırı
-# 4) İlk .last-success kaydı: o an canlı olan commit
+# 3) İlk .last-success kaydı: o an canlı olan commit
 git rev-parse HEAD > ~/deploy-logs/.last-success
 ```
 
-Birimler bir sonraki deploy'da otomatik kurulur; beklemeden kurmak için
+Alarm kanalı panelden kurulur ("Alarm kanalları"). Birimler bir sonraki deploy'da otomatik kurulur; beklemeden kurmak için
 `bash deploy/scripts/install-backup-timer.sh` (daemon-reload + enable --now dahil).
 
 ## Derleme cgroup sınırı (sahibin isteğe bağlı adımı, denetim OPS-007)
@@ -1116,7 +1101,7 @@ Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.j
 
 ## Buluttan yayın ve canlı denetim
 
-**Sahibin kurulumu, bu sırayla:**
+**Kurulum (yapıldı; yeni bir depoda ya da environment silinirse yeniden, bu sırayla):**
 
 1. `ship` environment'ını yalnız `main`'e açık olarak kur: Settings → Environments → New environment `ship` → Deployment branches
    and tags: Selected branches and tags → `main` (onay isteyen kural yok). Var olmayan bir environment'ı adlandıran ilk çalışma onu
@@ -1204,6 +1189,16 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
    `prod-logs`/`prod-sql` ssh'ı `ConnectTimeout=15`, `ServerAliveInterval=10`, `ServerAliveCountMax=3` ile açar. 21 Aralık 2026'da
    asılı kalan tek bir ssh oturumu, sürüm canlıyken Live adımını 44 dk bekletmişti.
+   Başarısız bir okuma çıkış kodunu ve ssh hatasının yalnız sınıfını yazar, metnini asla (`live check failed: the read-only request exited
+   with 255 (connection timed out)`; sınıflar: `connection timed out`, `connection refused`, `no route to host`, `could not resolve`,
+   `host key verification failed`, `permission denied (publickey)`, `other`). Bazı GitHub runner'ları sunucunun 22. portundan hiç TCP
+   cevabı alamaz, aynı dakikada başkaları alır (Deploy böyle bir turu yeni bir runner'a devreder; 21 Aralık 2026'da bir Ship'in Live
+   adımı sürüm canlıyken 30 denemenin hepsinde `connection timed out` aldı). Bu yüzden aynı sınıftan art arda 4 başarısız okumadan sonra
+   (`LIVE_CHECK_GIVE_UP_AFTER`; `other`, okuma zaman aşımı ve uzak komutun kendi çıkış kodu hariç) bekleme durur. Hiçbir okuma cevap
+   vermediyse ve commit'in Deploy çalışması başarılıysa (Live adımına `deploy-verified` girdisi: sunucu tarafı deploy ve sağlık kontrolü
+   sürümü doğruladı) sonuç `live (deploy verified; read-only check unreachable: <sınıf>)` olur ve yayın canlı sayılır; Deploy
+   doğrulanmadıysa `not live yet: no answer (read-only check unreachable: <sınıf>)`. Bir okuma cevap verip başka bir sürüm gösterdiyse
+   Deploy onu geçersiz kılmaz: `not live yet`.
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
 (itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olan: yalnız üretilmiş dosyalarda
@@ -1224,7 +1219,8 @@ düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'
 
 **Herkese açık log kuralı.** Repo herkese açık, Actions logları ve özet sayfaları da öyle. Ship ve Live check yalnız durum, sha, dal adı,
 imaj etiketi, sayı ve hata kategorisi yazar; bir log satırı, mesaj ya da satır değeri asla yazılmaz. `.github/ship/live-check.sh` sunucunun
-cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu yazar.
+cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu ve
+ssh hatasının sınıfını yazar.
 `tests/ops/test-live-check.sh` sahte cevaplara bir müşteri adı, telefon, adres, sipariş numarası ve token koyar ve hiçbirinin yazılmadığını
 denetler.
 

@@ -43,7 +43,7 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   whose wait reads 0 or less waits 1 s (`HepsiburadaHttpClient.MinimumRateLimitWait`, scan B-10, 25 Nov 2026).
   Request id header `X-Request-Id`. Timeout 30 s.
 - Seller cancellations max 100 per day. Inventory upload: adapter caps 1000 items ("4000 was never confirmed");
-  the price-inventory result check in `MarketplaceJobProcessor.PriceInventory.cs` uses the same constant (`MaxInventoryUploadItems`).
+  the price-inventory result check in `PriceStockService.SyncPriceInventory.cs` uses the same constant (`MaxInventoryUploadItems`).
 
 ## Windows and paging (offset + limit, always both)
 - Paid orders `GET orders/merchantid/{m}`: `begindate`/`enddate` max 24 h (else `HEPSIBURADA_ORDER_WINDOW_TOO_LARGE`),

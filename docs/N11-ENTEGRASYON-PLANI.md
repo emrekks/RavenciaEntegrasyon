@@ -139,13 +139,12 @@ Sipariş/paket listeleme:
 | Dosya | Görev |
 |---|---|
 | `N11Options.cs` | Adresler (`/ms`, `/cdn`, `/rest`, `/ws`), sayfa boyutları, toplu gönderim sınırları, görev sorgu aralıkları, hız sınırı kovaları |
-| `N11Endpoints.cs` | Uç adresleri; testte doğrulanacak `internal static` kurucular |
 | `N11AuthenticationHandler.cs` | Şifreli kimliği çözer, `appkey`/`appsecret` başlıklarını ekler (Trendyol/HB handler deseni) |
-| `N11ResilienceHandler.cs` | Paylaşılan PostgreSQL token kovası (`n11:{kova}`), 429/5xx yeniden deneme, devre kesici (Trendyol deseni) |
-| `N11HttpClient.cs` + kısmi sınıflar | Port uygulamaları: `N11Products.cs`, `N11Orders.cs`, `N11PackageOperations.cs`, `N11Returns.cs`, `N11Questions.cs`, `N11Invoices.cs` |
-| `N11SoapClient.cs` | HttpClient üzerinde küçük SOAP istemcisi (WCF yok): zarf oluşturma, XML kaçışı (`&` → `&amp;`), `result.status` ve hata okuma |
-| `Mapping/N11JsonMapper.cs`, `Mapping/N11SoapMapper.cs` | N11 yanıtlarını `RemoteProduct`, `RemoteOrder`, `RemotePackage`, `RemoteReturnClaim` ve `RemoteMarketplaceQuestion` modellerine çevirir |
-| `ErrorMapping/N11ErrorMapper.cs` | N11 hata metinlerini kalıcı/geçici sınıfa ve Türkçe aksiyon önerisine çevirir (örn. "Satıcı stok kodu kullanılmaktadır" → eşleştir veya kodu değiştir) |
+| `N11RateLimitHandler.cs` | Paylaşılan PostgreSQL token kovası (`n11:{kova}`), 429/5xx yeniden deneme |
+| `N11HttpClient.cs` + kısmi sınıflar | Port uygulamaları: `N11Products.cs`, `N11Orders.cs`, `N11PackageActions.cs`, `N11PriceInventory.cs`, `N11Returns.cs`, `N11Questions.cs`, `N11Invoices.cs`, `N11References.cs`, `N11ShipmentTemplates.cs`, `N11Settlements.cs` |
+| `N11Soap.cs` | HttpClient üzerinde küçük SOAP istemcisi (WCF yok): zarf oluşturma, XML kaçışı (`&` → `&amp;`), `result.status` ve hata okuma |
+| `N11OrderMapper.cs`, `N11SaleStatus.cs` | N11 yanıtlarını `RemoteOrder`, `RemotePackage` ve satış durumuna çevirir |
+| `N11ErrorAdvice.cs` | N11 hata metinlerini Türkçe aksiyon önerisine çevirir (örn. "Satıcı stok kodu kullanılmaktadır" → eşleştir veya kodu değiştir) |
 
 ### 5.2 Uygulanacak portlar
 
@@ -176,31 +175,30 @@ Envantere göre platform kodu birçok yerde sabit yazılı. N11 için dokunulaca
 - `CapabilityEvidencePolicy.cs`: izinli kanıt sunucusu `api.n11.com`.
 - `JobPriorityPolicy.cs`, `MarketplaceSyncExecutionLock.cs` (çakışma listeleri), `Worker.cs` (kuyruklar).
 - `ScheduledJobProducer.cs` ve `ScheduledOrderPollingCadencePolicy.cs`.
-- `SynchronizationPolicies.cs`: yeni `N11OrderHistoryPolicy` ve `N11ReturnHistoryPolicy`.
+- `SynchronizationPolicies.cs`: `N11OrderHistoryPolicy`.
 - `JobProcessing/MarketplaceJobProcessor.*.cs`:
   - Varsayılan yol Trendyol yoludur.
   - N11'in farkları ayrı politika sınıflarıyla ifade edilir (aşağıda). Mevcut `isHepsiburada` dallarının yanına dağınık `isN11` kontrolleri eklenmez.
 - `InvoicingJobProcessor.cs`, `MarketplaceQuestionService.cs`, `ConnectionDataResetPolicy`.
 
-### 5.4 N11'e özel politika sınıfları
+### 5.4 N11'e özel kurallar
 
-- `N11ShipmentPackageStatusPolicy`: bkz. 6.2.
-- `N11ReturnStatusPolicy`: bkz. 6.3.
+- Paket durumu eşlemesi (6.2) `N11OrderMapper.cs`'te, iade durumu (6.3) `N11Returns.cs`'te.
 - `N11PriceInventoryRules`:
   - Fiyatlar 2 haneye yuvarlanır.
   - Liste fiyatı satıştan küçükse satış fiyatına eşitlenir ve uyarı verilir.
   - Stok 0–999.999 aralığına sınırlanır.
   - Gönderimler 1000'lik parçalara bölünür.
-- `N11ProductValidationPolicy`: bkz. 3.4.
-- `N11OrderWindowPolicy`: 15 günlük pencere bölme ve en erken tarih 1 Kasım 2024.
+- Ürün yükleme doğrulaması (3.4) `N11ProductPublicationComposer.cs` ve `N11ProductUpdateComposer.cs`'te.
+- Sipariş penceresi: 15 günlük pencere bölme ve en erken tarih 1 Kasım 2024 (`SynchronizationPolicies.cs` › `N11OrderHistoryPolicy`).
 
 ### 5.5 Bağlantı ayarları (`SettingsJson`)
 
-- `Integrator`: varsayılan "Ravencia". N11 her istekte aynı adı istiyor.
-- `ShipmentTemplate`: N11 panelindeki kargo şablon adı.
-- `DefaultPreparingDay`
-- `CurrencyType`: TL
-- `ExternalWritesEnabled`: varsayılan **kapalı**
+`MarketplaceConnectionService.cs` › `N11ConnectionSettings`:
+
+- `ExternalWritesEnabled`: varsayılan **kapalı**; `InvoiceCreationEnabled`: varsayılan kapalı.
+- `N11ShipmentTemplate`: N11 panelindeki kargo şablon adı; `N11PreparingDay`: hazırlık günü.
+- Entegratör adı ayar değil, adaptör seçeneğidir (`N11Options.cs` › `IntegratorName`, "Ravencia"); N11 her istekte aynı adı istiyor.
 
 Kimlik bilgisi `{appKey, appSecret}` Data Protection ile şifrelenir. Maskeli ipucu `appKey`'in son 4 hanesidir.
 
@@ -293,11 +291,11 @@ Trendyol'daki genel iş adları korunur. Okuma senkronları `ForPlatform` ile N1
 |---|---|---|
 | `N11_CONNECTION_TEST` | N11'e özel | Elle / bağlantı açılışında |
 | `N11_REFERENCE_SYNC` | N11'e özel | Günde 1 (`REFERENCE_DATA`) |
-| `N11_PRODUCT_SYNC` | N11'e özel | Elle + stok uzlaştırma |
+| `PRODUCT_SYNC` | Ortak | Elle + stok uzlaştırma |
 | `N11_ORDER_SYNC` | N11'e özel | 60 sn (`ORDERS`), son değişiklik imleci + 10 dk güvenlik penceresi |
 | `N11_ORDER_RECOVERY_SYNC` | N11'e özel | 15 dk. Geriye 15 günlük pencerelerle; ilk kurulumda 3 ay (en erken Kasım 2024). |
-| `N11_ORDER_STATUS_SYNC` | N11'e özel | 3 dk (`ORDER_LIFECYCLE`), açık paketler |
-| `N11_RETURN_SYNC` | N11'e özel | 3 dk (`RETURNS`) |
+| `ORDER_STATUS_SYNC` | Ortak | 3 dk (`ORDER_LIFECYCLE`), açık paketler |
+| `RETURN_SYNC` | Ortak | 3 dk (`RETURNS`) |
 | `MARKETPLACE_QUESTION_SYNC` | Ortak | N11 için **2 dk** (liste sınırı 1/dk) |
 | `PRICE_INVENTORY_SYNC`, `STOCK_PROJECTION_DISPATCH`, `STOCK_RECONCILIATION` | Ortak | Mevcut zamanlama |
 | `PRODUCT_CREATE`, `_UPDATE`, `_ARCHIVE`, `_APPROVAL_RECONCILE` | Ortak | Mevcut |
