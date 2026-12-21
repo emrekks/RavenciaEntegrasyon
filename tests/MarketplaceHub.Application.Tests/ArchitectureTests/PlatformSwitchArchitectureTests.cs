@@ -159,7 +159,8 @@ public sealed partial class PlatformSwitchArchitectureTests(Xunit.Abstractions.I
         ["src/MarketplaceHub.Infrastructure/Persistence/ReportPriceAssumptions.cs"] = (2, Shared + " The other is a sort order (int.MaxValue last)."),
         ["src/MarketplaceHub.Infrastructure/Persistence/ReturnDecisionService.ReplacementShipped.cs"] = (1, Display),
         ["src/MarketplaceHub.Infrastructure/Persistence/ReturnMarketplaceAmounts.cs"] = (1, Neutral),
-        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = (2, Shared + " The connections are filtered to the six marketplaces first; a throw would stop every connection's schedule. The other: " + Neutral),
+        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs"] = (1, Shared + " The connections are filtered to the six marketplaces first; a throw would stop every connection's schedule."),
+        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/TrendyolWriteComposers.cs"] = (2, Shared + " The standard price rule covers Trendyol, Hepsiburada and Shopify."),
         ["src/MarketplaceHub.Infrastructure/Persistence/WritePermission.cs"] = (3, Neutral + " The write-permission diagnosis answers \"not allowed\" (false, PlatformUnsupported) for any other code."),
     };

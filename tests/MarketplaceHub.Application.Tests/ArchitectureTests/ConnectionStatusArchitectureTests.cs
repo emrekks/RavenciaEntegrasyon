@@ -93,7 +93,8 @@ public sealed partial class ConnectionStatusArchitectureTests(Xunit.Abstractions
         ["src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/SalesContext.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs"] = 2,
-        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = 10,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs"] = 2,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = 8,
         ["src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs"] = 8,
         ["src/MarketplaceHub.Infrastructure/Persistence/StockProjectionOutbox.cs"] = 7,
     };

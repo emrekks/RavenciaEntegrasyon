@@ -155,8 +155,8 @@ src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnDetail.cs
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnLabels.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs|17
-src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|64
+src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|30
+src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|39
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledOrderPollingCadencePolicy.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs|10

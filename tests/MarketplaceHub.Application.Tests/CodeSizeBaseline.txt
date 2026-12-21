@@ -68,7 +68,6 @@ file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs
 file|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
 file|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1009
 file|src/MarketplaceHub.Infrastructure/Persistence/ReportsService.cs|866
-file|src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|990
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
