@@ -61,7 +61,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
             GROUP BY 1, 2
             """;
         var recent = await db.Database.SqlQueryRaw<RecentRow>(sql, [.. parameters]).ToListAsync(cancellationToken);
-        var waiting = await WaitingAsync(tenantId, now, cancellationToken, parked?.JobIds.ToArray() ?? []);
+        var waiting = await WaitingAsync(tenantId, now, cancellationToken, parked?.JobIds.ToArray() ?? [], parked?.Shared == true);
 
         var oldest = new Dictionary<(Guid, string), double>();
         foreach (var row in waiting)
@@ -169,7 +169,8 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
     // with stale statistics PostgreSQL inlined busy into the per-row NOT EXISTS and scanned integration.jobs once per waiting
     // job, probed it for the open resets once per job and unnested the parked jobs' lock groups once per job. Each is now read
     // once and the per-row checks look at those few rows; the rows returned are the same.
-    private Task<List<WaitingRow>> WaitingAsync(Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken, Guid[] parkedJobIds) =>
+    // sharedParks (second worker A3): the jobs any worker copy parked (integration.job_quota_parks, still running) count as parked too.
+    private Task<List<WaitingRow>> WaitingAsync(Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken, Guid[] parkedJobIds, bool sharedParks = false) =>
         db.Database.SqlQuery<WaitingRow>($"""
             WITH busy AS MATERIALIZED (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
@@ -181,7 +182,9 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
                 SELECT parked."Id", parked."ConnectionId", coalesce(parked."LockGroup", parked_group.lock_group) AS lock_group
                 FROM integration.jobs parked
                 LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group) ON parked_group.job_type = parked."JobType"
-                WHERE parked."Id" = ANY({parkedJobIds}::uuid[])),
+                WHERE parked."Id" = ANY({parkedJobIds}::uuid[])
+                   OR ({sharedParks} AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED') AND EXISTS (
+                       SELECT 1 FROM integration.job_quota_parks park WHERE park."JobId" = parked."Id" AND park."ParkedUntil" > {now}))),
             panel_resets AS MATERIALIZED (
                 SELECT panel_reset."TenantId", panel_reset."Id", panel_reset."CreatedAt"
                 FROM integration.jobs panel_reset

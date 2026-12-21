@@ -63,6 +63,11 @@ public interface IJobLeaseService
     /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
     /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
     Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    /// <summary>Second worker A3: the same hand-back, with the moment its park ends recorded in the database
+    /// (integration.job_quota_parks), so every worker copy keeps off the job until then (JobQuotaPark.Shared). Without a store
+    /// for it, the plain hand-back.</summary>
+    Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, DateTimeOffset parkedUntil, CancellationToken cancellationToken) =>
+        ParkForQuotaAsync(tenantId, jobId, leaseToken, cancellationToken);
 }
 
 // Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a
@@ -75,6 +80,10 @@ public sealed record JobQuotaPark(IReadOnlyList<Guid> JobIds)
 {
     public static readonly JobQuotaPark None = new([]);
     public bool IsEmpty => JobIds.Count == 0;
+    // Second worker A3: also keep off the parks any worker copy recorded in integration.job_quota_parks (still running), with
+    // the same lock group rule. Set only with more than one worker copy (Worker:Replicas); with one copy the lease is unchanged.
+    public bool Shared { get; init; }
+    public static readonly JobQuotaPark SharedOnly = new([]) { Shared = true };
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the

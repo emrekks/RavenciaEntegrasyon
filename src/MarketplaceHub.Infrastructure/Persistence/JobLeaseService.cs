@@ -23,6 +23,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // Queue phase 3, quota-aware work (JobQuotaPark): off (null or empty) the park term is constant false.
         var parkOn = quotaPark is { IsEmpty: false };
         var parkedJobIds = quotaPark?.JobIds.ToArray() ?? [];
+        // Second worker A3: the parks every worker copy recorded (integration.job_quota_parks); off (constant false) with one copy.
+        var sharedParkOn = quotaPark is { Shared: true };
         // Queue phase 2, the dispatcher's per-store cap (JobConnectionCap): off (null) for the earlier lane models, so their
         // lease is the same query as before (every cap term is constant false).
         var capOn = connectionCap is { Cap: > 0 };
@@ -140,6 +142,18 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                             AND (ahead_rule.included = '' OR strpos(ahead_rule.included, '|' || ahead."JobType" || '|') > 0)
                             AND strpos(ahead_rule.excluded, '|' || ahead."JobType" || '|') = 0)
                       AND {cap} <= coalesce((SELECT capped_load.running_count FROM capped_load WHERE capped_load."ConnectionId" = ahead."ConnectionId"), 0))),
+            -- Second worker A3: the jobs a worker copy parked for their quota (job_quota_parks, park still running), read once and
+            -- only with more than one copy; MATERIALIZED like deferring_pairs.
+            shared_parked AS MATERIALIZED (
+                SELECT parked."Id", parked."ConnectionId", coalesce(parked."LockGroup", parked_group.lock_group) AS lock_group,
+                       parked."Priority", parked."AvailableAt", parked."CreatedAt"
+                FROM integration.job_quota_parks park
+                JOIN integration.jobs parked ON parked."Id" = park."JobId"
+                LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group)
+                  ON parked_group.job_type = parked."JobType"
+                WHERE {sharedParkOn}
+                  AND park."ParkedUntil" > {now}
+                  AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED')),
             -- One candidate owner per tenant, or per tenant and connection with connection fairness.
             queued_tenants AS (
                 SELECT DISTINCT queued."TenantId", CASE WHEN {fair} THEN queued."ConnectionId" END AS "ConnectionId"
@@ -259,6 +273,15 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                                   AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(candidate."LockGroup", candidate_group.lock_group)
                                   AND (parked."Priority", parked."AvailableAt", parked."CreatedAt")
                                       <= (candidate."Priority", candidate."AvailableAt", candidate."CreatedAt")))))
+                  -- Second worker A3: the same rule for the parks any worker copy recorded.
+                  AND NOT ({sharedParkOn}
+                      AND EXISTS (
+                          SELECT 1 FROM shared_parked
+                          WHERE shared_parked."Id" = candidate."Id"
+                             OR (shared_parked."ConnectionId" = candidate."ConnectionId"
+                                 AND shared_parked.lock_group = coalesce(candidate."LockGroup", candidate_group.lock_group)
+                                 AND (shared_parked."Priority", shared_parked."AvailableAt", shared_parked."CreatedAt")
+                                     <= (candidate."Priority", candidate."AvailableAt", candidate."CreatedAt"))))
                   -- Paneli Tamamen Sıfırla runs alone: from its request to its end nothing else of the tenant starts,
                   -- the scheduler's reads included (they would bring back the orders being deleted).
                   AND NOT EXISTS (
@@ -318,6 +341,14 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             LIMIT 1
             """).AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").SingleOrDefaultAsync(cancellationToken);
         if (job is null) { await transaction.CommitAsync(cancellationToken); return null; }
+        return await TakeLeaseAsync(job, leaseDuration, attemptStart, now, transaction, cancellationToken);
+    }
+
+    // The row the lease query locked becomes this run's lease: its state, its attempt row (with the waits measured for it) and, on
+    // its first lease, its "started" event, saved and committed in the lease's transaction. Moved out of TryLeaseAsync as is.
+    private async Task<LeasedJob> TakeLeaseAsync(IntegrationJob job, TimeSpan leaseDuration, JobAttemptStart? attemptStart, DateTimeOffset now,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
         var token = TokenHasher.NewToken();
         var firstLease = job.StartedAt is null;
         var queueWait = QueueWait(job, now);
@@ -463,7 +494,16 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     // count given back, no retry backoff, nothing recorded as a failure), but unlike it the job keeps its AvailableAt (its place
     // in the queue: the worker's park, JobQuotaPark, holds it until its token is expected) and its last error. A first lease's
     // start is undone too, so the job's StartedAt and its "started" event come with the run that really starts it.
-    public async Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken) =>
+        ParkAsync(tenantId, jobId, leaseToken, null, cancellationToken);
+
+    // Second worker A3 (more than one worker copy): the park's end is recorded in integration.job_quota_parks in the hand-back's
+    // own transaction, so every copy's lease keeps off the job (JobQuotaPark.Shared). The same statement deletes the parks that
+    // have ended (the table holds the running ones and the last few). A moment already past records nothing.
+    public Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, DateTimeOffset parkedUntil, CancellationToken cancellationToken) =>
+        ParkAsync(tenantId, jobId, leaseToken, parkedUntil.ToUniversalTime(), cancellationToken);
+
+    private async Task<bool> ParkAsync(Guid tenantId, Guid jobId, string leaseToken, DateTimeOffset? parkedUntil, CancellationToken cancellationToken)
     {
         var job = await JobStateMachine.JobOf(db, tenantId, jobId).SingleOrDefaultAsync(cancellationToken);
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
@@ -483,7 +523,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         JobStateMachine.ClearLease(job);
         job.BumpVersion();
         AddOutboxEvent(job, now);
-        await db.SaveChangesAsync(cancellationToken);
+        if (parkedUntil is { } until && until > now) await JobQuotaParks.SaveWithParkAsync(db, jobId, until, now, cancellationToken);
+        else await db.SaveChangesAsync(cancellationToken);
         return true;
     }
 

@@ -89,6 +89,15 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   alır: toplam ÷ kopya, yukarı yuvarlanır, yuvası olan şerit her kopyada en az 1 yuva tutar (`WorkerReplicas.cs` › `Overrides`; iki kopyada
   havuz 28, yuva 12, toplam 24). Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`); açılışta `This worker is one of N copies`.
   Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma, kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+- **Park listesi veritabanında** (A3, göç `20261221140000_AddJobQuotaParks`): kotası için geri verilen iş (`JobLeaseService.cs` ›
+  `ParkForQuotaAsync`) eskiden yalnız park eden kopyanın belleğindeydi (`QuotaParking`); öbür kopya onu hemen kiralayıp yuvasında
+  jetonu beklerdi. Birden çok kopyada parkın bitişi geri verme işleminin içinde `integration.job_quota_parks` tablosuna da yazılır
+  (`JobQuotaParks.cs` › `SaveWithParkAsync`; EF modelinde değil, yalnız ham SQL; aynı deyim biten parkları siler). Her kopyanın
+  kiralaması bu tabloyu da okur (`JobQuotaPark.Shared`, `LaneRuntime.cs` › `QuotaParkNow`): parktaki işi ve kilit grubunda arkasındaki
+  işleri park bitene kadar almaz; şerit bekleme alarmı da onları "parkta" sayar (`LaneWaitMonitor.cs`). `jobs` tablosuna sütun
+  eklenmedi: her iş satırı kaydeden ~425 sözleşme altını (golden) değişirdi. Tek kopyada tabloya yazılmaz ve okunmaz, kiralama sorgusu
+  eskisiyle aynıdır. Park bitince park eden kopya hemen uyanır (`QuotaParking.Ended`); öbür kopya işi bir sonraki bildirim ya da
+  dağıtıcı güvenlik turunda (en çok 15 sn) alır.
 - **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
   `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
   adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi

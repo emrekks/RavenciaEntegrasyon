@@ -310,7 +310,14 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     }
 
     // The jobs parked for their quota the lease skips now (null when quota-aware work is off).
-    internal JobQuotaPark? QuotaParkNow(DateTimeOffset now) => quotaAwareWork.Enabled ? quotaParking.Now(now) : null;
+    // With more than one worker copy (Worker:Replicas) the lease also keeps off the parks the other copies recorded (second worker
+    // A3, JobQuotaPark.Shared); with one copy the park is this process's memory alone, as before.
+    internal JobQuotaPark? QuotaParkNow(DateTimeOffset now) => !quotaAwareWork.Enabled ? null
+        : multipleCopies ? quotaParking.Now(now) is { IsEmpty: false } own ? own with { Shared = true } : JobQuotaPark.SharedOnly
+        : quotaParking.Now(now);
+
+    // More than one worker copy (Worker:Replicas): parks are recorded in and read from the database (A3).
+    private readonly bool multipleCopies = WorkerReplicas.Count(configuration) > 1;
 
     // The quota hold the lease gets now (null when quota-aware leasing is off): the pairs whose bucket is full, held only
     // above the hot priority ceiling.
@@ -393,7 +400,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             // A lease write like the others: on the lease writes' own pool when it is on (queue phase 4).
-            if (!await LeaseWriteAsync(jobs => jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
+            // With more than one copy the park's end is recorded in the database too (second worker A3), so the others keep off the job.
+            if (!await LeaseWriteAsync(jobs => multipleCopies
+                    ? jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, until, timeout.Token)
+                    : jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
             {
                 quotaParking.Unpark(job.Id);
                 return false;

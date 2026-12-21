@@ -200,4 +200,4 @@ long-lines|src/MarketplaceHub.Worker/LaneRuntime.cs|2
 long-lines|src/MarketplaceHub.Worker/LeasedJobRunner.cs|1
 long-lines|src/MarketplaceHub.Worker/WorkerJobDispatch.cs|2
 long-lines|src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs|3
-method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|316
+method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|304
