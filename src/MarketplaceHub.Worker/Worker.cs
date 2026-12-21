@@ -82,8 +82,11 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, cancellationToken);
-            logger.LogInformation("Product models checked at startup (nothing of the model fields written)");
+            // Second worker (A1): one copy aligns; another that starts meanwhile leaves it to that one.
+            if (await SingleCopyWork.TryRunAsync(db, SingleCopyWork.ProductModelAlign, token => ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, token), cancellationToken))
+                logger.LogInformation("Product models checked at startup (nothing of the model fields written)");
+            else
+                logger.LogInformation("Product models at startup: another worker copy is checking them");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)

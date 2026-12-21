@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Files;
 
 // Gives the stored product photos the copies they lack (the panel's two thumbnails and Hepsiburada's plain JPEG copy,
 // ProductMediaRenditions), once per worker start: it walks the active uploaded photos newest first, one at a time, and
-// skips those that already have every copy, so a later start only checks file names. It never blocks a deploy (it starts after the worker is up) and a picture it
+// skips those that already have every copy, so a later start only checks file names. One worker copy at a time runs it
+// (SingleCopyWork). It never blocks a deploy (it starts after the worker is up) and a picture it
 // cannot read is logged and left to the original.
 public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, ProductMediaRenditions renditions, IPrivateFileStorage storage, TimeProvider timeProvider, ILogger<ProductMediaRenditionBackfill> logger) : BackgroundService
 {
@@ -27,7 +28,15 @@ public sealed class ProductMediaRenditionBackfill(IServiceScopeFactory scopes, P
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             var watch = Stopwatch.StartNew();
             await using var scope = scopes.CreateAsyncScope();
-            var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), storage, renditions, Pause, timeProvider, stoppingToken);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Outcome? outcome = null;
+            // Second worker (A1): one copy walks the photos; another that starts meanwhile leaves the pass to it.
+            if (!await SingleCopyWork.TryRunAsync(db, SingleCopyWork.MediaRenditions, async token => outcome = await RunAsync(db, storage, renditions, Pause, timeProvider, token), stoppingToken))
+            {
+                logger.LogInformation("Product media rendition backfill skipped: another worker copy is running it");
+                return;
+            }
+            if (outcome is null) return;
             logger.LogInformation("Product media rendition backfill finished: {Checked} photos checked, {Generated} given copies, {Failed} failed, in {ElapsedSeconds:0.0} s",
                 outcome.Checked, outcome.Generated, outcome.Failed, watch.Elapsed.TotalSeconds);
         }

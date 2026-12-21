@@ -243,6 +243,32 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // (C1) Second worker A1: a start-up pass or periodic rebuild that is not a job (SingleCopyWork) runs on one worker copy at a
+    // time. While copy A runs it, copy B's attempt is skipped without running; once A's run ends (also when it throws) the lock
+    // is free and B runs it. Each copy takes the lock on its own unpooled connection, as two processes do.
+    [PostgreSqlFact]
+    public async Task C1_SingleCopyWork_RunsOnOneWorkerAtATime_AndIsFreeAgainWhenTheRunEnds()
+    {
+        var key = Random.Shared.NextInt64(1L << 40, long.MaxValue);
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runs = 0;
+        var byA = Task.Run(() => SingleCopyWork.TryRunAsync(ConnectionString("a"), key, async _ =>
+        {
+            Interlocked.Increment(ref runs);
+            inside.TrySetResult();
+            await finish.Task;
+        }, CancellationToken.None));
+        await inside.Task.WaitAsync(Wait);
+
+        Assert.False(await SingleCopyWork.TryRunAsync(ConnectionString("b"), key, _ => { Interlocked.Increment(ref runs); return Task.CompletedTask; }, CancellationToken.None));
+        finish.TrySetResult();
+        Assert.True(await byA.WaitAsync(Wait));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SingleCopyWork.TryRunAsync(ConnectionString("b"), key, _ => throw new InvalidOperationException("the pass failed"), CancellationToken.None));
+        Assert.True(await SingleCopyWork.TryRunAsync(ConnectionString("a"), key, _ => { Interlocked.Increment(ref runs); return Task.CompletedTask; }, CancellationToken.None));
+        Assert.Equal(2, runs);
+    }
+
     // (G1) KNOWN GAP. A lane's slots are counted in the process (LaneSlotPool; the dispatcher's slots likewise): within one
     // worker a lane of one slot runs one job, but a second worker has a pool of its own, so the lane runs one job per process.
     [KnownGapPostgreSqlFact("a lane's slot count (LaneSlotPool, LaneDispatcher) is per worker process: two workers run twice the lane's slots; needs a decision on halving the slots per replica or counting them from the leased rows")]

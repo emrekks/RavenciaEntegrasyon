@@ -45,7 +45,7 @@ internal static class OfferWriteCodeScan
 
 // Runs the scan once an hour in the worker (first 10 minutes after the start) and writes one information line, never a warning:
 // "Offer write model hourly scan: N offers without a code (PLATFORM n, …) in M ms". A pass that fails or runs past its limit is
-// logged once and tried again the next hour. Every worker host runs it (a read-only scan: two hosts only read twice). Off with
+// logged once and tried again the next hour. One worker copy at a time runs it (SingleCopyWork, second worker A1). Off with
 // the model's switch (MarketplaceSync:OfferWriteModel:Shadow).
 public sealed class OfferWriteCodeScanner(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<OfferWriteCodeScanner> logger) : BackgroundService
 {
@@ -75,8 +75,12 @@ public sealed class OfferWriteCodeScanner(IServiceScopeFactory scopes, TimeProvi
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             limit.CancelAfter(Limit);
             await using var scope = scopes.CreateAsyncScope();
-            var rows = await OfferWriteCodeScan.ScanAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), limit.Token);
-            Report(logger, rows, watch.ElapsedMilliseconds);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await SingleCopyWork.TryRunAsync(db, SingleCopyWork.OfferWriteCodeScan, async token =>
+            {
+                var rows = await OfferWriteCodeScan.ScanAsync(db, token);
+                Report(logger, rows, watch.ElapsedMilliseconds);
+            }, limit.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {

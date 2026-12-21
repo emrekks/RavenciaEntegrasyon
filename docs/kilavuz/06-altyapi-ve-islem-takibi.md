@@ -62,6 +62,16 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
 - Bilinen sınır: lider yaşıyor ve kilidi tutuyor ama bir döngüsü takılmışsa (iptal edilmez, ilerlemez) kilit bunu görmez; bir ilerleme
   nabzı F2'den (ikinci worker) önce yapılacak iştir. Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik değişince sıfırlanır.
 
+**İkinci worker hazırlığı** (21 Aralık 2026; kod hazır, canlıda tek worker çalışır, açmak sahibin adımıdır): iki worker aynı
+veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar arası paylaşılan sayımlar.
+- **Açılış ve dönemsel geçişler tek kopyada** (A1): iş olmayan, lider döngüsü de olmayan geçişler bir anda yalnız bir worker
+  kopyasında koşar (`SingleCopyWork.cs` › `SingleCopyWork.TryRunAsync`): pano özeti yenileme (her 15 sn'lik tur), ürün fotoğrafı
+  küçük kopyaları, teklif yazma durumu tohumlama, saatlik kodsuz teklif taraması, ortak referans deposu doldurma ve açılıştaki model
+  hizalaması. Geçişi başlatan kopya kendi havuz dışı bağlantısında (`application_name=marketplacehub-single-copy`) bir advisory
+  kilit alır (anahtarlar sekizer ASCII harf: `RVDASHBD`, `RVMEDIAR`, `RVOFSEED`, `RVOFSCAN`, `RVREFBKF`, `RVMODALN`); kilidi dolu
+  bulan kopya o turu atlar ("another worker copy is running it"), bağlantı kapanınca kilit düşer. Tek worker'da kilit hep boştur,
+  geçişler eskisi gibi koşar (tur başına bir kısa bağlantı fazlası).
+
 ## 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._
 

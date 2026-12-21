@@ -105,7 +105,15 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             var watch = Stopwatch.StartNew();
             await using var scope = scopes.CreateAsyncScope();
-            var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Pause, timeProvider, stoppingToken, logger: logger);
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Outcome? outcome = null;
+            // Second worker (A1): one copy seeds; another that starts meanwhile leaves the pass to it.
+            if (!await SingleCopyWork.TryRunAsync(db, SingleCopyWork.OfferWriteSeed, async token => outcome = await RunAsync(db, Pause, timeProvider, token, logger: logger), stoppingToken))
+            {
+                logger.LogInformation("Offer write state seeding skipped: another worker copy is running it");
+                return;
+            }
+            if (outcome is null) return;
             logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {InFlight} sends in flight, {Failed} batches failed, in {ElapsedSeconds:0.0} s",
                 outcome.Connections, outcome.Seeded, outcome.InFlight, outcome.FailedBatches, watch.Elapsed.TotalSeconds);
         }
