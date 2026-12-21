@@ -1,6 +1,7 @@
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -17,19 +18,17 @@ public sealed partial class WritePermissionPostgreSqlTests
             WriteGateFamily.FullReconcileSlot];
 
     // One row with the families bound or not: the switches go into the row's configuration (the job processor, the scheduler and
-    // the sweep read it) and the host's (the outbox reads that one).
+    // the sweep read it) and the container this flow's contexts carry (the outbox reads that one, WriteGateSwitches.Of).
     private async Task<string> BoundRowAsync(GateState state, bool bound, int scheduleHour, Func<Seed, Task<string>> path)
     {
         var seed = await SeedAsync(state, scheduleHour);
         foreach (var family in BoundFamilies) seed.Run.Settings[WriteGateDecision.SwitchKey(family)] = bound ? "true" : "false";
-        var host = WriteGateDecision.Configured;
-        WriteGateDecision.Configure(seed.Configuration);
+        // The outbox reads its switches through its context from the container (WriteGateSwitches.Of): this flow's contexts carry one
+        // holding the row's configuration, as the host's contexts carry the host's.
+        using var services = new ServiceCollection().AddSingleton(new WriteGateSwitches(seed.Configuration)).BuildServiceProvider();
+        using var flow = PostgreSqlTenantIsolationFixture.UseServices(services);
         try { return $"{state} => {await path(seed)}"; }
-        finally
-        {
-            WriteGateDecision.Configure(host);
-            await RetireAsync(seed);
-        }
+        finally { await RetireAsync(seed); }
     }
 
     private async Task<string> CatchUpAsync(Seed seed)

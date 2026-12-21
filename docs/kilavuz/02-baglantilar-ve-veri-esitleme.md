@@ -202,6 +202,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   hatası sayılır ve kapalıdır, yani yolun kendi kapısı karar verir; açılışta etkin değerler bir Information satırında, yazım hatası adıyla bir Warning satırında yazılır).
   **Anahtarı canlıda değiştirmek sahibin onayladığı bir sunucu adımıdır:** `production.env` satırı yazılır, sonra konteynerler yeniden
   OLUŞTURULUR (yeniden yayın ya da `docker compose up -d`); `docker restart` ortam değişkenini değiştirmez.
+  **Yapılandırmanın yeri (21 Aralık 2026):** anahtarları her yol host'un yapılandırmasından okur: kendi yapılandırması enjekte edilen yollar
+  (iş servisleri, zamanlayıcı, gece kontrolü, fatura kuyruğu, Platformlarda Güncelle) onu doğrudan geçirir; kendi yapılandırması olmayan
+  değişiklik kuyruğu (`StockProjectionOutbox.cs`) onu bağlamından okur (`WriteGateDecision.cs` › `WriteGateSwitches.Of(db)`: kapsayıcının
+  tekili, `DependencyInjection.cs` › `AddMarketplaceInfrastructure` aynı yapılandırmayla kurar). Süreç genelinde değişen statik yok
+  (eski `WriteGateDecision.Configure` silindi); kapsayıcısız bağlam (geçiş aracı, kira yazımları) her ailenin kod varsayılanını (bağlı) alır.
+  Testler anahtarı akışın bağlamlarının taşıdığı kapsayıcıya koyar (`PostgreSqlTenantIsolationFixture.UseServices`; `WriteGateSwitchesContainerTests`).
 
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir

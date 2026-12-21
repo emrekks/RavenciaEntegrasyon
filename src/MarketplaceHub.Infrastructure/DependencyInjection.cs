@@ -79,8 +79,9 @@ public static class DependencyInjection
         services.AddHostedService<WriteGateLogStartup>();
         // ARC-010 phase 3: the five-minute line of the shared reference read decisions (SharedReferenceReads).
         services.AddHostedService<SharedReferenceReadsLog>();
-        // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own.
-        WriteGateDecision.Configure(configuration);
+        // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own
+        // (the outbox reads them through its context: WriteGateSwitches.Of).
+        services.AddSingleton(new WriteGateSwitches(configuration));
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;

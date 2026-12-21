@@ -1,5 +1,6 @@
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -16,14 +17,12 @@ public sealed partial class WritePermissionPostgreSqlTests
         var seed = await SeedAsync(state);
         // Empty is the code default (bound); false leaves the family to its own gates.
         foreach (var family in PanelFamilies) seed.Run.Settings[WriteGateDecision.SwitchKey(family)] = bound ? "" : "false";
-        var host = WriteGateDecision.Configured;
-        WriteGateDecision.Configure(seed.Configuration);
+        // The outbox reads its switches through its context from the container (WriteGateSwitches.Of): this flow's contexts carry one
+        // holding the row's configuration, as the host's contexts carry the host's.
+        using var services = new ServiceCollection().AddSingleton(new WriteGateSwitches(seed.Configuration)).BuildServiceProvider();
+        using var flow = PostgreSqlTenantIsolationFixture.UseServices(services);
         try { return $"{state} => {await path(seed)}"; }
-        finally
-        {
-            WriteGateDecision.Configure(host);
-            await RetireAsync(seed);
-        }
+        finally { await RetireAsync(seed); }
     }
 
     [PostgreSqlTheory]
