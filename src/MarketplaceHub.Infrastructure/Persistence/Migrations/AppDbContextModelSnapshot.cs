@@ -5576,50 +5576,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("marketplace_variant_links", "catalog");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.OfferWriteShadowDiff", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ConnectionId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Detail")
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("Fingerprint")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<Guid?>("JobId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
-
-                    b.Property<Guid>("OfferId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId", "CreatedAt");
-
-                    b.HasIndex("TenantId", "OfferId", "Kind", "Fingerprint")
-                        .IsUnique();
-
-                    b.ToTable("offer_write_shadow_diffs", "integration");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.OfferWriteState", b =>
                 {
                     b.Property<Guid>("OfferId")
@@ -7934,7 +7890,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.ToTable((string)null);
 
-                    b.ToSqlQuery("SELECT r.\"Id\", s.\"TenantId\", s.\"ConnectionId\", s.\"Id\" AS \"SnapshotId\", s.\"ResourceType\", r.\"ExternalId\", r.\"ParentExternalId\", r.\"Name\", r.\"NormalizedName\",\n       r.\"Path\", r.\"Depth\", r.\"IsLeaf\", r.\"IsActive\", r.\"IsRequired\", r.\"AllowsCustomValue\", r.\"AllowsMultipleValues\", r.\"PayloadHash\", r.\"SortOrder\",\n       s.\"ScopeExternalId\" AS \"SnapshotScopeExternalId\", s.\"IsCurrent\" AS \"SnapshotIsCurrent\", s.\"FetchedAt\" AS \"SnapshotFetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nLEFT JOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\" AND l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\nJOIN integration.reference_items r ON r.\"TenantId\" = s.\"TenantId\" AND r.\"SnapshotId\" = s.\"Id\" AND r.\"ResourceType\" = s.\"ResourceType\"\nWHERE l.\"Id\" IS NULL\nUNION ALL\nSELECT md5(s.\"Id\"::text || '/' || i.\"ExternalId\")::uuid, s.\"TenantId\", s.\"ConnectionId\", s.\"Id\", s.\"ResourceType\", i.\"ExternalId\", i.\"ParentExternalId\", i.\"Name\", i.\"NormalizedName\",\n       i.\"Path\", i.\"Depth\", i.\"IsLeaf\", i.\"IsActive\", i.\"IsRequired\", i.\"AllowsCustomValue\", i.\"AllowsMultipleValues\", i.\"PayloadHash\", i.\"SortOrder\",\n       s.\"ScopeExternalId\", s.\"IsCurrent\", s.\"FetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nJOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\"\n     AND (l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\n          OR s.\"IsCurrent\" AND NOT EXISTS (SELECT 1 FROM integration.reference_items o WHERE o.\"TenantId\" = s.\"TenantId\" AND o.\"SnapshotId\" = s.\"Id\"))\nJOIN integration.shared_reference_items i ON i.\"ListId\" = l.\"Id\"");
+                    b.ToSqlQuery("SELECT r.\"Id\", s.\"TenantId\", s.\"ConnectionId\", s.\"Id\" AS \"SnapshotId\", s.\"ResourceType\", r.\"ExternalId\", r.\"ParentExternalId\", r.\"Name\", r.\"NormalizedName\",\n       r.\"Path\", r.\"Depth\", r.\"IsLeaf\", r.\"IsActive\", r.\"IsRequired\", r.\"AllowsCustomValue\", r.\"AllowsMultipleValues\", r.\"PayloadHash\", r.\"SortOrder\",\n       s.\"ScopeExternalId\" AS \"SnapshotScopeExternalId\", s.\"IsCurrent\" AS \"SnapshotIsCurrent\", s.\"FetchedAt\" AS \"SnapshotFetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nLEFT JOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\" AND l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\nJOIN integration.reference_items r ON r.\"TenantId\" = s.\"TenantId\" AND r.\"SnapshotId\" = s.\"Id\" AND r.\"ResourceType\" = s.\"ResourceType\"\nWHERE l.\"Id\" IS NULL\nUNION ALL\nSELECT md5(s.\"Id\"::text || '/' || i.\"ExternalId\")::uuid, s.\"TenantId\", s.\"ConnectionId\", s.\"Id\", s.\"ResourceType\", i.\"ExternalId\", i.\"ParentExternalId\", i.\"Name\", i.\"NormalizedName\",\n       i.\"Path\", i.\"Depth\", i.\"IsLeaf\", i.\"IsActive\", i.\"IsRequired\", i.\"AllowsCustomValue\", i.\"AllowsMultipleValues\", i.\"PayloadHash\", i.\"SortOrder\",\n       s.\"ScopeExternalId\", s.\"IsCurrent\", s.\"FetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nJOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\" AND l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\nJOIN integration.shared_reference_items i ON i.\"ListId\" = l.\"Id\"");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.ReferenceSnapshot", b =>

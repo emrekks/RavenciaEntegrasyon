@@ -750,7 +750,8 @@ Kapalıyken hiçbir platform modelden karar vermez. Ayna anahtarı yalnız gölg
    (`OfferWriteShadow.Measurement.cs`), satır belleği (`OfferWriteDiffMemory.cs`), saatlik ayrışma taraması (`OfferWriteMirrorAudit.cs`, `OfferWriteMirrorAuditor`), aynanın "diverged" sayacı,
    tohumlamanın "seed mismatches" sayısı ve ölçüm tablosunun 14 günlük saklama adımı. Modelin kendisi (yazıcı, anahtarlar, karar, derin okumanın kararı, aynı işlemdeki yazım) aynen kalır.
    Ölçüm tablosu (`integration.offer_write_shadow_diffs`) iki sürümde gider (genişlet-daralt, `docs/CI-CD-DEPLOY.md`): ilk sürümde onu hiçbir kod okumaz ya da yazmaz (sıfırlamalar ve bağlantı silme
-   dahil; `UnusedTablesTests`; Ayarlar › Veri onu "kullanılmayan eski ölçüm tablosu" olarak tutar), sonraki sürümün migration'ı tabloyu düşürür; `Down` tabloyu boş olarak geri kurar.
+   dahil; o sürümde `UnusedTablesTests` bunu tuttu, Ayarlar › Veri onu "kullanılmayan eski ölçüm tablosu" olarak bıraktı), sonraki sürümün migration'ı
+   (`20261221010004_DropOfferWriteShadowDiffs`) tabloyu düşürür; `Down` tabloyu boş olarak geri kurar (yedek durumu: `docs/RUNBOOK-GERI-ALMA.md` §13).
    `ShadowCodeRegistryArchitectureTests` tablosundan iki aile (`offer-write-shadow`, `offer-write-mirror`) çıktı. `shadow-code-growth-gate.sh` tablodan çıkan aileyi gösterir; dosyaları silinmeden
    hiçbir ailenin izlemediği satır bırakan çıkış, commit mesajında `Shadow-code-growth: <aile> <neden>` satırı ister.
 - **Canlıda izlenen satırlar (worker günlüğü):** "Offer write model decisions" (beş dakikada bir, değiştiyse: modelin verdiği, eski yola düşen, kodsuz, okuma hatası ve kabul edilen nedenle

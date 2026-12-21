@@ -258,15 +258,6 @@ internal static class IntegrationModelConfiguration
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }, "IX_offer_write_states_in_flight").HasFilter("\"StockInFlightJobId\" IS NOT NULL OR \"PriceInFlightJobId\" IS NOT NULL");
             entity.HasOne<ChannelOffer>().WithMany().HasForeignKey(x => new { x.TenantId, x.OfferId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
-        builder.Entity<OfferWriteShadowDiff>(entity =>
-        {
-            entity.ToTable("offer_write_shadow_diffs", "integration"); entity.HasKey(x => x.Id);
-            entity.Property(x => x.Kind).HasMaxLength(40); entity.Property(x => x.Fingerprint).HasMaxLength(200);
-            entity.Property(x => x.Detail).HasColumnType("jsonb");
-            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
-            entity.HasIndex(x => new { x.TenantId, x.OfferId, x.Kind, x.Fingerprint }).IsUnique();
-            // No foreign key. Read and written by nothing since the ARC-001 exit (20 Dec 2026); the next release drops the table.
-        });
         builder.Entity<ProductChangeEntry>(entity =>
         {
             entity.ToTable("product_change_entries", "catalog"); entity.HasKey(x => x.Id);
