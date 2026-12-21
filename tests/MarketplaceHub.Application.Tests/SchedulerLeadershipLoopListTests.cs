@@ -10,11 +10,12 @@ public sealed class SchedulerLeadershipLoopListTests
 {
     // The loops every worker runs (Worker.AddSupportLoops); every other Run*Async loop of the class and of its WorkerUpkeepLoops
     // belongs to the leader.
-    private static readonly string[] EveryWorkerLoops = ["RunHealthWatchdogAsync", "RunLeaseReaperAsync", "RunJobNotificationListenerAsync", "RunDueJobWakeAsync"];
+    // The lease reaper is the leader's since the second worker work (one process counts the rows it cannot reap).
+    private static readonly string[] EveryWorkerLoops = ["RunHealthWatchdogAsync", "RunJobNotificationListenerAsync", "RunDueJobWakeAsync"];
 
     private static readonly string[] LeaderLoops =
     [
-        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
+        "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
         "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
     ];
 
@@ -22,7 +23,7 @@ public sealed class SchedulerLeadershipLoopListTests
         QuotaAwareWorkTests.NewWorker(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(item => item.Key, item => (string?)item.Value)).Build());
 
     [Fact]
-    public void TheLeaderRunsEveryOneOfTheTwelveLoops()
+    public void TheLeaderRunsEveryOneOfTheThirteenLoops()
     {
         var names = NewWorker().SchedulerLoops().Select(loop => loop.Name).ToArray();
         Assert.Equal(LeaderLoops, names);
@@ -45,6 +46,18 @@ public sealed class SchedulerLeadershipLoopListTests
             .Order(StringComparer.Ordinal)
             .ToArray();
         Assert.Equal(EveryWorkerLoops.Concat(LeaderLoops).Order(StringComparer.Ordinal), declared);
+    }
+
+    // Second worker A6: the leader's progress pulse limit (SchedulerLeadership.Pulse).
+    [Fact]
+    public void TheProgressTimeoutIsTenMinutesByDefault_ClampedAndOffAtZero()
+    {
+        static TimeSpan Read(string? value) => MarketplaceHub.Worker.SchedulerLeadershipSettings.From(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:Leadership:ProgressTimeoutSeconds"] = value }).Build()).ProgressTimeout;
+        Assert.Equal(TimeSpan.FromMinutes(10), Read(null));
+        Assert.Equal(TimeSpan.FromSeconds(60), Read("5"));
+        Assert.Equal(TimeSpan.FromHours(1), Read("99999"));
+        Assert.Equal(TimeSpan.Zero, Read("0"));
     }
 
     [Fact]

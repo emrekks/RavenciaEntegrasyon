@@ -6,7 +6,7 @@ namespace MarketplaceHub.Worker;
 internal sealed partial class Worker
 {
     // The loops of the scheduler leader, by name. Evaluated once, at worker start, as the loops were before. A loop that is not
-    // here and not one of the four every worker runs (Worker.AddSupportLoops) is never started: SchedulerLeadershipLoopListTests
+    // here and not one of the three every worker runs (Worker.AddSupportLoops) is never started: SchedulerLeadershipLoopListTests
     // pins the list against the Run*Async methods of this class, of SchedulerLeaderLoops and of WorkerUpkeepLoops.
     internal List<(string Name, Func<CancellationToken, Task> Run)> SchedulerLoops()
     {
@@ -14,6 +14,8 @@ internal sealed partial class Worker
         if (!schedulerEnabled) return scheduled;
         scheduled.Add((nameof(leaderLoops.RunSchedulerAsync), leaderLoops.RunSchedulerAsync));
         scheduled.Add((nameof(leaderLoops.RunPolicyMaintenanceAsync), leaderLoops.RunPolicyMaintenanceAsync));
+        // Second worker (SkippedReaps): one reaper across the worker copies, the leader's (Worker.AddSupportLoops).
+        scheduled.Add((nameof(lanes.RunLeaseReaperAsync), lanes.RunLeaseReaperAsync));
         if (configuration.GetValue("Worker:JobRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobRetentionAsync), upkeep.RunJobRetentionAsync));
         if (configuration.GetValue("Worker:IssueRetention:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueRetentionAsync), upkeep.RunIssueRetentionAsync));
         if (configuration.GetValue("Worker:IssueSync:Enabled", true)) scheduled.Add((nameof(upkeep.RunIssueSyncAsync), upkeep.RunIssueSyncAsync));

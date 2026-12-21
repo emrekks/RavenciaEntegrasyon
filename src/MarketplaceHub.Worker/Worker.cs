@@ -42,11 +42,14 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         await Task.WhenAll(loops);
     }
 
-    // The loops every lane model runs beside its lease loops (watchdog, reaper, notifications, due-time wake, scheduler, upkeep).
+    // The loops every lane model runs beside its lease loops (watchdog, notifications, due-time wake, scheduler, upkeep).
+    // The lease reaper is a leader loop (Worker.SchedulerLoops): with several worker copies one process reaps, so the count of a
+    // row it cannot reap (JobLeaseService.SkippedReaps, retired after MaximumSkippedReaps passes) is never split between
+    // processes. A worker without the scheduler (Worker:EnableScheduler=false) reaps on its own, as before.
     private void AddSupportLoops(List<Task> loops, CancellationToken stoppingToken)
     {
         loops.Add(lanes.RunHealthWatchdogAsync(stoppingToken));
-        loops.Add(lanes.RunLeaseReaperAsync(stoppingToken));
+        if (!schedulerEnabled) loops.Add(lanes.RunLeaseReaperAsync(stoppingToken));
         loops.Add(wakes.RunJobNotificationListenerAsync(stoppingToken));
         loops.Add(wakes.RunDueJobWakeAsync(stoppingToken));
         AddSchedulerLoops(loops, stoppingToken);

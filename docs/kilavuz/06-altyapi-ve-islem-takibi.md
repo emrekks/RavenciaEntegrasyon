@@ -10,7 +10,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
 | **API** (`marketplacehub-api-<n>`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. Tam deploy yeni kopyayı eskisinin yanında açar, eskisini yeni kopya sağlıklı olunca durdurur (OPS-006); her deploy numarayı bir artırır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
-| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
+| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı, kira toplayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
 | **PostgreSQL 18.7** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
 | **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
 
@@ -20,10 +20,10 @@ kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Work
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
-alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, açılış toparlaması) yalnız bir worker
-çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`, `LockKey`) tutan lider.
-Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, kira toplayıcı, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
-bekçisi her worker'da kalır) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
+alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, açılış
+toparlaması) yalnız bir worker çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`,
+`LockKey`) tutan lider. Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
+bekçisi her worker'da kalır; zamanlayıcısı kapalı bir worker, `Worker:EnableScheduler=false`, kiraları eskisi gibi kendisi toplar) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
 boştur, o worker hep liderdir ve eskisi gibi çalışır.
 - Kilit havuzdan alınmayan, ayrı bir bağlantıdadır (`Pooling=false`, `application_name=marketplacehub-scheduler-leader`); bağlantı
   kapanınca, süreç ölünce ya da `pg_terminate_backend` ile öldürülünce sunucu kilidi kendiliğinden düşürür. Bağlantı ek olarak
@@ -59,8 +59,20 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose'a eklenmesi (bağlantı havuzu ve yuva bölüşümü)
   bu fazda yapılmadı.
-- Bilinen sınır: lider yaşıyor ve kilidi tutuyor ama bir döngüsü takılmışsa (iptal edilmez, ilerlemez) kilit bunu görmez; bir ilerleme
-  nabzı F2'den (ikinci worker) önce yapılacak iştir. Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik değişince sıfırlanır.
+- İlerleme nabzı (21 Aralık 2026, ikinci worker A6): zamanlayıcı döngüsü her turun sonunda (iş üretsin, boş geçsin ya da hata
+  versin) nabız atar (`SchedulerLeadership.cs` › `Pulse`; `SchedulerLeaderLoops.cs` › `RunSchedulerAsync`). Son nabız
+  `Worker:Leadership:ProgressTimeoutSeconds`'tan (varsayılan 600, 60–3600; 0 = kapalı) eskiyse lider kilidi bir döngü hatası gibi
+  bırakır (`The scheduler loop has made no progress for N s`, ardından `Scheduler leadership lost: no scheduler progress`): hiç
+  dönmeyen bir çağrıda takılan zamanlayıcı artık diğer worker'ın zamanlamasını engellemez. Tek worker'da bu yalnız takılmış
+  zamanlayıcının döngülerini yeniden başlatır; çalışan zamanlayıcı her `Worker:SchedulerScanSeconds`'ta (10 sn) nabız atar. Açılış
+  toparlaması nabız saatini durdurmaz (saat döngüler başlarken kurulur). Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik
+  değişince sıfırlanır.
+- Kira toplayıcı liderde (21 Aralık 2026, `SkippedReaps`): süresi dolan kiraları toplayan döngü (`LaneRuntime.cs` ›
+  `RunLeaseReaperAsync`) lider döngülerindendir (`Worker.Scheduler.cs` › `SchedulerLoops`). Toplanamayan bir satırın art arda atlanma
+  sayısı süreç belleğindedir (`JobLeaseService.cs` › `SkippedReaps`, `MaximumSkippedReaps` = 3 geçişte `LEASE_REAP_FAILED` ile
+  durdurulur); iki worker'da iki toplayıcı bu sayıyı ikiye bölerdi, tek toplayıcıyla bölünmez (lider değişince sayım, yeniden
+  başlatmadaki gibi sıfırlanır). Ölmüş bir worker'ın kiralarını lider toplar; lider ölürse kilidi devralan worker açılış toparlamasında
+  ve sonra 30 sn'de bir toplar.
 
 **İkinci worker hazırlığı** (21 Aralık 2026; kod hazır, canlıda tek worker çalışır, açmak sahibin adımıdır): iki worker aynı
 veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar arası paylaşılan sayımlar.

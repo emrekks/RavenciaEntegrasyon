@@ -814,7 +814,9 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     // It runs after the pass's own commit, in a transaction of its own: an error here rolls back the retirements only (logged),
     // never the pass's reaps, and the rows keep their count, so the next pass that skips them tries again. A row another writer
     // changed meanwhile (no row updated) is left as it is and keeps its count: the next pass looks at it afresh (reaped, its count
-    // goes; skipped again, it is retired). A count goes only with a saved retirement. It is this process's (a restart resets it).
+    // goes; skipped again, it is retired). A count goes only with a saved retirement. It is this process's (a restart resets it),
+    // and one process counts: the reaper is a scheduler leader loop (Worker.SchedulerLoops), so with two worker copies the passes
+    // are not split between two counts (a change of leader starts the counts again, as a restart does).
     internal async Task<int> RetireUnreapableAsync(IReadOnlyList<UnreapableLease> retiring, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (retiring.Count == 0) return 0;
