@@ -197,7 +197,7 @@ başarısı (`IX_jobs_succeeded_flow`, yalnız `SUCCEEDED`) ve 21 Aralık 2026'd
 anahtarının işleri (`TenantId, JobType, EffectIdempotencyKey`), tür içinde anahtar ön eki (`TenantId, JobType,
 JobDedupKey text_pattern_ops`: veritabanı sıralaması en_US olduğundan benzersiz indeks `LIKE 'önek%'` aramasını daraltamaz; aktivasyon
 aktarımları ve Tam Stok turları bunu kullanır) ve bir korelasyonun işleri (İş Detayı'nın ilgili işleri). Her biri canlıda bütün
-tabloyu taramaktaydı (19, 22 ve 47 ms); indeksle 1 ms'nin altında.
+tabloyu taramaktaydı (19, 22 ve 47 ms); canlının 125 bin işlik bir kopyasında indeksle 1 ms'nin altına indi.
 
 **Durumlar** (`OperationalModels.cs` › `JobStatus`). Her durumun **tek adı** vardır; rozet, Durum süzgeci, ürün yayın iş penceresi ve
 bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.ts` › `jobStatusLabels`). Listede ayrıca bir de

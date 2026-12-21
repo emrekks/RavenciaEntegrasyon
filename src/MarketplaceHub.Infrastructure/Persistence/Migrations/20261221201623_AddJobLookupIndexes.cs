@@ -22,7 +22,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         // Built CONCURRENTLY like AddPriceStockSendLogOfferIndex: jobs are written all the time and the previous API and Worker keep
         // running during the migration; CREATE INDEX CONCURRENTLY never blocks their reads or writes, so lock_timeout is lifted for
         // these statements while statement_timeout still bounds them. Each index is dropped first in case an interrupted run left an
-        // INVALID one. Additive only: no row changes. Cost: one more btree entry per index for each new job (a few thousand a day);
+        // INVALID one. Additive only: no row changes. Cost: a btree entry per index for each new job and for each update
+        // that is not HOT (Status and AvailableAt are indexed, so about five entries per job per index: some 40 thousand a day per index on live);
         // on 21 Dec 2026's 125,000 jobs about 30 MB, 32 MB and 12 MB (the unique dedup index is 32 MB).
         private static readonly (string Name, string Columns)[] Indexes =
         [
