@@ -36,14 +36,40 @@ Compose yapılandırma özeti (`docker compose config --hash`, ör. `production.
 `com.docker.compose.config-hash` etiketinden farklıysa. Gizli dosya (`deploy/secrets/*.txt`) içeriği özete girmez:
 onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`. Log satırı: `Release scope: web-only.`
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
-worker'da eski sha'yı gösterir; `ship.sh` caddy yeni sha'dayken ve aradaki fark yalnız-web ise "live" der.
+worker'da eski sha'yı gösterir; yayın (Ship iş akışı ya da `ship.sh`'ın yerel yolu) caddy yeni sha'dayken ve aradaki fark yalnız-web
+ise "live" der.
 
-### Yayın treni (`ship.sh`, 20 Aralık 2026)
+### Tek yayın kuyruğu, yerel yedek yol ve tren (`ship.sh`)
 
-Oturumlar `.claude/skills/ship/ship.sh` ile yayınlar: commit önce kendi `codex/*` dalında doğrulanır, sonra `main`'e çıkmak için bütün
-worktree'lerin paylaştığı kilitte (`<git-common-dir>/ship.lock`) sıra beklenir; `main` ilerlediyse kilidi tutan yayın `origin/main`'i
-birleştirir ve birleşmeyi yeniden doğrular. Aynı anda birkaç yayın beklerken her biri bu ikinci Validate'i (10–14 dk) sırayla koşuyordu.
-**Tren:** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
+`main`'e çıkan her yayın tek bir kuyrukta sıra bekler: Ship iş akışının GitHub kuyruğu (`.github/ship/queue.sh`; `ship-queue/*` biletleri,
+`ship-lock/*` kilit dalları; ayrıntısı "Buluttan yayın ve canlı denetim"de). Oturumlar `.claude/skills/ship/ship.sh` ile yayınlar ve betik
+varsayılan olarak kendisi `main`'e dokunmaz: `check:fast`'i koşar, `codex/<konu>`'yu iter, `ship.yml`'i o sha için başlatır
+(`gh workflow run ship.yml --ref main -f topic=<konu> -f sha=<sha>`), çalışmayı bulur (gh adını vermezse Ship listesinde "Ship <konu>"
+başlıklı, dispatch anına en yakın çalışma), sonuna kadar izler ve çalışmanın iş logundaki sonuç satırlarını zamanları atılmış olarak
+yazar (yalnız bir sonuç satırının sözcükleriyle başlayan satırlar; GitHub'ın yankıladığı adım betikleri geçmez). Satırlar ve çıkış kodu
+`SKILL.md`'nin söylediği gibidir; çalışma açıklayan bir satır yazmadan biterse betik `not pushed: ship run <id> ended <sonuç>` ya da
+itmeden sonra `not live yet: …` ekler. Betiği durdurmak çalışmayı durdurmaz (`gh run cancel <id>`).
+
+**Yerel yedek yol** yalnız dispatch reddedilince (gh GitHub'a ulaşamıyor, yetki yok) ya da `SHIP_LOCAL=1` ile çalışır (örneğin yalnız
+üretilmiş dosyalarda çakışan bir birleşme: Ship orada durur, yerel yol onları yeniden üretir). Commit önce kendi `codex/*` dalında
+doğrulanır, sonra bütün worktree'lerin paylaştığı kilitte (`<git-common-dir>/ship.lock`; kilidi tutan yayın her dakika tazeler, 60
+dakika tazelenmeyen kilit devralınır) sıra beklenir. Kilidi tutan yayın `main`'e dokunmadan önce **GitHub kuyruğunun kilidini de** alır:
+`queue.sh`'ı aynen kullanır, bileti `<ms>-0-<sayı>` (çalışma numarası 0) olan yerel bir bilettir. Yerel biletin bir iş akışı çalışması
+olmadığı için canlılığını kalp atışı dallarıyla gösterir: `ship-beat/<bilet>/<epoch sn>`, ilk atış biletten önce açılır, her dakika
+yenisi açılıp öncekisi silinir (`queue.sh beat`, betik yaşadıkça). Son atışı 10 dakikadan eski ya da hiç atışı olmayan yerel bilet ve
+kilit dalı bayattır ve sonraki yayın tarafından silinir; atışları okunamayan bilet canlı sayılır. Böylece yerel yol da bir Ship
+çalışmasıyla aynı anda `main`'e çıkmaz; GitHub bileti reddederse `not pushed: the ship ticket could not be taken (GitHub API)` ile durur,
+kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir, birleşmeyi yeniden doğrular ve iter.
+Sınır: kalp atışı makinenin saatini kullanır; saati 10 dakikadan fazla geri olan bir bilgisayarın bileti canlıyken bayat görünebilir
+(o durumda da `main`'e yalnız ata kontrolüyle itilir, force-push yoktur). Saati X dakika ileri olan bir bilgisayarın ölmüş bileti ise
+kuyruğu 10 + X dakika bekletir. Yerel yol GitHub kuyruğuna girmeden önce kuyrukta ya da koşmakta olan Ship çalışması kalmayana kadar
+bekler (`waiting for Ship runs to finish before the GitHub queue: <id>`; 350 dakikadan eski çalışmalar sayılmaz): eski bir `main`'den
+başlamış bir çalışmanın `queue.sh`'ı yerel bileti tanımaz ve silerdi. `main`'e her itişten hemen önce kilit dalının hâlâ yerinde ve
+kendisinin olduğuna bakar (`queue.sh held`); değilse ya da okunamazsa `not pushed: lost the ship lock (another ship took it)` ile durur.
+Arka arkaya iki kalp atışı yazılamazsa `ship lock heartbeat failing: …` satırı çıkar. Kalp atışı bir durdurma dosyasıyla biter ve
+durduktan sonra açtığı atışı geri siler; ardından `leave` bütün atış dallarını kaldırır.
+
+**Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
 (`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):
 `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri `main` ve her konunun commit'i; `git merge-tree` ile, çalışma
 ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** doğrulanır, `main`'e **bir kez** itilir ve **tek deploy**
@@ -55,7 +81,9 @@ koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır
 olur. Trenden düşen yayın bir daha trene alınmaz; `SHIP_TRAIN=0` ile başlayan yayın tek başına gider ve trene alınmaz. Deploy'un SSH
 yeniden denemesini yalnız treni süren yayın ister. Bugünkü "main ilerledi → birleştir → yeniden doğrula" yolu tek başına giden her yayında
 aynen durur. Satırların anlamı `.claude/skills/ship/SKILL.md`'de; davranışı sahte bir uzak depo, sahte `gh` ve sahte `ssh` ile
-`tests/ops/test-ship-train.sh` sınar (iki konu tek trende, çakışma, kırmızı tren Validate'i).
+`tests/ops/test-ship-train.sh` sınar (iki konu tek trende, çakışma, kırmızı tren Validate'i); dispatch yolunu, sonuç satırlarının
+eşlenmesini ve yerel yolun GitHub kuyruğunda bir Ship çalışmasını beklemesini `tests/ops/test-ship-dispatch.sh`, yerel biletin
+canlılığını `tests/ops/test-ship-actions-queue.sh` sınar.
 
 ### Kesintisiz API değişimi (OPS-006, 19 Aralık 2026)
 
@@ -207,7 +235,7 @@ sunucu tarafında güvenlik duvarı açık, sshd'ye bağlantı girişimi bile ul
    sonraki hata (oturum düşmesi, sunucudaki deploy hatası) hiçbir tur başlatmaz. `Verify production` yalnız gerçekten dağıtım
    yapmış turda koşar; `notify-failure` işi herhangi bir iş kırmızıysa bildirir. İzinler genişlemedi (`actions: write` yok),
    `concurrency` grubu (`production-deploy`) aynen duruyor.
-2. **`ship.sh`**: "pushed" sonrası canlıya çıkışı beklerken commit'in Deploy koşusu `failure` olursa ve koşunun iş/adım listesinde (`gh run view <id> --attempt N --json jobs`) `SSH never connected` adımı
+2. **Yayın** (Ship iş akışı ve `ship.sh`'ın yerel yolu): "pushed" sonrası canlıya çıkışı beklerken commit'in Deploy koşusu `failure` olursa ve koşunun iş/adım listesinde (`gh run view <id> --attempt N --json jobs`) `SSH never connected` adımı
    kırmızıysa `gh run rerun <id> --failed`'i en çok **bir kez** dener (`deploy rerun: …` satırı); başka türde hatada yeniden
    denemez (`deploy failed: …`). Günlük metni bilerek okunmaz: GitHub günlükte sır değerlerini sözcük içinde bile maskeler
    (`redeploy` → `re***`, iş adı `***`; gerçek koşu 47663749603) ve `--log-failed` başarısız adımın betik kaynağını da basar,
@@ -273,7 +301,7 @@ PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açıl�
    önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
    (HtmlSanitizer, Npgsql, ASP.NET) ayrı bir dalda, kendi testleriyle ele alınır; PR doğrudan birleştirilmez.
-   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (TypeScript 7, ESLint 10,
+   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (`typescript` 7: typescript-eslint desteklemiyor, bu yüzden `npm run typecheck` `typescript-7` takma adıyla (`npm:typescript@7.1.2`, yerel Go derleyicisi) koşar, eslint ve betikler `typescript` 6.0.3'te kalır; ESLint 10,
    SignalR istemcisi 11, jsdom 31, .NET 11 imajları ve `Microsoft.*`/Serilog.AspNetCore 11): PR listesi yalnız işlenebilir
    PR'ları tutar. Engel kalkınca ilgili `ignore` satırı silinir; Dependabot PR'ı o hafta yeniden açar.
 4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest dört dosyada aynı olmalı: `deploy/compose/compose.yaml`
@@ -497,18 +525,21 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 
 ## Kiracı filtresi (ARC-011 F2)
 
-Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (varsayılan `false`:
-modelde filtre yok, davranış F2 öncesiyle aynı). Açmak sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true`
-ve yeniden deploy (anahtar açılışta okunur); geri dönüş satırı silip aynı adım. Ön koşullar, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
+Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (**21 Aralık 2026'dan beri
+varsayılan `true`, filtre açık**; kod varsayılanı da açık: `TenantQueryFilter.EnforcedByDefault`; sahibin 19 Aralık kararı). Tek satırlık geri dönüş:
+`deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false` ve yeniden deploy (anahtar açılışta okunur; `false` modelden filtreyi çıkarır,
+davranış F2 öncesiyle aynı). Açılış kanıtı, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
 
 ## WAL artıklarının Drive'a kopyası
 
-Tek anahtar: `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; yalnız `true`
-açar, boş ya da başka bir değer kapalıdır). Sunucunun `ravencia-wal-delta` zamanlayıcısı her deploy'da kurulur ve her çalışmada bu
-değeri çalışan worker'dan okur; sunucuda ayrı bayrak yoktur (`deploy/secrets/wal_delta.enabled` 19 Aralık 2026'dan beri okunmaz).
-Açmak: varsayılanı `true` yapan bir sürüm ya da `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` ve yeniden deploy;
-doğrulama, gözlenecekler, kapatma ve sunucu dışı WAL tatbikatı (`offsite-drill.sh pitr`) RUNBOOK-GERI-ALMA.md bölüm 9a'dadır.
+Tek anahtar: `OffsiteBackup:WalDelta:Enabled`, compose değişkeni `MARKETPLACEHUB_WAL_DELTA_DRIVE` (**21 Aralık 2026'dan beri
+varsayılan `true`, akış açık**, OPS-004; worker yalnız `true`'yu açık sayar, boş ya da başka bir değer kapalıdır). Sunucunun
+`ravencia-wal-delta` zamanlayıcısı her deploy'da kurulur ve her çalışmada bu değeri çalışan worker'dan okur; sunucuda ayrı bayrak
+yoktur (`deploy/secrets/wal_delta.enabled` 19 Aralık 2026'dan beri okunmaz). Artıklar ancak Drive'da gece tam kopyasının payı (son
+kopya + %10) boş kalıyorsa yüklenir. Kapatmak: `production.env`'de `MARKETPLACEHUB_WAL_DELTA_DRIVE=false` ve yeniden deploy (ya da
+varsayılanı `false`'a döndüren bir sürüm); doğrulama, gözlenecekler ve sunucu dışı WAL tatbikatı (`offsite-drill.sh pitr`)
+RUNBOOK-GERI-ALMA.md bölüm 9a'dadır.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv OffsiteBackup__WalDelta__Enabled`.
 
 ## Sunucu dışı yedek (Y3, Y4)
@@ -598,7 +629,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
 | `ravencia-secrets-escrow.timer` | 08:40 UTC; yalnız `deploy/secrets/secrets_escrow.enabled` varsa kurulur | `deploy/backup/secrets-escrow.sh`: gizli dosyaların age ile şifreli emaneti, Drive kopyasına eklenir (RUNBOOK-GERI-ALMA.md bölüm 5) |
 | `ravencia-wal-basebackup.timer`, `ravencia-wal-ship.timer` | 02:30 UTC; 08:45 ve 20:45 UTC; her deploy kurar (WAL arşivi compose'ta açık) | `deploy/backup/wal-archive.sh basebackup` / `ship` (RUNBOOK-GERI-ALMA.md bölüm 9a) |
-| `ravencia-wal-delta.timer` | 15 dakikada bir (:07, :22, :37, :52); her deploy kurar, yalnız worker anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` açıkken yayımlar | `deploy/backup/wal-archive.sh delta`: son artıktan beri arşive düşen WAL parçaları age ile şifreli `offsite-extra/wal-delta/` içine eklenir (anahtar kapalıyken sunucudaki klasör silinir); `basebackup`/`ship` ile tek kilit (RUNBOOK-GERI-ALMA.md bölüm 9a) |
+| `ravencia-wal-delta.timer` | 15 dakikada bir (:07, :22, :37, :52); her deploy kurar, yalnız worker anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` açıkken yayımlar (21 Aralık 2026'dan beri varsayılan açık) | `deploy/backup/wal-archive.sh delta`: son artıktan beri arşive düşen WAL parçaları age ile şifreli `offsite-extra/wal-delta/` içine eklenir (anahtar kapalıyken sunucudaki klasör silinir); `basebackup`/`ship` ile tek kilit (RUNBOOK-GERI-ALMA.md bölüm 9a) |
 
 Yedek, tatbikat, healthwatch, bakım ve alarm birimleri 3 Kasım 2026'dan beri `ubuntu` değil **root** olarak
 çalışır (`sudo` kullanmazlar; `NoNewPrivileges`, `ProtectSystem=full`, `ProtectHome=read-only`, çekirdek
@@ -1033,11 +1064,11 @@ Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.j
 2. Gizli değerleri bu environment'a ekle (aşağıdaki tablo).
 3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
 
-`.github/workflows/ship.yml` (`Ship`) `ship.sh`'ın yaptığını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken
-de yayın olur. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu salt okunur `ravencia-ro` girişiyle okur.
-`ship.sh` yerel yol ve yedek olarak aynen durur. İkisi aynı kuralları uygular ama kilitleri ayrıdır (yerel kilit bir
-bilgisayarda, Ship'in kuyruğu GitHub'da): aynı anda ikisi `main`'e çıkmak isterse biri `not pushed: main moved outside ship`
-ile durur, `main`'e hiçbir zaman zorla itilmez.
+`.github/workflows/ship.yml` (`Ship`) yayını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken de yayın olur.
+`ship.sh` de onu başlatıp izler; bulut yöneticisi doğrudan başlatır. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu
+salt okunur `ravencia-ro` girişiyle okur. Kuyruk tektir: `ship.sh`'ın yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`)
+`main`'e dokunmadan önce aynı `ship-queue/*` / `ship-lock/*` dallarını alır (yukarıda "Tek yayın kuyruğu, yerel yedek yol ve tren"),
+bu yüzden iki yol hiçbir zaman aynı anda `main`'e çıkmaz.
 
 **İstemek.** Yalnız `main` üzerindeki iş akışı yayın yapar:
 
@@ -1065,9 +1096,12 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    akışının kendi anahtarıyla açılır, hiçbir iş akışı başlatmaz ve yayınlanan commit'e değil `main`'in commit'ine işaret eder: bu
    anahtar `.github/workflows/` değişikliği getiren bir dal açamaz, `main`'deki bir commit ise hiçbir şey getirmez. Çalışması bitmiş
    (iptal, öldürülmüş), yeniden denenmiş ya da silinmiş bir çalışmanın bileti ve kilit dalı sonraki yayın tarafından silinir; durumu
-   okunamayan çalışmanınki silinmez. Bekleme, istekten 170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
+   okunamayan çalışmanınki silinmez. `ship.sh`'ın yerel yolu aynı kuyruğa çalışma numarası 0 olan bir biletle girer; canlılığını
+   `ship-beat/<bilet>/<epoch>` kalp atışı dallarıyla gösterir (yukarıda "Tek yayın kuyruğu, yerel yedek yol ve tren"). JSON
+   `gh api --jq` ile okunur (gh'nin kendi jq'su): betik jq ikilisi gerektirmez, sahibin bilgisayarında jq yoktur. Bekleme, istekten
+   170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
-   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu.
 4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
    yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
@@ -1083,10 +1117,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    (`the release <sha> carries <sha>`).
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
-(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. `ship.sh`'tan alınmayanlar: tren (her istek kendi sırasında tek başına gider),
-itmeden önce `check:fast` (Validate onu zaten koşar) ve yalnız üretilmiş dosyalarda (`openapi.v1.json`, servis anlık görüntüsü,
-`api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur; dalda birleştirip yeniden istenir ya da
-`ship.sh` ile yayınlanır.
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olanlar: tren (Ship'te her istek kendi sırasında tek başına gider) ve yalnız üretilmiş dosyalarda
+(`openapi.v1.json`, servis anlık görüntüsü, `api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur;
+dalda birleştirip yeniden istenir ya da `SHIP_LOCAL=1 ship.sh` ile yayınlanır. İtmeden önce `check:fast`'i `ship.sh` dispatch'ten önce
+koşar (Validate de koşar).
 
 **Gizli değerler: `ship` environment'ı** (kurulum sırası bölümün başında). Değerler repo düzeyinde değil burada durur, çünkü push itilen dalın iş akışı dosyasını çalıştırır ve repo
 düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'den koşan işlere açıktır. Ship'in yayın işi yalnız
@@ -1277,5 +1311,5 @@ eylem) ile çalıştırır.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
   yeniden derletmez. Build cache 7 gün korunur (disk 15 GB altına düşerse tamamı silinir).
 - Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 253 KiB (20 Ara: 248,7),
-  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3666 KiB; aşılırsa Validate kırmızı olur
+  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3490 KiB; aşılırsa Validate kırmızı olur
   ve Deploy çalışmaz.

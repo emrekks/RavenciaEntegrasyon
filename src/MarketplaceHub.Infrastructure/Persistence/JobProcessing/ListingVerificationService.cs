@@ -116,6 +116,9 @@ internal sealed class ListingVerificationService(
             foreach (var _ in page.Items) TrackReceived(changed: false);
             if (page.HasMore && string.IsNullOrWhiteSpace(page.NextCursor))
                 throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.");
+            // A Hepsiburada listing the panel created itself whose approval was never read gets its link from the read that sees it
+            // (OwnCreatedListingLinks), before the page's links are marked seen so it is marked with them.
+            if (!observe) await OwnCreatedListingLinks.LinkAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, fetchedAt, cancellationToken);
             // An observing run records only when a code was seen; it heals nothing.
             await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt);
             if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, fetchedAt, cancellationToken);

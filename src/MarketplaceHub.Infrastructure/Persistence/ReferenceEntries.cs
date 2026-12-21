@@ -17,9 +17,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   2. otherwise the connection's own rows (integration.reference_items): Shopify's store-own types, a kept RETIRED- list, a
 //      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's version of: that connection keeps
 //      its newer read in its own rows until no other connection reads the store's version).
-// The same snapshot gives the same entries either way (the store's copy is entry for entry the snapshot's, which the daily
-// verifier checks), so nothing a reader returns changes. A read of a shared list writes it into the store (D6, SharedReferenceWriter;
-// the connection keeps its snapshot row), or with References:SharedStore:ConnectionWrites into reference_items as before D6.
+// The same snapshot gives the same entries either way (the store's copy is entry for entry the snapshot's: the daily verifier
+// found 969 of 969 lists equal on live before D7 removed the connections' copies), so nothing a reader returns changes. A read of a
+// shared list writes it into the store (D6, SharedReferenceWriter; the connection keeps its snapshot row), or with
+// References:SharedStore:ConnectionWrites into reference_items as before D6.
 // Both parts start from the snapshot (its TenantId, ConnectionId, Id and ResourceType are the entry's), so a reader's filter on
 // them narrows the snapshots first and the entries are read through their list's key: the connection's rows by (TenantId,
 // SnapshotId, ResourceType, ...), the shared ones by (ListId, ExternalId). An entry's kind and connection are its snapshot's on

@@ -3,7 +3,8 @@
 # one at a time, oldest first, which GitHub's own concurrency group would not do (it drops the older pending run). Two runs
 # never hold the lock together: not with a runner clock that is behind, not with a ticket that arrives late with an older
 # time, not when two runs announce themselves at the same moment. Stale tickets (an ended run, an older attempt, a deleted
-# run) are removed; a run that cannot be read is never skipped; a lost POST answer is checked against the ref.
+# run) are removed; a run that cannot be read is never skipped; a lost POST answer is checked against the ref. A local ship
+# (ship.sh's fallback) takes the same queue with a heartbeat: alive while it beats, stale once it stopped.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -167,7 +168,8 @@ echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-900-1"
 ship 901 "$work/gone.log"
 assert_contains "$(cat "$work/gone.log")" "start 901" "a ticket whose run no longer exists does not block"
 
-# A run whose state cannot be read counts as alive: its ticket stays and the ship behind it waits (here up to one second).
+# A run whose state cannot be read counts as alive: its ticket stays and the ship behind it waits. A wait of 0 seconds looks
+# at the queue once (always, before the deadline can end it) and gives up on the next pass: no clock race.
 fresh unknown
 run 1000 "error"
 run 1001 "in_progress 1 Ship next"
@@ -175,13 +177,15 @@ mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1000-1"
 q 1001 enter "$main" >/dev/null
 status=0
-out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=1 q 1001 wait 2>&1)" || status=$?
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=0 q 1001 wait 2>&1)" || status=$?
 assert_eq 1 "$status" "a ship behind an unreadable run does not take the lock"
+assert_contains "$out" "waiting for ship lock: run 1000 2001-09-09T01:46:40Z" "it says whom it waits for before it gives up"
 assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "it says it gave up waiting"
 assert_contains "$(refs)" "1000000000000-1000-1" "the unreadable run's ticket is kept"
 q 1001 leave >/dev/null
 
-# The run's time budget: a deadline that has passed ends the wait with a "not pushed" line, not the job's time limit.
+# The run's time budget: a deadline that has passed ends the wait with a "not pushed" line, not the job's time limit (after the
+# one look at the queue every wait takes).
 fresh deadline
 run 1100 "in_progress 1 Ship first"
 run 1101 "in_progress 1 Ship next"
@@ -189,8 +193,9 @@ mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1100-1"
 q 1101 enter "$main" >/dev/null
 status=0
-out="$(SHIP_QUEUE_DEADLINE="$(( $(date +%s) + 1 ))" q 1101 wait 2>&1)" || status=$?
+out="$(SHIP_QUEUE_DEADLINE="$(date +%s)" q 1101 wait 2>&1)" || status=$?
 assert_eq 1 "$status" "the wait ends at the run's deadline"
+assert_contains "$out" "waiting for ship lock: Ship first 2001-09-09T01:46:40Z" "after one look at the queue"
 assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "with a clear line"
 q 1101 leave >/dev/null
 
@@ -213,5 +218,54 @@ status=0
 out="$(q 1300 enter "$main" 2>&1)" || status=$?
 assert_eq 1 "$status" "a refused ticket fails the step"
 assert_contains "$out" "not pushed: the ship ticket could not be taken (GitHub API)" "and says so"
+
+# A local ship (ship.sh's fallback, SHIP_QUEUE_LOCAL=1) takes the same queue: a ticket with run id 0 whose first heartbeat ref
+# comes before it; leave gives back the ticket and every heartbeat.
+fresh local-enter
+lq() { SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$work/ticket-local" bash "$queue" "$@"; }
+out="$(lq enter "$main" 2>&1)"
+local_ticket="$(cut -d' ' -f1 "$work/ticket-local")"
+if [[ "$local_ticket" =~ ^[0-9]{13}-0-[0-9]+$ ]]; then pass "a local ticket carries run id 0"; else fail "a local ticket carries run id 0 (got '$local_ticket')"; fi
+assert_contains "$(refs)" "refs/heads/ship-beat/$local_ticket/" "it has a heartbeat ref"
+assert_contains "$(grep 'POST' "$FAKE_GH_STATE/calls.log" | head -1)" "ref=refs/heads/ship-beat/$local_ticket/" "made before the ticket"
+out="$(lq wait 2>&1)"
+assert_contains "$out" "ship lock: held by this run" "a local ship holds the lock like a run"
+lq leave >/dev/null
+assert_eq "" "$(refs)" "leave gives back its ticket, lock and heartbeats"
+
+# A run behind a local ship whose heartbeat is fresh waits for it ("local ship"); one whose heartbeat stopped ten minutes
+# ago is stale: its ticket, lock ref and heartbeats are removed and the run goes on.
+fresh local-alive
+run 1401 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue" "$FAKE_GH_STATE/refs/heads/ship-beat/1000000000000-0-77"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-0-77"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-beat/1000000000000-0-77/$(date -u +%s)"
+q 1401 enter "$main" >/dev/null
+status=0
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=0 q 1401 wait 2>&1)" || status=$?
+assert_eq 1 "$status" "a run behind a local ship with a fresh heartbeat does not take the lock"
+assert_contains "$out" "waiting for ship lock: local ship 2001-09-09T01:46:40Z" "it says it waits for a local ship"
+assert_contains "$(refs)" "refs/heads/ship-queue/1000000000000-0-77" "the local ticket is kept"
+q 1401 leave >/dev/null
+
+fresh local-stale
+run 1501 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue" "$FAKE_GH_STATE/refs/heads/ship-lock" "$FAKE_GH_STATE/refs/heads/ship-beat/1000000000000-0-78"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-0-78"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-lock/1000000000000-0-78"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-beat/1000000000000-0-78/$(( $(date -u +%s) - 601 ))"
+ship 1501 "$work/local-stale.log"
+assert_contains "$(cat "$work/out-1501")" "removing stale ship-queue ref: 1000000000000-0-78" "a local ticket whose heartbeat stopped is removed"
+assert_contains "$(cat "$work/out-1501")" "removing stale ship-lock ref: 1000000000000-0-78" "and its lock ref"
+assert_contains "$(cat "$work/local-stale.log")" "start 1501" "the ship behind it went on"
+assert_eq "" "$(refs)" "its heartbeats went too"
+
+# A local ticket without any heartbeat is stale.
+fresh local-none
+run 1601 "in_progress 1 Ship next"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-0-79"
+ship 1601 "$work/local-none.log"
+assert_contains "$(cat "$work/out-1601")" "removing stale ship-queue ref: 1000000000000-0-79" "a local ticket without a heartbeat is stale"
 
 finish "ship actions queue"

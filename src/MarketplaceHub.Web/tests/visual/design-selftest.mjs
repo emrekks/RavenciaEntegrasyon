@@ -45,6 +45,10 @@ const d6 = state => state === 'bad'
   ? `<div data-case="14-bad" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px', 'Üste binen blok')}</div>`
   : `<div data-case="14-good" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px;position:sticky;bottom:0', 'Yapışkan çubuk')}</div>`
 
+// D13 runs on opened layers only (layer: true, scope .dt-layer): a plain absolute box the page scrolled out of the window
+// (the top bar's running-jobs trigger) is not a misplaced layer; a fixed layer partly above the window is.
+export const designLayerSelfTestHtml = `<div class="dt-layer" data-case="17-good" style="position:absolute;top:-300px;left:20px;width:120px;height:40px;font-size:13px">Kayan çubuk</div><div class="dt-layer" data-case="17-bad" style="position:fixed;top:-20px;left:200px;width:160px;height:60px;font-size:13px">Taşan menü</div>`
+
 export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}${d15('bad')}${d15('good')}${d16('bad')}${d16('good')}</div>`
 
 /** What each case must (bad) and must not (good) produce. */
@@ -55,6 +59,7 @@ export const designSelfTestExpectations = [
   { case: '13', rule: 'D4', what: 'yanındakilerden başka iç boşluklu kart; sekme satırı (.rv-tabs) ve tek çizgiyle ayrılan başlık kendi boşluğunu korur' },
   { case: '15', rule: 'D12', what: 'sayılan isim ("ürün") kendi başına kelime olarak küçük harfle yazılırsa Title Case dışı; sayıdan sonra ("3 ürün") ve parantezli birimde ("(gün)") serbest' },
   { case: '16', rule: 'D3', what: 'aynı sınıftaki üç kardeş 12 px, biri 13 px: aykırı olan bulgu; 2 / 2 bölünme norm kurmaz (hangi yarının yanlış olduğu DOM sırasına bağlı olurdu)' },
+  { case: '17', rule: 'D13', what: 'pencerenin üstüne taşan açık katman (menü) bulgu; sayfa kayınca pencere dışında kalan sıradan mutlak kutu (üst çubuk) katman sayılmaz' },
   { case: '14', rule: 'D6', what: 'negatif kenar boşluğuyla üst bloğa binen blok; yapışkan çubuk içeriğin üstünde durur' },
 ]
 

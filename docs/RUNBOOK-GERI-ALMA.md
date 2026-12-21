@@ -579,7 +579,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
-- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok):** `ravencia-wal-delta.timer`
+- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
   çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
   `true` açar, `OffsiteBackup__Enabled=false` her sunucu dışı kopyayı kapatır). **Kapalıysa** hiçbir şey yayımlamaz ve sunucudaki
@@ -604,7 +604,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
   Şifreleme ya da disk hatası çalışmayı düşürür ve alarm verir (`OnFailure`, healthwatch'ın başarısız birim denetimi).
 - **Artıkların Drive'a çıkışı (worker, `OffsiteWalDeltaCopier`):** ayar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
+  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan 21 Aralık 2026'dan beri `true`; `false` ile kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
   (:10, :25, :40, :55 UTC: sunucu zamanlayıcısından 3 dk sonra) `offsite-extra/wal-delta/` klasörüne bakar: `.verified` yoksa
   (yayın sürüyor) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
   ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
@@ -645,7 +645,11 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
   Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
   (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
-  Boyut, Sonraki Gönderim, Drive'daki Kopya).
+  Boyut, Sonraki Gönderim, Drive'daki Kopya). **Açılış anındaki rakamlar (20 Aralık 2026 21:02 UTC okuması, salt okunur):** sınır
+  15 GiB (16 106 127 360 bayt), kullanım 12 505 117 760 bayt (çöp 0), boş ~3,35 GiB; son kopya 1 889 870 504 bayt, pay (+%10)
+  2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
+  `boş − bu turda gönderilen − dosya < pay` olunca tur durur; yani Drive hiçbir zaman artıklar yüzünden gece kopyasının payının
+  altına inmez (Gmail ve Fotoğraflar da aynı 15 GiB'ı kullanır; onlar büyürse artıklar bekler, gece kopyası yine gider).
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
@@ -654,13 +658,13 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   delta": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
   kopyasının koyduğu aynı "yeniden bağlanın" işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz.
   Ayar kapalıyken bunların hiçbiri çalışmaz.
-  **Açmak (sahip adımı yok):** tek anahtar `MARKETPLACEHUB_WAL_DELTA_DRIVE`. Ya bir sürümle: `deploy/compose/compose.production.yaml`'da
-  `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"` satırının varsayılanı `true` yapılıp ship edilir
-  (`tests/ops/test-wal-delta-drive-env.sh` aynı commit'te güncellenir); ya da sunucuda `production.env`'e
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` yazılıp yeniden deploy edilir (`production.env`'deki değer varsayılanı her iki yönde ezer).
-  Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama: `/prod-logs logs worker --since 30m --grep "WAL delta"`
-  ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"), `/prod-logs journal ravencia-wal-delta --since 30m`
-  ("WAL delta published" ya da "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler) ve
+  **Durum: AÇIK (21 Aralık 2026, OPS-004; sahip Drive alanını çözdüğünü bildirdi).** Bir sürümle açıldı:
+  `deploy/compose/compose.production.yaml`'da `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-true}"`
+  (`tests/ops/test-wal-delta-drive-env.sh` bu varsayılanı ister). Sunucuda `production.env`'e `MARKETPLACEHUB_WAL_DELTA_DRIVE=…` yazılırsa
+  o değer varsayılanı her iki yönde ezer. Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama (salt okunur):
+  `/prod-logs logs worker --since 30m --grep "WAL delta"` ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"),
+  `/prod-logs host --since 30m` (bölüm "ravencia unit journal": `ravencia-wal-delta` satırları "WAL delta published" ya da
+  "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler; `journal` alt komutu yalnız konteynerleri okur) ve
   `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
   (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) + 6 saat
@@ -1009,24 +1013,20 @@ yoksa içerir.
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 
-## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`)
+## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 
-Kopya (Writes) ve karşılaştırma (Verify) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**
-(kılavuz §2.13: bedeli, ne zaman ödediği, okumanın koruması). Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı
-işlemde pazaryerinin ortak listesine de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` ›
-`CopyAsync`); kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …"). Reads
-açıkken yalnız Eşleştirmeler'in marka seçicisi, ortak liste bağlantının listesini tam tuttuğunda ortak depodan okur
-(`SharedReferenceReads.cs`; tutmuyorsa bağlantının kendi listesi); diğer her okuyucu bağlantının listesini okur. Kararlar API günlüğünde
-beş dakikada bir: `/prod-logs logs api --since 24h --grep "Shared reference reads"`.
+Kopya (Writes) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**; D6'dan (20 Aralık) beri ortak
+listeler yalnız depoya yazılır (aşağıda), D7 bağlantıların eski kopyalarını ve iki marka indeksini kaldırdı (kılavuz §2.13). Okuyucuların
+hepsi listeyi depodan okur (`ReferenceEntries.cs`); marka seçicinin kararları API günlüğünde beş dakikada bir:
+`/prod-logs logs api --since 24h --grep "Shared reference reads"`.
 
 **Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES`,
-`_VERIFY` ya da `_READS` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
+`_READS` ya da `_CONNECTION_WRITES` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
 geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
-Bir sorunda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_READS=false` ve yeniden deploy'dur (marka seçici bağlantının listesine döner;
-veri silinmez); sonra gerekirse Writes'ı. Kapatınca
-tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt okunur çalışır
-(`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+Bir yazım sorununda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` ve yeniden deploy'dur (aşağıda D6, 1. adım):
+okumalar listeyi bağlantıya da yazar; veri silinmez. Reads kapatılırsa yalnız kendi satırı olan bir bağlantının marka seçicisi o satırları okur;
+satırı olmayan (D6'dan beri hepsi) yine depodan okur. Günlük karşılaştırma (Verify) D7 ile kalktı.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
 şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
@@ -1075,11 +1075,35 @@ Geri dönüş, en hafifinden başlayarak:
    (Canlıda 969 liste, ~1.040.707 satır, birkaç dakika; marka indeksleri D7'ye kadar durduğu için en uzun kısım Trendyol markalarıdır.)
    Ardından gerekirse `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` (yeni yazılar da bağlantıya gitsin) ve kod geri alma.
 3. **Satırları SQL yerine okumayla geri getirmek.** Kategori ağacı her gün kendi saatinde (06:00-10:00 İstanbul) yeniden okunur; elle:
-   Eşleştirmeler › Kategori Eşleme › Senkronize Et, markalar için Marka Eşleme › Markaları Yenile (Trendyol ~1 saat). Alan ve değer
+   Eşleştirmeler › Kategori Eşleme › (pazaryeri sekmesi) › Senkronize Et, markalar için Eşleştirmeler › Marka Eşleme › Senkronize Et (Trendyol ~1 saat). Alan ve değer
    listeleri yalnız açıldıklarında okunur, bu yüzden kod geri almadan önce 2. adımdaki SQL daha güvenlidir.
 
-D7 (bağlantı başına eski satırların ve marka indekslerinin silinmesi) bu geri dönüşleri değiştirmez: 1. ve 2. adım D7'den sonra da çalışır
-(2. adım bütün güncel listeleri geri yazar).
+**D7: bağlantıların eski kopyaları silindi (migration `20261220160014_DropConnectionCopiesOfSharedReferenceLists`).** D7 yalnız
+ortak deponun **kayıt kayıt aynen** tuttuğu güncel listelerin bağlantı satırlarını siler: aynı pazaryeri, ortam, tür, kapsam, içerik
+karması ve kayıt sayısı, kayıtların hepsi depoda, bağlantıda sayısı kadar satır ve hiçbiri depodakinden hiçbir sütunda
+(`NormalizedName`, `PayloadHash`, `SortOrder` dahil) farklı değil; bir anlık görüntüde tek kayıt tutmazsa o listenin hiçbir satırı
+silinmez. Güncel olmayan anlık görüntüler, Shopify, `RETIRED-`, `PENDING-`, `SUPERSEDED-` kalır. Silmeden önce aynı işlemde
+`integration.shared_reference_lists` SHARE kipinde kilitlenir: o sırada listeyi değiştirecek bir D6 okuması silme bitene kadar bekler.
+Ayrıca `integration.reference_items` üzerindeki iki marka indeksi (`IX_reference_items_brand_name_prefix`, `_trigram`) düşer. 1. ve
+2. adım D7'den sonra da çalışır. D6 kodu satırlı da satırsız da çalışır: kod aynı kalırken D7'yi geri almak gerekmez. D6 öncesi koda
+dönülecekse migration'ın `Down`'unun yaptığını elle yapın (canlı imajlarda `dotnet ef` yoktur), sahibin adımı, sunucuda.
+
+`Down` silinen satırları **değil**, deponun **o anki** sürümünü geri yazar, **yeni kimliklerle** (`gen_random_uuid()`): deponun hâlâ
+anahtar, karma ve sayıyla tuttuğu ve satırı olmayan her güncel anlık görüntüye. D7'den sonra deposundaki listesi değişmiş (başka bir
+okuma onu değiştirmiş) bir anlık görüntü bir şey geri almaz; satırları D7 ile gitmiştir (böyle bir
+anlık görüntü artık güncel değildir: D6 depoda satırsız güncel bir anlık görüntünün okuduğu sürümü değiştirmez); eski kod için o
+listeler bir sonraki okumalarında yeniden yazılır (3. adım).
+
+1. Satırlar: migration dosyasındaki `RestoreCopiesSql` (tekrar çalıştırmak bir şey eklemez) ya da yukarıdaki 2. adımın SQL'i (aynı
+   kural; güncel olmayan, eşlemelerin durduğu anlık görüntüleri de doldurur).
+2. İndeksler: `20261028212555_AddBrandReferenceSearchIndexes.cs` içindeki iki `CREATE INDEX CONCURRENTLY` ifadesi, her biri ayrı ve işlem
+   dışında (`BEGIN` yok); Trendyol'un 825 bin markasıyla birkaç dakika, okuma ve yazmaları bekletmez.
+
+**Silinen yerin diske dönmesi (isteğe bağlı, sahibin adımı).** D7'den sonra `integration.reference_items` ~1 milyon ölü satır tutar
+(canlı 20 Ara: yığın 436 MB, kalan indeksler ~360 MB); autovacuum yeri yeniden kullanılır yapar ama dosya küçülmez. Diske geri vermek için
+sakin bir saatte `VACUUM (FULL, ANALYZE) integration.reference_items;` (tabloda yalnız Shopify ve `RETIRED-` satırları kalır, birkaç
+saniye sürer; o sırada tablo kilitlidir, Eşleştirmeler ve yayın besteleyicileri bekler). Silme ~1 milyon satırlık WAL üretir; WAL
+yedeği (§9a) o saatte büyür.
 
 ## 15. Ürün etiketleri (migration `20261214225637_AddProductTags`)
 
@@ -1108,29 +1132,36 @@ getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalı
 
 ## 16. Kiracı filtresi (ARC-011 F2, `Database:TenantFilter:Enforce`)
 
-Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) kodda hazırdır, anahtarı **kapalı** gelir. Kapalıyken
-modelde hiçbir sorgu filtresi yoktur: SQL, sonuçlar ve günlükler F2'den öncekiyle aynıdır (`TenantQueryFilterTests`). Açıkken
-kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi kiracısının
-satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri ve migrator kapsamsızdır, her şeyi eskisi gibi görür. Bilerek
-kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur, veri yazılmaz.
+**Durum: AÇIK (21 Aralık 2026).** Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) 19 Aralık'tan beri kodda,
+21 Aralık'tan beri kod varsayılanıyla açıktır (`TenantQueryFilter.EnforcedByDefault = true`; compose
+`Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-true}"`; sahibin 19 Aralık kararı: temiz pencereden sonra
+kod varsayılanıyla). Kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi
+kiracısının satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri, kira yazımları ve migrator kapsamsızdır, her şeyi eskisi
+gibi görür. Bilerek kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur,
+veri yazılmaz. Kapalıyken modelde hiçbir sorgu filtresi yoktur: SQL ve sonuçlar F2'den öncekiyle aynıdır (`TenantQueryFilterTests`).
 
-**Açmadan önce (sahibin onayı gerekir; 21 Aralık 2026 00:16 UTC'den, gölgenin 3 temiz gününden sonra):**
-1. Gölge temiz mi: `/prod-logs logs api --since 72h --grep "Tenant filter shadow"` ve aynısı `worker` için; her süreçte
-   `unknown pairs: none`, uyarı satırı ("a query on …") yok.
-2. Anahtar açık testler yeşil mi (yerelde, yalnız ilgili sınıflar):
-   `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
-   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları ve API test sunucuları filtreyle kurulur).
-3. Karşılaştırma için açmadan önce Genel Bakış ve Raporlar rakamlarını not edin (`live-number-verifier`).
+**Açılış kanıtı (21 Aralık 2026, salt okunur):**
+1. Gölge: 20 Aralık 02:19Z'den 21 Aralık 07:12Z'ye journald'da api 97, worker 274 "Tenant filter shadow" özet satırı; hiçbirinde
+   bilinmeyen çift, `Unknown` ya da `Failed` sıfırdan büyük değil; "compiled without a TenantId condition" uyarısı yok (önceki uyarı
+   19 Aralık 21:07Z, düzeltildi). Resmî 3 günlük pencere 23 Aralık 12:01Z'de bitecekti; sahip beklememeyi söyledi.
+2. Veri: canlıda tek kiracı (`iam.tenants` 1 satır); `TenantId` sütunlu 147 tablonun hiçbirinde boş, sıfır GUID'li ya da var
+   olmayan kiracıya ait satır yok, her tabloda en çok bir kiracı. Kapsamlı bir sorgu bugün hiçbir satırı gizleyemez: filtre canlıda
+   ikinci savunma hattıdır, görünür fark beklenmez.
+3. Anahtar açık testler: `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
+   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları filtreli modelle kurulur; API test sunucuları kod varsayılanıyla zaten açıktır).
 
-**Açmak:** sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true` satırını yazıp yeniden
-deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d` ile konteynerleri yeniden oluşturun; anahtar açılışta
-okunur, `docker restart` yetmez. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
-(worker için `service=worker`) `true` dönmeli.
+**Doğrulama (ship'ten sonra, salt okunur):** `/prod-logs status` api ve worker'da yeni sha; `/prod-logs errors --since 30m` yeni hata
+yok (özellikle `FromSql`, "non-composable", `InvalidOperationException ... another tenant`); `/prod-logs logs worker --since 30m --grep "Tenant filter shadow"`
+satırları sürüyor (`unknown pairs: none`). Ortam değeri: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
+(worker için `service=worker`) `true` döner.
 
-**Açtıktan sonra izlenecekler (ilk 24 saat):** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve
-`/health/order-reads` yeşil; Genel Bakış ve Raporlar rakamları açmadan önceki notla aynı; panelde oturum listesi (Ayarlar ›
-Güvenlik), davet kabulü ve İşlem Takibi açılıyor; gece uzlaştırması ve saatlik tur her zamanki sayılarla bitiyor. Tek kiracılı
-canlıda gözle görülür fark beklenmez: bütün satırlar zaten o kiracınındır.
+**İlk 24 saat izlenecekler:** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve `/health/order-reads`
+yeşil; Genel Bakış ve Raporlar rakamları önceki günle uyumlu (`live-number-verifier`); panelde oturum listesi (Ayarlar › Güvenlik),
+davet kabulü ve İşlem Takibi açılıyor; iş kuyruğunda `DEAD`/`FAILED` sayısı artmıyor; gece uzlaştırması (Tam Stok ve Fiyat
+Uzlaştırma) ve saatlik tur her zamanki sayılarla bitiyor; gece yedek kopyası (21:00 UTC) ve 02:30 taban yedeği her zamanki gibi.
 
-**Geri dönüş (veri değişmediği için anında ve kayıpsız):** `production.env` içindeki satırı silin ya da `false` yapın, aynı
-şekilde yeniden deploy edin. Kod geri alma (§2) da yeterlidir: eski imaj anahtarı tanımaz. Filtrenin yazdığı bir şey yoktur.
+**Geri dönüş (tek satır; veri değişmediği için anında ve kayıpsız):** sunucuda `deploy/secrets/production.env` içine
+`MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false` yazıp yeniden deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d`
+ile konteynerleri yeniden oluşturun; anahtar açılışta okunur, `docker restart` yetmez. Filtrenin yazdığı bir şey yoktur. Kod geri
+alma (§2) tek başına yetmeyebilir: 19-21 Aralık arası bir imaj compose'un verdiği `true` değeriyle yine açık çalışır; yalnız
+19 Aralık'tan eski bir imaj anahtarı tanımaz. Emin olmak için `production.env` satırı.

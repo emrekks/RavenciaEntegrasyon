@@ -81,20 +81,19 @@ services:
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"
-      # Tenant filter (ARC-011 F2, TenantQueryFilter): the global query filter that lets a request or a job see only its own tenant's rows; off
-      # unless set. Turning it on is an owner-approved server step: MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true in production.env and a redeploy
-      # (read at start-up; docs/RUNBOOK-GERI-ALMA.md §16). Back: delete the line (or false) and redeploy.
-      Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-false}"
-      # The 15-minute WAL delta stream to Google Drive (OffsiteWalDeltaWorkerService, RUNBOOK-GERI-ALMA 9a): off unless set. The one
-      # switch for both halves: the host's ravencia-wal-delta (wal-archive.sh delta) reads this value from the running worker, so
-      # nothing is set on the host. On: this default "true" in a release, or MARKETPLACEHUB_WAL_DELTA_DRIVE=true in production.env
-      # and a redeploy; compose passes only the variables named here.
-      OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"
-      # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceVerifier / SharedReferenceReads): empty is the code
-      # default (all three on: Writes and Verify since 19 Dec 2026, Reads since 20 Dec); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*)
-      # and a redeploy overrides it. Docs: ISLEYIS-KILAVUZU 2.13.
+      # Tenant filter (ARC-011 F2, TenantQueryFilter): the global query filter that lets a request or a job see only its own tenant's rows; on
+      # by default since 21 Dec 2026 (owner's decision of 19 Dec, the code default is on too). Read at start-up; docs/RUNBOOK-GERI-ALMA.md §16.
+      # Back in one line: MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false in production.env and a redeploy (nothing was written, nothing to undo).
+      Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-true}"
+      # The 15-minute WAL delta stream to Google Drive (OffsiteWalDeltaWorkerService, RUNBOOK-GERI-ALMA 9a): on by default since
+      # 21 Dec 2026 (OPS-004). The one switch for both halves: the host's ravencia-wal-delta (wal-archive.sh delta) reads this value
+      # from the running worker, so nothing is set on the host. Off: MARKETPLACEHUB_WAL_DELTA_DRIVE=false in production.env and a
+      # redeploy (or a release that sets this default back to "false"); compose passes only the variables named here.
+      OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-true}"
+      # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceReads): empty is the code default (both on: Writes
+      # since 19 Dec 2026, Reads since 20 Dec); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*) and a redeploy
+      # overrides it. The daily verifier (and its Verify switch) went with D7 on 20 Dec 2026. Docs: ISLEYIS-KILAVUZU 2.13.
       References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"
-      References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"
       References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"
       # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
       # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).

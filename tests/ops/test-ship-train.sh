@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# .claude/skills/ship/ship.sh train (20 Dec 2026): ships that wait for the lock with a validated commit are taken along by the
+# .claude/skills/ship/ship.sh train (its local path, SHIP_LOCAL=1): ships that wait for the lock with a validated commit are taken along by the
 # ship that gets it: one commit merges origin/main with all of them, one Validate, one push to main, and each ship prints its
 # own pushed and live lines. A conflict or a red train Validate disbands the train and each ship goes on alone as before (the
-# one that conflicts with main stops with today's line). The whole script runs here, twice at once, in two worktrees of a
-# throwaway repository whose origin is a local bare repository; gh and ssh are stand-ins on PATH: nothing reaches GitHub or the
-# server.
+# one that conflicts with main stops with today's line). The ship that holds the local lock also takes the GitHub queue's lock
+# before it touches main. The whole script runs here, twice at once, in two worktrees of a throwaway repository whose origin
+# is a local bare repository; gh (ship-gh-fake.sh) and ssh are stand-ins on PATH: nothing reaches GitHub or the server.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,32 +25,15 @@ trap cleanup EXIT
 export GIT_AUTHOR_NAME=ops-test GIT_AUTHOR_EMAIL=ops-test@example.invalid
 export GIT_COMMITTER_NAME=ops-test GIT_COMMITTER_EMAIL=ops-test@example.invalid
 export GIT_CONFIG_NOSYSTEM=1
-export SHIP_POLL_SECONDS=1 SHIP_VALIDATE_POLL_SECONDS=1 SHIP_LIVE_TRIES=4 SHIP_LIVE_POLL_SECONDS=1
+export SHIP_POLL_SECONDS=1 SHIP_VALIDATE_POLL_SECONDS=1 SHIP_LIVE_TRIES=4 SHIP_LIVE_POLL_SECONDS=1 SHIP_KEEP_SECONDS=1
+export SHIP_LOCAL=1 GH_REPO=owner/repo SHIP_API_RETRY_SECONDS=0
+export SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_QUEUE_BEAT_SECONDS=1
 export SHIP_TEST_STATE="$work/state" SHIP_TEST_REMOTE="$work/remote.git"
 mkdir -p "$work/bin" "$SHIP_TEST_STATE/runs"
 
 # gh: a Validate run is found at once and has passed, unless its branch matches a pattern in $SHIP_TEST_STATE/fail. Every
-# run asked for is recorded (branch and sha). No Deploy run, no rerun.
-cat > "$work/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-state="$SHIP_TEST_STATE"
-[[ "$1" == api ]] || exit 0
-url="$2"
-case "$url" in
-  *"/actions/runs?branch="*)
-    branch="${url#*branch=}" branch="${branch%%&*}" sha="${url#*head_sha=}" sha="${sha%%&*}"
-    id="$RANDOM$RANDOM$$"
-    printf '%s %s\n' "$branch" "$sha" > "$state/runs/$id"
-    echo "$id" ;;
-  *"/actions/runs/"*)
-    read -r branch _ < "$state/runs/${url##*/}"
-    while IFS= read -r pattern; do
-      # shellcheck disable=SC2053 # a glob pattern on purpose
-      [[ -n "$pattern" && "$branch" == $pattern ]] && { echo failure; exit 0; }
-    done < <(cat "$state/fail" 2>/dev/null)
-    echo success ;;
-esac
-STUB
+# run asked for is recorded (branch and sha). The GitHub queue's refs are files. No Deploy run, no rerun.
+ln -s "$tests_dir/ship-gh-fake.sh" "$work/bin/gh"
 # ssh (ravencia-ro images): the server runs whatever main is now, edge, api and worker alike.
 cat > "$work/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
@@ -58,7 +41,7 @@ short="$(git --git-dir="$SHIP_TEST_REMOTE" rev-parse main)"
 short="${short:0:12}"
 printf 'marketplacehub-edge:manual-%s\nmarketplacehub-app:manual-%s\nmarketplacehub-app:manual-%s\n' "$short" "$short" "$short"
 STUB
-chmod +x "$work/bin/gh" "$work/bin/ssh"
+chmod +x "$work/bin/ssh"
 export PATH="$work/bin:$PATH"
 
 # A repository with two topic worktrees. <a file> <b file>: the file each topic changes (the same file conflicts).
@@ -135,6 +118,8 @@ assert_eq "1" "$(grep -o 'codex/train-' <<<"$runs" | wc -l | tr -d ' ')" "one Va
 assert_eq "3" "$(wc -w <<<"$runs" | tr -d ' ')" "and none for a merge: each topic's own run plus the train's"
 assert_eq "" "$(ls "$common/ship.queue" 2>/dev/null)" "the queue is empty afterwards"
 if [[ ! -e "$common/ship.lock" ]]; then pass "the lock is free afterwards"; else fail "the lock is still held"; fi
+assert_contains "$(cat "$SHIP_TEST_STATE/refs.log")" "+ refs/heads/ship-lock/" "the train's ship took the GitHub lock before main"
+assert_eq "" "$(cd "$SHIP_TEST_STATE" && find refs -type f | tr '\n' ' ')" "and gave every GitHub queue ref back"
 
 echo "a conflict disbands the train"
 setup a.txt a.txt

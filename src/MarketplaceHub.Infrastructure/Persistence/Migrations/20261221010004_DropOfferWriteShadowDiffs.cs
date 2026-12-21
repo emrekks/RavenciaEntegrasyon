@@ -21,9 +21,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             // expand-contract: phase 2 of 6ccf0dcfe (ARC-001 exit, step 1: nothing reads or writes integration.offer_write_shadow_diffs)
-            migrationBuilder.DropTable(
-                name: "offer_write_shadow_diffs",
-                schema: "integration");
+            // IF EXISTS: idempotent, so a database where the table is already gone migrates as well. No data is copied.
+            migrationBuilder.Sql("DROP TABLE IF EXISTS integration.offer_write_shadow_diffs;");
         }
 
         /// <inheritdoc />

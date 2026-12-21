@@ -552,7 +552,7 @@ internal sealed class SaleStatusJobService(
     // not with the next automatic round. Nothing due queues nothing. Returns the job that carries it, or why none could be queued.
     private async Task<(Guid? JobId, string? Refusal)> QueueDueStockAsync(State state, SaleStatusUnit unit, Guid card, CancellationToken cancellationToken)
     {
-        var build = await new PriceInventoryComposer(db).BuildAsync(state.TenantId, state.ConnectionId, new() { ProductId = card }, cancellationToken);
+        var build = await new PriceInventoryComposer(db).BuildAsync(state.TenantId, state.ConnectionId, new() { ProductId = card, SaleOpening = true }, cancellationToken);
         if (!build.Succeeded && build.Error!.Code != "NO_EXTERNAL_CHANGES") return (null, build.Error.Message);
         if (!build.Succeeded)
             return (null, state.Platform.WholeFamily && await StillOwesAsync(state, unit, cancellationToken)
@@ -562,7 +562,7 @@ internal sealed class SaleStatusJobService(
         var id = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, state.ConnectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, null, card,
-            Manual: true, Trigger: PriceStockSendTriggers.PanelSend));
+            Manual: true, Trigger: PriceStockSendTriggers.PanelSend, SaleOpening: true));
         var queued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(state.TenantId, state.ConnectionId, MarketplaceJobTypes.PriceInventorySync, payload, dedup, state.CorrelationId, now)
         {
             Id = id,

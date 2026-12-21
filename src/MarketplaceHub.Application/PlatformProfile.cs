@@ -117,12 +117,35 @@ public sealed record PlatformProfile
     public bool ReadsCardAttributes { get; init; }
 
     /// <summary>
+    /// Whether a listing read links a listing the panel created itself whose approval was never read, when the merchant's listing
+    /// shows exactly the stock code it was created with (OwnCreatedListingLinks). Hepsiburada (owner, 21 Dec 2026): its create status
+    /// can name the hbSku with an empty productStatus, so the approval check never links it (live 1 Dec 2026, RYP003T 2XL sizes).
+    /// </summary>
+    public bool LinksOwnCreatedListingsOnRead { get; init; }
+
+    /// <summary>
     /// The sale-state reasons (ListingSaleState) a catalog read names for which the marketplace refuses every price and stock write
     /// of the listing, so no send carries it while its link reads so (SaleClosedPriceStock). Trendyol: a blacklisted listing. Live
     /// 13-19 Dec 2026 (integration.price_stock_send_log, 7 days): BLACKLISTED 8 of 8 sends REJECTED with "Satışa kapatılan ürünlerin
-    /// fiyat stoğu güncellenemez.", stock alone too; ARCHIVED 55 of 55 and STOCK_ZERO 1,423 of 1,423 APPLIED, so those still go.
+    /// fiyat stoğu güncellenemez.", stock alone too; ARCHIVED 55 of 55 and STOCK_ZERO 1,423 of 1,423 APPLIED, so those are not refusals (an archived listing is held all the same
+    /// since 21 Dec 2026: SaleReasonsNotSent).
     /// </summary>
     public IReadOnlyList<string> SaleReasonsRefusingPriceStock { get; init; } = [];
+
+    /// <summary>
+    /// The further sale-state reasons a catalog read names for which no send carries the listing (ListingSendHold), though the
+    /// marketplace may still take a write. Trendyol: an archived listing (owner, 21 Dec 2026; live 20 Dec 2026 21:02 UTC the
+    /// nightly reconcile sent 24 archived MZ048 variants and Trendyol answered "ürün bulunamadı" for each; it also refuses an
+    /// archived listing's price: "Ürün arşivde olduğu için fiyat güncellenemez.").
+    /// </summary>
+    public IReadOnlyList<string> SaleReasonsNotSent { get; init; } = [];
+
+    /// <summary>
+    /// Whether a price/stock send carries a variant only while its link is confirmed (ListingSendHold): a link row an import or a
+    /// read made or confirmed (not UNVERIFIED), not removed by the owner, not answered "not found" since it was last seen. Trendyol (owner, 21 Dec 2026): its links
+    /// are made and kept by its own catalog reads, so a variant without such a link is one Trendyol does not know as the panel's.
+    /// </summary>
+    public bool SendsOnlyConfirmedLinks { get; init; }
 
     /// <summary>
     /// Whether the catalog read's sale price may be one the marketplace shows below the seller's own (a campaign or discount),
@@ -142,7 +165,8 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true,
-            SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted],
+            SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
+            SendsOnlyConfirmedLinks = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
@@ -154,7 +178,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
-            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true,
+            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true,
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             Questions = new()
             {

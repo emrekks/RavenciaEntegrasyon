@@ -4,8 +4,8 @@ namespace MarketplaceHub.Domain;
 // fields and a field's values) kept once per marketplace instead of once per connection. A list is the marketplace's
 // public catalogue, the same for every seller, so these rows carry no tenant and no connection: they are global data
 // (TenantEntityInventory "global"). What belongs to a connection stays in its own tables (the user's mappings, which
-// snapshot a mapping was verified on, the connection's sync state). Phase 1 only writes the store next to the
-// per-connection snapshot (SharedReferenceStore) and compares the two (SharedReferenceVerifier); nothing reads it for a decision.
+// snapshot a mapping was verified on, the connection's sync state). Since D6 (20 Dec 2026) a read writes the list here only
+// (SharedReferenceWriter) and the readers take it from here (ReferenceEntries.cs); D7 removed the connections' old copies.
 // Key: PlatformCode + Environment (STAGE and PRODUCTION lists differ) + Region ("" = the list read without a storefront,
 // which is every list today) + ResourceType + ScopeExternalId (the category of a field list, "category/field" of a value list).
 public sealed class SharedReferenceList

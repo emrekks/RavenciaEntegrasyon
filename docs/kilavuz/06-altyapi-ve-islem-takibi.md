@@ -67,9 +67,11 @@ _Son doğrulama: 9 Aralık 2026._
 
 Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Deploy → sunucuda fast-deploy → canlı.**
 
-1. **Ship betiği** (`.claude/skills/ship/ship.sh`): commit'i `codex/<konu>`'ya iter, Validate'i bekler, `main`'i yalnız
-   `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar. Bütün çalışma ağaçları için tek kilit (60 dakikadan
-   eski kilit devralınır). Force-push yok.
+1. **Ship betiği** (`.claude/skills/ship/ship.sh`) ve **Ship iş akışı** (`.github/workflows/ship.yml`): betik commit'i
+   `codex/<konu>`'ya iter ve Ship iş akışını o sha için başlatıp sonuna kadar izler; iş akışı Validate'i bekler, GitHub kuyruğunda
+   (`.github/ship/queue.sh`) sırasını bekler, `main`'i yalnız `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar.
+   Kuyruk tektir: betiğin yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`) `main`'e dokunmadan önce aynı kuyruğun
+   kilidini alır. Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
    backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
 3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
@@ -201,6 +203,16 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
   İnceleme Bekliyor durumundaki bir fiyat-stok işi, aynı bağlantıda aynı ürün, barkod ve alan için sonradan başarılı gönderimler onu tamamen
   karşılıyorsa İptal Edildi olur (`SUPERSEDED_BY_LATER_SEND`, düz bir notla). İnceleme işinde işin kendi kabul edilen satırları sayılır, kalan
   her satır sonradan kabul edilmiş olmalıdır; kısmen karşılanan iş açık kalır. Fatura işleri bu kuralın dışındadır.
+- **Sonradan başarılı okumayla kapanma** (`ScheduledReadSupersession.cs`; zamanlayıcının her turunda, açılışta da): Engellendi ya da Deneme
+  Limiti Doldu durumundaki zamanlanmış bir okuma, aynı bağlantıda aynı okuma serisinin sonraki çalışması başarılı olunca İptal Edildi olur
+  (`SUPERSEDED_BY_LATER_RUN`). Pazaryeri liste okumaları (marka, kategori, kategori özellikleri; beş pazaryerinin `*_REFERENCE_SYNC` işleri)
+  her seferinde bütün listeyi okuduğu için, 21 Ara 2026'dan beri kim başlatmış olursa olsun aynı listenin sonraki başarılı okuması da yeter:
+  aynı bağlantı, iş türü, `resourceType` ve üst kategori; değerleriyle okunan (`includeValues`) ya da eşlenmiş kategorileri izleyen
+  (`followMappedCategories`) okumayı yalnız aynısını yapan okuma karşılar. Engellendi, Deneme Limiti Doldu ya da yeniden denemeyi bekleyen
+  liste okuması İptal Edildi olur ("Aynı mağazadaki aynı listenin sonraki okuması başarılı oldu; bu eski hata kaydı kapatıldı."); iş kalmayınca
+  Sorunlar'daki "İş Başarısız" kaydı kendiliğinden çözülür. Neden: 18 Aralık 03:43 UTC'de zamanlanmış Trendyol marka okuması
+  `REFERENCE_LIST_SHRANK` ile engellendi, sahibin aynı gün 16:26'daki okuması 825.743 markayı uyguladı, ama haftalık seri yeniden koşmadığı
+  için engel ve sorunu 3 gün açık kaldı.
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/
@@ -387,7 +399,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
-| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
+| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
 (canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas
