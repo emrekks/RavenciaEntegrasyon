@@ -20,7 +20,7 @@ import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { auditConfig, auditLayout, ruleNames } from './layout-rules.mjs'
 import { auditDesign, designConfig, designRuleNames, designSeverity, PHONE_MAX_WIDTH } from './design-sweep-rules.mjs'
-import { designSelfTestHtml, designLayerSelfTestHtml, judgeDesignSelfTest } from './design-selftest.mjs'
+import { designSelfTestHtml, designLayerSelfTestHtml, designChromeSelfTestHtml, judgeDesignSelfTest } from './design-selftest.mjs'
 import { collect, wins, workingTree } from './cascade.mjs'
 import { settle } from './settle.mjs'
 
@@ -275,7 +275,7 @@ async function selfTest() {
     await settle(page)
     const { findings: measured } = await page.evaluate(auditDesign, designConfig({ scope: '.dt-fixture' }))
     const located = await page.evaluate(list => list.map(finding => ({ rule: finding.rule, msg: finding.msg, case: finding.mark ? document.querySelector(`[data-sweep-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), measured)
-    await page.evaluate(html => document.body.insertAdjacentHTML('beforeend', html), designLayerSelfTestHtml)
+    await page.evaluate(html => document.body.insertAdjacentHTML('beforeend', html), designLayerSelfTestHtml + designChromeSelfTestHtml)
     const { findings: layerMeasured } = await page.evaluate(auditDesign, designConfig({ scope: '.dt-layer', layer: true }))
     located.push(...await page.evaluate(list => list.map(finding => ({ rule: finding.rule, msg: finding.msg, case: finding.mark ? document.querySelector(`[data-sweep-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), layerMeasured))
     const failures = judgeDesignSelfTest(located)

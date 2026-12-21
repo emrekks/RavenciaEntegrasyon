@@ -501,7 +501,7 @@ internal sealed partial class CatalogImportService
             {
                 await RecordProductImportFailure(tenantId, connectionId, invalidSnapshot, new InvalidOperationException("Pazar yeri ürün kimliği boş döndü."), cancellationToken);
             }
-            catch (Exception issueException) when (issueException is not OperationCanceledException)
+            catch (Exception issueException) when (DatabaseFaults.IsStoreFault(issueException) || issueException is JsonException or NotSupportedException)
             {
                 db.ChangeTracker.Clear();
             }
@@ -560,27 +560,6 @@ internal sealed partial class CatalogImportService
                 sync.TotalProducts is { } completeTotal && completeTotal > 0 ? 99 : null,
                 ProductImportProgressLabel(sync.TotalProducts, sync.ReceivedProducts, mappingOnly),
                 cancellationToken);
-    }
-
-    private async Task LoadCategoryReferencesAsync(ProductSync sync, CancellationToken cancellationToken)
-    {
-        var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
-        sync.CategoryReferencesLoaded = true;
-        sync.CategoryReferences = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORIES", null, correlationId, cancellationToken);
-        sync.CategoryItems = sync.CategoryReferences is null
-            ? []
-            : await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == sync.CategoryReferences.Id && x.ResourceType == "CATEGORIES" && x.IsActive).ToListAsync(cancellationToken);
-        if (sync.CategoryReferences is not null)
-        {
-            sync.ImportedAttributeLibrary = (await db.AttributeDefinitions
-                    .Where(x => x.TenantId == tenantId && x.IsActive)
-                    .OrderBy(x => x.CreatedAt)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync(cancellationToken))
-                .Where(x => !string.IsNullOrWhiteSpace(NormalizeCatalogKey(x.Name, 160)))
-                .GroupBy(x => NormalizeCatalogKey(x.Name, 160), StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        }
     }
 
     private async Task PrepareProductModels(ProductSync sync, CancellationToken cancellationToken)
@@ -877,51 +856,6 @@ internal sealed partial class CatalogImportService
         }
     }
 
-    private void RewindModelAttempt(ProductSync sync, Exception conflict, string modelKey, int modelAttempt, (int, int, int, int, int, int, int) attemptCounters, ModelAttempt attempt)
-    {
-        var (importJobId, existingProductExternalIds, existingVariantExternalIds) = (sync.ImportJobId, sync.ExistingProductExternalIds, sync.ExistingVariantExternalIds);
-        var (categoryContexts, attemptAddedProductIds, attemptAddedVariantIds) = (sync.CategoryContexts, attempt.AddedProductIds, attempt.AddedVariantIds);
-        if (conflict is DbUpdateConcurrencyException versionConflict)
-            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} hit a version conflict; retrying it once. Conflicting rows: {ConflictingRows}", modelKey, importJobId, ConcurrencyConflictRows(versionConflict));
-        else
-            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} met another save of the model (deadlock); retrying it (attempt {Attempt})", modelKey, importJobId, modelAttempt);
-        db.ChangeTracker.Clear();
-        categoryContexts.Clear();
-        sync.ImportedAttributeLibrary.Clear();
-        (run.ImportProcessedCount, run.ImportSkippedCount, run.AlreadyInPanelCount, run.NewProductCount, run.NewSizeCount, run.UnaddedSizeCount, run.UnchangedVariantCount) = attemptCounters;
-        foreach (var id in attemptAddedProductIds) existingProductExternalIds?.Remove(id);
-        foreach (var id in attemptAddedVariantIds) existingVariantExternalIds?.Remove(id);
-    }
-
-    private async Task FailProductModel(ProductSync sync, string modelKey, List<RemoteCatalogProduct> snapshotGroups, Exception exception, CancellationToken cancellationToken)
-    {
-        var (tenantId, connectionId, importJobId, categoryContexts) = (sync.TenantId, sync.ConnectionId, sync.ImportJobId, sync.CategoryContexts);
-        var conflictRows = exception is DbUpdateConcurrencyException failedConflict ? ConcurrencyConflictRows(failedConflict) : null;
-        if (conflictRows is not null)
-            logger?.LogWarning(exception, "Product import model {ModelKey} of job {JobId} hit a version conflict again on its retry; its products count as failed. Conflicting rows: {ConflictingRows}", modelKey, importJobId, conflictRows);
-        db.ChangeTracker.Clear();
-        categoryContexts.Clear();
-        sync.ImportedAttributeLibrary.Clear();
-        run.ImportFailedCount += snapshotGroups.Count;
-        run.FailedCount += snapshotGroups.Count;
-        foreach (var snapshot in snapshotGroups) RecordProductRead(snapshot, JobReadOutcomes.Failed, Short(exception.Message, 300));
-        foreach (var snapshot in snapshotGroups)
-        {
-            try
-            {
-                await RecordProductImportFailure(tenantId, connectionId, snapshot, exception, cancellationToken, conflictRows);
-            }
-            catch (Exception issueException) when (issueException is not OperationCanceledException)
-            {
-                db.ChangeTracker.Clear();
-            }
-        }
-        var stagingError = conflictRows is null ? exception.Message : $"{exception.Message} Çakışan kayıtlar: {conflictRows}";
-        await db.ProductImportStagingRecords
-            .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.ModelKey == modelKey && x.State == "STAGED")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "FAILED").SetProperty(x => x.ErrorSummary, Short(stagingError, 2_000)), cancellationToken);
-    }
-
     private async Task ReadProductImportOutcome(ProductSync sync, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, payloadJson, correlationId, jobId, connection) = (sync.TenantId, sync.ConnectionId, sync.PayloadJson, sync.CorrelationId, sync.JobId, sync.Connection);
@@ -1000,37 +934,6 @@ internal sealed partial class CatalogImportService
             await UpdateProductSyncProgressAsync(tenantId, completedJob, sync.ReceivedProducts, null, 100, ProductImportProgressLabel(sync.TotalProducts, sync.ReceivedProducts, mappingOnly), cancellationToken, keepExistingTotal: true);
     }
 
-    // The listing profiles of the products this batch matched (ImportedListingProfiles). The batch is already saved; a
-    // failure here leaves the import as it is (the next run completes the profile; an update never makes one).
-    internal async Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
-    {
-        var codes = snapshots.SelectMany(snapshot => snapshot.Variants)
-            .SelectMany(variant => new[] { Short(variant.ExternalVariantId, 256), string.IsNullOrWhiteSpace(variant.Barcode) ? null : Short(variant.Barcode.Trim(), 160) })
-            .Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).ToHashSet(StringComparer.Ordinal);
-        try
-        {
-            var productIds = (await ImportedListingProfiles.ProductIdsForCodesAsync(db, tenantId, connectionId, codes, cancellationToken)).ToHashSet();
-            productIds.UnionWith(await PttAvmModelProfileProductIdsAsync(tenantId, connectionId, snapshots, cancellationToken));
-            await ImportedListingProfiles.EnsureAsync(db, tenantId, connectionId, productIds, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            db.ChangeTracker.Clear();
-        }
-    }
-
-    private async Task RecordImportedApprovalStates(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await ImportedApprovalStates.ApplyAsync(db, tenantId, connectionId, snapshots, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            db.ChangeTracker.Clear();
-        }
-    }
-
     private Task<int> UpdateProductSyncProgressAsync(Guid tenantId, Guid jobId, int current, int? total, int? percent, string label, CancellationToken cancellationToken, bool keepExistingTotal = false)
     {
         var query = db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.Id == jobId && (x.JobType == MarketplaceJobTypes.ProductSync || x.JobType == MarketplaceJobTypes.ShopifyProductSync || x.JobType == MarketplaceJobTypes.HepsiburadaProductSync || x.JobType == MarketplaceJobTypes.CatalogStructureImport));
@@ -1038,10 +941,6 @@ internal sealed partial class CatalogImportService
             ? query.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProgressCurrent, current).SetProperty(x => x.ProgressPercent, percent).SetProperty(x => x.ProgressLabel, label).SetProperty(x => x.ProgressReceived, current).SetProperty(x => x.ProgressProcessed, run.ImportProcessedCount).SetProperty(x => x.ProgressSkipped, run.ImportSkippedCount).SetProperty(x => x.ProgressFailed, run.ImportFailedCount), cancellationToken)
             : query.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProgressCurrent, current).SetProperty(x => x.ProgressTotal, total).SetProperty(x => x.ProgressPercent, percent).SetProperty(x => x.ProgressLabel, label).SetProperty(x => x.ProgressReceived, current).SetProperty(x => x.ProgressProcessed, run.ImportProcessedCount).SetProperty(x => x.ProgressSkipped, run.ImportSkippedCount).SetProperty(x => x.ProgressFailed, run.ImportFailedCount), cancellationToken);
     }
-
-    // Counts only: the internal stage (page number, "referanslar hazırlanıyor", model groups) is not shown to the user.
-    // Grouped with dots (1.018), whatever culture the container runs in.
-    internal static string TrCount(int value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', '.');
 
     private string ProductImportProgressLabel(int? total, int received, bool mappingOnly)
     {
@@ -1063,9 +962,6 @@ internal sealed partial class CatalogImportService
         return $"Alınan: {TrCount(received)}, {processedLabel}: {TrCount(run.ImportProcessedCount)}, {skippedLabel}: {TrCount(run.ImportSkippedCount)}, Hatalı: {TrCount(run.ImportFailedCount)}{unaddedPart}";
     }
 
-    internal static string UnaddedSizesNote(int count) =>
-        $"{count} yeni beden var; eklemek için Yeni Ürünleri Çek ya da Mevcut Ürün Bilgilerini Güncelle ile çekin.";
-
     private async Task RecordProductImportFailure(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, Exception exception, CancellationToken cancellationToken, string? conflictRows = null)
     {
         var externalProductId = Short(snapshot.ExternalProductId, 256);
@@ -1080,45 +976,5 @@ internal sealed partial class CatalogImportService
         var summary = Short($"Pazar yeri ürünü '{(string.IsNullOrWhiteSpace(externalProductId) ? "kimlik yok" : externalProductId)}' panele alınamadı; sonraki ürünle devam edildi.{(reason is null ? "" : $" {reason}")} Veritabanı ayrıntısı: {constraint}", 2_000);
         await RecordIssue(tenantId, $"product-sync-import:{connectionId}:{issueIdentity}", "PRODUCT_IMPORT_FAILED", summary, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-    }
-
-    // B-5: the import itself never adds a second mapping of a panel category (CatalogAttributeService.FindCategoryMapping,
-    // CategoryMappedToAnother); a duplicate can still come from another import of the connection saving the same mapping
-    // at the same moment. Only that model fails, with this reason; the next run finds the saved mapping.
-    internal static string? ImportFailureReason(Exception root) => ImportFailureReasons.Of(root);
-
-    // The rows a version conflict was about, read from the exception's entries before the change tracker is cleared:
-    // table, primary key, state and the version the save expected, e.g. "catalog.products Id=… Modified Version=3".
-    internal static string ConcurrencyConflictRows(DbUpdateConcurrencyException conflict)
-    {
-        var rows = conflict.Entries.Take(5).Select(entry =>
-        {
-            var type = entry.Metadata;
-            var table = type.GetTableName() is { } name ? (type.GetSchema() is { } schema ? $"{schema}.{name}" : name) : type.ClrType.Name;
-            var key = type.FindPrimaryKey()?.Properties.Select(property => $"{property.Name}={entry.Property(property.Name).CurrentValue}") ?? [];
-            var tokens = type.GetProperties().Where(property => property.IsConcurrencyToken).Select(property => $"{property.Name}={entry.Property(property.Name).OriginalValue}");
-            return string.Join(" ", new[] { table }.Concat(key).Append(entry.State.ToString()).Concat(tokens));
-        }).ToList();
-        if (rows.Count == 0) return "kayıt bilgisi yok";
-        var more = conflict.Entries.Count - rows.Count;
-        return string.Join("; ", rows) + (more > 0 ? $"; +{more}" : "");
-    }
-
-    private static ProductReadFilter ProductImportFilter(DateTimeOffset? modifiedAfter, string? lookup, bool includePendingApproval)
-    {
-        var value = lookup?.Trim();
-        if (string.IsNullOrWhiteSpace(value)) return new(modifiedAfter, IncludePendingApproval: includePendingApproval);
-        if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
-        {
-            const string marker = "-p-";
-            var markerIndex = uri.AbsolutePath.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
-            if (markerIndex >= 0)
-            {
-                var contentId = uri.AbsolutePath[(markerIndex + marker.Length)..].Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-                if (!string.IsNullOrWhiteSpace(contentId)) return new(null, ContentId: contentId, ProductUrl: value, IncludePendingApproval: includePendingApproval);
-            }
-            return new(null, ProductMainId: value, ProductUrl: value, IncludePendingApproval: includePendingApproval);
-        }
-        return new(null, ProductMainId: value, IncludePendingApproval: includePendingApproval);
     }
 }

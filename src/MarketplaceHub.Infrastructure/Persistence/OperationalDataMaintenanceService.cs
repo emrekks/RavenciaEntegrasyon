@@ -106,7 +106,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
     private async Task ResolveOrphanedIssuesAfterCommitAsync(Guid tenantId, string after, CancellationToken cancellationToken)
     {
         try { await OrphanedOperationalIssues.ResolveAsync(db, tenantId, timeProvider.GetUtcNow(), batchSize: 500, maxBatches: 200, OrphanedOperationalIssues.DeleteActor, cancellationToken, subjectGoneOnly: true); }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogWarning(exception, "Resolving the issues left without a subject after the {Operation} of tenant {TenantId} failed; the daily issue pass closes them", after, tenantId);
         }

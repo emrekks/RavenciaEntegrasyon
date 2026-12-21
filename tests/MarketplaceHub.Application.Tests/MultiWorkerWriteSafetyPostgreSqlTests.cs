@@ -172,10 +172,10 @@ public sealed class MultiWorkerWriteSafetyPostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
-    // (5) KNOWN LIMIT, measured 11 Dec 2026: the per-store cap (JobConnectionCap) is counted from committed LEASED rows under READ
-    // COMMITTED. Leases that do not overlap keep it; two workers whose leases overlap (A's row locked, not yet committed) both see
-    // cap - 1 and the store runs cap + 1. A process leases one job at a time (the dispatcher), so with N replicas the excess is at
-    // most N - 1 per store at once. Pinned so a change of this behaviour (scale plan A4 serialises it) is seen.
+    // (5) ONE COPY'S LEASE, measured 11 Dec 2026: the per-store cap (JobConnectionCap) is counted from committed LEASED rows under
+    // READ COMMITTED. Leases that do not overlap keep it; two workers whose leases overlap (A's row locked, not yet committed) both
+    // see cap - 1 and the store runs cap + 1. A process leases one job at a time (the dispatcher), so this is the lease of a single
+    // copy, kept unchanged; with more than one copy the worker serialises the capped leases (A4, S5b below).
     [PostgreSqlFact]
     [Trait("KnownLimit", "A4")]
     public async Task S5_ThePerStoreCapHoldsForSequentialLeases_AndIsExceededByOneWhenTwoWorkersLeaseAtOnce()
@@ -212,6 +212,61 @@ public sealed class MultiWorkerWriteSafetyPostgreSqlTests(PostgreSqlTenantIsolat
         {
             await CleanupAsync(seed);
         }
+    }
+
+    // (5b) Second worker A4: with AcrossProcesses (Worker:Replicas above 1) the capped lease takes a transaction advisory lock
+    // first. B's lease, started while A's lease sits inside its transaction, waits for A's commit and then reads A's lease: it gets
+    // nothing, and the store runs exactly the cap. Nothing ran twice and no cap was exceeded.
+    [PostgreSqlFact]
+    public async Task S5b_WithMoreThanOneCopy_ThePerStoreCapHoldsWhenTwoWorkersLeaseAtOnce()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("mw-s5b-cap");
+        var cap = new JobConnectionCap(1, [new JobConnectionCap.Rule(null, null, [seed.JobType], [])]) { AcrossProcesses = true };
+        try
+        {
+            for (var i = 0; i < 3; i++) await AddJobAsync(seed, seed.JobType, clock);
+            Assert.Equal(1, await RunningCountWhenSerializedAsync(seed, clock, cap: cap));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task S5b_WithMoreThanOneCopy_TheClassBulkheadHoldsWhenTwoWorkersLeaseAtOnce()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("mw-s5b-bulk");
+        var bulkhead = new JobBulkhead([seed.JobType], ["mw-class"], ["mw-class"], [1], LaneCap: null) { AcrossProcesses = true };
+        try
+        {
+            for (var i = 0; i < 3; i++) await AddJobAsync(seed, seed.JobType, clock);
+            Assert.Equal(1, await RunningCountWhenSerializedAsync(seed, clock, bulkhead: bulkhead));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // A's lease stops inside its transaction (its row locked, the advisory lock held); B leases meanwhile and must wait for A's
+    // commit, then gets nothing. Answers how many jobs of the store run.
+    private async Task<int> RunningCountWhenSerializedAsync(Seed seed, StepClock clock, JobConnectionCap? cap = null, JobBulkhead? bulkhead = null)
+    {
+        var pause = new PauseBeforeLeaseCommit();
+        var leaseA = Task.Run(() => LeaseAsync("a", clock, onlyJobType: seed.JobType, cap: cap, bulkhead: bulkhead, interceptor: pause));
+        await pause.Reached.Task.WaitAsync(Wait);
+        var leaseB = Task.Run(() => LeaseAsync("b", clock, onlyJobType: seed.JobType, cap: cap, bulkhead: bulkhead));
+        // B waits on the lock while A's transaction is open.
+        Assert.NotSame(leaseB, await Task.WhenAny(leaseB, Task.Delay(TimeSpan.FromMilliseconds(500))));
+        pause.Release.TrySetResult();
+        Assert.NotNull(await leaseA.WaitAsync(Wait));
+        Assert.Null(await leaseB.WaitAsync(Wait));
+
+        await using var db = fixture.CreateContext();
+        return await db.IntegrationJobs.CountAsync(x => x.ConnectionId == seed.ConnectionId && x.Status == JobStatus.Leased);
     }
 
     // A leases first and commits: B (sequential) gets nothing. Then A's lease is completed, A leases again but stops inside its

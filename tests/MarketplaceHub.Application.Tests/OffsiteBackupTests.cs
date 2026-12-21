@@ -70,6 +70,31 @@ public sealed class OffsiteBackupRulesTests
         Assert.Equal(["20250801T085900Z.tar.age"], OffsiteBackupRules.SelectForDeletion(["20250801T085900Z.tar.age", "20250901T085900Z.tar.age"], now, 14, 0));
     }
 
+    // Owner, 21 Dec 2026: seven days on Drive (the default), the monthly first copies as before; the newest and a monthly copy
+    // are never deleted, only what lies beyond both rules.
+    [Fact]
+    public void Retention_SevenDays_DeletesOnlyBeyondTheRule_NeverTheNewestOrAMonthlyCopy()
+    {
+        Assert.Equal(7, OffsiteBackupRules.DefaultKeepDays);
+        Assert.Equal(7, OffsiteBackupRules.ClampKeepDays(null));
+        var now = new DateTimeOffset(2026, 12, 21, 21, 31, 0, TimeSpan.Zero);
+        string[] names =
+        [
+            "20261101T205900Z.tar.age", // first of November: monthly, kept
+            "20261120T205900Z.tar.age", // removed
+            "20261201T205900Z.tar.age", // first of December: monthly, kept
+            "20261210T205900Z.tar.age", // 11 days: removed
+            "20261214T205900Z.tar.age", // 7 days and 1 hour: removed
+            "20261215T205900Z.tar.age", // inside 7 days: kept
+            "20261220T203006Z.tar.age", // kept
+            "20261221T203006Z.tar.age", // newest: kept
+        ];
+        Assert.Equal(["20261120T205900Z.tar.age", "20261210T205900Z.tar.age", "20261214T205900Z.tar.age"],
+            OffsiteBackupRules.SelectForDeletion(names, now, keepDays: 7, keepMonths: 12).Order(StringComparer.Ordinal));
+        // Whatever the rule, the newest copy stays.
+        Assert.DoesNotContain("20261221T203006Z.tar.age", OffsiteBackupRules.SelectForDeletion(names, now.AddDays(60), 3, 0));
+    }
+
     [Fact]
     public void Schedule_RunsOnceANightAfterTheEveningBackup_RetriesWithGrowingWaits_AndStopsWhenGoogleRefuses()
     {
@@ -518,6 +543,26 @@ internal sealed class RecordingAlertSender : IAlertEmailSender
     public Task SendAsync(AlertEmailCredentials credentials, string message, CancellationToken cancellationToken) { Messages.Add(message); return Task.CompletedTask; }
 }
 
+// Another session holding the off-site copy's advisory lock (OFFSITE1), the way a running copy does; disposing releases it.
+internal sealed class OffsiteLockHolder : IAsyncDisposable
+{
+    private readonly Npgsql.NpgsqlConnection connection;
+    private OffsiteLockHolder(Npgsql.NpgsqlConnection connection) => this.connection = connection;
+
+    public static async Task<OffsiteLockHolder> TakeAsync()
+    {
+        // Not pooled: disposing ends the session, so the lock goes at once.
+        var connection = new Npgsql.NpgsqlConnection(new Npgsql.NpgsqlConnectionStringBuilder(PostgreSqlTenantIsolationFixture.ConnectionString()) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync();
+        await using var take = new Npgsql.NpgsqlCommand("SELECT pg_advisory_lock(@key)", connection);
+        take.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
+        await take.ExecuteScalarAsync();
+        return new OffsiteLockHolder(connection);
+    }
+
+    public ValueTask DisposeAsync() => connection.DisposeAsync();
+}
+
 [Collection("postgres-integration")]
 public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -730,6 +775,66 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal(OffsiteBackupRunResult.WaitingForSet, await copier.RunIfDueAsync(CancellationToken.None));
         clock.Now = clock.Now.AddHours(1);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunIfDueAsync(CancellationToken.None));
+
+        await transaction.RollbackAsync();
+    }
+
+    // The minute tick decides "due" without the off-site lock (OFFSITE1) and takes it only to copy, asking again under it: a
+    // tick with nothing due never touches the lock (so the WAL delta turn is not made to skip by a routine check), a due copy
+    // that meets the lock held copies nothing and goes the next minute, and a copy another worker just made is not repeated.
+    [PostgreSqlFact]
+    public async Task WorkerTick_TakesTheLockOnlyForADueCopy_AndAsksAgainUnderIt()
+    {
+        await using var db = fixture.CreateContext();
+        // The marker row is one per database: changed only inside this transaction, rolled back at the end.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.BootstrapStates.Where(x => x.Key == OffsiteBackupSettingsService.HostBootstrapKey).ExecuteDeleteAsync();
+        var host = await NewTenantAsync(db);
+        var owner = Guid.CreateVersion7();
+        var clock = new OffsiteClock(new DateTimeOffset(2026, 11, 13, 9, 30, 0, TimeSpan.Zero));
+        var email = $"offsite-owner-{owner:N}@example.invalid";
+        db.Users.Add(new ApplicationUser { Id = owner, UserName = email, NormalizedUserName = email.ToUpperInvariant(), Email = email, NormalizedEmail = email.ToUpperInvariant(), DisplayName = "Offsite owner", SecurityStamp = Guid.NewGuid().ToString("N"), ForcePasswordChange = false, CreatedAt = clock.Now, UpdatedAt = clock.Now });
+        db.BootstrapStates.Add(new BootstrapState { Key = OffsiteBackupSettingsService.HostBootstrapKey, CompletedAt = clock.Now, TenantId = host, OwnerUserId = owner, ConfigurationFingerprint = "test" });
+        await db.SaveChangesAsync();
+        var google = new FakeGoogleDrive();
+        var service = new OffsiteBackupSettingsService(db, protection, google, clock);
+        await service.SaveAsync(host, owner, "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "Ravencia Yedek", 14, 12, ClientId, ClientSecret), null, CancellationToken.None);
+        await ConnectAsync(service, host, owner);
+        using var root = new TempBackupRoot();
+        root.WriteSet("20261113T085900Z");
+        var copier = new OffsiteBackupCopier(service, google, new MarkingEncryptor(), new BackupSetDirectory(root.Path), new PanelNotificationService(db, clock),
+            new AlertEmailSettingsService(db, protection, clock), new RecordingAlertSender(), clock, NullLogger<OffsiteBackupCopier>.Instance);
+        await using var provider = new ServiceCollection()
+            .AddScoped(_ => fixture.CreateContext())
+            .AddScoped(_ => copier)
+            .BuildServiceProvider();
+        var scopes = provider.GetRequiredService<IServiceScopeFactory>();
+
+        // Due (never sent), the lock held by a WAL delta turn: nothing is copied, nothing recorded as an attempt.
+        await using (await OffsiteLockHolder.TakeAsync())
+            Assert.Null(await OffsiteBackupWorkerService.TickAsync(scopes, CancellationToken.None));
+        Assert.Empty(google.Uploaded);
+        Assert.Null((await service.LoadAsync(host, CancellationToken.None)).State.LastAttemptAt);
+
+        // Lock free: the copy goes, once.
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await OffsiteBackupWorkerService.TickAsync(scopes, CancellationToken.None));
+        Assert.Single(google.Uploaded);
+
+        // Nothing due: the tick answers without the lock, even while someone else holds it, and leaves it free afterwards.
+        clock.Now = clock.Now.AddMinutes(1);
+        await using (await OffsiteLockHolder.TakeAsync())
+            Assert.Equal(OffsiteBackupRunResult.NotDue, await OffsiteBackupWorkerService.TickAsync(scopes, CancellationToken.None));
+        Assert.Equal(OffsiteBackupRunResult.NotDue, await OffsiteBackupWorkerService.TickAsync(scopes, CancellationToken.None));
+        await using (var probe = await OffsiteBackupWorkerService.TryLockAsync(PostgreSqlTenantIsolationFixture.ConnectionString(), TimeSpan.Zero, CancellationToken.None))
+            Assert.NotNull(probe);
+
+        // Due again (Şimdi Gönder), but another worker sends it between this tick's look and its lock: asked again under the
+        // lock, it is not due any more and nothing is sent twice.
+        Assert.Null((await service.RequestRunAsync(host, owner, "t", CancellationToken.None))?.Code);
+        Assert.Null((await copier.CheckDueAsync(CancellationToken.None)).NotRun);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunIfDueAsync(CancellationToken.None));
+        Assert.Equal(OffsiteBackupRunResult.NotDue, await copier.RunIfDueAsync(CancellationToken.None));
+        Assert.Single(google.Uploaded);
 
         await transaction.RollbackAsync();
     }

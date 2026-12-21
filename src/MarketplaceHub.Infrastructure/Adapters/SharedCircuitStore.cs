@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -17,6 +18,8 @@ namespace MarketplaceHub.Infrastructure.Adapters;
 // The keys are the handlers' own circuit keys (platform host, API family and the hashed account or seller), stored hashed.
 // The failure counts stay per process; only the decision (open, probe) is shared. Whenever the database cannot be reached
 // the handlers fall back to their own memory, as before (fail open). Worker:Resilience:SharedCircuits=false: not registered.
+// "Cannot be reached" is what a command on the data source throws: the store's faults (DatabaseFaults), the cancellation of its
+// own command timeout, and a column that does not read as its type.
 public interface ISharedCircuitStore
 {
     // The circuit's shared open state, or null when it is closed (or unknown).
@@ -95,7 +98,7 @@ public sealed class PostgresSharedCircuitStore(NpgsqlDataSource dataSource, Time
                 snapshotAt = now;
             }
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or InvalidCastException)
         {
             // Unknown is not open: the last snapshot is dropped and the handlers use their own memory until a read works.
             lock (sync)
@@ -193,7 +196,7 @@ public sealed class PostgresSharedCircuitStore(NpgsqlDataSource dataSource, Time
             command.Parameters.AddWithValue("now", now.ToUniversalTime());
             return await command.ExecuteScalarAsync(timeout.Token) is not null;
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or InvalidCastException)
         {
             Failed("probe", exception, now);
             return true;
@@ -220,7 +223,7 @@ public sealed class PostgresSharedCircuitStore(NpgsqlDataSource dataSource, Time
             bind(command);
             await command.ExecuteNonQueryAsync(timeout.Token);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or InvalidCastException)
         {
             Failed(what, exception, now);
         }

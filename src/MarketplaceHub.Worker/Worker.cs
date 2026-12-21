@@ -33,6 +33,9 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         if (lanes.SingleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
+        if (WorkerReplicas.Count(configuration) is var replicas and > 1)
+            logger.LogInformation("This worker is one of {Replicas} copies (Worker:Replicas): it runs its share of the database pool ({Pool}) and of the dispatcher slots ({Slots})",
+                replicas, configuration["Database:MaxPoolSize"], MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration).Total);
         if (schedulerEnabled) await leaderLoops.RecoverAtStartupAsLeaderAsync(stoppingToken);
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);
@@ -42,11 +45,14 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         await Task.WhenAll(loops);
     }
 
-    // The loops every lane model runs beside its lease loops (watchdog, reaper, notifications, due-time wake, scheduler, upkeep).
+    // The loops every lane model runs beside its lease loops (watchdog, notifications, due-time wake, scheduler, upkeep).
+    // The lease reaper is a leader loop (Worker.SchedulerLoops): with several worker copies one process reaps, so the count of a
+    // row it cannot reap (JobLeaseService.SkippedReaps, retired after MaximumSkippedReaps passes) is never split between
+    // processes. A worker without the scheduler (Worker:EnableScheduler=false) reaps on its own, as before.
     private void AddSupportLoops(List<Task> loops, CancellationToken stoppingToken)
     {
         loops.Add(lanes.RunHealthWatchdogAsync(stoppingToken));
-        loops.Add(lanes.RunLeaseReaperAsync(stoppingToken));
+        if (!schedulerEnabled) loops.Add(lanes.RunLeaseReaperAsync(stoppingToken));
         loops.Add(wakes.RunJobNotificationListenerAsync(stoppingToken));
         loops.Add(wakes.RunDueJobWakeAsync(stoppingToken));
         AddSchedulerLoops(loops, stoppingToken);
@@ -82,8 +88,11 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, cancellationToken);
-            logger.LogInformation("Product models checked at startup (nothing of the model fields written)");
+            // Second worker (A1): one copy aligns; another that starts meanwhile leaves it to that one.
+            if (await SingleCopyWork.TryRunAsync(db, SingleCopyWork.ProductModelAlign, token => ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, token), cancellationToken))
+                logger.LogInformation("Product models checked at startup (nothing of the model fields written)");
+            else
+                logger.LogInformation("Product models at startup: another worker copy is checking them");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)

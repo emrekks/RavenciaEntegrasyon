@@ -56,12 +56,17 @@ assert_eq "sha=$feature branch=codex/topic" "$out" "a dispatch ships the branch 
 assert_contains "$(cat "$outputs")" "sha=$feature" "the sha is a step output"
 assert_contains "$(cat "$outputs")" "branch=codex/topic" "the branch is a step output"
 assert_contains "$(cat "$outputs")" "dry_run=false" "a dispatch without dry_run is a real ship"
+assert_contains "$(cat "$outputs")" "train=true" "a dispatch without train rides in a train"
 deadline="$(sed -n 's/^queue_deadline=//p' "$outputs")"
 assert_eq 170 "$(( (deadline - $(date +%s) + 30) / 60 ))" "the queue may wait until 170 min after the request (the rest of the 350 min job is for after the lock)"
 assert_eq "- \`sha=$feature branch=codex/topic\`" "$(cat "$summary")" "the result line is on the run's summary page too"
 
 out="$(req "${secrets[@]}" INPUT_TOPIC=codex/topic INPUT_SHA="$feature" INPUT_DRY_RUN=true)"
 assert_eq "sha=$feature branch=codex/topic (dry run)" "$out" "codex/ may be given, a sha that is the tip is taken, a dry run says so"
+: > "$outputs"
+out="$(req "${secrets[@]}" INPUT_TOPIC=topic INPUT_TRAIN=false GITHUB_OUTPUT="$outputs")"
+assert_eq "sha=$feature branch=codex/topic (no train)" "$out" "train=false ships alone and says so"
+assert_contains "$(cat "$outputs")" "train=false" "(the queue step gets train=false)"
 
 status=0
 out="$(req "${secrets[@]}" INPUT_TOPIC=topic INPUT_SHA="$(git rev-parse main)")" || status=$?
@@ -214,8 +219,8 @@ assert_eq "$ready" "$(remote main)" "main is at the shipped commit (a fast-forwa
 out="$(cd "$work/runner" && bash "$steps" push-main "$ready" 2>&1)"
 assert_eq "pushed (main already at $ready)" "$out" "a second request for the same commit is already shipped"
 
-no_force="$(grep -nE 'git push' "$steps" | grep -E -- '(--force|-f( |$)|\+[a-z$])' || true)"
-assert_eq "" "$no_force" "no git push in the steps can force"
+no_force="$(grep -nE 'git push' "$steps" "$repository_root/.github/ship/train.sh" | grep -E -- '(--force|-f( |$)|\+[a-z$])' || true)"
+assert_eq "" "$no_force" "no git push in the steps or the train can force"
 
 # --- validate --------------------------------------------------------------------------------------------------------------
 sha="0123456789abcdef0123456789abcdef01234567"
@@ -313,7 +318,7 @@ answer GET "$runs" 1 '{"workflow_runs":[]}'
 status=0
 out="$(SHIP_DEPLOY_WAIT_TRIES=2 step deploy-wait "$sha")" || status=$?
 assert_eq 1 "$status" "no Deploy run is not live"
-assert_contains "$out" "not live yet: no finished Deploy run of $sha" "and says so"
+assert_contains "$out" "not live yet: no finished Deploy run that carries $sha" "and says so"
 
 # Deploy's own concurrency cancels a waiting run when a later main commit queues behind it: superseded, not failed, when the
 # newer run's commit carries this one.
@@ -328,8 +333,32 @@ fresh_gh deploy-superseded
 answer GET "$runs" 1 "$(two_runs "$next" in_progress null)"
 answer GET "$runs" 2 "$(two_runs "$next" completed '"success"')"
 out="$(step deploy-wait "$shipped")"
-assert_contains "$out" "deploy superseded: run 700 was cancelled; run 701 deploys ${next:0:12}, which carries ${shipped:0:12}" "a cancelled Deploy replaced by one that carries the commit is superseded"
+assert_contains "$out" "deploy superseded: run 701 deploys ${next:0:12}, which carries ${shipped:0:12}" "a cancelled Deploy replaced by one that carries the commit is superseded"
 assert_contains "$out" "deploy: run 701 succeeded" "and the newer run is followed"
+# GitHub names a Deploy run after main's head when Validate ended, not after the commit it deploys: when the next ship pushed
+# main first, no run names this commit (21 Dec 2026, "not live yet ... after 60 min" while live). A run whose commit carries it
+# counts; the newest decides once it ended.
+fresh_gh deploy-unnamed
+answer GET "$runs" 1 "{\"workflow_runs\":[{\"id\":702,\"head_sha\":\"$next\",\"status\":\"in_progress\",\"conclusion\":null,\"run_attempt\":1},{\"id\":701,\"head_sha\":\"$next\",\"status\":\"completed\",\"conclusion\":\"success\",\"run_attempt\":1}]}"
+answer GET "$runs" 2 "{\"workflow_runs\":[{\"id\":702,\"head_sha\":\"$next\",\"status\":\"completed\",\"conclusion\":\"success\",\"run_attempt\":1},{\"id\":701,\"head_sha\":\"$next\",\"status\":\"completed\",\"conclusion\":\"success\",\"run_attempt\":1}]}"
+out="$(step deploy-wait "$shipped")"
+assert_contains "$out" "deploy superseded: run 702 deploys ${next:0:12}, which carries ${shipped:0:12}" "a commit no Deploy run names is carried by a later main commit's run"
+assert_contains "$out" "deploy: run 702 succeeded" "the newest such run decides once it ended"
+assert_eq 2 "$(cat "$FAKE_GH_STATE/answers/"*.count)" "(it waited for the newest run, not the older one that ended first)"
+fresh_gh deploy-older-ok
+answer GET "$runs" 1 "{\"workflow_runs\":[{\"id\":702,\"head_sha\":\"$next\",\"status\":\"completed\",\"conclusion\":\"failure\",\"run_attempt\":1},{\"id\":701,\"head_sha\":\"$shipped\",\"status\":\"completed\",\"conclusion\":\"success\",\"run_attempt\":1}]}"
+out="$(step deploy-wait "$shipped")"
+assert_contains "$out" "deploy: run 701 succeeded (the newer run 702 ended failure)" "an older run that deployed the commit counts when a newer one failed (the live check reads the images)"
+# A ship a train took along leaves the SSH rerun to the train's own run and waits for it.
+fresh_gh deploy-carried
+answer GET "$runs" 1 "$(deploy_run completed '"failure"' 1)"
+answer GET "$runs" 2 "$(deploy_run completed '"failure"' 1)"
+answer GET "$runs" 3 "$(deploy_run completed '"success"' 2)"
+answer GET "actions/runs/700/attempts/1/jobs?per_page=100" 1 "$ssh_failed"
+out="$(SHIP_DEPLOY_RERUN=0 step deploy-wait "$sha")"
+assert_contains "$out" "deploy rerun: run 700 left to the ship whose train took this commit along" "a ship taken along does not rerun the train's Deploy"
+assert_contains "$out" "deploy: run 700 succeeded" "and waits for the train's rerun"
+assert_eq 0 "$(reruns)" "(no rerun asked)"
 fresh_gh deploy-cancelled
 answer GET "$runs" 1 "$(two_runs "$moved_main" completed '"success"')"
 status=0
@@ -365,5 +394,15 @@ step_block() { awk -v name="      - name: $1" '$0 == name { on = 1; print; next 
 assert_eq "" "$(step_block Request | grep -F 'secrets.' | grep -vF "!= ''" || true)" "the Request step sees only whether each secret is set"
 assert_contains "$(step_block "Queue for main")" "if: steps.request.outputs.dry_run != 'true'" "a dry run does not queue, so it never holds up a real ship"
 assert_contains "$(step_block "Queue for main")" "SHIP_QUEUE_DEADLINE: \${{ steps.request.outputs.queue_deadline }}" "the queue ends in the run's time budget"
+# shellcheck disable=SC2016 # the literal script text of the step
+assert_contains "$(step_block "Queue for main")" 'bash .github/ship/train.sh wait "$SHA" "$BRANCH"' "the queue step ships as a train, taken along or alone"
+assert_contains "$(step_block "Queue for main")" "SHIP_TRAIN: \${{ steps.request.outputs.train }}" "the dispatch input train=false ships alone"
+for name in "Merge a moved main" "Push main"; do
+  assert_contains "$(step_block "$name")" "steps.queue.outputs.mode == 'alone'" "$name runs only for a ship alone (or a dry run)"
+done
+assert_contains "$(step_block "Validate the merge")" "if: steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha != steps.request.outputs.sha" "a merge is validated only alone"
+assert_contains "$(step_block "Wait for Deploy")" "SHA: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "Deploy is awaited for the train commit or the branch's"
+assert_contains "$(step_block "Wait for Deploy")" "SHIP_DEPLOY_RERUN: \${{ steps.queue.outputs.mode == 'carried' && '0' || '1' }}" "a ship taken along leaves the rerun to the train"
+assert_contains "$(step_block "Live")" "expect-sha: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "the live check waits for the same commit"
 
 finish "ship actions refs"

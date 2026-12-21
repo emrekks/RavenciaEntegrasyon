@@ -18,7 +18,9 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   3. Headroom (QuotaBackgroundShare): background requests of a near-limit bucket may use at most its share of the bucket
 //      (an in-process bucket of the same shape scaled by the share, in front of the shared one), so a new-order read or a user
 //      action always finds the rest. The shared PostgreSQL bucket stays the only count of the marketplace's limit: nothing
-//      here hands out a token it did not take there, and no limit is raised.
+//      here hands out a token it did not take there, and no limit is raised. With several worker copies (Worker:Replicas,
+//      second worker A2) each copy's headroom bucket is its share divided by the copies, so the copies' background requests
+//      together still leave the rest to foreground work (a copy alone then uses less of the bucket: throughput, not quota).
 public sealed record QuotaAwareWorkSettings(bool Enabled, TimeSpan ReleaseAfter, TimeSpan MaximumPark, int HotPriorityCeiling, IReadOnlyList<QuotaBackgroundShare> BackgroundShares)
 {
     public const string EnabledKey = "Worker:QuotaAwareWork:Enabled";
@@ -48,11 +50,18 @@ public sealed record QuotaAwareWorkSettings(bool Enabled, TimeSpan ReleaseAfter,
         TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:QuotaAwareWork:ReleaseAfterSeconds", 10), 3, 120)),
         TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:QuotaAwareWork:MaximumParkSeconds", 300), 30, 900)),
         hotPriorityCeiling,
-        [.. DefaultShares.Select(share => share with { Share = Math.Clamp(configuration.GetValue($"Worker:QuotaAwareWork:BackgroundShare:{share.Name}", share.Share), 0.5, 1.0) })]);
+        [.. DefaultShares.Select(share => share with { Share = Math.Clamp(configuration.GetValue($"Worker:QuotaAwareWork:BackgroundShare:{share.Name}", share.Share), 0.5, 1.0) })])
+    {
+        Replicas = Math.Clamp(configuration.GetValue("Worker:Replicas", 1), 1, 4)
+    };
 
-    // The share background work may use of this bucket (null: all of it).
+    // How many worker copies share the buckets (Worker:Replicas, 1..4; second worker A2). One: the shares as configured.
+    public int Replicas { get; init; } = 1;
+
+    // The share background work of this process may use of this bucket (null: all of it): the configured share, divided by the
+    // worker copies.
     public double? BackgroundShareFor(string key) =>
-        BackgroundShares.FirstOrDefault(share => share.Share < 1 && share.Matches(key)) is { } match ? match.Share : null;
+        BackgroundShares.FirstOrDefault(share => share.Share < 1 && share.Matches(key)) is { } match ? match.Share / Math.Max(1, Replicas) : null;
 
     // Background work: above the hot priority ceiling and writing nothing (a write keeps its path and timing).
     // A user's work (TriggerType "user": a refresh or a read the user started, whatever its priority) is foreground too.

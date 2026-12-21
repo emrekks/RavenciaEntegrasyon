@@ -574,13 +574,7 @@ internal sealed partial class ProductJobService
                 rejected++;
             }
         }
-        profile.DesiredStatus = payload.Archived ? "ARCHIVED" : "LIVE";
-        profile.ActualStatus = pending > 0 ? (succeeded > 0 ? "ARCHIVE_PARTIAL_PENDING" : "ARCHIVE_RECONCILING") : rejected == 0 ? (payload.Archived ? "ARCHIVED" : "LIVE") : succeeded == 0 ? "ARCHIVE_REJECTED" : "ARCHIVE_PARTIAL_FAILURE";
-        profile.LastRejectionCode = firstCode; profile.BumpVersion(); await db.SaveChangesAsync(cancellationToken);
-        if (pending > 0) return JobExecutionResult.Retry("PRODUCT_ARCHIVE_RECONCILE_PENDING", "Trendyol arşiv durumu henüz kesinleşmedi.", TimeSpan.FromMinutes(2));
-        if (rejected == 0) return JobExecutionResult.Success();
-        return succeeded == 0 ? JobExecutionResult.Blocked("PRODUCT_ARCHIVE_REJECTED", "Trendyol arşiv işlemi tüm varyantlar için başarısız oldu.")
-            : JobExecutionResult.Blocked("PRODUCT_ARCHIVE_PARTIAL_FAILURE", "Trendyol arşiv işlemi bazı varyantlar için başarısız oldu.");
+        return await ProductArchiveReconcileOutcome.FinishAsync(db, profile, payload, pending, succeeded, rejected, firstCode, cancellationToken);
     }
 
     // The product update request of a SUBMIT_* phase, for a card alone or a grouped Trendyol send.

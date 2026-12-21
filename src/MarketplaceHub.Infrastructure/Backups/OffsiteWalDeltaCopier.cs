@@ -281,20 +281,7 @@ public sealed class OffsiteWalDeltaCopier(
             (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
             var tombstones = WalDeltaRules.Tombstones(state.WalDeltaTombstones, remote.Select(item => item.Name), host.Names, timeProvider.GetUtcNow());
             var deletable = WalDeltaRules.Deletable(tombstones, sent, state.LastWalShippedAt, timeProvider.GetUtcNow());
-            if (deletable.Count > 0 && state.LastSet is { } lastSet
-                && OffsiteBackupCopier.PresentCopy(await google.ListAsync(accessToken, folderId, timeout.Token), OffsiteBackupRules.ObjectName(lastSet), state) is not null)
-            {
-                foreach (var name in deletable)
-                {
-                    foreach (var item in remote.Where(item => item.Name == name).ToList())
-                    {
-                        await google.DeleteAsync(accessToken, item.Id, timeout.Token);
-                        remote.Remove(item);
-                        deleted++;
-                    }
-                    tombstones.Remove(name);
-                }
-            }
+            deleted += await DeleteReplacedAsync(accessToken, folderId, deletable, tombstones, remote, state, timeout.Token);
             var driveNames = remote.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
             await RecordAsync(tenantId, started, complete: problems.Count == 0 && pending == 0, problems.Count == 0 ? null : string.Join(" ", problems),
                 remote.Count(item => WalDeltaRules.IsDeltaName(item.Name)), tombstones, keep: name => driveNames.Contains(name) || host.Names.Contains(name), quota, spaceHeld: held > 0);
@@ -319,18 +306,44 @@ public sealed class OffsiteWalDeltaCopier(
         }
         catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var message = exception switch
-            {
-                GoogleDriveException drive => drive.Message,
-                OperationCanceledException => "Artık yüklemesi süresinde bitmedi; sonraki turda yeniden denenecek.",
-                HttpRequestException => "Google'a ulaşılamadı.",
-                _ => $"Artık gönderimi tamamlanamadı: {exception.Message}"
-            };
+            var message = FailureMessage(exception);
             logger.LogWarning(exception, "WAL delta turn failed after {Uploaded} upload(s): {Message}; the next turn tries again", uploaded, message);
             await RecordFailureAsync(tenantId, started, message);
             return WalDeltaRunResult.Failed;
         }
     }
+
+    // Retention: the deltas a newer base backup replaced go only while that base backup's copy is on Drive; returns how many
+    // Drive files went.
+    private async Task<int> DeleteReplacedAsync(string accessToken, string folderId, IReadOnlyList<string> deletable, Dictionary<string, DateTimeOffset> tombstones,
+        List<DriveObject> remote, OffsiteBackupSettingsService.State state, CancellationToken cancellationToken)
+    {
+        var deleted = 0;
+        if (deletable.Count > 0 && state.LastSet is { } lastSet
+            && OffsiteBackupCopier.PresentCopy(await google.ListAsync(accessToken, folderId, cancellationToken), OffsiteBackupRules.ObjectName(lastSet), state) is not null)
+        {
+            foreach (var name in deletable)
+            {
+                foreach (var item in remote.Where(item => item.Name == name).ToList())
+                {
+                    await google.DeleteAsync(accessToken, item.Id, cancellationToken);
+                    remote.Remove(item);
+                    deleted++;
+                }
+                tombstones.Remove(name);
+            }
+        }
+        return deleted;
+    }
+
+    // The status text of a failed turn.
+    private static string FailureMessage(Exception exception) => exception switch
+    {
+        GoogleDriveException drive => drive.Message,
+        OperationCanceledException => "Artık yüklemesi süresinde bitmedi; sonraki turda yeniden denenecek.",
+        HttpRequestException => "Google'a ulaşılamadı.",
+        _ => $"Artık gönderimi tamamlanamadı: {exception.Message}"
+    };
 
     // After every turn while the copy is on (OffsiteWalDeltaWorkerService): Drive has not been up to date with the host for
     // StaleAfter, counted from the later of the last fully successful turn and watchingSince (this worker's start, so a copy
@@ -444,11 +457,13 @@ public sealed class OffsiteWalDeltaCopier(
 
 // The worker's loop for the deltas: once a minute it looks whether a new turn (:10, :25, :40, :55) began and runs it under the
 // off-site copy's PostgreSQL advisory lock (OFFSITE1): never at the same time as the full set copy, and with two workers only
-// one of them sends; when the lock is held the turn is skipped. Off unless OffsiteBackup:WalDelta:Enabled is true (compose:
-// MARKETPLACEHUB_WAL_DELTA_DRIVE); off, it makes no call at all.
+// one of them sends. A held lock is waited for (LockWait, tried every two seconds) before the turn is skipped: a short hold
+// (the other worker's turn ending) does not cost a turn, a full set copy still running does. Off unless
+// OffsiteBackup:WalDelta:Enabled is true (compose: MARKETPLACEHUB_WAL_DELTA_DRIVE); off, it makes no call at all.
 public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, TimeProvider timeProvider, ILogger<OffsiteWalDeltaWorkerService> logger) : BackgroundService
 {
     public const string EnabledKey = "OffsiteBackup:WalDelta:Enabled";
+    internal static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
     // Only "true" switches it on; empty, missing or anything else is off (an empty value must not stop the worker host).
     internal static bool IsEnabled(IConfiguration configuration) =>
@@ -468,8 +483,9 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
             lastTurn = turn;
             try
             {
-                var result = await TickAsync(scopeFactory, stoppingToken);
-                if (result is WalDeltaRunResult.Locked) logger.LogInformation("WAL delta turn skipped: the off-site copy lock is held (the full set copy runs)");
+                var result = await TickAsync(scopeFactory, LockWait, stoppingToken);
+                if (result is WalDeltaRunResult.Locked)
+                    logger.LogInformation("WAL delta turn skipped: the off-site copy lock stayed held for {Seconds} s (the full set copy runs)", (int)LockWait.TotalSeconds);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             // Whatever else goes wrong is logged and tried again next turn: this loop never stops the worker host.
@@ -492,18 +508,13 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    internal static async Task<WalDeltaRunResult> TickAsync(IServiceScopeFactory scopeFactory, CancellationToken stoppingToken)
+    internal static async Task<WalDeltaRunResult> TickAsync(IServiceScopeFactory scopeFactory, TimeSpan lockWait, CancellationToken stoppingToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await using var connection = new NpgsqlConnection(db.Database.GetConnectionString());
-        await connection.OpenAsync(stoppingToken);
-        await using (var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection))
-        {
-            command.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            if (await command.ExecuteScalarAsync(stoppingToken) is not true) return WalDeltaRunResult.Locked;
-        }
         // Closing the connection releases the lock.
+        await using var held = await OffsiteBackupWorkerService.TryLockAsync(db.Database.GetConnectionString(), lockWait, stoppingToken);
+        if (held is null) return WalDeltaRunResult.Locked;
         return await scope.ServiceProvider.GetRequiredService<OffsiteWalDeltaCopier>().RunAsync(stoppingToken);
     }
 }

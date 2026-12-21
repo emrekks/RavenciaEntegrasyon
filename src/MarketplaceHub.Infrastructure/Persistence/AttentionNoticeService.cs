@@ -177,6 +177,14 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
                 + $"{OffsiteBackupRules.FormatSize(OffsiteBackupRules.SetCopyReserve(state.LastSize))} istiyor. Drive'da yer açın (çöp kutusu da yer tutar) "
                 + "ya da saklama süresini kısaltın; yoksa gece yedeği Drive'a gidemez.";
         }
+        else if (state.DriveFullSoonSince is { } soonSince && state.DriveQuotaCheckedAt is { } soonChecked && now - soonChecked <= DriveSpaceNoticeLife
+            && state.DriveNightsLeft is { } nightsLeft && state.DriveQuotaLimit is { } soonLimit && state.DriveQuotaUsage is { } soonUsage)
+        {
+            // Not short yet: the sets grow, so the next copies will not fit (OffsiteBackupRules.NightsUntilFull).
+            since = soonSince;
+            message = $"Google Drive'da {OffsiteBackupRules.FormatSize(Math.Max(0, soonLimit - soonUsage))} boş var; son gecelerin büyümesi sürerse "
+                + $"{nightsLeft} gece içinde dolacak (son set {OffsiteBackupRules.FormatSize(state.LastSize ?? 0)}). Drive'da yer açın ya da saklama süresini kısaltın.";
+        }
         else return null;
         return new AttentionNoticeView(
             AttentionNoticePolicy.OffsiteBackupKey + "-drive-space",

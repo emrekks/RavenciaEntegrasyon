@@ -75,38 +75,7 @@ internal sealed partial class OrderIngestionService
                 incomingStatus,
                 observation?.SourceUpdatedAt,
                 observedAt);
-        var applyReferences = incomingStatus != MarketplaceInvoiceStatus.Unknown
-            && MarketplaceInvoiceStatePolicy.ShouldApplyReferenceUpdate(
-            package.MarketplaceInvoiceSourceUpdatedAt,
-            package.MarketplaceInvoiceObservedAt,
-            observation?.SourceUpdatedAt,
-            observedAt);
-        var referenceChanged = false;
-        if (applyReferences && incomingStatus == MarketplaceInvoiceStatus.NotInvoiced)
-        {
-            referenceChanged = package.MarketplaceInvoiceNumber is not null || package.MarketplaceInvoiceUrl is not null;
-            if (referenceChanged)
-                MarketplaceInvoiceReferenceHistoryRecorder.RecordPreviousReferences(db, package, null, null, observedAt, "ORDER_RECONCILIATION");
-            package.MarketplaceInvoiceNumber = null;
-            package.MarketplaceInvoiceUrl = null;
-        }
-        else if (applyReferences)
-        {
-            var references = MarketplaceInvoiceStatePolicy.MergeReferences(
-                package.MarketplaceInvoiceNumber,
-                package.MarketplaceInvoiceUrl,
-                observation?.InvoiceNumber,
-                observation?.InvoiceUrl,
-                observation?.ReferencesAreAuthoritative == true);
-            var invoiceNumber = references.InvoiceNumber;
-            var invoiceUrl = references.InvoiceUrl;
-            referenceChanged = !string.Equals(invoiceNumber, package.MarketplaceInvoiceNumber, StringComparison.Ordinal)
-                || !string.Equals(invoiceUrl, package.MarketplaceInvoiceUrl, StringComparison.Ordinal);
-            if (referenceChanged)
-                MarketplaceInvoiceReferenceHistoryRecorder.RecordPreviousReferences(db, package, invoiceNumber, invoiceUrl, observedAt, "ORDER_RECONCILIATION");
-            package.MarketplaceInvoiceNumber = invoiceNumber;
-            package.MarketplaceInvoiceUrl = invoiceUrl;
-        }
+        var referenceChanged = MarketplaceInvoiceReferenceMerge.Apply(db, package, observation, incomingStatus, observedAt);
 
         if (applyStatus)
         {

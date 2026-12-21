@@ -24,7 +24,12 @@ changes: commit first (English message, no attribution lines).
    manager or from a `ship/<topic>` push, so two ships never race for `main`.
    **Default path:** the script runs `check:fast`, pushes `codex/<topic>`, dispatches `ship.yml`
    (`gh workflow run ship.yml --ref main -f topic=<topic> -f sha=<sha>`), finds that run and follows it to its end. The run
-   waits for the commit's Validate, queues for `main`, merges a moved `main` into the branch, validates that merge, pushes
+   queues for `main` at once while the commit's Validate runs (red: it stops), and **ships that wait together go as one
+   train** (`.github/ship/train.sh`): the run that gets the lock takes up to `SHIP_TRAIN_MAX` (10) waiting runs along, one
+   commit with `origin/main` and all of them is validated once on `codex/train-<time>-<run>-<round>` and pushed to `main` once, one Deploy
+   ships them all, and every run taken along prints its own `pushed (train: …)` and `live:` lines without validating again.
+   Alone (nobody waiting, a disbanded train, `SHIP_TRAIN=0`, which dispatches with `-f train=false`), it merges a moved
+   `main` into the branch and validates that merge (or waits for the branch's Validate when `main` has not moved), pushes
    `main` only when `main` is its ancestor, waits for Deploy and the live images. When it ends the script prints the
    run's result lines from its log (the lines below, without the log's time) and exits 0 only on `live:`. Stopping the
    script does not stop the run: `gh run cancel <id>` does (nothing reaches `main` before Validate is green). This
@@ -37,6 +42,10 @@ changes: commit first (English message, no attribution lines).
    before it touches `main`. If `main` moved, it merges `origin/main` while holding both, validates that merge and
    pushes it. Use `SHIP_LOCAL=1` when a Ship run stopped on a conflict only in generated files: the local path
    generates them again (below).
+   **Train (Ship run):** as the local train below, with GitHub refs instead of files: each run offers itself with
+   `ship-train/<ticket>/want/<sha>/<topic>` and the train answers with `pushed/<sha>` or `solo/<reason>`. A ship whose own
+   branch Validate is red is left behind or dropped; a conflict drops only that ship (it ships alone); a red train drops the
+   ships whose own Validate is red and goes again, else it disbands and every ship goes on alone.
    **Train (local fallback):** while it waits, a ship stands in a queue beside the lock (`<git-common-dir>/ship.queue`, one entry per
    ship with its validated commit and a heartbeat). The ship that gets the lock takes the waiting ones along (at most
    `SHIP_TRAIN_MAX`, default 5, oldest first): one commit with `origin/main` and every ship's commit as parents (built
@@ -68,11 +77,13 @@ changes: commit first (English message, no attribution lines).
      source). `not pushed: check:fast failed (above)`: its failing checks are printed above the line and nothing was
      pushed; fix, commit, ship again. `check:fast skipped: no node_modules ...`: the checkout has no web packages
      (`bash .claude/scripts/link-web-deps.sh`); Validate still runs every check.
-   - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again.
+   - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again. A Ship run
+     does not wait for a green branch Validate before it queues; it stops with `validate=1` as soon as it turns red.
    - `waiting for ship lock: <branch> <time>` (local lock) or `waiting for ship lock: Ship <topic> <time>` / `local ship
      <time>` (GitHub queue): another ship is ahead; nothing to do. `not pushed: waited N min for the ship lock; ship
      again`: the queue's time limit passed.
-   - `train: codex/<this> codex/<other> …`: this ship holds the lock and takes the listed ships along; then
+   - `train: codex/<this> codex/<other> …`: this ship holds the lock and takes the listed ships along (a Ship run prints it
+     again when it rebuilds the train); then
      `train: sha=<sha> branch=codex/train-…` (the one commit for all of them), its `validate=` line and
      `pushed (train: …)` with `sha=` of that commit. The live wait below is for that commit.
    - `train: codex/<other> took this commit along`, `sha=<train commit>`, `pushed (train: …)`: another ship's train took
@@ -83,6 +94,13 @@ changes: commit first (English message, no attribution lines).
      or `the ship that took it along stopped`. Each ship goes on as without a train; read its later lines as usual.
    - `train: the ship that took this one along stopped; waiting for the lock again`: that ship ended without an answer;
      this one queues again and may still go in another train.
+   - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, or its own Validate turned red),
+     `train: codex/<other> stopped; the train goes on without it` (its run ended), `train: codex/<other> left behind: its
+     Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate; the others wait for the next
+     train), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
+   - `deploy superseded: run <id> deploys <sha>, which carries <sha>`: no Deploy run names this commit (GitHub names a run after
+     main's head when Validate ended, so the next push to main takes the name); the run of a later main commit that carries it is
+     followed. `deploy: run <id> succeeded (the newer run <id> ended failure)`: an older run deployed it; the live check decides.
    - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again. A Ship
      run merges in a worktree of its own and pushes the merge to `codex/<topic>`: fetch and merge `origin/codex/<topic>`
      before you ship from that worktree again, else the push is refused (`push to codex/<topic> failed`).
@@ -124,5 +142,5 @@ ship's train carries it disbands that train before its push (the train checks ev
 pushed, its commit is on `main`.
 
 The `Ship` workflow (`.github/workflows/ship.yml`) writes the same result lines to its log and summary; the cloud manager
-dispatches it directly with `topic` (and `dry_run`) or pushes `ship/<topic>`. It has no train and stops on a conflict in
-generated files; its queue, secrets and public-log rule are in `docs/CI-CD-DEPLOY.md` ("Buluttan yayın ve canlı denetim").
+dispatches it directly with `topic` (and `dry_run`, `train`) or pushes `ship/<topic>`. It stops on a conflict in generated
+files; its queue, secrets and public-log rule are in `docs/CI-CD-DEPLOY.md` ("Buluttan yayın ve canlı denetim").

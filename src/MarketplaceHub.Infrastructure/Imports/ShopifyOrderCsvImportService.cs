@@ -20,7 +20,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         CancellationToken cancellationToken)
     {
         var read = await ReadCsvAsync(csv, cancellationToken);
-        if (read.Refusal is { } readRefusal) return readRefusal;
+        if (read.Stops) return read.Answer;
         var parsed = read.Value;
 
         var invalidOrders = parsed.Orders.Where(order => order.ValidationIssue is not null).ToArray();
@@ -38,7 +38,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         var now = timeProvider.GetUtcNow();
 
         var connections = await ShopifyConnectionIdsAsync(tenantId, connectionId, cancellationToken);
-        if (connections.Refusal is { } connectionRefusal) return connectionRefusal;
+        if (connections.Stops) return connections.Answer;
         var connectionIds = connections.Value;
 
         // The order jobs write the same orders: the import takes their per-connection "orders"
@@ -114,16 +114,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             // An order already invoiced keeps the amounts its invoice was cut with; the file only
             // brings its buyer and address details. One whose amounts were never read (all 0, as the orders
             // Shopify gave without prices) has none to keep: it takes the file's amounts and prices.
-            var invoicedOrderIds = (await db.Invoices.AsNoTracking()
-                    .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.OriginalInvoiceId == null
-                        && invoice.Status != InvoiceStatus.Cancelled && invoice.Status != InvoiceStatus.CancelledLocal)
-                    .Select(invoice => invoice.OrderId)
-                    .Concat(db.ShipmentPackages.AsNoTracking()
-                        .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.ManualInvoiceStatus == "UPLOADED")
-                        .Select(package => package.OrderId))
-                    .Distinct()
-                    .ToListAsync(cancellationToken))
-                .ToHashSet();
+            var invoicedOrderIds = await InvoicedOrderIdsAsync(tenantId, orderIds, cancellationToken);
             var keptInvoicedAmounts = 0;
             var filledInvoicedAmounts = 0;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -137,23 +128,9 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
                 else if (missingAmounts && invoicedOrderIds.Contains(order.Id) && changed) filledInvoicedAmounts++;
                 if (!linesByOrder.TryGetValue(order.Id, out var existingLines)) existingLines = [];
                 var unusedLines = existingLines.ToHashSet();
-                foreach (var importedLine in imported.Lines)
-                {
-                    var line = FindLine(unusedLines, importedLine);
-                    if (line is null) { unmatchedLineCount++; continue; }
-                    unusedLines.Remove(line);
-                    var lineChanged = false;
-                    if (!string.IsNullOrWhiteSpace(importedLine.Sku) && line.Sku != importedLine.Sku) { line.Sku = importedLine.Sku; lineChanged = true; }
-                    if (line.TitleSnapshot != importedLine.Title) { line.TitleSnapshot = importedLine.Title; lineChanged = true; }
-                    if (!invoiced && importedLine.UnitPrice is { } price && line.UnitPrice != price) { line.UnitPrice = price; lineChanged = true; }
-                    if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.HasImport(line.SourceSnapshotJson))
-                    {
-                        line.SourceSnapshotJson = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
-                        line.BumpVersion();
-                        lineChanged = true;
-                    }
-                    if (lineChanged) updatedLineCount++;
-                }
+                var (linesUpdated, linesUnmatched) = ApplyLines(unusedLines, imported.Lines, invoiced, now);
+                updatedLineCount += linesUpdated;
+                unmatchedLineCount += linesUnmatched;
 
                 if (changed)
                 {
@@ -189,17 +166,14 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             unmatchedLineCount, now);
     }
 
-    // A stage of the import: stops with a refusal, or goes on with its value.
-    private readonly record struct ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult>? Refusal, T Value)
-    {
-        // Only a refusal stops the import: a succeeded result here would end it silently with that answer, so it throws.
-        public static implicit operator ImportStage<T>(ServiceResult<ShopifyOrderCsvImportResult> refusal) => new(refusal.Succeeded
-            ? throw new InvalidOperationException("A Shopify CSV import stage stops only with a refusal; it was given a succeeded result. Return new(null, value) to go on.")
-            : refusal, default!);
-    }
+    // A stage of the import (StageOutcome): Stop(refusal) ends it with that refusal, StageOutcome.Continue(value) goes on with its value.
+    // Only a refusal stops the import: a succeeded result here would end it silently with that answer, so it throws.
+    private static StageStop<ServiceResult<ShopifyOrderCsvImportResult>> Stop(ServiceResult<ShopifyOrderCsvImportResult> refusal) => StageOutcome.Stop(refusal.Succeeded
+        ? throw new InvalidOperationException("A Shopify CSV import stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue(value) to go on.")
+        : refusal);
 
     // The file read as UTF-8 within 10 MiB and parsed; a file too large, not UTF-8 or refused by the parser stops the import.
-    private static async Task<ImportStage<ShopifyOrderCsvParseResult>> ReadCsvAsync(Stream csv, CancellationToken cancellationToken)
+    private static async Task<StageOutcome<ServiceResult<ShopifyOrderCsvImportResult>, ShopifyOrderCsvParseResult>> ReadCsvAsync(Stream csv, CancellationToken cancellationToken)
     {
         string contents;
         try
@@ -213,38 +187,38 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
                 var count = await reader.ReadAsync(buffer.AsMemory(), cancellationToken);
                 if (count == 0) break;
                 if (text.Length + count > charLimit)
-                    return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_TOO_LARGE", "Shopify CSV dosyası en fazla 10 MiB olabilir.", 413);
+                    return Stop(ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_TOO_LARGE", "Shopify CSV dosyası en fazla 10 MiB olabilir.", 413));
                 text.Append(buffer, 0, count);
             }
             contents = text.ToString();
         }
         catch (DecoderFallbackException)
         {
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_ENCODING_INVALID", "Dosya UTF-8 CSV biçiminde okunamadı.", 422);
+            return Stop(ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_ENCODING_INVALID", "Dosya UTF-8 CSV biçiminde okunamadı.", 422));
         }
 
         ShopifyOrderCsvParseResult parsed;
         try { parsed = ShopifyOrderCsvParser.Parse(new StringReader(contents)); }
         catch (FormatException exception)
         {
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_INVALID", exception.Message, 422);
+            return Stop(ServiceResult<ShopifyOrderCsvImportResult>.Fail("SHOPIFY_CSV_INVALID", exception.Message, 422));
         }
-        return new(null, parsed);
+        return StageOutcome.Continue(parsed);
     }
 
     // The tenant's Shopify connections (the chosen one only); none stops the import.
-    private async Task<ImportStage<List<Guid>>> ShopifyConnectionIdsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ShopifyOrderCsvImportResult>, List<Guid>>> ShopifyConnectionIdsAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken)
     {
         var connectionQuery = db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify);
         if (connectionId is not null) connectionQuery = connectionQuery.Where(connection => connection.Id == connectionId.Value);
         var connectionIds = await connectionQuery.Select(connection => connection.Id).ToListAsync(cancellationToken);
         if (connectionIds.Count == 0)
-            return ServiceResult<ShopifyOrderCsvImportResult>.Fail(
+            return Stop(ServiceResult<ShopifyOrderCsvImportResult>.Fail(
                 connectionId is null ? "SHOPIFY_CONNECTION_NOT_FOUND" : "SHOPIFY_CONNECTION_INVALID",
                 connectionId is null ? "Bu işletmeye ait Shopify bağlantısı bulunamadı." : "Seçilen bağlantı bu işletmeye ait bir Shopify bağlantısı değil.",
-                connectionId is null ? 404 : 422);
-        return new(null, connectionIds);
+                connectionId is null ? 404 : 422));
+        return StageOutcome.Continue(connectionIds);
     }
 
     // The answer: the orders not matched (the invalid ones too), the notices that fit, and the counts.
@@ -310,6 +284,43 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         if (imported.DiscountAmount is { } discount && order.DiscountAmount != discount) { order.DiscountAmount = discount; changed = true; }
         return changed;
     }
+    // The orders of the file that already carry an invoice (a live original invoice or an uploaded manual one).
+    private async Task<HashSet<Guid>> InvoicedOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
+        (await db.Invoices.AsNoTracking()
+                .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.OriginalInvoiceId == null
+                    && invoice.Status != InvoiceStatus.Cancelled && invoice.Status != InvoiceStatus.CancelledLocal)
+                .Select(invoice => invoice.OrderId)
+                .Concat(db.ShipmentPackages.AsNoTracking()
+                    .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.ManualInvoiceStatus == "UPLOADED")
+                    .Select(package => package.OrderId))
+                .Distinct()
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+    // The file's lines of one matched order onto its order lines; returns how many lines changed and how many found no line.
+    private static (int Updated, int Unmatched) ApplyLines(HashSet<OrderLine> unusedLines, IEnumerable<ShopifyOrderCsvLine> importedLines, bool invoiced, DateTimeOffset now)
+    {
+        int updatedLineCount = 0, unmatchedLineCount = 0;
+        foreach (var importedLine in importedLines)
+        {
+            var line = FindLine(unusedLines, importedLine);
+            if (line is null) { unmatchedLineCount++; continue; }
+            unusedLines.Remove(line);
+            var lineChanged = false;
+            if (!string.IsNullOrWhiteSpace(importedLine.Sku) && line.Sku != importedLine.Sku) { line.Sku = importedLine.Sku; lineChanged = true; }
+            if (line.TitleSnapshot != importedLine.Title) { line.TitleSnapshot = importedLine.Title; lineChanged = true; }
+            if (!invoiced && importedLine.UnitPrice is { } price && line.UnitPrice != price) { line.UnitPrice = price; lineChanged = true; }
+            if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.HasImport(line.SourceSnapshotJson))
+            {
+                line.SourceSnapshotJson = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
+                line.BumpVersion();
+                lineChanged = true;
+            }
+            if (lineChanged) updatedLineCount++;
+        }
+        return (updatedLineCount, unmatchedLineCount);
+    }
+
 
     private static OrderLine? FindLine(HashSet<OrderLine> candidates, ShopifyOrderCsvLine imported)
     {

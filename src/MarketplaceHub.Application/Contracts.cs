@@ -48,7 +48,7 @@ public interface IJobLeaseService
     Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken,
         string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null,
         JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null,
-        JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null);
+        JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null, JobLaneSlots? laneSlots = null);
     /// <summary>Adds a new job already leased to the caller (its row, first attempt and event go into the caller's next save); a worker never sees it queued.</summary>
     LeasedJob AddLeased(IntegrationJobRequest request, TimeSpan leaseDuration) => throw new NotSupportedException();
     // The lease writes below name the job by its tenant as well as its id (the leased job carries it; ARC-011).
@@ -63,6 +63,11 @@ public interface IJobLeaseService
     /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
     /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
     Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    /// <summary>Second worker A3: the same hand-back, with the moment its park ends recorded in the database
+    /// (integration.job_quota_parks), so every worker copy keeps off the job until then (JobQuotaPark.Shared). Without a store
+    /// for it, the plain hand-back.</summary>
+    Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, DateTimeOffset parkedUntil, CancellationToken cancellationToken) =>
+        ParkForQuotaAsync(tenantId, jobId, leaseToken, cancellationToken);
 }
 
 // Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a
@@ -75,6 +80,10 @@ public sealed record JobQuotaPark(IReadOnlyList<Guid> JobIds)
 {
     public static readonly JobQuotaPark None = new([]);
     public bool IsEmpty => JobIds.Count == 0;
+    // Second worker A3: also keep off the parks any worker copy recorded in integration.job_quota_parks (still running), with
+    // the same lock group rule. Set only with more than one worker copy (Worker:Replicas); with one copy the lease is unchanged.
+    public bool Shared { get; init; }
+    public static readonly JobQuotaPark SharedOnly = new([]) { Shared = true };
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the
@@ -111,6 +120,9 @@ public sealed record JobBulkhead(IReadOnlyList<string> JobTypes, IReadOnlyList<s
     int ClassMinimumPriority = 0, int ClassMaximumPriority = JobQuotaHold.DefaultHeldAbovePriority)
 {
     public bool IsEmpty => (ClassNames.Count == 0 || JobTypes.Count == 0) && LaneCap is null;
+    // Second worker A4: the lease that applies this bulkhead is serialised with every other such lease of every worker copy
+    // (JobLeaseService.CappedLeaseLockKey), so two copies never both see a class at cap - 1. Set only with more than one copy.
+    public bool AcrossProcesses { get; init; }
 }
 
 // Queue phase 2 (27 Nov 2026), the dispatcher's per-store cap: a capped job is not leased while Cap capped jobs of its
@@ -121,6 +133,11 @@ public sealed record JobBulkhead(IReadOnlyList<string> JobTypes, IReadOnlyList<s
 // lane models before the dispatcher).
 public sealed record JobConnectionCap(int Cap, IReadOnlyList<JobConnectionCap.Rule> Rules)
 {
+    // Second worker A4: what one dispatcher's one-at-a-time leasing gives inside a process, across processes: the lease that
+    // applies the cap is serialised with every other capped lease of every worker copy (JobLeaseService.CappedLeaseLockKey), so a
+    // store's count is read after the other copy's lease committed. Set only with more than one copy.
+    public bool AcrossProcesses { get; init; }
+
     public sealed record Rule(int? MinimumPriority, int? MaximumPriority, IReadOnlyList<string> IncludedJobTypes, IReadOnlyList<string> ExcludedJobTypes);
 
     public bool Caps(string jobType, int priority) => Rules.Any(rule =>
@@ -128,6 +145,29 @@ public sealed record JobConnectionCap(int Cap, IReadOnlyList<JobConnectionCap.Ru
         && (rule.MaximumPriority is not { } maximum || priority <= maximum)
         && (rule.IncludedJobTypes.Count == 0 || rule.IncludedJobTypes.Contains(jobType))
         && !rule.ExcludedJobTypes.Contains(jobType));
+}
+
+// Second worker G1 (21 Dec 2026): the dispatcher's slot rule (DispatcherCore: a lane starts a job on a reserved slot of its own,
+// else on a free shared slot) counted over every worker copy. Set only with more than one copy (Worker:Replicas): the lease then
+// reads how many jobs run in each lane on every copy (the LEASED rows with their current attempt's lane, job_attempts.Lane) under
+// the lease lock that serialises the copies' leases (JobLeaseService.CappedLeaseLockKey) and leases nothing when Lane has no room.
+// Reserved and Share are the whole fleet's (the dispatcher settings before WorkerReplicas divided them), so the copies together
+// run what one worker ran, lane by lane. Null: no such count (one copy, the lease as before).
+public sealed record JobLaneSlots(string Lane, IReadOnlyList<string> Lanes, IReadOnlyList<int> Reserved, IReadOnlyList<int> Share)
+{
+    // Whether Lane may start one more job while running[lane] jobs run in each lane: below its reservation, or a shared slot
+    // free (the shared slots used are every lane's running jobs beyond its reservation). A lane not listed is not limited.
+    public bool HasRoom(IReadOnlyDictionary<string, int> running)
+    {
+        var used = 0;
+        var index = -1;
+        for (var lane = 0; lane < Lanes.Count; lane++)
+        {
+            if (string.Equals(Lanes[lane], Lane, StringComparison.Ordinal)) index = lane;
+            used += Math.Max(0, running.GetValueOrDefault(Lanes[lane]) - Reserved[lane]);
+        }
+        return index < 0 || running.GetValueOrDefault(Lane) < Reserved[index] || used < Share.Sum();
+    }
 }
 
 // Queue phase 2 (reviews of 27 and 28 Nov 2026): a job is not leased while its connection has a job queued ahead in the same

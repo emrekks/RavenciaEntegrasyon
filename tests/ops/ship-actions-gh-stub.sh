@@ -10,6 +10,9 @@
 #                              the same moment), then the file is removed
 #   runs/<id>                  a run: "<status> <run attempt> <title>"; "error" makes the API fail (HTTP 502); missing: HTTP 404;
 #                              a completed run concludes "success" unless runs/<id>.conclusion says otherwise
+#   train-validate             lines of Validate run ids: the Validate list of the n-th train branch asked for
+#                              (actions/runs?branch=codex/train-...) answers the n-th id (the last one repeats); the branches
+#                              asked for are appended to train-branches
 #   answers/<key>.<n>          the n-th answer of any other call (the last one repeats); <key> is "<METHOD> <endpoint>" with
 #                              every character outside [A-Za-z0-9.-] turned into "_"; an answer "!HTTP <code>" fails with that
 #                              status; no answer file: HTTP 404 (a POST: {})
@@ -70,6 +73,17 @@ case "$method $path" in
   "GET git/matching-refs/"*)
     prefix="${path#git/matching-refs/}"
     (cd "$state" && find "refs/${prefix%/}" -type f 2>/dev/null | sort) | jq -R -s -c 'split("\n") | map(select(length > 0) | {ref: .})'
+    ;;
+  "GET actions/runs?branch=codex/train-"*)
+    [[ -f "$state/train-validate" ]] || fail_with 404 "Not Found"
+    branch="${path#actions/runs?branch=}"
+    branch="${branch%%&*}"
+    touch "$state/train-branches"
+    grep -qxF "$branch" "$state/train-branches" || echo "$branch" >> "$state/train-branches"
+    n="$(grep -nxF "$branch" "$state/train-branches" | cut -d: -f1)"
+    id="$(sed -n "${n}p" "$state/train-validate")"
+    [[ -n "$id" ]] || id="$(tail -1 "$state/train-validate")"
+    printf '{"workflow_runs":[{"id":%s,"name":"Validate"}]}\n' "$id"
     ;;
   "GET actions/runs/"[0-9]*)
     id="${path#actions/runs/}"

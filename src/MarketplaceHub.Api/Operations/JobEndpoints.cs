@@ -21,14 +21,15 @@ public static class JobEndpoints
         // platform (or platforms, a comma list) keeps the jobs of those connection platforms; search keeps the jobs one
         // identifier names (job id, correlation id, marketplace id), so a job is found by its number at any age.
         // groupBy=model: a model's product jobs of one send come as one row (JobModelGroupPolicy); limit then counts rows.
+        // hideSeen=true: failed jobs marked "Görüldü" (a holding mark) are left out (İşlem Takibi's "Görülenleri Gizle").
         api.MapGet("/page",
             async (HttpContext http, IJobOperationsService service, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom,
-                string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy) =>
+                string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy, bool? hideSeen) =>
             Tenant(http) is { } tenant
                 ? Result(http, await service.PageAsync(
                     tenant.TenantId,
                     new JobListQuery(status, EndpointHelpers.Unified(dateFrom, since), List(jobTypes), limit, after, Platforms(platform, platforms), Search: search,
-                        GroupByModel: string.Equals(groupBy, "model", StringComparison.OrdinalIgnoreCase)),
+                        GroupByModel: string.Equals(groupBy, "model", StringComparison.OrdinalIgnoreCase), HideSeen: hideSeen == true),
                     http.RequestAborted))
                 : Unauthorized(http)).Produces<PageResult<JobSummaryView>>();
         // The notification center's background notices: reads failing run after run, approvals that ran out of time.
@@ -143,6 +144,16 @@ public static class JobEndpoints
             if (RequireIdempotency(http) is { } missingKey) return missingKey;
             return Result(http, await acknowledgements.MarkAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted));
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAcknowledgeResult>();
+        // "Tümü Görüldü": every unseen failed job the list's filters hold (status, period, job types, platforms;
+        // the same parameters as /page), marked as above in batches. The owner and administrators.
+        api.MapPost("/acknowledgements/matching", async (HttpContext http, JobAcknowledgementService acknowledgements, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom,
+            string? jobTypes, string? platform, string? platforms) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var query = new JobListQuery(status, EndpointHelpers.Unified(dateFrom, since), List(jobTypes), Platforms: Platforms(platform, platforms));
+            return Result(http, await acknowledgements.MarkMatchingAsync(tenant.TenantId, tenant.UserId, query, http.TraceIdentifier, http.RequestAborted));
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAcknowledgeMatchingResult>();
         api.MapPost("/acknowledgements/clear", async (HttpContext http, JobAcknowledgementService acknowledgements, JobAcknowledgeCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

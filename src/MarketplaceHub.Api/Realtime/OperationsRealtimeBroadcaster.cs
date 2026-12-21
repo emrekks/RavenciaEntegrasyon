@@ -76,7 +76,7 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
                         {
                             await outbox.ReleaseDispatchLeaseAsync();
                         }
-                        catch (Exception exception)
+                        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                         {
                             logger.LogWarning(exception, "Realtime outbox advisory lease bırakılamadı; bağlantı kapanınca serbest kalacak");
                         }

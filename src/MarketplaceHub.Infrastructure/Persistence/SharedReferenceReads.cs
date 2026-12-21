@@ -68,7 +68,7 @@ internal static class SharedReferenceReads
         {
             (decision, listId) = await DecideAsync(db, tenantId, connectionId, resourceType, scopeExternalId, contentHash, itemCount, cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException))
         {
             decision = Decision.Failed;
         }

@@ -171,7 +171,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
     {
         var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
         GoldenRun run;
-        using (OfferWriteModel.Use(mirror)) run = await SendScenarioAsync(platform, scenario);
+        using (PostgreSqlTenantIsolationFixture.UseService(mirror)) run = await SendScenarioAsync(platform, scenario);
         await using var db = fixture.CreateContext();
         Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, run.Tenant.Id));
         Assert.Equal(0L, mirror.MirrorFailures);
@@ -222,7 +222,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
     public async Task ThePriceStockGoldensHoldWithTheDefaultDecisionSetPanelSendsAndTrendyolAutomaticPaths(string path, string scenario)
     {
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = OfferWriteModel.ModelByDefault };
-        using (OfferWriteModel.Use(deciding))
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding))
         {
             if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(path, scenario);
             else await SendScenarioAsync(path, scenario);
@@ -279,7 +279,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         var watch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            using (OfferWriteModel.Use(shadow))
+            using (PostgreSqlTenantIsolationFixture.UseService(shadow))
             {
                 if (platform.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(platform, scenario);
                 else await APriceStockSendSendsAndStoresTheSameThings(platform, scenario);

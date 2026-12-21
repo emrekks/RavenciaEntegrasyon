@@ -107,7 +107,7 @@ internal sealed partial class OfferWriteModel
             await InTransactionAsync(connection, async transaction => rows = await ReadStatesAsync(connection, transaction, tenantId, offerIds, timeout.Token), timeout.Token);
             return rows;
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException))
         {
             Interlocked.Increment(ref reader is null ? ref decisionReadFailures : ref confirmedReadFailures);
             if (reader is null) logger?.LogWarning(exception, "Offer write model decision: the model rows could not be read; the build decides by legacy");
@@ -143,7 +143,7 @@ internal sealed partial class OfferWriteModel
                 doubt.GetValueOrDefault((jobId, offerId)) is { } choice ? new(at, quantity, sale, trigger, choice.DoubtStock, choice.DoubtPrice) : new(at, quantity, sale, trigger);
             return sent.GroupBy(x => x.OfferId).ToDictionary(group => group.Key, group => group.Select(x => Trace(x.JobId, x.OfferId, x.CreatedAt, x.NewQuantity, x.NewSalePrice, x.Trigger)).ToList());
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException))
         {
             Interlocked.Increment(ref decisionReadFailures);
             logger?.LogWarning(exception, "Offer write model decision: the retry bound of the lanes in doubt could not be read; this build sends none for its doubt alone");
@@ -179,7 +179,7 @@ internal sealed partial class OfferWriteModel
             var refused = (await TrendyolPriceRefusal.OpenMarksAsync(guards, tenantId, connectionId, timeout.Token)).Keys.ToHashSet();
             return (refused, active);
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested && (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException))
         {
             Interlocked.Increment(ref decisionReadFailures);
             logger?.LogWarning(exception, "Offer write model decision: the accepted reasons' guards could not be read; this build accepts no reason");

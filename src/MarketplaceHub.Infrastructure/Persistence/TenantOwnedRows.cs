@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // row belongs to the tenant the path holds. Each is the one query its path runs, so TenantFilterShadowTests compiles it.
 internal static class TenantOwnedRows
 {
-    // The models the cards name (the products file's apply, ProductTransferService: ApplyRun.CheckModelFieldsAsync and CheckDesiAsync,
+    // The models the cards name (the products file's apply, ProductTransferApplyRun.CheckModelFieldsAsync and CheckDesiAsync,
     // the inner side of a join): a card's model is its tenant's (the key (TenantId, FamilyId)).
     internal static IQueryable<ProductModel> Models(AppDbContext db, Guid tenantId) => db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId);
 

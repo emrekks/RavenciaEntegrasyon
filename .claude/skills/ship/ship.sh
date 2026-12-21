@@ -3,7 +3,8 @@
 # One queue for main: every ship, from this computer or from GitHub, waits its turn in the GitHub queue of the Ship workflow
 # (.github/ship/queue.sh: ship-queue/* tickets, ship-lock/* lock refs), so two ships never race for main.
 # By default this script runs check:fast, pushes codex/<topic>, dispatches the Ship workflow (.github/workflows/ship.yml) for
-# that commit, follows the run to its end and prints the run's result lines (the same lines as below; SKILL.md).
+# that commit, follows the run to its end and prints the run's result lines (the same lines as below; SKILL.md). Ship runs that
+# wait in the queue together go as one train (.github/ship/train.sh); SHIP_TRAIN=0 asks the run to ship alone (train=false).
 # Local fallback, only when the dispatch is refused (gh cannot reach GitHub, no permission) or SHIP_LOCAL=1: the ship runs
 # here. A lock shared by every worktree of this repository orders the local ships; the ship that holds it then takes the
 # GitHub queue's lock too (queue.sh, a local ticket with a heartbeat) before it touches main. Holding both, a ship whose main
@@ -18,10 +19,12 @@ host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
 # RAVENCIA_SSH_KEY picks another key; another RAVENCIA_SSH_HOST without a key uses the Windows ssh-agent,
 # which only Windows OpenSSH can reach (the request then runs through the same ravencia-ro command).
+# A stalled connection ends instead of blocking the live wait (15 s to connect, 30 s without an answer).
+alive=(-o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
 if [ -n "${RAVENCIA_SSH_KEY:-}" ] || [[ "$host" == ravencia-ro@* ]]; then
-  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes)
-elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes)
-else sshx=(ssh -o BatchMode=yes); fi
+  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes "${alive[@]}")
+elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes "${alive[@]}")
+else sshx=(ssh -o BatchMode=yes "${alive[@]}"); fi
 topic="${1:-$(git rev-parse --abbrev-ref HEAD)}"
 branch="codex/${topic#codex/}"
 common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
@@ -416,13 +419,14 @@ merge_main() {
   return 1
 }
 
-# Default: the Ship workflow ships this commit and this script follows it. The run waits for Validate, queues for main in
-# the GitHub queue, merges a moved main, validates that merge, pushes main only when main is its ancestor, waits for Deploy
-# and the live images: the same rules as the local path below. Its result lines are read from the run's log at the end.
+# Default: the Ship workflow ships this commit and this script follows it. The run queues for main in the GitHub queue while
+# its Validate runs, goes in one train with the ships waiting beside it (or alone: merges a moved main and validates that
+# merge), pushes main only when main is its ancestor, waits for Deploy and the live images: the same rules as the local path
+# below. Its result lines are read from the run's log at the end.
 ship_topic="${branch#codex/}"
 # A Ship run's log has "<time> <text>" lines. Only lines that begin with a result line's words pass, so the step scripts
 # GitHub echoes (colour codes first), its own markers and anything else never do.
-result_pattern='^(sha=|validate|failed job: |waiting for ship lock: |ship lock: |ship ticket|removing stale |main moved|main has not moved|not pushed|pushed|not shipped|dry run|deploy|images: |live: |live check |not live yet|web-only release: |the release )'
+result_pattern='^(sha=|validate|train|failed job: |waiting for ship lock: |ship lock: |ship ticket|removing stale |main moved|main has not moved|not pushed|pushed|not shipped|dry run|deploy|images: |live: |live check |not live yet|web-only release: |the release )'
 run_lines() {
   sed -e 's/^\xEF\xBB\xBF//' -e 's/\r$//' -e 's/^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z \{0,1\}//' "$1" | grep -E "$result_pattern" || true
 }
@@ -512,11 +516,12 @@ follow_run() {
 # Pushes the branch (after check:fast) and dispatches the Ship workflow for this commit. Returns 0 when it is live, 1 when the
 # ship failed, 3 when the dispatch was refused (the local fallback then ships).
 ship_by_workflow() {
-  local out started id
+  local out started id alone=()
   fast_check || return 1
   git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; return 1; }
   started="$(date -u +%s)"
-  if ! out="$(gh workflow run ship.yml --ref main -f "topic=$ship_topic" -f "sha=$full" 2>&1)"; then
+  [[ "$train_on" == 1 ]] || alone=(-f train=false)
+  if ! out="$(gh workflow run ship.yml --ref main -f "topic=$ship_topic" -f "sha=$full" "${alone[@]}" 2>&1)"; then
     echo "ship workflow unavailable: the dispatch was refused ($(tr '\n' ' ' <<<"$out" | cut -c1-200))"
     return 3
   fi

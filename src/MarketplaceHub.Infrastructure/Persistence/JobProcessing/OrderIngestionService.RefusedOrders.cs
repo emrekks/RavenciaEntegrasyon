@@ -135,4 +135,33 @@ internal sealed partial class OrderIngestionService
         }
         return null;
     }
+
+    // Every marketplace: a record the mapper refused while its order number was readable (AdapterPageIssue.RereadOrderId)
+    // joins the re-read list (RejectedOrderRereadPolicy), so it is read again by number instead of being passed over.
+    // ISLEYICI-12: one order page of a list read (Trendyol stream and reconcile, Shopify, N11, Pazarama): its orders are
+    // counted, its contract issues recorded under the read's key prefix, its refused orders noted for a re-read, and its
+    // orders stored. Hepsiburada's paid-order page stores only the orders it may import, so it keeps its own body.
+    internal async Task IngestOrderPageAsync(Guid tenantId, Guid connectionId, AdapterPageResult<RemoteOrder> page, string issueKeyPrefix, CancellationToken cancellationToken)
+    {
+        foreach (var _ in page.Items) TrackReceived();
+        foreach (var issue in page.Issues ?? [])
+            await RecordIssue(tenantId, $"{issueKeyPrefix}:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
+        NoteRefusedOrders(page.Issues);
+        await UpsertOrders(tenantId, connectionId, page.Items, cancellationToken);
+        await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
+    }
+
+    internal void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? issues)
+    {
+        foreach (var issue in issues ?? [])
+            if (!string.IsNullOrWhiteSpace(issue.RereadOrderId)) run.RereadOrderIds.Add(issue.RereadOrderId.Trim());
+    }
+
+    // Sipariş karantinası: after the page is stored, every order a refusal names that the panel still does not have keeps a
+    // row the owner sees (OrderQuarantinePolicy). A refusal without a readable number keeps only its issue.
+    internal async Task QuarantineRefusedOrdersAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? issues, CancellationToken cancellationToken)
+    {
+        if (!(issues ?? []).Any(issue => !string.IsNullOrWhiteSpace(issue.RereadOrderId))) return;
+        await OrderQuarantine.NoteRefusedIssuesAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), issues, cancellationToken);
+    }
 }

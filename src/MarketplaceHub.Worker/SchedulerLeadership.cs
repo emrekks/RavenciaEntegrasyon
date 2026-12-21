@@ -1,6 +1,7 @@
 using System.Data;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Telemetry;
 using Npgsql;
 
@@ -21,8 +22,10 @@ namespace MarketplaceHub.Worker;
 //     path ends in "not leader, try again".
 //   - The lock narrows double scheduling, it does not make it impossible (the old leader notices its loss at its next check;
 //     for that time two workers may schedule). The job dedup keys (IX_jobs_TenantId_JobType_JobDedupKey) stay the backstop.
-//   - Known limit: a leader that lives but whose loop is stuck (no progress) keeps the lock; a progress heartbeat is work for
-//     the second worker (F2).
+//   - Progress pulse (second worker A6): the scheduler loop pulses after every pass, failed or not (Pulse). A leader whose
+//     pulse is older than Worker:Leadership:ProgressTimeoutSeconds (default 600; 0 = off) gives the lock up as for a failed loop:
+//     a loop stuck in a call that never returns no longer keeps the other workers from scheduling. With one worker this only
+//     restarts the loops of a stuck scheduler; a working one pulses every Worker:SchedulerScanSeconds.
 internal sealed class SchedulerLeadership(string connectionString, SchedulerLeadershipSettings settings, ILogger logger) : IAsyncDisposable
 {
     // pg_try_advisory_lock key: "RVSCHEDU" as ASCII (the realtime outbox lease uses "RVAVENCI", the Drive copy "OFFSITE1").
@@ -66,6 +69,8 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
     private long lastHeldWarning;
     private int verifyFailures;
     private int lossesInARow;
+    // The scheduler loop's last pulse (a Stopwatch timestamp); set when the leadership is taken and after its start-up hook.
+    private long lastProgress;
     private TimeSpan retryAfterLoss = settings.Retry;
     private readonly List<TimeSpan> lossDelays = [];
 
@@ -73,6 +78,12 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
 
     // How long this leadership has lasted (zero when not leader).
     internal TimeSpan LeadershipAge => leader ? Stopwatch.GetElapsedTime(leaderSince) : TimeSpan.Zero;
+
+    // The scheduler loop finished a pass (whether it enqueued, found nothing or failed): the leader is making progress.
+    public void Pulse() => Volatile.Write(ref lastProgress, Stopwatch.GetTimestamp());
+
+    // How long since the last pulse (zero when not leader).
+    internal TimeSpan SinceProgress => leader ? Stopwatch.GetElapsedTime(Volatile.Read(ref lastProgress)) : TimeSpan.Zero;
 
     // Test seam: called at the start of every check of the lock (the connection and the number of failed checks in a row so far).
     internal Func<NpgsqlConnection, int, Task>? VerifyProbe { get; set; }
@@ -106,6 +117,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         leader = true;
         leaderSeenAt = now;
         leaderSince = now;
+        Volatile.Write(ref lastProgress, now);
         lastHeldWarning = 0;
         verifyFailures = 0;
         Volatile.Write(ref heldElsewhereSince, 0);
@@ -197,6 +209,8 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
             {
                 logger.LogError(exception, "Scheduler leadership hook failed; the leader loops start anyway");
             }
+            // The start-up recovery may take a while; the progress clock starts with the loops.
+            Pulse();
             foreach (var loop in loops) running.Add(Start(loop, linked.Token));
             while (leader && !stoppingToken.IsCancellationRequested)
             {
@@ -207,6 +221,12 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
                 {
                     logger.LogError(failed.Exception!.GetBaseException(), "A scheduler loop failed; the leadership is given up and taken again so the loops start anew");
                     await LoseAsync("a leader loop failed");
+                }
+                else if (settings.ProgressTimeout > TimeSpan.Zero && SinceProgress > settings.ProgressTimeout)
+                {
+                    logger.LogError("The scheduler loop has made no progress for {Seconds} s (Worker:Leadership:ProgressTimeoutSeconds {Limit}); the leadership is given up so a worker that can schedule takes it",
+                        Math.Round(SinceProgress.TotalSeconds), settings.ProgressTimeout.TotalSeconds);
+                    await LoseAsync("no scheduler progress");
                 }
             }
         }
@@ -245,7 +265,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
                 await using var command = UnlockCommand(connection);
                 await command.ExecuteScalarAsync(timeout.Token);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
             {
                 logger.LogWarning(exception, "Scheduler lock was not released by hand; closing its connection releases it");
             }
@@ -282,7 +302,8 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         Interlocked.Decrement(ref leadersInProcess);
         MarketplaceHubTelemetry.SchedulerLeadershipChanges.Add(1, new TagList { { "event", what } });
         try { leadership?.Cancel(); }
-        catch (Exception exception) { logger.LogWarning(exception, "A scheduler loop failed while the leadership was cancelled"); }
+        // Cancel throws only what the token's callbacks threw (AggregateException) or that the source was disposed.
+        catch (Exception exception) when (exception is AggregateException or ObjectDisposedException) { logger.LogWarning(exception, "A scheduler loop failed while the leadership was cancelled"); }
     }
 
     // Another session holds the lock. A follower that has been refused for Worker:Leadership:HeldWarnSeconds says so once a
@@ -331,7 +352,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
                 await using var keepAlive = new NpgsqlCommand(KeepAliveSql, opened);
                 await keepAlive.ExecuteNonQueryAsync(cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
             {
                 logger.LogWarning(exception, "The scheduler lock session could not set its TCP keepalive; a vanished leader is then noticed by the server only at the operating system's default");
             }
@@ -363,7 +384,10 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         connection = null;
         if (dropped is null) return;
         try { await dropped.DisposeAsync(); }
-        catch (Exception exception) { logger.LogDebug(exception, "The scheduler lock connection was already broken when it was closed"); }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is IOException or System.Net.Sockets.SocketException or TimeoutException or OperationCanceledException)
+        {
+            logger.LogDebug(exception, "The scheduler lock connection was already broken when it was closed");
+        }
     }
 }
 
@@ -376,6 +400,17 @@ internal sealed class LoopStartFailedException(string loop, Exception inner) : E
 internal sealed record SchedulerLeadershipSettings(bool Enabled, TimeSpan Retry, TimeSpan Check, TimeSpan CommandTimeout, TimeSpan StopGrace, TimeSpan LeaderlessWarnAfter,
     TimeSpan HeldWarnAfter, TimeSpan StableAfter, TimeSpan MaxBackoff)
 {
+    // Worker:Leadership:ProgressTimeoutSeconds (default 600, 60..3600; 0 or less = no progress check): the oldest scheduler pulse
+    // the leader keeps the lock with.
+    public TimeSpan ProgressTimeout { get; init; } = DefaultProgressTimeout;
+    public static readonly TimeSpan DefaultProgressTimeout = TimeSpan.FromMinutes(10);
+
+    internal static TimeSpan ProgressTimeoutFrom(IConfiguration configuration)
+    {
+        var seconds = configuration.GetValue("Worker:Leadership:ProgressTimeoutSeconds", (int)DefaultProgressTimeout.TotalSeconds);
+        return seconds <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Clamp(seconds, 60, 3600));
+    }
+
     public static SchedulerLeadershipSettings From(IConfiguration configuration) => new(
         configuration.GetValue("Worker:Leadership:Enabled", true),
         TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:Leadership:RetrySeconds", 5), 1, 60)),
@@ -385,5 +420,8 @@ internal sealed record SchedulerLeadershipSettings(bool Enabled, TimeSpan Retry,
         TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:Leadership:LeaderlessWarnSeconds", 60), 10, 3600)),
         TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("Worker:Leadership:HeldWarnMinutes", 2), 1, 1440)),
         TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:Leadership:StableSeconds", 60), 5, 3600)),
-        TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:Leadership:MaxBackoffSeconds", 60), 1, 600)));
+        TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("Worker:Leadership:MaxBackoffSeconds", 60), 1, 600)))
+    {
+        ProgressTimeout = ProgressTimeoutFrom(configuration)
+    };
 }

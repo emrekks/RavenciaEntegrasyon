@@ -88,7 +88,8 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/LabelJobService.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Dispatch.cs|2
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|8
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|7
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.PackageEvents.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.ExchangePackageDiagnostic.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderLifecycle.cs|4
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderReconciliation.cs|1
@@ -129,7 +130,8 @@ src/MarketplaceHub.Infrastructure/Persistence/OrderQueueQueries.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OrderSnapshotReader.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|6
 src/MarketplaceHub.Infrastructure/Persistence/PanelStockExpectation.cs|4
-src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|20
+src/MarketplaceHub.Infrastructure/Persistence/PayoutBuilder.cs|13
+src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductImportRetryPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
@@ -154,8 +156,8 @@ src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnDetail.cs
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnLabels.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs|17
-src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|64
+src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|30
+src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|39
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledOrderPollingCadencePolicy.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.ShipmentActions.cs|11
 src/MarketplaceHub.Infrastructure/Persistence/ShipmentService.Shipments.cs|10

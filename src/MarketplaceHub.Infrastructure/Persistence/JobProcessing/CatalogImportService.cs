@@ -167,4 +167,29 @@ internal sealed partial class CatalogImportService(
         }
         if (changed && db.Entry(offer).State != EntityState.Added) offer.BumpVersion();
     }
+
+    // Counts only: the internal stage (page number, "referanslar hazırlanıyor", model groups) is not shown to the user.
+    // Grouped with dots (1.018), whatever culture the container runs in.
+    internal static string TrCount(int value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(',', '.');
+
+    internal static string UnaddedSizesNote(int count) =>
+        $"{count} yeni beden var; eklemek için Yeni Ürünleri Çek ya da Mevcut Ürün Bilgilerini Güncelle ile çekin.";
+
+    private static ProductReadFilter ProductImportFilter(DateTimeOffset? modifiedAfter, string? lookup, bool includePendingApproval)
+    {
+        var value = lookup?.Trim();
+        if (string.IsNullOrWhiteSpace(value)) return new(modifiedAfter, IncludePendingApproval: includePendingApproval);
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        {
+            const string marker = "-p-";
+            var markerIndex = uri.AbsolutePath.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (markerIndex >= 0)
+            {
+                var contentId = uri.AbsolutePath[(markerIndex + marker.Length)..].Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(contentId)) return new(null, ContentId: contentId, ProductUrl: value, IncludePendingApproval: includePendingApproval);
+            }
+            return new(null, ProductMainId: value, ProductUrl: value, IncludePendingApproval: includePendingApproval);
+        }
+        return new(null, ProductMainId: value, IncludePendingApproval: includePendingApproval);
+    }
 }

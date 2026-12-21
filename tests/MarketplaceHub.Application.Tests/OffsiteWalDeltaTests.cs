@@ -237,6 +237,48 @@ public sealed class WalDeltaRulesTests
         Assert.Null(MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(new OffsiteBackupSettingsService.State(), now));
     }
 
+    // The three nights measured on 18-20 Dec 2026 (1.22, 1.49, 1.89 GB) against the 11.3 GB then free: full in four nights.
+    [Fact]
+    public void GrowingSetsAreProjectedUntilDriveIsFull()
+    {
+        long[] measured = [1_223_696_248, 1_493_356_184, 1_889_870_504];
+        Assert.Equal(4, OffsiteBackupRules.NightsUntilFull(16_106_127_360 - 4_800_077_496, measured));
+        Assert.Equal(2, OffsiteBackupRules.NightsUntilFull(5_000_000_000, measured));
+        Assert.Equal(1, OffsiteBackupRules.NightsUntilFull(1_000_000_000, measured));
+        Assert.Null(OffsiteBackupRules.NightsUntilFull(null, measured));
+        Assert.Null(OffsiteBackupRules.NightsUntilFull(5_000_000_000, []));
+        // Flat or shrinking sets never grow beyond flat; one sample is flat.
+        Assert.Equal(7, OffsiteBackupRules.NightsUntilFull(5_500_000_000, [1_000_000_000, 900_000_000]));
+        Assert.Null(OffsiteBackupRules.NightsUntilFull(100_000_000_000, [1_000_000_000]));
+    }
+
+    [Fact]
+    public void ASetCopyRecordsItsPartsAndTheStorageReadWarnsTwoNightsAhead()
+    {
+        var now = new DateTimeOffset(2026, 12, 21, 21, 5, 0, TimeSpan.Zero);
+        var state = new OffsiteBackupSettingsService.State();
+        long[] sizes = [1_000_000_000, 1_200_000_000, 1_440_000_000, 1_728_000_000, 2_073_600_000];
+        for (var night = 0; night < sizes.Length; night++)
+            OffsiteBackupSettingsService.RecordSetSize(state, $"2026121{night}T203000Z", sizes[night], new Dictionary<string, long> { ["database.dump"] = 400, ["extra/wal/wal-archive.tar.age"] = sizes[night] - 400 }, now);
+        Assert.Equal(OffsiteBackupRules.RecentSetSamples, state.RecentSets!.Count);
+        Assert.Equal(sizes[^1], state.RecentSets[^1].Size);
+        Assert.Equal(2_073_600_000 - 400, state.LastParts!["extra/wal/wal-archive.tar.age"]);
+        OffsiteBackupSettingsService.RecordSetSize(state, "20261214T203000Z", sizes[^1], new Dictionary<string, long>(), now);
+        Assert.Equal(OffsiteBackupRules.RecentSetSamples, state.RecentSets.Count);
+
+        state.LastSize = sizes[^1];
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(16_000_000_000, 8_000_000_000, 8_000_000_000, 0), now);
+        Assert.Null(state.DriveFullSoonSince);
+        Assert.True(state.DriveNightsLeft > OffsiteBackupRules.FullWarningNights);
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(16_000_000_000, 11_500_000_000, 11_500_000_000, 0), now.AddDays(1));
+        Assert.Equal(now.AddDays(1), state.DriveFullSoonSince);
+        var notice = MarketplaceHub.Infrastructure.Persistence.AttentionNoticeService.DriveSpaceNotice(state, now.AddDays(1))!;
+        Assert.Equal("Drive Alanı Yetmiyor", notice.Title);
+        Assert.Contains("gece içinde dolacak", notice.Message, StringComparison.Ordinal);
+        OffsiteBackupSettingsService.RecordDriveQuota(state, new DriveStorageQuota(16_000_000_000, 4_000_000_000, 4_000_000_000, 0), now.AddDays(2));
+        Assert.Null(state.DriveFullSoonSince);
+    }
+
     [Fact]
     public void AFolderBeingPublishedIsNotRead()
     {
@@ -652,10 +694,11 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Contains("Drive alanı okunamadı", (await service.LoadAsync(tenantId, CancellationToken.None)).State.WalDeltaLastError, StringComparison.Ordinal);
     }
 
-    // The turn takes the off-site copy's advisory lock (OFFSITE1): while the full set copy (or another worker) holds it, the
-    // turn is skipped and the copier is not even created.
+    // The turn takes the off-site copy's advisory lock (OFFSITE1). A lock held only briefly (the other worker's turn or tick
+    // ending) is waited for and the turn runs; one held for the whole wait (the full set copy runs) skips the turn without
+    // creating the copier, so nothing runs twice.
     [PostgreSqlFact]
-    public async Task Tick_SkipsTheTurnWhileTheOffsiteLockIsHeld()
+    public async Task Tick_WaitsOutABriefLockHold_SkipsTheTurnWhileTheFullCopyHoldsIt()
     {
         var created = 0;
         await using var provider = new ServiceCollection()
@@ -663,22 +706,26 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
             .AddScoped<OffsiteWalDeltaCopier>(_ => { created++; throw new InvalidOperationException("copier created"); })
             .BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
-        await using var holder = new NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
-        await holder.OpenAsync();
-        await using (var take = new NpgsqlCommand("SELECT pg_advisory_lock(@key)", holder))
+
+        // Held for the whole wait: skipped after waiting, copier never made.
+        await using (var holder = await OffsiteLockHolder.TakeAsync())
         {
-            take.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            await take.ExecuteScalarAsync();
+            var started = DateTimeOffset.UtcNow;
+            Assert.Equal(WalDeltaRunResult.Locked, await OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.FromSeconds(3), CancellationToken.None));
+            Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromSeconds(2.5));
+            Assert.Equal(0, created);
         }
-        Assert.Equal(WalDeltaRunResult.Locked, await OffsiteWalDeltaWorkerService.TickAsync(scopes, CancellationToken.None));
-        Assert.Equal(0, created);
-        await using (var release = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", holder))
-        {
-            release.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            await release.ExecuteScalarAsync();
-        }
-        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, CancellationToken.None));
+
+        // Held for a moment when the turn starts: the turn waits and runs.
+        var brief = await OffsiteLockHolder.TakeAsync();
+        var release = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(1)); await brief.DisposeAsync(); });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.FromSeconds(15), CancellationToken.None));
+        await release;
         Assert.Equal(1, created);
+
+        // Free: runs at once.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.Zero, CancellationToken.None));
+        Assert.Equal(2, created);
     }
 
     private static OffsiteWalDeltaCopier Copier(OffsiteBackupSettingsService service, FakeGoogleDrive google, TempBackupRoot root, OffsiteClock clock) =>

@@ -18,7 +18,9 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   - at most MaximumLearnedPairs pairs are kept; past it the least recently learned tenth is dropped (PairsTrimmed).
 // The running job that found the quota full keeps its slot and its place (nothing is cut off mid-run), the quota itself is
 // still counted only by the shared limiter, so no request goes out faster than before. Process-wide (one worker process);
-// the API's instant actions take tokens too but never register here, so they are never held.
+// the API's instant actions take tokens too but never register here, so they are never held. With more than one worker copy
+// the full buckets are shared (second worker G3, QuotaFullBuckets and SharedBucket below): a bucket one copy finds full holds
+// the other copy's background jobs of it too, until the finding copy's last waiter ends or its record runs out.
 public sealed class QuotaPressure
 {
     public static QuotaPressure Shared { get; } = new();
@@ -74,7 +76,44 @@ public sealed class QuotaPressure
     public bool IsFull(string key, DateTimeOffset now)
     {
         lock (gate)
-            return buckets.TryGetValue(key, out var bucket) && bucket.Waiters.Exists(waiter => now - waiter.Since >= Saturation);
+            if (buckets.TryGetValue(key, out var bucket) && bucket.Waiters.Exists(waiter => now - waiter.Since >= Saturation)) return true;
+        return SharedNow(now).Any(other => string.Equals(other.Key, key, StringComparison.Ordinal));
+    }
+
+    // Second worker G3 (21 Dec 2026): a bucket another worker copy found full, with the pairs that copy learned for it, until
+    // its record runs out (ExpiresAt). QuotaFullBuckets records each copy's full buckets and hands the others' to ShareFrom every
+    // pass; with one copy nothing is ever shared, and Held and IsFull read this process alone, as before.
+    public sealed record SharedBucket(string Key, DateTimeOffset ExpiresAt, IReadOnlyList<(Guid ConnectionId, string JobType)> Pairs);
+
+    private volatile IReadOnlyList<SharedBucket> shared = [];
+
+    public void ShareFrom(IReadOnlyList<SharedBucket> buckets) => shared = buckets;
+
+    // The other copies' full buckets whose record still runs: a copy that stopped renewing them (it died, or lost the database)
+    // holds nothing past its records' end, as this process's own hold ends with its last waiter.
+    private IReadOnlyList<SharedBucket> SharedNow(DateTimeOffset now)
+    {
+        var current = shared;
+        return current.Count == 0 ? current : [.. current.Where(other => other.ExpiresAt > now)];
+    }
+
+    // This process's buckets full now (a waiter past the saturation time), each with the pairs learned to use it (at most
+    // maximumPairs, in a stable order): what QuotaFullBuckets records for the other copies.
+    public IReadOnlyList<(string Key, IReadOnlyList<(Guid ConnectionId, string JobType)> Pairs)> FullBuckets(DateTimeOffset now, int maximumPairs)
+    {
+        string[] full;
+        lock (gate)
+            full = [.. buckets.Where(entry => entry.Value.Waiters.Exists(waiter => now - waiter.Since >= Saturation)).Select(entry => entry.Key).Order(StringComparer.Ordinal)];
+        if (full.Length == 0) return [];
+        var learnedNow = learned.ToArray();
+        var result = new List<(string Key, IReadOnlyList<(Guid ConnectionId, string JobType)> Pairs)>(full.Length);
+        foreach (var key in full)
+        {
+            var pairs = learnedNow.Where(entry => entry.Value.Keys.Contains(key, StringComparer.Ordinal)).Select(entry => entry.Key)
+                .OrderBy(pair => pair.ConnectionId).ThenBy(pair => pair.JobType, StringComparer.Ordinal).Take(maximumPairs).ToList();
+            result.Add((key, pairs));
+        }
+        return result;
     }
 
     // The buckets a connection's job type took tokens from in its last run; an empty run (no marketplace request) leaves the
@@ -104,6 +143,9 @@ public sealed class QuotaPressure
         string[] full;
         lock (gate)
             full = [.. buckets.Where(entry => entry.Value.Waiters.Exists(waiter => now - waiter.Since >= Saturation)).Select(entry => entry.Key)];
+        // G3: the buckets the other copies found full count as full here too (none with one copy).
+        var others = SharedNow(now);
+        if (others.Count > 0) full = [.. full.Union(others.Select(other => other.Key), StringComparer.Ordinal)];
         if (full.Length == 0) return JobQuotaHold.None;
         var connections = new List<Guid>();
         var jobTypes = new List<string>();
@@ -112,6 +154,16 @@ public sealed class QuotaPressure
             if (!value.Keys.Any(key => Array.IndexOf(full, key) >= 0)) continue;
             connections.Add(pair.ConnectionId);
             jobTypes.Add(pair.JobType);
+        }
+        // G3: and the pairs the other copies learned for their full buckets, those this process did not learn itself.
+        if (others.Count > 0)
+        {
+            var known = connections.Zip(jobTypes).ToHashSet();
+            foreach (var pair in others.SelectMany(other => other.Pairs).Where(pair => known.Add(pair)))
+            {
+                connections.Add(pair.ConnectionId);
+                jobTypes.Add(pair.JobType);
+            }
         }
         return connections.Count == 0 ? JobQuotaHold.None : new JobQuotaHold(connections, jobTypes, maximumHold, heldAbovePriority);
     }

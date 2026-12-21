@@ -3,10 +3,14 @@ run-name: Ship ${{ inputs.topic || github.ref_name }}${{ (inputs.dry_run || star
 
 # The one way a change reaches main: ship.sh (.claude/skills/ship/) dispatches this workflow and follows it, the cloud manager
 # dispatches it too, and it ships while the owner's computer is off (docs/CI-CD-DEPLOY.md "Buluttan yayın ve canlı denetim").
-# The order: the commit's Validate is green, then one ship at a time (the queue of .github/ship/queue.sh, oldest first, shared
-# with ship.sh's local fallback; GitHub's concurrency would drop waiting ships) merges a moved main into its branch, validates
-# that merge, pushes main only when main is its ancestor (never a force-push), waits for Deploy (one rerun when its SSH never
-# connected) and the live images (caddy only for a web-only release).
+# The order: the ship queues at once (the queue of .github/ship/queue.sh, oldest first, shared with ship.sh's local fallback;
+# GitHub's concurrency would drop waiting ships) while its branch Validate runs (red: it stops). The ship that gets the lock
+# takes the ships waiting behind it along as one train (.github/ship/train.sh): one commit with main and all of them, one
+# Validate, one push to main, one Deploy; each ship taken along prints its own pushed and live lines. Alone (nobody waiting,
+# a disbanded train, train=false), a ship merges a moved main into its branch and validates that merge, or waits for its
+# branch Validate when main has not moved. Main is pushed only when main is its ancestor (never a force-push); then Deploy
+# (one rerun when its SSH never connected; a later Deploy run that carries the commit counts) and the live images (caddy
+# only for a web-only release; a later release that carries the commit counts).
 # A request: a dispatch of this workflow on main (topic, optional sha, dry_run), or a push of the branch ship/<topic> (or
 # ship-dry/<topic>, a dry run) at the codex/<topic> commit. A push runs the workflow file of the pushed commit, so that run
 # holds no secret: it only dispatches this workflow on main and removes the request branch. The ship job runs from main
@@ -27,6 +31,10 @@ on:
         description: "Dry run: every check and the read-only live check, nothing pushed"
         type: boolean
         default: false
+      train:
+        description: "Ride in a train with the ships waiting together (false: ship alone, as SHIP_TRAIN=0)"
+        type: boolean
+        default: true
   push:
     branches: ["ship/**", "ship-dry/**"]
 
@@ -87,6 +95,7 @@ jobs:
           INPUT_TOPIC: ${{ inputs.topic }}
           INPUT_SHA: ${{ inputs.sha }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_TRAIN: ${{ inputs.train }}
           # Whether each secret is set, not the secret itself.
           HAS_SHIP_TOKEN: ${{ secrets.SHIP_TOKEN != '' }}
           HAS_RO_KEY: ${{ secrets.RAVENCIA_RO_SSH_KEY != '' }}
@@ -97,34 +106,46 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bash .github/ship/ship-actions.sh request
 
-      # Before the queue, as ship.sh validates in parallel with other ships.
-      - name: Validate
+      # A dry run pushes nothing, so it does not queue and never holds up a real ship. A real ship queues at once: its branch
+      # Validate runs meanwhile (red: it stops), and a train validates it with the ships waiting beside it. Mode: train (this
+      # ship took the others along and pushed main), carried (another ship's train took it to main), alone (the next steps).
+      - name: Queue for main
+        id: queue
+        if: steps.request.outputs.dry_run != 'true'
         env:
           SHA: ${{ steps.request.outputs.sha }}
           BRANCH: ${{ steps.request.outputs.branch }}
-        run: bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH"
-
-      # A dry run pushes nothing, so it does not queue and never holds up a real ship.
-      - name: Queue for main
-        if: steps.request.outputs.dry_run != 'true'
-        env:
-          # The time left for the queue: the rest of the job (merge Validate, Deploy, live) must fit in timeout-minutes.
+          # The time left for the queue: the rest of the job (one Validate, Deploy, live) must fit in timeout-minutes.
           SHIP_QUEUE_DEADLINE: ${{ steps.request.outputs.queue_deadline }}
+          SHIP_TRAIN: ${{ steps.request.outputs.train }}
+          SHIP_TRAIN_MAX: ${{ vars.SHIP_TRAIN_MAX || '10' }}
+          SHIP_TRAIN_DEADLINE: ${{ steps.request.outputs.train_deadline }}
+          # Cancelling a train's Validate that is no longer needed: as the owner (the job's own token only reads Actions).
+          SHIP_CANCEL_TOKEN: ${{ secrets.SHIP_TOKEN }}
         run: |
           set -Eeuo pipefail
           bash .github/ship/queue.sh enter
-          bash .github/ship/queue.sh wait
+          bash .github/ship/train.sh wait "$SHA" "$BRANCH"
 
       - name: Merge a moved main
         id: merge
+        if: steps.request.outputs.dry_run == 'true' || steps.queue.outputs.mode == 'alone'
         env:
           SHA: ${{ steps.request.outputs.sha }}
           BRANCH: ${{ steps.request.outputs.branch }}
           DRY_RUN: ${{ steps.request.outputs.dry_run }}
         run: bash .github/ship/ship-actions.sh merge "$SHA" "$BRANCH"
 
+      # The branch's own Validate: a dry run, or a ship alone whose branch holds main (a merge is validated below instead).
+      - name: Validate
+        if: steps.request.outputs.dry_run == 'true' || (steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha == steps.request.outputs.sha)
+        env:
+          SHA: ${{ steps.request.outputs.sha }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+        run: bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH"
+
       - name: Validate the merge
-        if: steps.merge.outputs.sha != steps.request.outputs.sha && steps.request.outputs.dry_run != 'true'
+        if: steps.queue.outputs.mode == 'alone' && steps.merge.outputs.sha != steps.request.outputs.sha
         env:
           SHA: ${{ steps.merge.outputs.sha }}
           BRANCH: ${{ steps.request.outputs.branch }}
@@ -133,6 +154,7 @@ jobs:
           bash .github/ship/ship-actions.sh validate "$SHA" "$BRANCH" || { echo "not pushed: the merge with main failed Validate"; exit 1; }
 
       - name: Push main
+        if: steps.request.outputs.dry_run == 'true' || steps.queue.outputs.mode == 'alone'
         env:
           SHA: ${{ steps.merge.outputs.sha }}
           DRY_RUN: ${{ steps.request.outputs.dry_run }}
@@ -143,20 +165,26 @@ jobs:
         if: always()
         run: bash .github/ship/queue.sh leave
 
+      # The commit now on main: the train's (train, carried) or the branch's (alone).
       - name: Wait for Deploy
         if: steps.request.outputs.dry_run != 'true'
         env:
-          SHA: ${{ steps.merge.outputs.sha }}
-          # Rerunning a Deploy run whose SSH never connected: as the owner, as ship.sh does.
+          SHA: ${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}
+          # Rerunning a Deploy run whose SSH never connected: as the owner, as ship.sh does; a ship a train took along leaves
+          # that to the train's own run.
           GH_TOKEN: ${{ secrets.SHIP_TOKEN }}
+          SHIP_DEPLOY_RERUN: ${{ steps.queue.outputs.mode == 'carried' && '0' || '1' }}
         run: bash .github/ship/ship-actions.sh deploy-wait "$SHA"
 
+      # 30 tries 30 s apart, each read stopped after 60 s and all of them within 16 min (live-check.sh): the step's own limit is
+      # the last guard against a hung read (21 Dec 2026 one hung 44 min while the release was live).
       - name: Live
         if: steps.request.outputs.dry_run != 'true'
+        timeout-minutes: 20
         uses: ./.github/actions/live-check
         with:
           preset: images
-          expect-sha: ${{ steps.merge.outputs.sha }}
+          expect-sha: ${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}
           tries: "30"
           ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
           known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
@@ -164,6 +192,7 @@ jobs:
       # A dry run reads the live release once, so the read-only login is tried too.
       - name: Live (dry run, read only)
         if: steps.request.outputs.dry_run == 'true'
+        timeout-minutes: 5
         uses: ./.github/actions/live-check
         with:
           preset: images

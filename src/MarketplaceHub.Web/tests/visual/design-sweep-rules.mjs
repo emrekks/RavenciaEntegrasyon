@@ -379,7 +379,8 @@ export function auditDesign(cfg) {
       let anchored = false
       for (let node = box; node && node !== document.documentElement; node = node.parentElement) {
         const position = getComputedStyle(node).position
-        if (position === 'fixed' || position === 'sticky' || node.matches(':popover-open, dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], .rr-modal')) { anchored = true; break }
+        // Page chrome (top bar, dock, sidebar) is fixed too, but a bar the page slid out of the window (transform) is not a layer: only a real layer inside it counts.
+        if (((position === 'fixed' || position === 'sticky') && !node.closest('.rv-topbar, .rv-dock, .rv-sidebar, .app-sidebar')) || node.matches(':popover-open, dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], .rr-modal')) { anchored = true; break }
       }
       const scrolledAway = !anchored && (r.bottom <= tol || r.top >= view.height - tol)
       if (!scrolledAway && (r.top < -tol || r.bottom > view.height + tol)) add('D13', box, `pencerenin altından/üstünden taşıyor (${r.top.toFixed(0)}..${r.bottom.toFixed(0)} / ${view.height.toFixed(0)})`, { value: Math.round(r.bottom) })

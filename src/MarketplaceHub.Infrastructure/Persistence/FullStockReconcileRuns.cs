@@ -653,7 +653,7 @@ internal static class FullStockReconcileRuns
                     await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").Where(x => x.Id == due.Id)
                         .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSkippedAt, now.ToUniversalTime()).SetProperty(x => x.LastSkipReason, reason), cancellationToken);
                 }
-                catch (Exception recordFailure) when (recordFailure is not OperationCanceledException) { db.ChangeTracker.Clear(); }
+                catch (Exception recordFailure) when (DatabaseFaults.IsStoreFault(recordFailure)) { db.ChangeTracker.Clear(); }
             }
         }
         // By id: each run is loaded by its own watch, so a failure (and the tracker cleared after it) never leaves a later run

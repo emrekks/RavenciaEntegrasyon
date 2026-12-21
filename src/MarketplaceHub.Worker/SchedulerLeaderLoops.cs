@@ -6,7 +6,8 @@ using static MarketplaceHub.Worker.WorkerPeriodic;
 namespace MarketplaceHub.Worker;
 
 // Big job 4, F1: the scheduler and the upkeep loops run on the scheduler leader only (SchedulerLeadership: a PostgreSQL session
-// advisory lock). Every worker still leases and runs jobs, watches its health, reaps leases and listens for notifications.
+// advisory lock). Every worker still leases and runs jobs, watches its health and listens for notifications; the lease reaper is
+// the leader's since the second worker work (one process counts the rows it cannot reap, JobLeaseService.SkippedReaps).
 // Worker:Leadership:Enabled=false (or a database that is not PostgreSQL) gives this worker the loops without a lock, as before.
 // Class split W4: the leadership, the startup recovery and the scheduler's own two loops, taken out of the Worker. A singleton
 // in DI (WorkerRegistration) over the root services, like the Worker that holds it, so its state (the election, whether the
@@ -143,6 +144,8 @@ internal sealed class SchedulerLeaderLoops(IServiceScopeFactory scopeFactory, IL
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception exception) { logger.LogError(exception, "Worker scheduler loop failed"); }
+            // A pass ended, enqueued or failed: the leader is not stuck (A6, SchedulerLeadership.Pulse).
+            leadership?.Pulse();
 
             if (!stoppingToken.IsCancellationRequested)
                 await Task.Delay(schedulerScanInterval, stoppingToken);

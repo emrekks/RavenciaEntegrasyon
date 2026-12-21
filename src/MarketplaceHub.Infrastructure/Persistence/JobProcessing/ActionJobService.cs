@@ -264,48 +264,7 @@ internal sealed class ActionJobService(
             throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_LINES_REQUIRED",
                 "İade kararında seçili ürün satırı kalmadı; pazaryerine bir şey gönderilmedi. Satırları seçip kararı yeniden verin."));
         }
-        var evidenceRows = await (from evidence in db.ReturnEvidence.AsNoTracking()
-                                  where evidence.TenantId == tenantId
-            && evidence.DecisionId == decisionId
-                                  join asset in db.FileAssets.AsNoTracking() on new
-                                  {
-                                      evidence.TenantId,
-                                      Id = evidence.FileAssetId
-                                  } equals new { asset.TenantId, asset.Id }
-                                  select asset)
-            .ToListAsync(cancellationToken);
-        var evidenceFiles = new List<ReturnEvidenceFile>(); long totalBytes = 0;
-        foreach (var asset in evidenceRows)
-        {
-            if (asset.SizeBytes <= 0 || asset.SizeBytes > 10 * 1024 * 1024
-                || totalBytes + asset.SizeBytes > 25 * 1024 * 1024)
-            {
-                decision.Status = "FAILED";
-                decision.ErrorCode = "RETURN_EVIDENCE_LIMIT_EXCEEDED"; decision.CompletedAt = timeProvider.GetUtcNow();
-                await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_EVIDENCE_LIMIT_EXCEEDED",
-                    "İade kanıt dosyaları boyut sınırını aşıyor (dosya başına 10 MB, toplam 25 MB); pazaryerine bir şey gönderilmedi."));
-            }
-            await using var source = await files.OpenReadAsync(tenantId, asset.RelativePath, cancellationToken);
-            await using var buffer = new MemoryStream(); await source.CopyToAsync(buffer, cancellationToken);
-            if (buffer.Length != asset.SizeBytes)
-            {
-                decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "RETURN_EVIDENCE_SIZE_MISMATCH";
-                decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
-                    "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi."));
-            }
-            var bytes = buffer.ToArray(); var checksum = Convert.ToHexString(SHA256.HashData(bytes));
-            if (!string.Equals(checksum, asset.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                decision.Status = "MANUAL_REVIEW";
-                decision.ErrorCode = "RETURN_EVIDENCE_CHECKSUM_MISMATCH"; decision.CompletedAt = timeProvider.GetUtcNow();
-                await db.SaveChangesAsync(cancellationToken);
-                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
-                    "İade kanıt dosyasının checksum doğrulaması başarısız oldu."));
-            }
-            evidenceFiles.Add(new(asset.OriginalNameSafe ?? $"evidence-{asset.Id:N}", asset.MimeType, bytes)); totalBytes += bytes.LongLength;
-        }
+        var evidenceFiles = await LoadReturnEvidenceAsync(tenantId, decisionId, decision, cancellationToken);
         var existingEffect = await effectGuard.FindAsync(tenantId, MarketplaceJobTypes.ReturnAction, decision.IdempotencyKey, cancellationToken);
         // A Trendyol exchange request is approved in Trendyol's seller panel only: an approval queued before the claim was
         // known as one is not sent (ReturnCustomerRequestPolicy.ApprovalBlocked); one already sent is left to its effect.
@@ -398,5 +357,54 @@ internal sealed class ActionJobService(
                 effectGuard.Release(effect); decision.Status = "FAILED"; decision.CompletedAt = now; await db.SaveChangesAsync(cancellationToken);
                 throw JobProcessingException.FromAdapter(error);
         }
+    }
+
+    // The decision's evidence files, read and checked against their stored size and checksum before anything is sent; a file
+    // over the limits or one that does not match fails the decision or puts it in manual review.
+    private async Task<List<ReturnEvidenceFile>> LoadReturnEvidenceAsync(Guid tenantId, Guid decisionId, ReturnDecision decision, CancellationToken cancellationToken)
+    {
+        var evidenceRows = await (from evidence in db.ReturnEvidence.AsNoTracking()
+                                  where evidence.TenantId == tenantId
+            && evidence.DecisionId == decisionId
+                                  join asset in db.FileAssets.AsNoTracking() on new
+                                  {
+                                      evidence.TenantId,
+                                      Id = evidence.FileAssetId
+                                  } equals new { asset.TenantId, asset.Id }
+                                  select asset)
+            .ToListAsync(cancellationToken);
+        var evidenceFiles = new List<ReturnEvidenceFile>(); long totalBytes = 0;
+        foreach (var asset in evidenceRows)
+        {
+            if (asset.SizeBytes <= 0 || asset.SizeBytes > 10 * 1024 * 1024
+                || totalBytes + asset.SizeBytes > 25 * 1024 * 1024)
+            {
+                decision.Status = "FAILED";
+                decision.ErrorCode = "RETURN_EVIDENCE_LIMIT_EXCEEDED"; decision.CompletedAt = timeProvider.GetUtcNow();
+                await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_EVIDENCE_LIMIT_EXCEEDED",
+                    "İade kanıt dosyaları boyut sınırını aşıyor (dosya başına 10 MB, toplam 25 MB); pazaryerine bir şey gönderilmedi."));
+            }
+            await using var source = await files.OpenReadAsync(tenantId, asset.RelativePath, cancellationToken);
+            await using var buffer = new MemoryStream(); await source.CopyToAsync(buffer, cancellationToken);
+            if (buffer.Length != asset.SizeBytes)
+            {
+                decision.Status = "MANUAL_REVIEW"; decision.ErrorCode = "RETURN_EVIDENCE_SIZE_MISMATCH";
+                decision.CompletedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
+                    "İade kanıt dosyasının kayıtlı boyutu ile okunan içerik eşleşmedi."));
+            }
+            var bytes = buffer.ToArray(); var checksum = Convert.ToHexString(SHA256.HashData(bytes));
+            if (!string.Equals(checksum, asset.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                decision.Status = "MANUAL_REVIEW";
+                decision.ErrorCode = "RETURN_EVIDENCE_CHECKSUM_MISMATCH"; decision.CompletedAt = timeProvider.GetUtcNow();
+                await db.SaveChangesAsync(cancellationToken);
+                throw new JobProcessingException(JobExecutionResult.ManualReview(decision.ErrorCode,
+                    "İade kanıt dosyasının checksum doğrulaması başarısız oldu."));
+            }
+            evidenceFiles.Add(new(asset.OriginalNameSafe ?? $"evidence-{asset.Id:N}", asset.MimeType, bytes)); totalBytes += bytes.LongLength;
+        }
+        return evidenceFiles;
     }
 }

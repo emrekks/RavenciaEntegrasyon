@@ -51,7 +51,8 @@ internal sealed class WorkerHeartbeat(IConfiguration configuration, ILogger<Work
             if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
             File.WriteAllText(healthFile, DateTimeOffset.UtcNow.ToString("O"));
         }
-        catch (Exception exception)
+        // Every exception the two file calls document: a bad path (ArgumentException, NotSupportedException), the disk or its rights.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             logger.LogWarning(exception, "Worker health heartbeat file could not be updated");
         }

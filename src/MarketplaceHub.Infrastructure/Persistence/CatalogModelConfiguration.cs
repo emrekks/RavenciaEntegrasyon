@@ -8,6 +8,7 @@ internal static class CatalogModelConfiguration
     public static void ConfigureCatalogModels(this ModelBuilder builder)
     {
         ConfigureCatalog(builder);
+        ConfigureVariantsAndMedia(builder);
         ConfigureReferencesAndListings(builder);
         builder.ConfigureSharedReferenceModels();
         builder.ConfigureProductTags();
@@ -113,6 +114,11 @@ internal static class CatalogModelConfiguration
             entity.HasOne<Category>().WithMany().HasForeignKey(x => new { x.TenantId, x.CategoryId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<AttributeDefinition>().WithMany().HasForeignKey(x => new { x.TenantId, x.AttributeId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    // The variants, their attributes and options, size charts, the AI usage log and the product media.
+    private static void ConfigureVariantsAndMedia(ModelBuilder builder)
+    {
         builder.Entity<ProductVariant>(entity =>
         {
             entity.ToTable("product_variants", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });

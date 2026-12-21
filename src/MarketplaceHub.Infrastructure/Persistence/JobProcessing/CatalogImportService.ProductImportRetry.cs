@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -98,5 +99,72 @@ internal sealed partial class CatalogImportService
             return string.IsNullOrWhiteSpace(snapshot?.ProductMainId) ? null : snapshot.ProductMainId.Trim();
         }
         catch (JsonException) { return null; }
+    }
+
+    private void RewindModelAttempt(ProductSync sync, Exception conflict, string modelKey, int modelAttempt, (int, int, int, int, int, int, int) attemptCounters, ModelAttempt attempt)
+    {
+        var (importJobId, existingProductExternalIds, existingVariantExternalIds) = (sync.ImportJobId, sync.ExistingProductExternalIds, sync.ExistingVariantExternalIds);
+        var (categoryContexts, attemptAddedProductIds, attemptAddedVariantIds) = (sync.CategoryContexts, attempt.AddedProductIds, attempt.AddedVariantIds);
+        if (conflict is DbUpdateConcurrencyException versionConflict)
+            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} hit a version conflict; retrying it once. Conflicting rows: {ConflictingRows}", modelKey, importJobId, ConcurrencyConflictRows(versionConflict));
+        else
+            logger?.LogWarning(conflict, "Product import model {ModelKey} of job {JobId} met another save of the model (deadlock); retrying it (attempt {Attempt})", modelKey, importJobId, modelAttempt);
+        db.ChangeTracker.Clear();
+        categoryContexts.Clear();
+        sync.ImportedAttributeLibrary.Clear();
+        (run.ImportProcessedCount, run.ImportSkippedCount, run.AlreadyInPanelCount, run.NewProductCount, run.NewSizeCount, run.UnaddedSizeCount, run.UnchangedVariantCount) = attemptCounters;
+        foreach (var id in attemptAddedProductIds) existingProductExternalIds?.Remove(id);
+        foreach (var id in attemptAddedVariantIds) existingVariantExternalIds?.Remove(id);
+    }
+
+    private async Task FailProductModel(ProductSync sync, string modelKey, List<RemoteCatalogProduct> snapshotGroups, Exception exception, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, importJobId, categoryContexts) = (sync.TenantId, sync.ConnectionId, sync.ImportJobId, sync.CategoryContexts);
+        var conflictRows = exception is DbUpdateConcurrencyException failedConflict ? ConcurrencyConflictRows(failedConflict) : null;
+        if (conflictRows is not null)
+            logger?.LogWarning(exception, "Product import model {ModelKey} of job {JobId} hit a version conflict again on its retry; its products count as failed. Conflicting rows: {ConflictingRows}", modelKey, importJobId, conflictRows);
+        db.ChangeTracker.Clear();
+        categoryContexts.Clear();
+        sync.ImportedAttributeLibrary.Clear();
+        run.ImportFailedCount += snapshotGroups.Count;
+        run.FailedCount += snapshotGroups.Count;
+        foreach (var snapshot in snapshotGroups) RecordProductRead(snapshot, JobReadOutcomes.Failed, Short(exception.Message, 300));
+        foreach (var snapshot in snapshotGroups)
+        {
+            try
+            {
+                await RecordProductImportFailure(tenantId, connectionId, snapshot, exception, cancellationToken, conflictRows);
+            }
+            catch (Exception issueException) when (DatabaseFaults.IsStoreFault(issueException) || issueException is JsonException or NotSupportedException)
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+        var stagingError = conflictRows is null ? exception.Message : $"{exception.Message} Çakışan kayıtlar: {conflictRows}";
+        await db.ProductImportStagingRecords
+            .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.ModelKey == modelKey && x.State == "STAGED")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "FAILED").SetProperty(x => x.ErrorSummary, Short(stagingError, 2_000)), cancellationToken);
+    }
+
+    // B-5: the import itself never adds a second mapping of a panel category (CatalogAttributeService.FindCategoryMapping,
+    // CategoryMappedToAnother); a duplicate can still come from another import of the connection saving the same mapping
+    // at the same moment. Only that model fails, with this reason; the next run finds the saved mapping.
+    internal static string? ImportFailureReason(Exception root) => ImportFailureReasons.Of(root);
+
+    // The rows a version conflict was about, read from the exception's entries before the change tracker is cleared:
+    // table, primary key, state and the version the save expected, e.g. "catalog.products Id=… Modified Version=3".
+    internal static string ConcurrencyConflictRows(DbUpdateConcurrencyException conflict)
+    {
+        var rows = conflict.Entries.Take(5).Select(entry =>
+        {
+            var type = entry.Metadata;
+            var table = type.GetTableName() is { } name ? (type.GetSchema() is { } schema ? $"{schema}.{name}" : name) : type.ClrType.Name;
+            var key = type.FindPrimaryKey()?.Properties.Select(property => $"{property.Name}={entry.Property(property.Name).CurrentValue}") ?? [];
+            var tokens = type.GetProperties().Where(property => property.IsConcurrencyToken).Select(property => $"{property.Name}={entry.Property(property.Name).OriginalValue}");
+            return string.Join(" ", new[] { table }.Concat(key).Append(entry.State.ToString()).Concat(tokens));
+        }).ToList();
+        if (rows.Count == 0) return "kayıt bilgisi yok";
+        var more = conflict.Entries.Count - rows.Count;
+        return string.Join("; ", rows) + (more > 0 ? $"; +{more}" : "");
     }
 }

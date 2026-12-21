@@ -35,13 +35,21 @@ public sealed class OffsiteBackupCopier(
 
     public async Task<OffsiteBackupRunResult> RunIfDueAsync(CancellationToken cancellationToken)
     {
-        if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return OffsiteBackupRunResult.NotConfigured;
+        var (notRun, context) = await CheckDueAsync(cancellationToken);
+        return notRun ?? await RunAsync(context!, cancellationToken);
+    }
+
+    // Whether a copy is due now: NotRun is null when it is (Context is then the run's), else why nothing runs. It only reads,
+    // so the worker asks it without the off-site lock and asks again once it holds the lock (RunIfDueAsync).
+    public async Task<(OffsiteBackupRunResult? NotRun, OffsiteBackupRunContext? Context)> CheckDueAsync(CancellationToken cancellationToken)
+    {
+        if (await settingsService.HostTenantAsync(cancellationToken) is not { } tenantId) return (OffsiteBackupRunResult.NotConfigured, null);
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
         var now = timeProvider.GetUtcNow();
         var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
-        if (context is null || next is null) return OffsiteBackupRunResult.NotConfigured;
-        if (next > now) return OffsiteBackupRunResult.NotDue;
+        if (context is null || next is null) return (OffsiteBackupRunResult.NotConfigured, null);
+        if (next > now) return (OffsiteBackupRunResult.NotDue, null);
         // The midnight copy carries that evening's set: while the 20:30 UTC backup is still being written (or late) the
         // scheduled run waits for it, checked again every minute, for at most FreshSetWait. Şimdi Gönder never waits.
         var requested = state.RequestedAt is { } at && (state.LastAttemptAt is null || at > state.LastAttemptAt);
@@ -51,9 +59,9 @@ public sealed class OffsiteBackupCopier(
             if (Interlocked.Exchange(ref waitLoggedSlot, slot.UtcTicks) != slot.UtcTicks)
                 logger.LogInformation("Off-site backup waits for tonight's backup set (started at or after {Time} UTC), at most until {Until:HH:mm} UTC",
                     OffsiteBackupRules.EveningBackupTime, slot + OffsiteBackupRules.FreshSetWait);
-            return OffsiteBackupRunResult.WaitingForSet;
+            return (OffsiteBackupRunResult.WaitingForSet, null);
         }
-        return await RunAsync(context, cancellationToken);
+        return (null, context);
     }
 
     public async Task<OffsiteBackupRunResult> RunAsync(OffsiteBackupRunContext context, CancellationToken cancellationToken)
@@ -110,8 +118,8 @@ public sealed class OffsiteBackupCopier(
                     }
                     remote.Add(uploaded);
                     result = OffsiteBackupRunResult.Uploaded;
-                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; extras: {Extras})",
-                        set.Name, size, set.PlainBytes,
+                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; parts: {Parts}; extras: {Extras})",
+                        set.Name, size, set.PlainBytes, PartSizes(set),
                         string.Join(", ",
                             set.Files.Select(file => file.Name)
                                 .Where(file => file.StartsWith("extra/", StringComparison.Ordinal))) is { Length: > 0 } extraNames
@@ -134,7 +142,7 @@ public sealed class OffsiteBackupCopier(
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
                 // the set's copy count as failed (and be sent again).
-                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set));
+                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set), PartBytes(set));
                 try
                 {
                     await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
@@ -148,7 +156,7 @@ public sealed class OffsiteBackupCopier(
                 return result;
             }
         }
-        catch (Exception exception) when (cancellationToken.IsCancellationRequested && exception is OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The worker is stopping (a deploy): the run did not happen, so it is due again at the next start.
             await settingsService.MutateStateAsync(tenantId, state =>
@@ -208,7 +216,7 @@ public sealed class OffsiteBackupCopier(
                 return true;
             }, CancellationToken.None);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogWarning(exception, "Off-site picture archive error could not be recorded");
         }
@@ -342,6 +350,13 @@ public sealed class OffsiteBackupCopier(
 
     // The write time of the WAL archive part the set carries (wal-archive.sh ship copies it into place after it encrypted the
     // archive, while it holds the WAL lock), or null without one.
+    // Plain bytes per file of the set, so a growing set can be traced to its part (the WAL archive extra, the dump, the files).
+    internal static IReadOnlyDictionary<string, long> PartBytes(VerifiedBackupSet set) =>
+        set.Files.GroupBy(file => file.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Sum(file => file.Stream.Length), StringComparer.Ordinal);
+
+    internal static string PartSizes(VerifiedBackupSet set) =>
+        string.Join(", ", PartBytes(set).OrderByDescending(part => part.Value).Select(part => $"{part.Key}={part.Value}"));
+
     internal static DateTimeOffset? WalShippedAt(VerifiedBackupSet set) =>
         set.Files.FirstOrDefault(file => file.Name.StartsWith("extra/wal/", StringComparison.Ordinal)).Stream is { } stream
             ? new DateTimeOffset(File.GetLastWriteTimeUtc(stream.Name), TimeSpan.Zero)
@@ -379,7 +394,7 @@ public sealed class OffsiteBackupCopier(
         }
     }
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt)
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;
@@ -390,6 +405,7 @@ public sealed class OffsiteBackupCopier(
             state.LastSuccessAt = now;
             state.LastSet = setName;
             state.LastSize = size;
+            OffsiteBackupSettingsService.RecordSetSize(state, setName, size, parts, now);
             state.LastMd5 = md5;
             state.LastExtras = extras;
             state.LastError = null;
@@ -465,12 +481,15 @@ public sealed class OffsiteBackupCopier(
     }
 }
 
-// The worker's loop: once a minute it asks whether a copy is due (the daily 21:00 UTC slot, a retry, or Şimdi Gönder)
-// and runs it under a PostgreSQL advisory lock, so two workers (an overlapping deploy) never copy at once.
+// The worker's loop: once a minute it asks whether a copy is due (the daily 21:00 UTC slot, a retry, or Şimdi Gönder), without
+// any lock; only a due copy takes the PostgreSQL advisory lock OFFSITE1 and asks again under it (another worker may have just
+// copied), so two workers (an overlapping deploy) never copy at once. A tick with nothing due never holds the lock: the WAL
+// delta turn takes the same lock, and a routine check must not make it skip.
 public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<OffsiteBackupWorkerService> logger) : BackgroundService
 {
     // pg_try_advisory_lock key: "OFFSITE1" as ASCII. The WAL delta copier takes the same lock (OffsiteWalDeltaWorkerService).
     internal const long LockKey = 0x4F46465349544531;
+    private static readonly TimeSpan LockRetryPause = TimeSpan.FromSeconds(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -480,7 +499,12 @@ public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {
-            try { await TickAsync(stoppingToken); }
+            try
+            {
+                var result = await TickAsync(scopeFactory, stoppingToken);
+                if (result is not (null or OffsiteBackupRunResult.NotDue or OffsiteBackupRunResult.NotConfigured or OffsiteBackupRunResult.WaitingForSet))
+                    logger.LogInformation("Off-site backup run finished: {Result}", result);
+            }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             // Whatever else goes wrong is logged and tried again: this loop never stops the worker host.
             catch (Exception exception)
@@ -491,20 +515,46 @@ public sealed class OffsiteBackupWorkerService(IServiceScopeFactory scopeFactory
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    private async Task TickAsync(CancellationToken stoppingToken)
+    // One tick. Null when a due copy found the lock held (a WAL delta turn or another worker): the next minute asks again.
+    internal static async Task<OffsiteBackupRunResult?> TickAsync(IServiceScopeFactory scopeFactory, CancellationToken stoppingToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
+        var copier = scope.ServiceProvider.GetRequiredService<OffsiteBackupCopier>();
+        if ((await copier.CheckDueAsync(stoppingToken)).NotRun is { } notRun) return notRun;
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await using var connection = new NpgsqlConnection(db.Database.GetConnectionString());
-        await connection.OpenAsync(stoppingToken);
-        await using (var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection))
-        {
-            command.Parameters.AddWithValue("key", LockKey);
-            if (await command.ExecuteScalarAsync(stoppingToken) is not true) return;
-        }
         // Closing the connection releases the lock.
-        var result = await scope.ServiceProvider.GetRequiredService<OffsiteBackupCopier>().RunIfDueAsync(stoppingToken);
-        if (result is not (OffsiteBackupRunResult.NotDue or OffsiteBackupRunResult.NotConfigured or OffsiteBackupRunResult.WaitingForSet))
-            logger.LogInformation("Off-site backup run finished: {Result}", result);
+        await using var held = await TryLockAsync(db.Database.GetConnectionString(), TimeSpan.Zero, stoppingToken);
+        if (held is null) return null;
+        // Asked again under the lock: a copy another worker finished meanwhile is not due any more.
+        return await copier.RunIfDueAsync(stoppingToken);
+    }
+
+    // Takes OFFSITE1 on a connection of its own, trying again every two seconds for at most `wait`; the returned open connection
+    // holds the lock until it is disposed. Null when the lock stayed held by someone else. Not from the pool (Pooling=false, as
+    // SchedulerLeadership): a pooled connection keeps its session, and with it the lock, until the pool hands it out again.
+    internal static async Task<NpgsqlConnection?> TryLockAsync(string? connectionString, TimeSpan wait, CancellationToken cancellationToken)
+    {
+        var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, ApplicationName = "marketplacehub-offsite-lock" }.ConnectionString);
+        // Handed over only when the lock is taken; every other way out (lock still held, cancellation, a failure) closes it here.
+        var handedOver = false;
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            var deadline = DateTimeOffset.UtcNow + wait;
+            await using var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection);
+            command.Parameters.AddWithValue("key", LockKey);
+            while (await command.ExecuteScalarAsync(cancellationToken) is not true)
+            {
+                var left = deadline - DateTimeOffset.UtcNow;
+                if (left <= TimeSpan.Zero) return null;
+                await Task.Delay(left < LockRetryPause ? left : LockRetryPause, cancellationToken);
+            }
+            handedOver = true;
+            return connection;
+        }
+        finally
+        {
+            if (!handedOver) await connection.DisposeAsync();
+        }
     }
 }

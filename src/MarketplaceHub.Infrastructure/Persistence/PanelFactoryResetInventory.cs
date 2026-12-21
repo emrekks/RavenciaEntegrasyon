@@ -171,8 +171,6 @@ public static class PanelFactoryResetInventory
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
         D("integration.external_effect_records", Jobs), D("integration.reconciliation_catches", Jobs),
         D("integration.full_stock_reconcile_runs", Jobs, "stok ve fiyat kontrolü çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gecelik kontrolün fark ve kanıt satırları"),
-        // ARC-001 exit (20 Dec 2026): nothing writes or reads it any more; the next release drops it, so no reset reads it.
-        K("integration.offer_write_shadow_diffs", "kullanılmayan eski ölçüm tablosu; sonraki sürüm kaldırır"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),
         D("integration.outbox_events", Jobs, "değişiklik olayları (panellere ve önbelleğe giden iç olaylar)"),
         S("integration.connection_backoffs", Jobs, "bağlantıların bekleme süreleri (TenantId yok; bağlantı kimliğiyle)"),
@@ -184,6 +182,8 @@ public static class PanelFactoryResetInventory
         K("integration.webhook_subscriptions", "bağlantının bildirim kaydı (bağlantı ayarı)"),
         K("integration.rate_limit_buckets", "sistem geneli kota kovası; kiracı sütunu yok"),
         K("integration.marketplace_circuits", "sistem geneli devre kesici durumu (API ailesi + hesap, anahtarı karma); kiracı sütunu yok, kendi saklama süresiyle silinir"),
+        K("integration.job_quota_parks", "çalışan kopyalarının kota parkları; kiracı sütunu yok (iş kimliğiyle), biten parkları bir sonraki park siler"),
+        K("integration.quota_full_buckets", "çalışan kopyalarının dolu bulduğu kota kovaları; kiracı sütunu yok (kova ve bağlantı kimliğiyle), kendi süresiyle biter, iş saklama turu siler"),
         K("integration.rate_limit_usage", "sistem geneli dakikalık kota sayacı; kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.shared_reference_lists", "pazaryerinin herkese açık referans listesi (ortak depo, ARC-010); kiracı sütunu yok, bir sıfırlama başka satıcıların da okuduğu listeyi silmez"),
         K("integration.shared_reference_items", "pazaryerinin herkese açık referans listesinin kayıtları (ortak depo, ARC-010); kiracı sütunu yok"),

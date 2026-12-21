@@ -10,7 +10,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
 | **API** (`marketplacehub-api-<n>`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. Tam deploy yeni kopyayı eskisinin yanında açar, eskisini yeni kopya sağlıklı olunca durdurur (OPS-006); her deploy numarayı bir artırır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
-| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
+| **Worker** (`marketplacehub-worker-1`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı, kira toplayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |
 | **PostgreSQL 18.7** (`marketplacehub-postgres-1`) | Tek veritabanı; en çok 150 bağlantı. İş kilitleri ve kota kovaları da burada. | `deploy/compose/compose.yaml` › `postgres` servisi, `max_connections=150` |
 | **migrate** / **backup** | Her deploy'da bir kez çalışan şema göçü konteyneri; yalnız yedek alırken çalışan konteyner. | `deploy/scripts/fast-deploy.sh` › `migrate`; `deploy/compose/compose.yaml` › `migrate` ve `backup` servisleri |
 
@@ -20,10 +20,10 @@ kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Work
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
-alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, açılış toparlaması) yalnız bir worker
-çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`, `LockKey`) tutan lider.
-Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, kira toplayıcı, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
-bekçisi her worker'da kalır) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
+alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, açılış
+toparlaması) yalnız bir worker çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`,
+`LockKey`) tutan lider. Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
+bekçisi her worker'da kalır; zamanlayıcısı kapalı bir worker, `Worker:EnableScheduler=false`, kiraları eskisi gibi kendisi toplar) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
 boştur, o worker hep liderdir ve eskisi gibi çalışır.
 - Kilit havuzdan alınmayan, ayrı bir bağlantıdadır (`Pooling=false`, `application_name=marketplacehub-scheduler-leader`); bağlantı
   kapanınca, süreç ölünce ya da `pg_terminate_backend` ile öldürülünce sunucu kilidi kendiliğinden düşürür. Bağlantı ek olarak
@@ -57,10 +57,100 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   ikinci worker eklendiğinde takipçide sürekli görünmesi normaldir. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
-  kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose'a eklenmesi (bağlantı havuzu ve yuva bölüşümü)
-  bu fazda yapılmadı.
-- Bilinen sınır: lider yaşıyor ve kilidi tutuyor ama bir döngüsü takılmışsa (iptal edilmez, ilerlemez) kilit bunu görmez; bir ilerleme
-  nabzı F2'den (ikinci worker) önce yapılacak iştir. Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik değişince sıfırlanır.
+  kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
+  ("İkinci worker hazırlığı").
+- İlerleme nabzı (21 Aralık 2026, ikinci worker A6): zamanlayıcı döngüsü her turun sonunda (iş üretsin, boş geçsin ya da hata
+  versin) nabız atar (`SchedulerLeadership.cs` › `Pulse`; `SchedulerLeaderLoops.cs` › `RunSchedulerAsync`). Son nabız
+  `Worker:Leadership:ProgressTimeoutSeconds`'tan (varsayılan 600, 60–3600; 0 = kapalı) eskiyse lider kilidi bir döngü hatası gibi
+  bırakır (`The scheduler loop has made no progress for N s`, ardından `Scheduler leadership lost: no scheduler progress`): hiç
+  dönmeyen bir çağrıda takılan zamanlayıcı artık diğer worker'ın zamanlamasını engellemez. Tek worker'da bu yalnız takılmış
+  zamanlayıcının döngülerini yeniden başlatır; çalışan zamanlayıcı her `Worker:SchedulerScanSeconds`'ta (10 sn) nabız atar. Açılış
+  toparlaması nabız saatini durdurmaz (saat döngüler başlarken kurulur). Şerit bekleme alarmının sayacı (`LaneWaitAlarm`) liderlik
+  değişince sıfırlanır.
+- Kira toplayıcı liderde (21 Aralık 2026, `SkippedReaps`): süresi dolan kiraları toplayan döngü (`LaneRuntime.cs` ›
+  `RunLeaseReaperAsync`) lider döngülerindendir (`Worker.Scheduler.cs` › `SchedulerLoops`). Toplanamayan bir satırın art arda atlanma
+  sayısı süreç belleğindedir (`JobLeaseService.cs` › `SkippedReaps`, `MaximumSkippedReaps` = 3 geçişte `LEASE_REAP_FAILED` ile
+  durdurulur); iki worker'da iki toplayıcı bu sayıyı ikiye bölerdi, tek toplayıcıyla bölünmez (lider değişince sayım, yeniden
+  başlatmadaki gibi sıfırlanır). Ölmüş bir worker'ın kiralarını lider toplar; lider ölürse kilidi devralan worker açılış toparlamasında
+  ve sonra 30 sn'de bir toplar.
+
+**İkinci worker hazırlığı** (21 Aralık 2026; kod hazır, canlıda tek worker çalışır, açmak sahibin adımıdır): iki worker aynı
+veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar arası paylaşılan sayımlar.
+- **Açılış ve dönemsel geçişler tek kopyada** (A1): iş olmayan, lider döngüsü de olmayan geçişler bir anda yalnız bir worker
+  kopyasında koşar (`SingleCopyWork.cs` › `SingleCopyWork.TryRunAsync`): pano özeti yenileme (her 15 sn'lik tur), ürün fotoğrafı
+  küçük kopyaları, teklif yazma durumu tohumlama, saatlik kodsuz teklif taraması, ortak referans deposu doldurma ve açılıştaki model
+  hizalaması. Geçişi başlatan kopya kendi havuz dışı bağlantısında (`application_name=marketplacehub-single-copy`) bir advisory
+  kilit alır (anahtarlar sekizer ASCII harf: `RVDASHBD`, `RVMEDIAR`, `RVOFSEED`, `RVOFSCAN`, `RVREFBKF`, `RVMODALN`); kilidi dolu
+  bulan kopya o turu atlar ("another worker copy is running it"), bağlantı kapanınca kilit düşer. Tek worker'da kilit hep boştur,
+  geçişler eskisi gibi koşar (tur başına bir kısa bağlantı fazlası).
+- **Kopya sayısı, havuz ve yuva payı** (A7): `production.env` `MARKETPLACEHUB_WORKER_REPLICAS` (varsayılan 1, en çok 4) hem worker
+  servisinin `scale`'ini hem worker'ın `Worker:Replicas` ayarını verir (`deploy/compose/compose.yaml`). Birden çok kopyada her kopya
+  ana veritabanı havuzunun (`Database:MaxPoolSize`, 55) ve dağıtıcı yuvalarının (şerit şerit `Worker:Dispatcher:Reserved/Share`) payını
+  alır: toplam ÷ kopya, yukarı yuvarlanır, yuvası olan şerit her kopyada en az 1 yuva tutar (`WorkerReplicas.cs` › `Overrides`; iki kopyada
+  havuz 28, kopya başına yuva 12). Kopyaların birlikte çalıştırdığı iş yine en çok tek worker'ınki kadardır (20, şerit şerit; aşağıda
+  "Yuvalar kopyalar arası"); kopyanın kendi payı yalnız havuzunu korur. Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`);
+  açılışta `This worker is one of N copies`. Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma,
+  kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+- **Yuvalar kopyalar arası** (G1, 21 Aralık 2026): dağıtıcı yuvalarını süreç belleğinde sayar (`DispatcherCore`); yukarı yuvarlanan
+  paylarla iki kopya birlikte 24 iş çalıştırabilirdi (tek worker 20), tek yuvalı bir şerit her kopyada bir iş. Birden çok kopyada her
+  dağıtıcı kiralaması bütün filonun yuvalarını da sayar (`JobLaneSlots`; `WorkerReplicas.cs` › `FleetSlots`, bölünmeden önceki
+  `Reserved/Share`, `Worker:Dispatcher:Fleet:*` olarak eklenir): kiralama işleminde, A4'teki `RVLEASEC` kilidinden sonra, her şeritte
+  çalışan işleri `LEASED` satırlardan ve güncel denemelerinin şeridinden (`job_attempts.Lane`) okur (`JobFleetSlots.cs` ›
+  `HasRoomAsync`) ve şeridin tek worker kuralına göre yeri yoksa (kendi ayrılmış yuvasının altında değil ve ortak yuvalar dolu) iş
+  almaz. Kilit her kiralamada alındığı için öbür kopyanın son kiralaması sayılmadan önce işlenmiş olur; filo şerit şerit tek worker'ın
+  çalıştırdığından fazlasını çalıştırmaz. Yer yoksa kiralama boş döner, şerit sayım sonrası "Blocked" olur ve bir iş bitince (her
+  kopyanın "freed" bildirimi) en çok saniyede bir yeniden dener. Tek kopyada `FleetSlots` boştur: kilit, sayım ve ek sorgu yoktur
+  (`SecondWorkerReadinessPostgreSqlTests` › `O1_*`); açılışta `Dispatcher slots are counted over every worker copy`.
+- **Park listesi veritabanında** (A3, göç `20261221140000_AddJobQuotaParks`): kotası için geri verilen iş (`JobLeaseService.cs` ›
+  `ParkForQuotaAsync`) eskiden yalnız park eden kopyanın belleğindeydi (`QuotaParking`); öbür kopya onu hemen kiralayıp yuvasında
+  jetonu beklerdi. Birden çok kopyada parkın bitişi geri verme işleminin içinde `integration.job_quota_parks` tablosuna da yazılır
+  (`JobQuotaParks.cs` › `SaveWithParkAsync`; EF modelinde değil, yalnız ham SQL; aynı deyim biten parkları siler). Her kopyanın
+  kiralaması bu tabloyu da okur (`JobQuotaPark.Shared`, `LaneRuntime.cs` › `QuotaParkNow`): parktaki işi ve kilit grubunda arkasındaki
+  işleri park bitene kadar almaz; şerit bekleme alarmı da onları "parkta" sayar (`LaneWaitMonitor.cs`). `jobs` tablosuna sütun
+  eklenmedi: her iş satırı kaydeden ~425 sözleşme altını (golden) değişirdi. Tek kopyada satır yazılmaz ve okunmaz (koşul sabit
+  `false`); kiralama sorgusu ve şerit bekleme sorgusu tabloyu yine adıyla anar, bu yüzden tablo her kurulumda bulunmalıdır. Biten
+  parklar bir sonraki parkta, bir günden eski olanlar iş saklama turunda silinir (`JobRetentionService.cs` › `PurgeAsync`; iki
+  kopyadan bire dönünce kalan satırlar için). Fabrika sıfırlaması tabloyu sınıflandırılmış olarak bırakır (`PanelFactoryResetInventory`,
+  kiracı sütunu yok). Park bitince park eden kopya hemen uyanır (`QuotaParking.Ended`); öbür kopya işi bir sonraki bildirim ya da
+  dağıtıcı güvenlik turunda (en çok 15 sn) alır.
+- **Mağaza tavanı ve bölmeler kopyalar arası** (A4): mağaza başına tavan (`JobConnectionCap`) ve pazaryeri bölmeleri (`JobBulkhead`)
+  çalışan işleri veritabanındaki `LEASED` satırlardan sayar; tek dağıtıcı bir anda tek iş kiraladığı için süreç içinde tavan
+  aşılmaz, ama iki kopyanın aynı anda kiralaması ikisine de "tavan - 1" gösterebilirdi (tavan + 1). Birden çok kopyada tavanlı
+  her kiralama kendi işleminin başında `pg_advisory_xact_lock` alır (`JobLeaseService.cs` › `CappedLeaseLockKey`, "RVLEASEC";
+  `AcrossProcesses`), commit'te bırakır: sorgu öbür kopyanın kiralaması işlendikten sonraki anlık görüntüyü okur ve tavan iki kopyada
+  da tek dağıtıcıdaki gibi tutar (`MultiWorkerWriteSafetyPostgreSqlTests` › `S5b_*`). Tek kopyada kilit alınmaz. Adalet: mağaza ve
+  kiracı başına çalışan iş sayıları zaten veritabanından okunur (ortak); "en uzun süredir hizmet görmeyen" eşitlik bozucusu
+  (`ConnectionLeaseClock`) kopya başınadır (kabul edildi: sırayı etkiler, tavanı ve kotayı etkilemez).
+- **Süreç içi paylar kopyaya bölünür** (A2): yakın sınırdaki kovalarda arka plan işinin kullanabileceği pay (`QuotaAwareWork.cs` ›
+  `QuotaAwareWorkSettings.BackgroundShareFor`, varsayılan 0,8) her süreçte kovanın önünde duran bir süreç içi kovadır; iki kopyada iki
+  kopyanın arka plan istekleri birlikte kovanın tamamını alır, yeni sipariş okumasına pay kalmazdı. Birden çok kopyada pay kopya sayısına
+  bölünür (iki kopyada 0,4 + 0,4): toplam pay aynı kalır, tek başına çalışan kopyanın arka planı biraz yavaşlar (verim, kota değil).
+  Trendyol'un ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullandığı süreç içi pencereler de kopyanın payını tutar
+  (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek). Kotanın kendisi zaten PostgreSQL'de tek
+  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç
+  önbellekleri. Kovanın dolu olduğu bilgisi artık paylaşılır (aşağıda G3).
+- **Dolu kova bilgisi kopyalar arası** (G3, 21 Aralık 2026, göç `20261221180000_AddQuotaFullBuckets`): kotaya duyarlı kiralama dolu bir
+  kovanın arka plan işlerini kuyrukta tutar (`QuotaPressure`, `JobQuotaHold`); kovanın dolu olduğunu ise jetonunu bekleyen istek
+  öğrenir, yani öbür kopya bilmez ve o işleri yuvasına alıp orada bekletirdi. Birden çok kopyada her kopya 2 sn'de bir
+  (`QuotaFullBuckets.cs` › `SyncAsync`, `LaneRuntime.cs` › `RunQuotaShareAsync`) o an dolu bulduğu kovaları, her birini kullandığını
+  öğrendiği bağlantı + iş türü çiftleriyle `integration.quota_full_buckets` tablosuna yazar (kova ve kopya başına bir satır; dolu
+  kaldıkça yeniler, dolu değilse siler) ve öbür kopyaların satırlarını kendi `QuotaPressure`'ına okur (`ShareFrom`). `Held` ve
+  `IsFull` onları kendi kovaları gibi sayar, aynı kuralla: tutma, bulan kopyada saturasyonu geçmiş bir istek bekledikçe sürer (son
+  bekleyen bitince satır o kopyanın bir sonraki geçişinde silinir, öbür kopya kendi geçişinde kovayı açık görür ve tutulan işleri
+  hemen kiralar), satırın süresini (`QuotaFullBuckets.Lifetime`, 30 sn) hiç aşmaz (ölen ya da veritabanını kaybeden kopyanın
+  satırı kendiliğinden düşer) ve bir iş çalıştırılabilir olduktan en çok `MaximumHold` sonra yine kiralanır. Yalnız arka plan işi
+  tutulur; hiçbir şey iki kez gönderilmez, kota aşılmaz. 429 ile gelen bekleme zaten veritabanındadır (`integration.connection_backoffs`,
+  her kopyanın kiralaması okur). Tabloya yalnız birden çok kopyada yazılır ve okunur; kiralama sorgusu tabloyu anmaz (paylaşılan bilgi
+  bellekte, kiralamaya ek sorgu yok). Bir günden eski satırları iş saklama turu siler (`JobRetentionService.cs` › `PurgeAsync`);
+  fabrika sıfırlaması tabloyu sınıflandırılmış olarak bırakır (`PanelFactoryResetInventory`, kiracı sütunu yok).
+- **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
+  `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
+  adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi
+  sayaçlardır: iki kopyada her kopya kendi satırını yazar, pencere toplamı iki kopyanın satırlarının toplamıdır. İleti metni
+  değişmedi, eski aramalar (ör. `"Unknown":[1-9]`) aynı çalışır; `prod-logs logs worker` iki kopyanın satırlarını zamana göre birleştirir.
+- **İzleme** (A7): healthwatch her worker kopyasının sağlığına, çalışan kopya sayısına (`worker copies running N of M`) ve tek
+  zamanlayıcı liderine (`scheduler leaders N (expected 1)`, lider kilidini tutan oturum sayısı) bakar; dağıtım (`lib.sh` ›
+  `wait_for_worker_health`) her kopyanın sağlıklı olmasını bekler. Betikler kopyaları adla değil compose etiketiyle bulur.
 
 ## 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._
@@ -68,8 +158,11 @@ _Son doğrulama: 9 Aralık 2026._
 Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Deploy → sunucuda fast-deploy → canlı.**
 
 1. **Ship betiği** (`.claude/skills/ship/ship.sh`) ve **Ship iş akışı** (`.github/workflows/ship.yml`): betik commit'i
-   `codex/<konu>`'ya iter ve Ship iş akışını o sha için başlatıp sonuna kadar izler; iş akışı Validate'i bekler, GitHub kuyruğunda
-   (`.github/ship/queue.sh`) sırasını bekler, `main`'i yalnız `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar.
+   `codex/<konu>`'ya iter ve Ship iş akışını o sha için başlatıp sonuna kadar izler; iş akışı GitHub kuyruğunda
+   (`.github/ship/queue.sh`) sırasını beklerken dalın Validate'ine bakar (kırmızıysa durur). Birlikte bekleyen yayınlar kendiliğinden tek
+   **tren** olur (`.github/ship/train.sh`): kilidi alan yayın bekleyenleri yanına alır, hepsini `main` ile birleştiren tek commit bir kez
+   doğrulanır, `main`'e bir kez itilir ve tek Deploy hepsini canlıya çıkarır. `main` yalnız `git merge-base --is-ancestor origin/main <sha>`
+   doğruysa ileri sarılır.
    Kuyruk tektir: betiğin yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`) `main`'e dokunmadan önce aynı kuyruğun
    kilidini alır. Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
@@ -399,7 +492,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
-| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Healthwatch ikisini de izler |
+| WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Gece setinin WAL ek paketi 21 Aralık 2026'dan beri yalnız en yeni tabanı ve tabanın kendi WAL'ını taşır (tabandan sonrası 15 dakikalık artıklarda; PITR için set + `wal-delta` klasörü birlikte gerekir) ve Drive saklaması 7 gündür. Setin her parçasının boyu kopya satırında ve durumda tutulur; son setlerin büyümesiyle Drive 2 geceden kısa sürede dolacaksa aynı bildirim çıkar (RUNBOOK-GERI-ALMA bölüm 9a). Healthwatch ikisini de izler |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
 (canlı, 12 Kas 22:10Z) Zamanlayıcılar doğru; disk %49 (94 / 193 GB). Yedek klasöründe yalnız 5 set var (hepsi 12 Kas
@@ -467,6 +560,21 @@ _Son doğrulama: 9 Aralık 2026._
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
   Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
+  durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
+  ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
+  Entegrasyon Durumu'ndan ve zildeki iş uyarısından çıkar. Sonradan yeniden başarısız olan işin işareti geçersizleşir.
+  Yalnız Sahip ve Yönetici işaretler (`JobAckControl.tsx` › `JobAckControl`; uçlar `JobEndpoints.cs` › `/acknowledgements`).
+  - İşaret anında görünür: satır sönük tona geçer, durumun yanında **Geri Al** düğmesi, altında "Görüldü, 21.12 03:59, kişi"
+    satırı çıkar; Hata sayısı ve yanındaki "(N görüldü)" sunucunun cevabını beklemeden değişir. Bir bildirim ne olduğunu
+    söyler ve kendi **Geri Al** düğmesini taşır (`use-job-acknowledgement.tsx` › `useJobAcknowledgement`).
+  - **Tümü Görüldü N**: listenin süzgeçlerindeki (zaman aralığı, platform, kategori ve yön, durum çipi ya da ayrıntılı Durum)
+    bütün görülmemiş hataları, onay sorduktan sonra sunucuda 500'erli partilerle işaretler, bir basışta en çok 5.000; bildirim
+    kaç hatanın işaretlendiğini söyler. N, Hata sayısıyla aynı sayımdan gelir. Arama kutusu doluyken düğme çıkmaz, çünkü arama
+    yalnız tarayıcıdaki listeyi süzer (`JobAcknowledgements.cs` › `MarkMatchingAsync`; uç `JobEndpoints.cs` › `/acknowledgements/matching`).
+  - **Görülenleri Gizle**: görüldü işaretli hataları listeden çıkarır. Süzme sunucudadır (`/jobs/page` üzerinde `hideSeen=true`,
+    `JobOperationsService.cs` › `FilteredJobs`), seçim adreste `?gorulen=gizle` olarak kalır; varsayılan kapalıdır, her şey listelenir.
+    Hata sayısı değişmez, sayfa altındaki toplam görülenleri saymaz. Model satırı, görülmemiş bir işi oldukça bütün kartlarıyla kalır.
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
   gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
@@ -565,7 +673,7 @@ _Son doğrulama: 9 Aralık 2026._
   `settledSendJobs`.)
 
 ## 6.11 Kayıt kancaları: bir `SaveChanges` yazılan satırlardan başka ne yapar
-_Son doğrulama: 17 Aralık 2026 (değişiklik tespiti `ChangeDetection` adımına alındı, `AppendOnlyGuard` tek geçiş, sürecin ilk kaydı bütçe uyarısı yazmaz; önceki: 10 Aralık 2026, büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; ARC-002 kapanış faz A: hata politikası tablosu, adım başına süre bütçesi ve atlama envanteri; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
+_Son doğrulama: 21 Aralık 2026 (süre bütçeleri kalıcı değer sayıldı, ölçüm ailesi kapandı; önceki: 17 Aralık 2026, değişiklik tespiti `ChangeDetection` adımına alındı, `AppendOnlyGuard` tek geçiş, sürecin ilk kaydı bütçe uyarısı yazmaz; önceki: 10 Aralık 2026, büyük iş 7: faz F0 görünürlük; F2 iş meta verisi, F3 alıcı türü ve F4 müşteri arama adı kancaları kalktı, `AppendOnlyGuard` öne alındı; ARC-002 kapanış faz A: hata politikası tablosu, adım başına süre bütçesi ve atlama envanteri; davranış değişti: fabrikasız (elle kurulmuş) iş artık `SaveChanges`te reddedilir)._
 
 Panelin veritabanı bağlamı (`AppDbContext`) her kayıtta, çağıranın görmediği adımlar da çalıştırır: değişen satırlardan
 türetilen sütunlar, değişiklik olayları, korumalar, model bağları, zil bildirimleri. Bu adımların **tek listesi**, adları,
@@ -630,7 +738,7 @@ ve **Bookkeeping** (bellek içi defter tutma). Politikası "kaydı düşürür"t
 taşır; testi henüz olmayanlar testteki açık boşluk listesindedir (yalnız kısalır). Her adımın süre bütçesi aynı tablodadır
 (`BudgetMs`): adım bütçeyi aşarsa `marketplacehub.persistence.save_hook.over_budget` sayacı artar (etiket `hook` = adım adı) ve adım başına
 dakikada en çok bir uyarı günlüğe yazılır ("SaveChanges step … took … ms, over its budget of … ms"; satır, kiracı ya da değer yok). Bütçeler
-başlangıç değerleridir ve canlı `save_hook.duration` okumasıyla ayarlanır (sahip adımı; gözden geçirme tarihi `ShadowCodeRegistryArchitectureTests` tablosundadır). Sakin bir sunucuda bile aşılabilirler: 10–17 Aralık 2026'da 50 ms'lik `AppendOnlyGuard` bütçesi API'de 27, worker'da 63 kez aşıldı (en çok 139 ve 338 ms). API'deki aşımların çoğu sürecin ilk kaydıydı (soğuk başlangıç), worker'dakiler binlerce satır izleyen kayıtlardı (dokuz tam tarama). Bu yüzden değişiklik tespiti kendi adımında (`ChangeDetection`, 250 ms) ölçülür ve sürecin **ilk kaydı** bütçe uyarısı yazmaz: süre ölçümü ve `over_budget` sayacı o kayıtta da yazılır, yalnız günlük uyarısı atlanır (kayıt ilk mi, ilk adımı `ChangeDetection` başlarken `SaveHookBudget.TakeFirstSave` ile belirlenir).
+yalnız alarm eşiğidir, hiçbir kaydı durdurmaz. 10 Aralık'ta başlangıç değeri olarak kondu, 21 Aralık 2026'da kalıcı değer sayıldı ve ölçüm ailesi (`save-hook-budgets`) `ShadowCodeRegistryArchitectureTests` tablosundan çıktı: 17 Aralık düzeltmesinden sonra (18–21 Aralık) API hiç bütçe uyarısı yazmadı, worker 6 yazdı; hepsi 50 ms'lik adımlarda (en çok 69 ms, dördü gece 21:00Z geçişlerinde), 250 ms ve üstü bütçeli adımlarda hiç yok. Canlıda histogramın dışa aktarıcısı olmadığından adımların olağan süresi bilinmiyor; daha sıkı bütçe tahmin olurdu. Bütçe değişikliği artık sıradan ayardır (`SaveHookPolicies.cs`). Sakin bir sunucuda bile aşılabilirler: 10–17 Aralık 2026'da 50 ms'lik `AppendOnlyGuard` bütçesi API'de 27, worker'da 63 kez aşıldı (en çok 139 ve 338 ms). API'deki aşımların çoğu sürecin ilk kaydıydı (soğuk başlangıç), worker'dakiler binlerce satır izleyen kayıtlardı (dokuz tam tarama). Bu yüzden değişiklik tespiti kendi adımında (`ChangeDetection`, 250 ms) ölçülür ve sürecin **ilk kaydı** bütçe uyarısı yazmaz: süre ölçümü ve `over_budget` sayacı o kayıtta da yazılır, yalnız günlük uyarısı atlanır (kayıt ilk mi, ilk adımı `ChangeDetection` başlarken `SaveHookBudget.TakeFirstSave` ile belirlenir).
 
 **Kancaları atlayan yazımlar.** `ExecuteUpdate`/`ExecuteDelete` ve ham SQL yazarları bu adımları çalıştırmaz.
 `HookedTableBulkWriteArchitectureTests.Allowed` bunları sayar ve artmasına izin vermez (atlama, anahtar ve dosya sayısının tavanları `HookBypassInventoryArchitectureTests` içinde sabit olarak durur ve yalnız düşer; sayı bu belgede tekrarlanmaz);

@@ -45,16 +45,7 @@ public sealed partial class ProductMediaWriteService
         var assets = await db.FileAssets
             .Where(asset => asset.TenantId == tenantId && (storedAssetIds.Contains(asset.Id) || externalUrls.Contains(asset.RelativePath)))
             .ToListAsync(cancellationToken);
-        var activeTenantMediaAssetIds = storedAssetIds.Count == 0
-            ? new HashSet<Guid>()
-            : (await db.ProductMedia.AsNoTracking()
-                .Where(media => media.TenantId == tenantId && storedAssetIds.Contains(media.FileAssetId) && media.Status == "ACTIVE")
-                .Select(media => media.FileAssetId)
-                .Distinct()
-                .ToListAsync(cancellationToken)).ToHashSet();
-        // A size chart generated for this card ("Kullan") has no picture row yet; its save attaches it. Any of the card's
-        // tries counts, not only the newest: Kullan, then Yeniden Oluştur without using it, then Kaydet (O8).
-        activeTenantMediaAssetIds.UnionWith(await SizeCharts.SizeChartService.GeneratedForProductAsync(db, tenantId, productId, storedAssetIds, cancellationToken));
+        var activeTenantMediaAssetIds = await ActiveMediaAssetIdsAsync(tenantId, productId, storedAssetIds, cancellationToken);
         var assetsById = assets.ToDictionary(asset => asset.Id);
         var assetsByUrl = assets.Where(asset => externalUrls.Contains(asset.RelativePath)).ToDictionary(asset => asset.RelativePath, StringComparer.Ordinal);
         var desiredAssets = new List<FileAsset>(references.Count);
@@ -71,25 +62,7 @@ public sealed partial class ProductMediaWriteService
 
             var url = reference.Url!;
             if (!assetsByUrl.TryGetValue(url, out var remoteAsset))
-            {
-                var uri = new Uri(url, UriKind.Absolute);
-                var fileName = Path.GetFileName(uri.AbsolutePath);
-                remoteAsset = new FileAsset
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenantId,
-                    Classification = "PRODUCT_MEDIA_URL",
-                    RelativePath = url,
-                    OriginalNameSafe = string.IsNullOrWhiteSpace(fileName) ? null : fileName[..Math.Min(fileName.Length, 256)],
-                    MimeType = "image/remote",
-                    SizeBytes = 0,
-                    Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))),
-                    Status = "ACTIVE",
-                    CreatedAt = now
-                };
-                db.FileAssets.Add(remoteAsset);
-                assetsByUrl[url] = remoteAsset;
-            }
+                assetsByUrl[url] = remoteAsset = AddRemoteUrlAsset(tenantId, url, now);
             else if (remoteAsset.Classification != "PRODUCT_MEDIA_URL")
                 return ServiceResult<int>.Fail("PRODUCT_MEDIA_URL_CONFLICT", "Bu URL farklı bir dosya sınıfında kayıtlı.", 409);
             else { remoteAsset.Status = "ACTIVE"; remoteAsset.ArchivedAt = null; }
@@ -187,5 +160,44 @@ public sealed partial class ProductMediaWriteService
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ServiceResult<int>.Ok(desiredMedia.Count);
+    }
+
+    // The stored pictures the save may name: assets with an active picture row of this tenant, and size charts generated for
+    // this card that have no picture row yet.
+    private async Task<HashSet<Guid>> ActiveMediaAssetIdsAsync(Guid tenantId, Guid productId, HashSet<Guid> storedAssetIds, CancellationToken cancellationToken)
+    {
+        var activeTenantMediaAssetIds = storedAssetIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await db.ProductMedia.AsNoTracking()
+                .Where(media => media.TenantId == tenantId && storedAssetIds.Contains(media.FileAssetId) && media.Status == "ACTIVE")
+                .Select(media => media.FileAssetId)
+                .Distinct()
+                .ToListAsync(cancellationToken)).ToHashSet();
+        // A size chart generated for this card ("Kullan") has no picture row yet; its save attaches it. Any of the card's
+        // tries counts, not only the newest: Kullan, then Yeniden Oluştur without using it, then Kaydet (O8).
+        activeTenantMediaAssetIds.UnionWith(await SizeCharts.SizeChartService.GeneratedForProductAsync(db, tenantId, productId, storedAssetIds, cancellationToken));
+        return activeTenantMediaAssetIds;
+    }
+
+    // A new file asset row for an external picture URL the scope did not hold yet.
+    private FileAsset AddRemoteUrlAsset(Guid tenantId, string url, DateTimeOffset now)
+    {
+        var uri = new Uri(url, UriKind.Absolute);
+        var fileName = Path.GetFileName(uri.AbsolutePath);
+        var remoteAsset = new FileAsset
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            Classification = "PRODUCT_MEDIA_URL",
+            RelativePath = url,
+            OriginalNameSafe = string.IsNullOrWhiteSpace(fileName) ? null : fileName[..Math.Min(fileName.Length, 256)],
+            MimeType = "image/remote",
+            SizeBytes = 0,
+            Sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))),
+            Status = "ACTIVE",
+            CreatedAt = now
+        };
+        db.FileAssets.Add(remoteAsset);
+        return remoteAsset;
     }
 }

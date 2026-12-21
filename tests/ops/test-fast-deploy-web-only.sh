@@ -114,15 +114,27 @@ cat > "$bin/sudo" <<'STUB'
 [[ "${1:-}" != -n ]] || shift
 exec "$@"
 STUB
+# FAKE_FRONTEND_FAILURES: the frontend root answers "could not connect" (curl exit 7) that many times first (a caddy
+# that does not listen yet); "always" never serves it. Every call's arguments go to $FAKE_DOCKER_STATE/curl-calls.
 cat > "$bin/curl" <<'STUB'
 #!/usr/bin/env bash
+echo "curl $*" >> "$FAKE_DOCKER_STATE/curl-calls"
 for arg in "$@"; do
   case "$arg" in
     */health/ready) printf 200; exit 0 ;;
   esac
 done
 last="${*: -1}"
-[[ "$last" == */ ]] && printf '<div id="root"></div><script src="/assets/a.js"></script>'
+if [[ "$last" == */ ]]; then
+  failures="${FAKE_FRONTEND_FAILURES:-0}" counter="$FAKE_DOCKER_STATE/frontend-tries"
+  tries=$(( $(cat "$counter" 2>/dev/null || echo 0) + 1 ))
+  echo "$tries" > "$counter"
+  if [[ "$failures" == always ]] || (( tries <= failures )); then
+    echo "curl: (7) Failed to connect to panel.invalid port 443 after 0 ms: Could not connect to server" >&2
+    exit 7
+  fi
+  printf '<div id="root"></div><script src="/assets/a.js"></script>'
+fi
 exit 0
 STUB
 # nice and ionice only note that they were used and run the command (audit OPS-007: the builds run at a low priority).
@@ -218,6 +230,8 @@ serve() {
 run_deploy() {
   local status=0 output
   : > "$state/calls"
+  : > "$state/curl-calls"
+  rm -f -- "$state/frontend-tries"
   git -C "$repo" checkout --quiet "$1"
   output="$(PATH="$bin:$PATH" FAKE_DOCKER_STATE="$state" DEPLOY_REVISION="$1" RAVENCIA_DEPLOY_STATE_DIR="$work/deploy-logs" \
     MARKETPLACEHUB_SITE_ADDRESS=https://panel.invalid bash "$repo/deploy/scripts/fast-deploy.sh" 2>&1)" || status=$?
@@ -296,6 +310,33 @@ result="$(run_deploy "$rev_switch")"
 assert_contains "$result" "exit=0" "MARKETPLACEHUB_API_ROLLOVER=false is a valid setting"
 assert_contains "$result" "Release path: web-only." "a web-only release stays web-only with the rollover off"
 echo x > "$repo/deploy/secrets/production.env"
+
+echo "fast-deploy frontend check after caddy is recreated"
+serve "$rev_switch"
+rev_flaky="$(change src/MarketplaceHub.Web/src/app.ts flaky)"
+result="$(FAKE_FRONTEND_FAILURES=3 RAVENCIA_FRONTEND_RETRY_SECONDS=0 run_deploy "$rev_flaky")"
+curl_calls="$(cat "$state/curl-calls")"
+assert_contains "$result" "exit=0" "a caddy that listens only after three tries still passes the check"
+assert_contains "$result" "Frontend served after 4 attempts." "the check waited for the edge instead of giving up"
+assert_not_contains "$result" "Automatic rollback" "a late caddy does not roll a good release back"
+assert_contains "$curl_calls" "--resolve panel.invalid:443:127.0.0.1" "the frontend check enters the edge through loopback, not DNS"
+assert_not_contains "$(grep -v -- '--resolve' "$state/curl-calls" || true)" "curl" "no edge check depends on DNS"
+assert_contains "$curl_calls" "https://panel.invalid/assets/a.js" "the asset is fetched under the real site name (SNI and Host unchanged)"
+assert_eq "marketplacehub-edge:manual-${rev_flaky:0:12}" "$(cat "$state/caddy.image")" "the new edge keeps serving"
+
+serve "$rev_flaky"
+rev_broken="$(change src/MarketplaceHub.Web/src/app.ts broken)"
+result="$(FAKE_FRONTEND_FAILURES=always RAVENCIA_FRONTEND_WAIT_SECONDS=2 RAVENCIA_FRONTEND_RETRY_SECONDS=0.2 run_deploy "$rev_broken")"
+assert_contains "$result" "Frontend root marker was not served." "a frontend that never comes up fails with the same message"
+assert_contains "$result" "Frontend check gave up after" "the give-up line names the attempts"
+assert_contains "$result" "Release ${rev_broken:0:12} did not start or failed verification (exit code 1)." "the release fails verification"
+assert_contains "$result" "Automatic rollback: returning to ${rev_flaky:0:12}" "a release that keeps failing is rolled back as before"
+assert_contains "$result" "exit=1" "the failed deploy exits non-zero"
+if (( $(cat "$state/frontend-tries") > 1 )); then pass "the check retried before giving up"; else fail "the check retried before giving up"; fi
+assert_eq "$rev_flaky" "$(cat "$work/deploy-logs/.last-success")" "the failed release is not recorded as verified"
+# shellcheck disable=SC2016 # literal text of rollback.sh
+assert_contains "$(cat "$repository_root/deploy/scripts/rollback.sh")" 'verify_stack "${MARKETPLACEHUB_SITE_ADDRESS' \
+  "the rollback's own post-check is the same verify_stack (loopback, waits for caddy)"
 
 echo "fast-deploy falls back to the full path"
 serve "$rev_three"

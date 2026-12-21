@@ -4,7 +4,8 @@ set -Eeuo pipefail
 # Five-minute health watch (ravencia-healthwatch.timer), around the clock:
 #   - GET /health/ready and /health/queues through the edge, entered via loopback
 #     (the edge answers them only to private source addresses);
-#   - the Worker container's heartbeat health;
+#   - every Worker copy's heartbeat health, the number of copies running against MARKETPLACEHUB_WORKER_REPLICAS (default 1)
+#     and exactly one scheduler leader (the session holding SchedulerLeadership's advisory lock);
 #   - the TLS certificate's remaining days (RAVENCIA_CERT_ALERT_DAYS, default 14; lib.sh tls_certificate_problem);
 #   - root disk use (RAVENCIA_DISK_ALERT_PERCENT, default 85), PostgreSQL client
 #     connections against max_connections (RAVENCIA_DB_CONNECTION_ALERT_PERCENT,
@@ -130,8 +131,19 @@ else
     write_state order_reads_failing_runs 0
   fi
 fi
-worker_health="$(container_health worker)"
-[[ "$worker_health" == "healthy" ]] || problems+=("worker $worker_health")
+# Every worker copy (A7, MARKETPLACEHUB_WORKER_REPLICAS, default 1) runs and is healthy: fewer running copies than set is a
+# problem of its own, so a second copy that stopped is not hidden behind a healthy first one.
+worker_replicas="${RAVENCIA_WORKER_REPLICAS:-$(read_env_or MARKETPLACEHUB_WORKER_REPLICAS 1 2>/dev/null || echo 1)}"
+[[ "$worker_replicas" =~ ^[1-9]$ ]] || worker_replicas=1
+mapfile -t worker_ids < <(running_service_containers worker)
+if ((${#worker_ids[@]} == 0)); then
+  worker_health="$(container_health worker)"
+  problems+=("worker $worker_health")
+else
+  worker_health="$(workers_health "${worker_ids[@]}")"
+  [[ "$worker_health" == "healthy" ]] || problems+=("worker $worker_health")
+  ((${#worker_ids[@]} >= worker_replicas)) || problems+=("worker copies running ${#worker_ids[@]} of $worker_replicas")
+fi
 api_health="$(container_health api)"
 [[ "$api_health" == "healthy" ]] || problems+=("api $api_health")
 
@@ -158,6 +170,16 @@ if [[ -n "$postgres_id" ]]; then
     max_connections="${BASH_REMATCH[2]}"
     if (( max_connections > 0 && connections * 100 >= max_connections * connection_limit_percent )); then
       problems+=("PostgreSQL connections ${connections}/${max_connections} (limit ${connection_limit_percent}%)")
+    fi
+  fi
+  # One scheduler leader (SchedulerLeadership.LockKey "RVSCHEDU" = 5933021107547620437): with the worker running exactly one
+  # session holds the lock. 0 is a scheduler that runs nowhere (every worker refused, or none running); more than one cannot
+  # happen with one key, so it would mean a broken check. Empty when PostgreSQL does not answer (left to the checks above).
+  if ((${#worker_ids[@]} > 0)); then
+    leaders="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -U marketplacehub -d marketplacehub -At -c \
+      "select count(*) from pg_locks where locktype = 'advisory' and granted and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) = 5933021107547620437" 2>/dev/null || true)"
+    if [[ "$leaders" =~ ^[0-9]+$ ]] && (( leaders != 1 )); then
+      problems+=("scheduler leaders $leaders (expected 1)")
     fi
   fi
   # WAL archive (VERITABANI-DAGITIM-8; only once archive_mode is on, docs/RUNBOOK-GERI-ALMA.md section 9a): a failing

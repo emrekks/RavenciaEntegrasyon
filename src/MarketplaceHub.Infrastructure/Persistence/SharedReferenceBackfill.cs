@@ -151,8 +151,13 @@ public sealed class SharedReferenceBackfillService(IServiceScopeFactory scopes, 
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var summary = await SharedReferenceBackfill.RunAsync(db, timeProvider, logger, SchedulerTimingSettings.From(configuration), stoppingToken);
-            SharedReferenceBackfill.Report(logger, summary, watch.ElapsedMilliseconds);
+            // Second worker (A1): one copy fills; another that starts meanwhile leaves the pass to it.
+            var ran = await SingleCopyWork.TryRunAsync(db, SingleCopyWork.SharedReferenceFill, async token =>
+            {
+                var summary = await SharedReferenceBackfill.RunAsync(db, timeProvider, logger, SchedulerTimingSettings.From(configuration), token);
+                SharedReferenceBackfill.Report(logger, summary, watch.ElapsedMilliseconds);
+            }, stoppingToken);
+            if (!ran) logger.LogInformation("Shared reference backfill skipped: another worker copy is running it");
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {

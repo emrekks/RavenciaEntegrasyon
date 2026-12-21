@@ -138,7 +138,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                         logger.LogInformation("Issue retention resolved {Count} {Code} issue(s): {Reason}", count, code, reason);
                     logger.LogInformation("Issue retention orphan pass resolved {Count} issue(s) in all", orphaned.Values.Sum());
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                 {
                     logger.LogError(exception, "Issue retention could not run the orphaned issue pass; it tries again in the next pass");
                 }
@@ -237,7 +237,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                 var settled = await BackgroundRunSweep.SweepAsync(runScope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System, token);
                 if (settled > 0) logger.LogInformation("Background run sweep closed or ended {Count} item(s) or run(s)", settled);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
             {
                 logger.LogError(exception, "Background run sweep failed");
             }
@@ -249,7 +249,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                 var told = await RunningSendNotices.RaiseAsync(sendScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
                 if (told > 0) logger.LogInformation("Send end notices: {Count} bell notice(s) written", told);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
             {
                 logger.LogError(exception, "Send end notices failed");
             }

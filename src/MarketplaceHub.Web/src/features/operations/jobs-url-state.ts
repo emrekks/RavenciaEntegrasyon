@@ -4,7 +4,7 @@ import type { JobListTimeRange } from './job-list-query'
 import type { JobDirection } from './job-presentation'
 
 // İşlem Takibi's filters and page live in the address (W16), so Back, a refresh or a shared link opens the same view.
-//   ?kategori=siparis&yon=yazma&durum=hata,bekliyor&statu=DEAD&aralik=7g&ara=corr&sayfa=2&adet=50&platform=trendyol
+//   ?kategori=siparis&yon=yazma&durum=hata,bekliyor&statu=DEAD&aralik=7g&ara=corr&sayfa=2&adet=50&platform=trendyol&gorulen=gizle
 // Every default is left out of the address. `platform` keeps its own reader (job-list-query.ts).
 
 export type JobStatusChip = 'success' | 'running' | 'waiting' | 'error' | 'cancelled'
@@ -17,6 +17,8 @@ export type JobsViewState = {
   status: '' | JobStatusCode
   timeRange: JobListTimeRange
   search: string
+  /** "Görülenleri Gizle" (?gorulen=gizle): failed jobs marked as seen are left out; off by default (everything listed). */
+  hideSeen: boolean
   page: number
   pageSize: number
 }
@@ -48,6 +50,7 @@ export function readJobsViewState(params: URLSearchParams): JobsViewState {
     status: (statusCodes as readonly string[]).includes(status) ? status as JobStatusCode : '',
     timeRange: fromSlug(rangeSlugs, params.get('aralik'), '24h'),
     search: (params.get('ara') ?? '').slice(0, 200),
+    hideSeen: params.get('gorulen') === 'gizle',
     page: Number.isInteger(page) && page > 1 ? page : 1,
     pageSize: (jobPageSizes as readonly number[]).includes(pageSize) ? pageSize : storedPageSize('jobs', jobPageSizes, defaultPageSize)
   }
@@ -68,6 +71,7 @@ export function writeJobsViewState(current: URLSearchParams, patch: Partial<Jobs
   set('statu', next.status)
   set('aralik', rangeSlugs[next.timeRange])
   set('ara', next.search)
+  set('gorulen', next.hideSeen ? 'gizle' : '')
   set('sayfa', next.page > 1 ? String(next.page) : '')
   set('adet', next.pageSize !== defaultPageSize ? String(next.pageSize) : '')
   return params

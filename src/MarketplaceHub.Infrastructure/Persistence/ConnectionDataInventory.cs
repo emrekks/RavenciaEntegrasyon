@@ -39,8 +39,4 @@ public static class ConnectionDataInventory
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
         "sales.cargo_provider_mappings",
     ];
-
-    // ARC-001 exit (20 Dec 2026): the offer write model's measurement table, which nothing writes or reads any more; the next
-    // release drops it. A reset no longer touches it, so the drop never meets a reset of this release.
-    public static readonly IReadOnlyList<string> Unused = ["integration.offer_write_shadow_diffs"];
 }

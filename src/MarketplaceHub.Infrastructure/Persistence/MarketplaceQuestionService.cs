@@ -494,65 +494,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_STALE", "Bu soru başka bir işlem tarafından güncellendi.", 409); }
 
-        AdapterResult<RemoteQuestionReportResult> sent;
-        var handedToPort = false;
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            handedToPort = true;
-            sent = await port.ReportQuestionAsync(context, question.ExternalQuestionId, question.Kind, new(reason.Code, reason.Label, note), cancellationToken);
-        }
-        catch (Exception exception) when (!handedToPort || NeverReachedMarketplace(exception))
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = QuestionReportAudit.Failed,
-                TargetType = QuestionReportAudit.TargetType,
-                TargetId = target,
-                Reason = auditReason,
-                CorrelationId = correlationId,
-                CreatedAt = timeProvider.GetUtcNow()
-            });
-            await db.SaveChangesAsync(CancellationToken.None);
-            return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_REPORT_NOT_SENT", "Bildirim pazaryerine gönderilemedi; yeniden deneyebilirsiniz.", 503);
-        }
-        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException or TimeoutException)
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = QuestionReportAudit.Unknown,
-                TargetType = QuestionReportAudit.TargetType,
-                TargetId = target,
-                Reason = auditReason,
-                CorrelationId = correlationId,
-                CreatedAt = timeProvider.GetUtcNow()
-            });
-            await db.SaveChangesAsync(CancellationToken.None);
-            logger.LogWarning(exception, "Soru bildiriminin uzak sonucu kesinleşmedi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}", tenantId, question.ConnectionId, question.Id);
-            return ServiceResult<MarketplaceQuestionView>.Fail("QUESTION_REPORT_RESULT_UNKNOWN", "Bildirim isteği kesildi; sonuç bir sonraki soru çekiminde görünecek.", 409);
-        }
-        if (!sent.IsSuccess)
-        {
-            var uncertain = sent.Error!.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx;
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = uncertain ? QuestionReportAudit.Unknown
-                : QuestionReportAudit.Failed,
-                TargetType = QuestionReportAudit.TargetType,
-                TargetId = target,
-                Reason = Truncate($"{auditReason};{sent.Error.Code}"),
-                CorrelationId = correlationId,
-                CreatedAt = timeProvider.GetUtcNow()
-            });
-            await db.SaveChangesAsync(CancellationToken.None);
-            return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.SafeMessage, sent.Error.HttpStatus ?? 502);
-        }
+        var failure = await QuestionReportSender.SendAsync(db, port, timeProvider, logger, tenantId, userId, question, context, reason, note, target, auditReason, correlationId, cancellationToken);
+        if (failure is not null) return failure;
 
         question.Status = capability.ResultStatus ?? question.Status;
         question.BumpVersion();
@@ -570,8 +513,6 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         await db.SaveChangesAsync(CancellationToken.None);
         logger.LogInformation("Soru pazaryerine bildirildi. TenantId: {TenantId}, ConnectionId: {ConnectionId}, QuestionId: {QuestionId}, Reason: {Reason}", tenantId, question.ConnectionId, question.Id, reason.Code);
         return ServiceResult<MarketplaceQuestionView>.Ok(await WithProductImageAsync(tenantId, Map(question, connection.PlatformCode, connection.DisplayName), cancellationToken));
-
-        static string Truncate(string value) => value.Length <= 512 ? value : value[..512];
     }
 
     // True when the answer certainly did not leave: the connection to the marketplace could not even be opened

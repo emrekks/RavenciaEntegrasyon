@@ -34,6 +34,10 @@ x-app: &app
     TrendyolEFaturam__OutgoingInvoiceStatusPath: ${MARKETPLACEHUB_EFATURAM_EINVOICE_STATUS_PATH:-}
     # Invoice link sent to the marketplaces (MarketplaceInvoiceLinkPolicy): Provider = E-Faturam's permanent URL (default), Panel = the panel's public link.
     Invoicing__MarketplaceInvoiceLink: ${MARKETPLACEHUB_INVOICE_LINK_SOURCE:-Provider}
+    # Second worker (A7): how many worker copies run (the worker service's scale below reads the same variable); each copy takes
+    # its share of the database pool and the dispatcher slots (WorkerReplicas). Default 1; the owner sets
+    # MARKETPLACEHUB_WORKER_REPLICAS=2 in production.env (docs/RUNBOOK-GERI-ALMA.md section 17). The api ignores it.
+    Worker__Replicas: "${MARKETPLACEHUB_WORKER_REPLICAS:-1}"
     Worker__HealthFile: /tmp/marketplacehub-worker-heartbeat
     Worker__HealthStaleAfterSeconds: "120"
     Storage__Root: /var/lib/marketplacehub/files
@@ -84,7 +88,9 @@ services:
     # Pools: API 25 (app_db_connection.txt), Worker 55 (Database:MaxPoolSize in its
     # appsettings.json overrides the file), each shared rate limiter 5, and one connection outside the pools
     # per worker for the scheduler leadership lock (Worker:Leadership, unpooled). About 93 in
-    # total, so 150 leaves room for LISTEN, migrate, backup and psql sessions.
+    # total, so 150 leaves room for LISTEN, migrate, backup and psql sessions. With two worker copies
+    # (MARKETPLACEHUB_WORKER_REPLICAS=2) each copy's main pool is 28 (WorkerReplicas: 55 / 2 rounded up), so
+    # the total stays about where it is; the small pools (lease writes 5, rate limiter 5, circuits 3) double.
     # Sized for the 16 GiB host (Hostinger KVM 4, since 3 Nov 2026): a 6 GiB container limit with 1.5 GiB of
     # shared_buffers leaves room for query memory (on the 8 GiB host a 1 GiB limit got PostgreSQL killed by the
     # out-of-memory killer four times on 20 Oct 2026); effective_cache_size counts the host page cache the database
@@ -202,6 +208,9 @@ services:
   worker:
     <<: *app
     command: ["worker/MarketplaceHub.Worker.dll"]
+    # Copies of the worker (A7): 1 unless production.env sets MARKETPLACEHUB_WORKER_REPLICAS (at most 4, WorkerReplicas.Maximum).
+    # They are named marketplacehub-worker-1, -2, ...; scripts find them by their Compose labels (lib.sh running_service_containers).
+    scale: ${MARKETPLACEHUB_WORKER_REPLICAS:-1}
     # Sistem Ayarları › Google Drive Yedeği: the worker reads the verified backup sets (read-only) to send their
     # age-encrypted copy to the owner's Drive (OffsiteBackupCopier). backup.sh gives new sets to the app's group (1654).
     volumes:

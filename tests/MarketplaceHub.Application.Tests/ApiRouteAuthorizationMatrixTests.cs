@@ -204,6 +204,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/jobs/{id:guid} SignedIn",
         "POST   /api/v1/jobs/acknowledgements Elevated",
         "POST   /api/v1/jobs/acknowledgements/clear Elevated",
+        "POST   /api/v1/jobs/acknowledgements/matching Elevated",
         "POST   /api/v1/jobs/{id:guid}/cancel Elevated",
         "GET    /api/v1/jobs/{id:guid}/changes SignedIn",
         "GET    /api/v1/jobs/{id:guid}/changes/export.xlsx SignedIn",

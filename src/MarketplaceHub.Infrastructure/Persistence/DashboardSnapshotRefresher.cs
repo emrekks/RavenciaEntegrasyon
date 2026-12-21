@@ -52,10 +52,23 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
         using var timer = new PeriodicTimer(Tick, timeProvider);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            try { await RefreshDueTenantsAsync(stoppingToken); }
+            try { await RefreshDueTenantsOnOneCopyAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
             catch (Exception exception) { logger.LogWarning(exception, "Pano özetleri yenilenecek kiracılar okunamadı; sonraki turda denenecek"); }
         }
+    }
+
+    // Second worker (A1): one worker copy rebuilds per tick; a copy whose tick finds another one rebuilding skips it (the
+    // snapshots' own UpdatedAt tells the next tick what is due, whichever copy runs it).
+    private async Task RefreshDueTenantsOnOneCopyAsync(CancellationToken cancellationToken)
+    {
+        string? connectionString;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            connectionString = db.Database.IsNpgsql() ? db.Database.GetConnectionString() : null;
+        }
+        await SingleCopyWork.TryRunAsync(connectionString, SingleCopyWork.DashboardSnapshots, RefreshDueTenantsAsync, cancellationToken);
     }
 
     internal async Task<int> RefreshDueTenantsAsync(CancellationToken cancellationToken)
@@ -92,7 +105,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
                 rebuilt++;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception exception)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
             {
                 logger.LogWarning(exception, "Pano özeti yenilenemedi; bu kiracı sonraki turda yeniden denenecek. TenantId: {TenantId}", tenantId);
             }

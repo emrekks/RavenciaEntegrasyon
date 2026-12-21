@@ -107,7 +107,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         {
             loops.Add(StartDispatcher(run, stoppingToken, out var dispatcherSlots));
             await WarnWhenPoolIsTooSmallAsync(dispatcherSlots, stoppingToken);
-            StartQuotaAwareLeasing();
+            StartQuotaAwareLeasing(loops, stoppingToken);
             StartQuotaAwareWork();
             LogFairnessAndBulkheads();
             return;
@@ -155,7 +155,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         }
         LogLaneModel(pool);
         await WarnWhenPoolIsTooSmallAsync(totalSlots, stoppingToken);
-        StartQuotaAwareLeasing();
+        StartQuotaAwareLeasing(loops, stoppingToken);
         StartQuotaAwareWork();
         LogFairnessAndBulkheads();
     }
@@ -168,8 +168,12 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     {
         var settings = DispatcherSettingsChecked(MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration), heartbeat.StaleAfter, logger);
         var lanes = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.All(hotPriorityCeiling, settings);
-        var connectionCap = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.ConnectionCap(settings, hotPriorityCeiling);
+        // Second worker A4: with more than one copy the capped leases are serialised across the copies (JobConnectionCap.AcrossProcesses).
+        var connectionCap = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.ConnectionCap(settings, hotPriorityCeiling) with { AcrossProcesses = multipleCopies };
         var statusDeferral = MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferralFor(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.StatusScans, settings, hotPriorityCeiling);
+        // Second worker G1: with more than one copy every lease also counts each lane's running jobs on every copy against the
+        // fleet's slots (JobLaneSlots, WorkerReplicas.FleetSlots); null with one copy.
+        var fleetSlots = WorkerReplicas.FleetSlots(configuration);
         var created = new LaneDispatcher(LaneDispatcher.LanesFrom(lanes, settings), TimeProvider.System,
             async (lane, outsideShare, token) =>
             {
@@ -180,9 +184,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
                 foreach (var filter in lane.Filters)
                 {
                     job = await LeaseNextAsync(filter.MaximumPriority, filter.MinimumPriority, token, includedJobTypes: [.. filter.IncludedJobTypes], excludedJobTypes: [.. filter.ExcludedJobTypes],
-                        bulkhead: bulkheads.For(lane.Definition.Name, hotPriorityCeiling), attemptStart: AttemptStart(lane.Definition.Name, outsideShare) with { FinishOnceLocked = true },
+                        bulkhead: AcrossCopies(bulkheads.For(lane.Definition.Name, hotPriorityCeiling)), attemptStart: AttemptStart(lane.Definition.Name, outsideShare) with { FinishOnceLocked = true },
                         connectionCap: connectionCap.Cap > 0 ? connectionCap : null,
-                        deferral: MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferralFor(lane.Definition.Name, settings, hotPriorityCeiling));
+                        deferral: MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.DeferralFor(lane.Definition.Name, settings, hotPriorityCeiling),
+                        laneSlots: fleetSlots?.GetValueOrDefault(lane.Definition.Name));
                     if (job is not null) break;
                 }
                 heartbeat.Touch();
@@ -211,6 +216,9 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             ? new MarketplaceHub.Infrastructure.Jobs.JobWaitLedger.QuotaHoldShape(quotaAwareLeasing.MaximumHold, Math.Max(JobPriorityPolicy.BulkUserAction, hotPriorityCeiling))
             : null;
         totalSlots = created.Total;
+        if (fleetSlots?.Values.FirstOrDefault() is { } fleet)
+            logger.LogInformation("Dispatcher slots are counted over every worker copy: the copies together run at most {FleetTotal} jobs, lane by lane as one worker; this copy holds {Total}",
+                fleet.Reserved.Sum() + fleet.Share.Sum(), created.Total);
         logger.LogInformation("Lane model is dispatcher: one dispatcher hands {Total} slots to the lanes {Lanes}; per-store cap {Cap} on {CappedLanes}; safety census every {Tick} s",
             created.Total, string.Join(", ", lanes.Select(lane => $"{lane.Name} (reserved {settings.ReservedOf(lane.Name)}, share {settings.ShareOf(lane.Name)})")),
             settings.ConnectionCap == 0 ? "off" : settings.ConnectionCap.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(",", settings.CappedLanes), settings.SafetyTick.TotalSeconds);
@@ -269,7 +277,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     }
 
     // The startup log names the mode, so a rollback (Worker__QuotaAwareLeasing__Enabled=false) shows in the logs.
-    private void StartQuotaAwareLeasing()
+    private void StartQuotaAwareLeasing(List<Task> loops, CancellationToken stoppingToken)
     {
         if (!quotaAwareLeasing.Enabled)
         {
@@ -283,6 +291,30 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         pressure.PairsTrimmed += dropped => logger.LogWarning("Quota-aware leasing: {Dropped} least recently learned connection + job type pairs dropped (limit reached)", dropped);
         logger.LogInformation("Quota-aware leasing is on: a background job (priority above {HotPriorityCeiling}) whose marketplace quota has kept a request waiting for {SaturationSeconds} s is held in the queue for at most {MaximumHoldMinutes} min; user actions, new-order reads, webhooks and writes are never held",
             hotPriorityCeiling, quotaAwareLeasing.Saturation.TotalSeconds, quotaAwareLeasing.MaximumHold.TotalMinutes);
+        // Second worker G3: with more than one copy the full buckets are shared between the copies.
+        if (multipleCopies) loops.Add(RunQuotaShareAsync(pressure, stoppingToken));
+    }
+
+    // Second worker G3: every QuotaFullBuckets.Interval this copy records the buckets it finds full and reads the ones the other
+    // copies found full into its pressure, so a background job of a bucket either copy found full is held by both. A bucket another
+    // copy no longer finds full makes the jobs held for it leasable here at once (QuotaOpened). A failed pass is logged at most once
+    // a minute; the other copies' records then run out on their own (QuotaFullBuckets.Lifetime).
+    private Task RunQuotaShareAsync(MarketplaceHub.Infrastructure.Jobs.QuotaPressure pressure, CancellationToken stoppingToken)
+    {
+        var share = new QuotaFullBuckets(pressure, WorkerReplicas.Name);
+        logger.LogInformation("Quota-aware leasing is shared between the worker copies: a bucket one copy finds full holds the other copies' background jobs of it too (checked every {Seconds} s)",
+            QuotaFullBuckets.Interval.TotalSeconds);
+        return RunPeriodicAsync(QuotaFullBuckets.Interval, QuotaFullBuckets.Interval, async token =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            if (await share.SyncAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token)) QuotaOpened();
+        }, exception =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (dispatcherFailureLogged.TryGetValue("quota-share", out var last) && now - last < TimeSpan.FromMinutes(1)) return;
+            dispatcherFailureLogged["quota-share"] = now;
+            logger.LogWarning(exception, "Sharing the full quota buckets with the other worker copies failed (not logged again for a minute)");
+        }, stoppingToken, "quota-share");
     }
 
     // Jobs held or parked for a quota are runnable again: every lane model leases them now, not at its next poll.
@@ -310,7 +342,17 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
     }
 
     // The jobs parked for their quota the lease skips now (null when quota-aware work is off).
-    internal JobQuotaPark? QuotaParkNow(DateTimeOffset now) => quotaAwareWork.Enabled ? quotaParking.Now(now) : null;
+    // With more than one worker copy (Worker:Replicas) the lease also keeps off the parks the other copies recorded (second worker
+    // A3, JobQuotaPark.Shared); with one copy the park is this process's memory alone, as before.
+    internal JobQuotaPark? QuotaParkNow(DateTimeOffset now) => !quotaAwareWork.Enabled ? null
+        : multipleCopies ? quotaParking.Now(now) is { IsEmpty: false } own ? own with { Shared = true } : JobQuotaPark.SharedOnly
+        : quotaParking.Now(now);
+
+    // More than one worker copy (Worker:Replicas): parks are recorded in and read from the database (A3), capped leases serialised (A4).
+    private readonly bool multipleCopies = WorkerReplicas.Count(configuration) > 1;
+
+    // A4: the dispatcher's bulkhead, serialised across the copies when more than one runs.
+    private JobBulkhead? AcrossCopies(JobBulkhead? bulkhead) => bulkhead is not null && multipleCopies ? bulkhead with { AcrossProcesses = true } : bulkhead;
 
     // The quota hold the lease gets now (null when quota-aware leasing is off): the pairs whose bucket is full, held only
     // above the hot priority ceiling.
@@ -348,7 +390,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             else
                 logger.LogWarning("Worker runs {Slots} lane slot(s) but the database pool allows only {PoolSize} connections; set Maximum Pool Size to at least {Required}", totalSlots, builder.MaxPoolSize, required);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        // The builder refuses a connection string it cannot read with an ArgumentException (or the conversion's own exception); the
+        // scope and context answer with InvalidOperationException.
+        catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidCastException or InvalidOperationException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "Worker could not check the database pool size");
         }
@@ -356,6 +401,11 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // A lease write (heartbeat, completion, release, quota park, hand-over mark): on the lease writes' own pool when
     // Worker:Resilience:LeaseControlPool is on and the host registered it (LeaseControlDatabase), else in a scope of the main pool.
+    // What a lease write (release, hand-over mark, quota park) throws when it does not land: the store's faults, its own timeout's
+    // cancellation or a timeout, and an unreadable lease hash (TokenHasher.Verify). BroadCatchRatchetTests counts it as narrow.
+    internal static bool LeaseWriteFault(Exception exception) =>
+        DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or TimeoutException or FormatException;
+
     internal async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
     {
         if (LeaseControl() is { } control)
@@ -393,13 +443,16 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             // A lease write like the others: on the lease writes' own pool when it is on (queue phase 4).
-            if (!await LeaseWriteAsync(jobs => jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
+            // With more than one copy the park's end is recorded in the database too (second worker A3), so the others keep off the job.
+            if (!await LeaseWriteAsync(jobs => multipleCopies
+                    ? jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, until, timeout.Token)
+                    : jobs.ParkForQuotaAsync(job.TenantId, job.Id, job.LeaseToken, timeout.Token)))
             {
                 quotaParking.Unpark(job.Id);
                 return false;
             }
         }
-        catch (Exception exception)
+        catch (Exception exception) when (LeaseWriteFault(exception))
         {
             logger.LogWarning(exception, "Job {JobId} ({JobType}) hand-back for its quota failed; not run here, its lease expiry recovers it if the hand-back did not land", job.Id, job.JobType);
             waitLedger.RunEnded(job.Id, now);
@@ -561,7 +614,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     internal async Task<LeasedJob?> LeaseNextAsync(int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, bool reapExpiredLeases = false,
         string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobBulkhead? bulkhead = null,
-        JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null)
+        JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobLaneSlots? laneSlots = null)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var jobs = scope.ServiceProvider.GetRequiredService<IJobLeaseService>();
@@ -572,7 +625,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         var fairness = singleJobId.HasValue ? null : FairnessNow();
         var job = await jobs.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, maximumPriority, minimumPriority, cancellationToken, onlyJobType ?? singleJobType, singleJobId, includedJobTypes, excludedJobTypes, hold,
             fairness, singleJobId.HasValue ? null : bulkhead, attemptStart ?? AttemptStart(null, null), singleJobId.HasValue ? null : connectionCap, singleJobId.HasValue ? null : deferral,
-            singleJobId.HasValue ? null : QuotaParkNow(now));
+            singleJobId.HasValue ? null : QuotaParkNow(now), singleJobId.HasValue ? null : laneSlots);
         if (job?.ConnectionId is { } connectionId) MarketplaceHub.Infrastructure.Jobs.ConnectionLeaseClock.Shared.Record(connectionId, now);
         // Queue phase 0: while it runs, its connection's other jobs of its lock group wait for it.
         if (job is not null) waitLedger.RunStarted(job.Id, job.ConnectionId, job.LockGroup, DateTimeOffset.UtcNow);
@@ -641,7 +694,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             var resolved = await ActivatorUtilities.CreateInstance<LaneWaitMonitor>(scope.ServiceProvider).ResolveAllAsync(stoppingToken);
             if (resolved > 0) logger.LogInformation("Lane wait alerts are off: {Resolved} open lane alert(s) resolved", resolved);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogError(exception, "Resolving the open lane wait alerts failed");
         }

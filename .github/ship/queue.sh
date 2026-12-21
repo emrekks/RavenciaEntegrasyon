@@ -8,7 +8,10 @@
 #   queue.sh beat <pid>     a local ship's heartbeat while process <pid> lives (ship.sh runs it in the background); it ends
 #                           when <ticket file>.stop appears and removes a heartbeat it made after that
 #   queue.sh held           0 when this ship's lock ref is still there and still its own (ship.sh asks right before a push)
-#   queue.sh leave          give the ticket and the lock back (the workflow does it in an always() step, right after the push)
+#   queue.sh leave          give the ticket and the lock back (the workflow does it in an always() step, right after the push),
+#                           with the ship's train marks (ship-train/<ticket>/*, .github/ship/train.sh)
+# A script that sources this file may define queue_wait_hook: wait_turn calls it on every pass before it looks at the queue;
+# a status other than 0 ends the wait with that status (train.sh: this ship's Validate turned red, or a train took it along).
 # Every ref points at main's commit (default origin/main), never at the commit being shipped: the refs are made with the
 # workflow's GITHUB_TOKEN, which may not create a ref that brings in a change to .github/workflows, and they add no commit
 # main does not have. No workflow listens to their names, and they are gone when the ship leaves.
@@ -36,6 +39,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/common.sh"
 queue_prefix="heads/ship-queue"
 lock_prefix="heads/ship-lock"
 beat_prefix="heads/ship-beat"
+train_prefix="heads/ship-train"
 poll="${SHIP_QUEUE_POLL_SECONDS:-30}"
 confirm="${SHIP_QUEUE_CONFIRM_SECONDS:-15}"
 max_wait_seconds="${SHIP_QUEUE_MAX_WAIT_SECONDS:-$(( ${SHIP_QUEUE_MAX_WAIT_MINUTES:-240} * 60 ))}"
@@ -68,6 +72,16 @@ make_ref() {
 }
 
 drop_ref() { ship_api -X DELETE "repos/$(ship_repo)/git/refs/$1" >/dev/null 2>&1; }
+
+# drop_train_refs <ticket>: removes the ship's train marks (refs/heads/ship-train/<ticket>/..., train.sh).
+drop_train_refs() {
+  local body ref
+  body="$(ship_api "repos/$(ship_repo)/git/matching-refs/$train_prefix/$1/" --jq '.[].ref')" || return 0
+  while IFS= read -r ref; do
+    [[ "$ref" == "refs/$train_prefix/$1/"* ]] && drop_ref "${ref#refs/}"
+  done <<<"$body"
+  return 0
+}
 
 # A local ship's ticket: run id 0.
 local_ticket() { [[ "$1" =~ ^[0-9]{13}-0-[0-9]+$ ]]; }
@@ -125,6 +139,7 @@ live_others() {
       echo "removing stale ${1#heads/} ref: $other" >&2
       drop_ref "$1/$other"
       local_ticket "$other" && drop_beats "$other"
+      [[ "$1" == "$queue_prefix" ]] && drop_train_refs "$other"
       continue
     fi
     echo "$other"
@@ -240,6 +255,11 @@ wait_turn() {
       say "not pushed: waited $((waited / 60)) min for the ship lock; ship again"
       return 1
     fi
+    if declare -F queue_wait_hook >/dev/null; then
+      local hook=0
+      queue_wait_hook || hook=$?
+      if ((hook != 0)); then drop_ref "$lock_prefix/$ticket"; return "$hook"; fi
+    fi
     if ! tickets="$(names "$queue_prefix")"; then sleep "$poll"; continue; fi
     if ! grep -qxF "$ticket" <<<"$tickets"; then
       # Someone removed it (it is never stale while this run runs): take the same place again, a local one with a fresh
@@ -292,6 +312,8 @@ leave() {
   local ticket
   [[ -f "$ticket_file" ]] || return 0
   read -r ticket _ < "$ticket_file"
+  # The train marks first: a mark is never left without its ticket (train.sh removes such marks as orphans).
+  drop_train_refs "$ticket"
   drop_ref "$lock_prefix/$ticket"
   drop_ref "$queue_prefix/$ticket"
   local_ticket "$ticket" && drop_beats "$ticket"

@@ -19,6 +19,8 @@ Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayı
    `fast-deploy.sh`'ı SSH bağlantısından bağımsız çalıştırır ve logu `~/deploy-logs/` altına yazar.
 5. İş sonunda `https://panel.ravencia.com/health/live` kontrol edilir (ready/queues dışarıya kapalı,
    bkz. Kenar). Hazırlık (`/health/ready`) sunucu tarafında deploy betiği içinde doğrulanır.
+6. Bağlantı kurulduktan sonra bir tur kırmızı olursa `notify-failure` sunucuya `alert <tür> <sha> <run id>` gönderir ve
+   sunucu panelin alarm e-postasıyla bildirir ("Yayın hatası alarmı" bölümü).
 
 Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `flock` ile sıraya girer.
 
@@ -69,7 +71,8 @@ kendisinin olduğuna bakar (`queue.sh held`); değilse ya da okunamazsa `not pus
 Arka arkaya iki kalp atışı yazılamazsa `ship lock heartbeat failing: …` satırı çıkar. Kalp atışı bir durdurma dosyasıyla biter ve
 durduktan sonra açtığı atışı geri siler; ardından `leave` bütün atış dallarını kaldırır.
 
-**Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
+**Tren:** Ship iş akışı birlikte bekleyen yayınları kendiliğinden tek trende gönderir ("Buluttan yayın ve canlı denetim" adım 4);
+yerel yolun da aynı kurallarla kendi treni vardır. **Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
 (`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):
 `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri `main` ve her konunun commit'i; `git merge-tree` ile, çalışma
 ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** doğrulanır, `main`'e **bir kez** itilir ve **tek deploy**
@@ -115,6 +118,7 @@ etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GE
 | SHA, `.hold` içindeki SHA'nın atası/aynısı (geri alınmış sürüm) | deploy yok, `::warning::`, çıkış 0 |
 | `.last-success` SHA'yı içeriyor (ve `redeploy` yok) | "already live", çıkış 0 |
 | SHA, çalışma ağacındaki HEAD'in atası ama `.last-success` içermiyor (daha yeni deploy başarısız olmuş) | **çıkış 1** — ileri düzeltme ya da `rollback.sh` |
+| İstek `alert <tür> <sha> <run id>` (yayın hatası alarmı) | deploy yok, deploy kilidi beklenmez; sabit şablonlu alarm e-postası (tür+sha başına bir kez), çıkış 0; gönderilemezse 1, biçim bozuksa 2 |
 | Diğer | fast-forward + `fast-deploy.sh`; başarıda `.last-success` = SHA, daha yeni bir sürüm `.hold`'u kaldırır |
 
 `.last-success` henüz yoksa (bu betiğin ilk kurulumu) eski kural geçerlidir: HEAD'in atası olan SHA için 0.
@@ -129,8 +133,9 @@ görünmeli. Sağlayıcı (Hostinger) durdurmayı kendi süre sınırından sonr
 süren bir deploy yarıda kesilebilir.
 `releases.tsv` her deploy/geri alma için bir satır tutar (zaman, tür, SHA, imajlar).
 
-**`ci-entrypoint.sh` değiştiğinde** sunucuda bir kez yeniden kurulmalıdır (root'a ait kopya):
-`bash deploy/scripts/install-ci-deploy.sh "$(cat deploy_key.pub)"`.
+**`ci-entrypoint.sh` değiştiğinde** sunucuda bir kez yeniden kurulmalıdır (root'a ait kopya). Anahtar değişmiyorsa
+argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-deploy.sh` (yalnız
+`/usr/local/bin/ravencia-ci-deploy`'u yeniler); yeni anahtarla: `bash deploy/scripts/install-ci-deploy.sh "$(cat deploy_key.pub)"`.
 
 ## Deploy betikleri
 
@@ -163,6 +168,14 @@ süren bir deploy yarıda kesilebilir.
   beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
+- **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
+  `rollback.sh`'ın kendi son kontrolü aynısını kullanır): tüm kenar istekleri sunucunun kendi DNS'ine değil loopback'e
+  gider (`curl --resolve <host>:443:127.0.0.1`); URL, TLS SNI, Host başlığı ve sertifika doğrulaması gerçek sitenin
+  aynısıdır. Ön yüz kontrolü (`<div id="root">` + ilk JS dosyası) yeniden oluşturulan caddy dinlemeye başlayana kadar
+  2 sn arayla en çok 60 sn dener (`RAVENCIA_FRONTEND_RETRY_SECONDS`, `RAVENCIA_FRONTEND_WAIT_SECONDS`); süre dolunca
+  eskisi gibi "Frontend root marker was not served." yazar ve otomatik geri alma + alarm çalışır. Neden: 21 Aralık 2026
+  deploy'u (7057b82ea) caddy başladıktan 60 ms sonra bağlanamadı, ikinci denemede sunucu kendi adını çözemedi (DNS zaman
+  aşımı) ve sağlam sürüm ~5 sn içinde gereksiz yere geri alındı.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
@@ -213,7 +226,7 @@ bu kural ona engel olmaz).
 | `DEPLOY_USER` | `deploy` (3 Kasım 2026'dan beri; ayrı, kısıtlı kullanıcı, bkz. Güvenlik modeli) |
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
-| `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
+| `ALERT_WEBHOOK_URL` | *(isteğe bağlı)* Validate (main) veya Deploy başarısız olunca sohbet webhook bildirimi; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlanır. Deploy hatası bu secret olmadan da sunucunun alarm e-postasıyla gelir ("Yayın hatası alarmı"); webhook yalnız SSH hiç bağlanamadığında tek ek kanaldır, yoksa orada GitHub'ın kendi e-postası kalır (denetim QA-003/OPS-008) |
 
 Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
 environment'ında durur: "Buluttan yayın ve canlı denetim".
@@ -247,6 +260,47 @@ sunucuda hiçbir şey çalıştırmaz; kurulan bağlantıdan sonraki tur başlam
 içeriyorsa "already live" deyip çıkar. Testler: `tests/ops/test-deploy-ssh-retry.sh` (sahte `ssh`: üç tur zincirinde teslim
 sayısı), `tests/ops/test-ship-deploy-rerun.sh` (sahte `gh`). Not: her iş `environment: production` kullanır; ortama onay
 kuralı eklenirse her tur ayrı onay ister.
+
+
+### Yayın hatası alarmı: sunucunun alarm e-postası (denetim QA-003/OPS-008, 21 Aralık 2026)
+
+`ALERT_WEBHOOK_URL` hiç tanımlanmadığı için başarısız bir Deploy'u yalnız GitHub'ın kendi e-postası duyuruyordu. Sahibin kararı
+("alarm bildirimleri ekli zaten ordan çek"): yeni bir GitHub secret'ı yok; alarm, host alarmlarının (yedek, disk, zamanlayıcılar)
+kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bildirimleri; gönderen Gmail ve alıcılar) gider.
+
+- **Ne zaman:** bir tur, SSH bağlantısı kurulduktan **sonra** kırmızı olduğunda: "Deploy to server" adımı başarısız (ya da
+  zaman aşımıyla iptal) → `deploy-failed`; dağıtım bitti ama "Verify production" (`/health/live`) geçmedi → `verify-failed`.
+  Her tur bunu `alert_kind` iş çıktısıyla bildirir (üç turda aynı ifade); `notify-failure` işinin "Alert through the server"
+  adımı aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
+  (bağlanamazsa 15 sn sonra bir kez daha dener). Adım asla ikinci kez kırmızı olmaz; gönderilemezse `::warning::` yazar.
+- **Sunucu tarafı** (`ci-entrypoint.sh`): istek tam olarak `^alert (deploy-failed|verify-failed|test) [0-9a-f]{40} [1-9][0-9]{0,19}$`
+  olmalı ve en çok 100 karakter; başka her şey (fazla argüman, büyük harf/kısa sha, bilinmeyen tür, `;`, `$(...)`, satır sonu)
+  **çıkış 2** ile reddedilir. Konu ve gövde sabit şablonlardır (Türkçe; tür, kısa/tam sha ve
+  `https://github.com/emrekks/RavenciaEntegrasyon/actions/runs/<id>` bağlantısı); çalıştırıcıdan serbest metin gelmez.
+  Alarm deploy kilidini beklemez (başarısız deploy onu hâlâ tutuyor olabilir), ayrı `~/deploy-logs/.alert-lock` kullanır.
+  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her deploy yenilenir), yoksa repodan
+  çalışır.
+- **Tekrar yok:** tür+sha başına bir e-posta (`~/deploy-logs/alerts/<tür>-<sha>`, 30 günden eskiler silinir); aynı koşunun
+  yeniden çalıştırılması "already sent; not sent again" der. Teslim edilemeyen alarm işaret bırakmaz, sonraki deneme gönderir.
+  Sunucuda hiç alarm kanalı yoksa çıkış 1 ("No alarm channel is configured").
+- **Açık günlük temiz:** Actions günlüğü herkese açıktır. Sunucu yalnız sabit satırlar basar; `send-alert.sh`'ın kendi çıktısı
+  (alıcı, SMTP hatası) yalnız sunucuda `~/deploy-logs/alerts.log`'a yazılır. İş akışı ne alıcı ne posta ayarı görür.
+- **SSH hiç bağlanamazsa** (üç tur da `SSH never connected`, ya da koşu SSH'tan önce düştüyse) alarm sunucudan geçemez:
+  adım bunu `::warning::` ile söyler; bu durumu GitHub'ın kendi başarısız iş akışı e-postası karşılar. `ALERT_WEBHOOK_URL`
+  tanımlıysa "Notify failure" adımı webhook'a da gönderir (değişmedi).
+- **Kapsam dışı:** Ship iş akışının canlı denetimi `ship` environment'ında, yalnız salt okunur `ravencia-ro` anahtarıyla koşar;
+  deploy anahtarı orada yoktur ve salt okunur giriş alarm göndermez. Deploy'un kendi "Verify production" hatası kapsanır.
+- **Kurulum (bir kez, bu değişiklik sunucuya deploy edildikten sonra, `ubuntu` olarak):**
+  `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-deploy.sh` (argümansız: yalnız
+  `/usr/local/bin/ravencia-ci-deploy` kopyasını yeniler; anahtar, kullanıcı ve sudoers değişmez). Kurulmadan önce eski kopya
+  `alert ...` isteğini kullanım hatasıyla reddeder; adım yalnız uyarı yazar.
+- **Canlıda güvenli deneme** (gerçek hata gerekmez; deploy etmez, depoya dokunmaz, `TEST:` konulu bir e-posta gönderir):
+  sunucuda `ubuntu` olarak `/usr/local/bin/ravencia-ci-deploy "alert test $(git -C ~/RavenciaEntegrasyon rev-parse HEAD) 1"`.
+  Beklenen satır `Alert test for <sha12> sent through the server's alarm channels.`; aynı komut ikinci kez "already sent" der.
+  Yeniden denemek için başka bir sha verin (biçim yeterli, commit olması gerekmez). Tür `test`'i iş akışı asla göndermez.
+- Testler: `tests/ops/test-ci-entrypoint.sh` (kabul edilen türler, reddedilen girdiler ve enjeksiyon denemeleri, tekrar
+  engeli, çıktıda alıcı olmaması), `tests/ops/test-deploy-failure-alert.sh` (iş akışı adımı: yalnız bağlantı kurulmuş bir
+  turun hatasında, sahte `ssh` ile istek biçimi).
 
 ## Güvenlik modeli
 
@@ -517,6 +571,12 @@ satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker c
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
+## İkinci worker
+
+`MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
+yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
+[RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
@@ -623,7 +683,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:30 UTC (11:59 ve 23:30 TR; akşam seti 00:00 TR Drive kopyasına yetişir), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
 | `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
-| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
+| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, her Worker kopyasının sağlığı ve kopya sayısı (`MARKETPLACEHUB_WORKER_REPLICAS`), tek zamanlayıcı lideri, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
@@ -1084,8 +1144,12 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 **Adımlar.** Satırlar `ship.sh`'ınkilerdir (`.claude/skills/ship/SKILL.md`); her biri iş loguna ve çalışmanın özet sayfasına yazılır.
 
 1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
-   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer.
-2. O sha'nın daldaki Validate'i yeşil olmalı (`validate=0`); kırmızıysa `validate=1` ve başarısız işlerin adları.
+   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer. `-f 'inputs[train]=false'` (`SHIP_TRAIN=0 ship.sh`) yayını trensiz
+   gönderir (`(no train)`).
+2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın her dakika
+   (`SHIP_TRAIN_CHECK_SECONDS`) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
+   beklemez: treni süren yayın onu trenle birlikte doğrular, tek başına giden yayın kilidi aldıktan sonra bekler (adım 5). Kuru
+   çalıştırma kuyruğa girmez, dalın Validate'ini bekler.
 3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
    çıkar, sıradakiler bekler, her istek sırayla yayınlanır. Biletin zamanı çalıştırıcının saatidir ama kuyruktaki en yeni biletten
    eski olamaz (saati geri kalan bir çalıştırıcı öne geçmez). Önünde canlı bilet ve başka bir çalışmanın kilit dalı olmayan yayın bunu
@@ -1103,21 +1167,46 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu.
-4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
-   yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
-5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
+4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
+   `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
+   işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
+   henüz bulunmamış olanlar alınır (kırmızı olan geride kalır). `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri
+   `main` ve her yayının commit'i; `git merge-tree` ile, çalışma ağacına dokunmadan) `codex/train-<zaman>-<çalışma>-<tur>` dalına itilir ve **bir kez**
+   doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
+   kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
+   ships alone`). Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren `main`'e **bir kez** itilir (adım 6'daki
+   kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
+   `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
+   yeniden denemesini treni süren yayına bırakır). Ship dışından ilerlemiş `main`, kaybedilen kilit ya da başarısız itme treni dağıtır
+   ve bu yayını durdurur; yeni bir tur için süre kalmadıysa (`SHIP_TRAIN_BUDGET_MINUTES`, istekten 175 dk) tren dağılır. Bu yayının
+   kendi `main` çakışması ya da kırmızı Validate'i onu durdurur, yanına aldıklarını serbest bırakır (`train: released …`): onlar
+   kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
+   trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
+   Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
+   trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
+5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
+   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
+   Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
-6. O commit'in Deploy'u beklenir; yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden koşturulur
-   (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur. Deploy'un kendi `concurrency` grubu, arkasına yeni bir
-   `main` commit'i girince bekleyen çalışmayı iptal eder: yeni çalışmanın commit'i bu commit'i taşıyorsa yayın düşmez,
-   `deploy superseded: …` yazılır ve o çalışma izlenir; taşıyan yoksa `deploy cancelled: …` ile durur.
-7. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
+7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun
+   adını verir: arada bir sonraki yayın `main`'i ittiyse bu commit'in adını taşıyan çalışma hiç olmaz (21 Aralık 2026'da üç yayın kodu
+   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden commit'i ya da onu taşıyan daha yeni bir `main` commit'ini adlandıran her
+   Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
+   başarılıysa o da sayılır (canlı imajları adım 8 okur). Yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden
+   koşturulur (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur; en yenisi iptal edilmiş ve başarılı bir çalışma
+   yoksa `deploy cancelled: …` ile durur.
+8. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
    sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
    Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
-   (`the release <sha> carries <sha>`).
+   (`the release <sha> carries <sha>`). Her okuma 60 sn'de kesilir (`LIVE_CHECK_READ_TIMEOUT`; kesilen okuma başarısız bir deneme
+   sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
+   `prod-logs`/`prod-sql` ssh'ı `ConnectTimeout=15`, `ServerAliveInterval=10`, `ServerAliveCountMax=3` ile açar. 21 Aralık 2026'da
+   asılı kalan tek bir ssh oturumu, sürüm canlıyken Live adımını 44 dk bekletmişti.
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
-(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olanlar: tren (Ship'te her istek kendi sırasında tek başına gider) ve yalnız üretilmiş dosyalarda
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olan: yalnız üretilmiş dosyalarda
 (`openapi.v1.json`, servis anlık görüntüsü, `api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur;
 dalda birleştirip yeniden istenir ya da `SHIP_LOCAL=1 ship.sh` ile yayınlanır. İtmeden önce `check:fast`'i `ship.sh` dispatch'ten önce
 koşar (Validate de koşar).
@@ -1279,6 +1368,12 @@ eylem) ile çalıştırır.
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
+- **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
+  src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
+  (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
+  bir yardımcı, ör. `DatabaseFaults.IsStoreFault`, dar sayılır) ve çıplak `catch { }`. Sayı artarsa test kırmızıdır; düşüş hata
+  değildir, taban dosyada elle düşürülür. Yalnız veritabanı işi saran bir işleyici `DatabaseFaults.IsStoreFault`'a daralır; çökmemesi
+  gereken üst düzey döngüler ve ara katmanlar geniş kalır ve günlüğe yazar. (`ArchitectureTests/BroadCatchRatchetTests.cs`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası

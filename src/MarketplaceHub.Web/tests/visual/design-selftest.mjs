@@ -49,6 +49,9 @@ const d6 = state => state === 'bad'
 // (the top bar's running-jobs trigger) is not a misplaced layer; a fixed layer partly above the window is.
 export const designLayerSelfTestHtml = `<div class="dt-layer" data-case="17-good" style="position:absolute;top:-300px;left:20px;width:120px;height:40px;font-size:13px">Kayan çubuk</div><div class="dt-layer" data-case="17-bad" style="position:fixed;top:-20px;left:200px;width:160px;height:60px;font-size:13px">Taşan menü</div>`
 
+// Case 18: the top bar is fixed, but the page slid it above the window (translateY): the icon ring (absolute svg) that appears in it while a job runs is page chrome, not a layer; a real menu inside the bar that overflows still is.
+export const designChromeSelfTestHtml = `<div class="rv-topbar" style="position:fixed;top:0;left:0;width:300px;height:62px;transform:translateY(-100px);transition:none"><button type="button" style="position:relative;width:44px;height:44px"><svg class="dt-layer" data-case="18-good" style="position:absolute;top:10px;left:10px;width:20px;height:20px"></svg></button></div><div class="rv-topbar" style="position:fixed;top:0;left:320px;width:300px;height:62px;transition:none"><div class="dt-layer" data-case="18-bad" role="dialog" style="position:absolute;top:-50px;left:0;width:160px;height:60px;opacity:1;visibility:visible;transform:none;animation:none;transition:none;font-size:13px">Taşan menü</div></div>`
+
 export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}${d15('bad')}${d15('good')}${d16('bad')}${d16('good')}</div>`
 
 /** What each case must (bad) and must not (good) produce. */
@@ -60,6 +63,7 @@ export const designSelfTestExpectations = [
   { case: '15', rule: 'D12', what: 'sayılan isim ("ürün") kendi başına kelime olarak küçük harfle yazılırsa Title Case dışı; sayıdan sonra ("3 ürün") ve parantezli birimde ("(gün)") serbest' },
   { case: '16', rule: 'D3', what: 'aynı sınıftaki üç kardeş 12 px, biri 13 px: aykırı olan bulgu; 2 / 2 bölünme norm kurmaz (hangi yarının yanlış olduğu DOM sırasına bağlı olurdu)' },
   { case: '17', rule: 'D13', what: 'pencerenin üstüne taşan açık katman (menü) bulgu; sayfa kayınca pencere dışında kalan sıradan mutlak kutu (üst çubuk) katman sayılmaz' },
+  { case: '18', rule: 'D13', what: 'sayfanın pencere dışına kaydırdığı üst çubuktaki simge halkası (çalışan iş göstergesi) katman sayılmaz; çubuğun içinde pencereden taşan gerçek bir katman (dialog) bulgu verir' },
   { case: '14', rule: 'D6', what: 'negatif kenar boşluğuyla üst bloğa binen blok; yapışkan çubuk içeriğin üstünde durur' },
 ]
 

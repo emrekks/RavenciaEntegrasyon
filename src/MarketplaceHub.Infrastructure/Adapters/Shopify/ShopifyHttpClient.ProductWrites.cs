@@ -118,19 +118,7 @@ public sealed partial class ShopifyHttpClient
         if (!publicationsResult.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(publicationsResult.Error!, publicationsResult.RateLimit);
         var publicationId = publicationsResult.Value!;
 
-        foreach (var variant in variants)
-        {
-            if (variant is not JsonObject variantObject || variantObject["inventoryQuantity"] is not JsonValue quantityValue
-                || !quantityValue.TryGetValue<int>(out var quantity) || quantity < 0)
-                return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, "SHOPIFY_INVENTORY_QUANTITY_INVALID", "Shopify varyant stoku geçersiz veya negatif olamaz.", HttpStatusCode.BadRequest);
-            variantObject.Remove("inventoryQuantity");
-            variantObject["inventoryQuantities"] = new JsonArray(new JsonObject
-            {
-                ["locationId"] = locationId,
-                ["name"] = "available",
-                ["quantity"] = quantity
-            });
-        }
+        if (MoveInventoryQuantities(variants, locationId) is { } quantityFailure) return quantityFailure;
 
         string productId;
         IReadOnlyList<RemoteOperationLine> lines;
@@ -182,6 +170,26 @@ public sealed partial class ShopifyHttpClient
         var operationId = EncodeCompletedOperation(lines, mediaShortfall is null ? null
             : $"Shopify ürünü {productId} (handle {handle}) yazıldı ve yayınlandı, ancak görseller eksik: {mediaShortfall}. Görseller düzeltildikten sonra Platformlarda Güncelle ile yeniden gönderin.");
         return AdapterResult<RemoteOperationRef>.Success(new(operationId, "SHOPIFY_PRODUCT_CREATE", timeProvider.GetUtcNow()), publish.RateLimit ?? productSet?.RateLimit ?? publicationsResult.RateLimit ?? locationsResult.RateLimit);
+    }
+
+    // Each variant's inventoryQuantity becomes its inventoryQuantities at the store's one active location; a missing or
+    // negative quantity stops the publication before anything is sent.
+    private static AdapterResult<RemoteOperationRef>? MoveInventoryQuantities(JsonArray variants, string locationId)
+    {
+        foreach (var variant in variants)
+        {
+            if (variant is not JsonObject variantObject || variantObject["inventoryQuantity"] is not JsonValue quantityValue
+                || !quantityValue.TryGetValue<int>(out var quantity) || quantity < 0)
+                return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, "SHOPIFY_INVENTORY_QUANTITY_INVALID", "Shopify varyant stoku geçersiz veya negatif olamaz.", HttpStatusCode.BadRequest);
+            variantObject.Remove("inventoryQuantity");
+            variantObject["inventoryQuantities"] = new JsonArray(new JsonObject
+            {
+                ["locationId"] = locationId,
+                ["name"] = "available",
+                ["quantity"] = quantity
+            });
+        }
+        return null;
     }
 
     // publishable is the Publishable interface, which has no id of its own: the product's id is read through the Product

@@ -10,10 +10,13 @@ host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
 # RAVENCIA_SSH_KEY picks another key; another RAVENCIA_SSH_HOST without a key uses the Windows ssh-agent,
 # which only Windows OpenSSH can reach (the request then runs through the same ravencia-ro command).
+# A connection that never answers or stalls ends instead of blocking forever (a Ship run's Live step hung 44 min on one,
+# 21 Dec 2026): 15 s to connect, and the session drops after 30 s without an answer from the server.
+alive=(-o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3)
 if [ -n "${RAVENCIA_SSH_KEY:-}" ] || [[ "$host" == ravencia-ro@* ]]; then
-  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes)
-elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes)
-else sshx=(ssh -o BatchMode=yes); fi
+  sshx=(ssh -i "${RAVENCIA_SSH_KEY:-$HOME/.ssh/ravencia_ro}" -o IdentitiesOnly=yes -o BatchMode=yes "${alive[@]}")
+elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes "${alive[@]}")
+else sshx=(ssh -o BatchMode=yes "${alive[@]}"); fi
 
 remote() { "${sshx[@]}" "$host" "ravencia-ro $*"; }
 
