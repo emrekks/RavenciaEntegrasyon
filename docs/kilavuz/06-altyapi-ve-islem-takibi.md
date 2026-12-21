@@ -106,6 +106,14 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   da tek dağıtıcıdaki gibi tutar (`MultiWorkerWriteSafetyPostgreSqlTests` › `S5b_*`). Tek kopyada kilit alınmaz. Adalet: mağaza ve
   kiracı başına çalışan iş sayıları zaten veritabanından okunur (ortak); "en uzun süredir hizmet görmeyen" eşitlik bozucusu
   (`ConnectionLeaseClock`) kopya başınadır (kabul edildi: sırayı etkiler, tavanı ve kotayı etkilemez).
+- **Süreç içi paylar kopyaya bölünür** (A2): yakın sınırdaki kovalarda arka plan işinin kullanabileceği pay (`QuotaAwareWork.cs` ›
+  `QuotaAwareWorkSettings.BackgroundShareFor`, varsayılan 0,8) her süreçte kovanın önünde duran bir süreç içi kovadır; iki kopyada iki
+  kopyanın arka plan istekleri birlikte kovanın tamamını alır, yeni sipariş okumasına pay kalmazdı. Birden çok kopyada pay kopya sayısına
+  bölünür (iki kopyada 0,4 + 0,4): toplam pay aynı kalır, tek başına çalışan kopyanın arka planı biraz yavaşlar (verim, kota değil).
+  Trendyol'un ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullandığı süreç içi pencereler de kopyanın payını tutar
+  (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek). Kotanın kendisi zaten PostgreSQL'de tek
+  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: kovanın dolu olduğu bilgisi
+  (`QuotaPressure`, kopya başına öğrenilir; kota aşılmaz, yalnız yuva harcar), `JobWaitLedger`, belirteç önbellekleri.
 - **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
   `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
   adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi

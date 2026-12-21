@@ -24,7 +24,7 @@ namespace MarketplaceHub.Application.Tests;
 //   C*: work that is not a job running on one worker copy at a time (SingleCopyWork, second worker A1).
 //   G*: KNOWN GAPS, state a worker keeps in its own memory that the other does not see. Each asserts what a second worker needs;
 //       one still open fails on the current code, so it is skipped with its reason (KnownGapPostgreSqlFact);
-//       MARKETPLACEHUB_RUN_KNOWN_GAPS=1 runs them. A closed one is a plain PostgreSqlFact (G2 since A3). None of them lets a
+//       MARKETPLACEHUB_RUN_KNOWN_GAPS=1 runs them. A closed one is a plain PostgreSqlFact (G2 since A3, G4 since A2). None of them lets a
 //       marketplace see more requests than its quota (the bucket is counted in PostgreSQL, Q1) or a write go out twice: they cost
 //       slots, order and headroom.
 [Collection("postgres-integration")]
@@ -394,16 +394,18 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
-    // (G4) KNOWN GAP. The headroom a near-limit bucket keeps for foreground work (QuotaAwareWorkSettings.BackgroundShares) is an
-    // in-process bucket in front of the shared one (QuotaLines): each worker lets its background requests use the share, so two
-    // workers' background requests together use the whole bucket and leave a new-order read nothing. The marketplace's limit
-    // itself still holds (ten tokens, ten taken: Q1).
-    [KnownGapPostgreSqlFact("the background headroom of a near-limit bucket (QuotaLines) is per worker process: two workers' background requests use the whole bucket; needs the share counted with the bucket in PostgreSQL or divided by the number of workers")]
+    // (G4, closed by A2) The headroom a near-limit bucket keeps for foreground work (QuotaAwareWorkSettings.BackgroundShares) is an
+    // in-process bucket in front of the shared one (QuotaLines). One worker lets its background requests use the share (0.8);
+    // with two copies (Worker:Replicas 2) each copy's headroom bucket is half of it, so both copies' background requests together
+    // take the share and leave the rest of the bucket to a new-order read. The marketplace's limit itself holds either way (Q1).
+    [PostgreSqlFact]
     public async Task G4_BackgroundRequestsOfTwoWorkers_LeaveTheForegroundHeadroomOfABucket()
     {
         var key = $"pazarama:sw-g4-{Guid.NewGuid():N}:reads";
-        var settings = new QuotaAwareWorkSettings(true, QuotaAwareWorkSettings.DefaultReleaseAfter, QuotaAwareWorkSettings.DefaultMaximumPark, JobQuotaHold.DefaultHeldAbovePriority, QuotaAwareWorkSettings.DefaultShares);
-        Assert.Equal(0.8, settings.BackgroundShareFor(key));
+        var oneCopy = new QuotaAwareWorkSettings(true, QuotaAwareWorkSettings.DefaultReleaseAfter, QuotaAwareWorkSettings.DefaultMaximumPark, JobQuotaHold.DefaultHeldAbovePriority, QuotaAwareWorkSettings.DefaultShares);
+        Assert.Equal(0.8, oneCopy.BackgroundShareFor(key));
+        var settings = oneCopy with { Replicas = 2 };
+        Assert.Equal(0.4, settings.BackgroundShareFor(key));
         (double Capacity, double TokensPerSecond) bucket = (10, 0.0001);
         await using var sourceA = NpgsqlDataSource.Create(ConnectionString("a"));
         await using var sourceB = NpgsqlDataSource.Create(ConnectionString("b"));
@@ -428,16 +430,22 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
                 }))];
             }
 
-            // Worker A's background requests take the share: eight of the ten tokens.
+            async Task SettleAsync(int expected)
+            {
+                var until = DateTime.UtcNow.AddSeconds(3);
+                while (Volatile.Read(ref taken) < expected && DateTime.UtcNow < until) await Task.Delay(20);
+                await Task.Delay(500);
+            }
+
+            // Worker A's background requests take its half of the share: four of the ten tokens.
             var byA = Background(sourceA);
-            await Task.WhenAll(byA).WaitAsync(Wait);
-            Assert.Equal(8, Volatile.Read(ref taken));
-            // Worker B's wait: the two tokens left are the foreground's.
+            await SettleAsync(4);
+            Assert.Equal(4, Volatile.Read(ref taken));
+            // Worker B's take the other half; the two tokens left are the foreground's.
             var byB = Background(sourceB);
-            var until = DateTime.UtcNow.AddSeconds(3);
-            while (Volatile.Read(ref taken) == 8 && DateTime.UtcNow < until) await Task.Delay(20);
+            await SettleAsync(8);
             giveUp.Cancel();
-            await Task.WhenAll(byB).WaitAsync(Wait);
+            await Task.WhenAll(byA.Concat(byB)).WaitAsync(Wait);
 
             Assert.Equal(8, Volatile.Read(ref taken));
         }

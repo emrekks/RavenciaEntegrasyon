@@ -55,6 +55,24 @@ public sealed class WorkerReplicasTests
         Assert.True(WorkerLanes.RequiredPoolSize(share.Total, leaseControlPool: true) <= 28);
     }
 
+    // A2: with several copies each copy's background headroom and the Trendyol fallback windows (the shared limiter unreachable)
+    // hold its share; with one copy both are as configured.
+    [Fact]
+    public void TheProcessLocalSharesAreDividedByTheCopies()
+    {
+        var one = Configuration();
+        var two = Configuration((WorkerReplicas.Key, "2"));
+        const string key = "hepsiburada:seller:listing";
+        Assert.Equal(0.8, QuotaAwareWorkSettings.From(one, 2).BackgroundShareFor(key));
+        Assert.Equal(0.4, QuotaAwareWorkSettings.From(two, 2).BackgroundShareFor(key));
+        Assert.Null(QuotaAwareWorkSettings.From(two, 2).BackgroundShareFor("trendyol:orders:seller"));
+        var options = Microsoft.Extensions.Options.Options.Create(new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolOptions());
+        Assert.Equal(50, new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolResilienceState(options).ProcessShareOf(50));
+        Assert.Equal(50, new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolResilienceState(options, null, one).ProcessShareOf(50));
+        Assert.Equal(25, new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolResilienceState(options, null, two).ProcessShareOf(50));
+        Assert.Equal(1, new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolResilienceState(options, null, two).ProcessShareOf(1));
+    }
+
     // A8: every worker log line carries the copy's name (Replica), so per-process shadow summaries can be told apart and summed.
     [Fact]
     public void EveryWorkerLogLineNamesItsCopy()
