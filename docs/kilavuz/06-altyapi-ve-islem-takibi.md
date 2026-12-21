@@ -67,9 +67,11 @@ _Son doğrulama: 9 Aralık 2026._
 
 Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Deploy → sunucuda fast-deploy → canlı.**
 
-1. **Ship betiği** (`.claude/skills/ship/ship.sh`): commit'i `codex/<konu>`'ya iter, Validate'i bekler, `main`'i yalnız
-   `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar. Bütün çalışma ağaçları için tek kilit (60 dakikadan
-   eski kilit devralınır). Force-push yok.
+1. **Ship betiği** (`.claude/skills/ship/ship.sh`) ve **Ship iş akışı** (`.github/workflows/ship.yml`): betik commit'i
+   `codex/<konu>`'ya iter ve Ship iş akışını o sha için başlatıp sonuna kadar izler; iş akışı Validate'i bekler, GitHub kuyruğunda
+   (`.github/ship/queue.sh`) sırasını bekler, `main`'i yalnız `git merge-base --is-ancestor origin/main <sha>` doğruysa ileri sarar.
+   Kuyruk tektir: betiğin yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`) `main`'e dokunmadan önce aynı kuyruğun
+   kilidini alır. Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
    backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
 3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
