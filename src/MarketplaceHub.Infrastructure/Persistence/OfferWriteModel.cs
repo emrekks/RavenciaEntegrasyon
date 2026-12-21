@@ -3,7 +3,6 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
-using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
@@ -19,7 +18,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The offer write model's writer (plan of 5 Dec 2026; a shadow in F0, the one decision source since F4, permanent code since
 // 20 Dec 2026). After the price/stock pipeline has saved its own work it folds what happened into inventory.offer_write_states
 // (OfferWriteStateMachine); the builds decide from these rows (OfferWriteModelDecider) and the readers of "sent" read them
-// (OfferConfirmed). What it still measures (integration.offer_write_shadow_diffs) is OfferWriteShadow.Measurement.cs.
+// (OfferConfirmed). Its row-by-row measurement against the old rule left on 20 Dec 2026 (ARC-001 exit):
+// the five-minute counter lines are what is read on live.
 // - It never touches the caller's unit of work: its own connection and transaction, raw INSERT … ON CONFLICT DO UPDATE …
 //   WHERE "Version" = expected (a row another writer moved meanwhile is folded again once, then left and counted), SET LOCAL
 //   lock_timeout (500 ms: in a deadlock with a connection reset the shadow is the victim) and statement_timeout.
@@ -121,8 +121,6 @@ internal sealed partial class OfferWriteModel
     internal Func<AppDbContext, NpgsqlConnection>? ConnectionFactory { get; init; }
     // A test's hook: runs after a fold read its rows and before it writes them (another writer moving a row meanwhile).
     internal Func<Task>? BeforeWrite { get; init; }
-    // The measurement rows of the builds this shadow has seen committed (not asked of the database again while they last).
-    internal OfferWriteDiffMemory DiffMemory { get; init; } = new();
 
     // Waits for the background folds started so far (tests, shutdown).
     internal Task DrainAsync() => Task.WhenAll(running.Keys.ToArray());
@@ -144,8 +142,8 @@ internal sealed partial class OfferWriteModel
 
     // ---- entry points (called after the caller's own save) ----
 
-    // The desired values the builds of a run computed (event 1), the address they go to (event 11), what a lost send left in
-    // flight (event 9), and where the run decided whether to send, the model's decision beside the pipeline's.
+    // The desired values the builds of a run computed (event 1), the address they go to (event 11) and what a lost send left in
+    // flight (event 9).
     public Task RecordDesiredAsync(AppDbContext db, OfferWriteObservations? observations, CancellationToken cancellationToken)
     {
         if (!Enabled || observations is null || observations.IsEmpty) return Task.CompletedTask;
@@ -253,38 +251,13 @@ internal sealed partial class OfferWriteModel
                     update.Parameters.Add(new NpgsqlParameter("sales", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.Sale).ToArray() });
                     update.Parameters.Add(new NpgsqlParameter("lists", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.List).ToArray() });
                     await update.ExecuteNonQueryAsync(token);
-                    // F1's question: how often is a LEGACY confirmation (LastSent*) not what the marketplace holds? A lane with
-                    // nothing in flight whose LEGACY value the read saw otherwise is one row per run and lane (LEGACY_VS_OBSERVED);
-                    // the agreeing ones are the rows of the run whose LEGACY value equals what was seen.
-                    await using var legacy = new NpgsqlCommand("""
-                        INSERT INTO integration.offer_write_shadow_diffs ("Id", "TenantId", "ConnectionId", "OfferId", "JobId", "Kind", "Fingerprint", "Detail", "CreatedAt")
-                        SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."OfferId", NULL::uuid, 'LEGACY_VS_OBSERVED', 'STOCK:run:' || @run::text,
-                               jsonb_build_object('lane', 'STOCK', 'legacy', s."StockConfirmed", 'observed', s."ObservedStock", 'desired', s."StockDesired", 'code', s."Code", 'platform', s."PlatformCode", 'runId', @run), now()
-                        FROM inventory.offer_write_states s
-                        WHERE s."TenantId" = @t AND s."ConnectionId" = @c AND s."VariantId" = ANY(@variants) AND s."ObservedRunId" = @run
-                          AND s."StockConfirmedState" = 'LEGACY' AND s."StockInFlightJobId" IS NULL
-                          AND s."ObservedStock" IS NOT NULL AND s."StockConfirmed" IS NOT NULL AND s."ObservedStock" <> s."StockConfirmed"
-                        UNION ALL
-                        SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."OfferId", NULL::uuid, 'LEGACY_VS_OBSERVED', 'PRICE:run:' || @run::text,
-                               jsonb_build_object('lane', 'PRICE', 'legacy', s."PriceConfirmedSale", 'observed', s."ObservedSale", 'desired', s."PriceDesiredSale", 'code', s."Code", 'platform', s."PlatformCode", 'runId', @run), now()
-                        FROM inventory.offer_write_states s
-                        WHERE s."TenantId" = @t AND s."ConnectionId" = @c AND s."VariantId" = ANY(@variants) AND s."ObservedRunId" = @run
-                          AND s."PriceConfirmedState" = 'LEGACY' AND s."PriceInFlightJobId" IS NULL
-                          AND s."ObservedSale" IS NOT NULL AND s."PriceConfirmedSale" IS NOT NULL AND s."ObservedSale" <> s."PriceConfirmedSale"
-                        ON CONFLICT ("TenantId", "OfferId", "Kind", "Fingerprint") DO NOTHING
-                        """, connection, transaction);
-                    legacy.Parameters.AddWithValue("t", tenantId);
-                    legacy.Parameters.AddWithValue("c", connectionId);
-                    legacy.Parameters.AddWithValue("run", runId);
-                    legacy.Parameters.AddWithValue("variants", chunk.Select(x => x.VariantId).ToArray());
-                    await legacy.ExecuteNonQueryAsync(token);
                     if (readStartedAt is { } started && reads is not null)
                         await VerifyAmbiguousAsync(connection, transaction, tenantId, connectionId, runId, reads, chunk.Select(x => x.VariantId).ToArray(), started, at, token);
                 }, token);
         }, cancellationToken, overall: Timeout * 10);
     }
 
-    // ---- desired values and the decision comparison ----
+    // ---- desired values ----
 
     // One slice of a build's observations in one transaction. Returns the offers whose row another writer moved meanwhile
     // (nothing of them was written; the caller folds them once more).
@@ -292,7 +265,6 @@ internal sealed partial class OfferWriteModel
     {
         var moved = new HashSet<Guid>();
         if (items.Length == 0) return moved;
-        List<OfferWriteShadowDiff> written = [];
         await InTransactionAsync(connection, async transaction =>
         {
             var rows = await ReadStatesAsync(connection, transaction, batch.TenantId, items.Select(item => item.OfferId).ToArray(), token);
@@ -303,13 +275,12 @@ internal sealed partial class OfferWriteModel
                 .Select(x => x.Job!.Value).Distinct().ToArray();
             var active = await ActiveJobsAsync(connection, transaction, overdue, token);
             var writes = new List<(OfferWriteState Row, long Expected)>();
-            var diffs = new List<OfferWriteShadowDiff>();
             foreach (var item in items)
             {
                 var existing = rows.GetValueOrDefault(item.OfferId);
                 var row = existing is null ? NewRow(batch.TenantId, batch.ConnectionId, batch.PlatformCode, item.OfferId, item.VariantId, now) : Copy(existing);
                 if (existing is null)
-                    diffs.AddRange(SeedLegacy(row, item.Desired, item.StockMarkCurrent, item.PriceMarkCurrent, item.LastSentCode, item.LastSentQuantity, item.LastSentSalePrice, item.LastSentListPrice, item.LastSentAt, now));
+                    SeedLegacy(row, item.Desired, item.StockMarkCurrent, item.PriceMarkCurrent, item.LastSentCode, item.LastSentQuantity, item.LastSentSalePrice, item.LastSentListPrice, item.LastSentAt);
                 var stock = StockLane(row);
                 var price = PriceLane(row);
                 // 11: the address moved since the last build, or the pipeline reset its marks (ChannelOfferSendMarks.Reset).
@@ -332,17 +303,11 @@ internal sealed partial class OfferWriteModel
                 row.PriceKnown = item.Desired.PriceKnown;
                 var (stockDue, priceDue) = OfferWriteDecision.Model(stock, price, item.Code);
                 Apply(row, stock, price, stockDue || priceDue);
-                if (batch.Decision) diffs.AddRange(CompareDecision(batch, item, row, stock, price, stockDue, priceDue, now).Concat(DecisionDiffs(batch, item, row, now)));
                 if (existing is null || !SameState(existing, row)) writes.Add((row, existing?.Version ?? 0));
             }
             if (BeforeWrite is { } beforeWrite) await beforeWrite();
             moved = await UpsertAsync(connection, transaction, writes, now, token);
-            // A lasting condition gives the same row every build: only the rows this process has not seen committed go to the database.
-            written = DiffMemory.Unwritten(diffs.Where(diff => !moved.Contains(diff.OfferId)));
-            await InsertDiffsAsync(connection, transaction, written, token);
         }, token);
-        // Remembered only once the transaction committed (a failed or rolled back fold is tried again).
-        DiffMemory.Remember(written);
         return moved;
     }
 
@@ -412,12 +377,12 @@ internal sealed partial class OfferWriteModel
 
     // The fold itself, in the transaction it is given: the shadow's own (a background fold) or the price/stock pipeline's (F1's
     // mirror, OfferWriteModel.InTransaction.cs). Left: the rows not folded (another writer moved their offer, or the job's lock was
-    // not free for a mirror); Diverged: the measurement rows written for a mirror whose model value differs from LastSent*.
-    private sealed record FoldOutcome(List<SendRow> Left, int Folded, int Diverged);
+    // not free for a mirror).
+    private sealed record FoldOutcome(List<SendRow> Left, int Folded);
 
     // Verdicts: lanes of a line the marketplace took one of while the line's one result row says refused (Pazarama's separate
-    // price and stock requests). CompareLegacy: the offer's LastSent* were saved in this very transaction, so the model's
-    // confirmed value can be held against them.
+    // price and stock requests). InPipelineTransaction: the fold runs in the pipeline's own transaction (the mirror), which never
+    // waits for the job's fold lock.
     private sealed record FoldOptions(IReadOnlyDictionary<Guid, OfferLaneVerdict>? Verdicts, bool InPipelineTransaction)
     {
         public static readonly FoldOptions Background = new(null, false);
@@ -432,7 +397,7 @@ internal sealed partial class OfferWriteModel
         {
             await using var attempt = new NpgsqlCommand("SELECT pg_try_advisory_xact_lock(hashtextextended(@key, 0))", connection, transaction);
             attempt.Parameters.AddWithValue("key", $"offer-write-shadow:{jobId:N}");
-            if (await attempt.ExecuteScalarAsync(token) is not true) return new(chunk.ToList(), 0, 0);
+            if (await attempt.ExecuteScalarAsync(token) is not true) return new(chunk.ToList(), 0);
         }
         else
         {
@@ -448,17 +413,12 @@ internal sealed partial class OfferWriteModel
             while (await reader.ReadAsync(token)) pending.Add((reader.GetGuid(0), reader.GetString(1)));
         }
         chunk = chunk.Where(row => pending.Contains((row.Id, row.Result))).ToArray();
-        if (chunk.Length == 0) return new([], 0, 0);
+        if (chunk.Length == 0) return new([], 0);
         var offerIds = chunk.Select(row => row.OfferId).Distinct().ToArray();
         var states = await ReadStatesAsync(connection, transaction, tenantId, offerIds, token);
-        var marks = await ReadLegacyAsync(connection, transaction, tenantId, offerIds, token);
         var mixedCurrency = await MixedCurrencyOffersAsync(connection, transaction, tenantId, connectionId, chunk, token);
         var working = new Dictionary<Guid, (OfferWriteState Original, OfferWriteState Row)>();
-        var diffs = new List<OfferWriteShadowDiff>();
         var versions = new List<(Guid Id, long? Stock, long? Price)>();
-        // Per offer, whether this fold applied a value to a lane: fresh (the model confirms what LastSent* now holds) or stale
-        // (an older send after a newer one: the model keeps the newer value on purpose, OUT_OF_ORDER_RESULT counts it).
-        var applied = new Dictionary<Guid, (int Stock, int Price)>();
         foreach (var send in chunk)
         {
             if (!states.TryGetValue(send.OfferId, out var original)) continue;
@@ -480,52 +440,37 @@ internal sealed partial class OfferWriteModel
                 case PriceStockSendResults.Submitted:
                     if (carriesStock)
                     {
-                        // The overlap is still measured when both sends carry one value (sameValue: how often the pipeline sends a value twice).
-                        if (stock.InFlight is { } other && other.JobId != jobId)
-                            diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "STOCK", $"other job {other.JobId}", stock, now: at, sameValue: OfferLaneValue.Same(other.Value, stockValue)));
                         stockVersion = stock.Desired == stockValue ? stock.DesiredVersion : stockVersion ?? 0;
                         stock = OfferWriteStateMachine.Submit(stock, jobId, stockVersion.Value, stockValue, send.CreatedAt);
                     }
                     if (carriesPrice)
                     {
-                        if (price.InFlight is { } other && other.JobId != jobId)
-                        {
-                            var same = priceComparable && OfferLaneValue.Same(other.Value, priceValue);
-                            diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.ShadowInflightOverlap, "PRICE", $"other job {other.JobId}", price, now: at, sameValue: same));
-                        }
                         priceVersion = price.Desired == priceValue ? price.DesiredVersion : priceVersion ?? 0;
                         price = OfferWriteStateMachine.Submit(price, jobId, priceVersion.Value, priceValue, send.CreatedAt, priceComparable);
                     }
                     versions.Add((send.Id, carriesStock ? stockVersion : null, carriesPrice ? priceVersion : null));
                     break;
                 case PriceStockSendResults.Applied or PriceStockSendResults.Superseded:
-                    if (carriesStock) stock = AppliedWithDiff(stock, "STOCK", stockVersion, stockValue);
-                    if (carriesPrice) price = AppliedWithDiff(price, "PRICE", priceVersion, priceValue);
+                    if (carriesStock) stock = Applied(stock, "STOCK", stockVersion, stockValue);
+                    if (carriesPrice) price = Applied(price, "PRICE", priceVersion, priceValue);
                     break;
                 case PriceStockSendResults.Unchanged:
                     if (carriesStock) stock = OfferWriteStateMachine.RepeatRefused(stock, jobId, stockValue, send.Barcode, at);
                     if (carriesPrice) price = OfferWriteStateMachine.RepeatRefused(price, jobId, priceValue, send.Barcode, at);
                     break;
                 case PriceStockSendResults.Unknown:
-                    if (carriesStock)
-                    {
-                        // §1.8-1: the pipeline's stock mark names the current projection as sent while this line's value never
-                        // got confirmed and is not the desired one.
-                        if (marks.TryGetValue(send.OfferId, out var mark) && mark.StockMarkCurrent && stock.Desired != stockValue)
-                            diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.UnknownAfterSettle, "STOCK", "STOCK_MARK_CURRENT", stock, at));
-                        stock = OfferWriteStateMachine.Unknown(stock, jobId, send.ErrorCode);
-                    }
+                    if (carriesStock) stock = OfferWriteStateMachine.Unknown(stock, jobId, send.ErrorCode);
                     if (carriesPrice) price = OfferWriteStateMachine.Unknown(price, jobId, send.ErrorCode);
                     break;
                 case PriceStockSendResults.Failed:
                     switch (send.ErrorCode)
                     {
                         case PriceStockService.PriceOnlyAppliedCode:
-                            if (carriesPrice) price = AppliedWithDiff(price, "PRICE", priceVersion, priceValue);
+                            if (carriesPrice) price = Applied(price, "PRICE", priceVersion, priceValue);
                             if (carriesStock) stock = OfferWriteStateMachine.NotSent(stock, jobId, send.ErrorCode);
                             break;
                         case PriceStockService.StockOnlyAppliedCode:
-                            if (carriesStock) stock = AppliedWithDiff(stock, "STOCK", stockVersion, stockValue);
+                            if (carriesStock) stock = Applied(stock, "STOCK", stockVersion, stockValue);
                             if (carriesPrice) price = OfferWriteStateMachine.Rejected(price, jobId, priceValue, send.ErrorCode);
                             break;
                         case "PRICE_INVENTORY_UPLOAD_FAILED":
@@ -549,8 +494,8 @@ internal sealed partial class OfferWriteModel
                     {
                         // Pazarama took one of the line's two requests and refused the other: the line's one result row says refused,
                         // the pipeline recorded the accepted part as sent (LastSent*), so the model confirms it too.
-                        if (carriesStock) stock = verdict.StockTaken ? AppliedWithDiff(stock, "STOCK", stockVersion, stockValue) : OfferWriteStateMachine.Rejected(stock, jobId, stockValue, send.ErrorCode);
-                        if (carriesPrice) price = verdict.PriceTaken ? AppliedWithDiff(price, "PRICE", priceVersion, priceValue) : OfferWriteStateMachine.Rejected(price, jobId, priceValue, send.ErrorCode);
+                        if (carriesStock) stock = verdict.StockTaken ? Applied(stock, "STOCK", stockVersion, stockValue) : OfferWriteStateMachine.Rejected(stock, jobId, stockValue, send.ErrorCode);
+                        if (carriesPrice) price = verdict.PriceTaken ? Applied(price, "PRICE", priceVersion, priceValue) : OfferWriteStateMachine.Rejected(price, jobId, priceValue, send.ErrorCode);
                     }
                     else
                     {
@@ -561,24 +506,11 @@ internal sealed partial class OfferWriteModel
             }
             Apply(row, stock, price, OfferWriteStateMachine.NeedsSend(stock, row.Code) || OfferWriteStateMachine.NeedsSend(price, row.Code));
 
-            OfferLane AppliedWithDiff(OfferLane lane, string laneName, long? version, OfferLaneValue value)
-            {
-                var stale = version is { } carried && lane.Confirmed.Version is { } confirmedVersion && carried < confirmedVersion && lane.Confirmed.State != OfferConfirmedStates.None;
-                if (stale) diffs.Add(JobDiff(tenantId, connectionId, send, jobId, OfferWriteShadowDiffKinds.OutOfOrderResult, laneName, $"v{version}<v{lane.Confirmed.Version}", lane, at));
-                var before = applied.GetValueOrDefault(send.OfferId);
-                var kind = stale ? AppliedStale : AppliedFresh;
-                applied[send.OfferId] = laneName == "STOCK" ? (Math.Max(before.Stock, kind), before.Price) : (before.Stock, Math.Max(before.Price, kind));
-                return OfferWriteStateMachine.Applied(lane, jobId, version, value, send.Barcode, at, laneName != "PRICE" || priceComparable);
-            }
+            // A price is compared as a number only when every recent price send of the offer went in one currency (option E).
+            OfferLane Applied(OfferLane lane, string laneName, long? version, OfferLaneValue value) =>
+                OfferWriteStateMachine.Applied(lane, jobId, version, value, send.Barcode, at, laneName != "PRICE" || priceComparable);
         }
-        // F1: the pipeline saved LastSent* in this very transaction, so what the model now confirms is held against them.
-        if (options.InPipelineTransaction)
-            foreach (var (offerId, lanes) in applied)
-                if (working.TryGetValue(offerId, out var held) && marks.TryGetValue(offerId, out var legacy))
-                    diffs.AddRange(MirrorDiffs(tenantId, connectionId, jobId, offerId, held.Row, legacy, lanes, now));
         var moved = await UpsertAsync(connection, transaction, working.Values.Where(pair => !SameState(pair.Original, pair.Row)).Select(pair => (pair.Row, pair.Original.Version)).ToList(), now, token);
-        var written = diffs.Where(diff => !moved.Contains(diff.OfferId)).ToList();
-        await InsertDiffsAsync(connection, transaction, written, token);
         // A row of an offer without a state row is marked too: the seeding pass starts that offer from its LastSent*.
         var versionOf = versions.ToDictionary(version => version.Id);
         await using var batch = new NpgsqlBatch(connection, transaction);
@@ -598,7 +530,7 @@ internal sealed partial class OfferWriteModel
             batch.BatchCommands.Add(command);
         }
         if (batch.BatchCommands.Count > 0) await batch.ExecuteNonQueryAsync(token);
-        return new(chunk.Where(send => moved.Contains(send.OfferId)).ToList(), batch.BatchCommands.Count, written.Count(diff => diff.Kind == OfferWriteShadowDiffKinds.MirrorDiverged));
+        return new(chunk.Where(send => moved.Contains(send.OfferId)).ToList(), batch.BatchCommands.Count);
     }
 
     // Offers of the chunk whose price sends of the last day went in more than one currency: their prices cannot be compared as
@@ -622,34 +554,6 @@ internal sealed partial class OfferWriteModel
         return mixed;
     }
 
-    // What the pipeline's own record (channel_offers) holds for an offer: whether its stock mark names the current projection
-    // and the values it last confirmed (LastSent*) with the address they are for.
-    private sealed record LegacyValues(bool StockMarkCurrent, long? StockMark, string? Code, decimal? Quantity, decimal? Sale, decimal? List);
-
-    private static async Task<Dictionary<Guid, LegacyValues>> ReadLegacyAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid[] offerIds, CancellationToken token)
-    {
-        var marks = new Dictionary<Guid, LegacyValues>();
-        await using var select = new NpgsqlCommand("""
-            SELECT o."Id", o."LastStockProjectionVersion", i."ProjectionVersion", o."LastSentCode", o."LastSentQuantity", o."LastSentSalePrice", o."LastSentListPrice"
-            FROM inventory.channel_offers o
-            LEFT JOIN inventory.inventory_items i ON i."TenantId" = o."TenantId" AND i."VariantId" = o."VariantId" AND i."LocationCode" = 'MAIN'
-            WHERE o."TenantId" = @t AND o."Id" = ANY(@ids)
-            """, connection, transaction);
-        select.Parameters.AddWithValue("t", tenantId);
-        select.Parameters.AddWithValue("ids", offerIds);
-        await using var reader = await select.ExecuteReaderAsync(token);
-        while (await reader.ReadAsync(token))
-        {
-            long? mark = reader.IsDBNull(1) ? null : reader.GetInt64(1);
-            long? projection = reader.IsDBNull(2) ? null : reader.GetInt64(2);
-            marks[reader.GetGuid(0)] = new(mark is not null && mark == projection, mark, reader.IsDBNull(3) ? null : reader.GetString(3), NullableDecimal(reader, 4), NullableDecimal(reader, 5), NullableDecimal(reader, 6));
-        }
-        return marks;
-    }
-
-    private const int AppliedFresh = 1;
-    private const int AppliedStale = 2;
-
     // ---- seeding (shared with OfferWriteStateSeeder) ----
 
     internal static OfferWriteState NewRow(Guid tenantId, Guid connectionId, string platformCode, Guid offerId, Guid variantId, DateTimeOffset now) => new()
@@ -668,11 +572,11 @@ internal sealed partial class OfferWriteModel
     };
 
     // A row seeded from the pipeline's own record (plan §5 F0): the desired values now (version 1), the confirmed values from
-    // LastSent* as LEGACY; marks current with nothing confirmed is decision B's baseline (nothing goes until a change). Returns
-    // a SEED_MISMATCH for a lane whose marks say sent while the value last confirmed is not the desired one (FS-1's trace).
-    internal static IEnumerable<OfferWriteShadowDiff> SeedLegacy(OfferWriteState row, OfferDesired desired, bool stockMarkCurrent,
+    // LastSent* as LEGACY; marks current with nothing confirmed is decision B's baseline (nothing goes until a change). A lane
+    // whose LEGACY value is not the desired one is due (NeedsSend), whatever its marks say.
+    internal static void SeedLegacy(OfferWriteState row, OfferDesired desired, bool stockMarkCurrent,
         bool priceMarkCurrent, string? lastSentCode, decimal? lastSentQuantity, decimal? lastSentSale, decimal? lastSentList,
-        DateTimeOffset? lastSentAt, DateTimeOffset now)
+        DateTimeOffset? lastSentAt)
     {
         var stock = OfferWriteStateMachine.Desire(OfferLane.Empty(), desired.StockMode, OfferLaneValue.Stock(desired.Quantity), desired.StockHash);
         var price = OfferWriteStateMachine.Desire(OfferLane.Empty(), desired.StockMode == OfferLaneModes.Blocked ? OfferLaneModes.Blocked : OfferLaneModes.Send, desired.PriceValue, desired.PriceHash);
@@ -688,12 +592,6 @@ internal sealed partial class OfferWriteModel
         row.Code ??= lastSentCode;
         row.PriceKnown = desired.PriceKnown;
         Apply(row, stock, price, OfferWriteStateMachine.NeedsSend(stock, row.Code) || OfferWriteStateMachine.NeedsSend(price, row.Code));
-        var diffs = new List<OfferWriteShadowDiff>();
-        if (stockMarkCurrent && desired.StockMode == OfferLaneModes.Send && lastSentQuantity is { } sentQuantity && sentQuantity != desired.Quantity)
-            diffs.Add(SeedDiff(row, "STOCK", sentQuantity.ToString("0.####", CultureInfo.InvariantCulture), stock, now));
-        if (priceMarkCurrent && desired.PriceValue is { } desiredPrice && lastSentSale is { } sentSale && OfferLaneValue.Price(sentSale, lastSentList ?? sentSale) != desiredPrice)
-            diffs.Add(SeedDiff(row, "PRICE", OfferLaneValue.Price(sentSale, lastSentList ?? sentSale).ToString(), price, now));
-        return diffs;
     }
 
     // A send in flight when the row is seeded (a PRICE_INVENTORY_SYNC job in its POLL phase): its value as the line carried it.
@@ -887,10 +785,10 @@ internal sealed partial class OfferWriteModel
         return writes.Where((_, index) => batch.BatchCommands[index].RecordsAffected == 0).Select(write => write.Row.OfferId).ToHashSet();
     }
 
-    // Seeding writes new rows only: a row the live shadow made meanwhile stays.
-    internal static async Task<(int Rows, int Diffs)> InsertNewAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<OfferWriteState> rows, IReadOnlyList<OfferWriteShadowDiff> diffs, CancellationToken token)
+    // Seeding writes new rows only: a row the live shadow made meanwhile stays. Returns how many it wrote.
+    internal static async Task<int> InsertNewAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<OfferWriteState> rows, CancellationToken token)
     {
-        if (rows.Count == 0) return (0, 0);
+        if (rows.Count == 0) return 0;
         var columns = Columns.Value;
         var names = string.Join(", ", columns.Select(column => $"\"{column.Name}\""));
         var values = string.Join(", ", columns.Select((_, index) => $"@p{index}"));
@@ -907,21 +805,17 @@ internal sealed partial class OfferWriteModel
             batch.BatchCommands.Add(command);
         }
         await using (var reader = await batch.ExecuteReaderAsync(token)) await reader.CloseAsync();
-        var inserted = batch.BatchCommands.Cast<NpgsqlBatchCommand>().Count(command => command.RecordsAffected > 0);
-        var kept = rows.Where((_, index) => batch.BatchCommands[index].RecordsAffected > 0).Select(row => row.OfferId).ToHashSet();
-        var keptDiffs = diffs.Where(diff => kept.Contains(diff.OfferId)).ToList();
-        await InsertDiffsAsync(connection, transaction, keptDiffs, token);
-        return (inserted, keptDiffs.Count);
+        return batch.BatchCommands.Cast<NpgsqlBatchCommand>().Count(command => command.RecordsAffected > 0);
     }
 
     // The seeding pass (OfferWriteStateSeeder): new rows only, in one short transaction; a failure is the pass's to log.
-    internal async Task<(int Rows, int Diffs)> SeedAsync(AppDbContext db, IReadOnlyList<OfferWriteState> rows, IReadOnlyList<OfferWriteShadowDiff> diffs, CancellationToken cancellationToken)
+    internal async Task<int> SeedAsync(AppDbContext db, IReadOnlyList<OfferWriteState> rows, CancellationToken cancellationToken)
     {
-        if (rows.Count == 0) return (0, 0);
+        if (rows.Count == 0) return 0;
         await using var connection = ConnectionFactory?.Invoke(db) ?? Open(db);
         if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(cancellationToken);
-        (int Rows, int Diffs) written = default;
-        await InTransactionAsync(connection, async transaction => written = await InsertNewAsync(connection, transaction, rows, diffs, cancellationToken), cancellationToken);
+        var written = 0;
+        await InTransactionAsync(connection, async transaction => written = await InsertNewAsync(connection, transaction, rows, cancellationToken), cancellationToken);
         return written;
     }
 

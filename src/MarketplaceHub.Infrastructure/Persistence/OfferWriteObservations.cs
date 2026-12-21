@@ -6,7 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // What the price/stock builds of one job run computed and decided, for the offer write model's shadow (phase F0). The
 // composer only appends here (no query, no write, no effect on a line); the run hands it to OfferWriteModel after its
 // own save. One batch per build: Decision says the build was the running pipeline's send decision (an automatic dispatch or
-// the catch-up pass), where the shadow compares its own decision with the pipeline's.
+// the catch-up pass), the only builds that ask the model (CurrentIsDecision, OfferWriteModelDecider).
 internal sealed class OfferWriteObservations
 {
     // How the build treated an offer it observed.
@@ -37,12 +37,7 @@ internal sealed class OfferWriteObservations
         public decimal? LastSentListPrice { get; } = offer.LastSentListPrice;
         public DateTimeOffset? LastSentAt { get; } = offer.LastSentAt;
         public LegacyOutcome Outcome { get; set; }
-        public bool StockCarried { get; set; }
-        public bool PriceCarried { get; set; }
-        public bool StockHeld { get; set; }
         public string? PriceHoldReason { get; set; }
-        // F2: the decision of a build whose platform decides from the model (null: legacy decided alone, the switch is off).
-        public OfferWriteDecision.Choice? ModelChoice { get; set; }
     }
 
     internal sealed class Batch(Guid tenantId, Guid connectionId, string platformCode, bool decision)
@@ -76,12 +71,6 @@ internal sealed class OfferWriteObservations
     // Whether the build under way is a send decision (an automatic build, not a SUBMIT's rebuild nor a send from the panel).
     public bool CurrentIsDecision => batches.Count > 0 && batches[^1].Decision;
 
-    // F2: what the model decided for an offer the build observed (Desired came first).
-    public void ModelDecided(Guid offerId, OfferWriteDecision.Choice choice)
-    {
-        if (batches.Count > 0 && batches[^1].Items.TryGetValue(offerId, out var item)) item.ModelChoice = choice;
-    }
-
     public void Begin(Guid tenantId, Guid connectionId, string platformCode, bool decision) =>
         batches.Add(new(tenantId, connectionId, platformCode, decision && decisions));
 
@@ -103,9 +92,6 @@ internal sealed class OfferWriteObservations
         {
             if (!items.TryGetValue(line.OfferId, out var item)) continue;
             item.Outcome = LegacyOutcome.Line;
-            item.StockCarried = !line.QuantityOmitted;
-            item.PriceCarried = !line.PriceOmitted;
-            item.StockHeld = line.StockHeld;
             if (line.PriceHeld) item.PriceHoldReason = firstPricesHeld.Contains(line.VariantId) ? OfferHoldReasons.FirstPrice : OfferHoldReasons.OwnerHold;
         }
         // A first price held on a line the loop shield skipped is held all the same.

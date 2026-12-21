@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // The mirror's safety (review of the first F1 commit): through the production entry (OfferWriteModelSave), a commit that
 // fails, a savepoint it cannot return to, a time budget, the caller's own cancellation, a deadlock error inside it, and SET LOCAL
-// that must not outlive it; and the hourly scan's log level.
+// that must not outlive it; and the hourly scan's line.
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
     private sealed class FailCommitOnce : DbTransactionInterceptor
@@ -179,7 +179,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.Equal(PriceStockSendResults.Submitted, await ShadowResultAsync(row));
     }
 
-    private sealed class Capture : ILogger<OfferWriteMirrorAuditor>
+    private sealed class Capture : ILogger<OfferWriteCodeScanner>
     {
         public List<(LogLevel Level, string Text)> Lines { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -199,24 +199,31 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         }
     }
 
+    // The hourly scan's one line counts the offers without a code across every tenant (this one's included) and is never a warning:
+    // they are listed for a person to fix, the model never sends them. A scan that cannot read is one warning, never a throw.
     [PostgreSqlFact]
-    public async Task TheHourlyScanWarnsOfAPartedLaneOnlyWhileTheMirrorIsOn()
+    public async Task TheHourlyScanWritesOneInformationLineWithTheOffersWithoutACode()
     {
         var seed = await SeedAsync();
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         await using (var db = fixture.CreateContext())
-            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSentQuantity, 9m));
-        async Task<List<(LogLevel Level, string Text)>> RunAsync(bool mirror)
-        {
-            var log = new Capture();
-            using (OfferWriteModel.Use(new OfferWriteModel(true, null) { Mirror = mirror }))
-                await new OfferWriteMirrorAuditor(new DbScopes(fixture.CreateContext), TimeProvider.System, log).RunOnceAsync(CancellationToken.None);
-            return log.Lines;
-        }
+            await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Code, (string?)null));
+        var log = new Capture();
+        await new OfferWriteCodeScanner(new DbScopes(fixture.CreateContext), TimeProvider.System, log).RunOnceAsync(CancellationToken.None);
+        var (level, text) = Assert.Single(log.Lines);
+        Assert.Equal(LogLevel.Information, level);
+        Assert.Matches(@"^Offer write model hourly scan: [1-9]\d* offers without a code \((.*, )?TRENDYOL [1-9]\d*(, .*)?\) in \d+ ms$", text);
 
-        var off = Assert.Single(await RunAsync(mirror: false));
-        Assert.Equal(LogLevel.Information, off.Level);
-        Assert.Contains("lanes parted", off.Text, StringComparison.Ordinal);
-        Assert.Equal(LogLevel.Warning, Assert.Single(await RunAsync(mirror: true)).Level);
+        var broken = new Capture();
+        await new OfferWriteCodeScanner(new DbScopes(() => throw new InvalidOperationException("database down")), TimeProvider.System, broken).RunOnceAsync(CancellationToken.None);
+        Assert.Equal(LogLevel.Warning, Assert.Single(broken.Lines).Level);
+    }
+
+    [PostgreSqlFact]
+    public void TheHourlyScanLineNamesEachPlatformsCount()
+    {
+        var log = new Capture();
+        OfferWriteCodeScanner.Report(log, [new("HEPSIBURADA", 3178, 9), new("PTTAVM", 3023, 3)], 41);
+        Assert.Equal((LogLevel.Information, "Offer write model hourly scan: 12 offers without a code (HEPSIBURADA 9, PTTAVM 3) in 41 ms"), Assert.Single(log.Lines));
     }
 }
