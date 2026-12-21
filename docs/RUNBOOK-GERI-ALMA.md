@@ -1065,7 +1065,7 @@ Geri dönüş, en hafifinden başlayarak:
    (Canlıda 969 liste, ~1.040.707 satır, birkaç dakika; marka indeksleri D7'ye kadar durduğu için en uzun kısım Trendyol markalarıdır.)
    Ardından gerekirse `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` (yeni yazılar da bağlantıya gitsin) ve kod geri alma.
 3. **Satırları SQL yerine okumayla geri getirmek.** Kategori ağacı her gün kendi saatinde (06:00-10:00 İstanbul) yeniden okunur; elle:
-   Eşleştirmeler › Kategori Eşleme › Senkronize Et, markalar için Marka Eşleme › Markaları Yenile (Trendyol ~1 saat). Alan ve değer
+   Eşleştirmeler › Kategori Eşleme › (pazaryeri sekmesi) › Senkronize Et, markalar için Eşleştirmeler › Marka Eşleme › Senkronize Et (Trendyol ~1 saat). Alan ve değer
    listeleri yalnız açıldıklarında okunur, bu yüzden kod geri almadan önce 2. adımdaki SQL daha güvenlidir.
 
 **D7: bağlantıların eski kopyaları silindi (migration `20261220160014_DropConnectionCopiesOfSharedReferenceLists`).** D7 yalnız

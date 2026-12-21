@@ -20,7 +20,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         //    exactly, proven entry by entry, all or nothing per snapshot: the same platform, environment, kind and scope, the same content
         //    hash and entry count, that many entries really in the store, as many own rows as the count, and none of them missing from the
         //    store or different from its entry in any column (NormalizedName, PayloadHash and SortOrder included). Those are the rows
-        //    nobody reads: ReferenceEntries.cs reads such a snapshot from the store. Live, 20 Dec 2026 (read only): 1,040,731 rows of 855
+        //    nobody reads: ReferenceEntries.cs reads such a snapshot from the store. Live, 21 Dec 2026 00:57Z (read only, this proof): 1,040,731 rows of 969
         //    current snapshots, every one of them so held and equal entry by entry, SortOrder included; 24 rows of Shopify stay. Kept:
         //    Shopify's lists (not shared), every not-current snapshot (a mapping's earlier list among them), RETIRED- (the entries mappings
         //    keep), PENDING- (a staging list), SUPERSEDED-, and any list the store does not hold entry for entry. The list rows are locked
