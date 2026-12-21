@@ -286,6 +286,8 @@ purpose (`TurkeyTime.cs`).
   point). The panel never says
   "deleted": why Trendyol no longer knows a code is unknown. The other marketplaces keep only the blacklist rule: none names such a
   closure (live 21 Dec 2026: Hepsiburada and n11 links read only STOCK_ZERO/BY_SELLER, the rest ON_SALE or unread).
+- An imported card in review (from `products/unapproved`, no panel send): no product import is scheduled, so the nightly verification, which
+  reads the same lists, ends its wait too (`ImportedApprovalStates.SettleWaitingAsync`, only variants already APPROVAL_PENDING, 22 Dec 2026).
 - A removed product and the approval check (22 Dec 2026, live MZ048). Docs (offline `trendyol-api-son.md` ~2784, ~30620,
   "Ürün Silme (deleteProducts)"): products waiting for approval and approved ones archived for more than a day can be deleted. No list,
   field or status names a deleted product: it is only absent from `products/approved` and `products/unapproved`, which is also how

@@ -490,6 +490,17 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   link and no link holds the hbSku. The approval checks of cards whose every listed variant then has its link close CANCELLED
   (PRODUCT_APPROVAL_SETTLED_BY_READ). Nothing is sent again (Hepsiburada already holds them); price and stock follow the normal
   rules from then on (the panel is the stock source). No other matching: imported or never-created rows are left alone.
+- IMPORT_ACCEPTED that never ended (22 Dec 2026, live: 15 imported RYP003T sizes on 5 cards since 10 Dec 23:15 UTC). It is written when an
+  update's (or a create's) result was accepted; the approval check (reads the send's trackingId) moves it on. Job history: four updates of
+  the same payload (1 Dec 16:29, 19:09, 20:11, 10 Dec 23:13); only the first got a check, which went to review
+  (PRODUCT_APPROVAL_BARCODES_INVALID) and held the key product-approval:{connection}:{profile}:{hash}. LISTING_VERIFY saw every code each
+  night but writes the link (LastSeenAt, sale state), never the listing row. Since then (`ApprovalCheckQueue`, five-minute policy pass, no call):
+  a send not checked yet and younger than 7 days gets its check (key given up by the finished one); otherwise the listing read answers.
+  A healthy link whose sale state was read after the send: LIVE (OFF_SALE too: the listing exists). A link NOT_FOUND / REJECTED / UNLINKED:
+  UNKNOWN. SUSPECT, LISTING_PENDING or not read since: untouched. LastSeenAt alone is not taken: the approval check writes it too (live: 32
+  LISTING_PENDING links carry one). UPDATE_REJECTED, REJECTED and APPROVAL_PENDING rows are never changed by the read.
+- A create whose check ended with no answer (MANUAL_REVIEW with PRODUCT_APPROVAL_DEADLINE_EXPIRED or HEPSIBURADA_TRACKING_ID_REQUIRED) still counts
+  as an own create for `OwnCreatedListingLinks`: a later listing read links it.
 - `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
   HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
 

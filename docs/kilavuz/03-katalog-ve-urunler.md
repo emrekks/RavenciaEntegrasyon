@@ -805,8 +805,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - **Onay bekleyen kart kontrolsüz kalmaz** (22 Ara 2026; `ApprovalCheckQueue.cs` › `ApprovalCheckQueue`): her gönderimin ardından kendi onay
   kontrolü gelir; aynı içerik ikinci kez gönderilse de (önceki kontrol bitmişse anahtarını bırakır, sürüyorsa o kontrol geçerlidir).
   Ayrıca zamanlayıcının beş dakikalık bakım geçişi, panelden gönderilip "Onay Bekliyor"da duran ve ne gönderimi ne kontrolü açık olan
-  kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Pazaryerinin onaysız listesinden içe
-  aktarılan kart bu geçişe girmez: durumunu katalog okumaları yazar. Neden: MZ048'in 19 Aralık'taki ikinci, aynı içerikli güncellemesi
+  kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Kartın kendisi başka bir durumda olsa da
+  bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
+  aktarılmış kart, panelden güncellendiyse gönderim başına bir kez kontrol edilir; hiç gönderimi yoksa durumunu katalog okumaları yazar:
+  Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`). Neden: MZ048'in 19 Aralık'taki ikinci, aynı içerikli güncellemesi
   kontrolsüz kaldı ve kart üç gün "Onay Bekliyor" yazdı.
 - **Trendyol'da artık olmayan onaylı ürün** (22 Ara 2026; `ApprovedListingAnswers.cs` › `ApprovedListingAnswers`): onay kontrolü daha önce onaylanmış bir
   varyantı Trendyol'un onaylı, onaysız ve arşiv listelerinin hiçbirinde bulamazsa 15 dakika sonra bir kez daha sorar; ikinci kez de yoksa bağı
@@ -814,8 +816,15 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
   hiç onaylanmamış ürün eski kuralla 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
+- **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
+  onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
+  ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da
+  ilandır); tarama ve ardından tekil sorgu bulamadıysa bağ **Bulunamadı**, bedenin durumu bilinmiyor olur. Yalnız ilk taramada görülmeyen beden
+  olduğu gibi bekler. Reddedilen ve Hepsiburada'nın "incelemede" dediği beden bu yolla değişmez. Bakım geçişi (beş dakikada bir) yalnız
+  panelin kendi kaydını okur; Hepsiburada'ya istek atmaz, hiçbir şey göndermez. Neden: aynı içerikle dört kez güncellenen RYP003T'nin 15 bedeni
+  1 Aralık'taki ilk kontrolün anahtarı yüzünden sonraki kontrollerini alamadı ve her gece listede görüldüğü hâlde 22 Aralık'a kadar bekledi.
 - **Hepsiburada'da onayı okunamamış kendi ürünümüz** (sahip, 21 Ara 2026; `OwnCreatedListingLinks.cs` › `OwnCreatedListingLinks`): panelin
-  oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa,
+  oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa (kontrolü yanıtsız bitip incelemeye düşen beden dahil),
   gece ürün doğrulama taraması mağazanın listesinde tam o stok kodunu tek bir HB SKU ile görünce bağı onay okuması gibi yazar
   (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
   (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
