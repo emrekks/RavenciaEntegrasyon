@@ -58,7 +58,11 @@ changes: commit first (English message, no attribution lines).
    - `ship workflow unavailable: the dispatch was refused (…)`, then `local fallback: shipping from this computer, in the
      same GitHub queue`: the lines below come from the local path. `ship lock: held by this run` is the GitHub lock;
      `not pushed: the ship ticket could not be taken (GitHub API)`: GitHub refused the queue ref; nothing was pushed to
-     `main` (the queue is never skipped).
+     `main` (the queue is never skipped). `waiting for Ship runs to finish before the GitHub queue: <ids>`: the local path
+     first waits until no Ship run is queued or running (runs older than 350 min are left out). `not pushed: lost the ship
+     lock (another ship took it)`: right before the push its GitHub lock ref was gone or unreadable; ship again. `ship lock
+     heartbeat failing: …`: two heartbeats in a row could not be written; ten minutes after the last one a Ship run may
+     take the lock.
    - Before every push (the branch, and again after a merge with main) the web's `npm run check:fast` runs (about two
      seconds: size, CSS counts, platform branches, release notes, api-types.ts, layout exceptions, test code in the
      source). `not pushed: check:fast failed (above)`: its failing checks are printed above the line and nothing was

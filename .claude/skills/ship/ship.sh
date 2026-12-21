@@ -33,7 +33,7 @@ poll="${SHIP_POLL_SECONDS:-15}"
 validate_poll="${SHIP_VALIDATE_POLL_SECONDS:-30}"
 train_on="${SHIP_TRAIN:-1}"
 train_max="${SHIP_TRAIN_MAX:-5}"
-ship_id="$(date -u +%Y%m%dT%H%M%SZ)-$-$RANDOM"
+ship_id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
 # The GitHub queue's script, from this script's own checkout.
 queue_sh="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)/.github/ship/queue.sh"
 run_poll="${SHIP_RUN_POLL_SECONDS:-30}"
@@ -144,16 +144,62 @@ github_lock() {
     export GH_REPO
   fi
   [[ "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "not pushed: the GitHub repository could not be read for the ship queue"; return 1; }
+  rm -f "$ticket_file.stop"
   bash "$queue_sh" enter || return 1
-  bash "$queue_sh" beat "$$" > /dev/null 2>&1 &
+  # Its output is this ship's: a heartbeat that keeps failing is said here.
+  bash "$queue_sh" beat "$$" &
   beat_pid=$!
   bash "$queue_sh" wait
 }
+# The heartbeat stops through its stop file (queue.sh beat): the loop removes a heartbeat it made after the file appeared,
+# so no ship-beat ref outlives it; it ends within a second or one GitHub call (killed after 30 s). Then leave drops the
+# ticket, the lock ref and every heartbeat ref.
 github_unlock() {
-  stop_bg "$beat_pid"
-  beat_pid=""
+  if [[ -n "$beat_pid" ]]; then
+    touch "$ticket_file.stop"
+    for _ in $(seq 1 60); do kill -0 "$beat_pid" 2>/dev/null || break; sleep 0.5; done
+    stop_bg "$beat_pid"
+    beat_pid=""
+  fi
   [[ -f "$ticket_file" ]] && SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$ticket_file" bash "$queue_sh" leave
+  rm -f "$ticket_file.stop"
   return 0
+}
+# Right before a push to main: this ship's GitHub lock ref is still there and still ours. A ship whose heartbeat stopped for
+# ten minutes (the computer slept, the network was down) may have lost it to a Ship run; on a doubt nothing is pushed.
+github_lock_held() {
+  SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$ticket_file" bash "$queue_sh" held && return 0
+  echo "not pushed: lost the ship lock (another ship took it)"
+  return 1
+}
+# Before the local fallback enters the GitHub queue it waits until no Ship run is queued or running (runs older than the
+# job's 350-minute limit are left out): a Ship run that started from an older main has a queue.sh that does not know a local
+# ticket and would remove it as stale.
+wait_ship_runs_idle() {
+  local out id created now ids start said_at=0 unread=0
+  start="$(date -u +%s)"
+  while true; do
+    if out="$(gh run list --workflow ship.yml -L 50 --json status,databaseId,createdAt \
+        --jq '.[] | select(.status != "completed") | "\(.databaseId) \(.createdAt)"' 2>/dev/null)"; then
+      unread=0 ids="" now="$(date -u +%s)"
+      while read -r id created; do
+        [[ "$id" =~ ^[0-9]+$ ]] || continue
+        created="$(date -u -d "$created" +%s 2>/dev/null)" || continue
+        ((now - created > ${SHIP_RUN_MAX_AGE_MINUTES:-350} * 60)) && continue
+        ids+=" $id"
+      done <<<"$out"
+      [[ -z "$ids" ]] && return 0
+      if (($(date -u +%s) - said_at >= 300)); then echo "waiting for Ship runs to finish before the GitHub queue:$ids"; said_at="$(date -u +%s)"; fi
+    else
+      unread=$((unread + 1))
+      ((unread >= 3)) && { echo "not pushed: the Ship runs could not be listed (GitHub API)"; return 1; }
+    fi
+    if (($(date -u +%s) - start >= ${SHIP_IDLE_MAX_MINUTES:-240} * 60)); then
+      echo "not pushed: waited $((($(date -u +%s) - start) / 60)) min for Ship runs to finish; ship again"
+      return 1
+    fi
+    sleep "${SHIP_IDLE_POLL_SECONDS:-30}"
+  done
 }
 # While this ship holds the local lock (also while it waits in the GitHub queue, which can take long), the lock's time is
 # renewed every minute, so the 60-minute takeover never takes a lock whose ship still runs.
@@ -286,6 +332,10 @@ train() {
     [[ -d "$e" && -n "$(find "$e/alive" -mmin -2 2>/dev/null)" ]] || { disband "$(cat "$e/branch" 2>/dev/null || echo a ship) stopped"; return 1; }
   done
   git fetch -q origin main
+  if ! github_lock_held; then
+    disband "lost the ship lock"
+    return 3
+  fi
   if ! git merge-base --is-ancestor origin/main "$train_sha"; then
     disband "main moved outside ship"
     echo "not pushed: main moved outside ship"
@@ -401,10 +451,11 @@ report_run() {
   return 1
 }
 
-# find_ship_run <dispatch epoch>: the Ship run of this dispatch when gh did not name it: the workflow_dispatch run titled
-# "Ship <topic>" whose start is nearest the dispatch (not more than two minutes before it, for a clock that is off).
+# find_ship_run <dispatch epoch>: the Ship run of this dispatch when gh did not name it: the earliest workflow_dispatch run
+# titled "Ship <topic>" created at or after the dispatch (SHIP_RUN_SKEW_SECONDS, 10, of clock difference allowed), so an
+# earlier run of the same topic is never followed.
 find_ship_run() {
-  local started="$1" out id created gap best="" best_gap=""
+  local started="$1" out id created best="" best_created=""
   [[ "$ship_topic" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || return 1
   for _ in $(seq 1 "${SHIP_RUN_FIND_TRIES:-20}"); do
     out="$(gh api "repos/{owner}/{repo}/actions/workflows/ship.yml/runs?event=workflow_dispatch&branch=main&per_page=30" \
@@ -412,10 +463,8 @@ find_ship_run() {
     while read -r id created; do
       [[ "$id" =~ ^[0-9]+$ ]] || continue
       created="$(date -u -d "$created" +%s 2>/dev/null)" || continue
-      gap=$((created - started))
-      ((gap < -120)) && continue
-      ((gap < 0)) && gap=$((-gap))
-      if [[ -z "$best" ]] || ((gap < best_gap)); then best="$id" best_gap="$gap"; fi
+      ((created >= started - ${SHIP_RUN_SKEW_SECONDS:-10})) || continue
+      if [[ -z "$best" ]] || ((created < best_created)); then best="$id" best_created="$created"; fi
     done <<<"$out"
     [[ -n "$best" ]] && { echo "$best"; return 0; }
     sleep "${SHIP_RUN_FIND_POLL_SECONDS:-15}"
@@ -504,6 +553,7 @@ ship_alone() {
     git fetch -q origin main
     git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
   fi
+  github_lock_held || exit 1
   if git push -q origin "$full:refs/heads/main"; then echo "pushed"; else echo "not pushed"; exit 1; fi
 }
 
@@ -511,6 +561,7 @@ ship_alone() {
 # ship that holds the local lock takes the GitHub queue's lock before it touches main.
 acquire
 if (($? != 2)); then
+  wait_ship_runs_idle || exit 1
   git fetch -q origin main
   github_lock || exit 1
   git fetch -q origin main

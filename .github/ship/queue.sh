@@ -5,7 +5,9 @@
 # group and cancels the older pending one, so it would drop ships; this queue replaces it.
 #   queue.sh enter [<sha>]  take a ticket: the branch ref ship-queue/<epoch ms>-<run id>-<run attempt>
 #   queue.sh wait           wait for this run's turn, then hold the lock
-#   queue.sh beat <pid>     a local ship's heartbeat while process <pid> lives (ship.sh runs it in the background)
+#   queue.sh beat <pid>     a local ship's heartbeat while process <pid> lives (ship.sh runs it in the background); it ends
+#                           when <ticket file>.stop appears and removes a heartbeat it made after that
+#   queue.sh held           0 when this ship's lock ref is still there and still its own (ship.sh asks right before a push)
 #   queue.sh leave          give the ticket and the lock back (the workflow does it in an always() step, right after the push)
 # Every ref points at main's commit (default origin/main), never at the commit being shipped: the refs are made with the
 # workflow's GITHUB_TOKEN, which may not create a ref that brings in a change to .github/workflows, and they add no commit
@@ -173,18 +175,43 @@ enter() {
 }
 
 # A local ship's heartbeat, while process <pid> lives and it holds a ticket: a new ref every SHIP_QUEUE_BEAT_SECONDS, the
-# previous one removed.
+# previous one removed. It looks for the stop file <ticket file>.stop every second and after every heartbeat it makes: one
+# made after the file appeared is removed again, so no heartbeat ref outlives the loop. Two failed heartbeats in a row are
+# said loudly: ten minutes after the last one a Ship run counts this ship stale and may take its lock.
 beat() {
-  local pid="$1" ticket sha last now
+  local pid="$1" ticket sha last now step every="${beat_every%.*}" failed=0 stop="$ticket_file.stop"
+  ((every >= 1)) || every=1
   read -r ticket sha < "$ticket_file" || return 1
   last="$(beats "$ticket" | tail -1)"
   while true; do
-    sleep "$beat_every"
-    kill -0 "$pid" 2>/dev/null && [[ -f "$ticket_file" ]] || return 0
-    now="$(make_beat "$ticket" "$sha")" || continue
-    [[ -n "$last" && "$last" != "$now" ]] && drop_ref "$beat_prefix/$ticket/$last"
-    last="$now"
+    for ((step = 0; step < every; step++)); do
+      [[ -f "$stop" ]] && return 0
+      kill -0 "$pid" 2>/dev/null && [[ -f "$ticket_file" ]] || return 0
+      sleep 1
+    done
+    [[ -f "$stop" ]] && return 0
+    if now="$(make_beat "$ticket" "$sha")"; then
+      if [[ -f "$stop" ]]; then drop_ref "$beat_prefix/$ticket/$now"; return 0; fi
+      [[ -n "$last" && "$last" != "$now" ]] && drop_ref "$beat_prefix/$ticket/$last"
+      last="$now" failed=0
+    else
+      failed=$((failed + 1))
+      ((failed >= 2)) && say "ship lock heartbeat failing: $failed in a row could not be written (GitHub API); a Ship run counts this ship stale $((beat_stale / 60)) min after its last heartbeat and may take the lock"
+    fi
   done
+}
+
+# held: this ship's lock ref is still there and points where it made it. Gone (404) or unreadable: not held, so nothing is
+# pushed on a doubt.
+held() {
+  local ticket sha now
+  read -r ticket sha < "$ticket_file" 2>/dev/null || return 1
+  now="$(ship_api "repos/$(ship_repo)/git/ref/$lock_prefix/$ticket" --jq '.object.sha // ""')"
+  case $? in
+    0) [[ "$now" == "$sha" ]] ;;
+    4) return 1 ;;
+    *) echo "ship lock: could not be confirmed (GitHub API)"; return 1 ;;
+  esac
 }
 # What this run waits for: "ticket <name>" for the first live ticket older than its own, else "lock <name>" for another
 # run's lock ref; nothing when the way is clear.
@@ -275,7 +302,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     enter) enter "${2:-}" ;;
     wait) wait_turn ;;
     beat) beat "${2:?pid}" ;;
+    held) held ;;
     leave) leave ;;
-    *) echo "usage: queue.sh enter [<sha>] | wait | beat <pid> | leave" >&2; exit 2 ;;
+    *) echo "usage: queue.sh enter [<sha>] | wait | beat <pid> | held | leave" >&2; exit 2 ;;
   esac
 fi

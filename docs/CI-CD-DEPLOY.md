@@ -61,7 +61,13 @@ kilit dalı bayattır ve sonraki yayın tarafından silinir; atışları okunama
 çalışmasıyla aynı anda `main`'e çıkmaz; GitHub bileti reddederse `not pushed: the ship ticket could not be taken (GitHub API)` ile durur,
 kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir, birleşmeyi yeniden doğrular ve iter.
 Sınır: kalp atışı makinenin saatini kullanır; saati 10 dakikadan fazla geri olan bir bilgisayarın bileti canlıyken bayat görünebilir
-(o durumda da `main`'e yalnız ata kontrolüyle itilir, force-push yoktur).
+(o durumda da `main`'e yalnız ata kontrolüyle itilir, force-push yoktur). Saati X dakika ileri olan bir bilgisayarın ölmüş bileti ise
+kuyruğu 10 + X dakika bekletir. Yerel yol GitHub kuyruğuna girmeden önce kuyrukta ya da koşmakta olan Ship çalışması kalmayana kadar
+bekler (`waiting for Ship runs to finish before the GitHub queue: <id>`; 350 dakikadan eski çalışmalar sayılmaz): eski bir `main`'den
+başlamış bir çalışmanın `queue.sh`'ı yerel bileti tanımaz ve silerdi. `main`'e her itişten hemen önce kilit dalının hâlâ yerinde ve
+kendisinin olduğuna bakar (`queue.sh held`); değilse ya da okunamazsa `not pushed: lost the ship lock (another ship took it)` ile durur.
+Arka arkaya iki kalp atışı yazılamazsa `ship lock heartbeat failing: …` satırı çıkar. Kalp atışı bir durdurma dosyasıyla biter ve
+durduktan sonra açtığı atışı geri siler; ardından `leave` bütün atış dallarını kaldırır.
 
 **Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
 (`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):

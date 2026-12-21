@@ -14,6 +14,11 @@
 #   ship-run/no-url           present: `gh workflow run` names no run, so ship.sh looks for it in the list
 #   ship-run/listed           that list: "<id> <created_at>" lines of the runs titled "Ship <topic>"
 #   validate-failed-log       what `gh run view <id> --log-failed` prints
+#   active-ship-runs          what `gh run list --workflow ship.yml` with ship.sh's filter prints: "<id> <createdAt>" of the
+#                             Ship runs that are queued or running
+#   drop-lock-on-validate     present: asking for the Validate run of a branch removes every ship-lock ref (another ship took
+#                             the lock while this one validated its merge with main)
+#   refuse-beats              present: every ship-beat ref POST answers HTTP 403
 set -u
 state="${SHIP_TEST_STATE:?}"
 mkdir -p "$state/refs" "$state/runs"
@@ -38,6 +43,7 @@ case "${1:-}" in
     exit 0 ;;
   run)
     [[ "${2:-}" == view && " $* " == *" --log-failed "* ]] && cat "$state/validate-failed-log" 2>/dev/null
+    [[ "${2:-}" == list && " $* " == *" --workflow ship.yml "* ]] && cat "$state/active-ship-runs" 2>/dev/null
     exit 0 ;;
   repo) echo "owner/repo"; exit 0 ;;
   api) shift ;;
@@ -63,6 +69,9 @@ case "$method $path" in
     branch="${path#*branch=}" branch="${branch%%&*}" sha="${path#*head_sha=}" sha="${sha%%&*}"
     id="$RANDOM$RANDOM$$"
     printf '%s %s\n' "$branch" "$sha" > "$state/runs/$id"
+    if [[ -f "$state/drop-lock-on-validate" && -d "$state/refs/heads/ship-lock" ]]; then
+      for lock in "$state"/refs/heads/ship-lock/*; do [[ -f "$lock" ]] && rm -f "$lock" && echo "- refs/heads/ship-lock/${lock##*/} (taken)" >> "$state/refs.log"; done
+    fi
     echo "$id" ;;
   "GET actions/runs?"*) ;;
   "GET actions/runs/"*/jobs*)
@@ -98,6 +107,7 @@ case "$method $path" in
     cat "$target" ;;
   "POST git/refs")
     ref="$(field ref)" sha="$(field sha)"
+    [[ -f "$state/refuse-beats" && "$ref" == refs/heads/ship-beat/* ]] && fail_with 403 "Resource not accessible"
     mkdir -p "$(dirname -- "$state/$ref")"
     (set -o noclobber; printf '%s\n' "$sha" > "$state/$ref") 2>/dev/null || fail_with 422 "Reference already exists"
     echo "+ $ref" >> "$state/refs.log" ;;

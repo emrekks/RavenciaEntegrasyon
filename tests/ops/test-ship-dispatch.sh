@@ -12,6 +12,7 @@ repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
 # shellcheck source=tests/ops/assert.sh
 source "$tests_dir/assert.sh"
 ship="$repository_root/.claude/skills/ship/ship.sh"
+queue_sh="$repository_root/.github/ship/queue.sh"
 echo "ship dispatch"
 
 work="$(mktemp -d)"
@@ -28,7 +29,7 @@ export GIT_CONFIG_NOSYSTEM=1
 export GH_REPO=owner/repo SHIP_API_RETRY_SECONDS=0
 export SHIP_RUN_POLL_SECONDS=0 SHIP_RUN_FIND_POLL_SECONDS=0 SHIP_RUN_FIND_TRIES=3
 export SHIP_POLL_SECONDS=1 SHIP_VALIDATE_POLL_SECONDS=0 SHIP_LIVE_TRIES=4 SHIP_LIVE_POLL_SECONDS=1 SHIP_KEEP_SECONDS=1
-export SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_QUEUE_BEAT_SECONDS=1
+export SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_QUEUE_BEAT_SECONDS=1 SHIP_IDLE_POLL_SECONDS=0.5
 export SHIP_TEST_STATE="$work/state" SHIP_TEST_REMOTE="$work/remote.git"
 unset SHIP_LOCAL GITHUB_STEP_SUMMARY GITHUB_OUTPUT
 mkdir -p "$work/bin"
@@ -130,16 +131,18 @@ assert_eq "$base" "$(remote_main)" "main is untouched"
 echo "dispatch: gh names no run"
 setup
 touch "$SHIP_TEST_STATE/ship-run/no-url"
-printf '%s %s\n' 700 "$(date -u -d '-1 hour' +%FT%TZ)" 777 "$(date -u +%FT%TZ)" > "$SHIP_TEST_STATE/ship-run/listed"
+# Another run of the same topic a minute before the dispatch, then this dispatch's run and a later one.
+printf '%s %s\n' 700 "$(date -u -d '-60 seconds' +%FT%TZ)" 778 "$(date -u -d '+40 seconds' +%FT%TZ)" \
+  777 "$(date -u -d '+30 seconds' +%FT%TZ)" > "$SHIP_TEST_STATE/ship-run/listed"
 printf 'completed success\n' > "$SHIP_TEST_STATE/ship-run/states"
 printf 'Live\n' > "$SHIP_TEST_STATE/ship-run/steps"
 log_of "pushed" "live: marketplacehub-edge:manual-${sha:0:12}" > "$SHIP_TEST_STATE/ship-run/log"
 run_ship
 assert_eq 0 "$code" "the run is found in the list"
-has_line "$out" "ship run: 777 https://github.com/owner/repo/actions/runs/777" "the run started at the dispatch, not an older one of the same topic"
+has_line "$out" "ship run: 777 https://github.com/owner/repo/actions/runs/777" "the earliest run after the dispatch, not an earlier one of the same topic"
 setup
 touch "$SHIP_TEST_STATE/ship-run/no-url"
-printf '%s %s\n' 700 "$(date -u -d '-1 hour' +%FT%TZ)" > "$SHIP_TEST_STATE/ship-run/listed"
+printf '%s %s\n' 700 "$(date -u -d '-60 seconds' +%FT%TZ)" > "$SHIP_TEST_STATE/ship-run/listed"
 run_ship
 assert_eq 1 "$code" "a dispatch whose run never appears fails"
 assert_contains "$out" "not pushed: ship run not found: the dispatch was accepted but no Ship run of codex/topic appeared" "and says so"
@@ -208,6 +211,68 @@ assert_contains "$(cat "$SHIP_TEST_STATE/refs.log")" "+ refs/heads/ship-lock/$ti
 assert_eq "" "$(cd "$SHIP_TEST_STATE" && find refs -type f | tr '\n' ' ')" "every ticket, lock and heartbeat ref is given back"
 if [[ ! -e "$common/ship.lock" ]]; then pass "the local lock is free afterwards"; else fail "the local lock is still held"; fi
 assert_eq "" "$(find "$common" -maxdepth 1 -name 'ship-ticket-*')" "no ticket file is left behind"
+
+echo "fallback: it waits until no Ship run is queued or running"
+setup
+touch "$SHIP_TEST_STATE/dispatch-refused"
+# A running Ship run (it may have the queue.sh of an older main) and one that started 400 minutes ago (past the job's limit).
+printf '%s %s\n' 5151 "$(date -u +%FT%TZ)" 5150 "$(date -u -d '-400 minutes' +%FT%TZ)" > "$SHIP_TEST_STATE/active-ship-runs"
+rm -f "$work/code"
+( rc=0; (cd "$work/wt" && bash "$ship" topic) > "$work/out" 2>&1 || rc=$?; echo "$rc" > "$work/code" ) &
+pids=("$!")
+for _ in $(seq 1 120); do grep -q "waiting for Ship runs" "$work/out" 2>/dev/null && break; sleep 0.5; done
+sleep 2
+has_line "$(cat "$work/out")" "waiting for Ship runs to finish before the GitHub queue: 5151" "the local ship waits for the running Ship run, not the one past the job's limit"
+assert_eq "" "$(grep 'ship-queue' "$SHIP_TEST_STATE/refs.log" 2>/dev/null)" "and takes no ticket meanwhile"
+rm -f "$SHIP_TEST_STATE/active-ship-runs"
+for _ in $(seq 1 120); do [[ -f "$work/code" ]] && break; sleep 0.5; done
+wait "${pids[@]}" 2>/dev/null || true
+pids=()
+assert_eq 0 "$(cat "$work/code" 2>/dev/null || echo none)" "once the run ended, it ships"
+assert_contains "$(cat "$SHIP_TEST_STATE/refs.log")" "+ refs/heads/ship-lock/" "through the GitHub lock"
+
+echo "fallback: the GitHub lock is lost before the push"
+setup
+touch "$SHIP_TEST_STATE/dispatch-refused" "$SHIP_TEST_STATE/drop-lock-on-validate"
+# main moved: the ship merges it and validates the merge; meanwhile another ship takes the lock.
+git -C "$work/repo" checkout --quiet main
+printf 'other\n' > "$work/repo/b.txt"
+git -C "$work/repo" add b.txt
+git -C "$work/repo" commit --quiet -m other
+git -C "$work/repo" push --quiet origin main
+moved="$(remote_main)"
+run_ship
+assert_eq 1 "$code" "a ship whose GitHub lock went stops"
+has_line "$out" "main moved: merging origin/main" "after merging the moved main"
+has_line "$out" "not pushed: lost the ship lock (another ship took it)" "and says so before the push"
+assert_not_contains "$out" $'\npushed\n' "nothing says pushed"
+assert_eq "$moved" "$(remote_main)" "main is untouched"
+assert_contains "$(cat "$SHIP_TEST_STATE/refs.log")" "(taken)" "the lock was taken while it validated (the fake did it)"
+assert_eq "" "$(cd "$SHIP_TEST_STATE" && find refs -type f | tr '\n' ' ')" "its ticket and heartbeats are given back"
+
+echo "heartbeat: failures are said, the stop file ends it"
+setup
+export SHIP_QUEUE_LOCAL=1 SHIP_TICKET_FILE="$work/beat-ticket"
+bash "$queue_sh" enter "$base" > /dev/null
+touch "$SHIP_TEST_STATE/refuse-beats"
+sleep 300 &
+holder=$!
+bash "$queue_sh" beat "$holder" > "$work/beat.out" 2>&1 &
+beat=$!
+for _ in $(seq 1 60); do grep -q "heartbeat failing" "$work/beat.out" && break; sleep 0.5; done
+assert_contains "$(cat "$work/beat.out")" "ship lock heartbeat failing: 2 in a row could not be written (GitHub API)" "two failed heartbeats in a row are said"
+rm -f "$SHIP_TEST_STATE/refuse-beats"
+before="$(grep -c '^+ refs/heads/ship-beat/' "$SHIP_TEST_STATE/refs.log")"
+for _ in $(seq 1 60); do (($(grep -c '^+ refs/heads/ship-beat/' "$SHIP_TEST_STATE/refs.log") > before)) && break; sleep 0.5; done
+touch "$work/beat-ticket.stop"
+ended=no
+for _ in $(seq 1 10); do kill -0 "$beat" 2>/dev/null || { ended=yes; break; }; sleep 0.5; done
+assert_eq yes "$ended" "the stop file ends the heartbeat within seconds"
+kill "$holder" 2>/dev/null || true
+wait "$beat" 2>/dev/null || true
+bash "$queue_sh" leave > /dev/null
+assert_eq "" "$(cd "$SHIP_TEST_STATE" && find refs -type f | tr '\n' ' ')" "after leave no heartbeat ref is left"
+unset SHIP_QUEUE_LOCAL SHIP_TICKET_FILE
 
 echo "fallback: SHIP_LOCAL=1 never dispatches"
 setup
