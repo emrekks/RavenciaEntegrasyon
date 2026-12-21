@@ -167,6 +167,14 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
+- **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
+  `rollback.sh`'ın kendi son kontrolü aynısını kullanır): tüm kenar istekleri sunucunun kendi DNS'ine değil loopback'e
+  gider (`curl --resolve <host>:443:127.0.0.1`); URL, TLS SNI, Host başlığı ve sertifika doğrulaması gerçek sitenin
+  aynısıdır. Ön yüz kontrolü (`<div id="root">` + ilk JS dosyası) yeniden oluşturulan caddy dinlemeye başlayana kadar
+  2 sn arayla en çok 60 sn dener (`RAVENCIA_FRONTEND_RETRY_SECONDS`, `RAVENCIA_FRONTEND_WAIT_SECONDS`); süre dolunca
+  eskisi gibi "Frontend root marker was not served." yazar ve otomatik geri alma + alarm çalışır. Neden: 21 Aralık 2026
+  deploy'u (7057b82ea) caddy başladıktan 60 ms sonra bağlanamadı, ikinci denemede sunucu kendi adını çözemedi (DNS zaman
+  aşımı) ve sağlam sürüm ~5 sn içinde gereksiz yere geri alındı.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
