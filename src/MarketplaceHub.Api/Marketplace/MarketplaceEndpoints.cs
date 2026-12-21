@@ -479,7 +479,7 @@ public static partial class MarketplaceEndpoints
     private static async Task<string?> NoteRouteRefusedSafelyAsync(Guid connectionPublicId, string routeToken, HttpContext http, IMarketplaceWebhookService service)
     {
         try { return await service.NoteRouteRefusedAsync(connectionPublicId, routeToken, http.RequestAborted); }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is TimeoutException)
         {
             http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MarketplaceHub.Webhooks")
                 .LogWarning(exception, "Webhook route refusal for address {AddressPrefix}… could not be kept.", connectionPublicId.ToString("N")[..8]);
