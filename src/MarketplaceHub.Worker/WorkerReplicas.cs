@@ -1,4 +1,5 @@
 using System.Globalization;
+using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Jobs;
 using Npgsql;
 
@@ -12,7 +13,10 @@ namespace MarketplaceHub.Worker;
 //   - the dispatcher's slots, lane by lane (Worker:Dispatcher:Reserved:<lane>, Share:<lane>), so the work in flight across
 //     the copies stays near what one worker ran.
 // A share is the total divided by N rounded up, never below 1 where the total is above 0 (a lane that has a slot keeps one on
-// every copy): two copies run 24 slots in all where one ran 20, each pool still big enough for its slots (WorkerLanes.RequiredPoolSize).
+// every copy): two copies hold 24 slots in all where one held 20, each pool still big enough for its slots (WorkerLanes.RequiredPoolSize).
+// G1: the whole fleet's slots (the settings before the division) go in too (Worker:Dispatcher:Fleet:Reserved/Share:<lane>, FleetSlots),
+// and every dispatcher lease counts them over every copy from the leased rows (JobLaneSlots): the copies together run at most the
+// 20 one worker ran, lane by lane; a copy's own share only keeps its pool from running out.
 // The overrides go in as the last configuration source (Program.cs), so the rest of the worker reads its share as the setting.
 // Only the dispatcher lane model (the default, Worker:LaneModel=dispatcher) is divided; the legacy and flexible lane slots are not.
 internal static class WorkerReplicas
@@ -43,8 +47,24 @@ internal static class WorkerReplicas
         {
             overrides[$"Worker:Dispatcher:Reserved:{lane}"] = Share(dispatcher.ReservedOf(lane), replicas).ToString(CultureInfo.InvariantCulture);
             overrides[$"Worker:Dispatcher:Share:{lane}"] = Share(dispatcher.ShareOf(lane), replicas).ToString(CultureInfo.InvariantCulture);
+            overrides[$"{FleetPrefix}Reserved:{lane}"] = dispatcher.ReservedOf(lane).ToString(CultureInfo.InvariantCulture);
+            overrides[$"{FleetPrefix}Share:{lane}"] = dispatcher.ShareOf(lane).ToString(CultureInfo.InvariantCulture);
         }
         return overrides;
+    }
+
+    private const string FleetPrefix = "Worker:Dispatcher:Fleet:";
+
+    // G1: each dispatcher lane's slots of the whole fleet (the settings one worker held; JobLaneSlots names the leasing lane), or
+    // null with one copy (no fleet count, the lease as before). A fleet value the overrides did not write is the setting itself.
+    public static IReadOnlyDictionary<string, JobLaneSlots>? FleetSlots(IConfiguration configuration)
+    {
+        if (Count(configuration) == 1) return null;
+        var own = DispatcherSettings.From(configuration);
+        string[] lanes = [.. DispatcherLanes.Names];
+        int[] reserved = [.. lanes.Select(lane => configuration.GetValue($"{FleetPrefix}Reserved:{lane}", own.ReservedOf(lane)))];
+        int[] share = [.. lanes.Select(lane => configuration.GetValue($"{FleetPrefix}Share:{lane}", own.ShareOf(lane)))];
+        return lanes.ToDictionary(lane => lane, lane => new JobLaneSlots(lane, lanes, reserved, share), StringComparer.Ordinal);
     }
 
     // The pool one worker had: Database:MaxPoolSize, else the connection string's own Maximum Pool Size; null when neither is

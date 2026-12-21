@@ -183,6 +183,7 @@ public static class PanelFactoryResetInventory
         K("integration.rate_limit_buckets", "sistem geneli kota kovası; kiracı sütunu yok"),
         K("integration.marketplace_circuits", "sistem geneli devre kesici durumu (API ailesi + hesap, anahtarı karma); kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.job_quota_parks", "çalışan kopyalarının kota parkları; kiracı sütunu yok (iş kimliğiyle), biten parkları bir sonraki park siler"),
+        K("integration.quota_full_buckets", "çalışan kopyalarının dolu bulduğu kota kovaları; kiracı sütunu yok (kova ve bağlantı kimliğiyle), kendi süresiyle biter, iş saklama turu siler"),
         K("integration.rate_limit_usage", "sistem geneli dakikalık kota sayacı; kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.shared_reference_lists", "pazaryerinin herkese açık referans listesi (ortak depo, ARC-010); kiracı sütunu yok, bir sıfırlama başka satıcıların da okuduğu listeyi silmez"),
         K("integration.shared_reference_items", "pazaryerinin herkese açık referans listesinin kayıtları (ortak depo, ARC-010); kiracı sütunu yok"),

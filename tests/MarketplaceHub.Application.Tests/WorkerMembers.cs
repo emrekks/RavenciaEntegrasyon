@@ -109,7 +109,7 @@ internal sealed class ScriptedLeases : IJobLeaseService
 {
     public sealed record LeaseCall(TimeSpan LeaseDuration, int? MaximumPriority, int? MinimumPriority, string? OnlyJobType, Guid? OnlyJobId, string[]? IncludedJobTypes,
         string[]? ExcludedJobTypes, JobQuotaHold? QuotaHold, JobFairness? Fairness, JobBulkhead? Bulkhead, JobAttemptStart? AttemptStart, JobConnectionCap? ConnectionCap,
-        JobDeferral? Deferral, JobQuotaPark? QuotaPark);
+        JobDeferral? Deferral, JobQuotaPark? QuotaPark, JobLaneSlots? LaneSlots = null);
 
     public ConcurrentQueue<string> Calls { get; } = new();
     public ConcurrentQueue<LeaseCall> Leases { get; } = new();
@@ -132,10 +132,10 @@ internal sealed class ScriptedLeases : IJobLeaseService
     public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken,
         string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null,
         JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null,
-        JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
+        JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null, JobLaneSlots? laneSlots = null)
     {
         var call = new LeaseCall(leaseDuration, maximumPriority, minimumPriority, onlyJobType, onlyJobId, includedJobTypes, excludedJobTypes, quotaHold, fairness, bulkhead,
-            attemptStart, connectionCap, deferral, quotaPark);
+            attemptStart, connectionCap, deferral, quotaPark, laneSlots);
         Leases.Enqueue(call);
         Calls.Enqueue("lease");
         return Task.FromResult(Lease(call));

@@ -87,8 +87,20 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   servisinin `scale`'ini hem worker'ın `Worker:Replicas` ayarını verir (`deploy/compose/compose.yaml`). Birden çok kopyada her kopya
   ana veritabanı havuzunun (`Database:MaxPoolSize`, 55) ve dağıtıcı yuvalarının (şerit şerit `Worker:Dispatcher:Reserved/Share`) payını
   alır: toplam ÷ kopya, yukarı yuvarlanır, yuvası olan şerit her kopyada en az 1 yuva tutar (`WorkerReplicas.cs` › `Overrides`; iki kopyada
-  havuz 28, yuva 12, toplam 24). Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`); açılışta `This worker is one of N copies`.
-  Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma, kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+  havuz 28, kopya başına yuva 12). Kopyaların birlikte çalıştırdığı iş yine en çok tek worker'ınki kadardır (20, şerit şerit; aşağıda
+  "Yuvalar kopyalar arası"); kopyanın kendi payı yalnız havuzunu korur. Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`);
+  açılışta `This worker is one of N copies`. Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma,
+  kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+- **Yuvalar kopyalar arası** (G1, 21 Aralık 2026): dağıtıcı yuvalarını süreç belleğinde sayar (`DispatcherCore`); yukarı yuvarlanan
+  paylarla iki kopya birlikte 24 iş çalıştırabilirdi (tek worker 20), tek yuvalı bir şerit her kopyada bir iş. Birden çok kopyada her
+  dağıtıcı kiralaması bütün filonun yuvalarını da sayar (`JobLaneSlots`; `WorkerReplicas.cs` › `FleetSlots`, bölünmeden önceki
+  `Reserved/Share`, `Worker:Dispatcher:Fleet:*` olarak eklenir): kiralama işleminde, A4'teki `RVLEASEC` kilidinden sonra, her şeritte
+  çalışan işleri `LEASED` satırlardan ve güncel denemelerinin şeridinden (`job_attempts.Lane`) okur (`JobFleetSlots.cs` ›
+  `HasRoomAsync`) ve şeridin tek worker kuralına göre yeri yoksa (kendi ayrılmış yuvasının altında değil ve ortak yuvalar dolu) iş
+  almaz. Kilit her kiralamada alındığı için öbür kopyanın son kiralaması sayılmadan önce işlenmiş olur; filo şerit şerit tek worker'ın
+  çalıştırdığından fazlasını çalıştırmaz. Yer yoksa kiralama boş döner, şerit sayım sonrası "Blocked" olur ve bir iş bitince (her
+  kopyanın "freed" bildirimi) en çok saniyede bir yeniden dener. Tek kopyada `FleetSlots` boştur: kilit, sayım ve ek sorgu yoktur
+  (`SecondWorkerReadinessPostgreSqlTests` › `O1_*`); açılışta `Dispatcher slots are counted over every worker copy`.
 - **Park listesi veritabanında** (A3, göç `20261221140000_AddJobQuotaParks`): kotası için geri verilen iş (`JobLeaseService.cs` ›
   `ParkForQuotaAsync`) eskiden yalnız park eden kopyanın belleğindeydi (`QuotaParking`); öbür kopya onu hemen kiralayıp yuvasında
   jetonu beklerdi. Birden çok kopyada parkın bitişi geri verme işleminin içinde `integration.job_quota_parks` tablosuna da yazılır
@@ -115,8 +127,22 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   bölünür (iki kopyada 0,4 + 0,4): toplam pay aynı kalır, tek başına çalışan kopyanın arka planı biraz yavaşlar (verim, kota değil).
   Trendyol'un ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullandığı süreç içi pencereler de kopyanın payını tutar
   (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek). Kotanın kendisi zaten PostgreSQL'de tek
-  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: kovanın dolu olduğu bilgisi
-  (`QuotaPressure`, kopya başına öğrenilir; kota aşılmaz, yalnız yuva harcar), `JobWaitLedger`, belirteç önbellekleri.
+  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç
+  önbellekleri. Kovanın dolu olduğu bilgisi artık paylaşılır (aşağıda G3).
+- **Dolu kova bilgisi kopyalar arası** (G3, 21 Aralık 2026, göç `20261221180000_AddQuotaFullBuckets`): kotaya duyarlı kiralama dolu bir
+  kovanın arka plan işlerini kuyrukta tutar (`QuotaPressure`, `JobQuotaHold`); kovanın dolu olduğunu ise jetonunu bekleyen istek
+  öğrenir, yani öbür kopya bilmez ve o işleri yuvasına alıp orada bekletirdi. Birden çok kopyada her kopya 2 sn'de bir
+  (`QuotaFullBuckets.cs` › `SyncAsync`, `LaneRuntime.cs` › `RunQuotaShareAsync`) o an dolu bulduğu kovaları, her birini kullandığını
+  öğrendiği bağlantı + iş türü çiftleriyle `integration.quota_full_buckets` tablosuna yazar (kova ve kopya başına bir satır; dolu
+  kaldıkça yeniler, dolu değilse siler) ve öbür kopyaların satırlarını kendi `QuotaPressure`'ına okur (`ShareFrom`). `Held` ve
+  `IsFull` onları kendi kovaları gibi sayar, aynı kuralla: tutma, bulan kopyada saturasyonu geçmiş bir istek bekledikçe sürer (son
+  bekleyen bitince satır o kopyanın bir sonraki geçişinde silinir, öbür kopya kendi geçişinde kovayı açık görür ve tutulan işleri
+  hemen kiralar), satırın süresini (`QuotaFullBuckets.Lifetime`, 30 sn) hiç aşmaz (ölen ya da veritabanını kaybeden kopyanın
+  satırı kendiliğinden düşer) ve bir iş çalıştırılabilir olduktan en çok `MaximumHold` sonra yine kiralanır. Yalnız arka plan işi
+  tutulur; hiçbir şey iki kez gönderilmez, kota aşılmaz. 429 ile gelen bekleme zaten veritabanındadır (`integration.connection_backoffs`,
+  her kopyanın kiralaması okur). Tabloya yalnız birden çok kopyada yazılır ve okunur; kiralama sorgusu tabloyu anmaz (paylaşılan bilgi
+  bellekte, kiralamaya ek sorgu yok). Bir günden eski satırları iş saklama turu siler (`JobRetentionService.cs` › `PurgeAsync`);
+  fabrika sıfırlaması tabloyu sınıflandırılmış olarak bırakır (`PanelFactoryResetInventory`, kiracı sütunu yok).
 - **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
   `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
   adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi
