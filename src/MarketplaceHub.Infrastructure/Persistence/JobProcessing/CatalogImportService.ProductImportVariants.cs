@@ -380,19 +380,7 @@ internal sealed partial class CatalogImportService
             if (panel is not null) (offer.LastSentSalePrice, offer.LastSentListPrice) = (salePrice, listPrice);
             db.ChannelOffers.Add(offer);
             run.PriceChangedVariantIds.Add(variant.Id);
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                OfferId = offer.Id,
-                PriceVersion = offer.PriceVersion,
-                ListPrice = offer.ListPrice,
-                SalePrice = offer.SalePrice,
-                Currency = offer.Currency,
-                Reason = $"{observationSource}_CATALOG_IMPORT",
-                ActorSource = $"SYSTEM:{observationSource}",
-                EffectiveAt = now
-            });
+            db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
             return;
         }
 
@@ -426,19 +414,7 @@ internal sealed partial class CatalogImportService
             // The new price is the one the marketplace already holds; without this marker the next
             // price-and-stock send would push it back as a local change.
             offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                OfferId = offer.Id,
-                PriceVersion = offer.PriceVersion,
-                ListPrice = offer.ListPrice,
-                SalePrice = offer.SalePrice,
-                Currency = offer.Currency,
-                Reason = $"{observationSource}_CATALOG_IMPORT",
-                ActorSource = $"SYSTEM:{observationSource}",
-                EffectiveAt = now
-            });
+            db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
         }
     }
 
@@ -724,4 +700,22 @@ internal sealed partial class CatalogImportService
             .Select(x => x.Remote)
             .ToList();
     }
+}
+
+// The price history row a catalog import writes for an offer's price read from the marketplace.
+internal static class CatalogImportPriceHistory
+{
+    internal static ChannelPriceHistory Entry(Guid tenantId, ChannelOffer offer, string observationSource, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        OfferId = offer.Id,
+        PriceVersion = offer.PriceVersion,
+        ListPrice = offer.ListPrice,
+        SalePrice = offer.SalePrice,
+        Currency = offer.Currency,
+        Reason = $"{observationSource}_CATALOG_IMPORT",
+        ActorSource = $"SYSTEM:{observationSource}",
+        EffectiveAt = now
+    };
 }

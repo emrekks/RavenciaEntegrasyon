@@ -212,35 +212,7 @@ internal sealed partial class CatalogImportService
                 await db.SaveChangesAsync(cancellationToken);
                 var made = changes.Skip(mark).ToList();
 
-                categoryReport.Decision = outcome.AlreadyMapped ? "AlreadyMapped" : outcome.Decision.Decision.ToString();
-                categoryReport.PanelName = outcome.Context?.LocalCategory.Name ?? outcome.Decision.PanelName;
-                categoryReport.Reason = outcome.AlreadyMapped ? "Kategori daha önce eşlenmiş." : outcome.Decision.Reason;
-                categoryReport.CreatedCategory = made.Any(x => x.Kind == "category");
-                foreach (var attribute in outcome.Attributes)
-                    categoryReport.Attributes.Add(new()
-                    {
-                        RemoteName = attribute.Remote.Name,
-                        PanelName = attribute.Definition.Name,
-                        Role = attribute.Role,
-                        CreatedDefinition = made.Any(x => x.Kind == "attribute" && x.Name == attribute.Definition.Name),
-                        UsedValueCount = attribute.Values.Count,
-                        NewValueCount = made.Where(x => x.Kind == "value" && x.AttributeId == attribute.Definition.Id).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-                        NewValues = made.Where(x => x.Kind == "value" && x.AttributeId == attribute.Definition.Id).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList()
-                    });
-                categoryReport.NewValues = made.Count(x => x.Kind == "value");
-                categoryReport.UnmatchedFields = outcome.UnmatchedFields.ToList();
-                categoryReport.Difference = outcome.Difference;
-                if (outcome.Decision.Decision == CategoryReuseDecision.NeedsReview && !outcome.AlreadyMapped)
-                    report.Review.Add(new("category", categoryReport.RemoteName, outcome.Decision.Reason));
-
-                report.Totals.AttributesCreated += made.Count(x => x.Kind == "attribute");
-                report.Totals.ValuesCreated += made.Count(x => x.Kind == "value");
-                report.Totals.MappingsCreated += made.Count(x => x.Kind is "categoryMapping" or "attributeMapping" or "valueMapping");
-                if (categoryReport.CreatedCategory) report.Totals.CategoriesCreated++;
-                else if (categoryReport.Decision == "ReuseExisting") report.Totals.CategoriesReused++;
-                if (categoryReport.Decision == "CreateSeparate") report.Totals.CategoriesSeparated++;
-                if (categoryReport.Decision == "NeedsReview") report.Totals.CategoriesNeedReview++;
-                if (categoryReport.Decision == "AlreadyMapped") report.Totals.CategoriesAlreadyMapped++;
+                StructureReportTally.Add(report, categoryReport, outcome, made);
             }
             report.Totals.Categories = report.Categories.Count;
 
@@ -604,7 +576,6 @@ internal sealed partial class CatalogImportService
         catch (JsonException) { return []; }
     }
 
-
     private sealed class StructureUsage(string categoryId, string? name)
     {
         public string CategoryId { get; } = categoryId;
@@ -612,10 +583,48 @@ internal sealed partial class CatalogImportService
         public int ProductCount { get; set; }
         public Dictionary<string, HashSet<string>> Options { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
+}
 
-    private sealed record StructureChange(string Kind, string Name, Guid? AttributeId = null);
+internal sealed record StructureChange(string Kind, string Name, Guid? AttributeId = null);
 
-    private sealed record StructureCategoryOutcome(CategoryAttributeContext? Context, CategoryReuseResult Decision, bool AlreadyMapped, IReadOnlyList<LocalCategoryAttribute> Attributes, IReadOnlyList<string> UnmatchedFields, StructureCategoryDifference? Difference);
+internal sealed record StructureCategoryOutcome(CategoryAttributeContext? Context, CategoryReuseResult Decision, bool AlreadyMapped, IReadOnlyList<LocalCategoryAttribute> Attributes, IReadOnlyList<string> UnmatchedFields, StructureCategoryDifference? Difference);
+
+// One structure category's report line (CatalogImportService.RunCatalogStructure): what its save made and decided, and the
+// run's totals.
+internal static class StructureReportTally
+{
+    internal static void Add(StructureReport report, StructureCategoryReport categoryReport, StructureCategoryOutcome outcome, List<StructureChange> made)
+    {
+        categoryReport.Decision = outcome.AlreadyMapped ? "AlreadyMapped" : outcome.Decision.Decision.ToString();
+        categoryReport.PanelName = outcome.Context?.LocalCategory.Name ?? outcome.Decision.PanelName;
+        categoryReport.Reason = outcome.AlreadyMapped ? "Kategori daha önce eşlenmiş." : outcome.Decision.Reason;
+        categoryReport.CreatedCategory = made.Any(x => x.Kind == "category");
+        foreach (var attribute in outcome.Attributes)
+            categoryReport.Attributes.Add(new()
+            {
+                RemoteName = attribute.Remote.Name,
+                PanelName = attribute.Definition.Name,
+                Role = attribute.Role,
+                CreatedDefinition = made.Any(x => x.Kind == "attribute" && x.Name == attribute.Definition.Name),
+                UsedValueCount = attribute.Values.Count,
+                NewValueCount = made.Where(x => x.Kind == "value" && x.AttributeId == attribute.Definition.Id).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                NewValues = made.Where(x => x.Kind == "value" && x.AttributeId == attribute.Definition.Id).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList()
+            });
+        categoryReport.NewValues = made.Count(x => x.Kind == "value");
+        categoryReport.UnmatchedFields = outcome.UnmatchedFields.ToList();
+        categoryReport.Difference = outcome.Difference;
+        if (outcome.Decision.Decision == CategoryReuseDecision.NeedsReview && !outcome.AlreadyMapped)
+            report.Review.Add(new("category", categoryReport.RemoteName, outcome.Decision.Reason));
+
+        report.Totals.AttributesCreated += made.Count(x => x.Kind == "attribute");
+        report.Totals.ValuesCreated += made.Count(x => x.Kind == "value");
+        report.Totals.MappingsCreated += made.Count(x => x.Kind is "categoryMapping" or "attributeMapping" or "valueMapping");
+        if (categoryReport.CreatedCategory) report.Totals.CategoriesCreated++;
+        else if (categoryReport.Decision == "ReuseExisting") report.Totals.CategoriesReused++;
+        if (categoryReport.Decision == "CreateSeparate") report.Totals.CategoriesSeparated++;
+        if (categoryReport.Decision == "NeedsReview") report.Totals.CategoriesNeedReview++;
+        if (categoryReport.Decision == "AlreadyMapped") report.Totals.CategoriesAlreadyMapped++;
+    }
 }
 
 public sealed class StructureReport
