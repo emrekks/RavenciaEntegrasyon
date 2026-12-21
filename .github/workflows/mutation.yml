@@ -13,7 +13,7 @@ name: Mutation
 # reports are kept as artifacts.
 on:
   push:
-    branches: [main, "codex/**"]
+    branches: [main, "codex/**", "!codex/train-*"] # a ship train: its branches ran it, main runs it again
     paths:
       - src/MarketplaceHub.Application/JobPriorityPolicy.cs
       - src/MarketplaceHub.Application/MarketplaceInvoiceLinkPolicy.cs

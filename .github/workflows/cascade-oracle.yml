@@ -8,11 +8,13 @@ name: Cascade oracle
 # Its own workflow, not a job of Validate: Deploy follows Validate only and ship.sh watches Validate only, and it only
 # reports. A contradiction is a warning annotation and a table on the run summary, never a red run; the job is red only when
 # the oracle could not run at all (no report written). The report and the log are kept as artifacts.
-#   - A push that changes the cascade model (tests/visual/cascade*.mjs) or this workflow runs it.
-#   - Every Sunday and by hand on main.
+#   - A push to main that changes the cascade model (tests/visual/cascade*.mjs) or this workflow runs it. Not a branch push: it
+#     holds nothing back, and on 21 Dec 2026 its three 10-minute jobs per push kept runners from the Validates that do. A branch
+#     that changes the model runs it by hand: gh workflow run cascade-oracle.yml --ref codex/<topic>.
+#   - Every Sunday and by hand.
 on:
   push:
-    branches: [main, "codex/**"]
+    branches: [main]
     paths:
       - src/MarketplaceHub.Web/tests/visual/cascade*.mjs
       - .github/workflows/cascade-oracle.yml

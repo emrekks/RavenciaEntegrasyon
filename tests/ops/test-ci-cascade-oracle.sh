@@ -30,7 +30,7 @@ assert_eq "*" "${cron_fields[2]:-}" "any day of the month"
 assert_eq "*" "${cron_fields[3]:-}" "any month"
 if [[ "${cron_fields[4]:-}" =~ ^[0-6]$ ]]; then pass "once a week (one weekday)"; else fail "once a week (weekday field '${cron_fields[4]:-}')"; fi
 assert_contains "$text" "workflow_dispatch:" "the oracle can be started by hand"
-assert_contains "$text" 'branches: [main, "codex/**"]' "a push runs it on the branches Validate runs on"
+assert_contains "$text" 'branches: [main]' "only a push to main runs it: it holds nothing back, so it takes no runner from a branch's Validate"
 assert_not_contains "$text" "pull_request" "it does not run a second time for a pull request"
 paths="$(awk '/^    paths:/ { inside = 1; next } inside && /^      - / { sub(/^      - /, ""); print; next } inside { exit }' "$workflow")"
 assert_contains "$paths" "src/MarketplaceHub.Web/tests/visual/cascade*.mjs" "a change of the cascade model runs it"

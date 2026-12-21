@@ -87,7 +87,8 @@ jobs:
       # The same-sha-to-main rule means a main push usually carries a commit that
       # already passed Validate on its codex/** branch; the heavy jobs then skip
       # (gate counts skipped as passed) and Deploy still follows a green run. A
-      # failed lookup counts as "not validated", so the checks run.
+      # failed lookup counts as "not validated", so the checks run. Only a push run counts: a pull_request run tests a merge
+      # commit, not the commit itself.
       - name: Look up an earlier green run of this commit
         id: prior-run
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -95,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count')" || n=0
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&event=push" --jq '.total_count')" || n=0
           if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then
             echo "Commit $GITHUB_SHA already passed Validate in $n run(s); the heavy jobs skip."
             echo "validated=true" >> "$GITHUB_OUTPUT"
@@ -140,7 +141,11 @@ jobs:
           sed -n '1,40p' "$RUNNER_TEMP/changed-paths.txt"
           grep -E '^(backend|frontend)=(true|false)$' <<<"$decision" >> "$GITHUB_OUTPUT"
 
+  # Skipped with the heavy jobs on a main push whose exact commit passed Validate on its branch: ops ran there over the same
+  # files, and its commit gates over the same commits (off main they start at the merge base with main).
   ops:
+    needs: plan
+    if: needs.plan.outputs.prior_validated != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -583,7 +588,10 @@ jobs:
   # when it is not there yet, so the PostgreSQL jobs pull it from a registry the runners are not rate-limited on (Docker Hub
   # refused them on 16 and 19 Dec 2026). A failed copy does not fail Validate: the jobs fall back to Amazon's public copy and
   # then Docker Hub (.github/scripts/pg-image.sh). The package must be public (or linked to this repository) for the jobs to read it.
+  # A main push whose exact commit already passed skips it, and with it backup-chain and postgres-boot, which need it.
   image-mirror:
+    needs: plan
+    if: needs.plan.outputs.prior_validated != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
