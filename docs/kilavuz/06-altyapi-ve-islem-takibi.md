@@ -121,14 +121,20 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   da tek dağıtıcıdaki gibi tutar (`MultiWorkerWriteSafetyPostgreSqlTests` › `S5b_*`). Tek kopyada kilit alınmaz. Adalet: mağaza ve
   kiracı başına çalışan iş sayıları zaten veritabanından okunur (ortak); "en uzun süredir hizmet görmeyen" eşitlik bozucusu
   (`ConnectionLeaseClock`) kopya başınadır (kabul edildi: sırayı etkiler, tavanı ve kotayı etkilemez).
-- **Süreç içi paylar kopyaya bölünür** (A2): yakın sınırdaki kovalarda arka plan işinin kullanabileceği pay (`QuotaAwareWork.cs` ›
-  `QuotaAwareWorkSettings.BackgroundShareFor`, varsayılan 0,8) her süreçte kovanın önünde duran bir süreç içi kovadır; iki kopyada iki
-  kopyanın arka plan istekleri birlikte kovanın tamamını alır, yeni sipariş okumasına pay kalmazdı. Birden çok kopyada pay kopya sayısına
-  bölünür (iki kopyada 0,4 + 0,4): toplam pay aynı kalır, tek başına çalışan kopyanın arka planı biraz yavaşlar (verim, kota değil).
-  Trendyol'un ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullandığı süreç içi pencereler de kopyanın payını tutar
-  (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek). Kotanın kendisi zaten PostgreSQL'de tek
-  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç
-  önbellekleri. Kovanın dolu olduğu bilgisi artık paylaşılır (aşağıda G3).
+- **Arka plan payı kopyalar arası tek hesap** (A2; 22 Aralık 2026'dan beri): yakın sınırdaki kovalarda (Pazarama `reads`, Hepsiburada
+  `listing`, Trendyol `finance`) arka plan işi kovanın en çok 0,8'ini kullanır (`QuotaAwareWork.cs` ›
+  `QuotaAwareWorkSettings.BackgroundShareFor`); bu pay kovanın önünde duran ikinci bir kovadır. Tek kopyada süreç belleğindedir. Birden çok
+  kopyada PostgreSQL'dedir: aynı `integration.take_rate_token` işlevi, kovanın anahtarı + `:background-share` (`BackgroundKey`,
+  `BackgroundShape`). Hangi kopya sorarsa sorsun kopyaların arka plan istekleri birlikte payı bir kez kullanır: boştaki kopya pay
+  ayırmaz, iki kopya da meşgulken toplam yine 0,8'dir ve kalan 0,2 yeni sipariş okumasına ve kullanıcı işlemine kalır. Kota bundan
+  bağımsızdır: her istek, payı alsa da, kovanın kendi jetonunu yine PostgreSQL'deki tek kovadan alır; pay yalnız daraltır. Kota kartı
+  yalnız kovanın kendi anahtarını okur, pay satırları orada görünmez. 21-22 Aralık arasında pay kopya sayısına bölünüyordu (0,4 + 0,4,
+  süreç içi); bir okuma tek kopyada koştuğu için öbür kopyanın yarısı boşa gidiyordu: saatlik Hepsiburada okuması 342 sn'den 610 sn'ye,
+  Pazarama okuması 94 sn'den 190 sn'ye çıkmış, 10 dakikalık Pazarama soru okuması her seferinde 12,3 sn beklemişti.
+- **Trendyol yedek pencereleri kopyaya bölünür** (A2): ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullanılan süreç içi pencereler
+  kopyanın payını tutar (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek): o anda kopyaların ortak
+  sayacı yoktur. Tek kopyada ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç önbellekleri. Kovanın
+  dolu olduğu bilgisi paylaşılır (aşağıda G3).
 - **Dolu kova bilgisi kopyalar arası** (G3, 21 Aralık 2026, göç `20261221180000_AddQuotaFullBuckets`): kotaya duyarlı kiralama dolu bir
   kovanın arka plan işlerini kuyrukta tutar (`QuotaPressure`, `JobQuotaHold`); kovanın dolu olduğunu ise jetonunu bekleyen istek
   öğrenir, yani öbür kopya bilmez ve o işleri yuvasına alıp orada bekletirdi. Birden çok kopyada her kopya 2 sn'de bir
