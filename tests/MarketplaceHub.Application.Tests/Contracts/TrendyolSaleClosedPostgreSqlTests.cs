@@ -9,7 +9,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 
 // Owner, 20 Dec 2026 (SaleClosedPriceStock): Trendyol refuses every price and stock write of a blacklisted listing ("Satışa
 // kapatılan ürünlerin fiyat stoğu güncellenemez."; live 13-19 Dec 2026: 8 of 8 such sends refused, archived 55 of 55 and
-// stock-zero 1,423 of 1,423 applied). The pure rules.
+// stock-zero 1,423 of 1,423 applied). The pure rules. Archived Trendyol listings are held by ListingSendHold since 21 Dec 2026, not by this refusal rule.
 public sealed class SaleClosedPriceStockTests
 {
     [Theory]
@@ -164,7 +164,7 @@ public sealed class TrendyolSaleClosedPostgreSqlTests(PostgreSqlTenantIsolationF
         await using var db = fixture.CreateContext(new FrozenClock(Start));
         var composer = new PriceInventoryComposer(db);
         var draft = await composer.BuildAsync(run.Tenant.Id, run.Connection.Id, options, CancellationToken.None);
-        return (draft, [.. composer.SaleClosed]);
+        return (draft, [.. composer.SaleClosed.Select(x => (x.VariantId, x.Sku, x.Reason))]);
     }
 
     private static string[] Sent(ServiceResult<PriceInventoryDraft> draft) => [.. draft.Value!.Lines.Select(line => line.Barcode).Order()];
@@ -225,20 +225,20 @@ public sealed class TrendyolSaleClosedPostgreSqlTests(PostgreSqlTenantIsolationF
 
     // Every automatic path (the event send and the 15-minute catch-up: a whole-connection build; the nightly and hourly checks and
     // "Stok ve Fiyatı Gönder": a resend build; the offer write model decides inside the same build) and a send from the panel for the
-    // variant alone leave a blacklisted listing out. Archived, stock-zero and unread listings still go; once a read no longer names
-    // the blacklist the listing goes again, with nothing written meanwhile.
+    // variant alone leave a blacklisted listing out, and since 21 Dec 2026 an archived one too (ListingSendHold). Stock-zero and unread
+    // listings still go; once a read no longer names the blacklist the listing goes again, with nothing written meanwhile.
     [PostgreSqlFact]
-    public async Task ABlacklistedListingGetsNoSend_ArchivedStockZeroAndUnknownStillGo_AndItGoesAgainOnceTheReadClearsIt()
+    public async Task ABlacklistedOrArchivedListingGetsNoSend_StockZeroAndUnknownStillGo_AndItGoesAgainOnceTheReadClearsIt()
     {
         var (run, _, variants) = await SeedAsync();
         await ReadSaleStateAsync(run, variants[1], ListingSaleState.OffSale, ListingSaleState.Blacklisted);
         await ReadSaleStateAsync(run, variants[2], ListingSaleState.OffSale, ListingSaleState.Archived);
         await ReadSaleStateAsync(run, variants[3], ListingSaleState.OffSale, ListingSaleState.StockZero);
-        string[] others = [Barcodes[0], Barcodes[2], Barcodes[3]];
+        string[] others = [Barcodes[0], Barcodes[3]];
 
         var automatic = await BuildAsync(run, new() { Automatic = true });
         Assert.Equal(others, Sent(automatic.Draft));
-        Assert.Equal((variants[1], "SC-2", ListingSaleState.Blacklisted), Assert.Single(automatic.SaleClosed));
+        Assert.Equal([(variants[1], "SC-2", ListingSaleState.Blacklisted), (variants[2], "SC-3", ListingSaleState.Archived)], automatic.SaleClosed.OrderBy(x => x.Sku));
 
         var resend = await BuildAsync(run, new() { Automatic = true, ResendVariantIds = variants, ResendPrice = true });
         Assert.Equal(others, Sent(resend.Draft));
@@ -261,6 +261,7 @@ public sealed class TrendyolSaleClosedPostgreSqlTests(PostgreSqlTenantIsolationF
 
         // The next read no longer names the blacklist: the listing goes again by itself.
         await ReadSaleStateAsync(run, variants[1], ListingSaleState.OnSale, null);
+        await ReadSaleStateAsync(run, variants[2], ListingSaleState.OnSale, null);
         var again = await BuildAsync(run, new() { Automatic = true });
         Assert.Equal(Barcodes, Sent(again.Draft));
         Assert.Empty(again.SaleClosed);

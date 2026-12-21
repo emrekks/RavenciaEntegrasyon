@@ -268,8 +268,23 @@ purpose (`TurkeyTime.cs`).
   docs name no such refusal. Since 20 Dec 2026 a link read OFF_SALE/BLACKLISTED gets no send on any path (owner;
   `PlatformProfile.SaleReasonsRefusingPriceStock`, `SaleClosedPriceStock`; the composer leaves it out and names it, the comparison
   marks it SKIPPED, `PriceInventoryJobSupersession` closes the refused jobs once the read names the blacklist). A link not read, or read
-  with another reason, still goes. The text also fooled `TrendyolPriceRefusal` (it names "fiyat" and not "stok": "stoğu" folds to
-  "stogu"), which then sent the stock alone; "stog" and "satisa kapat" now count as other subjects.
+  with another reason, still went until 21 Dec (next point). The text also fooled `TrendyolPriceRefusal` (it names "fiyat" and not
+  "stok": "stoğu" folds to "stogu"), which then sent the stock alone; "stog" and "satisa kapat" now count as other subjects.
+- Archived, not found, not linked = no send either (owner, 21 Dec 2026; `ListingSendHold`, `PlatformProfile.SaleReasonsNotSent` and
+  `SendsOnlyConfirmedLinks`). Live 20 Dec 2026 21:02 UTC (read-only SQL, job 01a29543…): the nightly full reconcile sent 31 Trendyol
+  rows, all FAILED with "930112 tedarikçi id si ve <barkod> barkod ile ürün bulunamadı." 24 were MZ048-01..24 (published, link without a
+  barcode of its own, OFF_SALE/ARCHIVED; the owner had removed the product on Trendyol), 7 imported links also OFF_SALE/ARCHIVED; all
+  31 links read healthy at send time. Trendyol also refuses an archived listing's price ("Ürün arşivde olduğu için fiyat
+  güncellenemez."). So on every path (event send, 15-minute catch-up, hourly/nightly checks, full reconcile, the panel's sends) a
+  Trendyol variant is left out, and named per row on a panel send, when its link is: OFF_SALE with ARCHIVED or BLACKLISTED ("Satışa
+  Kapalı"); NOT_FOUND, or answered NOT_FOUND by a single-code lookup after it was last seen ("Bulunamadı (son görülme <gün>)");
+  missing, UNLINKED or UNVERIFIED ("Eşleşmedi"). SUSPECT, STOCK_ZERO and an unread sale state still go. Nothing is written: the next
+  read that sees the listing on sale (MarkSeen, sale state ON_SALE) lets it go again. Exception: "Satışa Aç" sends what the archived
+  listing owes before unarchiving it (`PriceInventoryJobPayload.SaleOpening`). A send refused as "ürün bulunamadı" already queues a
+  read-only single-code lookup per variant (`ListingVerificationService.QueueListingLookupsForRefusedCodes`, once per spacing, never
+  a blind retry count); a variant whose publication is in flight (MZ048: APPROVAL_PENDING) is not asked. The panel never says
+  "deleted": why Trendyol no longer knows a code is unknown. The other marketplaces keep only the blacklist rule: none names such a
+  closure (live 21 Dec 2026: Hepsiburada and n11 links read only STOCK_ZERO/BY_SELLER, the rest ON_SALE or unread).
 
 ## Satışa Aç / Kapat = archive (owner, 17 Dec 2026)
 - Closing a listing from the panel archives its barcodes, opening unarchives them (`TrendyolArchiveState.cs`,
