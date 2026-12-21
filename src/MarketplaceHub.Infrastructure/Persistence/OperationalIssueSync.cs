@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -70,7 +71,7 @@ public static class OperationalIssueResolveRules
 // No other issue is touched; nothing outside ops.operational_issues is written. Each tenant is saved on its own; the
 // records carry PostgreSQL's xmin as a concurrency token, so an owner's "Görüldü" or close saved meanwhile is never
 // overwritten: the tenant's pass is read again and retried (MaxAttempts), else left to the next pass.
-public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvider)
+public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvider, IConfiguration? configuration = null)
 {
     public sealed record Result(int Opened, int Reopened, int Resolved);
 
@@ -411,7 +412,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
     // through the run's own notice, so the bell counts that open as announced; a check that merely stopped coming rings.
     private async Task SyncReconcileStallsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
     {
-        var judged = await ReconcileStalls.JudgeAsync(db, tenant, now, cancellationToken);
+        var judged = await ReconcileStalls.JudgeAsync(db, tenant, now, configuration, cancellationToken);
         var issues = await IssuesAsync([OperationalIssueKinds.ReconcileStalled], cancellationToken);
         var live = new HashSet<(Guid, string)>();
         var completed = new HashSet<(Guid, string)>();

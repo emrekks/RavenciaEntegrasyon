@@ -32,8 +32,8 @@ public static class HourlyDecisions
     public const string Damped = "HOURLY_DAMPED";
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
-    // The last send of the variant was refused in a run that ended after pausing, and the panel's values are still the refused
-    // ones: never sent again hourly (22 Dec 2026); a changed value, or the day's deep run, sends it.
+    // The marketplace itself refused the variant's last send (RefusedSendPolicy) in a run that ended after pausing, and sending
+    // now would repeat it: held for a day, unless it lowers the stock; a changed value, or the day's deep run, sends it.
     public const string RefusedHeld = "HOURLY_REFUSED_HELD";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";
@@ -138,9 +138,9 @@ public static class HourlyReconcilePolicy
         || offerLastSentAt is { } sent && sent >= windowStart
         || lastLogResult is PriceStockSendResults.Submitted or PriceStockSendResults.Unknown;
 
-    // Whether a refused send carried the values the panel still has (a value the request left out says nothing).
-    public static bool SameAsRefused(decimal? sentStock, decimal? sentSale, decimal? panelStock, decimal? panelSale) =>
-        (sentStock is null || Same(MarketplaceComparisonFields.Stock, sentStock, panelStock)) && (sentSale is null || Same(MarketplaceComparisonFields.SalePrice, sentSale, panelSale));
+    // A send that lowers what the marketplace sells is never held for an earlier refusal: the panel is the stock source, and a
+    // refusal repeated is noise where an oversold order is damage. A panel stock of 0 always counts.
+    public static bool LowersStock(decimal? panel, decimal? market) => panel <= 0 || Direction(panel, market) == HourlyStockDirection.MarketAbove;
 
     public static DateTimeOffset InFlightWindowStart(DateTimeOffset now, DateTimeOffset readStartedAt) =>
         now - InFlightWindow < readStartedAt ? now - InFlightWindow : readStartedAt;
@@ -214,7 +214,7 @@ public static class HourlyReconcilePolicy
         {
             if (line is null || !SamePanel(line, panelStock, panelSale, panelList)) break;
             if (line.Outcome == HourlyDecisions.Damped) return Math.Max(streak, DampAfter);
-            if (line.Outcome is HourlyDecisions.BreakerHeld or HourlyDecisions.InFlight) continue;
+            if (line.Outcome is HourlyDecisions.BreakerHeld or HourlyDecisions.InFlight or HourlyDecisions.RefusedHeld) continue;
             if (line.Outcome != NightlyReconcileOutcomes.NotReflected) break;
             streak++;
         }
@@ -228,7 +228,8 @@ public static class HourlyReconcilePolicy
         left is null && right is null || left is { } l && right is { } r && NightlyVerifyPolicy.Equal(field, l, r);
 
     // The decision for one variant of a complete, trusted read (K2, K3, K5, K6), in this order: what no cycle sends stays
-    // out; an unknown is never sent hourly; a send on its way is not a difference; a value three proofs did not reflect is
+    // out; an unknown is never sent hourly; a send on its way is not a difference; a value the marketplace refused is not sent again unless it
+    // lowers the stock; a value three proofs did not reflect is
     // not sent again; a stock the marketplace shows above the panel's goes now; one below goes only when the order sync is
     // fresh, the variant had no order activity and the previous cycle saw the same difference; a price difference goes.
     // When unsure it waits: a line with a stock below the panel's never goes for its price alone.
@@ -237,7 +238,7 @@ public static class HourlyReconcilePolicy
         if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow or NightlyReadKinds.Missing) return HourlyDecisions.UnreadableHeld;
         if (choice.Kind != NightlyReadKinds.Different) return HourlyDecisions.NotSent;
         if (facts.InFlight) return HourlyDecisions.InFlight;
-        if (facts.RefusedBefore) return HourlyDecisions.RefusedHeld;
+        if (facts.RefusedBefore && !LowersStock(panelStock, marketStock)) return HourlyDecisions.RefusedHeld;
         if (facts.NotReflectedStreak >= DampAfter) return HourlyDecisions.Damped;
         if (!choice.StockDiff) return HourlyDecisions.Send;
         return Direction(panelStock, marketStock) switch
@@ -277,6 +278,7 @@ public static class HourlySummaryText
         if (cycle.InFlight is > 0) parts.Add($"{Tr(cycle.InFlight.Value)} yolda");
         if (cycle.Damped is > 0) parts.Add($"{Tr(cycle.Damped.Value)} pazaryeri farklı gösteriyor");
         if (cycle.UnreadableHeld is > 0) parts.Add($"{Tr(cycle.UnreadableHeld.Value)} okunamadı");
+        if (cycle.RefusedHeld is > 0) parts.Add($"{Tr(cycle.RefusedHeld.Value)} reddedilen bekliyor");
         if (cycle.Breaker is { } breaker) parts.Add(HourlyBreakers.Label(breaker));
         return string.Join(", ", parts);
     }

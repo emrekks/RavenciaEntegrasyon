@@ -125,7 +125,7 @@ internal static class FullStockReconcileHourly
         // K2-K5: the facts of every different variant, as of now.
         var readEnd = ReadEnd(comparison, now);
         var inputs = different.Select(choice => new HourlyInput(choice.VariantId, Cell(choice.VariantId, MarketplaceComparisonFields.Stock)?.Panel, Cell(choice.VariantId, MarketplaceComparisonFields.Stock)?.Marketplace,
-            Cell(choice.VariantId, MarketplaceComparisonFields.SalePrice)?.Panel, Cell(choice.VariantId, MarketplaceComparisonFields.ListPrice)?.Panel)).ToList();
+            Cell(choice.VariantId, MarketplaceComparisonFields.SalePrice)?.Panel, Cell(choice.VariantId, MarketplaceComparisonFields.ListPrice)?.Panel, choice.StockDiff, choice.PriceDiff)).ToList();
         var order = diffIds.Length == 0 ? new OrderSync(false, false, false) : await OrderSyncAsync(db, tenantId, connectionId, readEnd, now, cancellationToken);
         var factsOf = await FactsAsync(db, run, inputs, readStart, order.Fresh, now, cancellationToken);
         // A raise held back only by the order sync is parked (judged again in this run once the sync caught up) when the
@@ -240,7 +240,7 @@ internal static class FullStockReconcileHourly
     private static DateTimeOffset ReadEnd(MarketplaceComparisonRun comparison, DateTimeOffset now) => comparison.CompletedAt ?? comparison.StartedAt ?? now;
 
     // What the read saw of a different variant (the values K2-K5 judge by).
-    private sealed record HourlyInput(Guid VariantId, decimal? PanelStock, decimal? MarketStock, decimal? PanelSale, decimal? PanelList);
+    private sealed record HourlyInput(Guid VariantId, decimal? PanelStock, decimal? MarketStock, decimal? PanelSale, decimal? PanelList, bool StockDiff, bool PriceDiff);
 
     // K2-K5's facts of the given variants as of now: K3 from the send log and the offer, K5 and K2's "seen before" from the
     // connection's earlier trusted reads, K2's order activity from the margin before the read on, and the order sync given.
@@ -267,10 +267,10 @@ internal static class FullStockReconcileHourly
         var lookback = (now - HourlyReconcilePolicy.UnresolvedLookback).ToUniversalTime();
         var lastLogs = (await db.PriceStockSendLogs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.CreatedAt >= lookback)
-                .Select(x => new { x.VariantId, x.CreatedAt, x.Result, x.Trigger, x.NewQuantity, x.NewSalePrice }).ToListAsync(cancellationToken))
+                .Select(x => new { x.VariantId, x.CreatedAt, x.Result, x.ErrorCode, x.ErrorMessage, x.Trigger, x.Barcode, x.NewQuantity, x.NewSalePrice, x.NewListPrice }).ToListAsync(cancellationToken))
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.CreatedAt).Last());
-        // The refused lines of a run that paused and was then ended (by the sweep or the owner) are not sent again by the next
-        // cycles: that would send the refused batch once more by itself.
+        // What the marketplace refused in a run that paused and was then ended (by the sweep or the owner) is not sent again by
+        // the next cycles: that would send the refused batch once more by itself (RefusedSendPolicy; Decide keeps a decrease going).
         // One run of a connection is open at a time, so a full-check send between a run's start and its end is that run's.
         var endedRuns = await db.FullStockReconcileRuns.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == FullStockReconcilePolicy.Cancelled && x.PausedAt != null && x.CompletedAt >= lookback)
@@ -301,8 +301,10 @@ internal static class FullStockReconcileHourly
                 HourlyReconcilePolicy.InFlight(log?.CreatedAt, log?.Result, lastSent.GetValueOrDefault(input.VariantId), windowStart),
                 HourlyReconcilePolicy.NotReflectedStreak(past, input.PanelStock, input.PanelSale, input.PanelList),
                 fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock),
-                log is { Trigger: PriceStockSendTriggers.FullReconcile, Result: PriceStockSendResults.Rejected or PriceStockSendResults.Failed }
-                    && endedRuns.Any(ended => log.CreatedAt >= ended.CreatedAt && log.CreatedAt <= ended.CompletedAt) && HourlyReconcilePolicy.SameAsRefused(log.NewQuantity, log.NewSalePrice, input.PanelStock, input.PanelSale));
+                log is { Trigger: PriceStockSendTriggers.FullReconcile } && RefusedSendPolicy.IsExplicit(log.Result, log.ErrorCode, log.ErrorMessage)
+                    && endedRuns.Any(ended => log.CreatedAt >= ended.CreatedAt && log.CreatedAt <= ended.CompletedAt)
+                    && RefusedSendPolicy.SameValues(new(log.Result, log.ErrorCode, log.ErrorMessage, log.Barcode, log.NewQuantity, log.NewSalePrice, log.NewListPrice),
+                        input.StockDiff, input.PriceDiff, input.PanelStock, input.PanelSale, input.PanelList));
         }
         return facts;
     }
@@ -345,7 +347,8 @@ internal static class FullStockReconcileHourly
             return JobExecutionResult.Continue(waiting, delay > TimeSpan.FromSeconds(1) ? delay : TimeSpan.FromSeconds(1));
         }
 
-        var inputs = parked.Select(line => new HourlyInput(line.VariantId, line.PanelStockAtRead, line.MarketStockAtRead, line.PanelSaleAtRead, line.PanelListAtRead)).ToList();
+        var inputs = parked.Select(line => (Line: line, Choice: new NightlyDiffChoice(line.VariantId, NightlyReadKinds.Different, line.DiffFields, null)))
+            .Select(x => new HourlyInput(x.Line.VariantId, x.Line.PanelStockAtRead, x.Line.MarketStockAtRead, x.Line.PanelSaleAtRead, x.Line.PanelListAtRead, x.Choice.StockDiff, x.Choice.PriceDiff)).ToList();
         var factsOf = await FactsAsync(db, run, inputs, readStart, order.Fresh, now, cancellationToken);
         var shadow = run.Mode == FullStockReconcileModes.Shadow;
         var tally = FullStockReconcileNightly.Tally(run.OutcomeJson);

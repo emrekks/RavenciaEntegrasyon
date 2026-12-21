@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -40,26 +41,43 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         return seed;
     }
 
-    // Every offer read with more stock on the marketplace than on the panel (the hourly check would send each at once).
-    private static ReadLine[] SixReads(decimal above = 4, decimal panelAm = 5) =>
-        [new("A-S", 0, above), new("A-M", panelAm, 5 + above), new("B-S", 3, 3 + above), new("B-M", 1, 1 + above), new("B-L", 1, 1 + above), new("B-X", 1, 1 + above)];
+    private const string SaleClosed = "Satışa kapatılan ürünlerin fiyat stoğu güncellenemez.";
+
+    // Two decreases (one to 0), a raise and three prices, all different on the marketplace.
+    private static ReadLine[] SixReads(decimal saleBs = 500) =>
+    [
+        new("A-S", 0, 4, List: 600), new("A-M", 5, 9, List: 600), new("B-M", 1, 0, List: 600),
+        new("B-S", 3, 3, MarketSale: 450, PanelSale: saleBs, List: 600), new("B-L", 1, 1, MarketSale: 450, List: 600), new("B-X", 1, 1, MarketSale: 450, List: 600)
+    ];
+
+    private static ReadLine[] SixDecreases() =>
+        [new("A-S", 0, 4, List: 600), new("A-M", 5, 9, List: 600), new("B-S", 3, 7, List: 600), new("B-M", 1, 5, List: 600), new("B-L", 1, 5, List: 600), new("B-X", 1, 5, List: 600)];
 
     // The schedule's deep run whose one batch is refused whole: paused by itself.
-    private async Task<(Seed Seed, Scripted Script, GoldenMarketplace Port, Guid RunId)> PausedDeepRunAsync()
+    private async Task<(Seed Seed, Scripted Script, GoldenMarketplace Port, Guid RunId)> PausedDeepRunAsync(string refusal = SaleClosed, ReadLine[]? reads = null)
     {
         var seed = await SixOffersAsync();
-        var script = new Scripted { RefuseAll = true };
+        var script = new Scripted { RefuseAll = true, RefusalCode = refusal };
         var port = script.Port("TRENDYOL");
         await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff, hour: 12);
         var deep = await CycleAsync(seed);
         Assert.Equal(((string?)null, FullStockReconcilePolicy.ScheduledTrigger), (deep!.Cycle, deep.Trigger));
-        var read = await ReadCycleAsync(seed, port, deep.Id, SixReads());
+        var read = await ReadCycleAsync(seed, port, deep.Id, reads ?? SixReads());
         await OrdersReadAsync(seed, read.AddSeconds(30));
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
         await DrainAsync(seed, port, deep.Id);
         var paused = await RunOfAsync(seed, deep.Id);
         Assert.Equal((FullStockReconcilePolicy.Paused, 6), (paused.Status, paused.RejectedCount));
         return (seed, script, port, deep.Id);
+    }
+
+    // A started cycle walked to its end (or its pause) on the given read.
+    private async Task WalkAsync(Seed seed, GoldenMarketplace port, Guid runId, ReadLine[] reads, string label)
+    {
+        var read = await ReadCycleAsync(seed, port, runId, reads);
+        await OrdersReadAsync(seed, read.AddSeconds(30));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, label);
+        await DrainAsync(seed, port, runId);
     }
 
     private async Task<OperationalIssue?> StallIssueAsync(Seed seed)
@@ -77,7 +95,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var (seed, script, port, runId) = await PausedDeepRunAsync();
         var opened = await StallIssueAsync(seed);
         Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReconcileStalled, seed.Run.Connection.Id), (opened!.Status, opened.Kind, opened.ConnectionId));
-        Assert.Equal("Stok ve fiyat kontrolü duraklatıldı: son partide gönderilen 6 satırın 6 tanesi reddedildi ya da sonucu belirsiz kaldı. Devam Et ile sürdürün; karar vermezseniz kendiliğinden kapanır.", opened.Summary);
+        Assert.Equal("Stok ve fiyat kontrolü duraklatıldı: son partide gönderilen 6 satırın 6 tanesi reddedildi. Nedenine bakın; Devam Et kalanları gönderir, karar vermezseniz 2 saat sonra kendiliğinden kapanır.", opened.Summary);
         // The pause rang through the run's own notice; the problem does not ring a second time.
         Assert.Equal(opened.OpenCount, opened.NotifiedOpenCount);
         await using (var db = fixture.CreateContext())
@@ -93,38 +111,125 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var hourly = await CycleAsync(seed);
         Assert.Equal(FullStockReconcileCycles.Hourly, hourly!.Cycle);
         var ended = await RunOfAsync(seed, runId);
-        Assert.Equal((FullStockReconcilePolicy.Cancelled, "Son partide gönderilen 6 satırın 6 tanesi reddedildi ya da sonucu belirsiz kaldı; 120 dakika karar verilmediği için kapatıldı."), (ended.Status, ended.PauseReason));
+        Assert.Equal((FullStockReconcilePolicy.Cancelled, "Son partide gönderilen 6 satırın 6 tanesi reddedildi; 2 saat karar verilmediği için kapatıldı."), (ended.Status, ended.PauseReason));
         await using (var db = fixture.CreateContext())
-            Assert.Equal("Duraklatılan stok ve fiyat kontrolü 120 dakika karar verilmediği için kapatıldı; sonraki zamanlanmış kontrol kendiliğinden başlar.",
+            Assert.Equal("Duraklatılan stok ve fiyat kontrolü 2 saat karar verilmediği için kapatıldı; sonraki zamanlanmış kontrol kendiliğinden başlar.",
                 (await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey == FullStockReconcilePolicy.CancelledKey(runId))).Message);
         var waiting = await StallIssueAsync(seed);
         Assert.Equal((IssueStatus.Open, opened.Id), (waiting!.Status, waiting.Id));
         Assert.StartsWith("Stok ve fiyat kontrolü yarıda kaldı: son partide gönderilen 6 satırın", waiting.Summary, StringComparison.Ordinal);
 
-        // The hourly check finds the same differences and sends none of the refused values again; its end closes the problem.
-        var read = await ReadCycleAsync(seed, port, hourly.Id, SixReads());
-        await OrdersReadAsync(seed, read.AddSeconds(30));
-        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "hourly");
-        await DrainAsync(seed, port, hourly.Id);
-        Assert.Equal(FullStockReconcilePolicy.Completed, (await RunOfAsync(seed, hourly.Id)).Status);
-        Assert.Single(script.Pushes);
-        Assert.Single(await BatchJobsAsync(seed));
-        Assert.All(await LinesAsync(hourly.Id), line => Assert.Equal(HourlyDecisions.RefusedHeld, line.Outcome));
+        // The hourly check finds the same differences: the refused decreases go again (an oversold order is worse than a repeated
+        // refusal), the refused raise and prices are held; its end closes the problem of the check.
+        await WalkAsync(seed, port, hourly.Id, SixReads(), "hourly");
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 2), ((await RunOfAsync(seed, hourly.Id)).Status, (await RunOfAsync(seed, hourly.Id)).MissingCount));
+        Assert.Equal(2, script.Pushes.Count);
+        Assert.Equal(new[] { seed.Variants["A-S"], seed.Variants["A-M"] }.ToHashSet(), PayloadVariants((await BatchJobsAsync(seed))[^1]));
+        Assert.Equal(4, (await LinesAsync(hourly.Id)).Count(line => line.Outcome == HourlyDecisions.RefusedHeld));
+        Assert.Contains("4 reddedilen bekliyor", FullStockReconcileNightly.View(await RunOfAsync(seed, hourly.Id)).Line, StringComparison.Ordinal);
         var closed = await StallIssueAsync(seed);
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (closed!.Status, closed.ResolutionKind));
+        // The refused lines are another problem and stay open: the refused sends themselves.
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, await OperationalProblems.Counted(db, seed.Run.Tenant.Id).CountAsync(x => x.Kind == OperationalIssueKinds.JobFailed && x.ConnectionId == seed.Run.Connection.Id));
 
-        // A value the owner changed since is not the refused one: only that offer goes with the next cycle.
+        // A price the owner changed since is not the refused one: that offer goes with the next cycle, the held ones do not.
         script.RefuseAll = false;
         await using (var db = fixture.CreateContext())
-            await db.InventoryItems.Where(x => x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 4m).SetProperty(x => x.Available, 4m).SetProperty(x => x.ProjectionVersion, 5));
+            await db.ChannelOffers.Where(x => x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.SalePrice, 480m));
         seed.Run.Clock.Advance(TimeSpan.FromHours(1));
         var next = await CycleAsync(seed);
-        read = await ReadCycleAsync(seed, port, next!.Id, SixReads(panelAm: 4));
-        await OrdersReadAsync(seed, read.AddSeconds(30));
-        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "next");
-        await DrainAsync(seed, port, next.Id);
-        Assert.Equal([seed.Variants["A-M"]], PayloadVariants((await BatchJobsAsync(seed))[^1]));
-        Assert.Equal(2, script.Pushes.Count);
+        await WalkAsync(seed, port, next!.Id, SixReads(saleBs: 480), "next");
+        Assert.Equal(new[] { seed.Variants["A-S"], seed.Variants["A-M"], seed.Variants["B-S"] }.ToHashSet(), PayloadVariants((await BatchJobsAsync(seed))[^1]));
+    }
+
+    // Trendyol refused the price alone: the next hour sends the stock without it. An answer that is not a known refusal of the
+    // row holds nothing either.
+    [PostgreSqlTheory]
+    [InlineData("Satış fiyatı geçersiz.", true)]
+    [InlineData("INTERNAL_ERROR", false)]
+    public async Task WhatWasNotRefusedOutright_GoesWithTheNextHourlyCheck(string refusal, bool priceRefused)
+    {
+        var (seed, script, port, runId) = await PausedDeepRunAsync(refusal);
+        script.RefuseAll = false;
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(125));
+        var hourly = await CycleAsync(seed);
+        Assert.Equal(FullStockReconcilePolicy.Cancelled, (await RunOfAsync(seed, runId)).Status);
+        await WalkAsync(seed, port, hourly!.Id, SixReads(), "hourly");
+        Assert.DoesNotContain(await LinesAsync(hourly.Id), line => line.Outcome == HourlyDecisions.RefusedHeld);
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await BatchJobsAsync(seed))[^1].PayloadJson)!.Lines;
+        Assert.Contains(lines, line => line.VariantId == seed.Variants["A-S"] && line.Quantity == 0 && !line.QuantityOmitted);
+        Assert.Contains(lines, line => line.VariantId == seed.Variants["A-M"] && !line.QuantityOmitted);
+        Assert.All(lines, line => Assert.Equal(priceRefused, line.PriceOmitted));
+        if (!priceRefused) Assert.Contains(lines, line => line.VariantId == seed.Variants["B-L"]);
+    }
+
+    // The refusals the last send already met do not pause the next run, deep or hourly; refusals for another reason do.
+    [PostgreSqlTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ARepeatedRefusal_DoesNotPauseAgain_ANewOneDoes(bool deep, bool same)
+    {
+        var (seed, script, port, runId) = await PausedDeepRunAsync(reads: SixDecreases());
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).EndAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        seed.Run.Clock.Advance(deep ? TimeSpan.FromHours(24) : TimeSpan.FromHours(1));
+        var run = await CycleAsync(seed);
+        Assert.Equal(deep ? null : FullStockReconcileCycles.Hourly, run!.Cycle);
+        if (!same) script.RefusalCode = "Barkod bulunamadı.";
+        script.TakenAt = seed.Run.Clock.GetUtcNow();
+        await WalkAsync(seed, port, run.Id, SixDecreases(), "again");
+        var walked = await RunOfAsync(seed, run.Id);
+        Assert.Equal(6, walked.RejectedCount);
+        Assert.Equal(same ? null : "Son partide gönderilen 6 satırın 6 tanesi reddedildi.", walked.PauseReason);
+        Assert.Equal(!same, walked.Status == FullStockReconcilePolicy.Paused);
+    }
+
+    // Devam Et makes the run the owner's: paused by itself again, it waits for him however long.
+    [PostgreSqlFact]
+    public async Task ARunTheOwnerResumed_IsNotEnded_WhenItPausesAgain()
+    {
+        var (seed, _, _, runId) = await PausedDeepRunAsync();
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        var pausedAt = seed.Run.Clock.GetUtcNow().ToUniversalTime();
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, FullStockReconcilePolicy.Paused)
+                .SetProperty(x => x.PauseReason, FullStockReconcilePolicy.RefusalPauseReason(6, 6, 0, 0)).SetProperty(x => x.PausedAt, pausedAt));
+        seed.Run.Clock.Advance(TimeSpan.FromHours(3));
+        Assert.Null(await CycleAsync(seed));
+        Assert.Equal(FullStockReconcilePolicy.Paused, (await RunOfAsync(seed, runId)).Status);
+        Assert.EndsWith("Çalışmayı Bitir kontrolü kapatır.", (await StallIssueAsync(seed))!.Summary, StringComparison.Ordinal);
+    }
+
+    // The sweep ended the run between the owner's read and his Devam Et: he is told it changed, nothing runs.
+    [PostgreSqlFact]
+    public async Task ResumingARunTheSweepJustEnded_AnswersThatItChanged()
+    {
+        var (seed, _, _, runId) = await PausedDeepRunAsync();
+        await using var owner = fixture.CreateContext();
+        await owner.FullStockReconcileRuns.SingleAsync(x => x.Id == runId);
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(125));
+        await CycleAsync(seed);
+        var answer = await Service(owner).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+        Assert.Equal((false, 409, "FULL_STOCK_RECONCILE_CHANGED"), (answer.Succeeded, answer.Error!.Status, answer.Error.Code));
+        Assert.Equal(FullStockReconcilePolicy.Cancelled, (await RunOfAsync(seed, runId)).Status);
+    }
+
+    // Nothing starts the next check once the writes are off: the ended run's problem closes, not as solved.
+    [PostgreSqlFact]
+    public async Task AnEndedRunsProblem_Closes_WhenTheWritesAreSwitchedOff()
+    {
+        var (seed, _, _, _) = await PausedDeepRunAsync();
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(125));
+        await CycleAsync(seed);
+        Assert.Equal(IssueStatus.Open, (await StallIssueAsync(seed))!.Status);
+        await using (var db = fixture.CreateContext())
+            await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Enabled, false));
+        var closed = await StallIssueAsync(seed);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (closed!.Status, closed.ResolutionKind));
     }
 
     // Durdur keeps waiting for the owner, however long: the slots stay skipped. After the threshold it shows as a problem.
@@ -159,7 +264,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         seed.Run.Clock.Advance(TimeSpan.FromHours(3));
         Assert.Null(await CycleAsync(seed));
         Assert.Equal(FullStockReconcilePolicy.Paused, (await RunOfAsync(seed, runId)).Status);
-        Assert.EndsWith("Devam Et ya da Çalışmayı Bitir ile karar verin.", (await StallIssueAsync(seed))!.Summary, StringComparison.Ordinal);
+        Assert.EndsWith("Devam Et kalanları gönderir, Çalışmayı Bitir kontrolü kapatır.", (await StallIssueAsync(seed))!.Summary, StringComparison.Ordinal);
         // The owner ends it: the problem stays until a check completes, and the next slot starts one.
         await using (var db = fixture.CreateContext())
             Assert.True((await Service(db).EndAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);

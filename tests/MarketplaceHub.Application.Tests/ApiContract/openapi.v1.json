@@ -35143,6 +35143,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "refusedHeld": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

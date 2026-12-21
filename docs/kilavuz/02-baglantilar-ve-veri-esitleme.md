@@ -536,17 +536,24 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
 - **Duraklayan kontrol sonraki kontrolleri kilitlemez** (22 Ara 2026): bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
   duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
-  yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 120 dakika içinde Devam Et ya da Çalışmayı Bitir demezse
-  çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar; süre saatlik turunkiyle aynıdır
-  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`). Kapatma hiçbir şey göndermez. **Reddedilen değer kendiliğinden yeniden
-  gönderilmez**: duraklayıp biten çalışmada reddedilen teklif, paneldeki stoğu ve satış fiyatı aynı kaldıkça 24 saat saatlik turda tutulur
-  (`HOURLY_REFUSED_HELD`); değer değişirse ya da günün derin kontrolünde yeniden denenir. Sahibin başlattığı ya da Durdur ile durdurduğu
-  derin çalışma onu beklemeye devam eder ve o sürede kontroller atlanır. **Eksik Bitti** bitmiş bir çalışmadır, hiçbir kontrolü engellemez.
-  Sorunlar'da bağlantı başına tek **Duran Stok ve Fiyat Kontrolü** kaydı açılır: çalışma kendiliğinden duraklayınca ya da kapatılınca hemen;
-  hangi nedenle olursa olsun zamanlaması açık bağlantıda kontrol eşik süresince tamamlanmayınca da (saatlik 4, 2 saatte bir 6, 4 saatte bir
-  12, günlük 30 saat, haftalık 7 gün 6 saat). Sonraki tamamlanan kontrol kaydı kapatır; yazması ya da zamanlaması kapalı bağlantı sayılmaz
-  (`FullStockReconcileRuns.cs` › `StuckRule`; `ReconcileStallPolicy.cs` › `ReconcileStallPolicy`; `ReconcileStalls.cs` › `ReconcileStalls`;
-  `OperationalIssueSync.cs` › `SyncReconcileStallsAsync`; `HourlyReconcilePolicy.cs` › `SameAsRefused`).
+  yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
+  çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar
+  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez. Sahibin başlattığı ya da
+  Durdur ile durdurduğu derin çalışma ile Devam Et dediği her çalışma onu bekler; o sürede kontroller atlanır. **Eksik Bitti** bitmiş bir
+  çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`).
+- **Reddedilen değer** (22 Ara 2026): yalnız pazaryerinin o satıra verdiği, bilinen ret sayılır (ürün ya da barkod bulunamadı, ürün satışa
+  kapatılmış); reddedilen Trendyol fiyatı, gönderilmeyen ya da yarıda kalan satır, istek hatası ve 15 dakika tekrar reddi sayılmaz
+  (`RefusedSendPolicy.cs` › `IsExplicit`). Duraklayıp biten çalışmada böyle reddedilen teklif, farklı görünen alanları o istekte gitmiş ve
+  paneldeki değerleri değişmemişse 24 saat saatlik turda tutulur; tur özetinde "N reddedilen bekliyor" yazar. **Stoğu düşüren gönderim hiç
+  tutulmaz**: panel stoğu 0 ya da pazaryerindekinden azsa her saat yeniden gider. Aynı değerlerle, aynı nedenle yinelenen ret çalışmayı bir daha
+  duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Sonucu belirsiz satır 24 saate kadar
+  "Yolda" sayılır ve gönderilmez; yalnız hiç gönderim kaydı olmayan satır sonraki saatte gider. Reddedilen satırların gönderimi, bütün
+  satırları sonradan kabul edilene, ilanlar kapalı okunana ya da sahip Görüldü diyene kadar Sorunlar'da ayrı kayıtta açık kalır.
+- **Duran Stok ve Fiyat Kontrolü** (Sorunlar, bağlantı başına tek kayıt): çalışma kendiliğinden duraklayınca ya da kapatılınca hemen; hangi
+  nedenle olursa olsun zamanlaması açık bağlantıda kontrol eşik süresince tamamlanmayınca da açılır (saatlik 4, 2 saatte bir 6, 4 saatte bir
+  12, günlük 30 saat, haftalık 7 gün 6 saat). Sonraki tamamlanan kontrol kaydı kapatır; yazması ya da zamanlaması kapatılan bağlantının kaydı
+  çözüldü sayılmadan kapanır (`ReconcileStallPolicy.cs` › `ReconcileStallPolicy`; `ReconcileStalls.cs` › `ReconcileStalls`;
+  `OperationalIssueSync.cs` › `SyncReconcileStallsAsync`).
 - **Liste kayması ve "Okunamadı"** (9 Ara 2026): Hepsiburada ilanları sıra numarasıyla sayfalanır (sıralama ya da imleç yok); 8 Aralık'ta
   bir ilan iki kez okunup komşusu hiç okunmadığı için bağlı bir varyant "Pazaryerinde Yok" göründü. Bir okumada aynı
   `hepsiburadaSku` ikinci kez gelirse düşürülür; sıra numarasıyla okunan her pazaryerinde (Hepsiburada, n11, Trendyol, PttAVM) tekrar

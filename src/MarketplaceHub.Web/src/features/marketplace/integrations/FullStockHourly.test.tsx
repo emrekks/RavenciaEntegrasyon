@@ -38,6 +38,14 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { FullStockReconcilePanel } from './FullStockReconcilePanel'
 import { settleWhileBusy } from '../../../test/render'
 
+describe('refused values an hourly cycle held', () => {
+  it('are a figure of their own, only when there are any', () => {
+    const labels = (extra: Record<string, unknown>) => hourlyFigures({ sent: 0, mode: 'DIFF' }, nightly(extra) as never).filter(figure => figure.label === 'Reddedilen Bekliyor')
+    expect(labels({ refusedHeld: 6 })).toEqual([{ label: 'Reddedilen Bekliyor', value: '6', tone: 'warn' }])
+    expect(labels({ refusedHeld: null })).toEqual([])
+  })
+})
+
 describe('hourly schedule text', () => {
   it('offers Saatlik, 2 Saatte Bir and 4 Saatte Bir beside Günde Bir, never on PttAVM; the cycles Gölge or Yalnız Farkı Gönder', () => {
     expect(frequencyOptionsFor('TRENDYOL').map(option => option.label)).toEqual(['Kapalı', 'Saatlik', '2 Saatte Bir', '4 Saatte Bir', 'Günde Bir', 'Haftada Bir'])

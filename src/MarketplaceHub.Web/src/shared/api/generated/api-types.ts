@@ -1191,6 +1191,7 @@ export type FullStockReconcileNightlyView = {
   inFlight?: null | number
   damped?: null | number
   unreadableHeld?: null | number
+  refusedHeld?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {

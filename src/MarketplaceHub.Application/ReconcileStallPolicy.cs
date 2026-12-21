@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application;
 public static class ReconcileStallPolicy
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-    private const string EndedSuffix = "dakika karar verilmediği için kapatıldı.";
+    private const string EndedSuffix = "karar verilmediği için kapatıldı.";
     private const string ResumeHint = " Devam Et aynı partiyi yeniden gönderir.";
     // The run's PauseReason holds 500 characters; the suffix must survive the cut.
     private const int ReasonLimit = 400;
@@ -38,16 +38,17 @@ public static class ReconcileStallPolicy
     public static string EndedReason(string pauseReason, int minutes)
     {
         var reason = Core(pauseReason);
-        return $"{(reason.Length > ReasonLimit ? reason[..ReasonLimit] : reason)}; {minutes} {EndedSuffix}";
+        return $"{(reason.Length > ReasonLimit ? reason[..ReasonLimit] : reason)}; {Duration(minutes)} {EndedSuffix}";
     }
 
     public static bool EndedBySweep(string? reason) => reason?.EndsWith(EndedSuffix, StringComparison.Ordinal) == true;
 
     public static string EndedMessage(int minutes, int left) =>
-        $"Duraklatılan stok ve fiyat kontrolü {minutes} dakika karar verilmediği için kapatıldı{(left > 0 ? $"; {left.ToString("N0", Turkish)} teklif gönderilmeden kaldı" : "")}; sonraki zamanlanmış kontrol kendiliğinden başlar.";
+        $"Duraklatılan stok ve fiyat kontrolü {Duration(minutes)} karar verilmediği için kapatıldı{(left > 0 ? $"; {left.ToString("N0", Turkish)} teklif gönderilmeden kaldı" : "")}; sonraki zamanlanmış kontrol kendiliğinden başlar.";
 
-    public static string PausedSummary(string? reason, bool endsByItself) =>
-        $"Stok ve fiyat kontrolü duraklatıldı{Because(reason)}. {(endsByItself ? "Devam Et ile sürdürün; karar vermezseniz kendiliğinden kapanır." : "Devam Et ya da Çalışmayı Bitir ile karar verin.")}";
+    // endsAfterMinutes: when the sweep ends the run itself; null: it waits for the owner.
+    public static string PausedSummary(string? reason, int? endsAfterMinutes) =>
+        $"Stok ve fiyat kontrolü duraklatıldı{Because(reason)}. Nedenine bakın; Devam Et kalanları gönderir, {(endsAfterMinutes is { } minutes ? $"karar vermezseniz {Duration(minutes)} sonra kendiliğinden kapanır" : "Çalışmayı Bitir kontrolü kapatır")}.";
 
     public static string EndedSummary(string? reason) =>
         $"Stok ve fiyat kontrolü yarıda kaldı{Because(reason)}. Nedenlerine İşlem Takibi'nde bakın; sonraki kontrol kendiliğinden başlar.";
@@ -55,6 +56,8 @@ public static class ReconcileStallPolicy
     public static string StalledSummary(TimeSpan since, bool waitsForOwner) =>
         $"Stok ve fiyat kontrolü {(long)Math.Floor(since.TotalHours)} saattir tamamlanmadı; "
         + (waitsForOwner ? "duraklatılmış kontrolü Devam Et ya da Çalışmayı Bitir ile sonuçlandırın." : "nedeni için bağlantının Veri Eşitleme satırına bakın.");
+
+    private static string Duration(int minutes) => minutes % 60 == 0 ? $"{minutes / 60} saat" : $"{minutes} dakika";
 
     private static string Core(string reason) => reason.Replace(ResumeHint, "", StringComparison.Ordinal).Trim().TrimEnd('.');
 

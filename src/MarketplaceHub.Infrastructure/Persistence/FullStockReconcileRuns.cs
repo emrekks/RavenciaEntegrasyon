@@ -629,6 +629,10 @@ internal static class FullStockReconcileRuns
                     changed++;
                 }
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The owner's Devam Et or Çalışmayı Bitir came in between: the run is his, nothing failed.
+            }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
@@ -685,13 +689,14 @@ internal static class FullStockReconcileRuns
         trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
 
     // The runs the sweep ends itself: an hourly cycle paused or running too long, and a deep run StartedBySchedule that paused
-    // by itself. A deep run the owner stopped (Durdur) and every run he started keep waiting for him.
+    // by itself. A deep run the owner stopped (Durdur), every deep run he started and every run he resumed (PausedSeconds:
+    // only Devam Et adds to it) keep waiting for him.
     private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
-        x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
+        x.PausedSeconds == 0 && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
             && (x.Cycle == FullStockReconcileCycles.Hourly
                 || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
                     && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
-        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
+        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before);
 
     // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
     // for is kept in its own reason.
@@ -710,8 +715,8 @@ internal static class FullStockReconcileRuns
     internal static readonly TimeSpan DeepRunWait = TimeSpan.FromMinutes(30);
 
     // An hourly cycle paused or running this long is stuck; a scheduled deep run paused by itself this long is ended (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
-    internal static TimeSpan HourlyStuck(IConfiguration configuration) =>
-        TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120), 30, 24 * 60));
+    internal static TimeSpan HourlyStuck(IConfiguration? configuration) =>
+        TimeSpan.FromMinutes(Math.Clamp(configuration?.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120) ?? 120, 30, 24 * 60));
 
     // K8: whether the connection's catalogue read (the comparison job) waits on a full quota bucket right now.
     internal static bool ReadQuotaFull(Guid connectionId, DateTimeOffset now) =>

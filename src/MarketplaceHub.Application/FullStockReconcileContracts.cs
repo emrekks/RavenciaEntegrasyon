@@ -354,6 +354,10 @@ public static class FullStockReconcilePolicy
     public static string DoneMessage(int sent, int applied, int rejected, int unknown) =>
         $"Stok ve fiyat kontrolü bitti ve {Tr(sent)} teklifin stoğu ve fiyatı gönderildi: {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
 
+    // Why a batch paused the run: refused and unclear lines by name, and the repeated refusals it left out (RefusedSendPolicy).
+    public static string RefusalPauseReason(int lines, int refused, int unknown, int repeated) =>
+        $"Son partide gönderilen {lines} satırın {refused + unknown} tanesi {(unknown == 0 ? "reddedildi" : refused == 0 ? "belirsiz kaldı" : "reddedildi ya da belirsiz kaldı")}{(repeated > 0 ? $" (yinelenen {repeated} ret sayılmadı)" : "")}.";
+
     public static string PausedMessage(int lines, int refused) =>
         $"Stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı; nedenleri İşlem Takibi’nde, uygunsa Devam Et ile sürdürün.";
 }
@@ -484,7 +488,9 @@ public sealed record FullStockReconcileNightlyView(
     int? WaitingConfirmation = null,
     int? InFlight = null,
     int? Damped = null,
-    int? UnreadableHeld = null);
+    int? UnreadableHeld = null,
+    // Refused values an hourly cycle did not send again (HourlyDecisions.RefusedHeld); null: none.
+    int? RefusedHeld = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);

@@ -25,6 +25,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         private readonly Dictionary<string, string> payloads = new(StringComparer.Ordinal);
         public List<string> Pushes { get; } = [];
         public bool RefuseAll { get; set; }
+        public string RefusalCode { get; set; } = "REFUSED";
+        public DateTimeOffset TakenAt { get; set; } = Start.AddMinutes(1);
 
         public GoldenMarketplace Port(string platform)
         {
@@ -35,7 +37,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
                 Pushes.Add(json);
                 var id = $"batch-{Pushes.Count}";
                 payloads[id] = json;
-                return AdapterResult<RemoteOperationRef>.Success(new(id, "PRICE_INVENTORY", Start.AddMinutes(1)));
+                return AdapterResult<RemoteOperationRef>.Success(new(id, "PRICE_INVENTORY", TakenAt));
             };
             port.Answers["products.GetOperation"] = args =>
             {
@@ -43,7 +45,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
                 var keys = platform == "PTTAVM" && root is JsonArray
                     ? root.AsArray().Select(item => item!["Barcode"]?.GetValue<string>() ?? item!["barcode"]!.GetValue<string>()).ToList()
                     : root["items"]!.AsArray().Select(item => item!["barcode"]!.GetValue<string>()).ToList();
-                return AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "COMPLETED", keys.Select(key => new RemoteOperationLine(key, !RefuseAll, null, RefuseAll ? "REFUSED" : null, false)).ToList()));
+                return AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "COMPLETED", keys.Select(key => new RemoteOperationLine(key, !RefuseAll, null, RefuseAll ? RefusalCode : null, false)).ToList()));
             };
             return port;
         }

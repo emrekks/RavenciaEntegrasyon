@@ -430,7 +430,10 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(recovery, now, cancellationToken));
     }
 
-    public async Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    public Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken) =>
+        AnswerChangedAsync(() => ResumeCoreAsync(tenantId, actorUserId, runId, correlationId, cancellationToken));
+
+    private async Task<ServiceResult<FullStockReconcileRunView>> ResumeCoreAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
@@ -439,7 +442,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
-        if (run.PausedAt is { } pausedAt) run.PausedSeconds += (int)Math.Max(0, (now - pausedAt).TotalSeconds);
+        // Devam Et makes the run the owner's: a run with paused time is one he resumed, and the sweep never ends it (StuckRule).
+        run.PausedSeconds += (int)Math.Max(1, (now - (run.PausedAt ?? now)).TotalSeconds);
         run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.BumpVersion();
         // Plan §1.2: Devam Et in READ starts a new read (the stopped one is stale) with a fresh deadline.
         if (run.Mode != FullStockReconcileModes.Full && run.Phase == FullStockReconcilePhases.Read) { run.ReadComparisonRunId = null; run.PhaseChangedAt = now; }

@@ -14,7 +14,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     // A read of one variant: the panel's stock and the marketplace's (null: not in the answer); prices 500 / list 600 on the
     // panel, the marketplace's sale price as given.
     // SaleNote: the sale price read as unknown with that note, both values kept (n11's discounted price, MarketplaceComparisonCells.MarkDiscountShown).
-    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m, string? StockNote = null, string? SaleNote = null);
+    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m, string? StockNote = null, string? SaleNote = null, decimal? List = null);
 
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);
 
@@ -45,6 +45,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
                 new(MarketplaceComparisonFields.SalePrice, line.SaleNote is null ? Outcome(line.PanelSale, line.MarketSale) : MarketplaceComparisonOutcomes.Unreadable, Text(line.PanelSale), Text(line.MarketSale),
                     line.SaleNote ?? (line.MarketSale is null ? MarketplaceComparisonNotes.NoMarketplaceValue : null))
             };
+            // The list price, the same on both sides, only where a test names it.
+            if (line.List is { } list) cells.Add(new(MarketplaceComparisonFields.ListPrice, MarketplaceComparisonOutcomes.Same, Text(list), Text(list), null));
             var differing = cells.Where(cell => cell.Outcome == MarketplaceComparisonOutcomes.Different).Select(cell => cell.Field).ToList();
             if (sameAside && MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonCells.RowOutcome(cells) == MarketplaceComparisonOutcomes.Same)
             {

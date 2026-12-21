@@ -47,7 +47,7 @@
 @ 3-18 "r1"→"r2-paused"  Runs[r2-paused-0]
 =5
 ~        "ErrorCode": "FULL_STOCK_RECONCILE_PAUSED",
-~        "ErrorSummary": "Son partide gönderilen 6 satırın 6 tanesi reddedildi ya da sonucu belirsiz kaldı.",
+~        "ErrorSummary": "Son partide gönderilen 6 satırın 6 tanesi reddedildi.",
 =9
 @ 55-70 "r2-paused"→"r3-end"  Runs[r3-end-0]
 =5
@@ -204,7 +204,7 @@
 +          "PaceHalved": false,
 +          "PauseReason": null,
 +          "PausedAt": null,
-+          "PausedSeconds": 0,
++          "PausedSeconds": 1,
 +          "Phase": null,
 +          "PhaseChangedAt": null,
 +          "PlannedCount": 6,
