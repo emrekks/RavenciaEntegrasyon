@@ -47,8 +47,9 @@
 .app-shell.stitch-shell main .jobs-reference-page .jobs-ack-by > b { color: var(--rv-color-ink); font-weight: 600; }
 /* A seen row's state cell holds two lines (the state, then the Görüldü line): stacked, like the type cell beside it. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row > td:has(> .jobs-ack-by) { flex-direction: column; align-items: flex-start; justify-content: center; }
-/* Phones: the toolbar's actions take two lines (Tümü Görüldü and the switch, then the page size and Yenile). */
+/* The toolbar's actions stay on one line while it fits and wrap only when it does not (800 px: Tümü Görüldü and the
+   switch, then the page size and Yenile), so the page never scrolls sideways. Phones push the page size to the right. */
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar-actions:has(.jobs-seen-toggle) { flex: 0 1 auto; flex-wrap: wrap; row-gap: 8px; min-width: 0; max-width: 100%; }
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar-actions:has(.jobs-seen-toggle) { flex-wrap: wrap; row-gap: 8px; }
   .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar-actions:has(.jobs-seen-toggle) > .ops-psize { margin-left: auto; }
 }
