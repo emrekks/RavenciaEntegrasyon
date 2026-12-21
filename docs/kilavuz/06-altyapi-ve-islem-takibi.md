@@ -337,7 +337,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `TRENDYOL_COMMON_LABEL` | Kargo Etiketi Oluşturma | Yazma | Kullanıcı |
 | `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
 | `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Ürün Güncelleme / Ürünü Satışa Açma veya Kapatma | Yazma | Kullanıcı |
-| `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından) |
+| `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından; kontrolsüz kalmış onay bekleyen kart için bakım geçişi) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
 | `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300) |

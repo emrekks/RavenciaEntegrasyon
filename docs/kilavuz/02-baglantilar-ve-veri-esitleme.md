@@ -435,7 +435,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Hiçbir şey yazılmaz: sonraki katalog okuması ilanı görüp satışta okuyunca bir sonraki gönderim onu yine taşır (sahibin kaldırdığı bağ
   yalnız onun işlemiyle döner). İstisna: Satışa Aç, arşivdeki ilanın borçlu olduğu fiyat ve stoğu arşivden çıkarmadan önce gönderir
   (`PriceInventoryJobPayload.SaleOpening`). "Ürün bulunamadı" reddi varyant başına salt okunur tekil sorgu kuyruğa koyar (yayını süren
-  varyant sorulmaz); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
+  varyant bu sorguya girmez, onu kendi onay kontrolü sorar: 3.13); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
   gönderdi, hepsi "ürün bulunamadı" ile döndü (24'ü sahibin Trendyol'dan kaldırdığı MZ048, 7'si arşivde); bu satırların hiçbiri artık gitmez.
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o

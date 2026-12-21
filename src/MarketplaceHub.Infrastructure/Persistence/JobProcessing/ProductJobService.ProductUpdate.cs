@@ -397,9 +397,7 @@ internal sealed partial class ProductJobService
         }
         profile.ActualStatus = rejected == 0 ? (isHepsiburada ? "IMPORT_ACCEPTED" : "APPROVAL_PENDING") : rejected == listings.Count ? "UPDATE_REJECTED" : "UPDATE_PARTIAL_FAILURE";
         profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.BumpVersion();
-        // Hepsiburada's approval check reads the product update's own trackingId, not the dispatch time upload that ran after it.
-        var approvalOperationId = payload.ProductOperationId
-            ?? (payload.ExternalOperationId?.StartsWith(Adapters.Hepsiburada.HepsiburadaHttpClient.ShippingInfoUploadPrefix, StringComparison.Ordinal) == true ? null : payload.ExternalOperationId);
+        var approvalOperationId = ApprovalCheckQueue.OperationIdOf(payload);
         if (rejected < listings.Count) await EnsureApprovalReconciliationJob(tenantId, connectionId, payload.ProductId, profile.Id,
             payload.PayloadHash, correlationId, cancellationToken, approvalOperationId, notSentVariantIds: payload.NotSentVariantIds);
         var notSentBarcodes = JobVariantResultPolicy.NotSentBarcodes(payload.ContentNotFoundBarcodes,

@@ -522,7 +522,9 @@ internal sealed class ListingVerificationService(
     // credential refusal stops the job (it is retried with the remaining codes); any other failure is an unknown answer.
     private async Task<string> LookUpListing(Guid tenantId, Guid connectionId, string platform, MarketplaceVariantLink link, string correlationId, CancellationToken cancellationToken)
     {
-        if (ListingVerificationPolicy.LookupKey(platform, link) is not { } key) return MarketplaceListingLookupOutcome.Unsupported;
+        var closesByArchive = SaleStatusPlatforms.Of(platform)?.ClosesByArchive == true;
+        var asked = closesByArchive ? await WithListedBarcodeAsync(tenantId, connectionId, link, cancellationToken) : link;
+        if (asked is null || ListingVerificationPolicy.LookupKey(platform, asked) is not { } key) return MarketplaceListingLookupOutcome.Unsupported;
         var context = Context(tenantId, connectionId, correlationId, $"listing-lookup:{link.Id:N}");
         if (platform == PlatformCodes.PttAvm)
         {
@@ -535,7 +537,31 @@ internal sealed class ListingVerificationService(
         var filter = key.AsProductMainId
             ? new ProductReadFilter(null, ProductMainId: key.Code, IncludePendingApproval: true)
             : new ProductReadFilter(null, Barcode: key.Code, IncludePendingApproval: true);
-        var codes = new[] { link.ExternalId, link.ExternalSku, link.ExternalBarcode, key.Code }.Where(code => !MarketplaceVariantLinkHealth.IsListingPlaceholder(code));
+        var codes = new[] { link.ExternalId, link.ExternalSku, asked.ExternalBarcode, key.Code }.Where(code => !MarketplaceVariantLinkHealth.IsListingPlaceholder(code)).ToList();
+        var outcome = await AskListingAsync(context, filter, codes, cancellationToken);
+        // Where closing archives (Trendyol), a code the plain read does not name is asked once more among the archived products: an
+        // archived listing is never read as missing (as ReadSaleStateAsync).
+        return outcome == MarketplaceListingLookupOutcome.NotFound && closesByArchive
+            ? await AskListingAsync(context, new ProductReadFilter(null, Barcode: key.Code, ArchivedOnly: true), codes, cancellationToken)
+            : outcome;
+    }
+
+    // Trendyol is asked by barcode, and a link the approval check made carries only Trendyol's variantId (live 22 Dec 2026: 152 of
+    // 3,795 links): asked by that number it would answer "not held" for a listing that is there. The barcode it was published with is
+    // on its listing row. Null: no barcode is known, so the marketplace cannot be asked. The copy is only read, never saved.
+    private async Task<MarketplaceVariantLink?> WithListedBarcodeAsync(Guid tenantId, Guid connectionId, MarketplaceVariantLink link, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(link.ExternalBarcode) || ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(link.ExternalId)) return link;
+        var barcode = await (from listing in db.ChannelListingVariants.AsNoTracking()
+                             join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
+                             where listing.TenantId == tenantId && profile.ConnectionId == connectionId && listing.VariantId == link.VariantId && listing.ExternalBarcode != null
+                             select listing.ExternalBarcode).FirstOrDefaultAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(barcode) ? null : new MarketplaceVariantLink { VariantId = link.VariantId, ExternalId = link.ExternalId, ExternalSku = link.ExternalSku, ExternalBarcode = barcode };
+    }
+
+    // One question to the marketplace's product list, read to its end (at most MaxLookupPages pages).
+    private async Task<string> AskListingAsync(AdapterContext context, ProductReadFilter filter, IReadOnlyCollection<string?> codes, CancellationToken cancellationToken)
+    {
         var variants = new List<(string? Id, string? Sku, string? Barcode)>();
         string? next = null;
         var answerComplete = false;

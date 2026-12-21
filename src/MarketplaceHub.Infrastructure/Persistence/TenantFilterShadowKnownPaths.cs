@@ -38,6 +38,7 @@ internal static class TenantFilterShadowKnownPaths
         ["BackgroundRunItem@BackgroundRunSweep.RefreshUnknownAsync"] = (AllTenants, "The background run sweep settles the unknown items of every tenant."),
         ["BackgroundRunItem@BackgroundRunSweep.SweepAsync"] = (AllTenants, "The background run sweep ends the runs of every tenant."),
         ["BootstrapState@BootstrapService.RunAsync"] = (BeforeTenant, "The installation's first-owner marker, read before the first tenant exists (the bootstrap makes it)."),
+        ["ChannelListingProfile@ApprovalCheckQueue.QueueMissingAsync"] = (AllTenants, "The scheduler's pass finds every tenant's cards that wait for approval without a check; each card's jobs are then read by its tenant."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.DisableExternalWriteAutomationAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnqueueDueAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["ConnectionSyncPolicy@ScheduledJobProducer.EnsureDefaultPoliciesAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),

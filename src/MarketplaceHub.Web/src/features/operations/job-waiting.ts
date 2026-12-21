@@ -23,7 +23,7 @@ export function jobAttemptResultLabel(attempt: AttemptLike) {
   const outcome = jobAttemptOutcome(attempt)
   if (outcome === 'SUCCEEDED') return 'Başarılı'
   if (outcome === 'RUNNING') return 'Çalışıyor'
-  if (outcome === 'WAITING') return `Kontrol Edildi, ${isApprovalWait(attempt.errorCode) ? 'Onay Bekleniyor' : 'İşleniyor'}`
+  if (outcome === 'WAITING') return `Kontrol Edildi, ${waitingJobLabel({ lastErrorCode: attempt.errorCode })}`
   return 'Başarısız'
 }
 
@@ -62,11 +62,16 @@ export function queuedWait(job: Pick<JobLike, 'status' | 'lastErrorCode'>): Queu
   return null
 }
 
+// An approved product the marketplace named on none of its lists: asked once more before it is called not found.
+const isNotFoundRecheck = (code?: string | null) => code?.trim().toUpperCase() === 'PRODUCT_NOT_FOUND_RECHECK'
+
 export function waitingJobLabel(job: Pick<JobLike, 'lastErrorCode'>) {
+  if (isNotFoundRecheck(job.lastErrorCode)) return 'Yeniden Sorulacak'
   return isApprovalWait(job.lastErrorCode) ? 'Onay Bekleniyor' : 'İşleniyor'
 }
 
 export function waitingJobDescription(job: Pick<JobLike, 'lastErrorCode'>) {
+  if (isNotFoundRecheck(job.lastErrorCode)) return 'Ürün pazaryerinin listelerinde bulunamadı; kesinleşsin diye kısa süre sonra bir kez daha sorulacak.'
   return isApprovalWait(job.lastErrorCode)
     ? 'Ürün pazaryerine ulaştı ve onay bekliyor; bu bir hata değil. Onay durumu otomatik olarak yeniden kontrol edilecek.'
     : 'Pazaryeri isteği aldı ve hâlâ işliyor; bu bir hata değil. Sonuç otomatik olarak yeniden kontrol edilecek.'

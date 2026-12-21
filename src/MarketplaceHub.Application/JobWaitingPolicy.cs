@@ -21,6 +21,7 @@ public static class JobWaitingPolicy
         "PRODUCT_WRITE_IN_PROGRESS",
         "PRODUCT_APPROVAL_CHECK_IN_PROGRESS",
         ApprovalPendingCode,
+        NotFoundRecheckCode,
         "HEPSIBURADA_PRODUCT_APPROVAL_PENDING",
         // A product in Hepsiburada's catalog process from an earlier upload, read again seldom (review of 2 Dec 2026, item 7).
         "HEPSIBURADA_PRODUCT_CATALOG_PROCESS",
@@ -35,6 +36,9 @@ public static class JobWaitingPolicy
     };
 
     public const string ApprovalPendingCode = "PRODUCT_APPROVAL_PENDING";
+
+    // An approved product Trendyol named on none of its lists, asked once more before it is called not found (ApprovedListingAnswers).
+    public const string NotFoundRecheckCode = "PRODUCT_NOT_FOUND_RECHECK";
 
     public static IReadOnlyCollection<string> Codes => WaitingCodes;
 
