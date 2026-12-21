@@ -73,6 +73,7 @@ ship_run() {
   (
     cd "$s/runner-$id"
     status=0
+    # shellcheck disable=SC2016 # the inner script expands its own positional arguments
     env GITHUB_RUN_ID="$id" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-$id" GITHUB_OUTPUT="$s/kv-$id" "$@" \
       timeout 300 bash -c 'bash "$1" enter && bash "$2" wait "$3" "codex/$4"' _ "$queue" "$train" "${sha_of[$topic]}" "$topic" \
       > "$s/out-$id" 2>&1 || status=$?
