@@ -203,23 +203,23 @@
       "to": "features",
       "declarations": 409,
       "fingerprint": "e1b67a37c9dfd93a30fee52dab9e56a9eed6d32f",
-      "pairs": 610,
+      "pairs": 614,
       "what": "The declarations of integration-settings-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the connection settings screen (.cs-*); the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-products-sade",
-      "commit": "61628cd12",
+      "commit": "a99470e9e",
       "file": "src/features/catalog/products-sade.css",
       "from": null,
       "to": "features",
-      "declarations": 163,
-      "fingerprint": "9f14fed69e14a29b1cd047d29d1f48c8fdfbefd4",
-      "pairs": 1664,
+      "declarations": 158,
+      "fingerprint": "69c83caade4acb3f3f3316f9b4b279570d3ca176",
+      "pairs": 1579,
       "what": "The declarations of products-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the Ürünler list and its bulk panel; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-invoices-sade",
@@ -229,10 +229,10 @@
       "to": "features",
       "declarations": 111,
       "fingerprint": "a833428beca66010fad8f50a6f05aff20f639686",
-      "pairs": 152,
+      "pairs": 154,
       "what": "The declarations of invoices-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the Faturalar list and detail window; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-integrations-sade",
@@ -245,7 +245,7 @@
       "pairs": 417,
       "what": "The declarations of integrations-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the Bağlantılar screen and its add window; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-orders-sade",
@@ -255,10 +255,10 @@
       "to": "features",
       "declarations": 110,
       "fingerprint": "ebc0f93c725806f3ab1e25e2b5b80468656e4926",
-      "pairs": 1699,
+      "pairs": 1701,
       "what": "The declarations of orders-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the Siparişler list; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-jobs-sade",
@@ -268,23 +268,23 @@
       "to": "features",
       "declarations": 119,
       "fingerprint": "616aae6ebe4cce5c03baf95b94998c06a0b9c611",
-      "pairs": 214,
+      "pairs": 216,
       "what": "The declarations of jobs-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the İşlem Takibi screen; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     },
     {
       "id": "layer-dashboard-sade",
-      "commit": "61628cd12",
+      "commit": "a99470e9e",
       "file": "src/features/dashboard/dashboard-sade.css",
       "from": null,
       "to": "features",
-      "declarations": 444,
-      "fingerprint": "e60b4aeef4ce99b3a1451249c6a12fa5d88dab24",
-      "pairs": 6051,
+      "declarations": 437,
+      "fingerprint": "61964cebb594832c73b3306bc5eeb9abe273ca3c",
+      "pairs": 5816,
       "what": "The declarations of dashboard-sade.css that went, unchanged, from unlayered into @layer features in the commit. A layered declaration loses to every unlayered one, so each pair with a rule that stayed where it was changed winner in the model.",
       "why": "These rules only match elements of the Genel Bakış screen; the other side of each pair needs a class or element of another component or lies in another element of the same screen, so the two never meet on one element. The model pairs them because it reads class lists and tag-only subjects loosely. Rules that write !important or a custom property, state rules (hover, focus, open) and rules a shared stylesheet or a same-file base rule would beat stayed unlayered (layer-states.mjs: 0 new pairs).",
-      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, before and after: 0 differences in computed values (3 pages with scroll-offset or missing-element noise re-taken and identical). 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. 20 Dec 2026."
+      "verified": "Style snapshot of 318 scenarios at 1440/1024/390 px (954 pages) plus 615 pages with every element forced into hover, focus, focus-visible, focus-within and active, and at 800 and 600 px (636 pages), built from origin/main 6f577da4c and from the branch (c00b1109e) and compared: 0 differences in computed values. Three pages (a floating tip position, a hovered label, both different between two takes of the same build) were re-taken and show no difference that belongs to the move. 22 hover, focus-visible and open-menu states of the seven files also compared by full computed-style hash in a browser: identical. Two container-query rules of products-sade.css and three of dashboard-sade.css stay unlayered (800 px and 1100-1200 px snapshots differed). 21 Dec 2026."
     }
   ],
   "entries": [
