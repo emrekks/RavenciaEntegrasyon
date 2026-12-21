@@ -42,7 +42,7 @@ set -Eeuo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 backup_volume="marketplacehub_backup_staging"
-postgres_image="postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336"
+postgres_image="postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 # One upload a night (21:00 UTC = 00:00 Istanbul since 18 Dec 2026): last night's copy is at most ~25 hours old here, so 36
 # hours means the last nightly copy was missed (a day without an off-site copy). Kept apart from the healthwatch limit (26 h).
 max_age_hours="${RAVENCIA_OFFSITE_MAX_AGE_HOURS:-36}"

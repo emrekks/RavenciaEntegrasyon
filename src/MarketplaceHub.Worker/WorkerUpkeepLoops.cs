@@ -15,7 +15,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
     // display rows, settled again next hour); every other step's failure fails the pass after the last step.
     internal static readonly IReadOnlyList<string> JobRetentionSteps =
     [
-        "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair", "offer-write-shadow",
+        "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair",
         "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
         "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
     ];
@@ -77,7 +77,6 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                     var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
                     if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
                 },
-                ["offer-write-shadow"] = Purge(() => retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token), "Job retention removed {Count} offer write shadow measurement rows older than 14 days"),
                 ["reconciliation-catches"] = Purge(() => retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} reconciliation catch rows older than 180 days"),
                 ["return-quarantine"] = Purge(() => retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token), "Job retention removed {Count} return quarantine rows resolved over 90 days ago"),
                 ["panel-notifications"] = Purge(() => retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} notification center rows older than a week"),

@@ -107,10 +107,7 @@ internal sealed partial class ReferenceSyncService
     private async Task RefuseUntrustedBrandListAsync(Guid tenantId, Guid connectionId, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (IsTrustedBrandListSize(readCount, currentCount)) return;
-        if (IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
-            .OrderByDescending(x => x.LastSeenAt)
-            .FirstOrDefaultAsync(cancellationToken), now)) return;
+        if (IsLiveShrinkApproval(await ShrinkIssueAsync(tenantId, connectionId, cancellationToken), now)) return;
         if (await BrandListShrinkRetry.RetryAsync(db, tenantId, run.JobId, currentCount, readCount, cancellationToken) is { } retry) throw new JobProcessingException(retry);
         var summary = BrandListShrinkSummary(currentCount, readCount);
         if (issues is not null)
@@ -120,6 +117,19 @@ internal sealed partial class ReferenceSyncService
         }
         throw new JobProcessingException(JobExecutionResult.Blocked(BrandListShrankCode, summary));
     }
+
+    private Task<OperationalIssue?> ShrinkIssueAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
+            .OrderByDescending(x => x.LastSeenAt).FirstOrDefaultAsync(cancellationToken);
+
+    // D6: whether the store takes a brand read the connection's own list took: the read is trusted against the store's list it would replace
+    // too (SharedReferenceHolders.ReplaceableCountAsync: none while another active connection reads it), or the owner approved the shrink
+    // (asked before the read resolves the approval). Otherwise the connection keeps the read in its own rows and the store stays: the store
+    // never shrinks without approval, and a read that did not shrink the connection's own list is never refused for the store's sake.
+    private async Task<bool> StoreTakesBrandListAsync(Guid tenantId, Guid connectionId, int readCount, DateTimeOffset now, CancellationToken cancellationToken) =>
+        sharedStore is not null
+        && (IsTrustedBrandListSize(readCount, await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", now, cancellationToken))
+            || IsLiveShrinkApproval(await ShrinkIssueAsync(tenantId, connectionId, cancellationToken), now));
 
     // The current brand snapshot's rows, or null when the connection has none (or an empty one): the first list is then
     // stored whole by the full-copy path.
@@ -185,10 +195,9 @@ internal sealed partial class ReferenceSyncService
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
         await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
-        var sourceVersion = await db.PlatformCapabilities.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead)
-            .Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
-            ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
+        // D6: the copy into the store follows only when the store takes the read too (StoreTakesBrandListAsync).
+        var toStore = await StoreTakesBrandListAsync(tenantId, connectionId, diff.ReadCount, now, cancellationToken);
+        var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction: participate in it then.
         await using var transaction = db.Database.CurrentTransaction is null
@@ -231,7 +240,10 @@ internal sealed partial class ReferenceSyncService
         await db.SaveChangesAsync(cancellationToken);
         await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        if (sharedStore is not null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
+        // D6: once the store holds exactly this list (and the rollback setting is off) the connection's own rows go; the list is read from the store.
+        if (toStore && await sharedStore!.CopyAsync(tenantId, snapshot.Id, cancellationToken) is SharedReferenceCopy.Written or SharedReferenceCopy.Unchanged
+            && !sharedStore.ConnectionWrites)
+            await ConnectionReferenceRows.DropAsync(db, tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         run.InsertedCount += diff.Added.Count;
         run.UpdatedCount += diff.Changed.Count;

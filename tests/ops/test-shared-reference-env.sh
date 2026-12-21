@@ -19,12 +19,15 @@ assert_contains "$production" 'References__SharedStore__Writes: "${MARKETPLACEHU
 assert_contains "$production" 'References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"' "verify switch default empty"
 # shellcheck disable=SC2016
 assert_contains "$production" 'References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"' "reads switch default empty"
+# shellcheck disable=SC2016
+assert_contains "$production" 'References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"' "connection writes switch default empty"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs")" '"References:SharedStore:Writes"' "writes code key matches the compose variable"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceVerifier.cs")" '"References:SharedStore:Verify"' "verify code key matches the compose variable"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceReads.cs")" '"References:SharedStore:Reads"' "reads code key matches the compose variable"
+assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs")" '"References:SharedStore:ConnectionWrites"' "connection writes code key matches the compose variable"
 # The lines sit inside the list api and worker merge (<<: *production_environment), before the api service starts.
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
-for key in References__SharedStore__Writes References__SharedStore__Verify References__SharedStore__Reads; do
+for key in References__SharedStore__Writes References__SharedStore__Verify References__SharedStore__Reads References__SharedStore__ConnectionWrites; do
   line="$(grep -n "$key" "$compose" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$key is in the shared environment list"
 done

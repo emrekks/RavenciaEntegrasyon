@@ -157,7 +157,7 @@ okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayı
    sudo docker run --rm --network marketplacehub_backend -v marketplacehub_backup_staging:/backup:ro \
      -e PGHOST=postgres -e PGUSER=marketplacehub -e PGDATABASE=marketplacehub \
      -e PGPASSWORD="$(sudo cat deploy/secrets/postgres_password.txt)" \
-     postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 \
+     postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
      pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
    ```
    Dosya/anahtar volume'leri (`app_files`, `dp_keys`) gerekiyorsa `private-volumes.tar.gz`'den aynı
@@ -203,7 +203,7 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   ```bash
   sudo docker run --rm -v marketplacehub_backup_staging:/backup:ro -v marketplacehub_app_files:/files \
     -v "$PWD/deploy/backup/media-archive-restore.sh:/r.sh:ro" \
-    postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 \
+    postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
     sh -c "sh /r.sh /backup/$SET /backup/media-archive /files && chown -R 1654:1654 /files"
   ```
   Eksik/bozuk görselleri arşiv işi kaynağından yeniden okur (açıksa).
@@ -514,7 +514,7 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 
 1. **Depo:** S3 uyumlu, sunucu dışı (Backblaze B2, Cloudflare R2 ya da Hetzner Storage Box), mümkünse Object Lock;
    erişim anahtarı ve şifreleme anahtarı `deploy/secrets/walg.env` (root 0600) ve bölüm 5'teki emanete girer.
-2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.6@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
+2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.7@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
    dosyası; `tests/ops/test-postgres-digest-sync.sh` yeni dosyayı da kapsayacak şekilde genişletilir.
 3. **Ayar:** `archive_command='wal-g wal-push %p'` ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push`.
 4. **İzleme ve tatbikat:** bölüm 9a'daki healthwatch denetimi ve aylık `--pitr` tatbikatı aynen kalır.
@@ -529,7 +529,7 @@ $PSQL "select name, setting, sourcefile from pg_file_settings where sourcefile l
 df -h /                                                   # %70'in altında (bugün %21)
 $PSQL "select pg_size_pretty(sum(size)) from pg_ls_waldir()"   # pg_wal boyutu: beklenen 1-2 GB civarı; çok büyükse önce nedenini bulun
 sudo test -s deploy/secrets/alert_webhook_url.txt && echo alarm-kanali-var   # yoksa healthwatch/arşiv alarmı DIŞARI gitmez (panel e-postası ayrıca)
-sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.6@sha256:7493... ile AYNI
+sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.7@sha256:64c8... ile AYNI
 $PSQL "select count(*) from pg_stat_activity where state like 'idle in transaction%' and now() - state_change > interval '5 min'"   # 0
 sudo systemctl list-timers 'ravencia-*' --no-pager        # yedek (08:59/20:30) ve Drive kopyası (21:00-22:00) pencerelerinin dışındasınız
 ```
@@ -579,7 +579,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
-- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok):** `ravencia-wal-delta.timer`
+- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
   çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
   `true` açar, `OffsiteBackup__Enabled=false` her sunucu dışı kopyayı kapatır). **Kapalıysa** hiçbir şey yayımlamaz ve sunucudaki
@@ -604,7 +604,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
   Şifreleme ya da disk hatası çalışmayı düşürür ve alarm verir (`OnFailure`, healthwatch'ın başarısız birim denetimi).
 - **Artıkların Drive'a çıkışı (worker, `OffsiteWalDeltaCopier`):** ayar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
+  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan 21 Aralık 2026'dan beri `true`; `false` ile kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
   (:10, :25, :40, :55 UTC: sunucu zamanlayıcısından 3 dk sonra) `offsite-extra/wal-delta/` klasörüne bakar: `.verified` yoksa
   (yayın sürüyor) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
   ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
@@ -645,7 +645,11 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
   Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
   (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
-  Boyut, Sonraki Gönderim, Drive'daki Kopya).
+  Boyut, Sonraki Gönderim, Drive'daki Kopya). **Açılış anındaki rakamlar (20 Aralık 2026 21:02 UTC okuması, salt okunur):** sınır
+  15 GiB (16 106 127 360 bayt), kullanım 12 505 117 760 bayt (çöp 0), boş ~3,35 GiB; son kopya 1 889 870 504 bayt, pay (+%10)
+  2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
+  `boş − bu turda gönderilen − dosya < pay` olunca tur durur; yani Drive hiçbir zaman artıklar yüzünden gece kopyasının payının
+  altına inmez (Gmail ve Fotoğraflar da aynı 15 GiB'ı kullanır; onlar büyürse artıklar bekler, gece kopyası yine gider).
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
@@ -654,13 +658,13 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   delta": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
   kopyasının koyduğu aynı "yeniden bağlanın" işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz.
   Ayar kapalıyken bunların hiçbiri çalışmaz.
-  **Açmak (sahip adımı yok):** tek anahtar `MARKETPLACEHUB_WAL_DELTA_DRIVE`. Ya bir sürümle: `deploy/compose/compose.production.yaml`'da
-  `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"` satırının varsayılanı `true` yapılıp ship edilir
-  (`tests/ops/test-wal-delta-drive-env.sh` aynı commit'te güncellenir); ya da sunucuda `production.env`'e
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` yazılıp yeniden deploy edilir (`production.env`'deki değer varsayılanı her iki yönde ezer).
-  Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama: `/prod-logs logs worker --since 30m --grep "WAL delta"`
-  ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"), `/prod-logs journal ravencia-wal-delta --since 30m`
-  ("WAL delta published" ya da "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler) ve
+  **Durum: AÇIK (21 Aralık 2026, OPS-004; sahip Drive alanını çözdüğünü bildirdi).** Bir sürümle açıldı:
+  `deploy/compose/compose.production.yaml`'da `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-true}"`
+  (`tests/ops/test-wal-delta-drive-env.sh` bu varsayılanı ister). Sunucuda `production.env`'e `MARKETPLACEHUB_WAL_DELTA_DRIVE=…` yazılırsa
+  o değer varsayılanı her iki yönde ezer. Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama (salt okunur):
+  `/prod-logs logs worker --since 30m --grep "WAL delta"` ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"),
+  `/prod-logs host --since 30m` (bölüm "ravencia unit journal": `ravencia-wal-delta` satırları "WAL delta published" ya da
+  "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler; `journal` alt komutu yalnız konteynerleri okur) ve
   `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
   (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) + 6 saat
@@ -706,7 +710,7 @@ zamanlayıcılar (`install-backup-timer.sh`), healthwatch denetimi (`archive_mod
 *Deploy bittikten SONRA (deploy kilidini kendin tutma; sırayla):*
 ```bash
 # 1) açıldı mı, ayarlar canlı mı
-sudo docker inspect -f '{{.State.Health.Status}} {{.Config.StopTimeout}} {{.Config.Image}}' marketplacehub-postgres-1   # healthy 120 postgres:18.6@sha256:7493...
+sudo docker inspect -f '{{.State.Health.Status}} {{.Config.StopTimeout}} {{.Config.Image}}' marketplacehub-postgres-1   # healthy 120 postgres:18.7@sha256:64c8...
 sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc \
   "show shared_preload_libraries; show archive_mode; show archive_timeout; show idle_in_transaction_session_timeout; show max_wal_size; show log_parameter_max_length"
 # 2) uzantı (bölüm 8, madde 4)
@@ -736,7 +740,7 @@ küçük). Bu adımlar canlı hacimde denenmedi; izole tatbikat aynı `tar` + `r
 sınar. Gerekirse birkaç tatbikat sonrası (BASE: `sudo ls $(sudo docker volume inspect -f '{{.Mountpoint}}' marketplacehub_pg_wal_archive)/base`,
 HEDEF: `'2026-12-10 14:37:00+03'`):
 ```bash
-IMG=postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336
+IMG=postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 BASE=<taban adı>; HEDEF='<zaman, saat dilimiyle>'; STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 sudo docker stop $(sudo docker ps -q --filter label=com.docker.compose.service=worker) $(sudo docker ps -q --filter label=com.docker.compose.service=api)
 sudo docker stop marketplacehub-postgres-1
@@ -1026,6 +1030,54 @@ tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Kar
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
 kadar sürer; bir deploy'un eski ve yeni kodun birlikte çalıştığı birkaç dakikasında da aynısı olur. `Down` iki tabloyu düşürür;
 bağlantı başına listeler bundan etkilenmez.
+
+**D6: bağlantı başına yazım durdu (20 Aralık 2026) ve geri dönüşü.** D6'dan beri Trendyol, Hepsiburada, n11, Pazarama ve PTT AVM'nin
+kategori, alan, değer ve marka listesini okuyan iş listeyi yalnız ortak depoya yazar
+(`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/SharedReferenceWriter.cs`); bağlantıda yalnız anlık görüntü satırı
+(`integration.reference_snapshots`: karma, sayı, okuma zamanı, güncel mi) kalır, `integration.reference_items` satırı yazılmaz
+(Shopify'ın kendi tipleri ve eşlemenin tuttuğu `RETIRED-` satırları dışında). Okuyucular listeyi ortak depodan okur (`ReferenceEntries.cs`).
+Tek yönlü olan şu: D6'dan sonra okunan bir listenin bağlantıda satırı yoktur; D6 öncesi kod (bağlantı satırını okuyan) o listeyi boş görür.
+Geri dönüş, en hafifinden başlayarak:
+
+1. **Tek ayar (kod aynı kalır, önerilen).** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true`
+   ve yeniden deploy (`gh workflow run deploy.yml --ref main`). Ne yapar, tam olarak: o andan sonra okunan her ortak liste bağlantıya D6
+   öncesindeki gibi yazılır ve ortak depoya kopyalanır; satırı olmayan bir anlık görüntü, liste değişmemiş olsa da, bir sonraki okumasında
+   satırlarını geri alır (kategori ağacı ve markalar her gün okunur). Yeni listeye taşınamayan bir eşleme, kopya depoyu değiştirmeden önce
+   okunan kaydını `RETIRED-` anlık görüntüsünde tutar; başka bir etkin bağlantının hâlâ okuduğu sürüm depoda değişmez, etkin olmayanınki depo değişmeden önce o bağlantının satırlarına yazılır (`SharedReferenceHolders`).
+   Ne yapmaz: okunmayan listeler (alan ve değer listeleri yalnız açıldıklarında okunur) satırsız kalır ve depodan okunmaya devam eder; hiçbir
+   liste boş görünmez, ama satırları geri gelmez. Hepsinin satırını hemen geri yazmak için 2. adımdaki SQL'i çalıştırın (kod geri alınmasa da
+   güvenlidir). Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__ConnectionWrites`
+   `true` vermeli; `/prod-sql` ile satırı olmayan güncel ortak liste sayısı her okumayla azalır (2. adımdan sonra 0):
+   `SELECT count(*) FROM integration.reference_snapshots s JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId" WHERE s."IsCurrent" AND c."PlatformCode" <> 'SHOPIFY' AND NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id")`.
+2. **D6 öncesi koda dönmek (kod geri alma, §2).** Önce bağlantı satırlarını ortak depodan geri yazın, sonra kodu geri alın; aksi halde D6'dan
+   sonra okunan listeler eski kodda boş görünür. Sunucuda, sahibin adımı, tek işlem (yalnız depodaki sürümü tutan ve satırı olmayan anlık
+   görüntüleri doldurur; güncel olanlar ve eşlemelerin durduğu eskiler hep böyledir;
+   tekrar çalıştırmak bir şey eklemez):
+
+   ```sql
+   BEGIN;
+   INSERT INTO integration.reference_items ("Id", "TenantId", "ConnectionId", "SnapshotId", "ResourceType", "ExternalId", "ParentExternalId",
+       "Name", "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired", "AllowsCustomValue", "AllowsMultipleValues", "PayloadHash", "SortOrder")
+   SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."Id", s."ResourceType", i."ExternalId", i."ParentExternalId", i."Name",
+          i."NormalizedName", i."Path", i."Depth", i."IsLeaf", i."IsActive", i."IsRequired", i."AllowsCustomValue", i."AllowsMultipleValues",
+          i."PayloadHash", i."SortOrder"
+   FROM integration.reference_snapshots s
+   JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
+   JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = ''
+        AND l."ResourceType" = s."ResourceType" AND l."ScopeExternalId" = s."ScopeExternalId" AND l."ContentHash" = s."ContentHash" AND l."ItemCount" = s."ItemCount"
+   JOIN integration.shared_reference_items i ON i."ListId" = l."Id"
+   WHERE NOT EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id");
+   COMMIT;
+   ```
+
+   (Canlıda 969 liste, ~1.040.707 satır, birkaç dakika; marka indeksleri D7'ye kadar durduğu için en uzun kısım Trendyol markalarıdır.)
+   Ardından gerekirse `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` (yeni yazılar da bağlantıya gitsin) ve kod geri alma.
+3. **Satırları SQL yerine okumayla geri getirmek.** Kategori ağacı her gün kendi saatinde (06:00-10:00 İstanbul) yeniden okunur; elle:
+   Eşleştirmeler › Kategori Eşleme › Senkronize Et, markalar için Marka Eşleme › Markaları Yenile (Trendyol ~1 saat). Alan ve değer
+   listeleri yalnız açıldıklarında okunur, bu yüzden kod geri almadan önce 2. adımdaki SQL daha güvenlidir.
+
+D7 (bağlantı başına eski satırların ve marka indekslerinin silinmesi) bu geri dönüşleri değiştirmez: 1. ve 2. adım D7'den sonra da çalışır
+(2. adım bütün güncel listeleri geri yazar).
 
 ## 15. Ürün etiketleri (migration `20261214225637_AddProductTags`)
 

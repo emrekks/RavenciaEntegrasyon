@@ -19,8 +19,14 @@ public sealed partial class PostgreSqlTenantIsolationTests
     private static RemoteReferenceItem[] DiffBrandList(string prefix, int count) =>
         [.. Enumerable.Range(0, count).Select(index => DiffBrand($"{prefix}{index:D7}", $"{prefix} Marka {index} {(char)('A' + index % 26)}"))];
 
+    // These tests pin the brand list written into the connection's own rows: before D6, and its rollback setting since
+    // (References:SharedStore:ConnectionWrites=true). The store-only path of D6 has its own tests (SharedReferenceStorePostgreSqlTests.D6.cs).
     private static IConfiguration BrandWriteConfiguration(bool diff) =>
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false" }).Build();
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false",
+            [SharedReferenceStore.ConnectionWritesKey] = "true",
+        }).Build();
 
     private async Task<JobExecutionResult> SyncBrandListAsync(Guid tenantId, Guid connectionId, IReferenceDataPort port, bool diff)
     {
@@ -77,10 +83,23 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Assert.Equal(await FreshBrandHashAsync(expected), current.ContentHash);
     }
 
+    // ARC-010 D6: the shared store keeps one brand list per marketplace and environment, and a connection without a list of its own yet
+    // is held against it by the shrink rule (ConnectionReferenceRows.BrandShrinkBaselineAsync). These tests pin one connection's list from
+    // its first read, so each connection reads a marketplace list of its own: an environment no other test of the class uses (Trendyol
+    // STAGE was shared by all of them, and another test's 60 000 brands in the store refused a first read of 300 as a shrink).
+    private static PlatformConnection NewBrandListConnection(Tenant tenant, string? environment = null)
+    {
+        var connection = NewQuestionConnection(tenant);
+        connection.Environment = environment ?? BrandListEnvironment();
+        return connection;
+    }
+
+    private static string BrandListEnvironment() => $"B{Guid.NewGuid():N}"[..20];
+
     private async Task<(Tenant Tenant, PlatformConnection Connection)> SeedBrandDiffTenantAsync(string code)
     {
         var tenant = NewTenant(code);
-        var connection = NewQuestionConnection(tenant);
+        var connection = NewBrandListConnection(tenant);
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
@@ -391,8 +410,10 @@ public sealed partial class PostgreSqlTenantIsolationTests
             for (var t = 0; t < 2; t++)
             {
                 var tenant = NewTenant($"brand-diff-golden-{t}");
-                var oldConnection = NewQuestionConnection(tenant);
-                var newConnection = NewQuestionConnection(tenant);
+                // One marketplace list per tenant here (the two connections of a tenant read the same list; the tenants' lists differ).
+                var environment = BrandListEnvironment();
+                var oldConnection = NewBrandListConnection(tenant, environment);
+                var newConnection = NewBrandListConnection(tenant, environment);
                 newConnection.ExternalStoreId = "seller-18";
                 await using var db = fixture.CreateContext();
                 db.Tenants.Add(tenant);

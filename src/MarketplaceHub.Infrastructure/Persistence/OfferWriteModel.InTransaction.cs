@@ -24,8 +24,6 @@ internal readonly record struct OfferLaneVerdict(bool StockTaken, bool PriceTake
 //   failed return to the savepoint (the connection is gone: the pipeline's transaction is lost with it) and the caller's own cancellation.
 // - A time budget for the whole mirror (MirrorBudgetKey, default 2 s): past it the rows still waiting are the background fold's and the
 //   transaction commits without waiting longer.
-// - Held against the pipeline's record in the same transaction: a lane the fold applied a value to whose confirmed value or
-//   address differs from LastSent* afterwards is an integration.offer_write_shadow_diffs row (MIRROR_DIVERGED).
 // - MarketplaceSync:OfferWriteModel:Mirror (default ON since F3, 19 Dec 2026; on live since 10 Dec 2026 with 0 MIRROR_DIVERGED) is
 //   read again every ten seconds: false (a configuration step), no statement runs and the background fold alone writes the model (F0).
 internal sealed partial class OfferWriteModel
@@ -38,7 +36,7 @@ internal sealed partial class OfferWriteModel
 
     private bool mirrorNow;
     private long mirrorReadAt = long.MinValue / 2;
-    private long mirrored, mirrorLeft, mirrorSkipped, mirrorFailures, mirrorDiverged, mirrorOverBudget, lastMirrorFailureLog = long.MinValue / 2;
+    private long mirrored, mirrorLeft, mirrorSkipped, mirrorFailures, mirrorOverBudget, lastMirrorFailureLog = long.MinValue / 2;
 
     // A fixed shadow (tests): the mirror is off unless the test turns it on, as it is by default in the process.
     internal bool Mirror { get; init; }
@@ -67,12 +65,11 @@ internal sealed partial class OfferWriteModel
 
     // Send log rows folded in the pipeline's transaction, rows left for the background fold (another writer moved their offer,
     // or the job's fold lock was not free), saves that ran without a usable transaction, mirrors that failed and were rolled
-    // back to their savepoint, and measurement rows (MIRROR_DIVERGED) written.
+    // back to their savepoint, and mirrors cut by their time budget.
     public long Mirrored => Interlocked.Read(ref mirrored);
     public long MirrorLeft => Interlocked.Read(ref mirrorLeft);
     public long MirrorSkipped => Interlocked.Read(ref mirrorSkipped);
     public long MirrorFailures => Interlocked.Read(ref mirrorFailures);
-    public long MirrorDiverged => Interlocked.Read(ref mirrorDiverged);
     public long MirrorOverBudget => Interlocked.Read(ref mirrorOverBudget);
 
     // Called by the pipeline after it saved a job's results and before it commits, on its own context's open transaction.
@@ -94,7 +91,7 @@ internal sealed partial class OfferWriteModel
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(MirrorBudget);
         (string Lock, string Statement)? before = null;
-        int folded = 0, left = 0, diverged = 0;
+        int folded = 0, left = 0;
         try
         {
             await transaction.SaveAsync(Savepoint, cancellationToken);
@@ -121,7 +118,6 @@ internal sealed partial class OfferWriteModel
                 var outcome = await FoldJobChunkAsync(connection, transaction, tenantId, connectionId, jobId, chunks[index], now, options, budget.Token);
                 folded += outcome.Folded;
                 left += outcome.Left.Count;
-                diverged += outcome.Diverged;
             }
             await transaction.ReleaseAsync(Savepoint, cancellationToken);
         }
@@ -146,7 +142,6 @@ internal sealed partial class OfferWriteModel
         if (before is { } timeouts) await RestoreTimeoutsAsync(connection, transaction, timeouts, cancellationToken);
         Interlocked.Add(ref mirrored, folded);
         Interlocked.Add(ref mirrorLeft, left);
-        Interlocked.Add(ref mirrorDiverged, diverged);
         return folded;
     }
 

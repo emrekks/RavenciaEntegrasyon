@@ -116,6 +116,42 @@ public sealed class CategoryRequirementsCachePostgreSqlTests(PostgreSqlTenantIso
         Assert.False(cache.IsActive);
     }
 
+    // ARC-010 D6: the requirements read a shared list's fields and values from the shared store; a write there clears the cache too
+    // (migration NotifyRequirementChangesFromSharedReferenceStore, on the entries only). A statement trigger fires for a statement that
+    // touches no row.
+    [PostgreSqlTheory]
+    [InlineData("DELETE FROM integration.shared_reference_items WHERE false")]
+    public async Task AWriteToTheSharedReferenceStore_ClearsTheCachedRequirements(string statement)
+    {
+        var cache = new CategoryRequirementsCache(new MemoryCache(new MemoryCacheOptions { SizeLimit = 100 }));
+        var services = new ServiceCollection().AddScoped(_ => fixture.CreateContext()).BuildServiceProvider();
+        var listener = new CategoryRequirementsChangeListener(services.GetRequiredService<IServiceScopeFactory>(), cache, NullLogger<CategoryRequirementsChangeListener>.Instance);
+        var tenant = Guid.CreateVersion7();
+        var category = Guid.CreateVersion7();
+        try
+        {
+            await listener.StartAsync(CancellationToken.None);
+            await WaitUntilAsync(() => cache.IsActive);
+            // Other tests may commit catalog rows meanwhile (each clears the cache): the entry is set until it stays.
+            for (var attempt = 0; attempt < 5 && !cache.TryGet(tenant, category, out _); attempt++)
+            {
+                cache.Set(tenant, category, cache.CurrentGeneration, []);
+                await Task.Delay(100);
+            }
+            Assert.True(cache.TryGet(tenant, category, out _));
+
+            await using (var worker = fixture.CreateContext())
+                await worker.Database.ExecuteSqlRawAsync(statement);
+            await WaitUntilAsync(() => !cache.TryGet(tenant, category, out _));
+        }
+        finally
+        {
+            await listener.StopAsync(CancellationToken.None);
+            listener.Dispose();
+            await services.DisposeAsync();
+        }
+    }
+
     private async Task<(Tenant, Category, AttributeDefinition, AttributeValue)> SeedAsync()
     {
         var now = fixture.Now;

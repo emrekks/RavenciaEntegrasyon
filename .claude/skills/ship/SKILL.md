@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Ships the current commit to live - pushes it to a codex/<topic> branch, waits for Validate, fast-forwards main and watches the live images reach it. Use after the change is committed and its local checks pass.
+description: Ships the current commit to live - pushes it to a codex/<topic> branch and has the Ship workflow validate it, queue for main, fast-forward main and watch the live images reach it, following that run to its end. Use after the change is committed and its local checks pass.
 disable-model-invocation: true
 argument-hint: "[codex branch topic, defaults to the current branch name]"
 ---
@@ -18,11 +18,26 @@ changes: commit first (English message, no attribution lines).
    bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>
    ```
 
-   With no topic the current branch name is used (a `codex/` prefix is added when missing). It validates the commit,
-   then queues for `main` behind a lock shared by every worktree (`<git-common-dir>/ship.lock`, taken over after
-   60 minutes), so only one ship moves `main` at a time. If `main` moved, it merges `origin/main` while holding the
-   lock, validates that merge and pushes it. This takes 15 to 60 minutes when other ships are queued.
-   **Train:** while it waits, a ship stands in a queue beside the lock (`<git-common-dir>/ship.queue`, one entry per
+   With no topic the current branch name is used (a `codex/` prefix is added when missing).
+   **One queue for `main`:** every ship waits its turn in the GitHub queue of the `Ship` workflow
+   (`.github/ship/queue.sh`: `ship-queue/*` tickets, `ship-lock/*` lock refs), whether it starts here, from the cloud
+   manager or from a `ship/<topic>` push, so two ships never race for `main`.
+   **Default path:** the script runs `check:fast`, pushes `codex/<topic>`, dispatches `ship.yml`
+   (`gh workflow run ship.yml --ref main -f topic=<topic> -f sha=<sha>`), finds that run and follows it to its end. The run
+   waits for the commit's Validate, queues for `main`, merges a moved `main` into the branch, validates that merge, pushes
+   `main` only when `main` is its ancestor, waits for Deploy and the live images. When it ends the script prints the
+   run's result lines from its log (the lines below, without the log's time) and exits 0 only on `live:`. Stopping the
+   script does not stop the run: `gh run cancel <id>` does (nothing reaches `main` before Validate is green). This
+   takes 15 to 60 minutes when other ships are queued.
+   **Local fallback**, only when the dispatch is refused (gh cannot reach GitHub, no permission to dispatch) or with
+   `SHIP_LOCAL=1`: the ship runs on this computer. It validates the commit, queues behind a lock shared by every worktree
+   (`<git-common-dir>/ship.lock`, renewed every minute while its ship runs, taken over after 60 minutes without renewal),
+   and the ship that holds it then takes the GitHub queue's lock too (a local ticket `<ms>-0-<n>` whose heartbeat ref
+   `ship-beat/<ticket>/<epoch>` is renewed every minute; a Ship run counts it stale ten minutes after the last heartbeat)
+   before it touches `main`. If `main` moved, it merges `origin/main` while holding both, validates that merge and
+   pushes it. Use `SHIP_LOCAL=1` when a Ship run stopped on a conflict only in generated files: the local path
+   generates them again (below).
+   **Train (local fallback):** while it waits, a ship stands in a queue beside the lock (`<git-common-dir>/ship.queue`, one entry per
    ship with its validated commit and a heartbeat). The ship that gets the lock takes the waiting ones along (at most
    `SHIP_TRAIN_MAX`, default 5, oldest first): one commit with `origin/main` and every ship's commit as parents (built
    with `git merge-tree`, nothing checked out) is validated once on its own `codex/train-<topic>-<time>` branch and
@@ -32,13 +47,31 @@ changes: commit first (English message, no attribution lines).
    costs one Validate more than shipping alone). `SHIP_TRAIN=0` ships alone and is never taken along.
    The Validate run is found by the branch/sha filter and, when GitHub's filtered index lags, in the unfiltered run list by exact name, full sha and branch.
 3. Read its result lines when it ends:
+   - `ship run: <id> <url>`: the Ship run it follows (default path); `ship run step: <step>` while it runs (`Validate`,
+     `Queue for main`, `Merge a moved main`, `Validate the merge`, `Push main`, `Wait for Deploy`, `Live`). The result
+     lines follow once the run ended. `not pushed: ship run <id> ended <conclusion>` / `not live yet: ship run <id> ended
+     <conclusion> after the push`: the run ended without a line that explains it (cancelled, a step outside the scripts
+     failed); its page says why. `not live yet: ship run <id> is still <status> after N min`: the run goes on in Actions
+     (`gh run watch <id>`). `not pushed: ship run not found: …`: the dispatch was accepted but no run appeared in five
+     minutes; look in Actions → Ship before shipping again (a late run still ships). `not shipped: secret(s) not set`:
+     the `ship` environment lacks a secret; ship with `SHIP_LOCAL=1` until it is set.
+   - `ship workflow unavailable: the dispatch was refused (…)`, then `local fallback: shipping from this computer, in the
+     same GitHub queue`: the lines below come from the local path. `ship lock: held by this run` is the GitHub lock;
+     `not pushed: the ship ticket could not be taken (GitHub API)`: GitHub refused the queue ref; nothing was pushed to
+     `main` (the queue is never skipped). `waiting for Ship runs to finish before the GitHub queue: <ids>`: the local path
+     first waits until no Ship run is queued or running (runs older than 350 min are left out). `not pushed: lost the ship
+     lock (another ship took it)`: right before the push its GitHub lock ref was gone or unreadable; ship again. `ship lock
+     heartbeat failing: …`: two heartbeats in a row could not be written; ten minutes after the last one a Ship run may
+     take the lock.
    - Before every push (the branch, and again after a merge with main) the web's `npm run check:fast` runs (about two
      seconds: size, CSS counts, platform branches, release notes, api-types.ts, layout exceptions, test code in the
      source). `not pushed: check:fast failed (above)`: its failing checks are printed above the line and nothing was
      pushed; fix, commit, ship again. `check:fast skipped: no node_modules ...`: the checkout has no web packages
      (`bash .claude/scripts/link-web-deps.sh`); Validate still runs every check.
    - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again.
-   - `waiting for ship lock: <branch> <time>`: another ship is ahead; nothing to do.
+   - `waiting for ship lock: <branch> <time>` (local lock) or `waiting for ship lock: Ship <topic> <time>` / `local ship
+     <time>` (GitHub queue): another ship is ahead; nothing to do. `not pushed: waited N min for the ship lock; ship
+     again`: the queue's time limit passed.
    - `train: codex/<this> codex/<other> …`: this ship holds the lock and takes the listed ships along; then
      `train: sha=<sha> branch=codex/train-…` (the one commit for all of them), its `validate=` line and
      `pushed (train: …)` with `sha=` of that commit. The live wait below is for that commit.
@@ -50,15 +83,17 @@ changes: commit first (English message, no attribution lines).
      or `the ship that took it along stopped`. Each ship goes on as without a train; read its later lines as usual.
    - `train: the ship that took this one along stopped; waiting for the lock again`: that ship ended without an answer;
      this one queues again and may still go in another train.
-   - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again.
+   - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again. A Ship
+     run merges in a worktree of its own and pushes the merge to `codex/<topic>`: fetch and merge `origin/codex/<topic>`
+     before you ship from that worktree again, else the push is refused (`push to codex/<topic> failed`).
    - `merge conflict only in generated files, generating them again: <files>`, then `merge finished, generated again:
      <files>`: the merge conflicted only in `openapi.v1.json`, `ServiceRegistrations.snapshot.txt` or `api-types.ts`;
      they were made again from the merged sources (the first two by their own test with its update switch, a build of
      the test project; `api-types.ts` by `generate-api-types.mjs`, also after a regenerated contract) and the merge is
      committed and validated as usual. `not pushed: generating <files> again failed`: the merge was aborted; resolve it
      by hand, re-test, ship again.
-   - `pushed`: main now points at the commit. `not pushed: merge conflict with main` (a conflict in any other file):
-     resolve it, re-test, ship again. `not pushed: main moved outside ship`: someone pushed to main without this
+   - `pushed`: main now points at the commit. `not pushed: merge conflict with main` (a conflict in any other file; a
+     Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: main moved outside ship`: someone pushed to main without this
      script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
      `web-only release: api/worker keep <rev>`) the edge runs it and api/worker kept their unchanged image.
@@ -70,6 +105,8 @@ changes: commit first (English message, no attribution lines).
        `SSH never connected` failed, read with `gh run view <id> --json jobs`, so nothing ran on the server) and the script reran it once with `gh run rerun <id> --failed`. Keep waiting for `live:`.
      - `deploy rerun: run <id> failed again (attempt N); not rerun again`: the single rerun failed too; it ends with
        `not live yet`. Look at `gh run view <id> --log-failed` and the server (`/prod-logs status`) before any manual rerun.
+     - `deploy superseded: …` / `deploy cancelled: …` (Ship run): Deploy's own concurrency cancelled the run of this
+       commit; a newer run that carries it is followed, else the ship ends `not live yet`.
      - `deploy rerun: run <id> left to the ship whose train took this commit along`: several ships wait for the same deploy
        run; only the ship that held the lock reruns it.
      - `deploy rerun: run <id> could not be requested`: `gh` refused the rerun (permission, expired token); it is not tried
@@ -80,11 +117,12 @@ changes: commit first (English message, no attribution lines).
    - `not live yet: …`: the images never reached the commit within 40 minutes; the deploy failed or is still running.
 4. Only after `live:` check the change on the live panel (your own browser tab) before calling it done.
 
-To stop a running ship, stop its background task; nothing is pushed to `main` before Validate is green. A ship that is
-stopped while another ship's train carries it disbands that train before its push (the train checks every heartbeat
-first); once the train is pushed, its commit is on `main`.
+To stop a ship on the default path, cancel its run (`gh run cancel <id>`, the id is on the `ship run:` line); stopping
+the background task only stops following it. On the local path, stop its background task; its exit gives the local lock and
+the GitHub queue refs back. Nothing is pushed to `main` before Validate is green. A ship that is stopped while another
+ship's train carries it disbands that train before its push (the train checks every heartbeat first); once the train is
+pushed, its commit is on `main`.
 
-The `Ship` workflow (`.github/workflows/ship.yml`) does the same on a GitHub runner, from `main`, and writes the same result
-lines to its log and summary: dispatch it with `topic` (and `dry_run`) or push `ship/<topic>`. It has no train and stops on a
-conflict in generated files; its queue, secrets and public-log rule are in `docs/CI-CD-DEPLOY.md` ("Buluttan yayın ve canlı
-denetim"). This script stays the local way and the fallback.
+The `Ship` workflow (`.github/workflows/ship.yml`) writes the same result lines to its log and summary; the cloud manager
+dispatches it directly with `topic` (and `dry_run`) or pushes `ship/<topic>`. It has no train and stops on a conflict in
+generated files; its queue, secrets and public-log rule are in `docs/CI-CD-DEPLOY.md` ("Buluttan yayın ve canlı denetim").

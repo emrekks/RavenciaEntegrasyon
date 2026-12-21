@@ -7,7 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public static class CatalogRequirementNotifications
 {
     // Raised by statement triggers on every table the category attribute requirements are read from
-    // (migration NotifyCatalogRequirementChanges), by the API and the Worker alike.
+    // (migrations NotifyCatalogRequirementChanges and, for the shared reference store, NotifyRequirementChangesFromSharedReferenceStore),
+    // by the API and the Worker alike.
     public const string Channel = "catalog_requirements_changed";
 }
 

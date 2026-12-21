@@ -16,6 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // already hold, with the very copy a read makes, from the connection's current snapshot in the database: no marketplace is asked,
 // and no connection list, mapping or snapshot changes.
 // - The lists to copy: every current, final snapshot (not PENDING-, RETIRED- or SUPERSEDED-) of a shared marketplace and kind
+//   that holds its own rows (D6: a list read since lives in the store only and has none to copy)
 //   (SharedReferenceScopes) whose shared list is missing or holds another ContentHash or count. Where two connections of one
 //   marketplace hold the same key, only the newest read is taken (what a read's copy leaves too), so a second pass finds nothing.
 // - Small lists first, the brand lists last (Trendyol's 825k brands are one insert): a pass cut by a deploy has copied the most lists.
@@ -49,6 +50,7 @@ internal static class SharedReferenceBackfill
               AND s."ResourceType" IN ('BRANDS', 'CATEGORIES', 'CATEGORY_ATTRIBUTES', 'ATTRIBUTE_VALUES')
               AND s."ContentHash" NOT LIKE 'PENDING-%' AND s."ContentHash" NOT LIKE 'RETIRED-%' AND s."ContentHash" NOT LIKE 'SUPERSEDED-%'
               AND ({onlyTenantId}::uuid IS NULL OR s."TenantId" = {onlyTenantId}::uuid)
+              AND (s."ItemCount" = 0 OR EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id"))
             ORDER BY c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."FetchedAt" DESC, s."Id" DESC
             """).ToListAsync(cancellationToken);
         return Order(rows.Where(row => !row.Same).Select(row => new Candidate(row.TenantId, row.ConnectionId, row.SnapshotId, row.PlatformCode, row.ResourceType, row.ScopeExternalId, row.ItemCount)));
@@ -91,7 +93,7 @@ internal static class SharedReferenceBackfill
             {
                 case SharedReferenceCopy.Written: copied++; entries += candidate.ItemCount; break;
                 case SharedReferenceCopy.Unchanged: unchanged++; break;
-                case SharedReferenceCopy.Skipped: skipped++; break;
+                case SharedReferenceCopy.Skipped or SharedReferenceCopy.Kept: skipped++; break;
                 default: failed++; break;
             }
             db.ChangeTracker.Clear();

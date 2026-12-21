@@ -10,12 +10,16 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   1. the shared list (integration.shared_reference_items), when the store holds the snapshot's list: the same marketplace,
 //      environment, region, kind and scope, and the same ContentHash and entry count as the connection's snapshot. The entry
 //      carries the snapshot's TenantId, ConnectionId and SnapshotId, and an Id made from the snapshot and the marketplace's id
-//      (stable from read to read, never a reference_items id);
+//      (stable from read to read, never a reference_items id). Since D6 (SharedReferenceWriter) a read of a shared list keeps no rows
+//      on the connection: its list is the store's, and the store's version never moves while another connection still reads it
+//      (SharedReferenceHolders), so a snapshot that keeps no rows always finds its own version here (a mapping's earlier snapshot whose
+//      version moved on with its own connection's read has its entry kept in a RETIRED- list: ReferenceMappingArchive);
 //   2. otherwise the connection's own rows (integration.reference_items): Shopify's store-own types, a kept RETIRED- list, a
-//      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's newer read of).
+//      staging PENDING- list, or a list the store does not hold (yet, or holds another connection's version of: that connection keeps
+//      its newer read in its own rows until no other connection reads the store's version).
 // The same snapshot gives the same entries either way (the store's copy is entry for entry the snapshot's, which the daily
-// verifier checks), so nothing a reader returns changes. Writes stay on reference_items (ReferenceItem), and the write paths of
-// a read (ReferenceSyncService: the brand diff, the stored list, the content hash) still read their own rows.
+// verifier checks), so nothing a reader returns changes. A read of a shared list writes it into the store (D6, SharedReferenceWriter;
+// the connection keeps its snapshot row), or with References:SharedStore:ConnectionWrites into reference_items as before D6.
 // Both parts start from the snapshot (its TenantId, ConnectionId, Id and ResourceType are the entry's), so a reader's filter on
 // them narrows the snapshots first and the entries are read through their list's key: the connection's rows by (TenantId,
 // SnapshotId, ResourceType, ...), the shared ones by (ListId, ExternalId). An entry's kind and connection are its snapshot's on

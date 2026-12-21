@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,9 +8,9 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Offer write model, phase F1 (the mirror): the model's confirmed values written in the pipeline's own transaction beside
-// LastSent*, isolated under a savepoint, measured against LastSent*, and the hourly scan of the agreement. That the mirror
-// changes nothing a job sends or stores is pinned by the price/stock goldens run with it on (PriceStockJobGoldenPostgreSqlTests,
-// PriceInventorySyncCharacterizationPostgreSqlTests).
+// LastSent*, isolated under a savepoint, held against LastSent* lane by lane (OfferModelAgreement), and the hourly count of the
+// offers without a code. That the mirror changes nothing a job sends or stores is pinned by the price/stock goldens run with it on
+// (PriceStockJobGoldenPostgreSqlTests, PriceInventorySyncCharacterizationPostgreSqlTests).
 public sealed partial class OfferWriteShadowPostgreSqlTests
 {
     private static OfferWriteModel NewMirror() => new(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
@@ -57,10 +56,11 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         return row;
     }
 
-    private async Task<List<OfferWriteMirrorAudit.Row>> ScanAsync(Seeded seed)
+    // The lanes where the model's confirmed value and LastSent* part (OfferModelAgreement), for the seed's tenant.
+    private async Task<(long Stock, long Price)> PartedAsync(Seeded seed)
     {
         await using var db = fixture.CreateContext();
-        return [.. await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId)];
+        return await OfferModelAgreement.PartedLanesAsync(db, seed.TenantId);
     }
 
     [PostgreSqlFact]
@@ -79,10 +79,9 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.Null(state.StockInFlightJobId);
         Assert.Equal((6m, OfferConfirmedStates.Confirmed, 2L, Barcode, false), (state.StockConfirmed!.Value, state.StockConfirmedState, state.StockConfirmedVersion!.Value, state.StockConfirmedCode, state.NeedsSend));
         Assert.Equal(PriceStockSendResults.Applied, await ShadowResultAsync(row));
-        Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged);
-        Assert.Equal((1L, 0L, 0L, 0L, 0L), (mirror.Mirrored, mirror.MirrorLeft, mirror.MirrorSkipped, mirror.MirrorFailures, mirror.MirrorDiverged));
+        Assert.Equal((1L, 0L, 0L, 0L, 0L), (mirror.Mirrored, mirror.MirrorLeft, mirror.MirrorSkipped, mirror.MirrorFailures, mirror.MirrorOverBudget));
         // The model and the pipeline's record agree, and the background fold has nothing left to do (the row stays as it is).
-        Assert.All(await ScanAsync(seed), scan => Assert.Equal((0L, 0L), (scan.StockParted, scan.PriceParted)));
+        Assert.Equal((0L, 0L), await PartedAsync(seed));
         await RecordJobAsync(seed, job);
         Assert.Equal(state.Version, (await StateAsync(seed)).Version);
     }
@@ -166,8 +165,10 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.Equal(PriceStockSendResults.Applied, await ShadowResultAsync(row));
     }
 
+    // The model confirms what the line carried, from the send log, never what LastSent* says: a pipeline that recorded another value
+    // leaves the two parted (no row measures it any more; OfferModelAgreement shows it) and its own save stands.
     [PostgreSqlFact]
-    public async Task AModelValueThatPartsFromLastSentIsMeasuredAndTheSaveStands()
+    public async Task AModelValueKeepsWhatTheLineCarriedWhenLastSentSaysOtherwiseAndTheSaveStands()
     {
         var seed = await SeedAsync();
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
@@ -178,14 +179,11 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         // The pipeline recorded 7 as sent although the line carried 6.
         Assert.Equal(1, await SaveResultAsync(seed, job, row, PriceStockSendResults.Applied, mirror, sentQuantity: 7m));
 
-        var diff = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged);
-        Assert.Equal(("STOCK:" + job.ToString("N"), job), (diff.Fingerprint, diff.JobId));
-        using (var detail = JsonDocument.Parse(diff.Detail!))
-            Assert.Equal(("STOCK", "6", "7"), (detail.RootElement.GetProperty("lane").GetString(), detail.RootElement.GetProperty("model").GetString(), detail.RootElement.GetProperty("legacy").GetString()));
-        Assert.Equal(1L, mirror.MirrorDiverged);
+        var state = await StateAsync(seed);
+        Assert.Equal((6m, OfferConfirmedStates.Confirmed, Barcode), (state.StockConfirmed!.Value, state.StockConfirmedState, state.StockConfirmedCode));
+        Assert.Equal((1L, 0L), (mirror.Mirrored, mirror.MirrorFailures));
         Assert.Equal(7m, (await OfferAsync(seed)).Sent);
-        var scan = Assert.Single(await ScanAsync(seed));
-        Assert.Equal((1L, 0L), (scan.StockParted, scan.PriceParted));
+        Assert.Equal((1L, 0L), await PartedAsync(seed));
     }
 
     [PostgreSqlFact]
@@ -206,7 +204,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await RecordJobAsync(background, backgroundJob);
         var before = await StateAsync(background);
         Assert.Equal((5m, OfferConfirmedStates.Legacy), (before.StockConfirmed!.Value, before.StockConfirmedState));
-        Assert.Equal(1L, Assert.Single(await ScanAsync(background)).StockParted);
+        Assert.Equal(1L, (await PartedAsync(background)).Stock);
 
         var (seed, job, row) = await Setup();
         var verdicts = new Dictionary<Guid, OfferLaneVerdict> { [seed.OfferId] = new(StockTaken: true, PriceTaken: false) };
@@ -215,15 +213,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.Equal((6m, OfferConfirmedStates.Confirmed), (state.StockConfirmed!.Value, state.StockConfirmedState));
         Assert.Equal("REJECTED", state.PriceLastResult);
         Assert.Null(state.PriceInFlightJobId);
-        Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged);
-        Assert.Equal(0L, Assert.Single(await ScanAsync(seed)).StockParted);
+        Assert.Equal(0L, (await PartedAsync(seed)).Stock);
     }
 
     [PostgreSqlFact]
-    public async Task AnOlderResultAfterANewerOneIsNotCountedAsAParting()
+    public async Task AnOlderResultAfterANewerOneKeepsTheNewerValueInDoubt()
     {
         // Job A submitted 6, job B 7 while A was in flight; B reports first, then A: the pipeline records the older value last
-        // (every marketplace since 6 Dec), the model keeps 7 on purpose and counts the out-of-order result instead.
+        // (every marketplace since 6 Dec), the model keeps 7 (B's version) on purpose and holds it in doubt: A may have landed last.
         var seed = await SeedAsync();
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         var jobA = Guid.CreateVersion7();
@@ -233,13 +230,13 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var mirror = NewMirror();
 
         Assert.Equal(1, await SaveResultAsync(seed, jobB, rowB, PriceStockSendResults.Applied, mirror, sentQuantity: 7m));
+        var afterB = await StateAsync(seed);
         Assert.Equal(1, await SaveResultAsync(seed, jobA, rowA, PriceStockSendResults.Applied, mirror, sentQuantity: 6m));
 
-        var diffs = await DiffsAsync(seed);
-        Assert.Contains(diffs, x => x.Kind == OfferWriteShadowDiffKinds.OutOfOrderResult && x.JobId == jobA);
-        Assert.DoesNotContain(diffs, x => x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged);
-        Assert.Equal(0L, mirror.MirrorDiverged);
-        Assert.Equal((7m, OfferConfirmedStates.Ambiguous), ((await StateAsync(seed)).StockConfirmed!.Value, (await StateAsync(seed)).StockConfirmedState));
+        var state = await StateAsync(seed);
+        Assert.Equal((7m, OfferConfirmedStates.Ambiguous, afterB.StockConfirmedVersion), (state.StockConfirmed!.Value, state.StockConfirmedState, state.StockConfirmedVersion));
+        Assert.Equal((true, "UNTRUSTED_AMBIGUOUS"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
+        Assert.Equal((2L, 0L), (mirror.Mirrored, mirror.MirrorFailures));
     }
 
     [PostgreSqlFact]
@@ -282,25 +279,51 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         Assert.False(shadow.MirrorEnabled);
     }
 
+    // The test helper the goldens use for "the model agrees with LastSent*" counts what it must: another writer's LastSent* the model
+    // was not told of is a parting on both lanes, a send in flight is none (the lane waits for its result).
     [PostgreSqlFact]
-    public async Task TheScanCountsTheLanesWhereLastSentWasWrittenByAnotherWriterAndTheModelWasNotTold()
+    public async Task TheAgreementCheckCountsTheLanesWhereLastSentWasWrittenByAnotherWriterAndTheModelWasNotTold()
     {
         var seed = await SeedAsync();
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
-        Assert.All(await ScanAsync(seed), scan => Assert.Equal((1L, 0L, 0L), (scan.Offers, scan.StockParted, scan.PriceParted)));
+        Assert.Equal((0L, 0L), await PartedAsync(seed));
 
         // An import (or the panel price pass) writes the confirmed values straight into LastSent*: the model's row keeps the old ones.
         await using (var db = fixture.CreateContext())
             await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.LastSentQuantity, 9m).SetProperty(x => x.LastSentSalePrice, 99m));
-        var scan = Assert.Single(await ScanAsync(seed));
-        Assert.Equal((1L, 1L, 1L), (scan.Offers, scan.StockParted, scan.PriceParted));
+        Assert.Equal((1L, 1L), await PartedAsync(seed));
 
         // A send in flight is not a parting: the lane is waiting for its result.
         await using (var db = fixture.CreateContext())
             await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.StockInFlightJobId, Guid.CreateVersion7()).SetProperty(x => x.PriceInFlightJobId, Guid.CreateVersion7()));
-        scan = Assert.Single(await ScanAsync(seed));
-        Assert.Equal((0L, 0L), (scan.StockParted, scan.PriceParted));
+        Assert.Equal((0L, 0L), await PartedAsync(seed));
+    }
+
+    // The hourly count of the ACTIVE offers without a marketplace code (OfferWriteCodeScan), the one number of the old mirror scan
+    // that stays: an offer whose model row has no code (or a blank one) counts, one with a code does not, a passive offer never.
+    [PostgreSqlFact]
+    public async Task TheHourlyScanCountsTheActiveOffersWithoutACode()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        async Task<OfferWriteCodeScan.Row> ScanAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return Assert.Single(await OfferWriteCodeScan.ScanAsync(db, CancellationToken.None, seed.TenantId));
+        }
+        Assert.Equal(new OfferWriteCodeScan.Row("TRENDYOL", 1, 0), await ScanAsync());
+        foreach (var code in new string?[] { null, " " })
+        {
+            await using (var db = fixture.CreateContext())
+                await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Code, code));
+            Assert.Equal(new OfferWriteCodeScan.Row("TRENDYOL", 1, 1), await ScanAsync());
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "PASSIVE"));
+            Assert.Empty(await OfferWriteCodeScan.ScanAsync(db, CancellationToken.None, seed.TenantId));
+        }
     }
 }

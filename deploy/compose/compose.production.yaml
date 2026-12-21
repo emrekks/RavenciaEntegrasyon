@@ -85,17 +85,20 @@ services:
       # unless set. Turning it on is an owner-approved server step: MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true in production.env and a redeploy
       # (read at start-up; docs/RUNBOOK-GERI-ALMA.md §16). Back: delete the line (or false) and redeploy.
       Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-false}"
-      # The 15-minute WAL delta stream to Google Drive (OffsiteWalDeltaWorkerService, RUNBOOK-GERI-ALMA 9a): off unless set. The one
-      # switch for both halves: the host's ravencia-wal-delta (wal-archive.sh delta) reads this value from the running worker, so
-      # nothing is set on the host. On: this default "true" in a release, or MARKETPLACEHUB_WAL_DELTA_DRIVE=true in production.env
-      # and a redeploy; compose passes only the variables named here.
-      OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"
+      # The 15-minute WAL delta stream to Google Drive (OffsiteWalDeltaWorkerService, RUNBOOK-GERI-ALMA 9a): on by default since
+      # 21 Dec 2026 (OPS-004). The one switch for both halves: the host's ravencia-wal-delta (wal-archive.sh delta) reads this value
+      # from the running worker, so nothing is set on the host. Off: MARKETPLACEHUB_WAL_DELTA_DRIVE=false in production.env and a
+      # redeploy (or a release that sets this default back to "false"); compose passes only the variables named here.
+      OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-true}"
       # The shared reference store (ARC-010, SharedReferenceStore / SharedReferenceVerifier / SharedReferenceReads): empty is the code
       # default (all three on: Writes and Verify since 19 Dec 2026, Reads since 20 Dec); "true" or "false" in production.env (MARKETPLACEHUB_SHARED_REFERENCE_*)
       # and a redeploy overrides it. Docs: ISLEYIS-KILAVUZU 2.13.
       References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"
       References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"
       References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"
+      # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
+      # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).
+      References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists

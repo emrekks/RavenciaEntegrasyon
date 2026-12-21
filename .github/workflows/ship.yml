@@ -1,11 +1,12 @@
 name: Ship
 run-name: Ship ${{ inputs.topic || github.ref_name }}${{ (inputs.dry_run || startsWith(github.ref_name, 'ship-dry/')) && ' (dry run)' || '' }}
 
-# ship.sh (.claude/skills/ship/) on a GitHub runner, so a change ships while the owner's computer is off (docs/CI-CD-DEPLOY.md
-# "Buluttan yayın ve canlı denetim"). The same order: the commit's Validate is green, then one ship at a time (the queue of
-# .github/ship/queue.sh, oldest first; GitHub's concurrency would drop waiting ships) merges a moved main into its branch,
-# validates that merge, pushes main only when main is its ancestor (never a force-push), waits for Deploy (one rerun when its
-# SSH never connected) and the live images (caddy only for a web-only release). ship.sh stays the local way and the fallback.
+# The one way a change reaches main: ship.sh (.claude/skills/ship/) dispatches this workflow and follows it, the cloud manager
+# dispatches it too, and it ships while the owner's computer is off (docs/CI-CD-DEPLOY.md "Buluttan yayın ve canlı denetim").
+# The order: the commit's Validate is green, then one ship at a time (the queue of .github/ship/queue.sh, oldest first, shared
+# with ship.sh's local fallback; GitHub's concurrency would drop waiting ships) merges a moved main into its branch, validates
+# that merge, pushes main only when main is its ancestor (never a force-push), waits for Deploy (one rerun when its SSH never
+# connected) and the live images (caddy only for a web-only release).
 # A request: a dispatch of this workflow on main (topic, optional sha, dry_run), or a push of the branch ship/<topic> (or
 # ship-dry/<topic>, a dry run) at the codex/<topic> commit. A push runs the workflow file of the pushed commit, so that run
 # holds no secret: it only dispatches this workflow on main and removes the request branch. The ship job runs from main

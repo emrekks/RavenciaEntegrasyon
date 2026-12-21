@@ -38,13 +38,17 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   and read its result lines as `.claude/skills/ship/SKILL.md` describes. Run it once: it queues under a lock and
   merges a moved `main` itself. Never call the main checkout's copy (that checkout may sit on an old branch) or a
   hand-written retry loop: a push to `main` outside the lock is what makes every other ship fail with "main moved".
+- One queue for `main`: `ship.sh` and `ship.yml` share the GitHub queue (`.github/ship/queue.sh`, `ship-queue/*` and
+  `ship-lock/*` refs). `ship.sh` runs `check:fast`, pushes `codex/<topic>`, dispatches `ship.yml` for that sha and follows
+  the run, printing its result lines. Only when the dispatch is refused, or with `SHIP_LOCAL=1` (a Ship run that stopped
+  on a conflict only in generated files), it ships from this computer, still taking the GitHub queue's lock before `main`.
 - Commit messages in English, no attribution lines.
 - Push to `codex/<topic>`, wait for Validate, then push the same sha to `main` only when
   `git merge-base --is-ancestor origin/main <sha>`. Never force-push; when `main` moved, merge `origin/main` first.
 - Watch the live images (`docker inspect`) reach the sha before calling it live. A web-only release (nothing but
   `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` or root `*.md` changed since the running release)
   rebuilds and restarts only caddy: api and worker keep running their image, also tagged with the new sha, and
-  `ship.sh` reports it live once caddy runs the sha.
+  the ship reports it live once caddy runs the sha.
 - Batch small UI requests that arrive close together into one ship instead of one ship each.
 - A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`, one to
   three short Turkish lines for the owner, rules in its README.md); the "Yeni Sürüm Hazır" card lists the notes a tab has not seen.
@@ -61,8 +65,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   sets `MARKETPLACEHUB_TEST_CONNECTION`; its output at session start says what is ready and what failed.
 - Never push `main` and never run `ship.sh`: push only your own `codex/<topic>` branch (Validate runs on it) and name the
   branch in your report; the manager reviews and ships it. A pre-push hook in the clone refuses `main`.
-- Only the manager session ships: it alone runs `ship.yml` (workflow dispatch or a `ship/<topic>` push) or `ship.sh`, after
-  an independent review of the branch. A working session never triggers a ship, not even for its own branch.
+- Only the manager session ships: it alone runs `ship.yml` (workflow dispatch or a `ship/<topic>` push) or `ship.sh`
+  (which dispatches `ship.yml`), after an independent review of the branch. A working session never triggers a ship, not even for its own branch.
 - No live access there: no `/prod-sql`, `/prod-logs` or ssh. The manager checks live (`live-check.yml` or the local skills).
 - Tests as above, only what the change touches. With `MARKETPLACEHUB_TEST_CONNECTION` set a bare `dotnet test` runs every
   PostgreSQL test too, so always pass `--filter` (e.g. `"Category=PostgreSql&FullyQualifiedName~.<Class>."`); `test-pg.sh`
@@ -79,7 +83,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 ## Repository hygiene
 - The owner wants git and the server clean like a shipped SaaS product. Git holds code, migrations, tests (Validate
   runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md` (the
-  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, `docs/SAKLAMA-SURELERI.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
+  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, `docs/SAKLAMA-SURELERI.md`, `docs/GELISTIRME.md` (the developer setup; never named README: GitHub would render it on the front page), and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
   `docs/kargo-tarifeleri/`, `docs/*-ENTEGRASYON-PLANI.md`, `docs/PAZARYERI-VERI-CEKIMI-PLANI.md`,
   `docs/EFATURA-MUKELLEF-SORGUSU.md`), and the web's release notes (`src/MarketplaceHub.Web/release-notes/`, product text).
 - Never commit reports, handoff notes, scans, audits, one-task plans, HTML proposal or check pages, screenshots, logs or
@@ -93,7 +97,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 
 ## Docs stay current
 - The lasting docs describe the panel as it is today: `docs/ISLEYIS-KILAVUZU.md` with `docs/kilavuz/`, `docs/CI-CD-DEPLOY.md`,
-  `docs/RUNBOOK-*.md`, `README.md` and the `marketplace-docs` skill.
+  `docs/RUNBOOK-*.md`, `docs/GELISTIRME.md` and the `marketplace-docs` skill.
 - When a change alters a screen, a rule, a flow, a job, a setting or a deploy step, the same commit updates the matching
   doc: it fills in what is missing and corrects what is wrong.
 - A doc that nobody uses any more is removed together with the references to it.

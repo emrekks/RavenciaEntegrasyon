@@ -13,16 +13,19 @@ namespace MarketplaceHub.Application.Tests;
 // runs inside a rolled-back transaction, on an environment name of its own, so no other test's lists share its key. The shadow
 // fixture fails the class when the store or the verifier asked a tenant-scoped entity without its TenantId condition.
 [Collection("postgres-integration")]
-public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolationShadowFixture fixture) : IClassFixture<PostgreSqlTenantIsolationShadowFixture>
+public sealed partial class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolationShadowFixture fixture) : IClassFixture<PostgreSqlTenantIsolationShadowFixture>
 {
     private static RemoteReferenceItem Category(string id, string name, string? parent = null, bool leaf = true) => new("CATEGORIES", id, parent, name, name, parent is null ? 0 : 1, leaf, true, $$"""{"id":"{{id}}"}""");
 
     private static RemoteReferenceItem Brand(string id, string name) => new("BRANDS", id, null, name, name, 0, false, true, $$"""{"id":"{{id}}","name":"{{name}}"}""");
 
-    private static IConfiguration Switches(bool brandDiff = true, bool writes = true) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    // connectionWrites: the read writes the connection's rows and copies them into the store (before D6, and D6's rollback setting); off is
+    // D6, the store only (SharedReferenceWriter; SharedReferenceStorePostgreSqlTests.D6.cs).
+    private static IConfiguration Switches(bool brandDiff = true, bool writes = true, bool connectionWrites = true) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         [ReferenceWriteSwitches.BrandDiffWritesKey] = brandDiff ? "true" : "false",
         [SharedReferenceStore.WritesKey] = writes ? "true" : "false",
+        [SharedReferenceStore.ConnectionWritesKey] = connectionWrites ? "true" : "false",
     }).Build();
 
     private static string NewEnvironment() => $"T{Guid.NewGuid():N}"[..20];
@@ -452,7 +455,8 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.DoesNotContain(after.Where(x => x.ConnectionId == trendyol.Id), x => own.Any(row => row.Id == x.Id));
 
         // A shared list that holds another version than the connection's snapshot (another connection's newer read) is never read for
-        // it: here, with the connection's own rows gone, its field list reads empty rather than another list.
+        // it: here, with the connection's own rows gone, its field list reads empty rather than another list. Since D6 the store's
+        // version never moves while a connection still reads it (SharedReferenceHolders), so a live snapshot never meets this.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE integration.shared_reference_lists SET "ContentHash" = 'ANOTHER' WHERE "Environment" = {environment} AND "ResourceType" = 'CATEGORY_ATTRIBUTES'
             """);
@@ -470,7 +474,7 @@ public sealed class SharedReferenceStorePostgreSqlTests(PostgreSqlTenantIsolatio
         var (_, connection) = await AddAsync(db, NewConnection("shared-ref-off", PlatformCodes.Trendyol, environment));
         IConfiguration Settings(bool diff)
         {
-            var values = new Dictionary<string, string?> { [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false" };
+            var values = new Dictionary<string, string?> { [ReferenceWriteSwitches.BrandDiffWritesKey] = diff ? "true" : "false", [SharedReferenceStore.ConnectionWritesKey] = "true" };
             if (writes is not null) values[SharedReferenceStore.WritesKey] = writes;
             return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         }

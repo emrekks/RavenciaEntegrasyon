@@ -24,13 +24,15 @@ internal static class SharedReferenceVerifier
         Equal,
         Missing,
         Different,
+        // D6: the connection keeps no rows of the list (it lives in the store only): nothing to compare.
+        StoreOnly,
     }
 
     public sealed record Result(Guid TenantId, Guid ConnectionId, string PlatformCode, string Environment, string ResourceType, string ScopeExternalId,
         Outcome Outcome, int ConnectionEntries, int SharedEntries, int OnlyInConnection, int OnlyInShared);
 
     internal sealed record Candidate(Guid TenantId, Guid ConnectionId, Guid SnapshotId, string PlatformCode, string Environment, string ResourceType,
-        string ScopeExternalId, Guid? ListId);
+        string ScopeExternalId, Guid? ListId, bool OwnRows = true);
 
     internal sealed record Comparison(int ConnectionEntries, int SharedEntries, int OnlyInConnection, int OnlyInShared);
 
@@ -40,7 +42,8 @@ internal static class SharedReferenceVerifier
         var platforms = SharedReferenceScopes.Platforms.ToArray();
         var region = SharedReferenceScopes.NoRegion;
         var candidates = await db.Database.SqlQuery<Candidate>($"""
-            SELECT s."TenantId", s."ConnectionId", s."Id" AS "SnapshotId", c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", l."Id" AS "ListId"
+            SELECT s."TenantId", s."ConnectionId", s."Id" AS "SnapshotId", c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", l."Id" AS "ListId",
+                   EXISTS (SELECT 1 FROM integration.reference_items r WHERE r."TenantId" = s."TenantId" AND r."SnapshotId" = s."Id") AS "OwnRows"
             FROM integration.reference_snapshots s
             JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
             LEFT JOIN integration.shared_reference_lists l ON l."PlatformCode" = c."PlatformCode" AND l."Environment" = c."Environment" AND l."Region" = {region}
@@ -54,6 +57,12 @@ internal static class SharedReferenceVerifier
         var results = new List<Result>(candidates.Count);
         foreach (var candidate in candidates)
         {
+            if (!candidate.OwnRows && candidate.ListId is not null)
+            {
+                results.Add(new(candidate.TenantId, candidate.ConnectionId, candidate.PlatformCode, candidate.Environment, candidate.ResourceType, candidate.ScopeExternalId,
+                    Outcome.StoreOnly, 0, 0, 0, 0));
+                continue;
+            }
             var comparison = await CompareAsync(db, candidate, cancellationToken);
             var outcome = candidate.ListId is null ? Outcome.Missing
                 : comparison.OnlyInConnection == 0 && comparison.OnlyInShared == 0 ? Outcome.Equal : Outcome.Different;
@@ -86,14 +95,15 @@ internal static class SharedReferenceVerifier
         var different = results.Where(x => x.Outcome == Outcome.Different).ToList();
         var missing = results.Count(x => x.Outcome == Outcome.Missing);
         var equal = results.Count(x => x.Outcome == Outcome.Equal);
+        var storeOnly = results.Count(x => x.Outcome == Outcome.StoreOnly);
         if (different.Count == 0)
         {
-            logger.LogInformation("Shared reference verifier: {Lists} connection lists compared, {Equal} equal, {Missing} not in the store yet, 0 different, in {ElapsedMs} ms",
-                results.Count, equal, missing, elapsedMs);
+            logger.LogInformation("Shared reference verifier: {Lists} connection lists compared, {Equal} equal, {Missing} not in the store yet, 0 different, "
+                + "{StoreOnly} read from the store only, in {ElapsedMs} ms", results.Count, equal, missing, storeOnly, elapsedMs);
             return;
         }
-        logger.LogWarning("Shared reference verifier: {Lists} connection lists compared, {Equal} equal, {Missing} not in the store yet, {Different} different, in {ElapsedMs} ms",
-            results.Count, equal, missing, different.Count, elapsedMs);
+        logger.LogWarning("Shared reference verifier: {Lists} connection lists compared, {Equal} equal, {Missing} not in the store yet, {Different} different, "
+            + "{StoreOnly} read from the store only, in {ElapsedMs} ms", results.Count, equal, missing, different.Count, storeOnly, elapsedMs);
         foreach (var row in different.Take(20))
             logger.LogWarning("Shared reference verifier: {PlatformCode} {Environment} {ResourceType} [{Scope}] of connection {ConnectionId}: {OnlyInConnection} entries only in the connection list, "
                 + "{OnlyInShared} only in the shared list ({ConnectionEntries} / {SharedEntries} entries)",

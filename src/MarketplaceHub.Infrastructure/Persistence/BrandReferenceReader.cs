@@ -213,8 +213,15 @@ internal sealed class BrandReferenceReader(AppDbContext db, IConfiguration? conf
             .FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null)
             return ServiceResult<BrandSnapshot>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
-        if (!SharedReferenceReads.IsOn(configuration)) return ServiceResult<BrandSnapshot>.Ok(snapshot);
+        // D6: a connection that keeps no rows of its list (it lives in the store only) reads the store whatever the switch says; the switch
+        // off sends only a connection that still has its own rows to them.
+        var ownRows = await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id, cancellationToken);
+        if (!SharedReferenceReads.IsOn(configuration) && ownRows) return ServiceResult<BrandSnapshot>.Ok(snapshot);
         var listId = await SharedReferenceReads.ListForAsync(db, tenantId, connectionId, Brands, "", snapshot.ContentHash, snapshot.ItemCount, cancellationToken);
+        // No rows of its own and the store's lookup failed (or holds no list of this version): an error, never an empty list that reads
+        // as "no brand matches".
+        if (listId is null && !ownRows && snapshot.ItemCount > 0)
+            return ServiceResult<BrandSnapshot>.Fail("REFERENCE_LIST_UNAVAILABLE", "Marka listesi şu anda okunamadı; birkaç dakika sonra yeniden deneyin.", 503);
         return ServiceResult<BrandSnapshot>.Ok(snapshot with { SharedListId = listId });
     }
 

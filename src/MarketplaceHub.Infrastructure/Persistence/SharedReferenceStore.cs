@@ -10,8 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // connection's current snapshot is copied into the marketplace's shared list, in the same transaction, as a difference:
 //   - nothing is written while the shared list already holds the snapshot's ContentHash and item count;
 //   - otherwise the shared list row is locked (FOR UPDATE: two connections of one marketplace take turns), the entries the
-//     snapshot no longer holds are deleted, the changed ones updated (only where a content column IS DISTINCT FROM it;
-//     SortOrder alone moves nothing, as on the per-connection brand diff) and the new ones inserted, all in SQL, and the
+//     snapshot no longer holds are deleted, the changed ones updated (only where a column IS DISTINCT FROM it, SortOrder
+//     included since D6: the mapping screens list by it) and the new ones inserted, all in SQL, and the
 //     entry count is checked against the snapshot's.
 // It can never fail the read: the copy runs inside a savepoint, and any error rolls the copy back to it (the connection's
 // own list, its mappings and the job's result stay exactly as without the store), logs a warning and the read goes on. A
@@ -49,6 +49,8 @@ internal static class SharedReferenceScopes
 internal enum SharedReferenceCopy
 {
     Skipped,
+    // Another connection still reads the store's version (SharedReferenceHolders): the connection keeps its own rows.
+    Kept,
     Unchanged,
     Written,
     Failed,
@@ -74,11 +76,46 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
 
     // The store of a job run, or null when the switch is off: then the read runs exactly as without the store (no
     // statement, savepoint, lock or read of the shared tables).
+    // D6 (20 Dec 2026): with the store on, a read of a shared list writes it into the store only and the connection keeps its snapshot
+    // row (SharedReferenceWriter). References:SharedStore:ConnectionWrites=true (compose MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES)
+    // brings the connection's rows back exactly as before D6 (written, then copied here): the rollback of D6 by one setting.
+    public const string ConnectionWritesKey = "References:SharedStore:ConnectionWrites";
+    public const bool ConnectionWritesByDefault = false;
+
+    public bool ConnectionWrites { get; init; }
+
     public static SharedReferenceStore? ForRun(AppDbContext db, IConfiguration configuration, TimeProvider timeProvider, ILogger? logger) =>
-        IsOn(configuration, WritesKey, WritesByDefault) ? new SharedReferenceStore(db, timeProvider, logger) : null;
+        IsOn(configuration, WritesKey, WritesByDefault)
+            ? new SharedReferenceStore(db, timeProvider, logger) { ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault) }
+            : null;
+
+    // The difference of two whole lists (a snapshot's rows and a store list) joins them on the marketplace's id. A list written in this
+    // transaction (the snapshot just read, a store list just created) counts as one row in the planner's statistics, and the join then
+    // becomes a nested loop that reads the whole of one list for every row of the other: 200 000 brands ran for minutes, 825 000 would not
+    // end (Validate of D6, 20 Dec 2026, load lane). These statements run with hash or merge joins only, linear in the two lists whatever the
+    // estimates: enable_nestloop off for the transaction (they always run in one), set back after them. A statement that fails leaves it to
+    // the rollback, which undoes it with the rest. Like every statement of the store, each names it (a switched-off store sends none).
+    internal static async Task<string> NestedLoopsOffAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        var before = await db.Database.SqlQuery<string>($"""
+            /* shared_reference_store: the planner setting before the list difference */
+            SELECT current_setting('enable_nestloop') AS "Value"
+            """).SingleAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            /* shared_reference_store: the list difference without nested loops */
+            SET LOCAL enable_nestloop = off
+            """, cancellationToken);
+        return before;
+    }
+
+    internal static Task NestedLoopsBackAsync(AppDbContext db, string before, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<string>($"""
+            /* shared_reference_store: the planner setting back after the list difference */
+            SELECT set_config('enable_nestloop', {before}, true) AS "Value"
+            """).SingleAsync(cancellationToken);
 
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
-        int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent);
+        int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent, Guid ConnectionId);
 
     internal sealed record ListRow(Guid Id, string ContentHash, int ItemCount);
 
@@ -126,7 +163,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
     private async Task<SourceSnapshot?> SourceAsync(Guid tenantId, Guid snapshotId, CancellationToken cancellationToken) =>
         (await db.Database.SqlQuery<SourceSnapshot>($"""
             /* shared_reference_store: the snapshot to copy */
-            SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent"
+            SELECT c."PlatformCode", c."Environment", s."ResourceType", s."ScopeExternalId", s."ContentHash", s."ItemCount", s."SourceVersion", s."FetchedAt", s."IsCurrent", s."ConnectionId"
             FROM integration.reference_snapshots s
             JOIN integration.platform_connections c ON c."TenantId" = s."TenantId" AND c."Id" = s."ConnectionId"
             WHERE s."TenantId" = {tenantId} AND s."Id" = {snapshotId}
@@ -153,6 +190,12 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         var source = await SourceAsync(tenantId, snapshotId, cancellationToken);
         if (source is null || !source.IsCurrent || !IsFinal(source.ContentHash) || !SharedReferenceScopes.IsShared(source.PlatformCode, source.ResourceType))
             return SharedReferenceCopy.Skipped;
+        // D6: a snapshot whose list lives in the store keeps no rows of its own; copied, it would empty the store's list.
+        if (source.ItemCount > 0 && !await db.Database.SqlQuery<bool>($"""
+                /* shared_reference_store: does the snapshot hold rows of its own */
+                SELECT EXISTS (SELECT 1 FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId}) AS "Value"
+                """).SingleAsync(cancellationToken))
+            return SharedReferenceCopy.Skipped;
         var existing = await ListAsync(source, lockRow: false, cancellationToken);
         if (existing is not null && SameContent(existing, source)) return SharedReferenceCopy.Unchanged;
         var now = timeProvider.GetUtcNow().ToUniversalTime();
@@ -165,7 +208,14 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         var list = (await ListAsync(source, lockRow: true, cancellationToken))!;
         // Another connection of the marketplace copied the same list while this one waited for the lock.
         if (SameContent(list, source)) return SharedReferenceCopy.Unchanged;
+        // D6: another active connection still reads the store's version of the list (SharedReferenceHolders): it is not moved under it;
+        // this connection keeps its own rows, and the other connection's own read moves the store later. An inactive one gets the version
+        // in its own rows first.
+        var version = new SharedReferenceHolders.Version(source.PlatformCode, source.Environment, source.ResourceType, source.ScopeExternalId, list.Id, list.ContentHash, list.ItemCount);
+        if (!await SharedReferenceHolders.MayMoveAsync(db, version, tenantId, source.ConnectionId, now, cancellationToken))
+            return SharedReferenceCopy.Kept;
         var resourceType = source.ResourceType;
+        var nestedLoops = await NestedLoopsOffAsync(db, cancellationToken);
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM integration.shared_reference_items t
             WHERE t."ListId" = {list.Id}
@@ -180,8 +230,8 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             FROM integration.reference_items r
             WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
               AND t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId"
-              AND (t."ParentExternalId", t."Name", t."NormalizedName", t."Path", t."Depth", t."IsLeaf", t."IsActive", t."IsRequired", t."AllowsCustomValue", t."AllowsMultipleValues", t."PayloadHash")
-                  IS DISTINCT FROM (r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash")
+              AND (t."ParentExternalId", t."Name", t."NormalizedName", t."Path", t."Depth", t."IsLeaf", t."IsActive", t."IsRequired", t."AllowsCustomValue", t."AllowsMultipleValues", t."PayloadHash", t."SortOrder")
+                  IS DISTINCT FROM (r."ParentExternalId", r."Name", r."NormalizedName", r."Path", r."Depth", r."IsLeaf", r."IsActive", r."IsRequired", r."AllowsCustomValue", r."AllowsMultipleValues", r."PayloadHash", r."SortOrder")
             """, cancellationToken);
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO integration.shared_reference_items ("ListId", "ExternalId", "ParentExternalId", "Name", "NormalizedName", "Path", "Depth", "IsLeaf", "IsActive", "IsRequired",
@@ -191,6 +241,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
               AND NOT EXISTS (SELECT 1 FROM integration.shared_reference_items t WHERE t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId")
             """, cancellationToken);
+        await NestedLoopsBackAsync(db, nestedLoops, cancellationToken);
         var counts = await db.Database.SqlQuery<int>($"""
             SELECT (SELECT count(*)::int FROM integration.shared_reference_items WHERE "ListId" = {list.Id})
                  - (SELECT count(*)::int FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId} AND "ResourceType" = {resourceType}) AS "Value"
