@@ -1,15 +1,33 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { onWriteEnded, writesEnded } from '../../../shared/api/writes'
 import { BrandMappingDialog } from '../BrandMappingDialog'
-import { readPublicationReadiness, serverReadinessKey, storeAnswer, withServerGaps, type PublicationGap } from '../publication-server-readiness'
+import { readPublicationReadiness, serverReadinessKey, storeAnswer, unreadDetail, unreadTitle, withServerGaps, type PublicationGap, type PublicationReadinessItem } from '../publication-server-readiness'
 import type { PublishIssueRow } from '../PublishIssueBadge'
 import type { MarketplaceConnection } from '../shared'
 import type { PublishGapIssue } from './publish-gap-issues'
 import type { PublishGapFix } from './use-publish-gap-fixes'
 
+// The panel's writes so far, once they have been quiet for a moment: a save is several requests, and the check follows the last of them.
+const quietAfterMs = 400
+function useSettledWrites() {
+  const [settled, setSettled] = useState(writesEnded)
+  useEffect(() => {
+    let timer = 0
+    const settle = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setSettled(writesEnded()), quietAfterMs) }
+    if (writesEnded() !== settled) settle()
+    const stop = onWriteEnded(settle)
+    return () => { stop(); window.clearTimeout(timer) }
+    // Subscribed once; a write between the first render and here is seen by the comparison above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return settled
+}
+
 // A publish card's answer from the send itself (publication-server-readiness.ts): the saved model's colour cards, with the prices the
 // save writes just before it sends. A form with unsaved edits, or a product not saved yet, is asked by its brand only: what else it
 // holds is not on the server yet, and the window's own checks read it from the form; Yayınla saves first and the send checks again.
+// Any save of the panel asks it again (the key carries the writes so far), whichever window made it.
 export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMapCategory, onMapField, onProductGap, onSaved }: {
   card: { name: string; connection: Pick<MarketplaceConnection, 'id'> }
   productIds: readonly string[]
@@ -24,21 +42,25 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
 }) {
   const connectionId = card.connection.id
   const asked = unsaved ? [] : productIds
+  const question = unsaved ? `brand:${brandId}` : asked.join(',')
+  const writes = useSettledWrites()
   const query = useQuery({
-    queryKey: serverReadinessKey('store', connectionId, unsaved ? `brand:${brandId}` : asked.join(',')),
+    queryKey: serverReadinessKey('store', connectionId, question, String(writes)),
+    // The answer to the same question stays on screen while a save has it asked again.
+    placeholderData: (previous: PublicationReadinessItem[] | undefined, asking) => asking?.queryKey[4] === question ? previous : undefined,
     queryFn: ({ signal }) => readPublicationReadiness({ productIds: asked, connectionIds: [connectionId], pricesFromCard: true, brandId: unsaved ? brandId : undefined }, signal),
     enabled,
     retry: false,
     staleTime: 15_000
   })
   const [brandFixId, setBrandFixId] = useState<string | null>(null)
-  const failed = enabled && query.isError
-  const { gaps, partial, blockedCards } = storeAnswer(enabled && !failed ? query.data ?? [] : [])
-  const failedName = `${card.name} yayın kontrolü`
+  const answer = storeAnswer(enabled && !query.isError ? query.data ?? [] : [], unsaved ? [null] : asked)
+  const { gaps, partial, blockedCards } = answer
+  const failed = enabled && (query.isError || (query.isSuccess && answer.unread))
 
   // The window a reason of the send opens, over the publish window; null when the reason is one of the card's own checks.
   const fixOf = (issue: PublishGapIssue): PublishGapFix | null => {
-    if (issue.attribute === failedName) return { onRun: () => { void query.refetch() } }
+    if (issue.attribute === unreadTitle) return { onRun: () => { void query.refetch() } }
     const gap = issue.server
     if (!gap) return null
     switch (gap.fix) {
@@ -62,7 +84,7 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
     pending: enabled && query.isPending,
     // The card's own gaps with what only the send refuses, or that the send could not be asked.
     withSendGaps: (own: readonly PublishGapIssue[]): PublishGapIssue[] => [
-      ...withServerGaps(own, gaps), ...(failed ? [{ attribute: failedName, detail: `${card.name} için yayın kontrolü yapılamadı; yeniden deneyin.`, mappings: [] }] : [])
+      ...withServerGaps(own, gaps), ...(failed ? [{ attribute: unreadTitle, detail: unreadDetail(card.name), mappings: [] }] : [])
     ],
     fixOf, partialRows, dialog
   }

@@ -45,6 +45,20 @@ internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> 
     }
 }
 
+// The one build of a PTT AVM or Shopify model family a check runs for the cards that give it the same inputs (ProductFamilyInputs):
+// the composer sends every colour card of the family together, so its answer about them is the same whichever card asked.
+internal sealed class SharedFamilyBuild(PublicationDryRun run)
+{
+    private ServiceResult<ProductPublicationDraft>? built;
+
+    public async Task<ServiceResult<ProductPublicationDraft>> AnswerAsync(PublicationDryRun card, Func<PublicationDryRun?, Task<ServiceResult<ProductPublicationDraft>>> build)
+    {
+        built ??= await build(run);
+        foreach (var refusal in run.Refusals) card.Note(refusal);
+        return built;
+    }
+}
+
 internal static class PublicationDryRunExtensions
 {
     /// <summary>The refusal that ends a send; null in a dry run, which notes it and goes on.</summary>

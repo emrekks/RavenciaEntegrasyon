@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const reference = (externalId: string, name: string, isRequired: boolean) => ({ externalId, parentExternalId: null, name, path: name, depth: 0, isLeaf: true, isActive: true, isRequired, allowsCustomValue: false, allowsMultipleValues: false })
   const mapping = (localId: string, externalId: string, snapshotId: string) => ({ id: `m-${localId}`, connectionId: 'hb', snapshotId, localId, scopeExternalId: '', externalId, status: 'VERIFIED', verifiedAt: null, version: 1 })
   const respond = async (path: string, init?: RequestInit) => {
-    if (path === '/products/publication-readiness') return { items: [] }
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     const method = init?.method ?? 'GET'
     // The editor asks which codes another card holds 400 ms (real time) after it is filled, with a POST that only reads. How soon
     // that lands depends on machine load, so it is answered but never counted among the writes these tests assert on.

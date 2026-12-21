@@ -30,7 +30,7 @@ export function useBulkFieldOverwrite(groups: ReadonlyArray<ReadonlyArray<string
     queryFn: async ({ signal }) => {
       let count = 0
       for (const productIds of bulkFieldChunks(groups)) {
-        const answer = await hubApi<ApiAnswer<'postProductsBulkFieldPreview'>>('/products/bulk-field/preview', { method: 'POST', body: JSON.stringify({ productIds, field, value: asked || null }), signal })
+        const answer = await hubApi<ApiAnswer<'postProductsBulkFieldPreview'>>('/products/bulk-field/preview', { method: 'POST', read: true, body: JSON.stringify({ productIds, field, value: asked || null }), signal })
         count += answer?.overwriteModels ?? 0
       }
       return count

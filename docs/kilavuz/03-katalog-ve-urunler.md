@@ -767,6 +767,12 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - Düzenleyicide kaydedilmemiş değişiklik ya da henüz kaydedilmemiş ürün varsa sunucuya yalnız mağaza ve marka sorulur; ötekini
     form kontrolleri söyler. Yayınla önce kaydeder, gönderim yeniden denetler.
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
+  - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
+    kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
+  - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
+  - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
+    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
+  - Dış yazma kapalıyken Yayınla ve Platformlarda Güncelle aynı cümleyi yazar (`CatalogPublicationService.cs` › `WritesClosedMessage`).
   - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
     hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.
 - **Değer kuralı tek** (sahip, 18 Ara 2026: "kırmızı hata yoktu ama gönderemedi"): üründe değeri olan bir özelliğin değeri o

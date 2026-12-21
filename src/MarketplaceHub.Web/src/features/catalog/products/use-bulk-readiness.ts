@@ -5,7 +5,7 @@ import { READINESS_WAIT_LIMIT_MS, READINESS_WAIT_POLL_MS } from '../publication-
 import type { Product } from '../shared'
 import { bulkReadinessConcurrency, checkProductReadiness, runLimited, summarizeConnectionReadiness, type BulkConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
 import type { ReadinessResults, RecheckTarget } from './bulk-publish-recheck'
-import { serverReadinessBatcher, serverReadinessKey } from '../publication-server-readiness'
+import { serverReadinessBatcher } from '../publication-server-readiness'
 
 export type BulkReadiness = ReturnType<typeof useBulkPublicationReadiness>
 const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
@@ -32,9 +32,9 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   const connectionKey = connections.map(connection => connection.id).join(',')
   const newRun = useCallback((): ReadinessRun => ({
     missingLists: new Map(),
-    server: serverReadinessBatcher(client, connectionKey ? connectionKey.split(',') : []),
+    server: serverReadinessBatcher(connectionKey ? connectionKey.split(',') : []),
     fresh: (connectionId, categoryId) => (waits.current.get(recheckPlace(connectionId, categoryId)) ?? 0) > Date.now()
-  }), [client, connectionKey])
+  }), [connectionKey])
 
   const productKey = productIds.join(',')
   useEffect(() => {
@@ -91,7 +91,7 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   // run at once (a second save in the window that fills them); the stores are free when the last one is done.
   const productRuns = useRef(0)
   const recheckProducts = useCallback(async (ids: readonly string[]) => {
-    await Promise.all([...ids.map(id => queryKeys.product(id)), serverReadinessKey()].map(queryKey => client.invalidateQueries({ queryKey, refetchType: 'none' })))
+    await Promise.all(ids.map(id => client.invalidateQueries({ queryKey: queryKeys.product(id), refetchType: 'none' })))
     const state = work.current
     const readiness = newRun()
     const checked: Array<readonly [string, BulkProductReadiness]> = []

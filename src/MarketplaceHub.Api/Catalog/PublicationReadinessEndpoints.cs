@@ -16,5 +16,5 @@ public static class PublicationReadinessEndpoints
 
     // A refused publication carries the same gap the window shows (`gap`), beside the problem's own code and sentence.
     internal static async Task<IResult> RefusedAsync(HttpContext http, IPublicationReadinessService service, Guid tenantId, Guid productId, ServiceError refusal) =>
-        ApiProblems.Of(null, refusal, new Dictionary<string, object?> { ["gap"] = await service.GapOfAsync(tenantId, productId, refusal, http.RequestAborted) });
+        ApiProblems.Of(null, refusal, await service.GapOfAsync(tenantId, productId, refusal, http.RequestAborted) is { } gap ? new Dictionary<string, object?> { ["gap"] = gap } : null);
 }

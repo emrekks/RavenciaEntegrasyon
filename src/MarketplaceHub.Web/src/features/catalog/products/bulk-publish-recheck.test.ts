@@ -28,6 +28,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { checkProductReadiness, type BulkProductReadiness, type CheckedRecord, type ReadinessRun } from './bulk-publish-readiness'
 import { recheckTargets, type ReadinessResults, type RecheckTarget } from './bulk-publish-recheck'
+import { readyRun } from '../../../test/publication-readiness-answers'
 
 const connections = ['ty', 'hb', 'n11'].map(id => ({ id, platformCode: { ty: 'TRENDYOL', hb: 'HEPSIBURADA', n11: 'N11' }[id]!, displayName: id }))
 const ids = Array.from({ length: 30 }, (_, index) => String(index + 1))
@@ -36,11 +37,11 @@ async function checkAll() {
   const client = new QueryClient()
   const records = new Map<string, CheckedRecord>()
   const results: ReadinessResults = new Map()
-  for (const id of ids) results.set(id, await checkProductReadiness(client, id, null, connections, { missingLists: new Map() }, record => records.set(id, record)))
+  for (const id of ids) results.set(id, await checkProductReadiness(client, id, null, connections, readyRun(['ty', 'hb', 'n11']), record => records.set(id, record)))
   const recheck = async (targets: RecheckTarget[], run: Partial<ReadinessRun> = {}) => {
     const applied: Array<[string, BulkProductReadiness[]]> = []
     api.calls = []
-    await recheckTargets({ client, records, results, connections, targets, run: { missingLists: new Map(), ...run }, apply: (place, _connectionId, entries) => applied.push([place, entries]), stopped: () => false })
+    await recheckTargets({ client, records, results, connections, targets, run: { ...readyRun(['ty', 'hb', 'n11']), ...run }, apply: (place, _connectionId, entries) => applied.push([place, entries]), stopped: () => false })
     return applied
   }
   return recheck

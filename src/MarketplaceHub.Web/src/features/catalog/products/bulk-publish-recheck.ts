@@ -1,7 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { connectionCapabilitiesQueryKey } from '../product-editor/publication-readiness'
-import { serverReadinessKey } from '../publication-server-readiness'
 import { buildCheckedRecord, bulkReadinessConcurrency, checkRecordOnConnection, readRequirements, runLimited, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
 
 // What a save or a "Yeniden Dene" asks to be checked again: a store, and the panel categories on it.
@@ -26,7 +25,6 @@ export async function recheckTargets({ client, records, results, connections, ta
   stopped: () => boolean
 }) {
   const quiet = { refetchType: 'none' as const }
-  await client.invalidateQueries({ queryKey: serverReadinessKey(), ...quiet })
   for (const { connectionId } of targets) {
     await client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness('source', connectionId), ...quiet })
     await client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness(connectionId), ...quiet })

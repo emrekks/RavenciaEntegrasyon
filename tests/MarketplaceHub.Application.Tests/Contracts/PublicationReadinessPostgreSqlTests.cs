@@ -72,11 +72,33 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         return Assert.Single(read.Value!.Items);
     }
 
-    private async Task<ServiceResult<Guid>> PublishAsync(Store store)
+    // Several cards in one read, in the order asked: card index → its answer.
+    private async Task<Dictionary<int, PublicationReadinessItem>> ReadCardsAsync(Store store, params int[] cards)
+    {
+        await using var db = fixture.CreateContext();
+        var service = new PublicationReadinessService(db, new CatalogPublicationService(db, Configuration(), new FrozenClock(Start)));
+        var read = await service.ReadAsync(store.TenantId, new([.. cards.Select(index => store.CardIds[index])], [store.Connection.Id]), CancellationToken.None);
+        Assert.True(read.Succeeded, read.Error?.Message);
+        Assert.Equal(cards.Length, read.Value!.Items.Count);
+        return cards.ToDictionary(index => index, index => read.Value.Items.Single(item => item.ProductId == store.CardIds[index]));
+    }
+
+    private async Task<ServiceResult<Guid>> PublishAsync(Store store, int card = 0)
     {
         await using var db = fixture.CreateContext();
         var catalog = CatalogServiceGraph.Create(db, null!, Configuration(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
-        return await catalog.EnqueuePublicationAsync(store.TenantId, store.CardIds[0], store.Connection.Id, "readiness", "corr", CancellationToken.None);
+        return await catalog.EnqueuePublicationAsync(store.TenantId, store.CardIds[card], store.Connection.Id, $"readiness-{card}", "corr", CancellationToken.None);
+    }
+
+    // The read's answer about each card is the send's own: ready goes, blocked is refused in the same words.
+    private async Task SendsAsReadAsync(Store store, Dictionary<int, PublicationReadinessItem> read)
+    {
+        foreach (var (card, item) in read.OrderBy(x => x.Value.State == PublicationReadinessStates.Ready))
+        {
+            var sent = await PublishAsync(store, card);
+            if (item.State == PublicationReadinessStates.Ready) { Assert.True(sent.Succeeded, sent.Error?.Message); continue; }
+            Assert.Equal((PublicationReadinessStates.Blocked, item.Gaps[0].Code, item.Gaps[0].Message), (item.State, sent.Error!.Code, sent.Error.Message));
+        }
     }
 
     private async Task WriteAsync(Func<AppDbContext, Task> change)
@@ -233,6 +255,114 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(PublicationReadinessStates.Ready, (await NewAsync(null)).State);
         await WriteAsync(db => db.BrandMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteDeleteAsync());
         Assert.Equal("BRAND_MAPPING_REQUIRED", Assert.Single((await NewAsync(store.BrandId)).Gaps).Code);
+    }
+
+    // PTT AVM and Shopify send a model family as one product, but a card's own state is its own (review of 22 Dec 2026): a draft or an
+    // archived colour is refused by itself, whichever card is asked first, and the active ones go without it: its missing price and
+    // KDV hold nobody else back.
+    [PostgreSqlTheory]
+    [InlineData("PTTAVM", ProductStatus.Draft, true)]
+    [InlineData("PTTAVM", ProductStatus.Draft, false)]
+    [InlineData("SHOPIFY", ProductStatus.Draft, true)]
+    [InlineData("SHOPIFY", ProductStatus.Draft, false)]
+    [InlineData("PTTAVM", ProductStatus.Archived, true)]
+    [InlineData("SHOPIFY", ProductStatus.Archived, true)]
+    public async Task ACardOfAFamilyThatIsNotSentAnswersForItselfOnly(string platform, ProductStatus status, bool askedFirst)
+    {
+        var store = await ReadyStoreAsync(platform);
+        var left = store.CardIds[1];
+        await WriteAsync(db => db.Products.Where(x => x.Id == left).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, status)));
+        await WriteAsync(db => db.ChannelPriceHistory.Where(x => x.TenantId == store.TenantId).ExecuteDeleteAsync());
+        await WriteAsync(db => db.ChannelOffers.Where(x => db.ProductVariants.Any(v => v.Id == x.VariantId && v.ProductId == left)).ExecuteDeleteAsync());
+        await WriteAsync(db => db.ProductVariants.Where(x => x.ProductId == left).ExecuteUpdateAsync(s => s.SetProperty(x => x.DefaultSalePrice, (decimal?)null).SetProperty(x => x.DefaultListPrice, (decimal?)null)));
+        await WriteAsync(db => db.Products.Where(x => x.Id == left).ExecuteUpdateAsync(s => s.SetProperty(x => x.DefaultSalePrice, (decimal?)null).SetProperty(x => x.DefaultListPrice, (decimal?)null)));
+
+        var read = askedFirst ? await ReadCardsAsync(store, 1, 0, 2) : await ReadCardsAsync(store, 0, 1, 2);
+        Assert.True(read[0].State == PublicationReadinessStates.Ready && read[2].State == PublicationReadinessStates.Ready, $"{platform}: {JsonSerializer.Serialize(read)}");
+        Assert.Equal(PublicationReadinessStates.Blocked, read[1].State);
+        Assert.Equal(status == ProductStatus.Draft ? ProductDraftPolicy.SendBlockedCode : "PRODUCT_ARCHIVED", Assert.Single(read[1].Gaps).Code);
+        await SendsAsReadAsync(store, read);
+    }
+
+    // The other things that are a card's own: a listing record that names another category (PTT AVM), a match with a product the panel
+    // did not open (Shopify), its own category, and being there already.
+    [PostgreSqlTheory]
+    [InlineData("PTTAVM", true)]
+    [InlineData("PTTAVM", false)]
+    [InlineData("SHOPIFY", true)]
+    [InlineData("SHOPIFY", false)]
+    public async Task ACardsOwnRecordNeverAnswersForItsFamily(string platform, bool askedFirst)
+    {
+        var store = await ReadyStoreAsync(platform);
+        int[] order = askedFirst ? [1, 0] : [0, 1];
+        var own = store.CardIds[1];
+        if (platform == "PTTAVM")
+            await WriteAsync(db => db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id && x.ProductId == own).ExecuteUpdateAsync(s => s.SetProperty(x => x.ExternalCategoryId, "999")));
+        else
+            await WriteAsync(async db =>
+            {
+                var variant = await db.ProductVariants.Where(x => x.ProductId == own).OrderBy(x => x.Id).FirstAsync();
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, VariantId = variant.Id, ExternalId = "gid://shopify/ProductVariant/1", Version = 1 });
+                await db.SaveChangesAsync();
+            });
+        var read = await ReadCardsAsync(store, order);
+        Assert.True(read[0].State == PublicationReadinessStates.Ready, $"{platform}: {JsonSerializer.Serialize(read)}");
+        Assert.Equal(platform == "PTTAVM" ? "LISTING_MAPPING_CONFLICT" : "SHOPIFY_PRODUCT_NOT_PANEL_OWNED", Assert.Single(read[1].Gaps).Code);
+
+        await WriteAsync(db => db.MarketplaceVariantLinks.Where(x => x.ConnectionId == store.Connection.Id).ExecuteDeleteAsync());
+        await WriteAsync(db => db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id && x.ProductId == own)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExternalCategoryId, (string?)null).SetProperty(x => x.ActualStatus, "LIVE")));
+        read = await ReadCardsAsync(store, order);
+        Assert.Equal((PublicationReadinessStates.Ready, PublicationReadinessStates.AlreadyThere), (read[0].State, read[1].State));
+        // What the family's one product lacks is every card's: here the brand's own cards all lose their stock row.
+        await WriteAsync(db => db.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LocationCode, "OTHER")));
+        read = await ReadCardsAsync(store, 0, 2);
+        Assert.All(read.Values, item => Assert.Equal("INVENTORY_REQUIRED", Assert.Single(item.Gaps).Code));
+        Assert.Equal(read[0].Gaps[0].Message, read[2].Gaps[0].Message);
+        await SendsAsReadAsync(store, read);
+    }
+
+    // A card on Trendyol's unapproved list goes as an update of what Trendyol holds: its check lists every reason too.
+    [PostgreSqlFact]
+    public async Task ACardTrendyolHoldsUnapprovedListsEveryReason()
+    {
+        var store = await ReadyStoreAsync("TRENDYOL");
+        await WriteAsync(async db =>
+        {
+            db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, ProductId = store.CardIds[0], ExternalId = "MZ300", Version = 1 });
+            await db.SaveChangesAsync();
+        });
+        await WriteAsync(db => db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Source, ChannelListingProfileSource.MarketplaceImport)));
+        Assert.Equal(PublicationReadinessStates.Ready, (await ReadAsync(store)).State);
+        await WriteAsync(db => db.BrandMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteDeleteAsync());
+        await WriteAsync(db => db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.TitleOverride, new string('a', 130))));
+        var read = await ReadAsync(store);
+        Assert.Equal(["BRAND_MAPPING_REQUIRED", "PRODUCT_TITLE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
+        await SendsAsReadAsync(store, new() { [0] = read });
+    }
+
+    // Closed writes are one sentence, whether the card is published or updated.
+    [PostgreSqlTheory]
+    [MemberData(nameof(Platforms))]
+    public async Task YayinlaAndGuncelleNameClosedWritesInTheSameWords(string platform)
+    {
+        var store = await ReadyStoreAsync(platform);
+        await WriteAsync(db => db.PlatformConnections.Where(x => x.Id == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SettingsJson, x => x.SettingsJson.Replace("Enabled\":true", "Enabled\":false"))));
+        await using var db = fixture.CreateContext();
+        var catalog = CatalogServiceGraph.Create(db, null!, Configuration(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        var updated = await catalog.EnqueueProductUpdateWithNoticesAsync(store.TenantId, store.CardIds[0], store.Connection.Id, "update", "corr", CancellationToken.None);
+        var published = await PublishAsync(store);
+        Assert.Equal("EXTERNAL_WRITES_DISABLED", updated.Error!.Code);
+        Assert.Equal((published.Error!.Code, published.Error.Message), (updated.Error.Code, updated.Error.Message));
+    }
+
+    // The refusal is the answer; a database that fails the gap's own read never turns it into a server error.
+    [Fact]
+    public async Task ARefusalSurvivesAFailedGapRead()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=127.0.0.1;Port=1;Database=x;Username=x;Timeout=1").Options);
+        var service = new PublicationReadinessService(db, new CatalogPublicationService(db, Configuration(), new FrozenClock(Start)));
+        Assert.Null(await service.GapOfAsync(Guid.NewGuid(), Guid.NewGuid(), new("DESI_REQUIRED", "Desi girilmemiş.", 422), CancellationToken.None));
     }
 
     // Another tenant's store or card answers nothing.

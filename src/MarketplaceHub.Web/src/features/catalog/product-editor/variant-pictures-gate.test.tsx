@@ -35,7 +35,7 @@ const fixture = vi.hoisted(() => {
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = async (path: string, init?: RequestInit) => {
-    if (path === '/products/publication-readiness') return { items: [] }
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     const method = init?.method ?? 'GET'
     fixture.state.calls.push({ method, path })
     if (path === '/products/p1') return fixture.product()

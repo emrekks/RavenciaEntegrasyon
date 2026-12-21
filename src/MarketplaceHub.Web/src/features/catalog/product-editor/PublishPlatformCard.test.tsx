@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Each status request waits until the test answers it, so the first frames can be read before the data is in.
 // A job's detail is answered from `jobs` at once; a POST is answered from `accepted`; every path asked is kept in `calls`.
-const apiState = vi.hoisted(() => ({ pending: new Map<string, (value: unknown) => void>(), jobs: new Map<string, unknown>(), accepted: new Map<string, unknown>(), calls: [] as string[], readiness: [] as unknown[] }))
+const apiState = vi.hoisted(() => ({ pending: new Map<string, (value: unknown) => void>(), jobs: new Map<string, unknown>(), accepted: new Map<string, unknown>(), calls: [] as string[], readiness: null as unknown[] | null }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const respond = (path: string) => {
+  const respond = async (path: string, init?: RequestInit) => {
     apiState.calls.push(path)
-    if (path === '/products/publication-readiness') return Promise.resolve({ items: apiState.readiness })
+    if (path === '/products/publication-readiness') return apiState.readiness ? { items: apiState.readiness } : (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     if (path.startsWith('/jobs/')) return Promise.resolve(apiState.jobs.get(path) ?? null)
     if (apiState.accepted.has(path)) return Promise.resolve(apiState.accepted.get(path))
     if (path.includes('/publication-status/') || path.startsWith('/mappings/categories/')) return new Promise(resolve => apiState.pending.set(path, resolve))
@@ -24,6 +24,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { PublishPlatformCard } from './ProductEditorPages'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { noteWriteEnded } from '../../../shared/api/writes'
 import { busyExcept, settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -132,7 +133,7 @@ beforeEach(() => {
   apiState.jobs.clear()
   apiState.accepted.clear()
   apiState.calls.length = 0
-  apiState.readiness = []
+  apiState.readiness = null
 })
 
 afterEach(() => {
@@ -379,6 +380,29 @@ describe('PublishPlatformCard and the send\'s own answer', () => {
     await render({ productChecks: ok })
     await answer('p1', { actualStatus: 'UNKNOWN' })
     expect(head().disabled).toBe(false)
+  })
+
+  it('cannot be chosen while a colour has no answer: Durum Okunamadı, with a retry', async () => {
+    apiState.readiness = [item('p1', [])]
+    await render({ productChecks: ok, familyProductIds: ['p1', 'p2'] })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    await answer('p2', { actualStatus: 'UNKNOWN' })
+    expect(head().disabled).toBe(true)
+    apiState.readiness = [item('p1', []), item('p2', [])]
+    await act(async () => { chipOf('Durum Okunamadı').click() })
+    await settleWhileBusy(client, 4)
+    expect(head().disabled).toBe(false)
+  })
+
+  it('is asked again after any save of the panel, whichever window made it', async () => {
+    apiState.readiness = [item('p1', [barcode])]
+    await render({ productChecks: ok })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    expect(head().disabled).toBe(true)
+    apiState.readiness = [item('p1', [])]
+    act(() => { noteWriteEnded(); noteWriteEnded() })
+    await until(() => !head().disabled, 'the card to be asked again')
+    expect(apiState.calls.filter(path => path === '/products/publication-readiness')).toHaveLength(2)
   })
 
   it('stays choosable when only some colours are refused and says how many stay back', async () => {

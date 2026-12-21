@@ -13,8 +13,8 @@ const connection = { id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const { cardView } = await import('../../../test/publish-gaps-family')
-  const respond = async (path: string) => {
-    if (path === '/products/publication-readiness') return { items: [] }
+  const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     const { pathname } = new URL(path, 'http://x')
     if (/^\/products\/[\w-]+$/.test(pathname)) return cardView(pathname.split('/').pop()!)
     if (pathname.endsWith('/attribute-requirements')) return []
@@ -38,6 +38,7 @@ import { NewProductPage } from './ProductEditorPages'
 import { checkProductReadiness } from '../products/bulk-publish-readiness'
 import { resetFamily } from '../../../test/publish-gaps-family'
 import { settleWhileBusy } from '../../../test/render'
+import { readyRun } from '../../../test/publication-readiness-answers'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -58,7 +59,7 @@ async function pictureGaps() {
   const editor = [...document.querySelectorAll('.publish-issue-required .publish-issue-chip')].map(item => item.getAttribute('aria-label')?.replace(/\s+/g, ' ').trim() ?? '')
   const bulkClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = bulkClient
-  const entry = (await checkProductReadiness(bulkClient, 'ryp004-haki', null, [connection])).get('ty')!
+  const entry = (await checkProductReadiness(bulkClient, 'ryp004-haki', null, [connection], readyRun(['ty']))).get('ty')!
   const bulk = entry.issues.map(issue => `${issue.attribute}. ${issue.detail}`.replace(/\s+/g, ' ').trim())
   expect(editor.length).toBeGreaterThan(0)
   expect(bulk).toEqual(editor)

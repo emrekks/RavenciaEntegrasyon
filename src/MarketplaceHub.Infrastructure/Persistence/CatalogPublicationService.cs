@@ -309,7 +309,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     // What the send of a card can be refused for, in one place: the store's gates, then the marketplace's own composer. Yayınla
     // runs it with no dry run and stops on the first refusal; the publish window's check runs the same lines with one, which
     // notes them all (PublicationDryRun). A rule added here or in a composer is therefore in the window too.
-    private async Task<ServiceResult<ProductPublicationDraft>> BuildSendAsync(Guid tenantId, Guid productId, Guid connectionId, PlatformConnection? connection, bool shopifyUpdateOnly, PublicationDryRun? run, CancellationToken cancellationToken)
+    // family: a check's one build of a model family, shared by its cards (SharedFamilyBuild); the gates above it are each card's own.
+    private async Task<ServiceResult<ProductPublicationDraft>> BuildSendAsync(Guid tenantId, Guid productId, Guid connectionId, PlatformConnection? connection, bool shopifyUpdateOnly,
+        PublicationDryRun? run, CancellationToken cancellationToken, SharedFamilyBuild? family = null)
     {
         if (await CheckStoreAsync(connection, run, cancellationToken) is { } closed) return closed;
         // A Shopify product the panel did not open (matched by an import) has another handle: the family's productSet
@@ -319,9 +321,10 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             if (run.Stops(Refuse("SHOPIFY_PRODUCT_NOT_PANEL_OWNED", ShopifyMatchedOutsidePanelMessage, 409)) is { } refusal) return refusal;
         // Yayınla sends a matched card's variants not on the marketplace yet (PublicationUnsentVariants); n11 keeps its own
         // rule, and PTT AVM and Shopify send the whole family, their adapters adding only what the product lacks.
-        var built = isShopify
-            ? await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: run);
+        Task<ServiceResult<ProductPublicationDraft>> ComposeAsync(PublicationDryRun? noted) => isShopify
+            ? new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, noted)
+            : new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: noted);
+        var built = family is null || run is null ? await ComposeAsync(run) : await family.AnswerAsync(run, ComposeAsync);
         // Variants added to a card already on Trendyol join its live content: a value a first send would leave out stops them when
         // Trendyol may hold it (PublicationLeftOutHistory); one the panel never sent there goes on without it, as on a new card.
         if (built.Value is { AddsToListing: true } draft
@@ -329,6 +332,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             return Refuse(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held));
         return built;
     }
+
+    // One sentence for Yayınla and Platformlarda Güncelle, on every marketplace.
+    internal const string WritesClosedMessage = "Bu mağazaya dış yazma kapalı; Entegrasyonlar sayfasında bağlantının dış yazma anahtarını açın (sunucudaki genel anahtar da açık olmalıdır).";
 
     private static ServiceResult<ProductPublicationDraft> Refuse(string code, string message, int status = 422) => ServiceResult<ProductPublicationDraft>.Fail(code, message, status);
 
@@ -343,7 +349,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // Every platform and environment needs both write switches (the server flag and the connection's own). n11 has no sandbox, so its
         // write evidence can only follow a first live write: the switches are its gate.
         if (!WritesEnabled(connection.SettingsJson))
-            if (run.Stops(Refuse("EXTERNAL_WRITES_DISABLED", "Bu mağazaya dış yazma kapalı; Entegrasyonlar sayfasında bağlantının dış yazma anahtarını açın (sunucudaki genel anahtar da açık olmalıdır).")) is { } refusal) return refusal;
+            if (run.Stops(Refuse("EXTERNAL_WRITES_DISABLED", WritesClosedMessage)) is { } refusal) return refusal;
         if (connection.PlatformCode == PlatformCodes.Shopify && !await HasShopifyPublicationEvidenceAsync(connection, cancellationToken))
             if (run.Stops(Refuse("SHOPIFY_PUBLICATION_SCOPES_REQUIRED",
                 "Shopify ürün yayını için PRODUCT_WRITE, INVENTORY_WRITE, PUBLICATION_READ ve PUBLICATION_WRITE izinleri aynı bağlantı/ortamda doğrulanmalıdır.")) is { } refusal) return refusal;
@@ -365,9 +371,16 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
 
     // The publish window's check of one card on one store: what Yayınla would answer, without sending. Every refusal is noted in
     // `run`; the state says whether the card is there or on its way, which Yayınla skips instead of refusing. LeftOut: the
-    // optional values a first send goes without (a warning).
-    internal async Task<(string State, IReadOnlyList<PublicationLeftOutValue> LeftOut)> CheckAsync(Guid tenantId, Guid productId, PlatformConnection connection, PublicationDryRun run, CancellationToken cancellationToken)
+    // optional values a first send goes without (a warning). family: see BuildSendAsync; what the card itself is (a draft, on its
+    // way, there already, matched outside the panel) is read for every card, never taken from a sibling.
+    internal async Task<(string State, IReadOnlyList<PublicationLeftOutValue> LeftOut)> CheckAsync(Guid tenantId, Guid productId, PlatformConnection connection,
+        PublicationDryRun run, CancellationToken cancellationToken, SharedFamilyBuild? family = null)
     {
+        if (await IsDraftProductAsync(tenantId, productId, cancellationToken))
+        {
+            run.Note(DraftSendBlocked<Guid>().Error!);
+            return (PublicationReadinessStates.Blocked, []);
+        }
         if (await ApprovalCheckHoldsCardAsync(tenantId, productId, connection.Id, cancellationToken) || await HasRunningProductWriteAsync(tenantId, productId, connection.Id, cancellationToken))
             return (PublicationReadinessStates.InProgress, []);
         if (await FamilyCardIsThereAsync(tenantId, productId, connection, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);
@@ -377,11 +390,11 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         {
             // Yayınla sends such a card as an update of what Trendyol holds: the update's composer answers for it.
             refusal = (await CheckStoreAsync(connection, run, cancellationToken))?.Error
-                ?? (await new ProductUpdateComposer(db, configuration, timeProvider).BuildAsync(tenantId, productId, connection.Id, cancellationToken, ProductUpdateFields.Sections(null).Value)).Error;
+                ?? (await new ProductUpdateComposer(db, configuration, timeProvider).BuildAsync(tenantId, productId, connection.Id, cancellationToken, ProductUpdateFields.Sections(null).Value, run)).Error;
         }
         else
         {
-            var built = await BuildSendAsync(tenantId, productId, connection.Id, connection, shopifyUpdateOnly: false, run, cancellationToken);
+            var built = await BuildSendAsync(tenantId, productId, connection.Id, connection, shopifyUpdateOnly: false, run, cancellationToken, family);
             (refusal, leftOut) = (built.Error, built.Value?.LeftOutValues ?? []);
         }
         if (refusal is not null && PublicationGapCatalog.StateCodes.TryGetValue(refusal.Code, out var state)) return (state, []);
@@ -465,11 +478,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Güncelleme yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
         // Every platform and environment needs both write switches (the server flag and the connection's own), a STAGE connection too.
         if (!WritesEnabled(connection.SettingsJson))
-            return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "Global veya connection dış yazma anahtarı kapalı.", 422);
-        // n11 has no sandbox: the global and connection write switches are the gate, as for an n11 product create. Its
-        // update takes the picked fields one by one (N11ProductUpdateComposer), not the Trendyol request sections.
-        if (connection.PlatformCode == PlatformCodes.N11 && !WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "N11'de ürün güncellemek için global ve bağlantı dış yazma anahtarları açık olmalıdır.",
-            422);
+            return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", WritesClosedMessage, 422);
+        // An n11 update takes the picked fields one by one (N11ProductUpdateComposer), not the Trendyol request sections.
         var build = connection.PlatformCode == PlatformCodes.N11
             ? await new N11ProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, fields, cancellationToken)
             : await new ProductUpdateComposer(db, configuration, timeProvider).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
@@ -899,7 +909,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm, cancellationToken);
         if (connection is null || !IntegrationRuntimePolicy.IsManualProductWriteReady(connection)) return ServiceResult<Guid>.Fail("ACTIVE_CONNECTION_REQUIRED", "Güncelleme için ACTIVE veya doğrulanmış PttAVM bağlantısı gerekir.", 422);
         if (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection)) return ServiceResult<Guid>.Fail("ENVIRONMENT_INVALID", "Güncelleme yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
-        if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", "PttAVM'de ürün güncellemek için global ve bağlantı dış yazma anahtarları açık olmalıdır.", 422);
+        if (!WritesEnabled(connection.SettingsJson)) return ServiceResult<Guid>.Fail("EXTERNAL_WRITES_DISABLED", WritesClosedMessage, 422);
         var manualPolicy = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == MarketplaceExternalWritePolicies.Manual)
             .Select(x => (bool?)x.Enabled)

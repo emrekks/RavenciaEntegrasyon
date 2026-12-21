@@ -1,10 +1,10 @@
-import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const hubApi = vi.hoisted(() => vi.fn())
 vi.mock('../../shared/api', async original => ({ ...(await original<typeof import('../../shared/api')>()), hubApi }))
 
-import { serverReadinessBatcher, storeAnswer, withServerGaps, type PublicationGap, type PublicationReadinessItem } from './publication-server-readiness'
+import { noteWriteEnded } from '../../shared/api/writes'
+import { readPublicationReadiness, serverReadinessBatcher, storeAnswer, withServerGaps, type PublicationGap, type PublicationReadinessItem } from './publication-server-readiness'
 import type { PublishGapIssue } from './product-editor/publish-gap-issues'
 
 const gap = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'X', severity: 'BLOCK', scope: 'PRODUCT', field: 'title', title: 'Ürün Adı', message: 'Pazarama ürün adı 1-100 karakter olmalıdır.', fix: 'PRODUCT_FIELD', brandId: null, categoryId: null, externalAttributeId: null, ...changes })
@@ -38,9 +38,16 @@ describe('what only the send refuses', () => {
 
 describe('one store over the colour cards of a model', () => {
   it('blocks only when no card can go; cards already there or on their way do not count', () => {
-    expect(storeAnswer([item('a', 'BLOCKED', [gap({})]), item('b', 'BLOCKED', [gap({})]), item('c', 'ALREADY_THERE'), item('d', 'IN_PROGRESS')])).toMatchObject({ gaps: [{ code: 'X' }], partial: [], blockedCards: 2 })
-    expect(storeAnswer([item('a', 'BLOCKED', [gap({})]), item('b', 'READY')])).toMatchObject({ gaps: [], partial: [{ code: 'X' }], blockedCards: 1 })
-    expect(storeAnswer([item('a', 'ALREADY_THERE')])).toMatchObject({ gaps: [], partial: [] })
+    expect(storeAnswer([item('a', 'BLOCKED', [gap({})]), item('b', 'BLOCKED', [gap({})]), item('c', 'ALREADY_THERE'), item('d', 'IN_PROGRESS')], ['a', 'b', 'c', 'd'])).toMatchObject({ gaps: [{ code: 'X' }], partial: [], blockedCards: 2 })
+    expect(storeAnswer([item('a', 'BLOCKED', [gap({})]), item('b', 'READY')], ['a', 'b'])).toMatchObject({ gaps: [], partial: [{ code: 'X' }], blockedCards: 1 })
+    expect(storeAnswer([item('a', 'ALREADY_THERE')], ['a'])).toMatchObject({ gaps: [], partial: [], unread: false })
+  })
+
+  it('says when a card has no answer, or one this build does not know: unknown is never ready', () => {
+    expect(storeAnswer([item('a', 'READY')], ['a', 'b']).unread).toBe(true)
+    expect(storeAnswer([item('a', 'SOMETHING_NEW')], ['a']).unread).toBe(true)
+    expect(storeAnswer([], [null]).unread).toBe(true)
+    expect(storeAnswer([{ ...item('a', 'READY'), productId: null }], [null]).unread).toBe(false)
   })
 })
 
@@ -48,9 +55,64 @@ describe('the bulk window asks many records in few requests', () => {
   beforeEach(() => { hubApi.mockReset() })
   it('sends the records asked for together in one request and gives each its own answer', async () => {
     hubApi.mockImplementation(async (_path: string, init: { body: string }) => ({ items: (JSON.parse(init.body) as { productIds: string[] }).productIds.map(id => item(id, id === 'b' ? 'BLOCKED' : 'READY')) }))
-    const ask = serverReadinessBatcher(new QueryClient(), ['c1'])
+    const ask = serverReadinessBatcher(['c1'])
     const [a, b] = await Promise.all([ask('a'), ask('b')])
     expect(hubApi).toHaveBeenCalledTimes(1)
     expect([a[0].state, b[0].state]).toEqual(['READY', 'BLOCKED'])
+  })
+
+  // Answers in the order the requests were made, when the test lets each one go.
+  function heldAnswers() {
+    const held: Array<(state: string) => void> = []
+    hubApi.mockImplementation((_path: string, init: { body: string }) => new Promise(resolve => {
+      const { productIds } = JSON.parse(init.body) as { productIds: string[] }
+      held.push(state => resolve({ items: productIds.map(id => item(id, state)) }))
+    }))
+    return held
+  }
+
+  it('a recheck asks again and never takes the answer an earlier run still waits for', async () => {
+    const held = heldAnswers()
+    const before = serverReadinessBatcher(['c1'])('a')
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    const after = serverReadinessBatcher(['c1'])('a')
+    await vi.waitFor(() => expect(held).toHaveLength(2))
+    held[1]('READY')
+    expect((await after)[0].state).toBe('READY')
+    held[0]('BLOCKED')
+    expect((await before)[0].state).toBe('BLOCKED')
+  })
+
+  it('asks a record again when a save ended before its answer came, and keeps the later answer', async () => {
+    const held = heldAnswers()
+    const ask = serverReadinessBatcher(['c1'])
+    const answer = ask('a')
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    noteWriteEnded()
+    held[0]('BLOCKED')
+    await vi.waitFor(() => expect(held).toHaveLength(2))
+    held[1]('READY')
+    expect((await answer)[0].state).toBe('READY')
+    // Each store of the record reads the same answer.
+    const again = ask('a')
+    await vi.waitFor(() => expect(held).toHaveLength(3))
+    held[2]('READY')
+    await again
+    expect((await ask('a'))[0].state).toBe('READY')
+    expect(held).toHaveLength(3)
+  })
+
+  // The server refuses a request over 50 cards or 20 stores (PublicationReadinessPolicy).
+  it('asks a model of more than 50 colour cards, or more than 20 stores, in parts', async () => {
+    hubApi.mockImplementation(async (_path: string, init: { body: string }) => {
+      const { productIds, connectionIds } = JSON.parse(init.body) as { productIds: string[]; connectionIds: string[] }
+      return { items: connectionIds.flatMap(connectionId => productIds.map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) }
+    })
+    const productIds = Array.from({ length: 120 }, (_, index) => `p${index}`)
+    const connectionIds = Array.from({ length: 21 }, (_, index) => `c${index}`)
+    const items = await readPublicationReadiness({ productIds, connectionIds })
+    expect(items).toHaveLength(120 * 21)
+    const sizes = hubApi.mock.calls.map(([, init]) => JSON.parse(init.body)).map(body => [body.productIds.length, body.connectionIds.length])
+    expect(sizes).toEqual([[50, 20], [50, 20], [20, 20], [50, 1], [50, 1], [20, 1]])
   })
 })

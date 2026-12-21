@@ -49,6 +49,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, bool contentSplitAllowed = false, bool desiRequired = true, bool salesDataOptional = false,
         PublicationDryRun? run = null)
     {
+        readValueMappings.Clear(); // kept for one build only
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound<ProductPublicationDraft>();
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
@@ -707,7 +708,16 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
 
     // Verified mappings of one panel value in one scope, plus the ones that are in the current
     // value snapshot and point at an active Trendyol value.
+    // Kept for one build (BuildAsync starts it empty; the send builds inside its snapshot): every size of a colour asks for the same values.
+    private readonly Dictionary<(Guid TenantId, Guid ConnectionId, string Scope, Guid LocalValueId), ValueMappingCandidates> readValueMappings = [];
+
     private async Task<ValueMappingCandidates> VerifiedValueMappingsAsync(Guid tenantId, Guid connectionId, string scope, Guid localValueId, CancellationToken cancellationToken)
+    {
+        if (readValueMappings.TryGetValue((tenantId, connectionId, scope, localValueId), out var read)) return read;
+        return readValueMappings[(tenantId, connectionId, scope, localValueId)] = await ReadValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
+    }
+
+    private async Task<ValueMappingCandidates> ReadValueMappingsAsync(Guid tenantId, Guid connectionId, string scope, Guid localValueId, CancellationToken cancellationToken)
     {
         var all = await db.AttributeValueMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localValueId && x.ScopeExternalId == scope && x.Status == "VERIFIED")
