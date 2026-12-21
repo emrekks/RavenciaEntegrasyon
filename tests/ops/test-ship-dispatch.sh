@@ -186,6 +186,10 @@ assert_eq "not pushed: waited 170 min for the ship lock; ship again" "$out" "a r
 conclusion=success; report "pushed" "web-only release: api/worker keep 0123456789ab" "live: marketplacehub-edge:manual-${sha:0:12}"
 assert_eq 0 "$code" "a green run with its live line is live"
 has_line "$out" "web-only release: api/worker keep 0123456789ab" "the web-only line passes"
+conclusion=success; report "pushed" "deploy: run 700 succeeded" "live check failed: the read-only request exited with 255 (connection timed out)" "live (deploy verified; read-only check unreachable: connection timed out)"
+assert_eq 0 "$code" "a green run whose read-only check never reached the server but whose Deploy verified the release is live"
+has_line "$out" "live (deploy verified; read-only check unreachable: connection timed out)" "its deploy-verified live line passes"
+has_line "$out" "live check failed: the read-only request exited with 255 (connection timed out)" "with the class of each failed read"
 conclusion=success; code=0; out="$(report_run 777 success "$work/missing.log")" || code=$?
 assert_eq "0|live: ship run 777 succeeded (its log could not be read)" "$code|$out" "a green run whose log cannot be read is still live (its Live step passed)"
 

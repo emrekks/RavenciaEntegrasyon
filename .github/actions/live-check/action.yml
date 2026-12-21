@@ -18,6 +18,11 @@ inputs:
   tries:
     description: "images with expect-sha: how many polls, 30 s apart"
     default: "30"
+  deploy-verified:
+    description: >-
+      images with expect-sha: "true" when the commit's Deploy run succeeded; a read-only login that never answers then ends
+      "live (deploy verified; read-only check unreachable: <class>)" instead of "not live yet"
+    default: "false"
   ssh-key:
     description: "The private key of the read-only ravencia-ro login (secret RAVENCIA_RO_SSH_KEY)"
     required: true
@@ -52,12 +57,15 @@ runs:
         QUERY: ${{ inputs.query }}
         EXPECT: ${{ inputs.expect-sha }}
         TRIES: ${{ inputs.tries }}
+        VERIFIED: ${{ inputs.deploy-verified }}
       run: |
         set -Eeuo pipefail
         case "$PRESET" in
           status) bash "$SCRIPT" status ;;
           images)
-            if [[ -n "$EXPECT" ]]; then bash "$SCRIPT" images --expect "$EXPECT" --tries "$TRIES"
+            if [[ -n "$EXPECT" && "$VERIFIED" == true ]]; then
+              bash "$SCRIPT" images --expect "$EXPECT" --tries "$TRIES" --deploy-verified
+            elif [[ -n "$EXPECT" ]]; then bash "$SCRIPT" images --expect "$EXPECT" --tries "$TRIES"
             else bash "$SCRIPT" images; fi
             ;;
           errors) bash "$SCRIPT" errors --since "$SINCE" ;;

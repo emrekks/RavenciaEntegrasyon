@@ -404,5 +404,14 @@ assert_contains "$(step_block "Validate the merge")" "if: steps.queue.outputs.mo
 assert_contains "$(step_block "Wait for Deploy")" "SHA: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "Deploy is awaited for the train commit or the branch's"
 assert_contains "$(step_block "Wait for Deploy")" "SHIP_DEPLOY_RERUN: \${{ steps.queue.outputs.mode == 'carried' && '0' || '1' }}" "a ship taken along leaves the rerun to the train"
 assert_contains "$(step_block "Live")" "expect-sha: \${{ steps.queue.outputs.sha || steps.merge.outputs.sha }}" "the live check waits for the same commit"
+# A runner that never reaches the server's port 22 (21 Dec 2026): the Live step knows whether Deploy verified the release, and
+# only then may an unreachable read-only check end "live (deploy verified; ...)".
+assert_contains "$(step_block "Wait for Deploy")" "id: deploy" "the Deploy wait has an id the Live step reads"
+assert_contains "$(step_block "Live")" "deploy-verified: \${{ steps.deploy.outcome == 'success' }}" "the Live step passes whether Deploy succeeded"
+assert_eq "" "$(step_block "Live (dry run, read only)" | grep -F 'deploy-verified' || true)" "a dry run never claims a verified deploy"
+action_file="$repository_root/.github/actions/live-check/action.yml"
+# shellcheck disable=SC2016 # the literal script text of the action
+assert_contains "$(cat "$action_file")" 'if [[ -n "$EXPECT" && "$VERIFIED" == true ]]; then' "the action adds --deploy-verified only for the input true"
+assert_contains "$(sed -n '/^  deploy-verified:/,/^  [a-z]/p' "$action_file")" 'default: "false"' "and the input is false unless set"
 
 finish "ship actions refs"
