@@ -26,7 +26,8 @@ npm run dev
 ```
 
 PostgreSQL'e dayanan testler `MARKETPLACEHUB_TEST_CONNECTION` ortam değişkeni (yerel, tek kullanımlık bir test veritabanının
-bağlantı dizisi) verilmediğinde atlanır.
+bağlantı dizisi) verilmediğinde atlanır. Yerelde `bash .claude/scripts/test-pg.sh <Sınıf> [...]` (ya da `--filter "<ifade>"`)
+kurulu PostgreSQL ikilileriyle boş bir 127.0.0.1 portunda geçici bir küme açar, o sınıfların testlerini koşar ve kümeyi siler.
 
 ## Kontroller
 
@@ -39,6 +40,9 @@ dotnet format MarketplaceHub.sln --verify-no-changes
 ```
 
 Web (`src/MarketplaceHub.Web` içinde):
+
+`npm run typecheck` TypeScript 7 ile `tsc -b` koşar (`typescript-7` takma adı; eslint ve betikler `typescript` 6'da kalır;
+`tsc -p .` proje başvurularını kaçırır).
 
 ```bash
 npm run typecheck

@@ -828,22 +828,6 @@ geri getirir); sunucudaki checkout'a başka bir dosya değişikliği bırakmayı
 Elle yazma anahtarı değerlerini `production.env`'deki gerçek değerlere göre düzeltin; yalnız postgres yeniden yaratılır
 (`--no-deps`), api/worker'a dokunulmaz.
 
-## 10a. Bekleyen takip işleri
-
-- **VERITABANI-DAGITIM-11, `billing.invoices."SequenceNumber"` sütununu silmek (genişlet-daralt 2. aşama):**
-  hiç yazılmayan ve okunmayan sütun 16 Kasım 2026'da modelden çıkarıldı (`20261116090000_StopMappingInvoiceSequenceNumber`,
-  boş `Up`; 1. aşama yazılırken canlıda 2 faturanın hiçbirinde değer yoktu). **Yazıldı:** `20261116180000_DropInvoiceSequenceNumber`
-  (`DROP COLUMN IF EXISTS`, `SET LOCAL lock_timeout = '5s'`, `Down` boş nullable sütunu geri ekler). Yazıldığı an
-  canlı `ce8d854e99b4` ve bir önceki sürüm sütunu hiç anmıyor (16 Kasım, salt okuma: 7 faturanın 0'ında değer var);
-  imaj geri alındığında da sütun okunmaz. `6802b4706b64` öncesi bir imaja ELLE dönülecekse önce bu migration'ın
-  `Down`'ı çalıştırılır: o imajlar sütunu eşler, sütun yokken her fatura sorgusu 42703 ile düşer (otomatik geri alma
-  bu durumu üretmez). **Canlıda uygulandı:** 17 Kasım 2026, salt okuma: `billing.invoices`'ta `SequenceNumber`
-  sütunu yok, son uygulanan migration `20261117181003_ProductModelCodeKeyPerBrand`.
-- **KATALOG-14 model anahtarı:** `20261117181003_ProductModelCodeKeyPerBrand` `(TenantId, ModelCodeKey)` indeksini
-  yeniden düz yaptı (model = marka + model kodu; tekil indeks `(TenantId, BrandId, ModelCodeKey)` kalır). Önceki sürüm
-  düz indeksle sorunsuz çalışır, yalnız kod geri alma güvenlidir. `Down` aynı kodu iki markada taşıyan model varsa
-  sayıyla durur, hiçbir şey birleştirmez.
-
 ## 10. Kesintisiz deploy: iki API kopyası (OPS-006, VERITABANI-DAGITIM-4; uygulandı 19 Aralık 2026)
 
 **Önceki akış ve ölçüm (canlı, salt okuma, 19 Aralık 2026 14:12:50Z tam deploy):** tek
@@ -865,8 +849,9 @@ migrate bugünkü gibi önce ve ayrı çalışır (eski API/worker bu sırada hi
    (uyarı ve otomatik geri alma kuralları aynı; migration değiştiyse geri alma yapılmaz ve eski sürüm olduğu gibi kalır).
    Yeni kopya sağlıklıysa 1 sn sonra eski kopya `docker stop --time 45` ile durdurulur (süren istekler biter; süre
    `compose.yaml`'daki `stop_grace_period` ile aynı) ve silinir.
-2. `compose up -d --no-build --no-deps worker`: tek worker; Compose eskisini durdurur (işleri kuyruğa bırakması için 45 sn),
-   sonra yenisini başlatır. Hiçbir an iki worker çalışmaz (aynı iş iki kez alınmaz); geçiş worker'ı hiç ölçeklemez.
+2. `compose up -d --no-build --no-deps worker`: worker kopyaları (`MARKETPLACEHUB_WORKER_REPLICAS`, canlıda 2); Compose her
+   kopyayı durdurur (işleri kuyruğa bırakması için 45 sn), sonra yenisini başlatır. Geçiş ölçeği değiştirmez; kopyalar aynı işi
+   iki kez kiralamaz (§17).
 3. `compose up -d --no-build --no-deps caddy`: kendi çağrısında, worker'ın kapanışını beklemez. Caddyfile'daki
    `grace_period 2s` ile eski Caddy SIGTERM'den en çok 2 sn sonra çıkar, yenisi 80/443'ü alır. **Kalan kenar kesintisi
    ~2-3 sn** (80/443'ü tek konteyner tutabilir; iki Caddy aynı anda dinleyemez). Yalnız-web sürüm de ~10 sn yerine buna
@@ -1198,14 +1183,15 @@ ile konteynerleri yeniden oluşturun; anahtar açılışta okunur, `docker resta
 alma (§2) tek başına yetmeyebilir: 19-21 Aralık arası bir imaj compose'un verdiği `true` değeriyle yine açık çalışır; yalnız
 19 Aralık'tan eski bir imaj anahtarı tanımaz. Emin olmak için `production.env` satırı.
 
-## 17. İkinci worker (`MARKETPLACEHUB_WORKER_REPLICAS`, kod hazır 21 Aralık 2026; açmak sahibin adımı)
+## 17. İkinci worker (`MARKETPLACEHUB_WORKER_REPLICAS`)
 
-Varsayılan tek worker'dır (`MARKETPLACEHUB_WORKER_REPLICAS` yok ya da `1`): o zaman hiçbir şey değişmez. `2` iki worker kopyası
-çalıştırır (`marketplacehub-worker-1`, `marketplacehub-worker-2`). Kopyalar arasında ne paylaşılır, ne bilerek süreç içinde kalır:
-kılavuz §6.1 "İkinci worker hazırlığı". İki kopya aynı işi iki kez kiralamaz, aynı yazmayı ya da faturayı iki kez göndermez
+Canlıda `MARKETPLACEHUB_WORKER_REPLICAS=2` yazılıdır (21 Aralık 2026'dan beri): iki worker kopyası çalışır
+(`marketplacehub-worker-1`, `marketplacehub-worker-2`). Satır yoksa ya da `1` ise tek worker çalışır ve aşağıdaki paylaşımların
+hiçbiri devreye girmez. Kopyalar arasında ne paylaşılır, ne bilerek süreç içinde kalır:
+kılavuz §6.1 "İkinci worker". İki kopya aynı işi iki kez kiralamaz, aynı yazmayı ya da faturayı iki kez göndermez
 (`MultiWorkerWriteSafetyPostgreSqlTests`, `PostgreSqlInvoicingDeepAuditTests.TwoWorkers*`, `SecondWorkerReadinessPostgreSqlTests`).
 
-**Bağlantı hesabı:** tek kopya bugün ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
+**Bağlantı hesabı:** tek kopya ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
 ~70, API ~35. İkinci kopya aynı ayarla toplamı ~159'a çıkarır (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
 yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (eskiden 55), yuvalar şerit şerit yarıya, yukarı yuvarlanır
 (kopya başına 12). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır. İki kopyanın birlikte çalıştırdığı iş yine
@@ -1213,7 +1199,7 @@ en çok 20'dir, şerit şerit tek worker'daki gibi: her kiralama bütün kopyala
 "Yuvalar kopyalar arası"). Bir kopyanın dolu bulduğu kota kovası öbür kopyanın arka plan işlerini de tutar (G3, "Dolu kova bilgisi
 kopyalar arası").
 
-**Açmadan önce (salt okunur, bir kez):** `/prod-sql` ile son 24 saatin taban değerlerini not edin (aşağıdaki 3. ve 4. sorgu) ve
+**Yeniden açmadan önce (örneğin bir geri almadan sonra; salt okunur, bir kez):** `/prod-sql` ile son 24 saatin taban değerlerini not edin (aşağıdaki 3. ve 4. sorgu) ve
 `/prod-logs logs worker --since 24h --grep ' 429 '` satır sayısını.
 
 **Açma (gündüz, İstanbul 10:00–17:00):**

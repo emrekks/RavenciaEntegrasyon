@@ -114,11 +114,12 @@ Pazarama düzeninde, port başına bir `partial` dosya:
 - `PttAvmSoap.cs`: SOAP zarfı (WS-Security), nil kuralı, fault eşleme (güvenlik → kimlik reddi, HTML → geçit engeli).
 - `PttAvmOptions.cs` (`SectionName = "PttAvm"`, `SoapBaseAddress`), `PttAvmAuthenticationHandler.cs` (şifreli
   `{Username, Password}`), `PttAvmRateLimitHandler.cs` (paylaşılan PostgreSQL kovaları; kova SOAP işlem adından seçilir).
-- `PttAvmOrders.cs` + `PttAvmOrderMapper.cs` (`IOrderPort`), `PttAvmReferences.cs` (`IReferenceDataPort`),
-  `PttAvmProducts.cs` (`IProductPort`), `PttAvmPriceInventory.cs` (`IInventoryPricePort`),
-  `PttAvmShipments.cs` (kargo barkodu/etiket), `PttAvmInvoices.cs` (`IInvoiceMarketplacePort`),
-  `PttAvmErrorAdvice.cs`.
-- Desteklenmeyenler açık hatayla döner: iade aksiyonları, sorular, işleme alma, test siparişi.
+- `PttAvmOrders.cs` + `PttAvmOrderMapper.cs` + `PttAvmSaleStatus.cs` (`IOrderPort`; paket işlemleri de burada),
+  `PttAvmReferences.cs` (`IReferenceDataPort`), `PttAvmProducts.cs`, `PttAvmProductWrites.cs`, `PttAvmProductUpdate.cs`,
+  `PttAvmProductMapper.cs`, `PttAvmVariants.cs`, `PttAvmCodeLookup.cs` (`IProductPort`), `PttAvmPriceInventory.cs`
+  (`IInventoryPricePort`), `PttAvmInvoices.cs` (`IInvoiceMarketplacePort`), `PttAvmReturns.cs` (iade görünümü, salt okur:
+  PTT AVM'nin iade servisi yok, iade satırları sipariş listesinden okunur), `PttAvmRestReadProbe.cs`, `PttAvmErrorAdvice.cs`.
+- Desteklenmeyenler açık hatayla döner: iade kararları, sorular, işleme alma, test siparişi.
 
 ### 5.2 Kayıt
 
@@ -127,8 +128,8 @@ eşleştirme sekmesi zaten `PTTAVM` adıyla var).
 
 ### 5.3 Bağlantı ayarları (`SettingsJson`)
 
-`ExternalWritesEnabled` (kapalı), `InvoiceCreationEnabled`, `PttAvmWarehouseId` (kargo barkodu için; ilk kurulumda
-depo listesinden seçilir).
+Yalnız `ExternalWritesEnabled` ve `InvoiceCreationEnabled` (ikisi de varsayılan kapalı; `MarketplaceConnectionService.cs` ›
+`PttAvmConnectionSettings`).
 
 ### 5.4 Hız sınırı kovaları (belgesiz → temkinli başlangıç)
 
