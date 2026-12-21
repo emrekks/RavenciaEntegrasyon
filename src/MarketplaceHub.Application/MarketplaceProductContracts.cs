@@ -427,7 +427,11 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OfferModelChoice>? ModelChoices = null,
     // F4b (review of 20 Dec 2026): the offers whose first price the build held only because the model row knows no confirmed price
     // (LastSent* does): the SUBMIT rebuild, which reads no model row, holds them the same. Null on every other job.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ModelFirstPriceHolds = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ModelFirstPriceHolds = null,
+    // The price and stock a "Satışa Aç" owes before it unarchives the listing (SaleStatusJobService.QueueDueStockAsync, owner, 21 Dec
+    // 2026): the archive hold (ListingSendHold, PlatformProfile.SaleReasonsNotSent) is the very thing the owner opens, so it does not
+    // hold this send; a refusal, a not-found or a missing link still do. False on every other job.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SaleOpening = false);
 
 // One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
 // the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).

@@ -413,6 +413,20 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
   KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Deploy, worker, tarama ve
   migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
+- **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
+  gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
+  teklif yazma modeli, panelden gönderim ve Stok ve Fiyatı Yeniden Gönder) aynı kuralı sorar (`StandardPriceInventoryBuild.cs`). Bütün
+  pazaryerlerinde: bağı kara listede okunan ilan. Trendyol'da ayrıca (`PlatformProfile.SendsOnlyConfirmedLinks`, `SaleReasonsNotSent`):
+  arşivde okunan ilan ("Trendyol'da Satışa Kapalı (arşivde)"); bağı NOT_FOUND olan ya da son görülmesinden sonra tekil sorguda bulunamayan
+  varyant ("Trendyol'da Bulunamadı (son görülme <gün>)"); bağı hiç olmayan, sahibin kaldırdığı (UNLINKED) ya da elle yazılıp henüz
+  okunmamış (UNVERIFIED) varyant ("Trendyol'da Eşleşmedi"). Otomatik yollar bu varyantları sessizce atlar; panelden gönderimde satır
+  satır bu sözlerle "fiyat ve stok gönderilmez" yazar. Şüpheli (SUSPECT, tek işaret), yalnız stok 0 yüzünden kapalı ve satış durumu
+  okunmamış ilan eskisi gibi gider; satışta olan bağlı varyant, platform fiyat kaydı olmasa da panel fiyatıyla gitmeye devam eder.
+  Hiçbir şey yazılmaz: sonraki katalog okuması ilanı görüp satışta okuyunca bir sonraki gönderim onu yine taşır (sahibin kaldırdığı bağ
+  yalnız onun işlemiyle döner). İstisna: Satışa Aç, arşivdeki ilanın borçlu olduğu fiyat ve stoğu arşivden çıkarmadan önce gönderir
+  (`PriceInventoryJobPayload.SaleOpening`). "Ürün bulunamadı" reddi varyant başına salt okunur tekil sorgu kuyruğa koyar (yayını süren
+  varyant sorulmaz); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
+  gönderdi, hepsi "ürün bulunamadı" ile döndü (24'ü sahibin Trendyol'dan kaldırdığı MZ048, 7'si arşivde); bu satırların hiçbiri artık gitmez.
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
   pazaryerinin **geçerli fiyatı** da gider. İstisna: **Bekleyen Stok ve Fiyat Gönderimi** ve gece **Stok ve Fiyat
