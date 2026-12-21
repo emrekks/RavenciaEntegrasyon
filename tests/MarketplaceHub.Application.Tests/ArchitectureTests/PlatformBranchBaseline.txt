@@ -130,7 +130,8 @@ src/MarketplaceHub.Infrastructure/Persistence/OrderQueueQueries.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OrderSnapshotReader.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|6
 src/MarketplaceHub.Infrastructure/Persistence/PanelStockExpectation.cs|4
-src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|20
+src/MarketplaceHub.Infrastructure/Persistence/PayoutBuilder.cs|13
+src/MarketplaceHub.Infrastructure/Persistence/PayoutsService.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductImportRetryPolicy.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
