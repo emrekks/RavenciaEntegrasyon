@@ -238,6 +238,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal("3 okundu, 2 aynı, 1 fark (1 stok / 0 fiyat), 1 gönderildi, 1 kapandı, 0 kapanmadı, 0 okunamadı", trendyol.Line);
         Assert.Equal((0, true), (trendyol.OpenDiffProblem, trendyol.LastRun.Nightly!.Proven));
         Assert.False(trendyol.Gate.Ready);
+        // The overview shows the newest run (the manual one) and, beside it, the same last night.
+        var overview = (await Service(db).OverviewAsync(seed.Run.Tenant.Id, null, CancellationToken.None)).Value!.Single(x => x.ConnectionId == seed.Run.Connection.Id);
+        Assert.Equal((manual, trendyol.LastRun.Id), (overview.Run!.Id, overview.LastNightly!.Id));
+        Assert.Equal((trendyol.LastRun.CompletedAt, trendyol.LastRun.Nightly.Line), (overview.LastNightly.CompletedAt, overview.LastNightly.Nightly!.Line));
         var ptt = summary.Single(x => x.ConnectionId == seed.Extra["PTTAVM"]);
         Assert.Equal((false, FullStockReconcileModes.PttAvmDiffRefused, (string?)null), (ptt.DiffAllowed, ptt.DiffRefusedReason, ptt.Line));
         Assert.Equal([FullStockReconcileModes.PttAvmDiffRefused], ptt.Gate.Reasons);

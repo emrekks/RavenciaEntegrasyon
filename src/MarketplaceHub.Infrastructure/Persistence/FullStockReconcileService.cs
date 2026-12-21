@@ -33,8 +33,10 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (connectionId is not null && targets.Count == 0) return ServiceResult<IReadOnlyList<FullStockReconcileConnectionView>>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
-        var runs = (await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.First());
+        // Only each connection's newest run is read whole: a run keeps its plan (PlannedJson), and reading every run sent 7 MB (live 22 Dec 2026).
+        var newestIds = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId))
+            .GroupBy(x => x.ConnectionId).Select(group => group.OrderByDescending(x => x.CreatedAt).Select(x => x.Id).First()).ToListAsync(cancellationToken);
+        var runs = (await RunsAsync(tenantId, newestIds, cancellationToken)).Values.ToDictionary(x => x.ConnectionId);
         var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed && x.Breaker == null)
             .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CompletedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => x.At, cancellationToken);
         var now = timeProvider.GetUtcNow();
@@ -46,10 +48,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             chainMissing[run.Id] = (await FullStockReconcileRuns.UnsentAsync(db, run, cancellationToken, targets.First(x => x.Connection.Id == run.ConnectionId).Connection.PlatformCode)).Count;
         // SHADOW and DIFF (plan of 2 Dec 2026, §6.1): the read or proof under way (its pages), the last such run that reached its
         // end, and A3's gate over the last SHADOW nights.
-        var nightlyRuns = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.Cycle == null)
-                .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(60).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
+        var nightlyRuns = await FinishedNightsAsync(tenantId, ids, 60, cancellationToken);
+        var lastNightlyIds = nightlyRuns.ToDictionary(x => x.Key, x => x.Value.FirstOrDefault(night => night.Id != runs.GetValueOrDefault(x.Key)?.Id)?.Id);
+        var lastNightlies = await RunsAsync(tenantId, lastNightlyIds.Values.OfType<Guid>().ToArray(), cancellationToken);
         var readingIds = runs.Values.Where(x => x.Status == FullStockReconcilePolicy.Running && x.Phase is FullStockReconcilePhases.Read or FullStockReconcilePhases.Verify)
             .Select(x => x.Phase == FullStockReconcilePhases.Read ? x.ReadComparisonRunId : x.VerifyComparisonRunId).Where(x => x is not null).Select(x => x!.Value).ToArray();
         var reading = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && readingIds.Contains(x.Id))
@@ -68,7 +69,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             var minutesPerBatch = FullStockReconcileRuns.MinutesPerBatch(configuration, target.Connection.PlatformCode);
             var nightly = nightlyRuns.GetValueOrDefault(target.Connection.Id) ?? [];
             runs.TryGetValue(target.Connection.Id, out var run);
-            var lastNightly = nightly.FirstOrDefault(x => x.Id != run?.Id);
+            var lastNightly = lastNightlyIds.GetValueOrDefault(target.Connection.Id) is { } lastId ? lastNightlies.GetValueOrDefault(lastId) : null;
             return new FullStockReconcileConnectionView(target.Connection.Id, target.Connection.PlatformCode, target.Connection.DisplayName, target.SkipReason is null, schedule,
                 run is not null ? WithProgress(FullStockReconcileRuns.View(run, now, minutesPerBatch) with { Missing = chainMissing.GetValueOrDefault(run.Id, run.MissingCount) }, run) : null,
                 completed.GetValueOrDefault(target.Connection.Id),
@@ -84,9 +85,26 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             .Select(x => new { ConnectionId = x.ConnectionId!.Value, x.OccurrenceCount }).ToListAsync(cancellationToken))
         .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.Max(x => x.OccurrenceCount));
 
+    // What the gate reads of a finished night, without the run's plan (PlannedJson: 3 MB over 104 nights, live 22 Dec 2026).
+    private sealed record FinishedNight(Guid Id, Guid ConnectionId, string Mode, DateTimeOffset? CompletedAt, int? ListingsRead, int? UnreadableSentCount, int? UnreadableNotSendableCount,
+        string? OutcomeJson, string? FallbackReason);
+
+    // The scheduled SHADOW and DIFF nights that reached their end, by connection, newest first (at most take in all).
+    private async Task<Dictionary<Guid, List<FinishedNight>>> FinishedNightsAsync(Guid tenantId, Guid[] connectionIds, int take, CancellationToken cancellationToken) =>
+        (await db.FullStockReconcileRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full
+                && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.Cycle == null)
+            .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(take)
+            .Select(x => new FinishedNight(x.Id, x.ConnectionId, x.Mode, x.CompletedAt, x.ListingsRead, x.UnreadableSentCount, x.UnreadableNotSendableCount, x.OutcomeJson, x.FallbackReason))
+            .ToListAsync(cancellationToken))
+        .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
+
+    private async Task<Dictionary<Guid, FullStockReconcileRun>> RunsAsync(Guid tenantId, IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken) =>
+        runIds.Count == 0 ? [] : await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && runIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+
     // A3's gate in one place (the window and the morning summary read it): the connection's SHADOW nights that reached their
     // end, newest first. PTT AVM never goes DIFF (FullStockReconcileModes.Allowed): its gate says so and is never ready.
-    private static FullStockReconcileShadowGate Gate(string platformCode, IReadOnlyList<FullStockReconcileRun> nightly)
+    private static FullStockReconcileShadowGate Gate(string platformCode, IReadOnlyList<FinishedNight> nightly)
     {
         var nights = nightly.Where(x => x.Mode == FullStockReconcileModes.Shadow).OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
             .Select(x =>
@@ -107,17 +125,15 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var targets = await TargetsAsync(tenantId, null, cancellationToken);
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var modes = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, x => x.Mode, cancellationToken);
-        var nightly = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.Cycle == null)
-                .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(30 * Math.Max(1, ids.Length)).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
+        var nightly = await FinishedNightsAsync(tenantId, ids, 30 * Math.Max(1, ids.Length), cancellationToken);
+        var lastRuns = await RunsAsync(tenantId, nightly.Values.Select(nights => nights[0].Id).ToArray(), cancellationToken);
         var now = timeProvider.GetUtcNow();
         var problems = await OpenDiffProblemsAsync(tenantId, cancellationToken);
         return targets.Select(target =>
         {
             var platform = target.Connection.PlatformCode;
             var runs = nightly.GetValueOrDefault(target.Connection.Id) ?? [];
-            var last = runs.FirstOrDefault();
+            var last = runs.Count == 0 ? null : lastRuns.GetValueOrDefault(runs[0].Id);
             var view = last is null ? null : FullStockReconcileRuns.View(last, now, FullStockReconcileRuns.MinutesPerBatch(configuration, platform));
             var allowed = FullStockReconcileModes.Allowed(platform, FullStockReconcileModes.Diff);
             var mode = FullStockReconcileModes.Effective(platform, FullStockReconcileModes.Parse(modes.GetValueOrDefault(target.Connection.Id)) ?? FullStockReconcileModes.Full);
