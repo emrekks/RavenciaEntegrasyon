@@ -743,7 +743,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 19 Aralık 2026 (değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
+_Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -753,8 +753,22 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify
   yalnız ad, açıklama, görsel, varyant ve kategori ister. Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori
-  Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır. Başlık uzunluğu, barkod biçimi gibi kurallar yalnız
-  sunucuda denetlenir ve gönderimden sonra hata olarak döner.
+  Eşle", "Marka Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır.
+- **Reddedilecek mağaza seçilemez** (sahip, 22 Ara 2026: Pazarama hazır göründü, Yayınla'dan sonra marka hatası verdi). Üç yayın
+  yeri de mağaza seçilmeden önce sunucuya sorar (`POST /products/publication-readiness`): sunucu, Yayınla'nın kendi hazırlığını
+  (mağaza koşulları ve pazaryerinin ürün derleyicisi) hiçbir şey göndermeden ve yazmadan çalıştırır, bulduğu **bütün** nedenleri
+  döner (`CatalogPublicationService.cs` › `CheckAsync`, `PublicationDryRun.cs`, `PublicationReadinessService.cs`). Kural tek yerdedir:
+  gönderimin reddettiği şey pencerede aynı cümleyle görünür. Örnekler: eşlenmemiş marka (Trendyol, Pazarama), mağazada başka bir
+  üründe olan barkod, pazaryerinin ad uzunluğu, KDV oranı, desi, N11 kargo şablonu, kapalı dış yazma. Her nedenin adı ve
+  düzeltme yeri `PublicationGapCatalog` listesindedir; listede olmayan ret kodu testi kırar (`PublicationGapCatalogTests`).
+  Pazaryerine bağlanılmaz: yalnız pazaryerinin verebileceği ret gönderimden sonra gelir. Kontrolün bilemediği tek ret
+  Hepsiburada görsel kopyasıdır (`PRODUCT_MEDIA_COPY_FAILED`), kopya gönderimde hazırlanır.
+  - İlk yayında mağazada fiyat satırı yoktur; kontrol, Yayınla'nın yazacağı satırları hesaplar (`PublicationOfferPlan.cs`).
+  - Düzenleyicide kaydedilmemiş değişiklik ya da henüz kaydedilmemiş ürün varsa sunucuya yalnız mağaza ve marka sorulur; ötekini
+    form kontrolleri söyler. Yayınla önce kaydeder, gönderim yeniden denetler.
+  - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
+  - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
+    hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.
 - **Değer kuralı tek** (sahip, 18 Ara 2026: "kırmızı hata yoktu ama gönderemedi"): üründe değeri olan bir özelliğin değeri o
   mağazada eşlenmemişse (ya da eşlemesi eski listedeyse) alan **isteğe bağlı olsa da** zorunlu eksiktir: kırmızı yazılır
   ("Ürün Detayı" çipi, "“Yıkamalı” değeri Trendyol’da eşlenmemiş."), Eksikleri Gider'in değer adımına düşer ve mağaza seçilemez;
@@ -830,7 +844,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   dönünce o ürün yeniden kontrol edilir. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
 - **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
-- **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu ve okunamayan kontroller.
+- **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
+  Yalnız marka eksikse adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,
   ötekiler kaydedilir (`save-choices.ts` › `saveChoices`). Sonra yalnız dokunulan mağaza ve kategoriler yeniden kontrol edilir

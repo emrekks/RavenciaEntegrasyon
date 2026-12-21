@@ -123,7 +123,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/PazaramaFinanceSyncJo
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Jobs/JobStateMachine.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ApiHealthSignalsService.cs|1
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|24
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/CatalogTaxonomyService.cs|23
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ConnectionLeftovers.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/FullStockReconcileHourly.cs|1
@@ -165,13 +165,12 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.Order
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs|16
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|2
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/PazaramaProductPublicationComposer.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductDeleteService.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductImportFailureReasonPolicy.cs|2
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|17
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|9
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/RejectedOrderRereadPolicy.cs|1

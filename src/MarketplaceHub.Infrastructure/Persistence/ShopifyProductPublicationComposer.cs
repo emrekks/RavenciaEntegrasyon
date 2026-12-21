@@ -30,15 +30,15 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return Fail("PRODUCT_NOT_FOUND", "Ürün kaydı bulunamadı.", 404);
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
 
-        var profile = await db.ChannelListingProfiles.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
+        var profile = run.ProfileOf(await db.ChannelListingProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken), tenantId, productId, connectionId);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", MissingPublicationMessage);
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki Shopify yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
@@ -67,12 +67,15 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         // Shopify), like every other marketplace's category; without a mapping nothing is sent and nothing is mapped here
         // (owner decision 14 Nov 2026: the panel category name went out as the product type before).
         var productType = lead.CategoryId is Guid leadCategoryId ? await MappedProductTypeAsync(db, tenantId, connectionId, leadCategoryId, cancellationToken) : null;
-        if (productType is null) return Fail(CategoryMappingRequiredCode, CategoryMappingRequiredMessage, field: "categoryId");
+        if (productType is null)
+            if (run.Stops(Fail(CategoryMappingRequiredCode, CategoryMappingRequiredMessage, field: "categoryId")) is { } refusal) return refusal;
 
         var title = (leadProfile?.TitleOverride ?? lead.Title).Trim();
         var description = (leadProfile?.DescriptionOverride ?? lead.Description).Trim();
-        if (title.Length is < 1 or > 255) return Fail("PRODUCT_TITLE_INVALID", "Shopify ürün adı 1-255 karakter olmalıdır.", field: "title");
-        if (description.Length is < 1 or > 30000) return Fail("PRODUCT_DESCRIPTION_INVALID", "Shopify ürün açıklaması 1-30000 karakter olmalıdır.", field: "description");
+        if (title.Length is < 1 or > 255)
+            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", "Shopify ürün adı 1-255 karakter olmalıdır.", field: "title")) is { } refusal) return refusal;
+        if (description.Length is < 1 or > 30000)
+            if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "Shopify ürün açıklaması 1-30000 karakter olmalıdır.", field: "description")) is { } refusal) return refusal;
 
         var memberIndex = members.Select((member, index) => (member.Id, index)).ToDictionary(x => x.Id, x => x.index);
         var variants = (await db.ProductVariants.AsNoTracking()
@@ -100,19 +103,19 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                 memberIndex[variant.ProductId],
                 values.Count > 0 ? values : SignatureOptionValues(variant.OptionSignature, variant.SortOrder));
         }).ToList());
-        if (optionPlan.Error is { } optionError) return Fail(optionError.Code, optionError.Message, field: "variants");
-        var plan = optionPlan.Plan!;
+        if (optionPlan.Error is { } optionError && run.Stops(Fail(optionError.Code, optionError.Message, field: "variants")) is { } optionRefusal) return optionRefusal;
 
         var offers = await db.ChannelOffers.AsNoTracking()
             .Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && variantIds.Contains(offer.VariantId) && offer.Status == "ACTIVE")
             .ToDictionaryAsync(offer => offer.VariantId, cancellationToken);
+        run.OffersOf(offers, variantIds);
         var inventories = await db.InventoryItems.AsNoTracking()
             .Where(inventory => inventory.TenantId == tenantId && variantIds.Contains(inventory.VariantId) && inventory.LocationCode == "MAIN")
             .ToDictionaryAsync(inventory => inventory.VariantId, cancellationToken);
         if (variants.FirstOrDefault(variant => !offers.ContainsKey(variant.Id)) is { } unpriced)
-            return Fail("CHANNEL_OFFER_REQUIRED", $"Shopify için her varyantta etkin fiyat teklifi tanımlanmalıdır; '{unpriced.Sku}' ({MemberTitle(members, unpriced.ProductId)}) için yok.");
+            if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", $"Shopify için her varyantta etkin fiyat teklifi tanımlanmalıdır; '{unpriced.Sku}' ({MemberTitle(members, unpriced.ProductId)}) için yok.")) is { } unoffered) return unoffered;
         if (variants.FirstOrDefault(variant => !inventories.ContainsKey(variant.Id)) is { } unstocked)
-            return Fail("INVENTORY_REQUIRED", $"Shopify için her varyantta MAIN stok kaydı gerekir; '{unstocked.Sku}' ({MemberTitle(members, unstocked.ProductId)}) için yok.");
+            if (run.Stops(Fail("INVENTORY_REQUIRED", $"Shopify için her varyantta MAIN stok kaydı gerekir; '{unstocked.Sku}' ({MemberTitle(members, unstocked.ProductId)}) için yok.")) is { } unrecorded) return unrecorded;
 
         var brand = lead.BrandId is Guid brandId
             ? await db.Brands.AsNoTracking().Where(item => item.TenantId == tenantId && item.Id == brandId).Select(item => item.Name).SingleOrDefaultAsync(cancellationToken)
@@ -127,7 +130,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                                select new { media.ProductId, media.VariantId, media.SortOrder, asset.Id, asset.Classification, asset.RelativePath })
             .ToListAsync(cancellationToken);
         if (mediaRows.Where(media => media.Classification == "PRODUCT_MEDIA_URL").Any(media => !ProductPublicationComposer.IsPublicHttpsUrl(media.RelativePath.Trim())))
-            return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", "Shopify görsellerinin tamamı güvenli ve herkese açık HTTPS adresi olmalıdır.", field: "images");
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", "Shopify görsellerinin tamamı güvenli ve herkese açık HTTPS adresi olmalıdır.", field: "images")) is { } refusal) return refusal;
         var mediaUrls = mediaRows.Select(media => (media.Id, Row: new ShopifyMediaRow(media.ProductId, media.VariantId, media.SortOrder, media.Classification == "PRODUCT_MEDIA_URL"
                 ? media.RelativePath.Trim()
                 : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], media.Id) ?? "")))
@@ -141,22 +144,26 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             variants.Select(variant => (variant.Id, variant.ProductId)).ToList(),
             mediaUrls.Where(media => sizeChartAssetIds.Contains(media.Id)).Select(media => media.Row.Url).ToList());
         var imageUrls = mediaPlan.ProductUrls;
-        if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", "Shopify yayını için en az bir HTTPS ürün görseli gerekir. Yerel görseller için Marketplace:PublicBaseUrl ayarını yapılandırın.", field: "images");
+        if (imageUrls.Count == 0)
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", "Shopify yayını için en az bir HTTPS ürün görseli gerekir. Yerel görseller için Marketplace:PublicBaseUrl ayarını yapılandırın.", field: "images")) is { } refusal) return refusal;
         var files = imageUrls.Select(url => FileInput(url, title)).ToArray();
 
+        if (run.Found<ProductPublicationDraft>() is { } unbuildable) return unbuildable;
+        var plan = optionPlan.Plan!;
         var productVariants = new List<Dictionary<string, object?>>(variants.Count);
         var draftVariants = new List<PublicationVariantDraft>();
         foreach (var variant in variants)
         {
             var offer = offers[variant.Id];
             if (!IsCurrencyCode(offer.Currency) || offer.SalePrice <= 0 || offer.ListPrice < offer.SalePrice)
-                return Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için geçerli para birimi ve listPrice >= salePrice > 0 kuralı gerekir.");
+                if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için geçerli para birimi ve listPrice >= salePrice > 0 kuralı gerekir."), variant.Sku) is { } refusal) return refusal;
             if (offer.SalePrice > 999999999999m || offer.ListPrice > 999999999999m)
-                return Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' fiyatı Shopify sınırını aşıyor.");
+                if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' fiyatı Shopify sınırını aşıyor."), variant.Sku) is { } refusal) return refusal;
             var publishable = InventoryProjection.ChannelPublishable(inventories[variant.Id].Available, offer.SafetyStock);
             if (publishable < 0 || publishable > int.MaxValue)
-                return Fail("INVENTORY_QUANTITY_INVALID", $"'{variant.Sku}' için yayınlanabilir stok Shopify'ın tam sayı sınırında değil.");
+                if (run.StopsVariant(Fail("INVENTORY_QUANTITY_INVALID", $"'{variant.Sku}' için yayınlanabilir stok Shopify'ın tam sayı sınırında değil."), variant.Sku) is { } refusal) return refusal;
 
+            if (run.Found<ProductPublicationDraft>() is not null) continue;
             var sku = variant.Sku.Trim();
             var barcode = variant.Barcode?.Trim();
             var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
@@ -167,6 +174,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             if (variant.ProductId == productId) draftVariants.Add(new(variant.Id, sku, barcode ?? string.Empty));
         }
 
+        if (run.Found<ProductPublicationDraft>() is { } found) return found;
         var descriptionHtml = DescriptionHtml(description);
         var metafields = new List<ShopifyMetafieldInput> { Metafield(ProductIdMetafieldKey, lead.Id.ToString("D")) };
         if (IsModelFamily(familyKey)) metafields.Add(Metafield(FamilyMetafieldKey, familyKey));

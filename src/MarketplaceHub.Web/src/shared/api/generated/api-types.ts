@@ -469,6 +469,7 @@ export type BulkPublicationFailure = {
   connectionId: string
   code: string
   message: string
+  gap?: null | PublicationGap
 }
 
 export type BulkPublicationJob = {
@@ -4399,6 +4400,19 @@ export type PublicationAttributeHistoryView = {
   readAt?: null | string
 }
 
+export type PublicationGap = {
+  code: string
+  severity: string
+  scope: string
+  field: string
+  title: string
+  message: string
+  fix: string
+  brandId?: null | string
+  categoryId?: null | string
+  externalAttributeId?: null | string
+}
+
 export type PublicationLineView = {
   variantId: string
   sku: string
@@ -4406,6 +4420,24 @@ export type PublicationLineView = {
   desiredStatus: string
   actualStatus: string
   rejectionCode?: null | string
+}
+
+export type PublicationReadinessItem = {
+  productId?: null | string
+  connectionId: string
+  state: string
+  gaps: PublicationGap[]
+}
+
+export type PublicationReadinessRequest = {
+  productIds?: null | string[]
+  connectionIds?: null | string[]
+  pricesFromCard?: boolean
+  brandId?: null | string
+}
+
+export type PublicationReadinessView = {
+  items: PublicationReadinessItem[]
 }
 
 export type PublicationRequest = {
@@ -11841,6 +11873,22 @@ export interface ApiOperations {
     body: BulkProductDeleteCommand
     status: 200
     response: ProductDeletePreview
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postProductsPublicationReadiness: {
+    method: "POST"
+    path: "/api/v1/products/publication-readiness"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PublicationReadinessRequest
+    status: 200
+    response: PublicationReadinessView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   postProductsSaleStatus: {

@@ -7,12 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Each status request waits until the test answers it, so the first frames can be read before the data is in.
 // A job's detail is answered from `jobs` at once; a POST is answered from `accepted`; every path asked is kept in `calls`.
-const apiState = vi.hoisted(() => ({ pending: new Map<string, (value: unknown) => void>(), jobs: new Map<string, unknown>(), accepted: new Map<string, unknown>(), calls: [] as string[] }))
+const apiState = vi.hoisted(() => ({ pending: new Map<string, (value: unknown) => void>(), jobs: new Map<string, unknown>(), accepted: new Map<string, unknown>(), calls: [] as string[], readiness: [] as unknown[] }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = (path: string) => {
     apiState.calls.push(path)
+    if (path === '/products/publication-readiness') return Promise.resolve({ items: apiState.readiness })
     if (path.startsWith('/jobs/')) return Promise.resolve(apiState.jobs.get(path) ?? null)
     if (apiState.accepted.has(path)) return Promise.resolve(apiState.accepted.get(path))
     if (path.includes('/publication-status/') || path.startsWith('/mappings/categories/')) return new Promise(resolve => apiState.pending.set(path, resolve))
@@ -97,8 +98,9 @@ function held(query: Query) {
   if (root === queryKeys.publicationStatus.root) return paths.some(path => path.startsWith(`/products/${String(productId)}/publication-status/`))
   return root === queryKeys.publicationAttributeReadiness.root && paths.some(path => path.startsWith('/mappings/categories/'))
 }
+// Two rounds first: the send's own answer is asked only after a card's status is in.
 // A refresh (a mutation) is itself held when its POST hangs, and otherwise waits for the status read it starts.
-const settle = () => settleWhileBusy(busyExcept(client, { queries: [{ predicate: held }], mutations: [{ predicate: () => apiState.pending.size > 0 }] }), 0)
+const settle = () => settleWhileBusy(busyExcept(client, { queries: [{ predicate: held }], mutations: [{ predicate: () => apiState.pending.size > 0 }] }), 2)
 
 async function answer(productId: string, status: Record<string, unknown>) {
   const pendingKey = () => [...apiState.pending.keys()].find(path => path.startsWith(`/products/${productId}/publication-status/`))
@@ -130,6 +132,7 @@ beforeEach(() => {
   apiState.jobs.clear()
   apiState.accepted.clear()
   apiState.calls.length = 0
+  apiState.readiness = []
 })
 
 afterEach(() => {
@@ -335,3 +338,55 @@ describe('PublishPlatformCard status steps', () => {
   })
 })
 
+// Owner, 22 Dec 2026: Pazarama could be chosen and then refused the send for its brand. The card asks what the send itself would answer.
+describe('PublishPlatformCard and the send\'s own answer', () => {
+  const brand = { code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', message: "Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de eşleyin.", fix: 'BRAND_MAPPING', brandId: 'b1', categoryId: null, externalAttributeId: null }
+  const barcode = { ...brand, code: 'BARCODE_DUPLICATE', scope: 'VARIANT', field: 'barcode', title: 'Barkod', message: 'Barkod başka bir üründe kullanılıyor.', fix: 'PRODUCT_FIELD' }
+  const item = (productId: string, gaps: unknown[]) => ({ productId, connectionId: 'c1', state: gaps.length ? 'BLOCKED' : 'READY', gaps })
+  const head = () => container.querySelector<HTMLButtonElement>('.publish-platform-card-head')!
+  const chipOf = (title: string) => [...popover().querySelectorAll<HTMLElement>('.publish-issue-chip')].find(chip => chip.textContent === title)!
+
+  it('cannot be chosen while the send would refuse the brand, says why and takes a picked card off', async () => {
+    apiState.readiness = [item('p1', [brand, barcode])]
+    const onDeselect = vi.fn()
+    const onBlockedChange = vi.fn()
+    await render({ productChecks: ok, selected: true, onDeselect, onBlockedChange })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    expect(onDeselect).toHaveBeenCalled()
+    expect(onBlockedChange).toHaveBeenLastCalledWith(2)
+    // Every reason, each with the send's own sentence.
+    expect(chipOf('Marka Eşlemesi').getAttribute('aria-label')).toContain(brand.message)
+    expect(chipOf('Barkod').getAttribute('aria-label')).toContain(barcode.message)
+    expect(chipOf('Barkod').getAttribute('href')).toBe('/products/p1?alan=barcode')
+  })
+
+  it('opens the brand mapping over the window, never a page', async () => {
+    apiState.readiness = [item('p1', [brand])]
+    await render({ productChecks: ok })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    expect(head().disabled).toBe(true)
+    expect(subtitle()).toBe('Zorunlu eksikler giderilmeden seçilemez')
+    const chip = chipOf('Marka Eşlemesi')
+    expect(chip.tagName).toBe('BUTTON')
+    act(() => chip.click())
+    expect(document.querySelector('.brand-mapping-dialog')?.textContent).toContain('Marka Eşle')
+    act(() => document.querySelector<HTMLButtonElement>('.brand-mapping-dialog button[aria-label^="Kapat"], .brand-mapping-dialog .rr-btn')!.click())
+    expect(document.querySelector('.brand-mapping-dialog')).toBeNull()
+  })
+
+  it('can be chosen once nothing is refused', async () => {
+    apiState.readiness = [item('p1', [])]
+    await render({ productChecks: ok })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    expect(head().disabled).toBe(false)
+  })
+
+  it('stays choosable when only some colours are refused and says how many stay back', async () => {
+    apiState.readiness = [item('p1', []), item('p2', [barcode])]
+    await render({ productChecks: ok, familyProductIds: ['p1', 'p2'] })
+    await answer('p1', { actualStatus: 'UNKNOWN' })
+    await answer('p2', { actualStatus: 'UNKNOWN' })
+    expect(head().disabled).toBe(false)
+    expect(chipOf('Barkod').getAttribute('aria-label')).toContain('1 renk kartı gönderilmez')
+  })
+})

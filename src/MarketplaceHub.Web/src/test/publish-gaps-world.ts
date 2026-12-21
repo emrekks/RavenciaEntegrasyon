@@ -32,6 +32,10 @@ const fresh = () => ({
   // A panel category whose mapping is refused; models an attribute write leaves, with the reason.
   refuse: null as null | string,
   refusedModels: {} as Record<string, string>,
+  // The stores whose send refuses the brand until it is mapped there (POST /products/publication-readiness).
+  brandUnmapped: new Set<string>(),
+  // The brand mappings a save wrote.
+  brandSaves: [] as Array<Record<string, unknown>>,
   posts: [] as Array<{ path: string; body: Record<string, unknown> }>,
   calls: [] as string[]
 })
@@ -56,12 +60,39 @@ const categories = [
   { externalId: '10', name: 'Kadın Bluz', path: 'Giyim > Kadın Bluz', isActive: true, isLeaf: true }, { externalId: '20', name: 'Gömlek', path: 'Giyim > Gömlek', isActive: true, isLeaf: true }
 ]
 
+export const brandGap = (storeName: string) => ({
+  code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', fix: 'BRAND_MAPPING', brandId: 'b', categoryId: null, externalAttributeId: null,
+  message: `${storeName} markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de ${storeName} bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.`
+})
+
+// What the send would answer: every asked card on every asked store.
+function sendAnswers(body: Record<string, unknown>) {
+  const { productIds, connectionIds } = body as { productIds: string[]; connectionIds: string[] }
+  return { items: connectionIds.flatMap(connectionId => productIds.map(productId => world.brandUnmapped.has(connectionId)
+    ? { productId, connectionId, state: 'BLOCKED', gaps: [brandGap('Hepsiburada')] } : { productId, connectionId, state: 'READY', gaps: [] })) }
+}
+
+const brands = [{ externalId: 'rv', name: 'RAVENCIA', isActive: true }, { externalId: 'rl', name: 'Ravelli', isActive: true }]
+
+function respondBrands(path: string, method: string, body: Record<string, unknown>) {
+  if (path === '/catalog/brands/b') return { id: 'b', name: 'Ravencia', isActive: true, version: 1 }
+  if (path.startsWith('/reference-data/brands/')) return { snapshotId: 'brands', fetchedAt: '2026-12-21T00:00:00Z', items: path.endsWith('/search') ? brands : [] }
+  if (path !== '/mappings/brands/b') return undefined
+  if (method !== 'PUT') return null
+  world.brandSaves.push(body)
+  world.brandUnmapped.delete(String(body.connectionId))
+  return { version: 1 }
+}
+
 function respond(original: ApiModule, path: string, init?: RequestInit) {
   const url = new URL(path, 'http://x')
   const method = init?.method ?? 'GET'
   const store = url.searchParams.get('connectionId') ?? ''
   const id = url.pathname.split('/').pop()!
   const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
+  if (path === '/products/publication-readiness') return sendAnswers(body)
+  const brandAnswer = respondBrands(url.pathname, method, body)
+  if (brandAnswer !== undefined) return brandAnswer
   world.calls.push(`${method} ${path}`)
   if (method === 'POST') { world.posts.push({ path, body }); return writeAttribute(body) }
   if (/^\/products\/\w+$/.test(url.pathname)) return world.products[id]

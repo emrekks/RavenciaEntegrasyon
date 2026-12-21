@@ -14,6 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const { cardView } = await import('../../../test/publish-gaps-family')
   const respond = async (path: string) => {
+    if (path === '/products/publication-readiness') return { items: [] }
     const { pathname } = new URL(path, 'http://x')
     if (/^\/products\/[\w-]+$/.test(pathname)) return cardView(pathname.split('/').pop()!)
     if (pathname.endsWith('/attribute-requirements')) return []
