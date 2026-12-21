@@ -4,7 +4,7 @@
     "src/features/reports/ReportsPage.test.tsx": 1053
   },
   "longLines": {
-    "src/app/App.tsx": 32,
+    "src/app/App.tsx": 19,
     "src/features/catalog/MissingValueMappingDialog.tsx": 1,
     "src/features/catalog/bulk-field-run.ts": 1,
     "src/features/catalog/product-editor/BulkVariantPlatformPricingModal.tsx": 13,
@@ -94,15 +94,15 @@
     "src/features/settings/sections/ShippingLabelSection.tsx": 40,
     "src/features/settings/sections/UserManagementSection.tsx": 1,
     "src/features/settings/settings-ui.tsx": 1,
-    "src/shared/components/DesignSystem.tsx": 8,
+    "src/shared/components/DesignSystem.tsx": 6,
     "src/shared/components/UiIcon.tsx": 3,
     "src/shared/notifications.ts": 3,
-    "src/shared/ui/rr-components.tsx": 18
+    "src/shared/ui/rr-components.tsx": 11
   },
   "functions": {
     "src/features/catalog/product-editor/PublishPlatformCard.tsx#PublishPlatformCard": 304,
     "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 403,
-    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 454,
+    "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 452,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 765,
     "src/features/invoicing/pages.tsx#InvoicesPage": 348,
     "src/features/marketplace/integrations/IntegrationPages.tsx#IntegrationDetailWorkspace": 302,
