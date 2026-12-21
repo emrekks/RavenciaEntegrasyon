@@ -193,9 +193,7 @@ run_gate 2 "no usable base is an error" "" HEAD
 echo "the real table"
 cd "$repository_root"
 run_gate 0 "the real table parses and compares" HEAD HEAD
-for family in tenant-filter-shadow save-hook-budgets; do
-  assert_contains "$out" "  $family: " "the real family $family is read"
-done
+assert_contains "$out" "  tenant-filter-shadow: " "the real family tenant-filter-shadow is read"
 cd "$repo"
 
 echo "wiring in ci.yml"

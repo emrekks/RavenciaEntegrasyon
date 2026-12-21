@@ -5,7 +5,8 @@ using Xunit.Abstractions;
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
 // The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror until their exit on 20 Dec 2026, the write-gate
-// shadow until its exit on 19 Dec 2026, the tenant filter shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
+// shadow until its exit on 19 Dec 2026, the tenant filter shadow, the save-hook time budgets until their exit on 21 Dec 2026) is code
+// that measures and decides nothing; each family has an exit condition in
 // docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
 // growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
 // which a person must look at it again. Three rules follow from it:
@@ -54,18 +55,6 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             + "the shadow now watches the unscoped paths F2 lets through until F5. Before: the clean window restarted after the 19 Dec fix of "
             + "PlatformConnection@JobFailureAlerts.RaiseAsync; 2 unknown pairs on 17 Dec 2026 (IntegrationJob@StockDispatchOrigin.ReadAsync, "
             + "Brand@InventoryService.PreviewStockResendAsync), fixed"),
-        new("save-hook-budgets",
-            [Persistence + "SaveHookPolicies.cs"],
-            "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",
-            "6.11",
-            "A week of live save_hook.duration is read and the budgets are tightened (owner step); the table stays, only the start budgets go",
-            // 21 -> 28 Dec 2026, measured 17 Dec 2026: the histogram has no exporter on live, so the week (10-17 Dec) was read from the over-budget
-            // warnings (at most one a minute per step, so a lower bound): API AppendOnlyGuard 27 (max 139 ms), DataChangeOutbox 1 (51 ms); worker
-            // AppendOnlyGuard 63 (max 338 ms), InvoiceProblemCapture 6 (88 ms), DataChangeOutbox 2 (83 ms), IntegrationJobMetadataCheck 2 (97 ms),
-            // all against 50 ms budgets. The start budgets are not loose for these steps, so "tighten" needs the owner's call first (raise
-            // AppendOnlyGuard's, or find why it is slow).
-            new DateOnly(2026, 12, 28), "Week 10-17 Dec 2026 read from the over-budget warnings (no histogram exporter on live): 101 warnings, AppendOnlyGuard 90 of them "
-            + "(max 338 ms against 50); the budgets are not loose, so the owner decides raise or investigate before any tightening"),
     ];
 
     // Files named like measurement code that are permanent features, with the reason.
