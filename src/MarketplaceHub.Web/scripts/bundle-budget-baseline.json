@@ -1,29 +1,50 @@
 {
-  "totalJs": 3413074,
+  "totalJs": 3511409,
   "chunks": {
+    "AdjustNotes.js": [
+      672
+    ],
     "ApiHealthView.css": [
-      5123
+      7115
     ],
     "ApiHealthView.js": [
-      19015
+      17040
+    ],
+    "attribute-value-mapping.js": [
+      3297
+    ],
+    "bulk-field-run.js": [
+      8109
+    ],
+    "bulk-platform-update.js": [
+      2080
+    ],
+    "bulk-publish-recheck.js": [
+      1444
     ],
     "BulkFieldDialog.css": [
-      1337
+      1763
     ],
     "BulkFieldDialog.js": [
-      10924
+      8211
     ],
     "BulkPlatformUpdateDialog.css": [
       1367
     ],
     "BulkPlatformUpdateDialog.js": [
-      6902
+      10930
     ],
     "BulkPublishDialog.css": [
-      2042
+      4979
     ],
     "BulkPublishDialog.js": [
-      19499
+      21522
+    ],
+    "BulkPublishPlatformCard.js": [
+      6291
+    ],
+    "client.js": [
+      11357
     ],
     "cm-glyph.css": [
       112
@@ -38,109 +59,151 @@
       509
     ],
     "daily-cards.js": [
-      2162
+      2078
     ],
     "dashboard-operational-links.js": [
       775
     ],
     "DashboardPage.js": [
-      32889
+      33805
     ],
     "date-range.js": [
       854
     ],
     "DateRangePicker.js": [
-      7051
+      6923
     ],
     "dist.js": [
-      145822
+      145356
+    ],
+    "draft-edits.css": [
+      2596
+    ],
+    "draft-edits.js": [
+      4540
     ],
     "elevated-role.js": [
-      299
+      674
+    ],
+    "FieldFillWindow.js": [
+      506
+    ],
+    "FieldGapWindow.js": [
+      886
     ],
     "filter-fields.css": [
       1989
     ],
     "filter-fields.js": [
-      6388
+      4678
+    ],
+    "FilterBulkPanel.css": [
+      875
+    ],
+    "FilterBulkPanel.js": [
+      4613
+    ],
+    "FilterPriceStockWindow.css": [
+      886
+    ],
+    "FilterPriceStockWindow.js": [
+      13189
     ],
     "form-numbers.js": [
       836
     ],
     "format-date.js": [
-      1923
+      1920
     ],
     "format-money.js": [
-      452
+      679
+    ],
+    "FullStockDialogs.js": [
+      9182
+    ],
+    "FullStockFlowRow.css": [
+      771
     ],
     "FullStockFlowRow.js": [
-      2713
+      1988
+    ],
+    "FullStockNightly.js": [
+      3834
     ],
     "FullStockReconcilePanel.css": [
-      2701
+      3229
     ],
     "FullStockReconcilePanel.js": [
-      13652
+      14472
     ],
     "GoogleDriveCallbackPage.js": [
-      1443
+      1461
     ],
     "ImportPages.js": [
-      8256
+      8038
     ],
     "IntegrationPages.css": [
-      64655
+      65127
     ],
     "IntegrationPages.js": [
-      140541
+      150430
     ],
     "IntegrationStatusPanel.css": [
-      47495
+      45457
     ],
     "IntegrationStatusPanel.js": [
-      9173
+      10773
     ],
     "InvoiceNoInvoiceDueWarning.js": [
-      3181
+      3120
+    ],
+    "InvoiceWorkspacePreviewModal.css": [
+      7175
     ],
     "InvoiceWorkspacePreviewModal.js": [
-      41530
+      39713
     ],
     "idempotency.js": [
-      1241
+      1212
     ],
     "instant-notification-status.css": [
-      2719
+      2695
     ],
     "instant-notification-status.js": [
-      7069
+      6977
     ],
     "integration-helpers.js": [
-      7919
+      8647
+    ],
+    "invoice-failure-reasons.js": [
+      18995
     ],
     "invoicing.css": [
-      82572
+      82480
     ],
     "invoicing.js": [
-      97930
+      101266
+    ],
+    "job-list-paging.js": [
+      1668
     ],
     "job-outcome-notice.js": [
-      838
+      1099
     ],
     "job-outcome.js": [
-      7389
+      11465
     ],
     "JobChanges.css": [
-      7755
+      7469
     ],
     "JobChanges.js": [
-      10369
+      9900
     ],
     "JobModelGroupRows.js": [
-      3516
+      3396
     ],
     "list-url-state.js": [
-      1188
+      1688
     ],
     "mapping-focus.js": [
       777
@@ -148,298 +211,427 @@
     "mapping-platforms.js": [
       495
     ],
+    "mapping-refresh.css": [
+      3026
+    ],
+    "mapping-refresh.js": [
+      5821
+    ],
+    "mapping-saves.js": [
+      844
+    ],
     "MappingPages.css": [
-      182079
+      181828
     ],
     "MappingPages.js": [
-      210382
+      203832
     ],
     "marketplace-platform-support.js": [
-      2464
+      2283
     ],
     "marketplace-product-link.js": [
       250
     ],
     "MarketplaceComparison.css": [
-      28287
+      12988
     ],
     "MarketplaceComparison.js": [
-      25857
+      17696
+    ],
+    "MarketplaceComparisonResult.css": [
+      22487
+    ],
+    "MarketplaceComparisonResult.js": [
+      14755
     ],
     "metric-value.js": [
       353
     ],
+    "missing-fields.js": [
+      32242
+    ],
+    "MissingFieldDialog.css": [
+      778
+    ],
+    "MissingFieldDialog.js": [
+      11481
+    ],
+    "monitor-detail-parts.js": [
+      2751
+    ],
     "monitor-detail.css": [
-      6268
+      9690
     ],
     "MonitorDetailDialogs.js": [
-      14880
+      7923
+    ],
+    "notification-stock-returns.css": [
+      630
+    ],
+    "notification-stock-returns.js": [
+      576
     ],
     "NotificationCenter.css": [
-      4968
+      5352
     ],
     "NotificationCenter.js": [
-      10025
+      10279
+    ],
+    "NotificationChanges.css": [
+      1326
+    ],
+    "NotificationChanges.js": [
+      1422
     ],
     "NotificationPanel.css": [
-      12579
+      15465
     ],
     "NotificationPanel.js": [
-      8349
+      11200
     ],
     "offsite-backup.js": [
-      4770
+      4744
     ],
     "OperationLogs.css": [
-      19229
+      20110
     ],
     "OperationLogs.js": [
-      12175
+      11952
     ],
     "operations.css": [
-      33518
+      37401
     ],
     "operations.js": [
-      88406
+      90915
     ],
     "OrdersPage.css": [
       3711
     ],
     "OrdersPage.js": [
-      131853
+      121432
     ],
     "package-label.js": [
       136
     ],
     "paging.js": [
-      204
+      206
     ],
     "payouts.js": [
-      5858
+      5830
+    ],
+    "person-name.css": [
+      3137
     ],
     "person-name.js": [
       122
     ],
+    "phone-sheets.css": [
+      9199
+    ],
     "phone-spacing.css": [
-      13647
+      12403
     ],
     "platform-names.js": [
-      690
+      981
     ],
     "platform-square-mark.js": [
-      592
+      581
     ],
     "PlatformFilter.js": [
-      3001
+      2923
     ],
     "PlatformUpdatePreview.js": [
-      6636
+      7192
     ],
     "PriceStockSendLog.js": [
-      9721
+      9493
+    ],
+    "ProblemsView.js": [
+      11684
     ],
     "product-activity.js": [
-      8528
+      8545
     ],
-    "product-editor-hydration.css": [
-      80870
+    "product-family-key.js": [
+      691
     ],
     "product-image-lookups.js": [
       607
     ],
+    "product-media-editor.js": [
+      1423
+    ],
+    "product-media-save.js": [
+      2417
+    ],
     "product-publication-submit.js": [
-      30401
+      29333
+    ],
+    "product-required-gaps.js": [
+      552
+    ],
+    "product-tags-pop.css": [
+      4039
+    ],
+    "product-tags-pop.js": [
+      2853
     ],
     "ProductComparisonEntry.js": [
-      1355
+      1300
     ],
     "ProductEditorPages.css": [
-      14250
+      15642
     ],
     "ProductEditorPages.js": [
-      323754
+      307550
     ],
     "ProductQuickEditModal.css": [
-      14630
+      18054
     ],
     "ProductQuickEditModal.js": [
-      44992
+      47646
+    ],
+    "ProductSaleFlow.js": [
+      12010
     ],
     "ProductsPage.css": [
-      11549
+      15543
     ],
     "ProductsPage.js": [
-      126945
+      138669
+    ],
+    "ProductTagFilterPop.js": [
+      2725
+    ],
+    "ProductTagManageDialog.js": [
+      4206
     ],
     "PromotionsPage.js": [
-      83566
+      83062
     ],
     "PublicationJobVariants.css": [
       2560
     ],
     "PublicationJobVariants.js": [
-      21895
+      22937
+    ],
+    "PublishGapsTab.css": [
+      13241
+    ],
+    "PublishGapsTab.js": [
+      55307
     ],
     "PublishIssueBadge.css": [
-      4822
+      4782
     ],
     "PublishIssueBadge.js": [
-      40182
+      9802
     ],
     "query-keys.js": [
-      4936
+      5304
     ],
     "questions.css": [
-      40134
+      41863
     ],
     "questions.js": [
-      33389
+      33521
     ],
     "QueueFailuresDialog.css": [
-      2798
+      2481
     ],
     "QueueFailuresDialog.js": [
-      5084
+      4914
     ],
     "QueueQuotaView.css": [
-      9756
+      10238
     ],
     "QueueQuotaView.js": [
-      28195
+      26453
+    ],
+    "quick-edit-applied.js": [
+      955
+    ],
+    "quick-edit-cost-write.js": [
+      2524
+    ],
+    "quick-edit-draft-apply.js": [
+      2360
+    ],
+    "quick-edit-price-parts.js": [
+      4366
+    ],
+    "quick-edit-report.js": [
+      2239
+    ],
+    "quick-price-adjust.js": [
+      2278
+    ],
+    "quick-price-operations.js": [
+      435
+    ],
+    "QuickEditBar.js": [
+      1448
     ],
     "reference-value-sync.js": [
       545
     ],
     "remembered-height.js": [
-      550
+      539
     ],
     "report-format.css": [
       437
     ],
     "report-format.js": [
-      6107
+      6074
     ],
     "reports.css": [
-      137251
+      144245
     ],
     "ReportsPage.js": [
-      200187
+      197452
+    ],
+    "required-fields-skip.js": [
+      40749
     ],
     "responsive.css": [
-      21100
-    ],
-    "ReturnPages.css": [
-      565
+      20783
     ],
     "ReturnPages.js": [
-      96921
+      91707
     ],
     "rolldown-runtime.js": [
-      1116
+      1169
     ],
     "rr-components.css": [
-      125275
+      129658
     ],
     "rr-components.js": [
-      89985
+      88254
+    ],
+    "RunningWorkList.css": [
+      2772
+    ],
+    "RunningWorkList.js": [
+      4260
     ],
     "safe-url.js": [
       477
     ],
-    "sanitizeHtml.js": [
-      1748
-    ],
     "shared.css": [
-      99288,
-      32799
+      106012,
+      30672
     ],
     "shared.js": [
-      11990,
-      4962
+      12149,
+      4414
     ],
     "ShipmentPages.js": [
-      16816
+      16367
     ],
     "shipping.css": [
-      3494
+      3539
     ],
     "shipping.js": [
-      23206
+      24021
     ],
     "StockResendDialog.css": [
-      4626
+      8083
     ],
     "StockResendDialog.js": [
-      20057
+      19356
     ],
     "SystemSettingsPage.css": [
-      64226
+      64599
     ],
     "SystemSettingsPage.js": [
-      153976
+      158310
     ],
     "tab-slide.js": [
-      1894
+      1841
     ],
     "tablet-catalog.css": [
-      17384
+      17325
     ],
     "tablet-ops.css": [
       9678
     ],
+    "TagAssignPopover.js": [
+      4724
+    ],
+    "tip-slot.js": [
+      628
+    ],
     "tr-number.js": [
       1649
     ],
-    "turkey-map.js": [
-      66385
-    ],
     "unit-profit.css": [
-      57531
+      57651
     ],
     "unit-profit.js": [
-      3598
+      3557
+    ],
+    "unreadable-orders.css": [
+      1263
+    ],
+    "UnreadableOrdersLink.js": [
+      927
+    ],
+    "UnreadableOrdersPage.js": [
+      5356
+    ],
+    "UnreadableReturnsPage.js": [
+      4435
     ],
     "use-metric-source.js": [
-      1069
+      1074
     ],
     "useCursorPager.js": [
-      799
+      783
     ],
     "useListSelection.js": [
-      2441
+      2379
     ],
     "useMenuFlip.js": [
-      1659
+      1624
     ],
     "useStableHandlers.css": [
-      17620
+      14523
     ],
     "useStableHandlers.js": [
-      2293
+      2700
     ],
-    "ValuePicker.css": [
-      2667
+    "useSubmitLock.js": [
+      327
     ],
-    "ValuePicker.js": [
-      6803
+    "value-mapping-rule.js": [
+      2149
+    ],
+    "variant-media-choices.js": [
+      23407
     ],
     "variant-option-matching.js": [
-      2401
+      2393
     ],
-    "variant-stock-set.js": [
-      37872
+    "variant-pictures.css": [
+      82880
+    ],
+    "variant-pictures.js": [
+      1803
+    ],
+    "VariantImageWindow.js": [
+      2239
+    ],
+    "VariantMediaPickerModal.js": [
+      8484
     ],
     "view-tabs.css": [
-      11502
+      11462
     ],
     "view-tabs.js": [
-      11290
+      10942
     ],
     "WorkspaceInvitationsPrompt.js": [
-      2986
-    ],
-    "world-map.js": [
-      167759
+      2903
     ]
   }
 }
