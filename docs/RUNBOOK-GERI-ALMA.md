@@ -610,7 +610,11 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
   klasörünün `wal-delta` alt klasörüne yüklenir; Drive'ın sakladığı boyut ve MD5 yerel dosyayla tutmazsa kopya silinir ve sonraki
   turda yeniden gönderilir. Sağlaması tutmayan dosya gönderilmez, hata olarak kaydedilir. Tur tam set kopyasıyla aynı `OFFSITE1`
-  kilidini alır (kilit doluysa tur atlanır; iki worker kopyasında da tek gönderim); bir turda 10 dakikadan sonra yeni yükleme
+  kilidini alır (iki worker kopyasında da tek gönderim). Kilit doluysa tur 30 saniye bekler (2 sn arayla dener); hâlâ doluysa
+  (tam set kopyası sürüyor) atlanır ve worker logu "WAL delta turn skipped: the off-site copy lock stayed held for 30 s" yazar.
+  Tam set kopyasının dakikalık denetimi kopya zamanı gelmediyse kilide hiç dokunmaz, yalnız gerçek kopya için alır ve kilit
+  altında zamanı yeniden sorar (21 Aralık 2026'ya kadar her denetim kilidi tutuyor, aynı saniyede düşen artık turları
+  atlanıyordu). Kilit bağlantısı havuzdan alınmaz, kapanınca kilit hemen düşer; bir turda 10 dakikadan sonra yeni yükleme
   başlamaz, kalan dosyalar sonraki turu bekler; başlamış tek bir dosyanın süresi 60 dakikadır. Yani **bir artık turu kilidi en
   çok 70 dakika tutabilir (10 dk bütçe + 60 dk tek dosya) ve tam set kopyası o kadar gecikebilir** (ilk açılışta en yeni tabandan
   beri biriken WAL tek dosyada gelir; süresi ölçülmedi). Hangi artığın gönderildiği
