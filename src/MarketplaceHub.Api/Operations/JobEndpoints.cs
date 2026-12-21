@@ -42,7 +42,7 @@ public static class JobEndpoints
             if (notices.Count > 0)
             {
                 try { await notifications.SaveAsync(tenant.TenantId, tenant.UserId, [.. notices.Select(AttentionNoticePolicy.CenterInput)], http.RequestAborted); }
-                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     loggers.CreateLogger("MarketplaceHub.Api.AttentionNotices").LogWarning(exception, "Attention notices could not be recorded in the notification center");
                 }

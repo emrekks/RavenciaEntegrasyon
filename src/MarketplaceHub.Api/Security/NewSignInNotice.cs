@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
-using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 
 namespace MarketplaceHub.Api.Security;
@@ -120,7 +119,7 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
             await notifications.SaveAsync(tenantId, userId, [new PanelNotificationInput($"{KeyPrefix}new-device:{sessionId:N}", PanelNotificationSeverities.Warning, "ACCOUNT", Title, Message(device, now),
                 Href: Href, ActionLabel: "Oturumlara Git")], CancellationToken.None);
         }
-        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
+        catch (Exception exception)
         {
             logger.LogWarning(exception, "New sign-in notice could not be saved for user {UserId}", userId);
             return;

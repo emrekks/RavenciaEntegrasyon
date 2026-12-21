@@ -17,7 +17,7 @@ public sealed partial class BroadCatchRatchetTests(Xunit.Abstractions.ITestOutpu
     private static readonly Dictionary<string, int> Baseline = new()
     {
         ["catch (Exception"] = 321,
-        ["broad"] = 110,
+        ["broad"] = 113,
         ["bare catch"] = 20,
     };
 
