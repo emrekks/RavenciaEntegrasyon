@@ -1,42 +1,16 @@
-# Kuyruk Dağıtıcısına Geçiş ve Geri Dönüş (Kuyruk Faz 2)
+# Kuyruk Dağıtıcısı: Doğrulama Sorguları, Geri Dönüş Eşikleri ve Anahtarlar
 
-`Worker:LaneModel=dispatcher` geçişinin kontrol listesi, salt okunur doğrulama sorguları ve sayıyla yazılmış geri dönüş
-eşikleri. Modelin kendisi `docs/ISLEYIS-KILAVUZU.md` (İşlem Takibi › Şerit modeli ve dağıtıcı), geri dönüşün yayını
-`docs/RUNBOOK-GERI-ALMA.md` 2b.
+Dağıtıcı (`Worker:LaneModel=dispatcher`) 28 Kasım 2026'dan beri iki `appsettings.json` dosyasının varsayılanıdır. Bu runbook onun
+salt okunur doğrulama sorgularını, sayıyla yazılmış geri dönüş eşiklerini ve Kuyruk Faz 3 ve 4 anahtarlarını tutar. Modelin kendisi
+`docs/ISLEYIS-KILAVUZU.md` (İşlem Takibi › Şerit modeli ve dağıtıcı), geri dönüşün yayını `docs/RUNBOOK-GERI-ALMA.md` 2b; iki worker
+kopyasında yuvaların filo genelinde sayılması `docs/RUNBOOK-GERI-ALMA.md` §17.
 
-**Durum (28 Kas 2026):** önce karanlık yayın (dağıtıcı kodu, varsayılan `flexible`, 996b57876), ardından geçiş
-yayını: iki `appsettings.json` dosyasında `dispatcher` (bu satırla aynı commit). Geçişten sonra ne zaman neye bakılacağı
-2. bölümde, sorgular 3. bölümde.
+Sorgular canlıda yalnız `/prod-sql` ile (salt okunur rol, `BEGIN READ ONLY … ROLLBACK`) çalıştırılır; hiçbiri yazmaz. Bir
+değişiklikten sonra: ilk 10 dk `prod-logs logs worker --since 10m --grep -i dispatcher` ("dispatcher turn" hatası yok, Kuyruk ve
+Kota sayfası 11 şeridi gösteriyor) ve Q5; ilk saat Q1, Q2, Q4, Q5, Q6; 24 saat sonra Q1-Q6 tam pencere ve Q7 iki kez (60 sn arayla).
+Her worker açılışından sonraki 10 dk ayrı okunur.
 
-Sorgular canlıda yalnız `/prod-sql` ile (salt okunur rol, `BEGIN READ ONLY … ROLLBACK`)
-çalıştırılır; hiçbiri yazmaz.
-
-## 1. Geçişten önce
-
-1. Esnek modelin (bugünkü) referans ölçümü: geçişten bir gün önce aynı saatlerde 3. bölümdeki Q1-Q6'yı çalıştır, sonucu
-   `.local-docs/` altına kaydet. Referans okumalarının penceresi (Faz 1A'dan, 27 Kas'tan beri her bağlantının kendi
-   slotunda, İstanbul 06:00-10:00 = 03:00-07:00 UTC) ve her worker açılışından sonraki 10 dk ayrı sayılır: Q1 her pencereyi
-   ayrı verir (bkz. `params`).
-2. `bash .claude/skills/prod-logs/run.sh status`: worker ve api aynı sha'da, sağlıklı; `errors` son 1 saatte boş.
-3. Kuyruk sakinken geç (gece değil, normal iş saatinde ama toplu fatura ya da Tüm Ürünleri Çek sürmüyorken): sorun çıkarsa
-   gerçek yük altında görünsün, ama ilk dakikalar bir dalgaya denk gelmesin.
-4. Geçiş: `src/MarketplaceHub.Worker/appsettings.json` ve `src/MarketplaceHub.Api/appsettings.json` içinde
-   `"LaneModel": "dispatcher"` (ikisi aynı olmalı, bir test bunu ister), commit, `ship`. Veritabanı değişikliği yoktur.
-5. Geçiş anını (`flip_at`, worker konteynerinin başlama zamanı, `prod-logs status`) not al.
-6. Gün içindeki her worker açılışı (günde ~6 deploy) yeniden açılış dalgası getirir: açılış anları
-   `gh run list --workflow deploy.yml --created ">=<tarih>" --json updatedAt,conclusion` (başarılı deploy'ların bitişi) ve
-   `prod-logs status` (çalışan konteynerin başlangıcı) ile bulunur, Q1'in `worker_starts` dizisine yazılır.
-
-## 2. Geçişten sonra: ne zaman neye bakılır
-
-| Ne zaman | Ne |
-|---|---|
-| İlk 10 dk | `prod-logs logs worker --since 10m --grep -i dispatcher`: "dispatcher turn" hatası yok; Kuyruk ve Kota sayfası 11 şeridi gösteriyor; Q5'e (bekleyen ama başlamayan iş) elle bak |
-| İlk 1 saat | Q1, Q2, Q4, Q5, Q6; eşiklerden biri aşılırsa hemen geri dön (4. bölüm). Ayrıca izle: panelden tek tek başlatılan bir `PRICE_INVENTORY_SYNC` artık Pazaryerine Yazma'da (hedef 60 sn), başlama gecikmesine bak (Q1 yazma satırı); Q5'te "Elle Başlatılan Okuma" (acil) işi görünürse not al: ayrılmışı ve payı 0, yalnız boş ortak slotta çalışır |
-| İlk referans penceresi (ertesi sabah İstanbul 06:00-10:00 = 03:00-07:00 UTC) | Q1 ve Q3 bu pencere için ayrı; esnek modelin aynı penceresiyle karşılaştır |
-| 24 saat | Q1-Q6 tam pencere; Q7 iki kez (60 sn arayla) |
-
-## 3. Doğrulama sorguları (salt okunur)
+## 1. Doğrulama sorguları (salt okunur)
 
 Her sorgunun başındaki `params` satırında `flip_at` geçiş anıdır; `worker_starts` pencere içindeki bütün worker açılışlarıdır
 (geçiş dahil; her birinden sonraki 10 dk "acilis" diliminde ayrı sayılır, yeniden açılışta biriken işler eşiklere girmez);
@@ -199,7 +173,7 @@ SELECT clock_timestamp() AS sample_at, xact_commit, xact_rollback FROM pg_stat_d
 Tek çalıştırmada istatistik donmuş kalır: 60 sn arayla iki kez çalıştır, (ikinci `xact_commit` - birinci) / geçen saniye.
 Kuyruk boşken ölç. Replay: boşta esnek model ~1,5 sorgu/sn, dağıtıcı ~0,09 sorgu/sn.
 
-## 4. Geri dönüş eşikleri (biri aşılırsa geri dön)
+## 2. Geri dönüş eşikleri (biri aşılırsa geri dön)
 
 Geri dönüş: iki `appsettings.json` dosyasında `"LaneModel": "flexible"`, commit, `ship` (`docs/RUNBOOK-GERI-ALMA.md` 2b).
 Deploy penceresi (geçişten sonraki ilk 10 dk) eşiklere girmez; o pencere ayrı okunur ve esnek modelin bir yeniden
@@ -227,23 +201,7 @@ Kullanıcı'nın ikinci ayrılmış slotu kullanıcının olmadığı bir dalgad
 44 → 63 sn (en kötüsü 79 → 91 sn, hedef 300 sn), iade p95 62 → 70 sn; 300 faturalık toplu çalışmada toplu işlerin p50'si
 ~4 sn uzar.
 
-## 5. Kanıtın sınırları (replay, `QueueReplayTests`)
-
-- Esnek modelin 220 döngüsü tek iş parçacıklı bir pompada, hep aynı sırada çalışır: "bugün" sütunu bugünkü modelin olası
-  davranışlarından yalnız biridir; gerçek iş parçacıkları başka bir sırayla başka sayılar verebilir.
-- Kalibrasyon yalnız düşük yükte doğrulandı: canlı pencerede (27 Kas 13:33-19:43 UTC) aynı anda en çok 4 iş çalıştı (20 slotun
-  4'ü). Yoğun yükte replay ile canlının uyumu ölçülmedi.
-- İş içindeki kota beklemesi sabit çalışma sürelerinin içindedir (kalibrasyon penceresinde çalışma süresinin ~%60'ı); başka
-  bir eşzamanlılıkta bu beklemenin nasıl değişeceği modellenmedi.
-- Kira sorgusunun aday sınırı (kiracı başına ilk N iş) modellenmedi.
-- Kira gecikmesi: canlıda hiç beklemeden başlayan ilk denemelerde uyanmadan başlamaya kadar geçen süre (kira sorgusu dahil,
-  üst sınır) p50 2,7 ms, p90 5,5 ms, p95 7,2 ms (28 Kas, son 24 saat, n = 1787). Dağıtıcı tek tek kiraladığı için tavanı
-  1 / gecikme: p95'te ~140 kira/sn, replay'in yavaş senaryosundaki 40 ms'de 25 kira/sn. Canlıda son 7 günün en yoğun dakikası 14
-  iş (ölçülen: 30 iş/dk), açılışta biriken 300 iş p95 gecikmeyle ~2 sn, 40 ms ile ~12 sn kiralanır (boş kiralar hariç).
-- Tablo ayarı `ReplayStreams.Seeds` ile yapıldı; kabul bir kez de hiç kullanılmamış 5 tohumla (`FreshSeeds`) koşuldu, sonrasında
-  ayar değiştirilmedi.
-
-## 6. Kota Farkındalıklı Çalışma (Kuyruk Faz 3)
+## 3. Kota Farkındalıklı Çalışma (Kuyruk Faz 3)
 
 Anahtar: `Worker:QuotaAwareWork:Enabled`, yalnız `src/MarketplaceHub.Worker/appsettings.json` içinde (API kuyruk işi
 çalıştırmaz, okumaz; `production.env` worker'a ulaşmaz, değişiklik bir yayındır). Kodda varsayılan kapalı, worker dosyasında
@@ -276,7 +234,7 @@ bırakmada `handed back before its run` yazar (`prod-logs logs worker --grep "ha
 |---|---|
 | Herhangi bir kovada 429 / `*_RATE_LIMITED` > 0, ya da `LOCAL_QUOTA_WAIT` öncekinin 2 katından fazla | F4 |
 | Bir kovanın dakikalık isteği kod limitini aştı (Trendyol sipariş fg/bg hariç: öğrenilen kademe tabanı aşabilir) | F3b |
-| Sipariş okuma veya webhook başlama p95 değeri öncekinden 30 sn'den fazla uzun, ya da 4. bölümdeki Faz 2 eşikleri | F2, Q1, Q2 |
+| Sipariş okuma veya webhook başlama p95 değeri öncekinden 30 sn'den fazla uzun, ya da 2. bölümdeki Faz 2 eşikleri | F2, Q1, Q2 |
 | Parkta 300 sn'den uzun duran iş (PENDING, AttemptCount 0, hata kodu boş, kuyrukta takılı) | F5 |
 | `LEASE_EXPIRED` > 0 (açılıştan sonraki 10 dk hariç) | Q4 |
 | `/health/queues` 503 (en eski koşulabilir iş > 10 dk) | `prod-logs status` |
@@ -296,7 +254,7 @@ park süresi (`WaitQuotaHoldMs`) bekleme p95'ine girmez. Geri verme kaydı bir i
 slotta koşmaz: kayıt oturmadıysa kirası dolar ve kira toplayıcı işi geri verir (bir deneme harcanır). Kuyruk bekleme ölçümü
 (telemetri) iş gerçekten başladığında bir kez yazılır, park turunda yazılmaz.
 
-## 7. Kuyruk Faz 4 anahtarları (dayanıklılık, 28 Kas 2026)
+## 4. Kuyruk Faz 4 anahtarları (dayanıklılık, 28 Kas 2026)
 
 Dört anahtar, hepsi açık gönderilir; kapalı = Faz 4 öncesi davranış. Production `compose` bunları geçirmez: kapatmak bir
 yayındır (ilgili `appsettings.json` dosyasında değeri `false` yap, commit, `ship`). API'nin de okuduğu iki anahtar iki dosyada

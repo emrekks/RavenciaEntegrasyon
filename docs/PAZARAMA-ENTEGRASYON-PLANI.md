@@ -120,7 +120,7 @@ Bu plan N11 entegrasyonunda izlenen yolu izler (`docs/N11-ENTEGRASYON-PLANI.md`)
 N11 düzeninde, port başına bir `partial` dosya:
 
 - `PazaramaHttpClient.cs`: `IConnectionPort`, `IOrderPort`; tek yazma kapısı `WriteBlocked<T>`; REST gönderim, zarf çözümü (`success`, `messageCode`), hata eşleme.
-- `PazaramaTokenHandler.cs` (DelegatingHandler): bağlantı başına token önbelleği (1 saat, 5 dk erken yenileme, 401'de tek yenileme). Token ve sır loglanmaz; kayıtların `ToString`'i gizlenir.
+- `PazaramaTokenCache.cs`: bağlantı başına token önbelleği (1 saat, 5 dk erken yenileme, 401'de tek yenileme; token servisinin geçici hatası bir süre tutulur). Token ve sır loglanmaz; kayıtların `ToString`'i gizlenir.
 - `PazaramaAuthenticationHandler.cs`: şifreli kimliği çözer (`clientId`, `clientSecret`).
 - `PazaramaRateLimitHandler.cs`: paylaşılan PostgreSQL kovaları (N11 deseni), kovalar 5.6'da.
 - `PazaramaReferences.cs` (`IReferenceDataPort`): kategori ağacı, kategori özellikleri, markalar, şehirler, kargo firmaları.
@@ -161,16 +161,13 @@ Panel:
 
 - `PazaramaOrderHistoryPolicy`: ≤1 aylık pencereler, `endDate` hariç olduğu için bitiş +1 gün; numarayla okumada 6 ay.
 - `PazaramaPriceInventoryRules`: 2 ondalık, `listPrice >= salePrice > 0`, istek başına 3000, fiyat ve stok ayrı yük.
-- `PazaramaItemStatusPolicy`: kalem durum makinesi ve izinli geçişler (6.2).
-- `PazaramaRefundRejectPolicy`: gerekçe 1–12, görsel zorunluluğu (10 ve 11 hariç), ≤3 dosya, ≤5 MB.
+- İade reddi kuralları (gerekçe 1–12, görsel zorunluluğu 10 ve 11 hariç, ≤3 dosya, ≤5 MB) `PazaramaReturns.cs` içindedir; kalem durum geçişleri 6.2'de.
 
 ### 5.5 Bağlantı ayarları (`SettingsJson`)
 
-- `ExternalWritesEnabled` (varsayılan kapalı), `InvoiceCreationEnabled`.
-- `PazaramaCargoModel`: `CONTRACTED` (kullanıcı kararı; `OWN` yalnız ileride gerekirse açılır) — durum akışını ve "Kargoya verildi" aksiyonunu belirler.
-- `PazaramaDefaultCargoCompanyId`, `PazaramaDefaultSellerAddressId` (paket işlemleri için; boşsa Pazarama varsayılanı).
-- `PazaramaDefaultDesi` (üründe desi yoksa).
-- `SellerId` (bağlantı testinde okunur, katalog aramada gerekir).
+Yalnız `ExternalWritesEnabled` ve `InvoiceCreationEnabled` (ikisi de varsayılan kapalı; `MarketplaceConnectionService.cs` ›
+`PazaramaConnectionSettings`). Anlaşmalı kargo (kullanıcı kararı, §2) bir ayar değildir: durum akışı ve "Kargoya verildi" aksiyonu
+ona göre yazılıdır.
 
 ### 5.6 Hız sınırı kovaları (başlangıç değerleri)
 
@@ -197,7 +194,7 @@ Okuma işleri Pazarama'ya özel adlarla (`ForPlatform`), yazma işleri ortak tip
 | `PAZARAMA_ORDER_SYNC` | Özel | 60 sn (`ORDERS`): son 2 günün sipariş tarihi penceresi + 15 dk örtüşme |
 | `PAZARAMA_ORDER_RECOVERY_SYNC` | Özel | 15 dk; geriye 1 aylık pencereler, ilk kurulumda 3 ay |
 | `PAZARAMA_ORDER_STATUS_SYNC` | Özel | 3 dk (`ORDER_LIFECYCLE`): açık siparişler numarayla (sipariş tarihi filtresi durum değişikliğini yakalamaz) |
-| `PAZARAMA_RETURN_SYNC` | Özel | 3 dk (`RETURNS`) + iptal talepleri |
+| `RETURN_SYNC` | Ortak (adaptöre bağlantının port yönlendirmesiyle gider) | 3 dk (`RETURNS`) + iptal talepleri |
 | `MARKETPLACE_QUESTION_SYNC` | Ortak | 2 dk |
 | `PRICE_INVENTORY_SYNC`, `STOCK_PROJECTION_DISPATCH`, stok uzlaştırma | Ortak | Mevcut |
 | Ürün açma / onay takibi / arşiv (satışa kapat) | Ortak | Mevcut |
