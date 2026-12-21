@@ -77,9 +77,10 @@ describe('İş Takibi model rows', () => {
   it('asks the server for model rows and shows a model’s cards of one send as one row whose failure shows', () => {
     const page = calls.find(path => path.startsWith('/jobs/page?'))!
     expect(new URLSearchParams(page.slice(page.indexOf('?') + 1)).get('groupBy')).toBe('model')
-    // The Hata view lists the failures marked as seen too (owner, 1 Dec 2026: no "Görülenler" switch, no filter).
-    expect(new URLSearchParams(page.slice(page.indexOf('?') + 1)).has('unseen')).toBe(false)
-    expect(container.querySelector('.jobs-ack-view')).toBeNull()
+    // The Hata view lists the failures marked as seen too (owner, 1 Dec 2026). The owner asked again on 21 Dec 2026 for
+    // "Görülenleri Gizle": a switch that is off by default, so the list still asks for every job.
+    expect(new URLSearchParams(page.slice(page.indexOf('?') + 1)).has('hideSeen')).toBe(false)
+    expect(container.querySelector<HTMLInputElement>('.jobs-seen-toggle input')!.checked).toBe(false)
     const rows = container.querySelectorAll('.jobs-reference-row')
     expect(rows).toHaveLength(1)
     const row = rows[0]

@@ -67,6 +67,34 @@ public static class JobAcknowledgements
         return ServiceResult<JobAcknowledgeResult>.Ok(new(marked, unchanged, ids.Length - marked - unchanged));
     }
 
+    // "Tümü Görüldü" (owner, 21 Dec 2026): every unseen failed job the list's filters hold, newest first, in
+    // batches of MaximumJobs through the same mark as one job (audit row, bell alerts), at most MaximumMatching per request.
+    // Only the tenant's jobs are read (FilteredJobs); a repeat finds nothing unseen and marks nothing.
+    public static async Task<ServiceResult<JobAcknowledgeMatchingResult>> MarkMatchingAsync(AppDbContext db, Guid tenantId, Guid userId, JobListQuery query, DateTimeOffset now, string correlationId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(query);
+        // The filters alone pick the jobs: no ids, no paging, no search, no model rows.
+        var filtered = JobOperationsService.FilteredJobs(db, tenantId, query with { Ids = null, Search = null, After = null, GroupByModel = false, HideSeen = false });
+        if (filtered is null) return ServiceResult<JobAcknowledgeMatchingResult>.Ok(new(0, false));
+        var failed = SeenMarks.JobStatuses;
+        var unseen = filtered.Where(job => failed.Contains(job.Status)).Where(SeenMarks.JobUnseen(db));
+        var marked = 0;
+        while (marked < JobAcknowledgeMatchingResult.MaximumMatching)
+        {
+            var take = Math.Min(JobAcknowledgeCommand.MaximumJobs, JobAcknowledgeMatchingResult.MaximumMatching - marked);
+            var ids = await unseen.OrderByDescending(job => job.CreatedAt).ThenByDescending(job => job.Id).Select(job => job.Id).Take(take).ToArrayAsync(cancellationToken);
+            if (ids.Length == 0) return ServiceResult<JobAcknowledgeMatchingResult>.Ok(new(marked, false));
+            var batch = await MarkAsync(db, tenantId, userId, new(ids), now, correlationId, cancellationToken);
+            if (!batch.Succeeded) return ServiceResult<JobAcknowledgeMatchingResult>.Fail(batch.Error!.Code, batch.Error.Message, batch.Error.Status);
+            db.ChangeTracker.Clear();
+            // A batch that marks nothing would be read again and again (a job whose mark cannot hold): stop.
+            if (batch.Value!.Marked == 0) return ServiceResult<JobAcknowledgeMatchingResult>.Ok(new(marked, false));
+            marked += batch.Value.Marked;
+        }
+        return ServiceResult<JobAcknowledgeMatchingResult>.Ok(new(marked, await unseen.AnyAsync(cancellationToken)));
+    }
+
     public static async Task<ServiceResult<JobAcknowledgeClearResult>> ClearAsync(AppDbContext db, Guid tenantId, Guid userId, JobAcknowledgeCommand command, DateTimeOffset now, string correlationId, CancellationToken cancellationToken)
     {
         if (Selection(command) is not { } ids)
