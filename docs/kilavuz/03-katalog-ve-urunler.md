@@ -802,6 +802,13 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
+- **Hepsiburada'da onayı okunamamış kendi ürünümüz** (sahip, 21 Ara 2026; `OwnCreatedListingLinks.cs` › `OwnCreatedListingLinks`): panelin
+  oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa,
+  gece ürün doğrulama taraması mağazanın listesinde tam o stok kodunu tek bir HB SKU ile görünce bağı onay okuması gibi yazar
+  (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
+  (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
+  bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
+  Neden: 1 Aralık'ta oluşturulan RYP003T 2XL bedenleri (6 beden) Hepsiburada'da vardı ama bağsızdı ve 5 onay kontrolü incelemede kaldı.
 - Toplu: Ürünler › **Platformlara Yayınla**; tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
 
 **Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan

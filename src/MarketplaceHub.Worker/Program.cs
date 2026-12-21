@@ -33,8 +33,6 @@ builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Files.ProductMed
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteStateSeeder>();
 // Offer write model: once an hour, the ACTIVE offers the model never sends because they have no marketplace code (a log line).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteCodeScanner>();
-// ARC-010 phase 1: once a day the shared reference store against the connections' own lists (off unless References:SharedStore:Verify).
-builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceVerifierService>();
 // ARC-010: once a start, the lists the connections already hold copied into the shared reference store (idempotent, off with
 // References:SharedStore:Writes; outside the reference read window).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceBackfillService>();

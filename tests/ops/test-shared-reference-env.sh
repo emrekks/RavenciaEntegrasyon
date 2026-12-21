@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The shared reference store switches (ARC-010: References:SharedStore:Writes, :Verify and :Reads) reach api and worker through
+# The shared reference store switches (ARC-010: References:SharedStore:Writes, :Reads and :ConnectionWrites; :Verify went with D7) reach api and worker through
 # compose's shared environment list (compose passes only the variables it names); production.env's value arrives through
-# --env-file. Each defaults to empty, which the code reads as its default (all three on: Writes and Verify since 19 Dec 2026, Reads since 20 Dec;
+# --env-file. Each defaults to empty, which the code reads as its default (Writes on since 19 Dec 2026, Reads since 20 Dec, ConnectionWrites off since D6;
 # SharedReferenceStore.IsOn: a readable "true" or "false" decides, anything else is the default).
 set -Eeuo pipefail
 
@@ -16,18 +16,15 @@ production="$(cat "$compose")"
 # shellcheck disable=SC2016
 assert_contains "$production" 'References__SharedStore__Writes: "${MARKETPLACEHUB_SHARED_REFERENCE_WRITES:-}"' "writes switch default empty"
 # shellcheck disable=SC2016
-assert_contains "$production" 'References__SharedStore__Verify: "${MARKETPLACEHUB_SHARED_REFERENCE_VERIFY:-}"' "verify switch default empty"
-# shellcheck disable=SC2016
 assert_contains "$production" 'References__SharedStore__Reads: "${MARKETPLACEHUB_SHARED_REFERENCE_READS:-}"' "reads switch default empty"
 # shellcheck disable=SC2016
 assert_contains "$production" 'References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"' "connection writes switch default empty"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs")" '"References:SharedStore:Writes"' "writes code key matches the compose variable"
-assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceVerifier.cs")" '"References:SharedStore:Verify"' "verify code key matches the compose variable"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceReads.cs")" '"References:SharedStore:Reads"' "reads code key matches the compose variable"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs")" '"References:SharedStore:ConnectionWrites"' "connection writes code key matches the compose variable"
 # The lines sit inside the list api and worker merge (<<: *production_environment), before the api service starts.
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
-for key in References__SharedStore__Writes References__SharedStore__Verify References__SharedStore__Reads References__SharedStore__ConnectionWrites; do
+for key in References__SharedStore__Writes References__SharedStore__Reads References__SharedStore__ConnectionWrites; do
   line="$(grep -n "$key" "$compose" | head -n 1 | cut -d: -f1)"
   assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "$key is in the shared environment list"
 done
