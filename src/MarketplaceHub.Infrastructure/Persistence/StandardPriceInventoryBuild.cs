@@ -43,7 +43,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // for a variant published from the panel and never imported.
         var isShopify = string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
         var read = await ReadStandardRowsAsync(scope, isHepsiburada, isShopify, cancellationToken);
-        if (read.Flow == BuildFlow.Stop) return read.Result!;
+        if (read.Stops) return read.Answer;
         var (rows, missingInventory) = read.Value;
 
         var lines = new List<PriceInventoryPushLine>();
@@ -76,7 +76,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
 
     // The rows of a Trendyol, Hepsiburada or Shopify build: the variants published from the panel (LIVE listing rows), then the
     // imported ones without listing rows. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
-    private async Task<BuildStage<StandardRows>> ReadStandardRowsAsync(StandardScope scope, bool isHepsiburada, bool isShopify, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<PriceInventoryDraft>, StandardRows>> ReadStandardRowsAsync(StandardScope scope, bool isHepsiburada, bool isShopify, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, variantId, productScope, variantScoped, resend) = (scope.TenantId, scope.ConnectionId, scope.VariantId, scope.ProductScope, scope.VariantScoped, scope.Resend);
         var published = await (from offer in db.ChannelOffers.AsNoTracking()
@@ -154,12 +154,12 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
                 isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));
         }
-        if (rows.Count == 0 && skippedByHealth > 0) return BuildStage<StandardRows>.Stop(NoChanges([]));
+        if (rows.Count == 0 && skippedByHealth > 0) return StageOutcome.Stop(NoChanges([]));
         if (rows.Count == 0)
-            return BuildStage<StandardRows>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422));
+            return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422));
         var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
-        if (missingInventory.Count == rows.Count) return BuildStage<StandardRows>.Stop(MissingInventory(missingInventory));
-        return BuildStage<StandardRows>.Continue(new(rows, missingInventory));
+        if (missingInventory.Count == rows.Count) return StageOutcome.Stop(MissingInventory(missingInventory));
+        return StageOutcome.Continue(new StandardRows(rows, missingInventory));
     }
 
     // One row of a Trendyol, Hepsiburada or Shopify build: a line added, the row settled or left out (Skip), or the build refused

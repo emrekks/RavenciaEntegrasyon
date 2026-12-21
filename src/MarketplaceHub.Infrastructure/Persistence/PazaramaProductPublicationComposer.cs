@@ -39,26 +39,18 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
 
         // The stages below run in this order; each goes on to the next or stops the build with its refusal.
         var state = new PazaramaDraftState(tenantId, productId, connectionId, product, profile, onlyUnsentVariants);
-        if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Refusal;
-        if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Refusal;
-        if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Refusal;
-        if (await LoadMediaAndTextsAsync(state, cancellationToken) is { Stops: true } texts) return texts.Refusal;
+        if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Answer;
+        if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Answer;
+        if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Answer;
+        if (await LoadMediaAndTextsAsync(state, cancellationToken) is { Stops: true } texts) return texts.Answer;
         return await ComposeProductsAsync(state, cancellationToken);
     }
 
-    // Where a stage leaves the build: Continue goes on to the next stage, a refusal (a failed ServiceResult, converted
-    // implicitly so each stage returns its Fail(...) as before) stops it with that refusal.
-    private readonly struct Stage
-    {
-        // Only a refusal stops a stage: a succeeded result here would end the build silently with no draft, so it throws.
-        private Stage(ServiceResult<ProductPublicationDraft> refusal) => (Stops, Refusal) = (true, refusal.Succeeded
-            ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return Stage.Continue to go on.")
-            : refusal);
-        public bool Stops { get; }
-        public ServiceResult<ProductPublicationDraft> Refusal { get; }
-        public static Stage Continue => default;
-        public static implicit operator Stage(ServiceResult<ProductPublicationDraft> refusal) => new(refusal);
-    }
+    // Where a stage leaves the build (StageOutcome): StageOutcome.Continue() goes on to the next stage, Stop(refusal) ends it
+    // with that refusal. Only a refusal stops a stage: a succeeded result here would end the build silently with no draft, so it throws.
+    private static StageStop<ServiceResult<ProductPublicationDraft>> Stop(ServiceResult<ProductPublicationDraft> refusal) => StageOutcome.Stop(refusal.Succeeded
+        ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue() to go on.")
+        : refusal);
 
     private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
     private sealed record MediaRow(Guid? VariantId, Guid Id, string Classification, string RelativePath);
@@ -102,7 +94,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
 
     // The category (a leaf) and brand mappings of the current snapshots, the attribute snapshot and mappings (GUID ids),
     // the required attributes mapped or filled by a default, and the connection's defaults.
-    private async Task<Stage> CheckMappingsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> CheckMappingsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, product, profile) = (state.TenantId, state.ConnectionId, state.Product, state.Profile);
         var categoryMapping = product.CategoryId is Guid categoryId
@@ -113,15 +105,15 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Pazarama", cancellationToken), "categoryId");
+        if (categoryMapping is null) return Stop(Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Pazarama", cancellationToken), "categoryId"));
         if (!Guid.TryParse(categoryMapping.ExternalId, out var remoteCategoryId) || remoteCategoryId == Guid.Empty)
-            return Fail("CATEGORY_MAPPING_INVALID", "Pazarama kategori kimliği bir GUID olmalıdır.", "categoryId");
+            return Stop(Fail("CATEGORY_MAPPING_INVALID", "Pazarama kategori kimliği bir GUID olmalıdır.", "categoryId"));
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
+            return Stop(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409));
         if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
-            return Fail("CATEGORY_LEAF_REQUIRED", "Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
+            return Stop(Fail("CATEGORY_LEAF_REQUIRED", "Pazarama'da ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId"));
 
         var brandMapping = product.BrandId is Guid brandId
             ? await db.BrandMappings.AsNoTracking()
@@ -131,31 +123,31 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (brandMapping is null) return Fail("BRAND_MAPPING_REQUIRED",
+        if (brandMapping is null) return Stop(Fail("BRAND_MAPPING_REQUIRED",
             "Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın.",
-            "brandId");
+            "brandId"));
         if (!Guid.TryParse(brandMapping.ExternalId, out var remoteBrandId) || remoteBrandId == Guid.Empty)
-            return Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama marka kimliği bir GUID olmalıdır.", "brandId");
+            return Stop(Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama marka kimliği bir GUID olmalıdır.", "brandId"));
         if (!string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki marka, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409);
+            return Stop(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki marka, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409));
 
         var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
-        if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir.");
+        if (categorySnapshot is null) return Stop(Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir."));
         var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
-            return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Pazarama", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
+            return Stop(await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Pazarama", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken));
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.OrdinalIgnoreCase);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
         foreach (var mapping in attributeMappings)
         {
-            if (!remoteById.ContainsKey(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.", status: 409);
-            if (!Guid.TryParse(mapping.ExternalId, out _)) return Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama özellik kimlikleri GUID olmalıdır.");
+            if (!remoteById.ContainsKey(mapping.ExternalId)) return Stop(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.", status: 409));
+            if (!Guid.TryParse(mapping.ExternalId, out _)) return Stop(Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama özellik kimlikleri GUID olmalıdır."));
         }
         var missingRequiredExternalIds = RequiredAttributeMappingPolicy.FindMissingExternalIds(
             categorySnapshot.Id,
@@ -163,15 +155,15 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             attributeMappings.Select(x => new RequiredAttributeMappingReference(x.SnapshotId, x.ExternalId)));
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId)))
-            return Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Pazarama özelliği '{required.Name}' eşlenmemiş.");
+            return Stop(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Pazarama özelliği '{required.Name}' eşlenmemiş."));
         (state.CategoryMapping, state.BrandMapping, state.RemoteCategoryId, state.RemoteBrandId) = (categoryMapping, brandMapping, remoteCategoryId, remoteBrandId);
         (state.RemoteAttributes, state.RemoteById, state.MappingsByLocalId, state.AttributeDefaults) = (remoteAttributes, remoteById, mappingsByLocalId, attributeDefaults);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The mapped attribute values, the group code, and the variants this send carries (an adding send only the ones not
     // there yet) with usable, unique barcodes and stock codes.
-    private async Task<Stage> SelectVariantsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> SelectVariantsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, product, mappingsByLocalId) = (state.TenantId, state.ProductId, state.ConnectionId, state.Product, state.MappingsByLocalId);
         // A panel attribute the marketplace category has no field for (Cep on Hepsiburada Bluz) is not sent: only mapped
@@ -179,18 +171,18 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var assignments = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(cancellationToken))
             .Where(x => mappingsByLocalId.ContainsKey(x.AttributeId)).ToList();
         var cardVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (cardVariants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
+        if (cardVariants.Count == 0) return Stop(Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir."));
         // groupCode comes from the whole card, so the variants a matched card adds join its Pazarama group: the group the
         // card's product link records ("group:<code>", read from Pazarama), else the one the panel derives from the model code.
         // KATALOG-14 phase D5b: the model's code (EffectiveCatalog.CardModelCodesAsync).
         var modelCodes = await EffectiveCatalog.CardModelCodesAsync(db, tenantId, productId, cardVariants.Select(x => x.ModelCode), cancellationToken);
-        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0])) return Fail("MODEL_CODE_REQUIRED", "Pazarama varyant grubu tek bir ortak model kodu kullanmalıdır.");
+        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0])) return Stop(Fail("MODEL_CODE_REQUIRED", "Pazarama varyant grubu tek bir ortak model kodu kullanmalıdır."));
         var groupCode = GroupCode(modelCodes[0]!);
         var variants = cardVariants;
         if (state.OnlyUnsentVariants)
         {
             var present = await PublicationUnsentVariants.PresentAsync(db, tenantId, connectionId, [.. cardVariants.Select(x => x.Id)], cancellationToken);
-            if (PublicationUnsentVariants.Unsent(cardVariants, x => x.Id, present) is not { } unsent) return Fail("PRODUCT_ALREADY_LIVE", PublicationUnsentVariants.AllPresentMessage("Pazarama"), status: 409);
+            if (PublicationUnsentVariants.Unsent(cardVariants, x => x.Id, present) is not { } unsent) return Stop(Fail("PRODUCT_ALREADY_LIVE", PublicationUnsentVariants.AllPresentMessage("Pazarama"), status: 409));
             variants = [.. unsent];
             if (present.Count > 0 && ExistingGroupCode(await db.MarketplaceProductLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId)
@@ -203,20 +195,21 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             && await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, product.FamilyId, cancellationToken) is { } modelLink
             && ExistingGroupCode([modelLink.ExternalId]) is { } modelGroup)
             groupCode = modelGroup;
-        if (variants.Count > PazaramaProductPayloadRules.MaxProductsPerRequest) return Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", $"Tek Pazarama ürün açma isteğinde en fazla {PazaramaProductPayloadRules.MaxProductsPerRequest} varyant gönderilebilir.");
-        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Barcode) || x.Barcode.Trim().Length > 500)) return Fail("BARCODE_REQUIRED", "Pazarama ürün açma için her varyantın barkodu (en fazla 500 karakter) olmalıdır.");
-        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Sku) || x.Sku.Trim().Length > 100)) return Fail("STOCK_CODE_INVALID", "Pazarama stok kodu olarak kullanılan SKU boş olmamalı ve en fazla 100 karakter olmalıdır.");
-        if (variants.Select(x => x.Barcode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count) return Fail("BARCODE_DUPLICATE", "Pazarama ürün açma isteğindeki barkodlar benzersiz olmalıdır.");
+        if (variants.Count > PazaramaProductPayloadRules.MaxProductsPerRequest)
+            return Stop(Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", $"Tek Pazarama ürün açma isteğinde en fazla {PazaramaProductPayloadRules.MaxProductsPerRequest} varyant gönderilebilir."));
+        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Barcode) || x.Barcode.Trim().Length > 500)) return Stop(Fail("BARCODE_REQUIRED", "Pazarama ürün açma için her varyantın barkodu (en fazla 500 karakter) olmalıdır."));
+        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Sku) || x.Sku.Trim().Length > 100)) return Stop(Fail("STOCK_CODE_INVALID", "Pazarama stok kodu olarak kullanılan SKU boş olmamalı ve en fazla 100 karakter olmalıdır."));
+        if (variants.Select(x => x.Barcode!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count) return Stop(Fail("BARCODE_DUPLICATE", "Pazarama ürün açma isteğindeki barkodlar benzersiz olmalıdır."));
         // Pazarama keys a listing by its barcode (the variant link carries it).
         var publishedBarcodes = variants.Select(x => x.Barcode!.Trim()).ToArray();
         if (await ProductPublicationComposer.ConnectionDuplicateAsync(db, tenantId, connectionId, variants.Select(x => x.Id).ToArray(), publishedBarcodes, publishedBarcodes, cancellationToken) is { } takenBarcode)
-            return Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409);
+            return Stop(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409));
         (state.Assignments, state.CardVariants, state.GroupCode, state.Variants) = (assignments, cardVariants, groupCode, variants);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The variants' options, the mapped panel attributes and values, and every variant's Pazarama price and MAIN stock.
-    private async Task<Stage> LoadSalesDataAsync(PazaramaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> LoadSalesDataAsync(PazaramaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, mappingsByLocalId, variants) = (state.TenantId, state.ProductId, state.ConnectionId, state.MappingsByLocalId, state.Variants);
         var variantIds = variants.Select(x => x.Id).ToArray();
@@ -229,14 +222,14 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
-        if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin Pazarama fiyat teklifi gerekir.");
-        if (inventories.Count != variants.Count) return Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.");
+        if (offers.Count != variants.Count) return Stop(Fail("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin Pazarama fiyat teklifi gerekir."));
+        if (inventories.Count != variants.Count) return Stop(Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir."));
         (state.OptionRows, state.LocalAttributes, state.LocalValues, state.Offers, state.Inventories) = (optionRows, localAttributes, localValues, offers, inventories);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The card's pictures (the model's size chart, the colour rule), and the title and description sent.
-    private async Task<Stage> LoadMediaAndTextsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> LoadMediaAndTextsAsync(PazaramaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, product, profile, cardVariants) = (state.TenantId, state.ProductId, state.Product, state.Profile, state.CardVariants);
         var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, cardVariants, cancellationToken);
@@ -252,10 +245,10 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var chartRow = modelChart is null ? null : new MediaRow(null, modelChart.Id, modelChart.Classification, modelChart.RelativePath);
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
-        if (title.Length is < 1 or > MaxNameLength) return Fail("PRODUCT_TITLE_INVALID", $"Pazarama ürün adı 1-{MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title");
-        if (description.Length == 0) return Fail("PRODUCT_DESCRIPTION_INVALID", "Pazarama ürün açıklaması boş olamaz.");
+        if (title.Length is < 1 or > MaxNameLength) return Stop(Fail("PRODUCT_TITLE_INVALID", $"Pazarama ürün adı 1-{MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title"));
+        if (description.Length == 0) return Stop(Fail("PRODUCT_DESCRIPTION_INVALID", "Pazarama ürün açıklaması boş olamaz."));
         (state.SizeChartAssetId, state.Colours, state.Media, state.ChartRow, state.Title, state.Description) = (sizeChartAssetId, colours, media, chartRow, title, description);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // One product per variant, in order: its price, VAT, desi and pictures, its assigned attributes, its options, then the
@@ -289,9 +282,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir.");
             if (imageUrls.Any(url => url.Length > 500)) return Fail("PRODUCT_MEDIA_URL_TOO_LONG", $"'{variant.Sku}' için görsel adresleri en fazla 500 karakter olabilir.");
 
-            if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Refusal;
-            if (await AddOptionAttributesAsync(state, variant, cancellationToken) is { Stops: true } options) return options.Refusal;
-            if (AddFilledAttributes(state, variant) is { Stops: true } filled) return filled.Refusal;
+            if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Answer;
+            if (await AddOptionAttributesAsync(state, variant, cancellationToken) is { Stops: true } options) return options.Answer;
+            if (AddFilledAttributes(state, variant) is { Stops: true } filled) return filled.Answer;
 
             var quantity = PazaramaPriceInventoryRules.Quantity(inventories[variant.Id].Available - offer.SafetyStock);
             drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)offer.VatRate, listPrice, salePrice, imageUrls, state.Attributes));
@@ -305,69 +298,69 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
     }
 
     // The card's (or the variant's own) attribute values, each by its mapped Pazarama value id.
-    private async Task<Stage> AddAssignedAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddAssignedAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId, remoteById, localValues) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId, state.RemoteById, state.LocalValues);
         var attributes = state.Attributes = new List<PazaramaAttributeDraft>();
         var emittedIds = state.EmittedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in VariantAttributeAssignments.ForVariant(state.Assignments, variant.Id))
         {
-            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Pazarama eşlemesi bulunamadı.");
+            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Stop(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Pazarama eşlemesi bulunamadı."));
             // A panel attribute mapped to several fields of the category fills each through that field's own value mapping.
             var values = group.ToList();
             foreach (var mapping in mappings)
             {
                 var remote = remoteById[mapping.ExternalId];
-                if (values.Count > 1) return Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"Pazarama '{remote.Name}' özelliği için tek değer kabul eder.");
-                if (values[0].ValueId is not Guid valueId) return Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"Pazarama '{remote.Name}' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı.");
+                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"Pazarama '{remote.Name}' özelliği için tek değer kabul eder."));
+                if (values[0].ValueId is not Guid valueId) return Stop(Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"Pazarama '{remote.Name}' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı."));
                 var localValue = localValues.FirstOrDefault(value => value.AttributeId == values[0].AttributeId && value.Id == valueId);
-                if (localValue is null) return Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen yerel değer bulunamadı.");
+                if (localValue is null) return Stop(Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen yerel değer bulunamadı."));
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, valueId, localValue.Value, cancellationToken);
-                if (!mapped.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, remote.Name, mappings.Count > 1);
-                if (!emittedIds.Add(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409);
+                if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, remote.Name, mappings.Count > 1));
+                if (!emittedIds.Add(mapping.ExternalId)) return Stop(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409));
                 attributes.Add(new(mapping.ExternalId, mapped.Value!));
             }
         }
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The variant's options (Renk, Beden), each by its mapped value id; an option replaces an assigned value of the field.
-    private async Task<Stage> AddOptionAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddOptionAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localAttributes, localValues, attributes, emittedIds) = (state.RemoteById, state.LocalAttributes, state.LocalValues, state.Attributes, state.EmittedIds);
         foreach (var option in state.OptionRows.Where(x => x.VariantId == variant.Id).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase))
         {
             var localAttribute = localAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
-            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Pazarama özellik eşlemesi gerekir.");
+            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Pazarama özellik eşlemesi gerekir."));
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.");
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı."));
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
-                if (localValue is null) return Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir.");
+                if (localValue is null) return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir."));
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
-                if (!mapped.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several);
+                if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several));
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
                 if (!emittedIds.Add(optionMapping.ExternalId)) attributes.RemoveAll(attribute => string.Equals(attribute.AttributeId, optionMapping.ExternalId, StringComparison.OrdinalIgnoreCase));
                 attributes.Add(new(optionMapping.ExternalId, mapped.Value!));
             }
         }
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The connection defaults fill what the product left empty; then every required attribute must be there.
-    private static Stage AddFilledAttributes(PazaramaDraftState state, CatalogVariant variant)
+    private static StageOutcome<ServiceResult<ProductPublicationDraft>> AddFilledAttributes(PazaramaDraftState state, CatalogVariant variant)
     {
         var (attributes, emittedIds) = (state.Attributes, state.EmittedIds);
         foreach (var (attributeId, defaultAttribute) in state.AttributeDefaults.OrderBy(entry => entry.Key, StringComparer.Ordinal))
             if (emittedIds.Add(attributeId)) attributes.Add(defaultAttribute);
 
         var missingRequired = state.RemoteAttributes.Where(x => x.IsRequired == true && !emittedIds.Contains(x.ExternalId)).Select(x => x.Name).ToList();
-        if (missingRequired.Count > 0) return Fail("REQUIRED_ATTRIBUTE_MISSING",
-            $"'{variant.Sku}' için Pazarama'nın zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın.");
-        return Stage.Continue;
+        if (missingRequired.Count > 0) return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING",
+            $"'{variant.Sku}' için Pazarama'nın zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın."));
+        return StageOutcome.Continue();
     }
 
     // The Pazarama body: {"products":[...]}; prices carry two decimals and the currency is TRY.

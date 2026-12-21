@@ -37,9 +37,9 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
     {
         var partial = await PttAvmPartialSendAsync(tenantId, connectionId, automatic, resend, partialOnly, cancellationToken);
         var scoped = await PttAvmScopeAsync(tenantId, variantId, productId, resend, cancellationToken);
-        if (scoped.Flow == BuildFlow.Stop) return scoped.Result!;
-        var read = await ReadPttAvmRowsAsync(tenantId, connectionId, scoped.Value, variantScoped, cancellationToken);
-        if (read.Flow == BuildFlow.Stop) return read.Result!;
+        if (scoped.Stops) return scoped.Answer;
+        var read = await ReadPttAvmRowsAsync(tenantId, connectionId, scoped.Value.ProductIds, variantScoped, cancellationToken);
+        if (read.Stops) return read.Answer;
         var (rows, missingInventory) = (read.Value.Rows, read.Value.MissingInventory);
         var productIds = rows.Select(row => row.Variant.ProductId).Distinct().ToArray();
         var codes = await PttAvmProductCodesAsync(tenantId, connectionId, rows, productIds, cancellationToken);
@@ -126,15 +126,18 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         return new(partialCounters, partialAllowed, partialLimit);
     }
 
+    // The products a PTT AVM build reads, held in a struct so a null ProductIds (the whole connection) is a value the stage goes on with.
+    private readonly record struct PttAvmScope(Guid[]? ProductIds);
+
     // The panel products a PTT AVM build reads (null: the whole connection). Stop: the variant to send is not known.
-    private async Task<BuildStage<Guid[]?>> PttAvmScopeAsync(Guid tenantId, Guid? variantId, Guid? productId, Guid[]? resend, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<PriceInventoryDraft>, PttAvmScope>> PttAvmScopeAsync(Guid tenantId, Guid? variantId, Guid? productId, Guid[]? resend, CancellationToken cancellationToken)
     {
         // One variant is priced against its whole product, so a single-variant send reads the product's offers.
         if (variantId is { } onlyVariant)
         {
             productId = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == onlyVariant).Select(x => (Guid?)x.ProductId).SingleOrDefaultAsync(cancellationToken);
             if (productId is null)
-                return BuildStage<Guid[]?>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
+                return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
         }
         // A product send covers its model's other panel products (one per colour) too: they are one PTT AVM product.
         Guid[]? scope = null;
@@ -152,11 +155,11 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             scope = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCode != null && models.Contains(x.ModelCode)).Select(x => x.ProductId).Distinct().ToArrayAsync(cancellationToken);
             scope = scope.Append(onlyProduct).Distinct().ToArray();
         }
-        return BuildStage<Guid[]?>.Continue(scope);
+        return StageOutcome.Continue(new PttAvmScope(scope));
     }
 
     // The PTT AVM rows of the scope, by product. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
-    private async Task<BuildStage<PttAvmRows>> ReadPttAvmRowsAsync(Guid tenantId, Guid connectionId, Guid[]? scope, bool variantScoped, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<PriceInventoryDraft>, PttAvmRows>> ReadPttAvmRowsAsync(Guid tenantId, Guid connectionId, Guid[]? scope, bool variantScoped, CancellationToken cancellationToken)
     {
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
                           join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
@@ -169,12 +172,12 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                           select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus))
             .ToListAsync(cancellationToken);
         // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends.
-        if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return BuildStage<PttAvmRows>.Stop(NoChanges([]));
+        if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
         if (rows.Count == 0)
-            return BuildStage<PttAvmRows>.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
+            return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
         var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
-        if (missingInventory.Count == rows.Count) return BuildStage<PttAvmRows>.Stop(MissingInventory(missingInventory));
-        return BuildStage<PttAvmRows>.Continue(new(rows, missingInventory));
+        if (missingInventory.Count == rows.Count) return StageOutcome.Stop(MissingInventory(missingInventory));
+        return StageOutcome.Continue(new PttAvmRows(rows, missingInventory));
     }
 
     private async Task<PttAvmProductCodes> PttAvmProductCodesAsync(Guid tenantId, Guid connectionId, List<PttAvmRow> rows, Guid[] productIds, CancellationToken cancellationToken)
@@ -216,7 +219,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         var (invalid, resend, items, lines, sentBarcodes) = (context.Invalid, context.Resend, context.Items, context.Lines, context.SentBarcodes);
         if (PttAvmResendGate(context, group).Flow == BuildFlow.Skip) return BuildStep.Skip;
         var pricedProduct = PricePttAvmProduct(context, group);
-        if (pricedProduct.Flow == BuildFlow.Stop) return BuildStep.Stop(pricedProduct.Result!);
+        if (pricedProduct.Stops) return BuildStep.Stop(pricedProduct.Answer);
         var (priced, productRefused, refusedSkus) = (pricedProduct.Value.Priced, pricedProduct.Value.ProductRefused, pricedProduct.Value.RefusedSkus);
         // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
         if (productRefused && resend is not null)
@@ -269,7 +272,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
 
     // Each variant of a PTT AVM product priced, in the order read; a variant refused (price or code) refuses the product, and
     // stops the build when the send is from the panel.
-    private BuildStage<PttAvmPricedProduct> PricePttAvmProduct(PttAvmContext context, IGrouping<string, PttAvmRow> group)
+    private StageOutcome<ServiceResult<PriceInventoryDraft>, PttAvmPricedProduct> PricePttAvmProduct(PttAvmContext context, IGrouping<string, PttAvmRow> group)
     {
         var (automatic, invalid, resend, cards, model) = (context.Automatic, context.Invalid, context.Resend, context.Cards, context.Model);
         var priced = new List<PttAvmPricedVariant>();
@@ -286,7 +289,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             // PTT AVM refuses a price of 1 or less.
             if (PttAvmPriceRefused(row.Offer, salePrice))
             {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return BuildStage<PttAvmPricedProduct>.Stop(refused);
+                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
                 productRefused = true;
                 refusedSkus.Add(row.Variant.Sku);
                 continue;
@@ -294,7 +297,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             var code = row.Code.Trim();
             if (PttAvmCodeRefused(code))
             {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmCodeRefusal(row.Variant.Sku)) is { } refused) return BuildStage<PttAvmPricedProduct>.Stop(refused);
+                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmCodeRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
                 productRefused = true;
                 refusedSkus.Add(row.Variant.Sku);
                 continue;
@@ -318,7 +321,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                 row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
                 vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
         }
-        return BuildStage<PttAvmPricedProduct>.Continue(new(priced, productRefused, refusedSkus));
+        return StageOutcome.Continue(new PttAvmPricedProduct(priced, productRefused, refusedSkus));
     }
 
     // A PTT AVM product with variants, by its PTT AVM barcode: partially (only its changed variants, without prices) when the
