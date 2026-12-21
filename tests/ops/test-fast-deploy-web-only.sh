@@ -326,7 +326,7 @@ assert_eq "marketplacehub-edge:manual-${rev_flaky:0:12}" "$(cat "$state/caddy.im
 
 serve "$rev_flaky"
 rev_broken="$(change src/MarketplaceHub.Web/src/app.ts broken)"
-result="$(FAKE_FRONTEND_FAILURES=always RAVENCIA_FRONTEND_WAIT_SECONDS=1 RAVENCIA_FRONTEND_RETRY_SECONDS=0.2 run_deploy "$rev_broken")"
+result="$(FAKE_FRONTEND_FAILURES=always RAVENCIA_FRONTEND_WAIT_SECONDS=2 RAVENCIA_FRONTEND_RETRY_SECONDS=0.2 run_deploy "$rev_broken")"
 assert_contains "$result" "Frontend root marker was not served." "a frontend that never comes up fails with the same message"
 assert_contains "$result" "Frontend check gave up after" "the give-up line names the attempts"
 assert_contains "$result" "Release ${rev_broken:0:12} did not start or failed verification (exit code 1)." "the release fails verification"
