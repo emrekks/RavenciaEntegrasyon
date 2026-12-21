@@ -88,7 +88,8 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/LabelJobService.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs|10
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Dispatch.cs|2
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|8
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|7
+src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.PackageEvents.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.ExchangePackageDiagnostic.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderLifecycle.cs|4
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderReconciliation.cs|1

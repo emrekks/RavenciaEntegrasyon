@@ -65,7 +65,6 @@ file|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|959
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportUpsert.cs|1025
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
-file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|1098
 file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
 file|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
 file|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1009
