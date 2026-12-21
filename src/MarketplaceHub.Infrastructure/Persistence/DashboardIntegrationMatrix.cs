@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -91,7 +92,7 @@ public static class DashboardIntegrationMatrix
         var since = now - Window;
         var connectionIds = connections.Select(x => (Guid?)x.Id).ToArray();
         var plainIds = connections.Select(x => x.Id).ToArray();
-        var successes = await SuccessQuery(db, tenantId, connectionIds, since).ToListAsync(cancellationToken);
+        var successes = await SuccessQuery(db, tenantId, plainIds, since).ToListAsync(cancellationToken);
         // The newest problem of every store and job type, however many other stores fail more often.
         var problems = await ProblemQuery(db, tenantId, connectionIds, now - ProblemWindow).ToListAsync(cancellationToken);
         var policies = await db.ConnectionSyncPolicies.AsNoTracking()
@@ -239,15 +240,43 @@ public static class DashboardIntegrationMatrix
     // A scheduled read folded into the same read already running (MarketplaceSyncExecutionLock.CoalescedCode) did
     // nothing itself: it is no sign that the flow works. Nor is the owner's own click (InlineJobKeys): a one-order read says nothing
     // about the scheduled flow.
-    internal static IQueryable<SuccessRow> SuccessQuery(AppDbContext db, Guid tenantId, Guid?[] connectionIds, DateTimeOffset since)
+    // The newest success of each connection and job type: max(CompletedAt ?? CreatedAt) over the succeeded jobs created since
+    // `since`. One index probe per pair instead of one GROUP BY over every succeeded job of the window: the pairs (the
+    // connections times the matrix's job types) each take their newest CompletedAt from IX_jobs_succeeded_flow (TenantId,
+    // ConnectionId, JobType, CompletedAt WHERE Status = 'SUCCEEDED') read backwards, the first row that passes the filters, and
+    // the newest CreatedAt of a succeeded job without CompletedAt (none on live; kept so the value stays exactly the COALESCE).
+    // Live 21 Dec 2026: the GROUP BY read 115,000 jobs, 70 ms on average (759 calls) and up to 200 ms per matrix read.
+    internal static IQueryable<SuccessRow> SuccessQuery(AppDbContext db, Guid tenantId, Guid[] connectionIds, DateTimeOffset since)
     {
         var jobTypes = Kinds.SelectMany(x => x.JobTypes).Distinct().ToArray();
-        return db.IntegrationJobs.AsNoTracking().ExcludingInlineRuns()
-            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CreatedAt >= since && jobTypes.Contains(x.JobType) && x.Status == JobStatus.Succeeded
-                && (x.LastErrorCode == null || x.LastErrorCode != MarketplaceSyncExecutionLock.CoalescedCode))
-            .GroupBy(x => new { x.ConnectionId, x.JobType })
-            .Select(g => new SuccessRow(g.Key.ConnectionId, g.Key.JobType, g.Max(x => x.CompletedAt ?? x.CreatedAt)));
+        return db.Database.SqlQuery<SuccessRow>(FormattableStringFactory.Create(SuccessSql, tenantId, connectionIds.Distinct().ToArray(), jobTypes,
+            since.ToUniversalTime(), MarketplaceSyncExecutionLock.CoalescedCode, LikePrefix(InlineJobKeys.ConnectionTest), LikePrefix(InlineJobKeys.InstantOrderRead)));
     }
+
+    // The status literal is IX_jobs_succeeded_flow's filter (JobStatus.Succeeded's text), written out so the planner matches the
+    // partial index without depending on a parameter's value.
+    private const string SuccessFilter = """
+        j."TenantId" = {0} AND j."Status" = 'SUCCEEDED' AND j."ConnectionId" = pair.connection_id AND j."JobType" = pair.job_type
+              AND j."CreatedAt" >= {3} AND (j."LastErrorCode" IS NULL OR j."LastErrorCode" <> {4})
+              AND j."JobDedupKey" NOT LIKE {5} AND j."JobDedupKey" NOT LIKE {6}
+        """;
+
+    private const string SuccessSql = $$"""
+        SELECT pair.connection_id AS "ConnectionId", pair.job_type AS "JobType", greatest(completed.at, undated.at) AS "At"
+        FROM (SELECT c.id AS connection_id, t.job_type FROM unnest({1}) AS c(id) CROSS JOIN unnest({2}) AS t(job_type)) AS pair
+        LEFT JOIN LATERAL (
+            SELECT j."CompletedAt" AS at FROM integration.jobs j
+            WHERE {{SuccessFilter}} AND j."CompletedAt" IS NOT NULL
+            ORDER BY j."CompletedAt" DESC
+            LIMIT 1) AS completed ON true
+        LEFT JOIN LATERAL (
+            SELECT max(j."CreatedAt") AS at FROM integration.jobs j
+            WHERE {{SuccessFilter}} AND j."CompletedAt" IS NULL) AS undated ON true
+        WHERE completed.at IS NOT NULL OR undated.at IS NOT NULL
+        """;
+
+    // A LIKE pattern for the values that start with prefix (the backslash is PostgreSQL's default LIKE escape).
+    internal static string LikePrefix(string prefix) => prefix.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
     // DISTINCT ON (connection, job type): one row each, the newest. A failed job the owner marked as seen in İşlem Takibi
     // ("Görüldü Olarak İşaretle", SeenMarks.JobMarkHolds) is left out: the cell shows the newest failure nobody marked,
