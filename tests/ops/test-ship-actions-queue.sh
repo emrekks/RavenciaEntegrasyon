@@ -168,7 +168,8 @@ echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-900-1"
 ship 901 "$work/gone.log"
 assert_contains "$(cat "$work/gone.log")" "start 901" "a ticket whose run no longer exists does not block"
 
-# A run whose state cannot be read counts as alive: its ticket stays and the ship behind it waits (here up to one second).
+# A run whose state cannot be read counts as alive: its ticket stays and the ship behind it waits. A wait of 0 seconds looks
+# at the queue once (always, before the deadline can end it) and gives up on the next pass: no clock race.
 fresh unknown
 run 1000 "error"
 run 1001 "in_progress 1 Ship next"
@@ -176,13 +177,15 @@ mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1000-1"
 q 1001 enter "$main" >/dev/null
 status=0
-out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=1 q 1001 wait 2>&1)" || status=$?
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=0 q 1001 wait 2>&1)" || status=$?
 assert_eq 1 "$status" "a ship behind an unreadable run does not take the lock"
+assert_contains "$out" "waiting for ship lock: run 1000 2001-09-09T01:46:40Z" "it says whom it waits for before it gives up"
 assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "it says it gave up waiting"
 assert_contains "$(refs)" "1000000000000-1000-1" "the unreadable run's ticket is kept"
 q 1001 leave >/dev/null
 
-# The run's time budget: a deadline that has passed ends the wait with a "not pushed" line, not the job's time limit.
+# The run's time budget: a deadline that has passed ends the wait with a "not pushed" line, not the job's time limit (after the
+# one look at the queue every wait takes).
 fresh deadline
 run 1100 "in_progress 1 Ship first"
 run 1101 "in_progress 1 Ship next"
@@ -190,8 +193,9 @@ mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1100-1"
 q 1101 enter "$main" >/dev/null
 status=0
-out="$(SHIP_QUEUE_DEADLINE="$(( $(date +%s) + 1 ))" q 1101 wait 2>&1)" || status=$?
+out="$(SHIP_QUEUE_DEADLINE="$(date +%s)" q 1101 wait 2>&1)" || status=$?
 assert_eq 1 "$status" "the wait ends at the run's deadline"
+assert_contains "$out" "waiting for ship lock: Ship first 2001-09-09T01:46:40Z" "after one look at the queue"
 assert_contains "$out" "not pushed: waited 0 min for the ship lock; ship again" "with a clear line"
 q 1101 leave >/dev/null
 
@@ -238,7 +242,7 @@ echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-0-77"
 echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-beat/1000000000000-0-77/$(date -u +%s)"
 q 1401 enter "$main" >/dev/null
 status=0
-out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=1 q 1401 wait 2>&1)" || status=$?
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=0 q 1401 wait 2>&1)" || status=$?
 assert_eq 1 "$status" "a run behind a local ship with a fresh heartbeat does not take the lock"
 assert_contains "$out" "waiting for ship lock: local ship 2001-09-09T01:46:40Z" "it says it waits for a local ship"
 assert_contains "$(refs)" "refs/heads/ship-queue/1000000000000-0-77" "the local ticket is kept"

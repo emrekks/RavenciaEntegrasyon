@@ -45,12 +45,14 @@ public static class DependencyInjection
     }
 
     // ARC-011 F2: the AppDbContext's tenant filter scope, one per DI scope (TenantQueryFilter). The switch Database:TenantFilter:Enforce
-    // (default off: no filter in the model) is read once here; the request's tenant comes from the API's ITenantContextAccessor, which
-    // the worker does not register (its job scopes call TenantQueryScope.Use with the leased job's tenant).
+    // (default on since 21 Dec 2026, TenantQueryFilter.EnforcedByDefault; "false" leaves the filter out of the model) is read once here;
+    // the request's tenant comes from the API's ITenantContextAccessor, which the worker does not register (its job scopes call
+    // TenantQueryScope.Use with the leased job's tenant).
     private static void AddTenantQueryScope(IServiceCollection services, IConfiguration configuration)
     {
-        var enforced = configuration.GetValue(TenantQueryFilter.SwitchKey, false);
+        var enforced = configuration.GetValue(TenantQueryFilter.SwitchKey, TenantQueryFilter.EnforcedByDefault);
         services.AddScoped(provider => new TenantQueryScope(enforced, provider.GetService<ITenantContextAccessor>()));
+        services.AddHostedService(provider => new TenantQueryFilterStartup(enforced, provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<TenantQueryFilterStartup>>()));
     }
 
     private static void AddPersistenceAndIdentity(IServiceCollection services, IConfiguration configuration, string connection, string keysRoot)
