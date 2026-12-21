@@ -813,6 +813,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - Yalnız formda doldurulan alan (ürün adı, açıklama, görseller, varyantlar, fiyat, kodlar, kategori) düzenleyicide kendi
     adımındaki alana götürür; pencereden ürünü yeni sekmede o alanda açar (`/products/{id}?alan=…`, `editor-gap-target.ts` › `productGapHref`).
   - İşletme rolü modelin tümüne yazamaz (3.8); pencerede bütün çipleri ürünün formuna gider.
+  - **Eşleme çipi** (kırmızı ya da sarı) her yayın penceresinde aynı pencereyi, o alanda ve yayın penceresinin üstünde açar
+    (`mapping-fix.ts` › `mappingFixOf`, `CategoryFieldsFixWindow.tsx` › `CategoryFieldsFixWindow`); sekme değişmez, seçimler kalır,
+    kapanınca mağaza yeniden kontrol edilir. Toplu yayında alan birkaç kategoride eksikse önce kategorilerin listesi çıkar,
+    **Sıradakini Eşle** hepsini sırayla açar (sahip, 22 Ara 2026; `BulkWarningFix.tsx` › `BulkWarningFix`).
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).

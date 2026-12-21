@@ -18,11 +18,12 @@ import { GapSteps } from './GapSteps'
 import { count } from './gap-texts'
 import { modelsHeld, productSteps, productsView, shownSteps, storeSteps, useSeenSteps, type ShownStep } from './gap-steps'
 import { BrandMappingDialog } from '../../BrandMappingDialog'
+import { CategoryFieldsFixWindow } from '../../CategoryFieldsFixWindow'
+import { fieldFocus } from './field-focus'
 import type { ConnectionGap, FieldMappingGap, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
 
-const FieldGapWindow = lazy(() => import('./FieldGapWindow'))
 const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
 const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
 
@@ -122,8 +123,9 @@ export default function PublishGapsTab({ active, readiness, connections, product
         </div>}
     </div></div>
     <GapFooter sentence={sentence} status={status} unsaved={work.count} allReady={allReady} onBack={onBack} />
-    {fieldGap && <Suspense fallback={null}><FieldGapWindow gap={fieldGap} gaps={gaps} platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''}
-      onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} /></Suspense>}
+    {fieldGap && <CategoryFieldsFixWindow platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''} connectionId={fieldGap.connectionId} categoryId={fieldGap.categoryId}
+      items={fieldFocus(gaps, fieldGap)} gap={{ externalAttributeId: fieldGap.externalAttributeId, fieldName: fieldGap.fieldName, title: fieldGap.fieldName, detail: fieldGap.detail }}
+      onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} />}
     {brandGap?.brandId && <BrandMappingDialog connectionId={brandGap.connectionId} platformName={stores.find(item => item.id === brandGap.connectionId)?.name ?? ''} brandId={brandGap.brandId}
       onClose={() => setBrandGap(null)} onSaved={() => void readiness.recheckStore(brandGap.connectionId)} />}
     {filling && <Suspense fallback={null}><FieldFillWindow gap={filling} stores={stores} onSaved={outcome => void work.fieldFilled(filling, outcome)} onClose={() => setFilling(null)} /></Suspense>}

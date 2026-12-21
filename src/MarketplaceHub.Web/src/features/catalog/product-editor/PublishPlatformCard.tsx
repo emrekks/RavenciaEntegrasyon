@@ -1,5 +1,5 @@
 // A marketplace card of the editor's publish step, with its status, gaps, refresh and job.
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import { UiIcon } from '../../../shared/components'
@@ -18,6 +18,8 @@ import { CategoryMappingDialog } from '../CategoryMappingDialog'
 import { attributeListWaitedOutNote } from '../publication-readiness-wait'
 import { useMappingReadiness } from './use-mapping-readiness'
 import { useSendCheck, warningsHeading } from './use-send-check'
+import { mappingFixOf } from '../mapping-fix'
+import { CategoryFieldsFixWindow } from '../CategoryFieldsFixWindow'
 import { PublishIssueBadge, type PublishIssueAction } from '../PublishIssueBadge'
 import { PublishStatusSteps } from './PublishStatusSteps'
 import { publishStatusSteps, publishStepsAriaLabel, publishStepsFit } from './publish-status-steps'
@@ -38,8 +40,6 @@ import { PublicationStatus, PublicationJobDetail } from './editor-types'
 import { publishPlatformName } from './editor-helpers'
 import { useCategoryFieldsFixRequests } from '../category-fields-fix'
 
-// The Eşleştirmeler page's "Kategori Alanları ve Değerleri" window, loaded with that page's code when a gap opens it.
-export const ProductCategoryFieldsDialog = lazy(() => import('../../marketplace/mappings/MappingPages').then(module => ({ default: module.ProductCategoryFieldsDialog })))
 // Opens the issue tooltip upwards when it would be clipped by the bottom of the viewport.
 // A card with no publication record of its own (matched by an import, or never sent) is refreshed by looking the
 // product up on the marketplace: Trendyol and N11 by model code, Pazarama and PttAVM by barcode, Shopify by barcode or
@@ -340,9 +340,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   // A mapping gap's chip says what is missing, from the publish check's own finding: the panel values with no marketplace
   // value (which colours, sizes, materials) and, in its accessible name, a field with no mapping or an outdated one.
   const mappingFix = (issue: PublicationAttributeIssue): PublishGapFix => {
-    const { externalAttributeId } = issue
-    if (fieldsWindowPlatform && categoryId && externalAttributeId) return { onRun: () => setFieldsFix({ externalAttributeId, missing: { title: issue.attribute, detail: issue.detail } }) }
-    return issue.fix && readinessCategoryScope ? { onRun: () => setValueFixOpen(true) } : { href: '/mappings/categories' }
+    const fix = mappingFixOf(issue, { platformCode: card.connection.platformCode, categoryId, categoryScope: readinessCategoryScope })
+    if (fix.kind === 'fields') return { onRun: () => setFieldsFix({ externalAttributeId: fix.externalAttributeId, missing: { title: issue.attribute, detail: issue.detail } }) }
+    return fix.kind === 'values' ? { onRun: () => setValueFixOpen(true) } : { href: fix.href }
   }
   const issueFix = (issue: PublishGapIssue): PublishGapFix => {
     const sendFix = sendCheck.fixOf(issue)
@@ -460,7 +460,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     {categoryFixOpen && categoryId && <CategoryMappingDialog connectionId={card.connection.id} platformName={card.name} categoryId={categoryId} categoryName={categoryName || 'Ürün'} onClose={() => setCategoryFixOpen(false)} onSaved={message => { setFixNoticeTitle('Kategori Eşlemesi Kaydedildi'); setValueFixNotice(message); readiness.mappingSaved() }} />}
     {sendCheck.dialog}
     {valueFixOpen && readinessCategoryScope && <MissingValueMappingDialog connectionId={card.connection.id} platformName={card.name} categoryScope={readinessCategoryScope} fixes={valueMappingFixes} onClose={() => setValueFixOpen(false)} onSaved={message => { setFixNoticeTitle('Değer Eşlemeleri Kaydedildi'); setValueFixNotice(message); appendNotification({ title: 'Değer Eşlemeleri Kaydedildi', message, kind: 'success', operation: 'Özellik değeri eşleştirme', platformCode: card.connection.platformCode, connectionId: card.connection.id, storeName: card.connection.displayName, target: { href: '/mappings/attributes', label: 'Eşleştirmelere Git' } }) }} />}
-    {fieldsFix && fieldsWindowPlatform && categoryId && <Suspense fallback={null}><ProductCategoryFieldsDialog platformCode={fieldsWindowPlatform} connectionId={card.connection.id} localCategoryId={categoryId} focus={{ items: mappingFocus, initialExternalAttributeId: fieldsFix.externalAttributeId, initialFieldName: fieldsFix.fieldName, missing: fieldsFix.missing }} onClose={closeFieldsFix} /></Suspense>}
+    {fieldsFix && <CategoryFieldsFixWindow platformCode={card.connection.platformCode} connectionId={card.connection.id} categoryId={categoryId} items={mappingFocus} gap={{ externalAttributeId: fieldsFix.externalAttributeId, fieldName: fieldsFix.fieldName, ...fieldsFix.missing }} onClose={closeFieldsFix} />}
     {jobDetailOpen && lastJobId && <PublicationJobDialog jobId={lastJobId} platformCode={card.connection.platformCode} platformName={card.name} storeName={card.connection.displayName} onClose={() => setJobDetailOpen(false)} />}
     {valueFixNotice && <NoticeToast kind="success" title={fixNoticeTitle} message={valueFixNotice} onClose={() => setValueFixNotice('')} durationMs={5500} />}
     {card.mode === 'READ_ONLY' && <div className="publish-platform-warning" role="note"><UiIcon name="alert" /><div><strong>Shopify Dış Yazması Kapalı</strong><p>Ürün yayınını açmak için Entegrasyonlar bölümünde Shopify dış yazma anahtarını etkinleştirin; bağlantı testinde write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.</p></div></div>}

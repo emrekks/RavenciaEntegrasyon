@@ -53,7 +53,8 @@ export type BulkProductReadiness = {
   addsToListing?: boolean
   issues: BulkReadinessIssue[]
   // Optional attributes the store would get without a value: they do not block, the card lists them as warnings.
-  warnings?: Array<BulkReadinessIssue & { fixable: boolean }>
+  // `issue`: the check's own finding, so a warning is fixed as on a single product's card (mapping-fix.ts).
+  warnings?: Array<BulkReadinessIssue & { fixable: boolean; issue: PublicationAttributeIssue }>
   fixes: PublicationValueMappingFix[]
   categoryScope?: string
   // The panel category, for "Kategori Eşle" when the store has no current mapping of it.
@@ -230,7 +231,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
       ...(sendError ? [{ attribute: `${cardName} yayın kontrolü`, detail: sendCheckFailure(cardName) }] : []),
       ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }] : [])
     ],
-    warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix) })),
+    warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix), issue })),
     fixes: fixableValueMappings(mapping),
     categoryScope: mapping?.categoryScope,
     categoryId,
