@@ -68,7 +68,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests
     public async Task AnAutomaticJobTheModelDecidedIsSubmittedAsQueuedAndSupersededOnlyWhenAValueMoves(string platform)
     {
         using var culture = JobGolden.InvariantCulture();
-        using var scope = OfferWriteModel.Use(DecidingWithBothReasons(platform));
+        using var scope = PostgreSqlTenantIsolationFixture.UseService(DecidingWithBothReasons(platform));
         var (run, _, variants) = await SeedAsync(platform, writesOn: true, MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Price);
         await MarkSentAsync(run, platform);
         var port = new GoldenMarketplace();

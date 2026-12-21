@@ -951,8 +951,9 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
     // "Pazaryerinde Şu An": the newest of a send the marketplace confirmed, the nightly read and the owner's comparison, with its
     // time and source; a LEGACY lane (the panel's own marks) and a variant never read are unknown, never the send marks or 0.
     // "Son gönderilen" reads the model rows only while the offer write model's mirror is on (F4, OfferConfirmedReader). The preview
-    // runs under a model of its own, both ways (OfferWriteModel.Use), so it states which mirror it means (20 Dec 2026: it once took the
-    // process-wide model another test's host had configured; that static is gone, each container now holds its own).
+    // runs under a model of its own, both ways (PostgreSqlTenantIsolationFixture.UseService), so it states which mirror it means
+    // (20 Dec 2026: it once took the process-wide model another test's host had configured; that static is gone, each container now
+    // holds its own).
     [PostgreSqlTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1019,11 +1020,12 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
                 new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = failed.Id, Outcome = MarketplaceComparisonOutcomes.Different, Field = MarketplaceComparisonFields.Stock, VariantId = seed.Variants["B-M"], MarketplaceValue = "8" });
             await db.SaveChangesAsync();
         }
+        // The live process's mirror is on (compose.production.yaml); a fixed shadow's is off unless set. 10 s for the model read,
+        // as the golden tests give it: at the default 3 s a slow runner would fall back to LastSent* without a word. Put in place before
+        // the context is made: a context carries the container it was made with.
+        using (PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(enabled: true, logger: null, timeout: TimeSpan.FromSeconds(10)) { Mirror = mirror }))
         await using (var db = fixture.CreateContext())
         {
-            // The live process's mirror is on (compose.production.yaml); a fixed shadow's is off unless set. 10 s for the model read,
-            // as the golden tests give it: at the default 3 s a slow runner would fall back to LastSent* without a word.
-            using var shadow = OfferWriteModel.Use(new OfferWriteModel(enabled: true, logger: null, timeout: TimeSpan.FromSeconds(10)) { Mirror = mirror });
             var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], Kind: StockResendKinds.StockAndPrice), CancellationToken.None);
 
             var rows = Assert.Single(preview.Value!.Connections).Variants.ToDictionary(x => x.VariantId);

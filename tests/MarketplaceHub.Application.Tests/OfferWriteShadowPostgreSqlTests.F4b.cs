@@ -98,7 +98,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         }
 
         ServiceResult<PriceInventoryDraft> decided;
-        using (OfferWriteModel.Use(Accepting(Both)))
+        using (PostgreSqlTenantIsolationFixture.UseService(Accepting(Both)))
         {
             await using var db = fixture.CreateContext();
             decided = await new PriceInventoryComposer(db, new OfferWriteObservations()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
@@ -110,7 +110,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
 
         async Task<ServiceResult<PriceInventoryDraft>> Rebuild(IReadOnlyList<Guid>? holds)
         {
-            using var scope = OfferWriteModel.Use(Accepting(Both));
+            using var scope = PostgreSqlTenantIsolationFixture.UseService(Accepting(Both));
             await using var db = fixture.CreateContext();
             return await new PriceInventoryComposer(db, new OfferWriteObservations().ForRebuild()).BuildAsync(seed.TenantId, seed.ConnectionId,
                 new() { Automatic = true, HoldFirstPrices = true, ReplayModelChoices = queued.ModelChoices ?? [], ReplayModelFirstPriceHolds = holds }, CancellationToken.None);

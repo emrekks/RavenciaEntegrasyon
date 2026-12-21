@@ -38,36 +38,24 @@ internal sealed partial class OfferWriteModel
     private const int Chunk = 500;
     private const int MaxWaiting = 32;
 
-    private static readonly AsyncLocal<OfferWriteModel?> Scoped = new();
     // Where each connection's next whole-connection fold starts (a cut pass leaves another slice out each time).
     private readonly ConcurrentDictionary<Guid, int> rotation = new();
 
     // The process's model is the container's singleton (AddMarketplaceInfrastructure: ForConfiguration on the host's configuration,
     // logging as OfferWriteShadowStartup), read through the context's own services where it is used. A context made with `new` (the
     // migrator, the lease writes, the design-time factory, a test) has no container: it gets a fixed model (enabled, mirror off, folds
-    // inline), a new one each time, so nothing of one flow carries into another. A test can put its own model in place for one flow (Use).
+    // inline), a new one each time, so nothing of one flow carries into another. A test puts its own model into the container its
+    // contexts carry.
     internal static OfferWriteModel Of(DbContext db) =>
-        Scoped.Value ?? Resolve(db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider);
+        Resolve(db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider);
 
-    internal static OfferWriteModel From(IServiceProvider services) => Scoped.Value ?? Resolve(services);
+    internal static OfferWriteModel From(IServiceProvider services) => Resolve(services);
 
     private static OfferWriteModel Resolve(IServiceProvider? services) =>
         services?.GetService(typeof(OfferWriteModel)) as OfferWriteModel ?? new OfferWriteModel(enabled: true, logger: null);
 
     // A model that reads its switches from the configuration every `refresh` (the process: ten seconds).
     internal static OfferWriteModel ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
-
-    internal static IDisposable Use(OfferWriteModel shadow)
-    {
-        var previous = Scoped.Value;
-        Scoped.Value = shadow;
-        return new Restore(() => Scoped.Value = previous);
-    }
-
-    private sealed class Restore(Action restore) : IDisposable
-    {
-        public void Dispose() => restore();
-    }
 
     private readonly ILogger? logger;
     private readonly IConfiguration? configuration;

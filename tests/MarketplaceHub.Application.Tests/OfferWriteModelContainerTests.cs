@@ -42,21 +42,20 @@ public sealed class OfferWriteModelContainerTests
         Assert.False(fixedModel.MirrorEnabled);
         Assert.False(fixedModel.Background);
         Assert.NotSame(fixedModel, OfferWriteModel.Of(plain));
-
-        var pinned = new OfferWriteModel(false, null);
-        using (OfferWriteModel.Use(pinned))
-            Assert.Same(pinned, OfferWriteModel.Of(first.ServiceProvider.GetRequiredService<AppDbContext>()));
-        Assert.Same(on, OfferWriteModel.Of(first.ServiceProvider.GetRequiredService<AppDbContext>()));
     }
 
-    // No static the process could change: every static field is readonly (the flow-scoped override, Use, is an AsyncLocal that
-    // reverts when the flow's scope ends) or a constant.
+    // No static the process could change and no test seam: every static field is readonly or a constant, none is an AsyncLocal (a
+    // flow-scoped override), and the model has no Use method nor a nested disposable that restores one. A test puts its model into the
+    // container its contexts carry (PostgreSqlTenantIsolationFixture.UseService).
     [Fact]
-    public void The_model_keeps_no_writable_static_field()
+    public void The_model_keeps_no_writable_static_field_and_no_flow_override()
     {
-        var writable = typeof(OfferWriteModel).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-            .Where(field => !field.IsInitOnly && !field.IsLiteral)
-            .Select(field => field.Name);
-        Assert.Empty(writable);
+        var statics = typeof(OfferWriteModel).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+        Assert.Empty(statics.Where(field => !field.IsInitOnly && !field.IsLiteral).Select(field => field.Name));
+        Assert.Empty(statics.Where(field => field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(AsyncLocal<>)).Select(field => field.Name));
+        Assert.Empty(typeof(OfferWriteModel).GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(method => method.Name == "Use" || method.ReturnType == typeof(IDisposable) && method.IsStatic).Select(method => method.Name));
+        Assert.Empty(typeof(OfferWriteModel).GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(type => typeof(IDisposable).IsAssignableFrom(type)).Select(type => type.Name));
     }
 }

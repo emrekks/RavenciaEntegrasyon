@@ -72,7 +72,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using var culture = JobGolden.InvariantCulture();
         var mirror = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true };
         World w;
-        using (OfferWriteModel.Use(mirror)) w = await Scenario(scenario);
+        using (PostgreSqlTenantIsolationFixture.UseService(mirror)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await AssertModelAgreesWithLastSentAsync(w, scenario);
         Assert.Equal(0L, mirror.MirrorFailures);
@@ -134,7 +134,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using var culture = JobGolden.InvariantCulture();
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { PlatformCodes.Trendyol } };
         World w;
-        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         await AssertModelAgreesWithLastSentAsync(w, scenario);
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
@@ -155,7 +155,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         using var culture = JobGolden.InvariantCulture();
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
         World w;
-        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding)) w = await Scenario(scenario);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
         Assert.Equal((0L, 0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
         var consulted = deciding.DecidedByModel + deciding.DecisionFellBack;
@@ -174,7 +174,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         var accept = AllPlatforms.ToDictionary(platform => platform, _ => $"{OfferWriteDecision.InFlightCarriesValue},{OfferWriteDecision.ValueAlreadyConfirmed}", StringComparer.Ordinal);
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms, Accept = accept };
         World w;
-        using (OfferWriteModel.Use(deciding)) w = await Scenario(scenario);
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding)) w = await Scenario(scenario);
         Assert.Equal((0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures));
         Assert.Equal(0L, deciding.DecisionAccepted);
         await w.MatchesAsync($"PriceInventorySync/{scenario}.golden.json", mirrorOn: true);
@@ -774,7 +774,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         }
 
         private AppDbContext Context(params IInterceptor[] interceptors) =>
-            new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
+            new(PostgreSqlTenantIsolationFixture.WithServices(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options), new FrozenClock(Start));
 
         public async Task EditAsync(Func<AppDbContext, Task> change)
         {
