@@ -582,4 +582,56 @@ internal sealed partial class CatalogImportService
         }
         if (changed && db.Entry(offer).State != EntityState.Added) offer.BumpVersion();
     }
+
+    // The listing profiles of the products this batch matched (ImportedListingProfiles). The batch is already saved; a
+    // failure here leaves the import as it is (the next run completes the profile; an update never makes one).
+    internal async Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
+    {
+        var codes = snapshots.SelectMany(snapshot => snapshot.Variants)
+            .SelectMany(variant => new[] { Short(variant.ExternalVariantId, 256), string.IsNullOrWhiteSpace(variant.Barcode) ? null : Short(variant.Barcode.Trim(), 160) })
+            .Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).ToHashSet(StringComparer.Ordinal);
+        try
+        {
+            var productIds = (await ImportedListingProfiles.ProductIdsForCodesAsync(db, tenantId, connectionId, codes, cancellationToken)).ToHashSet();
+            productIds.UnionWith(await PttAvmModelProfileProductIdsAsync(tenantId, connectionId, snapshots, cancellationToken));
+            await ImportedListingProfiles.EnsureAsync(db, tenantId, connectionId, productIds, cancellationToken);
+        }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task RecordImportedApprovalStates(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ImportedApprovalStates.ApplyAsync(db, tenantId, connectionId, snapshots, cancellationToken);
+        }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
+        {
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task LoadCategoryReferencesAsync(ProductSync sync, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
+        sync.CategoryReferencesLoaded = true;
+        sync.CategoryReferences = await EnsureReferenceSnapshot(tenantId, connectionId, "CATEGORIES", null, correlationId, cancellationToken);
+        sync.CategoryItems = sync.CategoryReferences is null
+            ? []
+            : await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == sync.CategoryReferences.Id && x.ResourceType == "CATEGORIES" && x.IsActive).ToListAsync(cancellationToken);
+        if (sync.CategoryReferences is not null)
+        {
+            sync.ImportedAttributeLibrary = (await db.AttributeDefinitions
+                    .Where(x => x.TenantId == tenantId && x.IsActive)
+                    .OrderBy(x => x.CreatedAt)
+                    .ThenBy(x => x.Id)
+                    .ToListAsync(cancellationToken))
+                .Where(x => !string.IsNullOrWhiteSpace(NormalizeCatalogKey(x.Name, 160)))
+                .GroupBy(x => NormalizeCatalogKey(x.Name, 160), StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        }
+    }
 }
