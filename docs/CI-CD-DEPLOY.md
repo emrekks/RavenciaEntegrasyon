@@ -1100,7 +1100,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    `gh api --jq` ile okunur (gh'nin kendi jq'su): betik jq ikilisi gerektirmez, sahibin bilgisayarında jq yoktur. Bekleme, istekten
    170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
-   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu.
 4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
    yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
