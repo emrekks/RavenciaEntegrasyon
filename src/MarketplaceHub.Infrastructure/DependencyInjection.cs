@@ -75,7 +75,9 @@ public static class DependencyInjection
         // OfferWriteShadowStartup (which writes its counters every five minutes); the paths read it through their context (OfferWriteModel.Of).
         services.AddSingleton(provider => OfferWriteModel.ForConfiguration(configuration, provider.GetService<Microsoft.Extensions.Logging.ILogger<OfferWriteShadowStartup>>()));
         services.AddHostedService<OfferWriteShadowStartup>();
-        // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
+        // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), one per container, logging as
+        // WriteGateLogStartup (which writes its five-minute line); the deciding paths read it through their context (WriteGateLog.Of).
+        services.AddSingleton(provider => new WriteGateLog(provider.GetService<Microsoft.Extensions.Logging.ILogger<WriteGateLogStartup>>()));
         services.AddHostedService<WriteGateLogStartup>();
         // ARC-010 phase 3: the five-minute line of the shared reference read decisions (SharedReferenceReads).
         services.AddHostedService<SharedReferenceReadsLog>();

@@ -187,8 +187,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   kaçı farklı, kaçı hata verdi ve yol başına sayılar (`paths since start`). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız
   `WritePermission`'ın reddi yolun kodlarına eşlenir (bir dilimde `WritePermission`'ın ilk nedeni akış satırında görünür); değerlendirme
   hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir. Gözlem: `/prod-logs errors --since 24h` ya da
-  `/prod-logs logs worker --since 24h --grep "write-gate mismatch"` (api için aynısı). **Bilinen sınırlama:** `WriteGateLog` süreç başına
-  statik bir tekildir (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir).
+  `/prod-logs logs worker --since 24h --grep "write-gate mismatch"` (api için aynısı). **Kayıt kapsayıcıdadır (21 Aralık 2026):** `WriteGateLog`
+  kapsayıcının tekilidir (`DependencyInjection.cs` › `AddMarketplaceInfrastructure`, `WriteGateLogStartup` adıyla yazar); karar veren yol onu
+  bağlamından okur (`WriteGateLog.cs` › `WriteGateLog.Of(db)`), beş dakikalık satır aynı örneği enjekte alır. Süreç genelinde statik yok (eski
+  `Configure`/`Current`/`Use` silindi); kapsayıcısız bağlam (geçiş aracı, kira yazımları, tasarım zamanı fabrikası, teklif modelinin kendi
+  bağlantıları) her seferinde kaydedicisiz yeni bir kayıt alır, bunların hiçbiri bir yazma kapısına ulaşmaz. Testler kaydı akışın
+  bağlamlarının taşıdığı kapsayıcıya koyar (`PostgreSqlTenantIsolationFixture.UseServices`; `WriteGateLogContainerTests`).
   **Geçmiş.** F1 (10 Ara 2026) gölge karşılaştırmasıydı: yollar kendi kapılarıyla karar verir, aynı soruyu ayrı bir bağlantıda,
   örnekleyerek `WritePermission`'a da sorup farkı sayardı; hiçbir karar etkilenmezdi. F2 (sahip onayı 13 Ara, canlı 14 Ara) ölçülen beş
   aileyi bağladı (10-13 Ara: 33.485 karşılaştırma, 0 fark). F3 (19 Ara) fiyat düzenlemesi kuyruğunu ve iki panel ailesini bağladı (15-18 Ara

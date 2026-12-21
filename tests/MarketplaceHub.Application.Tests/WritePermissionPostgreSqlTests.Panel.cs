@@ -12,14 +12,14 @@ public sealed partial class WritePermissionPostgreSqlTests
 {
     private static readonly WriteGateFamily[] PanelFamilies = [WriteGateFamily.PriceChangeEnqueue, WriteGateFamily.PanelSend, WriteGateFamily.PanelSubmit];
 
-    private async Task<string> PanelRowAsync(GateState state, bool bound, Func<Seed, Task<string>> path)
+    private async Task<string> PanelRowAsync(WriteGateLog decisions, GateState state, bool bound, Func<Seed, Task<string>> path)
     {
         var seed = await SeedAsync(state);
         // Empty is the code default (bound); false leaves the family to its own gates.
         foreach (var family in PanelFamilies) seed.Run.Settings[WriteGateDecision.SwitchKey(family)] = bound ? "" : "false";
         // The outbox reads its switches through its context from the container (WriteGateSwitches.Of): this flow's contexts carry one
-        // holding the row's configuration, as the host's contexts carry the host's.
-        using var services = new ServiceCollection().AddSingleton(new WriteGateSwitches(seed.Configuration)).BuildServiceProvider();
+        // holding the row's configuration and the test's decision log (WriteGateLog.Of), as the host's contexts carry the host's.
+        using var services = new ServiceCollection().AddSingleton(new WriteGateSwitches(seed.Configuration)).AddSingleton(decisions).BuildServiceProvider();
         using var flow = PostgreSqlTenantIsolationFixture.UseServices(services);
         try { return $"{state} => {await path(seed)}"; }
         finally { await RetireAsync(seed); }
@@ -33,10 +33,9 @@ public sealed partial class WritePermissionPostgreSqlTests
         foreach (var bound in new[] { false, true })
         {
             var decisions = new WriteGateLog(logger: null);
-            using var watching = WriteGateLog.Use(decisions);
             foreach (var state in States(platform).Append(new GateState(platform, Price: false, Stock: null)))
             {
-                outcomes[bound].Add(await PanelRowAsync(state, bound, async seed =>
+                outcomes[bound].Add(await PanelRowAsync(decisions, state, bound, async seed =>
                 {
                     ServiceResult<Guid> queued;
                     await using (var db = fixture.CreateContext(new FrozenClock(Start)))
@@ -45,7 +44,7 @@ public sealed partial class WritePermissionPostgreSqlTests
                     var push = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).SingleOrDefault();
                     return push is null ? "panel queued nothing" : $"panel {await SubmitAsync(seed, push)}";
                 }));
-                outcomes[bound].Add(await PanelRowAsync(state, bound, async seed =>
+                outcomes[bound].Add(await PanelRowAsync(decisions, state, bound, async seed =>
                 {
                     await using (var db = fixture.CreateContext(new FrozenClock(Start)))
                     {

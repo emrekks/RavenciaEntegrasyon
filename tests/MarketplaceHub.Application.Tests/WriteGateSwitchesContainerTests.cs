@@ -57,3 +57,51 @@ public sealed class WriteGateSwitchesContainerTests
         }
     }
 }
+
+// The write gates' decision log lives in the container too: a path reads it through its context (WriteGateLog.Of), the host's
+// five-minute line (WriteGateLogStartup) counts the same instance, and a context without a container counts into a log of its own.
+public sealed class WriteGateLogContainerTests
+{
+    private const string Database = "Host=localhost;Database=model-only";
+
+    [Fact]
+    public async Task A_context_counts_into_its_own_containers_log_and_the_host_line_reads_that_one()
+    {
+        var lines = new LineLogger();
+        var services = new ServiceCollection();
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(Database));
+        services.AddSingleton(new WriteGateLog(lines));
+        using var container = services.BuildServiceProvider();
+        using var scope = container.CreateScope();
+        var log = container.GetRequiredService<WriteGateLog>();
+        Assert.Same(log, WriteGateLog.Of(scope.ServiceProvider.GetRequiredService<AppDbContext>()));
+
+        log.ReportBoundFailure("p", new InvalidOperationException("x"));
+        var startup = new WriteGateLogStartup(new ConfigurationBuilder().Build(), log, lines, TimeProvider.System);
+        await startup.StopAsync(CancellationToken.None);
+        Assert.Contains(lines.Lines, line => line.StartsWith("Write gate decisions by WritePermission, at shutdown: 0 compared", StringComparison.Ordinal)
+            && line.Contains("1 failed", StringComparison.Ordinal));
+
+        // A context made with `new` (the migrator, the lease writes) has no container: a log of its own each time, nothing shared.
+        using var plain = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Database).Options);
+        Assert.NotSame(WriteGateLog.Of(plain), WriteGateLog.Of(plain));
+        Assert.NotSame(log, WriteGateLog.Of(plain));
+    }
+
+    [Fact]
+    public void The_write_gate_log_keeps_no_writable_static_field()
+    {
+        foreach (var type in new[] { typeof(WriteGateLog), typeof(WriteGateLogStartup) })
+            Assert.Empty(type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Where(field => !field.IsInitOnly && !field.IsLiteral).Select(field => field.Name));
+    }
+
+    private sealed class LineLogger : Microsoft.Extensions.Logging.ILogger<WriteGateLogStartup>
+    {
+        public readonly List<string> Lines = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
+    }
+}

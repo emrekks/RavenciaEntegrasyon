@@ -141,10 +141,9 @@ internal static class WriteGateDecision
     // (allowed = legacy && permission), so no write refused today is ever allowed; a refusal by the gate's own check goes out as
     // today (the caller keeps its code and text), one by WritePermission alone with its reasons. Every difference is recorded, in
     // both directions (an Error line). An evaluation that throws is logged as an Error and the gate's own decision stands alone for
-    // that call (today's behaviour; a stock change is never dropped because of it).
-    internal static WriteGateVerdict Decide(string path, WriteGateStage stage, WriteGateSnapshot snapshot, bool legacy)
+    // that call (today's behaviour; a stock change is never dropped because of it). log: the deciding context's (WriteGateLog.Of).
+    internal static WriteGateVerdict Decide(WriteGateLog log, string path, WriteGateStage stage, WriteGateSnapshot snapshot, bool legacy)
     {
-        var log = WriteGateLog.Current;
         bool passes;
         IReadOnlyList<WritePermissionReason> reasons;
         try { (passes, reasons) = WritePermission.EvaluateStage(snapshot, stage); }
@@ -163,7 +162,7 @@ internal static class WriteGateDecision
     {
         if (!Bound(configuration, family)) return new(legacy, []);
         var policies = await PoliciesAsync(db, connection.TenantId, [connection.Id], stage, cancellationToken);
-        return Decide(path, stage, Snapshot(connection, globalWrites ?? GlobalWrites(configuration), policies[connection.Id]), legacy);
+        return Decide(WriteGateLog.Of(db), path, stage, Snapshot(connection, globalWrites ?? GlobalWrites(configuration), policies[connection.Id]), legacy);
     }
 
     // A connection the path knows by id (switched off, nothing is read). A light stage reads the connection and its rows; the others
@@ -179,7 +178,7 @@ internal static class WriteGateDecision
             snapshot = connection is null ? null : Snapshot(connection, GlobalWrites(configuration), (await PoliciesAsync(db, tenantId, [connectionId], stage, cancellationToken))[connectionId]);
         }
         else snapshot = await WriteGateSnapshot.LoadAsync(db, configuration ?? Empty, tenantId, connectionId, cancellationToken);
-        return snapshot is null ? new(false, [WritePermission.Reasons.Fallback("CONNECTION_NOT_FOUND")]) : Decide(path, stage, snapshot, legacy);
+        return snapshot is null ? new(false, [WritePermission.Reasons.Fallback("CONNECTION_NOT_FOUND")]) : Decide(WriteGateLog.Of(db), path, stage, snapshot, legacy);
     }
 
     private static readonly IConfiguration Empty = new ConfigurationBuilder().Build();
@@ -211,7 +210,7 @@ internal static class WriteGateDecision
         var stage = hourly ? WriteGateStage.HourlyScheduleSlot : WriteGateStage.NightlyScheduleSlot;
         var policies = await PoliciesAsync(db, connection.TenantId, [connection.Id], stage, cancellationToken);
         var snapshot = Snapshot(connection, global, policies[connection.Id]) with { Schedule = schedule, OpenRun = openRun };
-        var verdict = Decide($"FullStockReconcileRuns.StartScheduleAsync ({(hourly ? "hourly cycle" : "deep run")})", stage, snapshot, own);
+        var verdict = Decide(WriteGateLog.Of(db), $"FullStockReconcileRuns.StartScheduleAsync ({(hourly ? "hourly cycle" : "deep run")})", stage, snapshot, own);
         return verdict.Allowed || !own ? null : verdict.Reasons.FirstOrDefault()?.Message ?? "Otomatik fiyat-stok yazması kapalı.";
     }
 
@@ -237,13 +236,13 @@ internal static class WriteGateDecision
         if (ids.Length == 0) return [];
         var loaded = connections ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToListAsync(cancellationToken);
         var policies = await PoliciesAsync(db, tenantId, ids, stage, cancellationToken);
-        return DecideLoaded(configuration, family, path, stage, tenantId, ids, legacyOpen, loaded, policies.SelectMany(x => x).ToList(), GlobalWrites(configuration));
+        return DecideLoaded(WriteGateLog.Of(db), configuration, family, path, stage, tenantId, ids, legacyOpen, loaded, policies.SelectMany(x => x).ToList(), GlobalWrites(configuration));
     }
 
     // The same over rows the gate's own check already read (the outbox: AutomaticPriceStockWrites.OpenConnectionRowsAsync, which
     // reads the connections and their PRICE_WRITE/STOCK_WRITE rows): no read of its own. globalWrites: the server flag as the caller
     // has it; the outbox passes false and reads no flag (ChangeEnqueue does not depend on it, WriteGateBindingTests; its own check never read it).
-    internal static HashSet<Guid> DecideLoaded(IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage, Guid tenantId,
+    internal static HashSet<Guid> DecideLoaded(WriteGateLog log, IConfiguration? configuration, WriteGateFamily family, string path, WriteGateStage stage, Guid tenantId,
         IEnumerable<Guid> judged, IReadOnlySet<Guid> legacyOpen, IReadOnlyCollection<PlatformConnection> connections, IReadOnlyCollection<ConnectionSyncPolicy> policies, bool globalWrites)
     {
         if (!Bound(configuration, family)) return [.. legacyOpen];
@@ -253,7 +252,7 @@ internal static class WriteGateDecision
         var open = new HashSet<Guid>();
         foreach (var id in judged.Distinct())
             // A connection that is gone cannot be written (its own gate found none either).
-            if (byId.TryGetValue(id, out var connection) && Decide(path, stage, Snapshot(connection, globalWrites, rows[id]), legacyOpen.Contains(id)).Allowed) open.Add(id);
+            if (byId.TryGetValue(id, out var connection) && Decide(log, path, stage, Snapshot(connection, globalWrites, rows[id]), legacyOpen.Contains(id)).Allowed) open.Add(id);
         return open;
     }
 
