@@ -151,33 +151,7 @@ public sealed partial class ShopifyHttpClient
             _ when refundedAmount > 0 => "PARTIALLY_REFUNDED",
             _ => "NOT_REFUNDED"
         };
-        var orderEmail = order.TryGetProperty("email", out var orderEmailElement) && orderEmailElement.ValueKind == JsonValueKind.String ? orderEmailElement.GetString() : null;
-        var orderPhone = order.TryGetProperty("phone", out var orderPhoneElement) && orderPhoneElement.ValueKind == JsonValueKind.String ? orderPhoneElement.GetString() : null;
-        var customer = order.TryGetProperty("customer", out var customerElement) ? customerElement : default;
-        var shippingAddress = order.TryGetProperty("shippingAddress", out var shippingAddressElement) && shippingAddressElement.ValueKind == JsonValueKind.Object ? shippingAddressElement : default;
-        var billingAddress = order.TryGetProperty("billingAddress", out var billingAddressElement) && billingAddressElement.ValueKind == JsonValueKind.Object ? billingAddressElement : default;
-        var addressFirstName = TextValue(shippingAddress, "firstName") ?? TextValue(billingAddress, "firstName");
-        var addressLastName = TextValue(shippingAddress, "lastName") ?? TextValue(billingAddress, "lastName");
-        var addressName = TextValue(shippingAddress, "name") ?? TextValue(billingAddress, "name") ?? JoinName(addressFirstName, addressLastName);
-        var customerJson = customer.ValueKind == JsonValueKind.Object
-            ? JsonSerializer.Serialize(new
-            {
-                id = TextValue(customer, "id"),
-                customerName = TextValue(customer, "displayName") ?? JoinName(TextValue(customer, "firstName"), TextValue(customer, "lastName")),
-                customerFirstName = TextValue(customer, "firstName"),
-                customerLastName = TextValue(customer, "lastName"),
-                email = NestedText(customer, "defaultEmailAddress", "emailAddress") ?? TextValue(customer, "email") ?? orderEmail,
-                phone = NestedText(customer, "defaultPhoneNumber", "phoneNumber") ?? TextValue(customer, "phone") ?? orderPhone
-            })
-            : JsonSerializer.Serialize(new
-            {
-                customerName = addressName,
-                customerFirstName = addressFirstName,
-                customerLastName = addressLastName,
-                email = orderEmail,
-                phone = orderPhone
-            });
-        customerJson = WithInternetSaleFacts(customerJson, order, shopUrl);
+        var customerJson = ShopifyOrderCustomer.CustomerJson(order, shopUrl);
         return new(
             ShortId(order.GetProperty("id").GetString()),
             order.GetProperty("name").GetString() ?? ShortId(order.GetProperty("id").GetString()),
@@ -388,7 +362,7 @@ public sealed partial class ShopifyHttpClient
     }
 
     private static string AddressJson(JsonElement order, string property) => order.TryGetProperty(property, out var address) && address.ValueKind != JsonValueKind.Null ? address.GetRawText() : "{}";
-    private static string? JoinName(string? firstName, string? lastName) => string.Join(" ", new[] { firstName, lastName }.Where(value => !string.IsNullOrWhiteSpace(value))).Trim() is { Length: > 0 } name ? name : null;
+    internal static string? JoinName(string? firstName, string? lastName) => string.Join(" ", new[] { firstName, lastName }.Where(value => !string.IsNullOrWhiteSpace(value))).Trim() is { Length: > 0 } name ? name : null;
 
     // Shopify gives the order's totals only. Each package used to carry the whole order total, so an order
     // with two fulfillments counted twice. The gross and the discount are shared by the value of each package's
