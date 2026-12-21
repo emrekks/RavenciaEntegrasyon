@@ -5,6 +5,7 @@ using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
@@ -98,6 +99,25 @@ public static partial class MarketplaceEndpoints
             await AuditAsync(http, tenant, "PTTAVM_REST_PROBE", id, result.AuditReason());
             return Results.Ok(result);
         }).WithServerBudget().RequireGate(ApiGate.Elevated).NotIdempotent("each call makes up to three live PttAVM REST reads and records one audit line").Produces<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestProbeResult>();
+        // "İlan Sayfa Boyutu Denemesi" (owner, 22 Dec 2026): the first 100 Hepsiburada listings read at 10, 50 and 100 a page
+        // (HepsiburadaListingPageProbe, at most 13 GET reads). Nothing is written to Hepsiburada, the catalogue or the offers;
+        // the result sets the page size of the next listing walks and is kept as one audit line. DELETE puts it back to 10.
+        api.MapPost("/connections/{id:guid}/hepsiburada-listing-page-probe", async (Guid id, HttpContext http, HepsiburadaListingPageProbe probe) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var result = await probe.RunAsync(tenant.TenantId, id, http.RequestAborted);
+            if (result is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Hepsiburada bağlantısı bulunamadı.", 404));
+            await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_PROBE", id, result.AuditReason());
+            return Results.Ok(result);
+        }).WithServerBudget().RequireGate(ApiGate.Elevated).NotIdempotent("each call makes up to 13 live Hepsiburada listing reads and records one audit line")
+            .Produces<HepsiburadaListingPageProbeResult>();
+        api.MapDelete("/connections/{id:guid}/hepsiburada-listing-page-probe", async (Guid id, HttpContext http, HepsiburadaListingPageProbe probe) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (!await probe.ResetAsync(tenant.TenantId, id, http.RequestAborted)) return Problem(http, new("RESOURCE_NOT_FOUND", "Hepsiburada bağlantısı bulunamadı.", 404));
+            await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_RESET", id, "sayfa 10");
+            return Results.NoContent();
+        }).RequireGate(ApiGate.Elevated).Idempotent("sets the page size back to 10, the same whatever it was").Produces(StatusCodes.Status204NoContent);
         api.MapPut("/connections/{id:guid}/active", async (Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
             ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
             .WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();

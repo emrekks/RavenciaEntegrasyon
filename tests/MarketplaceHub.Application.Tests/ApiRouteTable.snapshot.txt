@@ -105,6 +105,8 @@ POST   /api/v1/connections/{id:guid}/deep-delete | gate=Elevated | sameOrigin=no
 PUT    /api/v1/connections/{id:guid}/external-write-group | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
 GET    /api/v1/connections/{id:guid}/full-reset | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/connections/{id:guid}/full-reset | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+DELETE /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+POST   /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/connections/{id:guid}/initial-data-sync-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 DELETE /api/v1/connections/{id:guid}/instant-notifications | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/connections/{id:guid}/instant-notifications | gate=Working | sameOrigin=yes | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=403 CROSS_SITE_REQUEST_REFUSED

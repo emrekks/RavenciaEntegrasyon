@@ -240,7 +240,9 @@ public static class DependencyInjection
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Hepsiburada"))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddScoped<HepsiburadaAuthenticationHandler>();
+        services.AddScoped<HepsiburadaListingPageSizes>();
         services.AddScoped<HepsiburadaHttpClient>();
+        services.AddScoped<HepsiburadaListingPageProbe>();
         services.AddTransient<N11RateLimitHandler>();
         services.AddHttpClient("N11", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()

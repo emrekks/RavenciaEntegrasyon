@@ -35,6 +35,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var result = await Verify(seed, port);
 
         Assert.True(result.Succeeded, result.ErrorSummary);
+        // The scan asks for n11's documented maximum; each adapter brings it to its own.
+        Assert.Equal([250], port.ScanLimits);
         await using var db = fixture.CreateContext();
         var product = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seed.Seen.ProductId);
         Assert.Equal("Panel Başlığı", product.Title);
@@ -912,11 +914,15 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         // The approval check's answer per barcode (GetPublicationStatusAsync).
         public IReadOnlyDictionary<string, string> Publication { get; init; } = new Dictionary<string, string>();
         public List<ProductReadFilter> LookupFilters { get; } = [];
+        public List<int> ScanLimits { get; } = [];
 
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(filter.Barcode) && string.IsNullOrWhiteSpace(filter.ProductMainId))
+            {
+                ScanLimits.Add(page.Limit);
                 return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(Catalog, null, false, Catalog.Count)));
+            }
             lock (LookupFilters) LookupFilters.Add(filter);
             return Task.FromResult(LookupError is { } error
                 ? AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error)

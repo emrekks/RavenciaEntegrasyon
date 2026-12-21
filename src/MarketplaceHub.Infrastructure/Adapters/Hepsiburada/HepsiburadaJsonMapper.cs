@@ -5,7 +5,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 internal static partial class HepsiburadaJsonMapper
 {
-    private static JsonElement Unwrap(JsonElement root)
+    internal static JsonElement Unwrap(JsonElement root)
     {
         if (root.ValueKind == JsonValueKind.Array) return root;
         foreach (var name in new[] { "data", "Data", "result", "Result" })
@@ -47,7 +47,7 @@ internal static partial class HepsiburadaJsonMapper
     private static decimal? Decimal(JsonElement element, params string[] names) => RemoteFields.MoneyIgnoringCase(element, names);
     internal static decimal? TurkishMoney(string? text) => RemoteFields.TurkishMoney(text);
     private static decimal? Money(JsonElement element, params string[] names) => Decimal(element, names);
-    private static int? Integer(JsonElement element, params string[] names)
+    internal static int? Integer(JsonElement element, params string[] names)
     {
         var value = Find(element, names);
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;

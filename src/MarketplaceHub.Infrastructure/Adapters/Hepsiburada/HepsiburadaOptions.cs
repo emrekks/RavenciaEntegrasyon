@@ -22,4 +22,8 @@ public sealed class HepsiburadaOptions
     public Uri ProductionFinanceBaseAddress { get; init; } = new("https://mpfinance-external.hepsiburada.com/");
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(30);
     public int PageSize { get; init; } = 10;
+    // The most listings a request of the unfiltered listing walk may ask for (1..100). What it asks is the size proven on
+    // the connection (HepsiburadaListingPageSizes: 10 until the read probe proved more), so 100 here changes nothing by
+    // itself; 10 keeps every walk at 10 whatever was proven.
+    public int ListingPageSize { get; init; } = 100;
 }

@@ -353,6 +353,14 @@ Ortak kurallar:
 - Sipariş: pencere ≤24 sa, limit ≤100; yalnız açık/paketlenmemiş ve 1 ay içi. Paketler limit ≤10; gönderilen/teslim/
   teslim edilemeyen listeleri en çok 5 dk'da bir. İptal listesi: son gün 15 dk'da bir, 30 gün günde bir
   (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging"; `ScheduleCadencePolicies.cs` › `HepsiburadaCancellationPolicy`, `HepsiburadaPackagePolicy`).
+- İlan listesi (Pazaryeri Karşılaştırması, Stok ve Fiyat Kontrolü, gece ilan kontrolü, ürün içe aktarma) 10'luk sayfayla okunur. Bağlantı
+  Özeti'ndeki **Sayfa Boyutunu Dene** (sahip ve yönetici) ilk 100 ilanı 10'luk, 50'lik ve 100'lük sayfayla okur; aynı ilanları aynı sırayla veren
+  en büyük boyut bağlantıya kaydedilir ve sonraki okumalar onunla başlar. Deneme Hepsiburada'ya, kataloğa, bağlara, stok ve fiyata yazmaz;
+  sonucu pencerede ve denetim kaydında (`HEPSIBURADA_LISTING_PAGE_PROBE`) görünür. **10'luk Sayfaya Dön** boyutu geri alır. Süren okumanın
+  boyutu değişmez; Hepsiburada boyutu reddederse (400/422) aynı yerden 10'la sürülür ve 10 kaydedilir. Toplamı gelmeyen ya da toplamdan önce boş
+  gelen sayfa liste sonu sayılmaz: sayfa yeniden denenir, düzelmezse okuma başarısız olur. 10'dan büyük sayfada okunan ilan sayısı toplamı
+  tutmazsa görülmeyen bağlı varyant "Okunamadı" olur (`HepsiburadaListingWalk.cs` › `HepsiburadaListingWalk`;
+  `HepsiburadaListingPageProbe.cs` › `HepsiburadaListingPageProbe`; `hepsiburada-listing-probe.tsx` › `HepsiburadaListingProbeButton`).
 - Fatura durumu: sipariş detayında `hasInvoice`, yoksa eksik-fatura listesi.
 - İade: durum başına `claims`, limit ≤100; ilk 30 gün, artımlı ≥2 gün geri, her saatin ilk turu tam (`.claude/skills/marketplace-docs/hepsiburada.md` › "Windows and paging").
 - Finans: muhasebe kayıtları, 60 günlük okuma.

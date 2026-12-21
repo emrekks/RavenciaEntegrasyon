@@ -14,7 +14,7 @@ public sealed partial class HepsiburadaHttpClient(
     IOptions<HepsiburadaOptions> options,
     TimeProvider timeProvider,
     IConfiguration configuration,
-    ILogger<HepsiburadaHttpClient> logger)
+    ILogger<HepsiburadaHttpClient> logger, HepsiburadaListingPageSizes? listingPageSizes = null)
     : IConnectionPort, IReferenceDataPort, IProductPort, IProductVisualLookupPort, IInventoryPricePort, IOrderPort, IOrderPackageReadPort, IReturnPort, IInvoiceMarketplacePort, IHepsiburadaInvoiceStatusPort
 {
     private readonly HepsiburadaOptions settings = options.Value;

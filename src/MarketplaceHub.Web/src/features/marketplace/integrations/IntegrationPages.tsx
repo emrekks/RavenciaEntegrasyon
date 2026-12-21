@@ -37,7 +37,7 @@ import { viewTabLabel } from '../../../shared/view-tabs'
 import { formatDateTime } from '../../../shared/format-date'
 import { Badge, Connection, DateText, Empty, IntegrationFeedback, MappingStateGlyph } from '../shared'
 import { activationErrorMessage, ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
-import { PttAvmRestProbeButton } from './pttavm-rest-probe'
+import { ConnectionReadProbeButton } from './connection-read-probe'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { viewportBottomEdge } from '../../../shared/viewport-clamp'
 // Styles of this route only (their rules are scoped to its own containers).
@@ -595,7 +595,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
       <dl className="cs-facts">{summaryFacts.map(fact => <div key={fact.key} data-fact={fact.key} data-stacked={fact.stacked ? '' : undefined}><dt>{fact.label}</dt><dd>{fact.value}</dd>{fact.note ? <small>{fact.note}</small> : null}</div>)}</dl>
       <div className="cs-quick">
         {item.hasCredential && <button type="button" className="secondary" disabled={run.isPending || saveCredential.isPending} onClick={() => run.mutate({ path: `/connections/${id}/test-jobs` })}>{run.isPending ? 'Test Ediliyor…' : 'Bağlantıyı Test Et'}</button>}
-        {item.hasCredential && item.platformCode === 'PTTAVM' && <PttAvmRestProbeButton connectionId={id} />}
+        {item.hasCredential && <ConnectionReadProbeButton platformCode={item.platformCode} connectionId={id} />}
         {webhookSupported && activeSection.key !== 'akis' && <button type="button" className="secondary" onClick={() => { setSettingsSection('akis'); setSummaryOpen(false) }}>Webhook Ayarları</button>}
         
       </div>
