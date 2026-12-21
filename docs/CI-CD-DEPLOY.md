@@ -301,7 +301,7 @@ PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açıl�
    önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
    (HtmlSanitizer, Npgsql, ASP.NET) ayrı bir dalda, kendi testleriyle ele alınır; PR doğrudan birleştirilmez.
-   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (TypeScript 7, ESLint 10,
+   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (`typescript` 7: typescript-eslint desteklemiyor, bu yüzden `npm run typecheck` `typescript-7` takma adıyla (`npm:typescript@7.1.2`, yerel Go derleyicisi) koşar, eslint ve betikler `typescript` 6.0.3'te kalır; ESLint 10,
    SignalR istemcisi 11, jsdom 31, .NET 11 imajları ve `Microsoft.*`/Serilog.AspNetCore 11): PR listesi yalnız işlenebilir
    PR'ları tutar. Engel kalkınca ilgili `ignore` satırı silinir; Dependabot PR'ı o hafta yeniden açar.
 4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest dört dosyada aynı olmalı: `deploy/compose/compose.yaml`
