@@ -1126,29 +1126,36 @@ getirmenin yolu yedekten dönmektir (§3). Yeni kod geri gelecekse `Down` çalı
 
 ## 16. Kiracı filtresi (ARC-011 F2, `Database:TenantFilter:Enforce`)
 
-Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) kodda hazırdır, anahtarı **kapalı** gelir. Kapalıyken
-modelde hiçbir sorgu filtresi yoktur: SQL, sonuçlar ve günlükler F2'den öncekiyle aynıdır (`TenantQueryFilterTests`). Açıkken
-kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi kiracısının
-satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri ve migrator kapsamsızdır, her şeyi eskisi gibi görür. Bilerek
-kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur, veri yazılmaz.
+**Durum: AÇIK (21 Aralık 2026).** Global kiracı filtresi (`TenantQueryFilter.cs` › `TenantQueryFilter`) 19 Aralık'tan beri kodda,
+21 Aralık'tan beri kod varsayılanıyla açıktır (`TenantQueryFilter.EnforcedByDefault = true`; compose
+`Database__TenantFilter__Enforce: "${MARKETPLACEHUB_TENANT_FILTER_ENFORCE:-true}"`; sahibin 19 Aralık kararı: temiz pencereden sonra
+kod varsayılanıyla). Kiracılı her varlığın sorgusuna tek bir adlı filtre eklenir: API isteği oturumdaki kiracının, worker işi kendi
+kiracısının satırlarını görür; zamanlayıcı, bakım döngüleri, açılış işleri, kira yazımları ve migrator kapsamsızdır, her şeyi eskisi
+gibi görür. Bilerek kiracılar arası okuyan yollar `AcrossTenants("Varlık@Tür.Yöntem")` ile işaretlidir (kılavuz §2.12). Göç yoktur,
+veri yazılmaz. Kapalıyken modelde hiçbir sorgu filtresi yoktur: SQL ve sonuçlar F2'den öncekiyle aynıdır (`TenantQueryFilterTests`).
 
-**Açmadan önce (sahibin onayı gerekir; 21 Aralık 2026 00:16 UTC'den, gölgenin 3 temiz gününden sonra):**
-1. Gölge temiz mi: `/prod-logs logs api --since 72h --grep "Tenant filter shadow"` ve aynısı `worker` için; her süreçte
-   `unknown pairs: none`, uyarı satırı ("a query on …") yok.
-2. Anahtar açık testler yeşil mi (yerelde, yalnız ilgili sınıflar):
-   `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
-   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları ve API test sunucuları filtreyle kurulur).
-3. Karşılaştırma için açmadan önce Genel Bakış ve Raporlar rakamlarını not edin (`live-number-verifier`).
+**Açılış kanıtı (21 Aralık 2026, salt okunur):**
+1. Gölge: 20 Aralık 02:19Z'den 21 Aralık 07:12Z'ye journald'da api 97, worker 274 "Tenant filter shadow" özet satırı; hiçbirinde
+   bilinmeyen çift, `Unknown` ya da `Failed` sıfırdan büyük değil; "compiled without a TenantId condition" uyarısı yok (önceki uyarı
+   19 Aralık 21:07Z, düzeltildi). Resmî 3 günlük pencere 23 Aralık 12:01Z'de bitecekti; sahip beklememeyi söyledi.
+2. Veri: canlıda tek kiracı (`iam.tenants` 1 satır); `TenantId` sütunlu 147 tablonun hiçbirinde boş, sıfır GUID'li ya da var
+   olmayan kiracıya ait satır yok, her tabloda en çok bir kiracı. Kapsamlı bir sorgu bugün hiçbir satırı gizleyemez: filtre canlıda
+   ikinci savunma hattıdır, görünür fark beklenmez.
+3. Anahtar açık testler: `Database__TenantFilter__Enforce=true bash .claude/scripts/test-pg.sh TenantQueryFilterPostgreSqlTests ApiEndToEndTests PostgreSqlTenantIsolationTests`
+   (bu değişkenle PostgreSQL test fikstürlerinin bağlamları filtreli modelle kurulur; API test sunucuları kod varsayılanıyla zaten açıktır).
 
-**Açmak:** sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true` satırını yazıp yeniden
-deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d` ile konteynerleri yeniden oluşturun; anahtar açılışta
-okunur, `docker restart` yetmez. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
-(worker için `service=worker`) `true` dönmeli.
+**Doğrulama (ship'ten sonra, salt okunur):** `/prod-logs status` api ve worker'da yeni sha; `/prod-logs errors --since 30m` yeni hata
+yok (özellikle `FromSql`, "non-composable", `InvalidOperationException ... another tenant`); `/prod-logs logs worker --since 30m --grep "Tenant filter shadow"`
+satırları sürüyor (`unknown pairs: none`). Ortam değeri: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`
+(worker için `service=worker`) `true` döner.
 
-**Açtıktan sonra izlenecekler (ilk 24 saat):** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve
-`/health/order-reads` yeşil; Genel Bakış ve Raporlar rakamları açmadan önceki notla aynı; panelde oturum listesi (Ayarlar ›
-Güvenlik), davet kabulü ve İşlem Takibi açılıyor; gece uzlaştırması ve saatlik tur her zamanki sayılarla bitiyor. Tek kiracılı
-canlıda gözle görülür fark beklenmez: bütün satırlar zaten o kiracınındır.
+**İlk 24 saat izlenecekler:** `/prod-logs errors` ve api/worker günlüğünde yeni hata yok; `/health/queues` ve `/health/order-reads`
+yeşil; Genel Bakış ve Raporlar rakamları önceki günle uyumlu (`live-number-verifier`); panelde oturum listesi (Ayarlar › Güvenlik),
+davet kabulü ve İşlem Takibi açılıyor; iş kuyruğunda `DEAD`/`FAILED` sayısı artmıyor; gece uzlaştırması (Tam Stok ve Fiyat
+Uzlaştırma) ve saatlik tur her zamanki sayılarla bitiyor; gece yedek kopyası (21:00 UTC) ve 02:30 taban yedeği her zamanki gibi.
 
-**Geri dönüş (veri değişmediği için anında ve kayıpsız):** `production.env` içindeki satırı silin ya da `false` yapın, aynı
-şekilde yeniden deploy edin. Kod geri alma (§2) da yeterlidir: eski imaj anahtarı tanımaz. Filtrenin yazdığı bir şey yoktur.
+**Geri dönüş (tek satır; veri değişmediği için anında ve kayıpsız):** sunucuda `deploy/secrets/production.env` içine
+`MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false` yazıp yeniden deploy (`gh workflow run deploy.yml --ref main`) ya da `docker compose up -d`
+ile konteynerleri yeniden oluşturun; anahtar açılışta okunur, `docker restart` yetmez. Filtrenin yazdığı bir şey yoktur. Kod geri
+alma (§2) tek başına yetmeyebilir: 19-21 Aralık arası bir imaj compose'un verdiği `true` değeriyle yine açık çalışır; yalnız
+19 Aralık'tan eski bir imaj anahtarı tanımaz. Emin olmak için `production.env` satırı.

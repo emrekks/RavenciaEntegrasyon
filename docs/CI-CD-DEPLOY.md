@@ -525,9 +525,10 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 
 ## Kiracı filtresi (ARC-011 F2)
 
-Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (varsayılan `false`:
-modelde filtre yok, davranış F2 öncesiyle aynı). Açmak sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true`
-ve yeniden deploy (anahtar açılışta okunur); geri dönüş satırı silip aynı adım. Ön koşullar, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
+Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (**21 Aralık 2026'dan beri
+varsayılan `true`, filtre açık**; kod varsayılanı da açık: `TenantQueryFilter.EnforcedByDefault`; sahibin 19 Aralık kararı). Tek satırlık geri dönüş:
+`deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false` ve yeniden deploy (anahtar açılışta okunur; `false` modelden filtreyi çıkarır,
+davranış F2 öncesiyle aynı). Açılış kanıtı, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
 
 ## WAL artıklarının Drive'a kopyası
@@ -1310,5 +1311,5 @@ eylem) ile çalıştırır.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
   yeniden derletmez. Build cache 7 gün korunur (disk 15 GB altına düşerse tamamı silinir).
 - Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 253 KiB (20 Ara: 248,7),
-  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3666 KiB; aşılırsa Validate kırmızı olur
+  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3490 KiB; aşılırsa Validate kırmızı olur
   ve Deploy çalışmaz.
