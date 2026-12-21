@@ -119,17 +119,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         }
         if (moved.Count > 0)
         {
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = "COMMISSION_TARIFF_PERIOD_CHANGED",
-                TargetType = "PlatformConnection",
-                TargetId = connectionId.ToString("D"),
-                Reason = Reason($"{safeName}: {string.Join(", ", moved)}"),
-                CorrelationId = correlationId,
-                CreatedAt = now
-            });
+            db.AuditLogs.Add(TariffAudit(tenantId, userId, connectionId, "COMMISSION_TARIFF_PERIOD_CHANGED", $"{safeName}: {string.Join(", ", moved)}", correlationId, now));
             backfilled++;
             warnings.Add($"Bu dosya daha önce yüklenmişti; geçerlilik tarihleri seçilen günlere ({CommissionTariffValidity.Text(validDays!.From, validDays.To)}) taşındı.");
         }
@@ -144,31 +134,13 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             {
                 db.CommissionTariffs.RemoveRange(replaced);
                 var names = string.Join(", ", replaced.GroupBy(x => x.FileHash).Select(x => x.First().FileName).Distinct());
-                db.AuditLogs.Add(new AuditLog
-                {
-                    TenantId = tenantId,
-                    ActorUserId = userId,
-                    Action = "COMMISSION_TARIFF_REPLACED",
-                    TargetType = "PlatformConnection",
-                    TargetId = connectionId.ToString("D"),
-                    Reason = Reason($"{safeName} yerine silindi: {names} ({string.Join(", ", replaced.Select(x => x.PeriodText))})"),
-                    CorrelationId = correlationId,
-                    CreatedAt = now
-                });
+                db.AuditLogs.Add(TariffAudit(tenantId, userId, connectionId, "COMMISSION_TARIFF_REPLACED",
+                    $"{safeName} yerine silindi: {names} ({string.Join(", ", replaced.Select(x => x.PeriodText))})", correlationId, now));
                 warnings.Add($"{ReplacedWarning} {names}.");
             }
             var days = validDays is null ? string.Empty : $" (geçerlilik {CommissionTariffValidity.Text(validDays.From, validDays.To)})";
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = "COMMISSION_TARIFF_UPLOADED",
-                TargetType = "PlatformConnection",
-                TargetId = connectionId.ToString("D"),
-                Reason = Reason($"{safeName}: {imported} satır, {string.Join(", ", created.Select(x => x.PeriodText))}{days}"),
-                CorrelationId = correlationId,
-                CreatedAt = now
-            });
+            db.AuditLogs.Add(TariffAudit(tenantId, userId, connectionId, "COMMISSION_TARIFF_UPLOADED",
+                $"{safeName}: {imported} satır, {string.Join(", ", created.Select(x => x.PeriodText))}{days}", correlationId, now));
             try { await db.SaveChangesAsync(cancellationToken); }
             catch (DbUpdateException)
             {
@@ -239,6 +211,19 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     }
 
     private static string Reason(string text) => text.Length > 512 ? text[..512] : text;
+
+    // The audit row of an upload's change on the connection.
+    private static AuditLog TariffAudit(Guid tenantId, Guid? userId, Guid connectionId, string action, string reason, string correlationId, DateTimeOffset now) => new()
+    {
+        TenantId = tenantId,
+        ActorUserId = userId,
+        Action = action,
+        TargetType = "PlatformConnection",
+        TargetId = connectionId.ToString("D"),
+        Reason = Reason(reason),
+        CorrelationId = correlationId,
+        CreatedAt = now
+    };
 
     private const string ReplacedWarning = "Önceki tarife dosyası ve satırları silindi:";
 
