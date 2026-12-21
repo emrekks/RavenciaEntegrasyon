@@ -200,19 +200,7 @@ public sealed class ImportJobProcessor(
                 var values = valuesByStaging[row.staging.Id];
                 if (row.decision.Decision == ImportDecisionKind.Link)
                 {
-                    if (row.decision.LinkProductId is null || row.decision.LinkVariantId is null) { failed++; continue; }
-                    await AddExternalLinksAsync(session, row.staging, row.decision.LinkProductId.Value, row.decision.LinkVariantId.Value, cancellationToken);
-                    AddProvenance(tenantId, sessionId, row.staging, row.decision.LinkProductId.Value, row.decision.LinkVariantId, values);
-                    // A linked variant takes the file's desi only when it has none; a desi already set stays.
-                    // KATALOG-14 D5 step C: "none" is the desi every reader sees (the model's); the desi is given to the model.
-                    if (ImportedDesi.From(ParseDecimal(Value(values, "desi"))) is { } linkedDesi
-                        && await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == row.decision.LinkVariantId.Value, cancellationToken) is { } linkedVariant
-                        && (await EffectiveCatalog.DesiOfAsync(db, tenantId, [linkedVariant.Id], cancellationToken)).GetValueOrDefault(linkedVariant.Id) is null)
-                    {
-                        db.GiveModelDesi(linkedVariant, linkedDesi);
-                        linkedVariant.UpdatedAt = timeProvider.GetUtcNow();
-                        linkedVariant.BumpVersion();
-                    }
+                    if (!await ApplyLinkRowAsync(session, row.staging, row.decision, values, cancellationToken)) { failed++; continue; }
                 }
                 else
                 {
@@ -289,27 +277,7 @@ public sealed class ImportJobProcessor(
                     };
                     db.ProductVariants.Add(variant);
                     AddOptions(tenantId, productId, variant.Id, options, optionsByProduct, optionValuesByOption);
-                    var stock = ParseNonNegative(Value(values, "stock"));
-                    var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = stock, Reserved = 0, Available = stock };
-                    db.InventoryItems.Add(item);
-                    if (stock != 0)
-                    {
-                        db.StockLedgerEntries.Add(new StockLedgerEntry
-                        {
-                            Id = Guid.CreateVersion7(),
-                            TenantId = tenantId,
-                            InventoryItemId = item.Id,
-                            MovementType = "IMPORT_OPENING",
-                            QuantityDelta = stock,
-                            SourceType = "IMPORT",
-                            SourceId = sessionId.ToString("D"),
-                            SourceEventId = row.staging.RowHash,
-                            IdempotencyKey = $"import:{sessionId:D}:{row.staging.RowHash}",
-                            OccurredAt = now,
-                            RecordedAt = now,
-                            CorrelationId = $"import-{sessionId:N}"
-                        });
-                    }
+                    AddOpeningStock(tenantId, sessionId, variant.Id, row.staging.RowHash, values, now);
                     AddOffer(tenantId, connection, variant.Id, values, listPrice, salePrice, now);
                     await AddExternalLinksAsync(session, row.staging, productId, variant.Id, cancellationToken);
                     AddProvenance(tenantId, sessionId, row.staging, productId, variant.Id, values);
@@ -336,6 +304,53 @@ public sealed class ImportJobProcessor(
         {
             await MarkFailedAsync(tenantId, sessionId);
             throw;
+        }
+    }
+
+    // A Link decision: external links and provenance for the chosen variant; false when the decision names no product or variant.
+    private async Task<bool> ApplyLinkRowAsync(ImportSession session, ImportStagingRecord staging, ImportDecision decision,
+        IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken)
+    {
+        if (decision.LinkProductId is null || decision.LinkVariantId is null) return false;
+        var tenantId = session.TenantId;
+        await AddExternalLinksAsync(session, staging, decision.LinkProductId.Value, decision.LinkVariantId.Value, cancellationToken);
+        AddProvenance(tenantId, session.Id, staging, decision.LinkProductId.Value, decision.LinkVariantId, values);
+        // A linked variant takes the file's desi only when it has none; a desi already set stays.
+        // KATALOG-14 D5 step C: "none" is the desi every reader sees (the model's); the desi is given to the model.
+        if (ImportedDesi.From(ParseDecimal(Value(values, "desi"))) is { } linkedDesi
+            && await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == decision.LinkVariantId.Value, cancellationToken) is { } linkedVariant
+            && (await EffectiveCatalog.DesiOfAsync(db, tenantId, [linkedVariant.Id], cancellationToken)).GetValueOrDefault(linkedVariant.Id) is null)
+        {
+            db.GiveModelDesi(linkedVariant, linkedDesi);
+            linkedVariant.UpdatedAt = timeProvider.GetUtcNow();
+            linkedVariant.BumpVersion();
+        }
+        return true;
+    }
+
+    // A created variant's MAIN inventory row, with an IMPORT_OPENING ledger entry when the file gives it stock.
+    private void AddOpeningStock(Guid tenantId, Guid sessionId, Guid variantId, string rowHash, IReadOnlyDictionary<string, string> values, DateTimeOffset now)
+    {
+        var stock = ParseNonNegative(Value(values, "stock"));
+        var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variantId, LocationCode = "MAIN", OnHand = stock, Reserved = 0, Available = stock };
+        db.InventoryItems.Add(item);
+        if (stock != 0)
+        {
+            db.StockLedgerEntries.Add(new StockLedgerEntry
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                InventoryItemId = item.Id,
+                MovementType = "IMPORT_OPENING",
+                QuantityDelta = stock,
+                SourceType = "IMPORT",
+                SourceId = sessionId.ToString("D"),
+                SourceEventId = rowHash,
+                IdempotencyKey = $"import:{sessionId:D}:{rowHash}",
+                OccurredAt = now,
+                RecordedAt = now,
+                CorrelationId = $"import-{sessionId:N}"
+            });
         }
     }
 
