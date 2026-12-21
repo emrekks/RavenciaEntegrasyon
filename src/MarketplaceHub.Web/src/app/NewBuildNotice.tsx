@@ -6,7 +6,7 @@ import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { ownBuildEntry, watchForNewBuild } from '../shared/new-build'
 import { knownReleaseNoteIds, readCardNotes, type CardNotes } from '../shared/release-notes'
 import { useRootMark } from '../shared/root-mark'
-import { RrModal } from '../shared/ui/rr-components'
+import { RrModal } from '../shared/ui/rr-modal'
 import './new-build-notice.css'
 
 // "Yeni Sürüm Hazır" when the server runs a newer build than this tab: a compact card at the bottom centre of the screen (above the
