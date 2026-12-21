@@ -203,6 +203,16 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
   İnceleme Bekliyor durumundaki bir fiyat-stok işi, aynı bağlantıda aynı ürün, barkod ve alan için sonradan başarılı gönderimler onu tamamen
   karşılıyorsa İptal Edildi olur (`SUPERSEDED_BY_LATER_SEND`, düz bir notla). İnceleme işinde işin kendi kabul edilen satırları sayılır, kalan
   her satır sonradan kabul edilmiş olmalıdır; kısmen karşılanan iş açık kalır. Fatura işleri bu kuralın dışındadır.
+- **Sonradan başarılı okumayla kapanma** (`ScheduledReadSupersession.cs`; zamanlayıcının her turunda, açılışta da): Engellendi ya da Deneme
+  Limiti Doldu durumundaki zamanlanmış bir okuma, aynı bağlantıda aynı okuma serisinin sonraki çalışması başarılı olunca İptal Edildi olur
+  (`SUPERSEDED_BY_LATER_RUN`). Pazaryeri liste okumaları (marka, kategori, kategori özellikleri; beş pazaryerinin `*_REFERENCE_SYNC` işleri)
+  her seferinde bütün listeyi okuduğu için, 21 Ara 2026'dan beri kim başlatmış olursa olsun aynı listenin sonraki başarılı okuması da yeter:
+  aynı bağlantı, iş türü, `resourceType` ve üst kategori; değerleriyle okunan (`includeValues`) ya da eşlenmiş kategorileri izleyen
+  (`followMappedCategories`) okumayı yalnız aynısını yapan okuma karşılar. Engellendi, Deneme Limiti Doldu ya da yeniden denemeyi bekleyen
+  liste okuması İptal Edildi olur ("Aynı mağazadaki aynı listenin sonraki okuması başarılı oldu; bu eski hata kaydı kapatıldı."); iş kalmayınca
+  Sorunlar'daki "İş Başarısız" kaydı kendiliğinden çözülür. Neden: 18 Aralık 03:43 UTC'de zamanlanmış Trendyol marka okuması
+  `REFERENCE_LIST_SHRANK` ile engellendi, sahibin aynı gün 16:26'daki okuması 825.743 markayı uyguladı, ama haftalık seri yeniden koşmadığı
+  için engel ve sorunu 3 gün açık kaldı.
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/

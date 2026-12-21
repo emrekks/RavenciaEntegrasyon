@@ -76,6 +76,7 @@ internal static class TenantFilterShadowKnownPaths
         ["IntegrationJob@ScheduledJobProducer.FailingConnectionsAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["IntegrationJob@ScheduledJobProducer.ReferenceBusyTenantsAsync"] = (AllTenants, "The scheduler walks every tenant's connections, policies and jobs to enqueue due work."),
         ["IntegrationJob@ScheduledReadSupersession.CloseAsync"] = (AllTenants, "The job pass closes superseded scheduled reads of every tenant."),
+        ["IntegrationJob@ScheduledReadSupersession.CloseReferenceReadsAsync"] = (AllTenants, "The job pass closes superseded marketplace list reads of every tenant."),
         ["IntegrationJob@ScheduledReadSupersession.RetryCredentialReviewsAsync"] = (AllTenants, "The job pass closes superseded scheduled reads of every tenant."),
         ["IntegrationJobAcknowledgement@DashboardIntegrationMatrix.QueryAsync"] = (IdBound, "Acknowledgements joined to the tenant's own jobs (the jobs carry the tenant condition)."),
         ["IntegrationJobAcknowledgement@DashboardReadService.OpenFailureCountsAsync"] = (IdBound, "Acknowledgements joined to the tenant's own jobs (the jobs carry the tenant condition)."),
