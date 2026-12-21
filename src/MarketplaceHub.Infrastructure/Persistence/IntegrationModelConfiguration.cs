@@ -48,6 +48,16 @@ internal static class IntegrationModelConfiguration
             // A connection's later success of a job type (OpenJobFailures' flow recovery, the matrix, the issue sync).
             // Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.JobType, x.CompletedAt }).HasFilter("\"Status\" = 'SUCCEEDED'").HasDatabaseName("IX_jobs_succeeded_flow");
+            // Created CONCURRENTLY by migration AddJobLookupIndexes (live pg_stat_statements, 21 Dec 2026):
+            // - the jobs of an external effect's idempotency keys (PriceInventoryEffectSupersession, PublicationJobSupersession,
+            //   the manual invoice delivery): 19 ms each, a parallel scan of the whole table;
+            // - a key prefix within a job type (StartsWith on JobDedupKey: the activation imports of OrderReadStalls, the full stock
+            //   reconcile rounds): the unique index above uses the database collation (en_US), on which LIKE 'prefix%' cannot
+            //   range-scan, so each read scanned every job of its types (21-23 ms); text_pattern_ops can;
+            // - the jobs of one correlation (JobDetailReader's related jobs): 47 ms each, the whole table.
+            entity.HasIndex(x => new { x.TenantId, x.JobType, x.EffectIdempotencyKey }, "IX_jobs_TenantId_JobType_EffectIdempotencyKey");
+            entity.HasIndex(x => new { x.TenantId, x.JobType, x.JobDedupKey }, "IX_jobs_TenantId_JobType_JobDedupKey_prefix").HasOperators(null!, null!, "text_pattern_ops");
+            entity.HasIndex(x => new { x.TenantId, x.CorrelationId }, "IX_jobs_TenantId_CorrelationId");
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<JobAttempt>(entity =>

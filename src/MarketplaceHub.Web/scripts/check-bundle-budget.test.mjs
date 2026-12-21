@@ -8,26 +8,26 @@ import {
   totalJsCeilingBytes
 } from './check-bundle-budget.mjs'
 
-// The head of dist/index.html as the build writes it (20 Dec 2026), with the compressed sizes measured that day: 248.7 KiB.
+// The head of dist/index.html as the build writes it (21 Dec 2026), with the compressed sizes measured that day: 235.8 KiB.
 const firstVisit = [
   ['/fonts/inter.css', '<link rel="stylesheet" href="/fonts/inter.css">', 1085, null],
-  ['/assets/index-lGmaVyle.js', '<script type="module" crossorigin src="/assets/index-lGmaVyle.js"></script>', 182933, 50052],
+  ['/assets/index-B4LUoM-y.js', '<script type="module" crossorigin src="/assets/index-B4LUoM-y.js"></script>', 156629, 44424],
   ['/assets/rolldown-runtime-9C0vUP4u.js', '<link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-9C0vUP4u.js">', 1169, 557],
   ['/assets/vendor-query-B4rChhGV.js', '<link rel="modulepreload" crossorigin href="/assets/vendor-query-B4rChhGV.js">', 41528, 11561],
   ['/assets/vendor-react-CXaAuqP7.js', '<link rel="modulepreload" crossorigin href="/assets/vendor-react-CXaAuqP7.js">', 308465, 83462],
-  ['/assets/client-VJH9rx4f.js', '<link rel="modulepreload" crossorigin href="/assets/client-VJH9rx4f.js">', 6014, 2502],
-  ['/assets/rr-components-CaXUVFFx.js', '<link rel="modulepreload" crossorigin href="/assets/rr-components-CaXUVFFx.js">', 88243, 23872],
-  ['/assets/query-keys-5AY9tJJ4.js', '<link rel="modulepreload" crossorigin href="/assets/query-keys-5AY9tJJ4.js">', 5304, 1484],
+  ['/assets/client-D88VSBwA.js', '<link rel="modulepreload" crossorigin href="/assets/client-D88VSBwA.js">', 11357, 4502],
+  ['/assets/storage-scope-BiFA3tTW.js', '<link rel="modulepreload" crossorigin href="/assets/storage-scope-BiFA3tTW.js">', 52293, 14055],
+  ['/assets/query-keys-n3BcTxCm.js', '<link rel="modulepreload" crossorigin href="/assets/query-keys-n3BcTxCm.js">', 5304, 1486],
   ['/assets/format-date-DXbItsZm.js', '<link rel="modulepreload" crossorigin href="/assets/format-date-DXbItsZm.js">', 1920, 840],
   ['/assets/platform-names-BSPd2EAs.js', '<link rel="modulepreload" crossorigin href="/assets/platform-names-BSPd2EAs.js">', 981, null],
   ['/assets/idempotency-V1h723zO.js', '<link rel="modulepreload" crossorigin href="/assets/idempotency-V1h723zO.js">', 1212, 654],
-  ['/assets/rr-components-b3m-w_as.css', '<link rel="stylesheet" crossorigin href="/assets/rr-components-b3m-w_as.css">', 129658, 15067],
-  ['/assets/index-CYWPsrsF.css', '<link rel="stylesheet" crossorigin href="/assets/index-CYWPsrsF.css">', 462396, 51262],
+  ['/assets/storage-scope-b3m-w_as.css', '<link rel="stylesheet" crossorigin href="/assets/storage-scope-b3m-w_as.css">', 129658, 15067],
+  ['/assets/index-DzNXaxZm.css', '<link rel="stylesheet" crossorigin href="/assets/index-DzNXaxZm.css">', 463745, 51510],
   ['/assets/responsive-D1L8mZiG.css', '<link rel="stylesheet" href="/assets/responsive-D1L8mZiG.css" media="(max-width: 1024px)" data-screen-stylesheet="">', 20783, 3824],
   ['/assets/phone-spacing-BSefo-8v.css', '<link rel="stylesheet" href="/assets/phone-spacing-BSefo-8v.css" media="(max-width: 760px)" data-screen-stylesheet="">', 12403, 2121],
   ['/assets/phone-sheets-DHS7nUgF.css', '<link rel="stylesheet" href="/assets/phone-sheets-DHS7nUgF.css" media="(max-width: 760px)" data-screen-stylesheet="">', 9199, 1306],
-  ['/assets/tablet-ops-D-TDySuG.css', '<link rel="stylesheet" href="/assets/tablet-ops-D-TDySuG.css" media="(min-width: 761px) and (max-width: 1024px)">', 9678, 1684],
-  ['/assets/tablet-catalog-DXSt-QCX.css', '<link rel="stylesheet" href="/assets/tablet-catalog-DXSt-QCX.css" media="(min-width: 761px) and (max-width: 1024px)">', 17325, 2343]
+  ['/assets/tablet-ops-D-TDySuG.css', '<link rel="stylesheet" href="/assets/tablet-ops-D-TDySuG.css" media="(min-width: 761px) and (max-width: 1024px)" data-screen-stylesheet="">', 9678, 1684],
+  ['/assets/tablet-catalog-DXSt-QCX.css', '<link rel="stylesheet" href="/assets/tablet-catalog-DXSt-QCX.css" media="(min-width: 761px) and (max-width: 1024px)" data-screen-stylesheet="">', 17325, 2343]
 ]
 const notLoaded = [
   '<link rel="icon" href="/favicon.ico" sizes="48x48" />',
@@ -68,18 +68,18 @@ describe('first-visit budget', () => {
     const loaded = readInitialLoad(distFolder(todayHtml, firstVisit))
     expect(loaded.missing).toEqual([])
     expect(loaded.files.find(file => file.path === '/assets/platform-names-BSPd2EAs.js')).toEqual({ path: '/assets/platform-names-BSPd2EAs.js', bytes: 981, compressedBytes: 981 })
-    expect(loaded.files.find(file => file.path === '/assets/index-lGmaVyle.js')?.compressedBytes).toBe(50052)
+    expect(loaded.files.find(file => file.path === '/assets/index-B4LUoM-y.js')?.compressedBytes).toBe(44424)
     const verdict = judgeInitialLoad(loaded)
-    expect(verdict.compressed).toBe(254657)
+    expect(verdict.compressed).toBe(241462)
     expect(verdict.failures).toEqual([])
     expect(initialLoadBudgetBytes - verdict.compressed).toBeLessThan(5 * kibBytes)
   })
 
   it('fails 5 KiB more on the first visit, in the entry script or the main stylesheet', () => {
-    for (const grown of ['/assets/index-lGmaVyle.js', '/assets/index-CYWPsrsF.css']) {
+    for (const grown of ['/assets/index-B4LUoM-y.js', '/assets/index-DzNXaxZm.css']) {
       const files = firstVisit.map(file => file[0] === grown ? [file[0], file[1], file[2] + 20 * kibBytes, file[3] + 5 * kibBytes] : file)
       const verdict = judgeInitialLoad(readInitialLoad(distFolder(todayHtml, files)))
-      expect(verdict.failures, grown).toEqual(['İlk açılış bütçeyi aşıyor: sıkıştırılmış 253.7 KiB > 253.0 KiB.'])
+      expect(verdict.failures, grown).toEqual(['İlk açılış bütçeyi aşıyor: sıkıştırılmış 240.8 KiB > 240.0 KiB.'])
     }
   })
 
@@ -89,14 +89,14 @@ describe('first-visit budget', () => {
     const verdict = judgeInitialLoad(readInitialLoad(distFolder(html, [...firstVisit, moved])))
     expect(verdict.failures).toEqual([
       'index.html /assets/gone-AbCdEfGh.css dosyasını yüklüyor ama dosya dist içinde yok.',
-      'İlk açılış bütçeyi aşıyor: sıkıştırılmış 304.4 KiB > 253.0 KiB.'
+      'İlk açılış bütçeyi aşıyor: sıkıştırılmış 291.5 KiB > 240.0 KiB.'
     ])
   })
 
   it('does not count a lazy chunk the first visit does not load', () => {
     const lazy = ['/assets/ReportsPage-AbCdEfGh.js', '<script>/* not referenced */</script>', 400000, 120000]
     const verdict = judgeInitialLoad(readInitialLoad(distFolder(todayHtml, [...firstVisit, lazy])))
-    expect(verdict.compressed).toBe(254657)
+    expect(verdict.compressed).toBe(241462)
     expect(verdict.failures).toEqual([])
   })
 })
