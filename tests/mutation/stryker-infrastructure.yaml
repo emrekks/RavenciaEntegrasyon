@@ -6,7 +6,7 @@ stryker-config:
   mutate:
     - "**/Persistence/WritePermission.cs"
     - "**/Persistence/InvoiceLineArrangement.cs"
-  test-case-filter: "FullyQualifiedName~WritePermissionTests|FullyQualifiedName~WritePermissionStageTests|FullyQualifiedName~WritePermissionStageDecisionTests|FullyQualifiedName~WriteGateBindingTests|FullyQualifiedName~InvoicePreIssueLineMatchTests|FullyQualifiedName~InvoiceLineArrangementTests"
+  test-case-filter: "FullyQualifiedName~WritePermissionTests|FullyQualifiedName~WritePermissionStageTests|FullyQualifiedName~WritePermissionStageDecisionTests|FullyQualifiedName~WriteGateBindingTests|FullyQualifiedName~InvoicePreIssueLineMatchTests|FullyQualifiedName~InvoiceLineArrangementTests|FullyQualifiedName~PostgreSqlInvoicingManualStatusTests.StoredInPreviewOrder"
   coverage-analysis: perTest
   reporters: [json, html, progress]
   thresholds: { high: 90, low: 80, break: 0 }
