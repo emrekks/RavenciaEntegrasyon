@@ -250,14 +250,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         bool includeCancelled = false)
     {
         var operationalConnectionIds = workspaceConnections.Keys.ToArray();
-        var shopifyConnectionIds = workspaceConnections.Values
-            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
-            .Select(connection => connection.Id)
-            .ToArray();
-        var trendyolConnectionIds = workspaceConnections.Values
-            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
-            .Select(connection => connection.Id)
-            .ToArray();
+        var shopifyConnectionIds = WorkspaceShopifyConnectionIds(workspaceConnections);
+        var trendyolConnectionIds = WorkspaceTrendyolConnectionIds(workspaceConnections);
         var sourceQuery =
             from package in db.ShipmentPackages.AsNoTracking()
             join order in db.Orders.AsNoTracking()
@@ -336,21 +330,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
 
         var packageIds = sourceRows.Select(source => source.Package.Id).ToArray();
         var orderIds = sourceRows.Select(source => source.Order.Id).Distinct().ToArray();
-        var invoices = await db.Invoices.AsNoTracking()
-            .Where(invoice => invoice.TenantId == tenantId && invoice.OriginalInvoiceId == null && invoice.SequencePurpose == "SALE"
-                && ((invoice.PackageId != null && packageIds.Contains(invoice.PackageId.Value))
-                    || (invoice.PackageId == null && orderIds.Contains(invoice.OrderId)))
-                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId
-                    && connection.Id == invoice.ProviderConnectionId
-                    && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-            .OrderByDescending(invoice => invoice.CreatedAt)
-            .Select(invoice => new WorkspaceInvoiceProjection(invoice.Id, invoice.OrderId, invoice.PackageId, invoice.Status, invoice.InvoiceNumber, invoice.LastErrorCode, invoice.ExternalReference, invoice.CreatedAt,
-                null,
-                false,
-                invoice.DeliveryRetryAttempts,
-                invoice.DeliveryRetryNextAt,
-                invoice.InvoiceType))
-            .ToListAsync(cancellationToken);
+        var invoices = await ReadWorkspaceInvoicesAsync(tenantId, packageIds, orderIds, cancellationToken);
         var selectedInvoiceIds = invoices.Select(invoice => invoice.Id).Distinct().ToArray();
         var packageDeliveryStates = selectedInvoiceIds.Length == 0
             ? []
@@ -366,12 +346,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                     && attempt.PackageId != null && packageIds.Contains(attempt.PackageId.Value))
                 .Select(attempt => new { attempt.InvoiceId, PackageId = attempt.PackageId!.Value, attempt.Status, attempt.AttemptNumber })
                 .ToListAsync(cancellationToken);
-        var invoicesByPackage = invoices.Where(invoice => invoice.PackageId.HasValue)
-            .GroupBy(invoice => invoice.PackageId!.Value)
-            .ToDictionary(group => group.Key, group => group.First());
-        var invoicesByOrder = invoices.Where(invoice => !invoice.PackageId.HasValue)
-            .GroupBy(invoice => invoice.OrderId)
-            .ToDictionary(group => group.Key, group => group.First());
+        var invoicesByPackage = WorkspaceInvoicesByPackage(invoices);
+        var invoicesByOrder = WorkspaceInvoicesByOrder(invoices);
         // Owner's rule of 6 Nov 2026: an order whose every unit came back gets no sale invoice and leaves the lists of
         // work; a partly returned one stays, invoiced for its kept units (InvoiceSaleReturns).
         var returnStates = await InvoiceSaleReturns.StatesAsync(db, tenantId, orderIds, cancellationToken);
@@ -379,24 +355,11 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         // that keep no current package that is not cancelled. Most orders are neither, so only those are read back.
         var cancelledOrderIds = await NoInvoiceDueCancelledOrderIdsAsync(tenantId, orderIds, cancellationToken);
         // İadeler: the orders the owner moved there by hand (InvoiceReturnMove).
-        var movedOrderIds = (await db.InvoiceReturnMoves.AsNoTracking()
-                .Where(move => move.TenantId == tenantId && orderIds.Contains(move.OrderId)).Select(move => move.OrderId).ToListAsync(cancellationToken))
-            .ToHashSet();
+        var movedOrderIds = await ReadMovedOrderIdsAsync(tenantId, orderIds, cancellationToken);
         // İncelenecekler (InvoiceReviewPolicy): the owner's marks of these packages, and the "İade Belgesi Gerekli" notes of
         // their invoices (open, or resolved by a mark: the mark keeps the row findable while the note says the same).
-        var marks = (await db.InvoiceReviewMarks.AsNoTracking()
-                .Where(mark => mark.TenantId == tenantId && packageIds.Contains(mark.PackageId))
-                .ToListAsync(cancellationToken))
-            .ToDictionary(mark => mark.PackageId);
-        var returnDocumentKeys = selectedInvoiceIds.ToDictionary(InvoiceAdjustmentTracking.ReturnDocumentIssueKey, id => id);
-        var returnDocumentKeyList = returnDocumentKeys.Keys.ToArray();
-        var returnDocuments = returnDocumentKeyList.Length == 0
-            ? new Dictionary<Guid, ReturnDocumentNote>()
-            : (await db.OperationalIssues.AsNoTracking()
-                    .Where(issue => issue.TenantId == tenantId && returnDocumentKeyList.Contains(issue.DedupeKey))
-                    .Select(issue => new { issue.DedupeKey, issue.Summary, issue.Status })
-                    .ToListAsync(cancellationToken))
-                .ToDictionary(issue => returnDocumentKeys[issue.DedupeKey], issue => new ReturnDocumentNote(issue.Summary, issue.Status != IssueStatus.Resolved));
+        var marks = await ReadReviewMarksAsync(tenantId, packageIds, cancellationToken);
+        var returnDocuments = await ReadReturnDocumentNotesAsync(tenantId, selectedInvoiceIds, cancellationToken);
 
         return sourceRows.Select(source =>
         {
@@ -437,6 +400,92 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 orderClass,
                 package.Status == ShipmentPackageStatus.Cancelled || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus));
         }).ToList();
+    }
+
+    private static Dictionary<Guid, WorkspaceInvoiceProjection> WorkspaceInvoicesByPackage(List<WorkspaceInvoiceProjection> invoices)
+    {
+        var invoicesByPackage = invoices.Where(invoice => invoice.PackageId.HasValue)
+            .GroupBy(invoice => invoice.PackageId!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+        return invoicesByPackage;
+    }
+
+    private static Dictionary<Guid, WorkspaceInvoiceProjection> WorkspaceInvoicesByOrder(List<WorkspaceInvoiceProjection> invoices)
+    {
+        var invoicesByOrder = invoices.Where(invoice => !invoice.PackageId.HasValue)
+            .GroupBy(invoice => invoice.OrderId)
+            .ToDictionary(group => group.Key, group => group.First());
+        return invoicesByOrder;
+    }
+
+    private static Guid[] WorkspaceShopifyConnectionIds(IReadOnlyDictionary<Guid, WorkspaceConnectionProjection> workspaceConnections)
+    {
+        var shopifyConnectionIds = workspaceConnections.Values
+            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase))
+            .Select(connection => connection.Id)
+            .ToArray();
+        return shopifyConnectionIds;
+    }
+
+    private static Guid[] WorkspaceTrendyolConnectionIds(IReadOnlyDictionary<Guid, WorkspaceConnectionProjection> workspaceConnections)
+    {
+        var trendyolConnectionIds = workspaceConnections.Values
+            .Where(connection => string.Equals(connection.PlatformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
+            .Select(connection => connection.Id)
+            .ToArray();
+        return trendyolConnectionIds;
+    }
+
+    // The live sale invoices of the batch's packages, or of their orders when an invoice names no package, newest first.
+    private async Task<List<WorkspaceInvoiceProjection>> ReadWorkspaceInvoicesAsync(Guid tenantId, Guid[] packageIds, Guid[] orderIds, CancellationToken cancellationToken)
+    {
+        var invoices = await db.Invoices.AsNoTracking()
+            .Where(invoice => invoice.TenantId == tenantId && invoice.OriginalInvoiceId == null && invoice.SequencePurpose == "SALE"
+                && ((invoice.PackageId != null && packageIds.Contains(invoice.PackageId.Value))
+                    || (invoice.PackageId == null && orderIds.Contains(invoice.OrderId)))
+                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId
+                    && connection.Id == invoice.ProviderConnectionId
+                    && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
+            .OrderByDescending(invoice => invoice.CreatedAt)
+            .Select(invoice => new WorkspaceInvoiceProjection(invoice.Id, invoice.OrderId, invoice.PackageId, invoice.Status, invoice.InvoiceNumber, invoice.LastErrorCode, invoice.ExternalReference, invoice.CreatedAt,
+                null,
+                false,
+                invoice.DeliveryRetryAttempts,
+                invoice.DeliveryRetryNextAt,
+                invoice.InvoiceType))
+            .ToListAsync(cancellationToken);
+        return invoices;
+    }
+
+    private async Task<HashSet<Guid>> ReadMovedOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken)
+    {
+        var movedOrderIds = (await db.InvoiceReturnMoves.AsNoTracking()
+                .Where(move => move.TenantId == tenantId && orderIds.Contains(move.OrderId)).Select(move => move.OrderId).ToListAsync(cancellationToken))
+            .ToHashSet();
+        return movedOrderIds;
+    }
+
+    private async Task<Dictionary<Guid, InvoiceReviewMark>> ReadReviewMarksAsync(Guid tenantId, Guid[] packageIds, CancellationToken cancellationToken)
+    {
+        var marks = (await db.InvoiceReviewMarks.AsNoTracking()
+                .Where(mark => mark.TenantId == tenantId && packageIds.Contains(mark.PackageId))
+                .ToListAsync(cancellationToken))
+            .ToDictionary(mark => mark.PackageId);
+        return marks;
+    }
+
+    private async Task<Dictionary<Guid, ReturnDocumentNote>> ReadReturnDocumentNotesAsync(Guid tenantId, Guid[] selectedInvoiceIds, CancellationToken cancellationToken)
+    {
+        var returnDocumentKeys = selectedInvoiceIds.ToDictionary(InvoiceAdjustmentTracking.ReturnDocumentIssueKey, id => id);
+        var returnDocumentKeyList = returnDocumentKeys.Keys.ToArray();
+        var returnDocuments = returnDocumentKeyList.Length == 0
+            ? new Dictionary<Guid, ReturnDocumentNote>()
+            : (await db.OperationalIssues.AsNoTracking()
+                    .Where(issue => issue.TenantId == tenantId && returnDocumentKeyList.Contains(issue.DedupeKey))
+                    .Select(issue => new { issue.DedupeKey, issue.Summary, issue.Status })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(issue => returnDocumentKeys[issue.DedupeKey], issue => new ReturnDocumentNote(issue.Summary, issue.Status != IssueStatus.Resolved));
+        return returnDocuments;
     }
 
     // The orders (of the given ones) InvoiceNoInvoiceDuePolicy calls cancelled from their lines and packages.
