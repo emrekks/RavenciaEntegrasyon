@@ -103,7 +103,6 @@ MarketplaceQuestion|sales.marketplace_questions|tenant|
 MarketplaceQuestionSyncState|integration.marketplace_question_sync_states|tenant|
 MarketplaceQuestionTemplate|sales.marketplace_question_templates|tenant|
 MarketplaceVariantLink|catalog.marketplace_variant_links|tenant|
-OfferWriteShadowDiff|integration.offer_write_shadow_diffs|tenant|
 OfferWriteState|inventory.offer_write_states|tenant|
 OperationalIssue|ops.operational_issues|tenant-nullable|An issue of the installation itself (a host or queue problem) belongs to no tenant: TenantId may be empty.
 Order|sales.orders|tenant|

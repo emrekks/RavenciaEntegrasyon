@@ -587,6 +587,17 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
+  **Kısaltılmış ek paket (21 Aralık 2026, sahip kararı):** `wal-archive.sh ship`, artık akışı AÇIKKEN ek pakete en yeni taban yedeği ve yalnız
+  tabanın tutarlı olması için gereken WAL'ı koyar (başlangıç parçasından, taban yedeğin geçmiş dosyasındaki `STOP WAL LOCATION` parçasına kadar);
+  tabandan sonraki WAL setle gitmez, 15 dakikalık artıklarla Drive'dadır. Durum ve işaretler değişmedi (`lastWalShippedAt`, yüksek su işareti,
+  artık saklaması dosyanın yazılma zamanına bakar, içeriğine değil). Artık akışı kapalıysa ya da geçmiş dosyasında STOP satırı yoksa tüm WAL
+  eskisi gibi pakette kalır (stderr'de uyarı); `RAVENCIA_WAL_SHIP_FULL=1` eski tam arşivi zorlar. **Geri yükleme etkisi:** `database.dump`
+  yolu (bölüm 3) hiç değişmedi, set tek başına yeter. Taban yedekten sonrasına zamana dönük kurtarma (PITR) artık set kopyası + Drive
+  `wal-delta` klasörünün TAMAMI ister (aşağıdaki "Sunucu dışı WAL tatbikatı" adımları); klasör eksikse tatbikat "WAL gap" ile durur,
+  klasör hiç yoksa kurtarma yalnız tabanın kendi durma noktasına (02:30 UTC dolayı) varır. Yalnız EN YENİ set artıklarla tam zincir kurar:
+  eski setler (yedi günlük pencerede) taban anına ya da dökümüne döner, çünkü eski tabanları aşan artıklar Drive'dan yeni set gidince silinir.
+  Saklama 14 günden 7 güne indi (kod varsayılanı `DefaultKeepDays = 7`; canlı değer panelde saklı, Sistem Ayarları › Google Drive Yedeği › Günlük
+  Saklama); ayların ilk kopyaları (12 ay) ve en yeni kopya her zaman kalır, silme yalnız her iki kuralın da dışındakileri alır.
 - **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
   çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
@@ -662,6 +673,15 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
   `boş − bu turda gönderilen − dosya < pay` olunca tur durur; yani Drive hiçbir zaman artıklar yüzünden gece kopyasının payının
   altına inmez (Gmail ve Fotoğraflar da aynı 15 GiB'ı kullanır; onlar büyürse artıklar bekler, gece kopyası yine gider).
+  **Set büyümesi ve "N gecede dolar" uyarısı (21 Aralık 2026):** gece seti = `database.dump` + `private-volumes.tar.gz` + resim listesi +
+  `extra/wal/wal-archive.tar.age` (en yeni taban yedek + o tabandan sonraki tüm WAL; sunucudaki set klasörünün ~460 MB'ı yalnız dökümle
+  dosya arşividir, geri kalanı bu ek paket). 18-20 Aralık'ta set 1,22 → 1,49 → 1,89 GB oldu; set klasörü 375 → 461 MB, ek paket ~0,63 → ~1,43 GB:
+  büyüme ek paketten (WAL hacmi, gece 02:30 tabanından 20:45 yayınına kadar birikir). Worker artık her kopyada setin her dosyasının düz
+  boyutunu "Off-site backup … uploaded" satırına (`parts: …`) yazar ve durumda tutar (`lastParts`, son 4 setin boyu `recentSets`).
+  Her set kopyasından ve her artık turundan sonra son setlerin bileşik büyüme hızıyla (`OffsiteBackupRules.NightsUntilFull`; en çok +%50/gece,
+  saklama silmeleri sayılmaz) Drive'ın kaç geceye yeteceği hesaplanır (`driveNightsLeft`); `OffsiteBackupRules.FullWarningNights` (2)
+  veya daha azsa (`driveFullSoonSince`) aynı "Drive Alanı Yetmiyor" bildirimi ("… N gece içinde dolacak") çıkar. Okumak:
+  `/prod-sql "select \"ValueJson\"::jsonb->'lastParts' parcalar, \"ValueJson\"::jsonb->'recentSets' son_setler, \"ValueJson\"::jsonb->>'driveNightsLeft' gece from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
@@ -707,7 +727,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   yedeği aşan bir zincirle, eksik artığın "WAL gap" ile reddiyle); sahibin gerçek anahtarıyla provası yapılana kadar bu yol canlı
   kurtarma planına (RUNBOOK-FELAKET adım 8) yazılmaz.
 - **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
-  `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
+  `wal-archive.sh status` ile ölçün; Drive kopyasındaki ek paket ise 21 Aralık 2026'dan beri yalnız tabanı ve kendi WAL'ını taşır) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
   bir taban taşır: saklama gün sayısını buna göre seçin.
 - **Zaman damgalı kurtarma tatbikatı:** `sudo bash deploy/backup/restore-drill.sh --pitr "<zaman>"` izole, ağsız konteynerde
   hedef zamandan önceki en yeni tabanı açar, arşivdeki WAL'ı hedef zamana kadar oynatır, öne alır ve verileri denetler
@@ -995,7 +1015,7 @@ birinci sürüme kod geri dönüşünü bozardı.
 
 Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).
 
-## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3; migration `20261209181530_DropUnusedReconciliationTables` ve `20261219010945_DropUnusedFeatureFlagsTable`)
+## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3, ARC-001 çıkışı; migration `20261209181530_DropUnusedReconciliationTables`, `20261219010945_DropUnusedFeatureFlagsTable` ve `20261221010004_DropOfferWriteShadowDiffs`)
 
 `integration.reconciliation_runs` ve `integration.reconciliation_differences` hiç yazılmamış eski tasarım tablolarıydı
 (canlıda 0 satır, 9 Aralık 2026 salt okuma kontrolü; kod, sıfırlama envanteri, yedek ve rol betikleri onlara dokunmuyordu).
@@ -1008,14 +1028,20 @@ kontrolü). Sahip onayıyla (19 Aralık 2026, satırıyla birlikte)
 `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261219010945_DropUnusedFeatureFlagsTable.cs` düşürür; `Down` tabloyu boş
 ve aynı şemayla yeniden yaratır, satır geri gelmez (hiçbir kod okumuyordu).
 
+`integration.offer_write_shadow_diffs` teklif yazma modelinin eski gönderim kuralına karşı ölçümüydü (kılavuz §2.11 "Çıkış"; sahibin 21 Aralık
+2026 kararıyla, koşulun en erken tarihi 26 Aralık beklenmeden kaldırıldı). Önce bir sürüm hiçbir kodun onu okumadığı ya da yazmadığı haliyle yayına çıkar (saklama
+adımı, sıfırlamalar ve bağlantı silme dahil); ardından `src/MarketplaceHub.Infrastructure/Persistence/Migrations/20261221010004_DropOfferWriteShadowDiffs.cs`
+düşürür. `Down` tabloyu boş ve aynı şemayla (sütunlar, birincil anahtar, iki dizin) yeniden yaratır; ölçüm satırları geri gelmez (hiçbir
+karar onları okumuyordu).
+
 **Yedek durumu.** Gece yedeği tüm veritabanının tek `pg_dump`'ıdır (`deploy/backup/backup.sh` › `pg_dump`; şema ya da tablo süzgeci
 yok), yani her set tabloları şemalarıyla içerir. Tabloların son bulunduğu set, migration'ı taşıyan deploy'un migration'dan önce aldığı
 taze settir (§3: "Backup set created at …" satırı, deploy zamanı `releases.tsv`'de); ondan önceki setler ve o set tabloları içerir, ondan
-sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep -E 'reconciliation_|feature_flags'` (tablolar
+sonraki setler içermez. Bir setin hangi tarafta olduğu: `pg_restore --list database.dump | grep -E 'reconciliation_|feature_flags|offer_write_shadow_diffs'` (tablolar
 listeleniyorsa içerir) ya da geri yüklenmiş kopyada `public."__EFMigrationsHistory"` içinde ilgili migration'ın satırı
 yoksa içerir.
 
-**Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
+**Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, `integration.offer_write_shadow_diffs` ölçüm satırlarıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 

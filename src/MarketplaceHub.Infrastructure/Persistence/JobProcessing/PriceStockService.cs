@@ -84,7 +84,7 @@ internal sealed partial class PriceStockService(
     // Offer write model, phase F0: the shadow (OfferWriteModel) is handed what this run's builds computed and decided and
     // the send log rows its job wrote, after the run's own saves. Off (MarketplaceSync:OfferWriteModel:Shadow=false), nothing
     // is observed and no query runs.
-    private readonly OfferWriteModel shadow = OfferWriteModel.Current;
+    private readonly OfferWriteModel shadow = OfferWriteModel.Of(db);
     private OfferWriteObservations? shadowObservations;
     private OfferWriteObservations? ShadowObservations => shadow.Enabled ? shadowObservations ??= new() : null;
     private OfferWriteObservations? ShadowRebuild => ShadowObservations?.ForRebuild();

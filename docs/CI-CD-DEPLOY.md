@@ -167,6 +167,14 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
+- **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
+  `rollback.sh`'ın kendi son kontrolü aynısını kullanır): tüm kenar istekleri sunucunun kendi DNS'ine değil loopback'e
+  gider (`curl --resolve <host>:443:127.0.0.1`); URL, TLS SNI, Host başlığı ve sertifika doğrulaması gerçek sitenin
+  aynısıdır. Ön yüz kontrolü (`<div id="root">` + ilk JS dosyası) yeniden oluşturulan caddy dinlemeye başlayana kadar
+  2 sn arayla en çok 60 sn dener (`RAVENCIA_FRONTEND_RETRY_SECONDS`, `RAVENCIA_FRONTEND_WAIT_SECONDS`); süre dolunca
+  eskisi gibi "Frontend root marker was not served." yazar ve otomatik geri alma + alarm çalışır. Neden: 21 Aralık 2026
+  deploy'u (7057b82ea) caddy başladıktan 60 ms sonra bağlanamadı, ikinci denemede sunucu kendi adını çözemedi (DNS zaman
+  aşımı) ve sağlam sürüm ~5 sn içinde gereksiz yere geri alındı.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
@@ -1330,6 +1338,12 @@ eylem) ile çalıştırır.
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
+- **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
+  src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
+  (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
+  bir yardımcı, ör. `DatabaseFaults.IsStoreFault`, dar sayılır) ve çıplak `catch { }`. Sayı artarsa test kırmızıdır; düşüş hata
+  değildir, taban dosyada elle düşürülür. Yalnız veritabanı işi saran bir işleyici `DatabaseFaults.IsStoreFault`'a daralır; çökmemesi
+  gereken üst düzey döngüler ve ara katmanlar geniş kalır ve günlüğe yazar. (`ArchitectureTests/BroadCatchRatchetTests.cs`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası

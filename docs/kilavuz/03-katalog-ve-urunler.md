@@ -163,7 +163,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
   (`ProductEditorSaveService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
 - **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
-  olmayan üründe silinemez."; `ProductTransferService.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
+  olmayan üründe silinemez."; `ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
@@ -738,7 +738,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
-  stok yazması açıksa (`ProductTransferService.cs` › `EnqueuePriceChangesAsync`).
+  stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`).
 - Kolon profilleri bir **işleyiş ayarıdır**, hiçbir sıfırlamada silinmez (10).
 
 ## 3.13 Yayınlama ve güncelleme

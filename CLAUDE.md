@@ -33,19 +33,19 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   run those locally only when the change touches build config, `package*.json`, shared test setup or many areas.
 
 ## Shipping (`/ship`)
-- Ship a finished change yourself; do not wait for the user to type `/ship`. When the skill cannot be invoked, run
-  its script from your worktree in the background: `bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>`
-  and read its result lines as `.claude/skills/ship/SKILL.md` describes. Run it once: it queues under a lock and
-  merges a moved `main` itself. Never call the main checkout's copy (that checkout may sit on an old branch) or a
-  hand-written retry loop: a push to `main` outside the lock is what makes every other ship fail with "main moved".
-- One queue for `main`: `ship.sh` and `ship.yml` share the GitHub queue (`.github/ship/queue.sh`, `ship-queue/*` and
-  `ship-lock/*` refs). `ship.sh` runs `check:fast`, pushes `codex/<topic>`, dispatches `ship.yml` for that sha and follows
-  the run, printing its result lines. Only when the dispatch is refused, or with `SHIP_LOCAL=1` (a Ship run that stopped
-  on a conflict only in generated files), it ships from this computer, still taking the GitHub queue's lock before `main`.
+- Ship a finished change yourself; do not wait for the user to type `/ship`. One path: commit on a `codex/<topic>`
+  branch, then dispatch GitHub's `ship.yml` with `gh workflow run ship.yml --ref main -f topic=<topic>`, or let
+  `ship.sh` do it (`bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>`, from your worktree, in
+  the background): it runs `check:fast`, pushes `codex/<topic>`, dispatches the workflow for that sha, follows the run
+  and prints its result lines (`.claude/skills/ship/SKILL.md`). Run it once; never a hand-written retry loop.
+- The workflow is the one queue for `main` (`.github/ship/queue.sh`, `ship-queue/*` and `ship-lock/*` refs): it waits for
+  Validate on `codex/<topic>`, merges a moved `main` itself and validates that merge, pushes `main` only when `main` is
+  its ancestor, waits for Deploy, then runs the live image check.
+- `SHIP_LOCAL=1` (also the automatic fallback when `gh` cannot dispatch) ships from this computer, still taking the same
+  GitHub queue before `main`. Use it only when a Ship run stopped on a conflict only in generated files.
 - Commit messages in English, no attribution lines.
-- Push to `codex/<topic>`, wait for Validate, then push the same sha to `main` only when
-  `git merge-base --is-ancestor origin/main <sha>`. Never force-push; when `main` moved, merge `origin/main` first.
-- Watch the live images (`docker inspect`) reach the sha before calling it live. A web-only release (nothing but
+- Never force-push, and never push to `main` outside the queue: that makes every other ship fail with "main moved".
+- Live means the images reach the sha (the ship's `live:` line, or `docker inspect`). A web-only release (nothing but
   `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` or root `*.md` changed since the running release)
   rebuilds and restarts only caddy: api and worker keep running their image, also tagged with the new sha, and
   the ship reports it live once caddy runs the sha.

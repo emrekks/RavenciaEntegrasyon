@@ -2,6 +2,7 @@ using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -48,13 +49,14 @@ public sealed partial class WritePermissionPostgreSqlTests
         }
     }
 
-    // A log of this row's decisions put in place for the rest of the calling test method (the paths read it from the ambient scope;
-    // the scope is set here, synchronously, so it flows into every later await of the caller).
+    // A log of this row's decisions in the container every later context of the calling test method carries (the paths read it
+    // through their context, WriteGateLog.Of, as a host's contexts read the host's; the fixture's flow scope is set here, synchronously,
+    // so it flows into every later await of the caller).
     private static (WriteGateLog Decisions, ListLogger Log) Watch()
     {
         var log = new ListLogger();
         var decisions = new WriteGateLog(log);
-        WriteGateLog.Use(decisions);
+        PostgreSqlTenantIsolationFixture.UseServices(new ServiceCollection().AddSingleton(decisions).BuildServiceProvider());
         return (decisions, log);
     }
 

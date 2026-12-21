@@ -3,6 +3,7 @@ using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -72,7 +73,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests
 
                 // ARC-012 F4: the queue decides by its own policy AND WritePermission's InvoiceQueue stage (bound by default); the two agree.
                 var decisions = new WriteGateLog(logger: null);
-                WriteGateLog.Use(decisions);
+                using var services = new ServiceCollection().AddSingleton(decisions).BuildServiceProvider();
+                using var flow = PostgreSqlTenantIsolationFixture.UseServices(services);
                 await using (var db = fixture.CreateContext())
                     Assert.True((await NewProcessor(db, new DocumentProvider(), settings).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch,
                         $$"""{"invoiceId":"{{invoice.Id}}"}""", "wp-invoice", CancellationToken.None)).Succeeded);

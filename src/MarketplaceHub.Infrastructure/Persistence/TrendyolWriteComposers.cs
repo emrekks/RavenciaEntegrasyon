@@ -252,21 +252,12 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         return await Standard.BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend), cancellationToken);
     }
 
-    // Where a stage of a price/stock build leaves it. Stop(result) ends the build with that result (a refusal, or the build's own
-    // early answer); Continue goes on (with the stage's value where it has one); Skip leaves out the row or product the stage was
-    // given and goes on with the next (a loop's `continue`). All are named, so a stage never stops or goes on by a null or by an
-    // implicit conversion.
+    // Where a stage of a price/stock build leaves it. A stage with a value of its own returns StageOutcome<ServiceResult<PriceInventoryDraft>, T>:
+    // StageOutcome.Stop(result) ends the build with that result (a refusal, or the build's own early answer), StageOutcome.Continue(value)
+    // goes on with it. A per-row or per-product step returns BuildStep, which can also Skip: leave out the row or product it was given
+    // and go on with the next (a loop's `continue`). All are named, so a stage never stops or goes on by a null or by an implicit
+    // conversion.
     internal enum BuildFlow { Continue, Skip, Stop }
-
-    internal readonly struct BuildStage<T>
-    {
-        private BuildStage(BuildFlow flow, T value, ServiceResult<PriceInventoryDraft>? result) => (Flow, Value, Result) = (flow, value, result);
-        public BuildFlow Flow { get; }
-        public T Value { get; }
-        public ServiceResult<PriceInventoryDraft>? Result { get; }
-        public static BuildStage<T> Stop(ServiceResult<PriceInventoryDraft> result) => new(BuildFlow.Stop, default!, result ?? throw new ArgumentNullException(nameof(result)));
-        public static BuildStage<T> Continue(T value) => new(BuildFlow.Continue, value, null);
-    }
 
     internal readonly struct BuildStep
     {

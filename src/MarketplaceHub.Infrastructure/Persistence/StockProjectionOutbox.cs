@@ -28,7 +28,7 @@ internal static class StockProjectionOutbox
         var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeOffers.Select(offer => offer.ConnectionId).Distinct().ToArray(), cancellationToken);
         // Write gates, plan item 6 phase F2: WritePermission's ChangeEnqueue stage must also pass, over the rows just read
         // (MarketplaceSync:WriteGates:ChangeEnqueue:UseWritePermission).
-        open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
+        open = WriteGateDecision.DecideLoaded(WriteGateLog.Of(db), WriteGateSwitches.Of(db), WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueAsync", WriteGateStage.ChangeEnqueue, tenantId,
             activeOffers.Select(offer => offer.ConnectionId), open, connections, policies, globalWrites: false);
         var targets = StockProjectionOutboxPolicy.FanOut(changes, activeOffers
             .Where(offer => open.Contains(offer.ConnectionId))
@@ -57,7 +57,7 @@ internal static class StockProjectionOutbox
         var (open, connections, policies) = await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, activeConnections, cancellationToken);
         // Write gates: WritePermission's ChangeEnqueue stage must also pass, over the rows just read
         // (MarketplaceSync:WriteGates:PriceChangeEnqueue:UseWritePermission, bound since 19 Dec 2026).
-        open = WriteGateDecision.DecideLoaded(null, WriteGateFamily.PriceChangeEnqueue, "StockProjectionOutbox.EnqueuePriceChangesAsync", WriteGateStage.ChangeEnqueue, tenantId,
+        open = WriteGateDecision.DecideLoaded(WriteGateLog.Of(db), WriteGateSwitches.Of(db), WriteGateFamily.PriceChangeEnqueue, "StockProjectionOutbox.EnqueuePriceChangesAsync", WriteGateStage.ChangeEnqueue, tenantId,
             activeConnections, open, connections, policies, globalWrites: false);
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
@@ -83,7 +83,7 @@ internal static class StockProjectionOutbox
         var rows = operational ? await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, [connectionId], cancellationToken) : ([], [], []);
         var supersededOpen = rows.Open.Contains(connectionId);
         if (operational)
-            supersededOpen = WriteGateDecision.DecideLoaded(null, WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
+            supersededOpen = WriteGateDecision.DecideLoaded(WriteGateLog.Of(db), WriteGateSwitches.Of(db), WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
                 [connectionId], rows.Open, rows.Connections, rows.Policies, globalWrites: false).Contains(connectionId);
         if (!supersededOpen) return;
         var ids = variantIds.Distinct().ToArray();

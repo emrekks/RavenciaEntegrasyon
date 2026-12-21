@@ -187,8 +187,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   kaçı farklı, kaçı hata verdi ve yol başına sayılar (`paths since start`). Yolun kendi reddi bugünkü kod ve metinle gider; yalnız
   `WritePermission`'ın reddi yolun kodlarına eşlenir (bir dilimde `WritePermission`'ın ilk nedeni akış satırında görünür); değerlendirme
   hata verirse Error yazılır ve o çağrıda yolun kendi kararı geçerlidir. Gözlem: `/prod-logs errors --since 24h` ya da
-  `/prod-logs logs worker --since 24h --grep "write-gate mismatch"` (api için aynısı). **Bilinen sınırlama:** `WriteGateLog` süreç başına
-  statik bir tekildir (`Configure` ile açılışta kurulur, `Current`; testte `Use` ile bir akış için değiştirilir).
+  `/prod-logs logs worker --since 24h --grep "write-gate mismatch"` (api için aynısı). **Kayıt kapsayıcıdadır (21 Aralık 2026):** `WriteGateLog`
+  kapsayıcının tekilidir (`DependencyInjection.cs` › `AddMarketplaceInfrastructure`, `WriteGateLogStartup` adıyla yazar); karar veren yol onu
+  bağlamından okur (`WriteGateLog.cs` › `WriteGateLog.Of(db)`), beş dakikalık satır aynı örneği enjekte alır. Süreç genelinde statik yok (eski
+  `Configure`/`Current`/`Use` silindi); kapsayıcısız bağlam (geçiş aracı, kira yazımları, tasarım zamanı fabrikası, teklif modelinin kendi
+  bağlantıları) her seferinde kaydedicisiz yeni bir kayıt alır, bunların hiçbiri bir yazma kapısına ulaşmaz. Testler kaydı akışın
+  bağlamlarının taşıdığı kapsayıcıya koyar (`PostgreSqlTenantIsolationFixture.UseServices`; `WriteGateLogContainerTests`).
   **Geçmiş.** F1 (10 Ara 2026) gölge karşılaştırmasıydı: yollar kendi kapılarıyla karar verir, aynı soruyu ayrı bir bağlantıda,
   örnekleyerek `WritePermission`'a da sorup farkı sayardı; hiçbir karar etkilenmezdi. F2 (sahip onayı 13 Ara, canlı 14 Ara) ölçülen beş
   aileyi bağladı (10-13 Ara: 33.485 karşılaştırma, 0 fark). F3 (19 Ara) fiyat düzenlemesi kuyruğunu ve iki panel ailesini bağladı (15-18 Ara
@@ -202,6 +206,12 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   hatası sayılır ve kapalıdır, yani yolun kendi kapısı karar verir; açılışta etkin değerler bir Information satırında, yazım hatası adıyla bir Warning satırında yazılır).
   **Anahtarı canlıda değiştirmek sahibin onayladığı bir sunucu adımıdır:** `production.env` satırı yazılır, sonra konteynerler yeniden
   OLUŞTURULUR (yeniden yayın ya da `docker compose up -d`); `docker restart` ortam değişkenini değiştirmez.
+  **Yapılandırmanın yeri (21 Aralık 2026):** anahtarları her yol host'un yapılandırmasından okur: kendi yapılandırması enjekte edilen yollar
+  (iş servisleri, zamanlayıcı, gece kontrolü, fatura kuyruğu, Platformlarda Güncelle) onu doğrudan geçirir; kendi yapılandırması olmayan
+  değişiklik kuyruğu (`StockProjectionOutbox.cs`) onu bağlamından okur (`WriteGateDecision.cs` › `WriteGateSwitches.Of(db)`: kapsayıcının
+  tekili, `DependencyInjection.cs` › `AddMarketplaceInfrastructure` aynı yapılandırmayla kurar). Süreç genelinde değişen statik yok
+  (eski `WriteGateDecision.Configure` silindi); kapsayıcısız bağlam (geçiş aracı, kira yazımları) her ailenin kod varsayılanını (bağlı) alır.
+  Testler anahtarı akışın bağlamlarının taşıdığı kapsayıcıya koyar (`PostgreSqlTenantIsolationFixture.UseServices`; `WriteGateSwitchesContainerTests`).
 
 - **Faturalama**: **Bu Bağlantıda Fatura Oluşturma**. Kapalıyken fatura düğmeleri pasif olur ve bekleyen gönderimler
   durur; mevcut faturalar etkilenmez (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Her pazaryeri bağlantısında açılabilir
@@ -750,7 +760,8 @@ Kapalıyken hiçbir platform modelden karar vermez. Ayna anahtarı yalnız gölg
    (`OfferWriteShadow.Measurement.cs`), satır belleği (`OfferWriteDiffMemory.cs`), saatlik ayrışma taraması (`OfferWriteMirrorAudit.cs`, `OfferWriteMirrorAuditor`), aynanın "diverged" sayacı,
    tohumlamanın "seed mismatches" sayısı ve ölçüm tablosunun 14 günlük saklama adımı. Modelin kendisi (yazıcı, anahtarlar, karar, derin okumanın kararı, aynı işlemdeki yazım) aynen kalır.
    Ölçüm tablosu (`integration.offer_write_shadow_diffs`) iki sürümde gider (genişlet-daralt, `docs/CI-CD-DEPLOY.md`): ilk sürümde onu hiçbir kod okumaz ya da yazmaz (sıfırlamalar ve bağlantı silme
-   dahil; `UnusedTablesTests`; Ayarlar › Veri onu "kullanılmayan eski ölçüm tablosu" olarak tutar), sonraki sürümün migration'ı tabloyu düşürür; `Down` tabloyu boş olarak geri kurar.
+   dahil; o sürümde `UnusedTablesTests` bunu tuttu, Ayarlar › Veri onu "kullanılmayan eski ölçüm tablosu" olarak bıraktı), sonraki sürümün migration'ı
+   (`20261221010004_DropOfferWriteShadowDiffs`) tabloyu düşürür; `Down` tabloyu boş olarak geri kurar (yedek durumu: `docs/RUNBOOK-GERI-ALMA.md` §13).
    `ShadowCodeRegistryArchitectureTests` tablosundan iki aile (`offer-write-shadow`, `offer-write-mirror`) çıktı. `shadow-code-growth-gate.sh` tablodan çıkan aileyi gösterir; dosyaları silinmeden
    hiçbir ailenin izlemediği satır bırakan çıkış, commit mesajında `Shadow-code-growth: <aile> <neden>` satırı ister.
 - **Canlıda izlenen satırlar (worker günlüğü):** "Offer write model decisions" (beş dakikada bir, değiştiyse: modelin verdiği, eski yola düşen, kodsuz, okuma hatası ve kabul edilen nedenle
@@ -784,7 +795,7 @@ Kapalıyken hiçbir platform modelden karar vermez. Ayna anahtarı yalnız gölg
     ("fell back to legacy"; F4'te yalnız model satırı okunamayan ya da kabul edilmeyen nedenle ayrışan teklif), kodsuz, okuma hatası ve "left out by an accepted reason" sayıları; "Offer write shadow" ve
     "Offer write shadow mirror" satırlarında hata ve bütçe aşımı 0. Gönderim tarafı `price_stock_send_log`'un günlük gönderim sayısıdır; bir işin modelden ayrılan seçimleri işin yükündedir (`ModelChoices`).
 - **Kalıcı yer (20 Aralık 2026):** modelin yazıcısı (katlama, tohumlama, satır okuma ve yazma), anahtarları ve karar okuması, derin okumanın kararı ve yoklanan cevabın aynı işlemdeki yazımı artık modelin kendi kodudur: `OfferWriteModel.cs`, `OfferWriteModel.Decision.cs`, `OfferWriteModel.ReadVerify.cs`, `OfferWriteModel.InTransaction.cs`, `OfferWriteModelSave.cs` (sınıf `OfferWriteModel`; yapılandırma anahtarları ve günlük satırları aynı). Saatlik kodsuz teklif taraması da kalıcıdır (`OfferWriteCodeScan.cs`). Ölçüm kodu ARC-001 çıkışıyla silindi (yukarıda "Çıkış").
-- **Bilinen sınırlama:** `OfferWriteModel` süreç başına statik bir tekildir (`Current`; testte `Use` ile bir akış için değiştirilir), kodun geri kalanındaki bağımlılık enjeksiyonu düzeninden ayrıdır.
+- **Yapılandırmanın yeri (21 Aralık 2026):** `OfferWriteModel` kapsayıcının tekilidir (`DependencyInjection.cs` › `AddMarketplaceInfrastructure`: `ForConfiguration`, aynı `MarketplaceSync:OfferWriteModel:*` anahtarları, günlüğü `OfferWriteShadowStartup` adıyla); yollar onu kendi bağlamından okur (`OfferWriteModel.Of(db)`, arka plan servisleri `From(kapsam)`). Süreç genelinde değişen statik yok, üretim kodunda test anahtarı yok (`OfferWriteModelTestHold` ve testteki `TestProcessShadow` silindi). Kapsayıcısız bağlam (geçiş aracı, kira yazımları, test) her çağrıda yeni bir sabit model alır (açık, ayna kapalı, katlama satır içi). Bir test kendi akışı için `OfferWriteModel.Use` ile başka bir model koyar (akışa bağlı `AsyncLocal`, kapsam bitince geri döner; `OfferWriteModelContainerTests`).
 
 ## 2.12 Kiracı filtresi gölgesi
 _Son doğrulama: 21 Aralık 2026 (F2 kod varsayılanıyla açıldı)._

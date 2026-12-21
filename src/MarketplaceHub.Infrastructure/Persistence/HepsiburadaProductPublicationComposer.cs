@@ -41,26 +41,18 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
         // The stages below run in this order; each goes on to the next or stops the build with its refusal.
         var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants);
-        if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Refusal;
-        if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Refusal;
-        if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Refusal;
-        if (await LoadPicturesAndTextsAsync(state, cancellationToken) is { Stops: true } texts) return texts.Refusal;
+        if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Answer;
+        if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Answer;
+        if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Answer;
+        if (await LoadPicturesAndTextsAsync(state, cancellationToken) is { Stops: true } texts) return texts.Answer;
         return await ComposeItemsAsync(state, cancellationToken);
     }
 
-    // Where a stage leaves the build: Continue goes on to the next stage, a refusal (a failed ServiceResult, converted
-    // implicitly so each stage returns its Fail(...) as before) stops it with that refusal.
-    private readonly struct Stage
-    {
-        // Only a refusal stops a stage: a succeeded result here would end the build silently with no draft, so it throws.
-        private Stage(ServiceResult<ProductPublicationDraft> refusal) => (Stops, Refusal) = (true, refusal.Succeeded
-            ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return Stage.Continue to go on.")
-            : refusal);
-        public bool Stops { get; }
-        public ServiceResult<ProductPublicationDraft> Refusal { get; }
-        public static Stage Continue => default;
-        public static implicit operator Stage(ServiceResult<ProductPublicationDraft> refusal) => new(refusal);
-    }
+    // Where a stage leaves the build (StageOutcome): StageOutcome.Continue() goes on to the next stage, Stop(refusal) ends it
+    // with that refusal. Only a refusal stops a stage: a succeeded result here would end the build silently with no draft, so it throws.
+    private static StageStop<ServiceResult<ProductPublicationDraft>> Stop(ServiceResult<ProductPublicationDraft> refusal) => StageOutcome.Stop(refusal.Succeeded
+        ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue() to go on.")
+        : refusal);
 
     private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
@@ -102,7 +94,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // The category mapping of the current snapshot, its attribute snapshot and mappings (each to a usable import key), the
     // required attributes mapped or filled by a default, and the connection's defaults.
-    private async Task<Stage> CheckMappingsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> CheckMappingsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, product, profile) = (state.TenantId, state.ConnectionId, state.Product, state.Profile);
         var categoryMapping = product.CategoryId is Guid categoryId
@@ -113,31 +105,32 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Hepsiburada", cancellationToken), "categoryId");
+        if (categoryMapping is null) return Stop(Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Hepsiburada", cancellationToken), "categoryId"));
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Hepsiburada eşlemesiyle çelişiyor.", status: 409);
+            return Stop(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Hepsiburada eşlemesiyle çelişiyor.", status: 409));
         if (!int.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
-            return Fail("CATEGORY_MAPPING_INVALID", "Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
+            return Stop(Fail("CATEGORY_MAPPING_INVALID", "Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId"));
 
         var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
-        if (categorySnapshot is null) return Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.");
+        if (categorySnapshot is null)
+            return Stop(Fail("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen Hepsiburada kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun."));
         var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
-            return await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Hepsiburada", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
+            return Stop(await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Hepsiburada", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken));
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
         foreach (var mapping in attributeMappings)
         {
-            if (!remoteById.ContainsKey(mapping.ExternalId)) return Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.", status: 409);
+            if (!remoteById.ContainsKey(mapping.ExternalId)) return Stop(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.", status: 409));
             var propertyName = AttributeImportKey(mapping.ExternalId);
             if (propertyName is null || ReservedAttributeKeys.Contains(propertyName))
-                return Fail("ATTRIBUTE_IMPORT_KEY_INVALID", "Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor.");
+                return Stop(Fail("ATTRIBUTE_IMPORT_KEY_INVALID", "Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor."));
         }
         var missingRequiredExternalIds = RequiredAttributeMappingPolicy.FindMissingExternalIds(
             categorySnapshot.Id,
@@ -148,21 +141,21 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken);
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            return Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş.");
+            return Stop(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş."));
         (state.CategoryMapping, state.RemoteCategoryId, state.RemoteAttributes, state.RemoteById) = (categoryMapping, remoteCategoryId, remoteAttributes, remoteById);
         (state.MappingsByLocalId, state.AttributeDefaults, state.FieldDefaults) = (mappingsByLocalId, attributeDefaults, fieldDefaults);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The brand, the mapped attribute values, and the variants this send carries (an adding send only the ones not there
     // yet) with usable, unique barcodes and merchantSku values.
-    private async Task<Stage> SelectVariantsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> SelectVariantsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, product, mappingsByLocalId) = (state.TenantId, state.ProductId, state.ConnectionId, state.Product, state.MappingsByLocalId);
         var brand = product.BrandId is Guid brandId
             ? await db.Brands.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == brandId && x.IsActive, cancellationToken)
             : null;
-        if (brand is null || string.IsNullOrWhiteSpace(brand.Name)) return Fail("BRAND_REQUIRED", "Hepsiburada ürün aktarımı için etkin bir yerel marka seçilmelidir.", "brandId");
+        if (brand is null || string.IsNullOrWhiteSpace(brand.Name)) return Stop(Fail("BRAND_REQUIRED", "Hepsiburada ürün aktarımı için etkin bir yerel marka seçilmelidir.", "brandId"));
         var brandName = brand.Name.Trim();
 
         // A panel attribute the marketplace category has no field for (Cep on Hepsiburada Bluz) is not sent: only mapped
@@ -170,33 +163,33 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var assignments = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(cancellationToken))
             .Where(x => mappingsByLocalId.ContainsKey(x.AttributeId)).ToList();
         var cardVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (cardVariants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
+        if (cardVariants.Count == 0) return Stop(Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir."));
         // VaryantGroupID is the whole card's model code, so the variants a matched card adds join its Hepsiburada group.
         // KATALOG-14 phase D5b: the model's code (EffectiveCatalog.CardModelCodesAsync).
         var modelCodes = await EffectiveCatalog.CardModelCodesAsync(db, tenantId, productId, cardVariants.Select(x => x.ModelCode), cancellationToken);
-        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0])) return Fail("MODEL_CODE_REQUIRED", "Varyant grubu tek bir ortak VaryantGroupID kullanmalıdır.");
+        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0])) return Stop(Fail("MODEL_CODE_REQUIRED", "Varyant grubu tek bir ortak VaryantGroupID kullanmalıdır."));
         var variants = cardVariants;
         if (state.OnlyUnsentVariants)
         {
             var present = await PublicationUnsentVariants.PresentAsync(db, tenantId, connectionId, [.. cardVariants.Select(x => x.Id)], cancellationToken);
-            if (PublicationUnsentVariants.Unsent(cardVariants, x => x.Id, present) is not { } unsent) return Fail("PRODUCT_ALREADY_LIVE", PublicationUnsentVariants.AllPresentMessage("Hepsiburada"), status: 409);
+            if (PublicationUnsentVariants.Unsent(cardVariants, x => x.Id, present) is not { } unsent) return Stop(Fail("PRODUCT_ALREADY_LIVE", PublicationUnsentVariants.AllPresentMessage("Hepsiburada"), status: 409));
             variants = [.. unsent];
         }
-        if (variants.Count > 1000) return Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", "Tek Hepsiburada yayın isteğinde en fazla 1000 varyant gönderilebilir.");
+        if (variants.Count > 1000) return Stop(Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", "Tek Hepsiburada yayın isteğinde en fazla 1000 varyant gönderilebilir."));
         // Hepsiburada keeps the seller's own barcode ("RYP004-01") as well as an EAN-13.
-        if (variants.Any(x => !IsValidBarcode(x.Barcode))) return Fail("BARCODE_INVALID", "Hepsiburada ürün aktarımında tüm varyantların barkodu olmalı: en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi.");
-        if (variants.Select(x => x.Barcode!.Trim()).Distinct(StringComparer.Ordinal).Count() != variants.Count) return Fail("BARCODE_DUPLICATE", "Hepsiburada ürün aktarımındaki barkodlar benzersiz olmalıdır.");
+        if (variants.Any(x => !IsValidBarcode(x.Barcode))) return Stop(Fail("BARCODE_INVALID", "Hepsiburada ürün aktarımında tüm varyantların barkodu olmalı: en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi."));
+        if (variants.Select(x => x.Barcode!.Trim()).Distinct(StringComparer.Ordinal).Count() != variants.Count) return Stop(Fail("BARCODE_DUPLICATE", "Hepsiburada ürün aktarımındaki barkodlar benzersiz olmalıdır."));
         if (await ProductPublicationComposer.ConnectionDuplicateAsync(db, tenantId, connectionId, variants.Select(x => x.Id).ToArray(), variants.Select(x => x.Barcode!.Trim()).ToArray(), [], cancellationToken) is { } takenBarcode)
-            return Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409);
+            return Stop(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409));
         var sellerSkus = variants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
-        if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.");
-        if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.");
+        if (sellerSkus.Any(x => x is null)) return Stop(Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır."));
+        if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Stop(Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır."));
         (state.BrandName, state.Assignments, state.CardVariants, state.ModelCodes, state.Variants, state.SellerSkus) = (brandName, assignments, cardVariants, modelCodes, variants, sellerSkus);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The variants' options, the mapped panel attributes and values, and every variant's Hepsiburada price and MAIN stock.
-    private async Task<Stage> LoadSalesDataAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> LoadSalesDataAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, mappingsByLocalId, variants) = (state.TenantId, state.ProductId, state.ConnectionId, state.MappingsByLocalId, state.Variants);
         var variantIds = variants.Select(x => x.Id).ToArray();
@@ -209,23 +202,23 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
-        if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.Hepsiburada, "'da", cancellationToken));
-        if (inventories.Count != variants.Count) return Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.");
+        if (offers.Count != variants.Count) return Stop(Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.Hepsiburada, "'da", cancellationToken)));
+        if (inventories.Count != variants.Count) return Stop(Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir."));
         (state.OptionRows, state.LocalAttributes, state.LocalValues, state.Offers, state.Inventories) = (optionRows, localAttributes, localValues, offers, inventories);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The card's pictures, and the title (the brand in front) and description sent.
-    private async Task<Stage> LoadPicturesAndTextsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> LoadPicturesAndTextsAsync(HepsiburadaDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, product, profile, brandName) = (state.TenantId, state.ProductId, state.Product, state.Profile, state.BrandName);
         var pictures = await LoadCardPicturesAsync(tenantId, productId, product, state.CardVariants, cancellationToken);
         var title = TitleWithBrand((profile.TitleOverride ?? product.Title).Trim(), brandName);
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
-        if (title.Length is < 1 or > 200) return Fail("PRODUCT_TITLE_INVALID", "Hepsiburada ürün başlığı 1-200 karakter olmalıdır.");
-        if (description.Length is < 1 or > 30000) return Fail("PRODUCT_DESCRIPTION_INVALID", "Hepsiburada ürün açıklaması 1-30000 karakter olmalıdır.");
+        if (title.Length is < 1 or > 200) return Stop(Fail("PRODUCT_TITLE_INVALID", "Hepsiburada ürün başlığı 1-200 karakter olmalıdır."));
+        if (description.Length is < 1 or > 30000) return Stop(Fail("PRODUCT_DESCRIPTION_INVALID", "Hepsiburada ürün açıklaması 1-30000 karakter olmalıdır."));
         (state.Pictures, state.Title, state.Description) = (pictures, title, description);
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // One item per variant, in order: its standard fields and pictures, its assigned attributes, its options, then the
@@ -238,10 +231,10 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         for (var variantIndex = 0; variantIndex < variants.Count; variantIndex++)
         {
             var variant = variants[variantIndex];
-            if (await StartItemAsync(state, variant, variantIndex, cancellationToken) is { Stops: true } start) return start.Refusal;
-            if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Refusal;
-            if (await AddOptionAttributesAsync(state, variant, cancellationToken) is { Stops: true } options) return options.Refusal;
-            if (AddFilledAttributes(state, variant) is { Stops: true } filled) return filled.Refusal;
+            if (await StartItemAsync(state, variant, variantIndex, cancellationToken) is { Stops: true } start) return start.Answer;
+            if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Answer;
+            if (await AddOptionAttributesAsync(state, variant, cancellationToken) is { Stops: true } options) return options.Answer;
+            if (AddFilledAttributes(state, variant) is { Stops: true } filled) return filled.Answer;
 
             itemPayloads.Add(new Dictionary<string, object?>
             {
@@ -259,22 +252,22 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // A variant's price and VAT checks, its pictures, and the item's standard fields: identity, texts, price, stock,
     // warranty, desi and picture addresses.
-    private async Task<Stage> StartItemAsync(HepsiburadaDraftState state, CatalogVariant variant, int variantIndex, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> StartItemAsync(HepsiburadaDraftState state, CatalogVariant variant, int variantIndex, CancellationToken cancellationToken)
     {
         var (tenantId, product, profile, pictures, offers, inventories) = (state.TenantId, state.Product, state.Profile, state.Pictures, state.Offers, state.Inventories);
         var (sellerSkus, modelCodes, title, description, brandName) = (state.SellerSkus, state.ModelCodes, state.Title, state.Description, state.BrandName);
         var offer = offers[variant.Id];
         var inventory = inventories[variant.Id];
         if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || offer.SalePrice <= 0 || offer.ListPrice < offer.SalePrice)
-            return Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır.");
+            return Stop(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."));
         // The outbound price carries VAT for an offer kept without it and is rounded to the two
         // decimals Hepsiburada accepts, so a four-decimal panel price no longer blocks the import.
         var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
         if (offer.VatRate < 0 || offer.VatRate > 100 || decimal.Truncate(offer.VatRate) != offer.VatRate)
-            return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır.");
+            return Stop(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır."));
 
         var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
-        if (picked.Refusal is { } pictureRefusal) return Fail(pictureRefusal.Code, pictureRefusal.Message);
+        if (picked.Refusal is { } pictureRefusal) return Stop(Fail(pictureRefusal.Code, pictureRefusal.Message));
         var imageUrls = picked.Urls!;
 
         var importAttributes = state.ImportAttributes = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -292,26 +285,26 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (!string.IsNullOrWhiteSpace(profile.Warranty))
         {
             if (!int.TryParse(profile.Warranty.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var warrantyMonths) || warrantyMonths < 0)
-                return Fail("WARRANTY_INVALID", "Garanti süresi ay cinsinden tam sayı olmalıdır.");
+                return Stop(Fail("WARRANTY_INVALID", "Garanti süresi ay cinsinden tam sayı olmalıdır."));
             importAttributes["GarantiSuresi"] = warrantyMonths;
         }
         // The product's own warranty (editor "Garanti Süresi") when the connection gives none of its own; 0 (no
         // warranty) is sent as 0. An empty one is a missing required field, never sent as 0 (owner, 15 Nov 2026).
         else if (product.WarrantyMonths is int cardWarranty) importAttributes["GarantiSuresi"] = cardWarranty;
-        else return Fail(ProductWarranty.RequiredCode, ProductWarranty.RequiredMessage);
+        else return Stop(Fail(ProductWarranty.RequiredCode, ProductWarranty.RequiredMessage));
         if (variant.Desi is > 0)
         {
-            if (variant.Desi.Value != decimal.Round(variant.Desi.Value, 2)) return Fail("DESI_PRECISION_INVALID", $"'{variant.Sku}' desi değeri en fazla iki ondalık basamak içermelidir.");
+            if (variant.Desi.Value != decimal.Round(variant.Desi.Value, 2)) return Stop(Fail("DESI_PRECISION_INVALID", $"'{variant.Sku}' desi değeri en fazla iki ondalık basamak içermelidir."));
             importAttributes["kg"] = variant.Desi.Value.ToString("0.##", CultureInfo.InvariantCulture);
         }
         for (var imageIndex = 0; imageIndex < imageUrls.Length; imageIndex++) importAttributes[$"Image{imageIndex + 1}"] = imageUrls[imageIndex];
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The card's (or the variant's own) attribute values, each under its mapped field's import key. A panel attribute mapped
     // to several fields of the category (Kalıp → "Kalıp" and "Kesim Kalıbı") fills each of them through that field's own value
     // mapping, in field id order; one mapping builds exactly the item it always built.
-    private async Task<Stage> AddAssignedAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddAssignedAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localValues, importAttributes) = (state.RemoteById, state.LocalValues, state.ImportAttributes);
@@ -319,51 +312,51 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var emittedKeys = state.EmittedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in effectiveAssignments)
         {
-            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Hepsiburada eşlemesi bulunamadı.");
+            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Stop(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Hepsiburada eşlemesi bulunamadı."));
             var values = group.ToList();
             foreach (var mapping in mappings)
             {
                 var remote = remoteById[mapping.ExternalId];
                 var importKey = AttributeImportKey(remote.ExternalId)!;
-                if (values.Count > 1) return Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.");
+                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış."));
                 var payloadValues = new List<object?>();
                 foreach (var assignment in values)
                 {
                     var value = await ResolveAttributeValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, assignment, remote, localValues, cancellationToken);
-                    if (!value.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(value, remote.Name, mappings.Count > 1);
+                    if (!value.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(value, remote.Name, mappings.Count > 1));
                     payloadValues.Add(value.Value);
                 }
-                if (!emittedKeys.Add(importKey)) return Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409);
+                if (!emittedKeys.Add(importKey)) return Stop(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409));
                 importAttributes[importKey] = payloadValues[0];
             }
         }
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The variant's options (Renk, Beden), each under its mapped field (every field when the option feeds several); an
     // option replaces an assigned value of the field.
-    private async Task<Stage> AddOptionAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
+    private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddOptionAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localAttributes, localValues, importAttributes, emittedKeys) = (state.RemoteById, state.LocalAttributes, state.LocalValues, state.ImportAttributes, state.EmittedKeys);
         foreach (var option in state.OptionRows.Where(x => x.VariantId == variant.Id).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase))
         {
             var localAttribute = localAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
-            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.");
+            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir."));
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı.");
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı."));
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 string optionValue;
                 if (localValue is not null)
                 {
                     var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, localValue.Id, localValue.Value, cancellationToken);
-                    if (!valueMapping.Succeeded) return AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several);
+                    if (!valueMapping.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several));
                     optionValue = valueMapping.Value!;
                 }
                 else if (optionRemote.AllowsCustomValue == true) optionValue = option.ValueLabel.Trim();
-                else return Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.");
+                else return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Hepsiburada değer eşlemesi gerekir."));
                 var optionImportKey = AttributeImportKey(optionRemote.ExternalId)!;
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
@@ -371,11 +364,11 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
                 importAttributes[optionImportKey] = optionValue;
             }
         }
-        return Stage.Continue;
+        return StageOutcome.Continue();
     }
 
     // The connection defaults and product fields fill what the item left empty; then every required field must be there.
-    private Stage AddFilledAttributes(HepsiburadaDraftState state, CatalogVariant variant)
+    private StageOutcome<ServiceResult<ProductPublicationDraft>> AddFilledAttributes(HepsiburadaDraftState state, CatalogVariant variant)
     {
         var (title, importAttributes, emittedKeys) = (state.Title, state.ImportAttributes, state.EmittedKeys);
         foreach (var (attributeId, defaultValue) in state.AttributeDefaults)
@@ -388,14 +381,14 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         {
             var fieldKey = AttributeImportKey(field.ExternalAttributeId);
             if (fieldKey is null || ReservedAttributeKeys.Contains(fieldKey) || emittedKeys.Contains(fieldKey)) continue;
-            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue) return Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field));
+            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue) return Stop(Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field)));
             emittedKeys.Add(fieldKey);
             importAttributes[fieldKey] = fieldValue;
         }
 
         foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true))
-            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!)) return Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik.");
-        return Stage.Continue;
+            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!)) return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik."));
+        return StageOutcome.Continue();
     }
 
     internal sealed record CardMedia(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath, string MimeType);
