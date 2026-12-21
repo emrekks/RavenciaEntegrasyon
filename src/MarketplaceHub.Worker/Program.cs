@@ -8,6 +8,9 @@ using Serilog.Formatting.Compact;
 var builder = Host.CreateApplicationBuilder(args);
 AddWorkerAppSettings(builder);
 DependencyInjection.ApplyFileBackedSecrets(builder.Configuration);
+// Second worker (A7): with Worker:Replicas above 1 this copy takes its share of the pool and the dispatcher slots, as the last
+// configuration source; with one copy (the default) there is nothing to add.
+if (WorkerReplicas.Overrides(builder.Configuration) is { Count: > 0 } replicaShare) builder.Configuration.AddInMemoryCollection(replicaShare);
 // Every SQL statement logged at Information filled the container's 50 MB log budget in ~20 minutes,
 // so incident logs were gone before anyone could read them. Failed commands are still logged as errors.
 builder.Services.AddSerilog(configuration => configuration

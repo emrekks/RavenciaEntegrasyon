@@ -201,18 +201,29 @@ wait_for_readiness() {
   return 1
 }
 
-# Waits until the worker container reports a healthy heartbeat.
+# Waits until every worker container (one per copy, MARKETPLACEHUB_WORKER_REPLICAS) reports a healthy heartbeat.
 wait_for_worker_health() {
-  local attempts="${1:-30}" worker_id worker_health="missing" attempt
-  worker_id="$("${compose[@]}" ps -q worker)"
-  [[ -n "$worker_id" ]] || { echo "Worker container was not created." >&2; return 1; }
+  local attempts="${1:-30}" worker_health="missing" attempt
+  local -a worker_ids=()
+  mapfile -t worker_ids < <("${compose[@]}" ps -q worker)
+  ((${#worker_ids[@]})) || { echo "Worker container was not created." >&2; return 1; }
   for ((attempt = 1; attempt <= attempts; attempt++)); do
-    worker_health="$("${sudo_cmd[@]}" docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$worker_id")"
+    worker_health="$(workers_health "${worker_ids[@]}")"
     [[ "$worker_health" == "healthy" ]] && return 0
     (( attempt == attempts )) || sleep 2
   done
   echo "Worker is not healthy: $worker_health" >&2
   return 1
+}
+
+# "healthy" when every given worker container is healthy, else the first other state ("starting", "unhealthy", "missing").
+workers_health() {
+  local id health
+  for id in "$@"; do
+    health="$("${sudo_cmd[@]}" docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$id" 2>/dev/null || echo missing)"
+    [[ "$health" == "healthy" ]] || { printf '%s\n' "$health"; return 0; }
+  done
+  printf 'healthy\n'
 }
 
 # Confirms the SPA shell and its first JavaScript asset are served by the edge.
@@ -275,6 +286,13 @@ running_service_container() {
     --filter label=com.docker.compose.project=marketplacehub \
     --filter "label=com.docker.compose.service=$1")
   newest_container "${ids[@]}"
+}
+
+# Every running container of a Compose service, one id per line (several worker copies, MARKETPLACEHUB_WORKER_REPLICAS).
+running_service_containers() {
+  "${sudo_cmd[@]}" docker ps -q \
+    --filter label=com.docker.compose.project=marketplacehub \
+    --filter "label=com.docker.compose.service=$1"
 }
 
 # Image the running service container was created from (empty when not running).

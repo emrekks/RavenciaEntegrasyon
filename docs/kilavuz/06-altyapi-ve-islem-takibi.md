@@ -57,8 +57,8 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   ikinci worker eklendiğinde takipçide sürekli görünmesi normaldir. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
-  kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose'a eklenmesi (bağlantı havuzu ve yuva bölüşümü)
-  bu fazda yapılmadı.
+  kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
+  ("İkinci worker hazırlığı").
 - İlerleme nabzı (21 Aralık 2026, ikinci worker A6): zamanlayıcı döngüsü her turun sonunda (iş üretsin, boş geçsin ya da hata
   versin) nabız atar (`SchedulerLeadership.cs` › `Pulse`; `SchedulerLeaderLoops.cs` › `RunSchedulerAsync`). Son nabız
   `Worker:Leadership:ProgressTimeoutSeconds`'tan (varsayılan 600, 60–3600; 0 = kapalı) eskiyse lider kilidi bir döngü hatası gibi
@@ -83,6 +83,15 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   kilit alır (anahtarlar sekizer ASCII harf: `RVDASHBD`, `RVMEDIAR`, `RVOFSEED`, `RVOFSCAN`, `RVREFBKF`, `RVMODALN`); kilidi dolu
   bulan kopya o turu atlar ("another worker copy is running it"), bağlantı kapanınca kilit düşer. Tek worker'da kilit hep boştur,
   geçişler eskisi gibi koşar (tur başına bir kısa bağlantı fazlası).
+- **Kopya sayısı, havuz ve yuva payı** (A7): `production.env` `MARKETPLACEHUB_WORKER_REPLICAS` (varsayılan 1, en çok 4) hem worker
+  servisinin `scale`'ini hem worker'ın `Worker:Replicas` ayarını verir (`deploy/compose/compose.yaml`). Birden çok kopyada her kopya
+  ana veritabanı havuzunun (`Database:MaxPoolSize`, 55) ve dağıtıcı yuvalarının (şerit şerit `Worker:Dispatcher:Reserved/Share`) payını
+  alır: toplam ÷ kopya, yukarı yuvarlanır, yuvası olan şerit her kopyada en az 1 yuva tutar (`WorkerReplicas.cs` › `Overrides`; iki kopyada
+  havuz 28, yuva 12, toplam 24). Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`); açılışta `This worker is one of N copies`.
+  Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma, kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+- **İzleme** (A7): healthwatch her worker kopyasının sağlığına, çalışan kopya sayısına (`worker copies running N of M`) ve tek
+  zamanlayıcı liderine (`scheduler leaders N (expected 1)`, lider kilidini tutan oturum sayısı) bakar; dağıtım (`lib.sh` ›
+  `wait_for_worker_health`) her kopyanın sağlıklı olmasını bekler. Betikler kopyaları adla değil compose etiketiyle bulur.
 
 ## 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._

@@ -33,6 +33,9 @@ internal sealed partial class Worker(IServiceScopeFactory scopeFactory, ILogger<
         if (lanes.SingleJobType is not null)
             throw new InvalidOperationException("Worker:SingleJobType can only be used together with Worker:SingleJobId.");
 
+        if (WorkerReplicas.Count(configuration) is var replicas and > 1)
+            logger.LogInformation("This worker is one of {Replicas} copies (Worker:Replicas): it runs its share of the database pool ({Pool}) and of the dispatcher slots ({Slots})",
+                replicas, configuration["Database:MaxPoolSize"], MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.From(configuration).Total);
         if (schedulerEnabled) await leaderLoops.RecoverAtStartupAsLeaderAsync(stoppingToken);
         else heartbeat.Touch();
         await AlignProductModelsAtStartupAsync(stoppingToken);

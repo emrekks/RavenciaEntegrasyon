@@ -562,6 +562,12 @@ satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker c
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
+## İkinci worker
+
+`MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
+yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
+[RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
@@ -668,7 +674,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:30 UTC (11:59 ve 23:30 TR; akşam seti 00:00 TR Drive kopyasına yetişir), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
 | `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
-| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
+| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, her Worker kopyasının sağlığı ve kopya sayısı (`MARKETPLACEHUB_WORKER_REPLICAS`), tek zamanlayıcı lideri, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |

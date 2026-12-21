@@ -1167,3 +1167,42 @@ Uzlaştırma) ve saatlik tur her zamanki sayılarla bitiyor; gece yedek kopyası
 ile konteynerleri yeniden oluşturun; anahtar açılışta okunur, `docker restart` yetmez. Filtrenin yazdığı bir şey yoktur. Kod geri
 alma (§2) tek başına yetmeyebilir: 19-21 Aralık arası bir imaj compose'un verdiği `true` değeriyle yine açık çalışır; yalnız
 19 Aralık'tan eski bir imaj anahtarı tanımaz. Emin olmak için `production.env` satırı.
+
+## 17. İkinci worker (`MARKETPLACEHUB_WORKER_REPLICAS`, kod hazır 21 Aralık 2026; açmak sahibin adımı)
+
+Varsayılan tek worker'dır (`MARKETPLACEHUB_WORKER_REPLICAS` yok ya da `1`): o zaman hiçbir şey değişmez. `2` iki worker kopyası
+çalıştırır (`marketplacehub-worker-1`, `marketplacehub-worker-2`). Kopyalar arasında ne paylaşılır, ne bilerek süreç içinde kalır:
+kılavuz §6.1 "İkinci worker hazırlığı". İki kopya aynı işi iki kez kiralamaz, aynı yazmayı ya da faturayı iki kez göndermez
+(`MultiWorkerWriteSafetyPostgreSqlTests`, `PostgreSqlInvoicingDeepAuditTests.TwoWorkers*`, `SecondWorkerReadinessPostgreSqlTests`).
+
+**Bağlantı hesabı:** tek kopya bugün ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
+~70, API ~35. İkinci kopya aynı ayarla toplamı ~159'a çıkarır (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
+yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (eskiden 55), yuvalar şerit şerit yarıya, yukarı yuvarlanır
+(kopya başına 12, toplam 24; eskiden 20). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır.
+
+**Açmadan önce (salt okunur, bir kez):** `/prod-sql` ile son 24 saatin taban değerlerini not edin (aşağıdaki 3. ve 4. sorgu) ve
+`/prod-logs logs worker --since 24h --grep ' 429 '` satır sayısını.
+
+**Açma (gündüz, İstanbul 10:00–17:00):**
+1. Sunucuda `deploy/secrets/production.env` içine `MARKETPLACEHUB_WORKER_REPLICAS=2` yazın.
+2. Yeniden deploy: `gh workflow run deploy.yml --ref main` (worker'ın compose ayarı değiştiği için yayın tam yoldan gider; yalnız-web
+   yolu seçilmez). Elle: `docker compose ... up -d --no-build --no-deps worker`.
+
+**Kontroller (açtıktan sonra; 1-2 ilk 15 dakikada, 3-5 24 saat sonra):**
+1. İki worker sağlıklı, aynı sha: `/prod-logs status` iki worker satırı `healthy`; her birinin günlüğünde
+   `This worker is one of 2 copies (Worker:Replicas): ... database pool (28) ... dispatcher slots (12)`.
+2. Tek lider: `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1 AND ((classid::bigint << 32) | objid::bigint) = 5933021107547620437`
+   = 1; bir kopyada `Scheduler leadership acquired`, diğerinde `Another worker leads the scheduler`. healthwatch de bakar
+   (`scheduler leaders N (expected 1)`, `worker copies running N of 2`).
+3. 24 saatte çift iş 0: aynı işin iki denemesi üst üste binmemeli
+   `SELECT count(*) FROM integration.job_attempts a JOIN integration.job_attempts b ON b."JobId" = a."JobId" AND b."AttemptNumber" > a."AttemptNumber" AND b."StartedAt" < coalesce(a."CompletedAt", now()) WHERE a."StartedAt" > now() - interval '24 hours'`
+   = 0 (kira süresi dolup geri alınan iş de önce kapanır); aynı dakikada aynı bağlantıya aynı iş iki kez konmamalı
+   `SELECT count(*) FROM (SELECT 1 FROM integration.jobs WHERE "CreatedAt" > now() - interval '24 hours' GROUP BY "TenantId", "ConnectionId", "JobType", "PayloadJson", date_trunc('minute', "CreatedAt") HAVING count(*) > 1) d`
+   açmadan önceki taban değerinden büyük değil.
+4. Bağlantı < 130: `SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'` (dağılım için
+   `GROUP BY application_name`).
+5. 429 sayısı taban değerle aynı düzeyde; `/health/queues` ve `/health/order-reads` yeşil; `/prod-logs errors --since 24h` yeni hata yok.
+
+**Geri alma (veri değişmez, anında):** `production.env`'de `MARKETPLACEHUB_WORKER_REPLICAS=1` (ya da satırı silin) ve yeniden deploy.
+Compose `worker-2`'yi durdurur; elindeki işleri kapanışta kuyruğa geri verir (`stop_grace_period` 45 sn, kapanış devri), kalanını
+lider kopyanın kira toplayıcısı toplar. Kalan kopya yeniden başlar ve havuzun ve yuvaların tamamını alır. Göç geri alınmaz.
