@@ -18,16 +18,16 @@ const queryKeySelectors = [
 ]
 const queryKeyRestrictions = queryKeySelectors.map(selector => ({ selector, message: 'Build query keys with queryKeys from src/shared/api/query-keys.ts, not a literal array.' }))
 
-// WEB-SAYFALAR-11: windows are RrModal (src/shared/ui/rr-components.tsx). A hand-written backdrop (a className holding
+// WEB-SAYFALAR-11: windows are RrModal (src/shared/ui/rr-modal.tsx). A hand-written backdrop (a className holding
 // "backdrop", or rr-overlay outside RrModal itself) is an error in any file. The files listed here still hold one, as the
 // one-modal migration is postponed (owner, 16 Nov 2026). The list may only shrink: remove a file once its last
 // hand-written backdrop is gone, never add one.
 const backdropRestriction = {
   selector: "JSXAttribute[name.name='className'][value.type='Literal'][value.value=/backdrop|(^|\\s)r[rv]-overlay(\\s|$)/]",
-  message: 'Do not hand-write a modal backdrop: open the window with RrModal (src/shared/ui/rr-components.tsx).',
+  message: 'Do not hand-write a modal backdrop: open the window with RrModal (src/shared/ui/rr-modal.tsx).',
 }
-// The two window components themselves (they are the one place a backdrop is written, for everyone else).
-const modalDefinitionFiles = ['src/shared/ui/rr-components.tsx', 'src/shared/components/DesignSystem.tsx']
+// The window components themselves (they are the one place a backdrop is written, for everyone else).
+const modalDefinitionFiles = ['src/shared/ui/rr-modal.tsx', 'src/shared/components/DesignSystem.tsx', 'src/shared/components/dialog-surface.tsx']
 const handWrittenBackdropFiles = [
   'src/features/catalog/CategoryMappingDialog.tsx',
   'src/features/catalog/MissingValueMappingDialog.tsx',

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UiIcon } from '../shared/components'
+import { UiIcon } from '../shared/components/UiIcon'
 import { backgroundRunsQuery, runningRuns, runningSendList, runningSendsQuery } from '../shared/background-runs'
 import { useDismissable } from '../shared/hooks/useDismissable'
 import { lockPageScroll } from '../shared/hooks/useScrollLock'

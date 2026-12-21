@@ -66,14 +66,19 @@ export function eagerGraph(source, entry = 'src/main.tsx') {
 // imports run BEFORE main.tsx reaches app.css); then the phone and tablet sheets, each with its media query, read from
 // main.tsx (the build links the same list from vite.config.ts); then every lazy chunk, whose order among themselves
 // depends on which screen opens first. A stylesheet imported by more than one lazy module is its own group.
-export const SHARED_ENTRY = 'src/shared/ui/rr-components.tsx'
+export const SHARED_ENTRY = 'src/shared/ui/rr-modal.tsx'
+// Revisions before 21 Dec 2026 split the shared chunk off rr-components.tsx (it held RrModal then): the cascade check reads the
+// base revision with this model, so a revision without SHARED_ENTRY is read with the module it had.
+const EARLIER_SHARED_ENTRIES = ['src/shared/ui/rr-components.tsx']
 export function loadGroups(source) {
   const appImports = [...source.read('src/app.css').matchAll(/@import\s+'([^']+)'(?:\s+layer\(([^)]+)\))?/g)].map(match => ({ file: posix.normalize(posix.join('src', match[1])), layer: match[2] ?? null }))
   const entry = eagerGraph(source)
   if (!entry.css.includes('src/app.css')) entry.css.push('src/app.css')
   const eager = new Set(entry.css)
   // The shared chunk keeps the global evaluation order (the entry's walk reaches a module through whoever imports it first).
-  const sharedClosure = new Set(eagerGraph(source, SHARED_ENTRY).css)
+  const files = new Set(source.list())
+  const sharedEntry = [SHARED_ENTRY, ...EARLIER_SHARED_ENTRIES].find(file => files.has(file))
+  const sharedClosure = new Set(sharedEntry ? eagerGraph(source, sharedEntry).css : [])
   const shared = entry.css.filter(file => sharedClosure.has(file))
   const mainFiles = entry.css.filter(file => !shared.includes(file)).flatMap(file => file === 'src/app.css' ? appImports : [{ file }])
   const mainText = source.read('src/main.tsx')
