@@ -140,10 +140,10 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             if (own is not null) await own.CommitAsync(cancellationToken);
             return outcome;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             try { await active.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
-            catch (Exception rollback) { Warn(rollback, "savepoint-rollback"); throw; }
+            catch (Exception rollback) when (DatabaseFaults.IsStoreFault(rollback)) { Warn(rollback, "savepoint-rollback"); throw; }
             if (own is not null) await own.CommitAsync(CancellationToken.None);
             Warn(exception, "write");
             return SharedReferenceCopy.Failed;

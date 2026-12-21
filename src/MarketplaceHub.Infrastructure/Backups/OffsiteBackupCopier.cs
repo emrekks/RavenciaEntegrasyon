@@ -216,7 +216,7 @@ public sealed class OffsiteBackupCopier(
                 return true;
             }, CancellationToken.None);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogWarning(exception, "Off-site picture archive error could not be recorded");
         }

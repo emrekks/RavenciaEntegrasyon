@@ -17,15 +17,15 @@ public sealed partial class BroadCatchRatchetTests(Xunit.Abstractions.ITestOutpu
     private static readonly Dictionary<string, int> Baseline = new()
     {
         ["catch (Exception"] = 321,
-        ["broad"] = 170,
-        ["bare catch"] = 21,
+        ["broad"] = 113,
+        ["bare catch"] = 20,
     };
 
     // Predicates that read the exception's type (or its inner exception's) and nothing else; a filter calling one is narrow.
     private static readonly string[] TypePredicates =
     [
         "DatabaseFaults.IsStoreFault", "SerializableWriteRetry.IsLockConflict", "SerializableWriteRetry.IsRetryable", "IsLockConflict(", "IsRetryable(",
-        "IsLockTimeout(", "IsModelKeyRefusal(", "SaveConflict<", "IsDatabaseError(", "IsClaimRecordFault(",
+        "IsLockTimeout(", "IsModelKeyRefusal(", "SaveConflict<", "IsDatabaseError(", "IsClaimRecordFault(", "LeaseWriteFault(",
     ];
 
     [Fact]

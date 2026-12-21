@@ -390,7 +390,10 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             else
                 logger.LogWarning("Worker runs {Slots} lane slot(s) but the database pool allows only {PoolSize} connections; set Maximum Pool Size to at least {Required}", totalSlots, builder.MaxPoolSize, required);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        // The builder refuses a connection string it cannot read with an ArgumentException (or the conversion's own exception); the
+        // scope and context answer with InvalidOperationException.
+        catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidCastException or InvalidOperationException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "Worker could not check the database pool size");
         }
@@ -398,6 +401,11 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
 
     // A lease write (heartbeat, completion, release, quota park, hand-over mark): on the lease writes' own pool when
     // Worker:Resilience:LeaseControlPool is on and the host registered it (LeaseControlDatabase), else in a scope of the main pool.
+    // What a lease write (release, hand-over mark, quota park) throws when it does not land: the store's faults, its own timeout's
+    // cancellation or a timeout, and an unreadable lease hash (TokenHasher.Verify). BroadCatchRatchetTests counts it as narrow.
+    internal static bool LeaseWriteFault(Exception exception) =>
+        DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException or TimeoutException or FormatException;
+
     internal async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
     {
         if (LeaseControl() is { } control)
@@ -444,7 +452,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
                 return false;
             }
         }
-        catch (Exception exception)
+        catch (Exception exception) when (LeaseWriteFault(exception))
         {
             logger.LogWarning(exception, "Job {JobId} ({JobType}) hand-back for its quota failed; not run here, its lease expiry recovers it if the hand-back did not land", job.Id, job.JobType);
             waitLedger.RunEnded(job.Id, now);
@@ -686,7 +694,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
             var resolved = await ActivatorUtilities.CreateInstance<LaneWaitMonitor>(scope.ServiceProvider).ResolveAllAsync(stoppingToken);
             if (resolved > 0) logger.LogInformation("Lane wait alerts are off: {Resolved} open lane alert(s) resolved", resolved);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogError(exception, "Resolving the open lane wait alerts failed");
         }

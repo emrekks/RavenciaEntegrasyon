@@ -84,7 +84,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         {
             await InvoiceDeliveryJobHygiene.CloseWaitingJobsAsync(db, tenantId, target.InvoiceId, timeProvider.GetUtcNow(), CancellationToken.None);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { }
     }
 
     private async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)

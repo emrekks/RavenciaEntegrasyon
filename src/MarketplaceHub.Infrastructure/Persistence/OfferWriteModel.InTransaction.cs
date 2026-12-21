@@ -132,7 +132,7 @@ internal sealed partial class OfferWriteModel
             if (tick - last >= 60_000 && Interlocked.CompareExchange(ref lastMirrorFailureLog, tick, last) == last)
                 logger?.LogWarning(exception, "Offer write mirror gave up after {ElapsedMs} ms; the price/stock results are saved and the background fold takes the rows", watch.ElapsedMilliseconds);
             try { await transaction.RollbackAsync(Savepoint, CancellationToken.None); }
-            catch (Exception rollbackFailure)
+            catch (Exception rollbackFailure) when (DatabaseFaults.IsStoreFault(rollbackFailure))
             {
                 // Not back at the savepoint: the transaction cannot be trusted any more, so it is the pipeline's failure.
                 throw new InvalidOperationException("The offer write mirror could not return to its savepoint; the pipeline's transaction is lost with it.", new AggregateException(exception, rollbackFailure));

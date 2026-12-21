@@ -56,7 +56,7 @@ public static class DatabaseMigrator
                     var recomputed = await ProductModelSavedValues.RecomputeUnsavedFieldsAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Product model fields recomputed for {Count} models", recomputed);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                 {
                     logger.LogWarning(exception, "Product model fields were not recomputed");
                 }
@@ -65,7 +65,7 @@ public static class DatabaseMigrator
                     var attributes = await ProductModelSavedValues.RecomputeUnsavedAttributesAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Product model attributes recomputed for {Count} models", attributes);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                 {
                     logger.LogWarning(exception, "Product model attributes were not recomputed");
                 }
@@ -90,7 +90,7 @@ public static class DatabaseMigrator
                     var (claims, written, lost) = await ReturnCardColumns.RepairAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Return card columns: {Claims} claims read, {Written} written, {Lost} changed meanwhile", claims, written, lost);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                 {
                     logger.LogWarning(exception, "Return card columns were not filled");
                 }
@@ -101,7 +101,7 @@ public static class DatabaseMigrator
                     var filled = await OrderCustomerSearchNames.BackfillAsync(migrationContext, cancellationToken);
                     logger.LogInformation("Order customer search names: {Filled} filled", filled);
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
                 {
                     logger.LogWarning(exception, "Order customer search names were not filled");
                 }

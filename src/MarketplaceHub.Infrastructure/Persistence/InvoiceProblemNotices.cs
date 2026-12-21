@@ -235,7 +235,7 @@ internal static class InvoiceProblemNotices
             var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [orderId], CancellationToken.None);
             return kinds.GetValueOrDefault(orderId) != NoInvoiceDueKind.None;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
         {
             // As before, the order is taken as needing its invoice: the refusal still rings the bell.
             LogFailure(db, NoInvoiceDueStep, exception);
@@ -327,7 +327,7 @@ internal static class InvoiceProblemNotices
             {
                 try { await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
                 // The transaction is the caller's; its own outcome decides.
-                catch (Exception rollback) { LogFailure(db, SavepointStep, rollback); }
+                catch (Exception rollback) when (DatabaseFaults.IsStoreFault(rollback)) { LogFailure(db, SavepointStep, rollback); }
             }
         }
     }

@@ -464,7 +464,7 @@ internal sealed partial class ReferenceSyncService
                     await db.SaveChangesAsync(CancellationToken.None);
                 }
             }
-            catch { db.ChangeTracker.Clear(); }
+            catch (Exception cleanup) when (DatabaseFaults.IsStoreFault(cleanup)) { db.ChangeTracker.Clear(); }
             throw;
         }
     }

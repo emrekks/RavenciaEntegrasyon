@@ -98,7 +98,8 @@ internal sealed class ExternalEffectGuard(AppDbContext db, TimeProvider timeProv
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SentAt, answeredAt.ToUniversalTime()), timeout.Token);
             foreach (var effect in effects) effect.SentAt ??= answeredAt;
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException) { }
+        // The statement throws only the store's faults, or a cancellation when its ten seconds run out.
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException) { }
     }
 
     // Unclear first (the request may have been applied), then the panel's own circuit (never sent), then a refusal the job

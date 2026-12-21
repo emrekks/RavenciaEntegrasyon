@@ -105,7 +105,7 @@ public sealed class DashboardSnapshotRefresher(IServiceScopeFactory scopes, Time
                 rebuilt++;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception exception)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
             {
                 logger.LogWarning(exception, "Pano özeti yenilenemedi; bu kiracı sonraki turda yeniden denenecek. TenantId: {TenantId}", tenantId);
             }

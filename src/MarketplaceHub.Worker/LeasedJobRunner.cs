@@ -266,7 +266,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
             else
                 logger.LogWarning("Job {JobId} could not be released on shutdown; lease expiry will recover it", job.Id);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (LaneRuntime.LeaseWriteFault(exception))
         {
             logger.LogWarning(exception, "Job {JobId} release on shutdown failed; lease expiry will recover it", job.Id);
         }
@@ -299,7 +299,7 @@ internal sealed class LeasedJobRunner(IServiceScopeFactory scopeFactory, ILogger
             else
                 logger.LogWarning("Job {JobId} ({JobType}) could not be marked for hand-over (its lease is no longer this run's); lease expiry recovers it as before", job.Id, job.JobType);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (LaneRuntime.LeaseWriteFault(exception))
         {
             logger.LogWarning(exception, "Job {JobId} hand-over mark failed; lease expiry recovers it as before", job.Id);
         }

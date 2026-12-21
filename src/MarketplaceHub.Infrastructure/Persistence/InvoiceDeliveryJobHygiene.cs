@@ -121,7 +121,7 @@ internal static class InvoiceDeliveryJobHygiene
             if (await CloseStoppedJobsOfCancelledInvoicesAsync(db, tenantId, [invoiceId], now, correlationId, cancellationToken) > 0)
                 await db.SaveChangesAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.State is EntityState.Added or EntityState.Modified).ToList())
                 entry.State = EntityState.Detached;

@@ -899,7 +899,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                 {
                     AddOutboxEvent(saved, now);
                 }
-                catch (Exception eventException) when (eventException is not OperationCanceledException)
+                // Building the event serializes a few plain fields and adds a row to the context.
+                catch (Exception eventException) when (DatabaseFaults.IsStoreFault(eventException) || eventException is System.Text.Json.JsonException or NotSupportedException)
                 {
                     logger?.LogError(eventException, "The jobs event of retired job {JobId} could not be built", lease.Id);
                 }
@@ -907,7 +908,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             db.ChangeTracker.Clear();
             // The reaper runs every 30 seconds: the first failure is logged at once, then at most once an hour (the skipped rows' limit).

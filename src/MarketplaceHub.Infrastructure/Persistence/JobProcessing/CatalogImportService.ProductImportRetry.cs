@@ -135,7 +135,7 @@ internal sealed partial class CatalogImportService
             {
                 await RecordProductImportFailure(tenantId, connectionId, snapshot, exception, cancellationToken, conflictRows);
             }
-            catch (Exception issueException) when (issueException is not OperationCanceledException)
+            catch (Exception issueException) when (DatabaseFaults.IsStoreFault(issueException) || issueException is JsonException or NotSupportedException)
             {
                 db.ChangeTracker.Clear();
             }
