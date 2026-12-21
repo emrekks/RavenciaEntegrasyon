@@ -45,6 +45,7 @@ public sealed class OwnCreatedListingLinksTests
         Assert.Equal(new Dictionary<string, string> { ["RYP003T-04"] = "HBCV0000SUM9KJ", ["SAME-TWICE"] = "HBCV0000CCCCCC" }, OwnCreatedListingLinks.UniqueListings(page));
         Assert.False(OwnCreatedListingLinks.Supports(PlatformCodes.Trendyol));
         Assert.True(OwnCreatedListingLinks.Supports(PlatformCodes.Hepsiburada));
+        Assert.Equal([PlatformCodes.Hepsiburada], PlatformProfile.All.Where(profile => profile.LinksOwnCreatedListingsOnRead).Select(profile => profile.Code));
     }
 }
 

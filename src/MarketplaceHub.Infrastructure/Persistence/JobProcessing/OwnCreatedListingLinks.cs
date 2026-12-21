@@ -26,7 +26,7 @@ internal static class OwnCreatedListingLinks
     public const string SettledSummary = "Hepsiburada ürün listesinde panelin oluşturduğu stok kodu görüldü ve bağlandı; onay kontrolü kapatıldı.";
     private const string CatalogProcessText = "CAN NOT UPDATE PRODUCT IN MATCHED OR IN CATALOG PROGRESS STATUS";
 
-    public static bool Supports(string? platformCode) => string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
+    public static bool Supports(string? platformCode) => PlatformProfile.TryOfIgnoreCase(platformCode)?.LinksOwnCreatedListingsOnRead == true;
 
     // Whether a listing row is the panel's own create the marketplace took (or holds in its catalog process).
     public static bool IsOwnCreate(string? actualStatus, string? rejectionCode) =>
