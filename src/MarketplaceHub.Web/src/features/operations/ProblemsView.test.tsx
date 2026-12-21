@@ -170,6 +170,11 @@ describe('one problem count', () => {
     expect(problemSubject({ kind: 'RECONCILE_OPEN_DIFF', subject: 'r1', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
     expect(PROBLEM_KINDS).toContain('RECONCILE_OPEN_DIFF')
     expect(PROBLEM_KINDS).toContain('INVOICE_READ_FAILING')
+    // A stock and price check that paused or stopped completing, one record per store, without a count.
+    expect(PROBLEM_KINDS).toContain('RECONCILE_STALLED')
+    expect(problemKindName('RECONCILE_STALLED')).toBe('Duran Stok ve Fiyat Kontrolü')
+    expect(problemSubject({ kind: 'RECONCILE_STALLED', subject: 'STOCK_CHECK_HOURLY', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
+    expect(problemSpan({ kind: 'RECONCILE_STALLED', occurrenceCount: 2, firstSeenAt: '2026-12-20T21:07:00Z', reopenedAt: null })).toBe('21.12.2026 tarihinden beri')
     // OPS-010: a stalled new-order read, one record per store, without a count.
     expect(PROBLEM_KINDS).toContain('READ_STALLED')
     expect(problemKindName('READ_STALLED')).toBe('Duran Sipariş Okuması')

@@ -32,6 +32,9 @@ public static class HourlyDecisions
     public const string Damped = "HOURLY_DAMPED";
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
+    // The last send of the variant was refused in a run that ended after pausing, and the panel's values are still the refused
+    // ones: never sent again hourly (22 Dec 2026); a changed value, or the day's deep run, sends it.
+    public const string RefusedHeld = "HOURLY_REFUSED_HELD";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";
     // K7: a breaker stopped the cycle; it would have been sent.
@@ -39,7 +42,7 @@ public static class HourlyDecisions
     // A result no cycle sends (the same, a skipped listing, an unknown the send cannot change, a passive offer, ...).
     public const string NotSent = "NOT_SENT";
 
-    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, WaitOrderSync, InFlight, Damped, UnreadableHeld, WouldSend, BreakerHeld];
+    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, WaitOrderSync, InFlight, Damped, UnreadableHeld, RefusedHeld, WouldSend, BreakerHeld];
 
     public static string Label(string code) => code switch
     {
@@ -48,6 +51,7 @@ public static class HourlyDecisions
         InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
         Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
+        RefusedHeld => "Reddedildi: aynı değer saatlik turda yeniden gönderilmez",
         WouldSend => "Gölge: gönderilirdi",
         BreakerHeld => "Tur durduruldu: gönderilmedi",
         _ => code
@@ -87,8 +91,9 @@ public enum HourlyStockDirection { None, MarketAbove, MarketBelow, Unknown }
 // InFlight: K3. NotReflectedStreak: K5 (HourlyReconcilePolicy.NotReflectedStreak). OrderSyncFresh: an order read of the
 // connection started after this read ended and finished (or healthy notifications cover it). OrderActivity: an order,
 // cancellation or return of the variant on this connection from OrderActivityMargin before the read on. SeenBefore: the
-// previous successful cycle saw the same stock difference (the same panel and marketplace stock).
-public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool OrderSyncFresh, bool OrderActivity, bool SeenBefore);
+// previous successful cycle saw the same stock difference (the same panel and marketplace stock). RefusedBefore: the refusal
+// HourlyDecisions.RefusedHeld describes.
+public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool OrderSyncFresh, bool OrderActivity, bool SeenBefore, bool RefusedBefore = false);
 
 // One line of the variant in an earlier run whose read was trusted (newest first), or null: that run read the variant
 // without a difference (no line).
@@ -132,6 +137,10 @@ public static class HourlyReconcilePolicy
         lastLogAt is { } logged && logged >= windowStart
         || offerLastSentAt is { } sent && sent >= windowStart
         || lastLogResult is PriceStockSendResults.Submitted or PriceStockSendResults.Unknown;
+
+    // Whether a refused send carried the values the panel still has (a value the request left out says nothing).
+    public static bool SameAsRefused(decimal? sentStock, decimal? sentSale, decimal? panelStock, decimal? panelSale) =>
+        (sentStock is null || Same(MarketplaceComparisonFields.Stock, sentStock, panelStock)) && (sentSale is null || Same(MarketplaceComparisonFields.SalePrice, sentSale, panelSale));
 
     public static DateTimeOffset InFlightWindowStart(DateTimeOffset now, DateTimeOffset readStartedAt) =>
         now - InFlightWindow < readStartedAt ? now - InFlightWindow : readStartedAt;
@@ -228,6 +237,7 @@ public static class HourlyReconcilePolicy
         if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow or NightlyReadKinds.Missing) return HourlyDecisions.UnreadableHeld;
         if (choice.Kind != NightlyReadKinds.Different) return HourlyDecisions.NotSent;
         if (facts.InFlight) return HourlyDecisions.InFlight;
+        if (facts.RefusedBefore) return HourlyDecisions.RefusedHeld;
         if (facts.NotReflectedStreak >= DampAfter) return HourlyDecisions.Damped;
         if (!choice.StockDiff) return HourlyDecisions.Send;
         return Direction(panelStock, marketStock) switch

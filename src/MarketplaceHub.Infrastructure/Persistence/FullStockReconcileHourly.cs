@@ -172,6 +172,7 @@ internal static class FullStockReconcileHourly
         var tally = FullStockReconcileNightly.Tally(run.OutcomeJson);
         foreach (var code in new[] { HourlyDecisions.WaitConfirmation, HourlyDecisions.InFlight, HourlyDecisions.Damped, HourlyDecisions.UnreadableHeld })
             tally[code] = decisions.Values.Count(decision => decision == code);
+        if (decisions.Values.Count(decision => decision == HourlyDecisions.RefusedHeld) is > 0 and var refusedHeld) tally[HourlyDecisions.RefusedHeld] = refusedHeld;
         // A parked raise waits for confirmation until its judgement.
         tally[HourlyDecisions.WaitConfirmation] += decisions.Values.Count(decision => decision == HourlyDecisions.WaitOrderSync);
         run.OutcomeJson = JsonSerializer.Serialize(tally);
@@ -266,8 +267,14 @@ internal static class FullStockReconcileHourly
         var lookback = (now - HourlyReconcilePolicy.UnresolvedLookback).ToUniversalTime();
         var lastLogs = (await db.PriceStockSendLogs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.CreatedAt >= lookback)
-                .Select(x => new { x.VariantId, x.CreatedAt, x.Result }).ToListAsync(cancellationToken))
+                .Select(x => new { x.VariantId, x.CreatedAt, x.Result, x.Trigger, x.NewQuantity, x.NewSalePrice }).ToListAsync(cancellationToken))
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.CreatedAt).Last());
+        // The refused lines of a run that paused and was then ended (by the sweep or the owner) are not sent again by the next
+        // cycles: that would send the refused batch once more by itself.
+        // One run of a connection is open at a time, so a full-check send between a run's start and its end is that run's.
+        var endedRuns = await db.FullStockReconcileRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == FullStockReconcilePolicy.Cancelled && x.PausedAt != null && x.CompletedAt >= lookback)
+            .Select(x => new { x.CreatedAt, x.CompletedAt }).ToListAsync(cancellationToken);
         // F4: the offer's last confirmation and whether a send is on its way come from its model row (OfferConfirmed), LastSent*
         // only for an offer without one. A send on its way counts as a send now (the window start), as a SUBMITTED log row does.
         var offers = await db.ChannelOffers.AsNoTracking()
@@ -293,7 +300,9 @@ internal static class FullStockReconcileHourly
             facts[input.VariantId] = new HourlyFacts(
                 HourlyReconcilePolicy.InFlight(log?.CreatedAt, log?.Result, lastSent.GetValueOrDefault(input.VariantId), windowStart),
                 HourlyReconcilePolicy.NotReflectedStreak(past, input.PanelStock, input.PanelSale, input.PanelList),
-                fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock));
+                fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock),
+                log is { Trigger: PriceStockSendTriggers.FullReconcile, Result: PriceStockSendResults.Rejected or PriceStockSendResults.Failed }
+                    && endedRuns.Any(ended => log.CreatedAt >= ended.CreatedAt && log.CreatedAt <= ended.CompletedAt) && HourlyReconcilePolicy.SameAsRefused(log.NewQuantity, log.NewSalePrice, input.PanelStock, input.PanelSale));
         }
         return facts;
     }

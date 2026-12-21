@@ -490,7 +490,7 @@ internal static class FullStockReconcileRuns
     // Owner decision of 1 Dec 2026: a run whose connection stops being eligible (automatic writes off, passive, writes off) or
     // whose batch job was cancelled from the job list is cancelled outright, never resumed; the owner starts a new run with a
     // fresh summary. Its waiting jobs go, and the state and its one bell notice are written in one transaction.
-    internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
@@ -501,7 +501,7 @@ internal static class FullStockReconcileRuns
         await db.SaveChangesAsync(cancellationToken);
         var left = Math.Max(0, run.PlannedCount - run.ProcessedCount);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.CancelledKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.CancelledTitle,
-            FullStockReconcilePolicy.CancelledMessage(run.PauseReason, run.SentCount, left), now, cancellationToken);
+            message ?? FullStockReconcilePolicy.CancelledMessage(run.PauseReason, run.SentCount, left), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_CANCELLED", run.PauseReason);
     }
@@ -612,19 +612,20 @@ internal static class FullStockReconcileRuns
         var changed = 0;
         var global = GlobalWritesEnabled(configuration);
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
-        // An hourly cycle paused or still running past HourlyStuck is cancelled with its reason (the flow row and the bell show
-        // it), so the next cycles and the deep run are never blocked by it.
-        var stuckBefore = (now - HourlyStuck(configuration)).ToUniversalTime();
+        // An hourly cycle paused or still running past HourlyStuck, and a deep run its own schedule started that paused by itself
+        // and waited that long, are ended with their reason (the flow row and the bell show it), so they never block the next
+        // checks (22 Dec 2026: a deep run paused on refusals held Trendyol's hourly checks back for 26 hours).
+        var stuckAfter = HourlyStuck(configuration);
+        var stuckRule = StuckRule((now - stuckAfter).ToUniversalTime());
         foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
-                     .Where(x => x.Cycle == FullStockReconcileCycles.Hourly && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < stuckBefore || x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < stuckBefore))
-                     .Select(x => x.Id).ToListAsync(cancellationToken))
+                     .Where(stuckRule).Select(x => x.Id).ToListAsync(cancellationToken))
         {
             try
             {
-                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
+                // Read again by the same rule: a run the owner resumed or ended meanwhile is left alone.
+                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").Where(stuckRule).SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
                 {
-                    var stuckConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == stuck.TenantId && x.Id == stuck.ConnectionId, cancellationToken);
-                    await CancelRunAsync(db, stuck, stuckConnection, FullStockReconcilePolicy.HourlyStuckReason(stuck.Status == FullStockReconcilePolicy.Paused, (int)HourlyStuck(configuration).TotalMinutes), now, cancellationToken);
+                    await EndStuckAsync(db, stuck, (int)stuckAfter.TotalMinutes, now, cancellationToken);
                     changed++;
                 }
             }
@@ -647,7 +648,7 @@ internal static class FullStockReconcileRuns
             {
                 failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
                 db.ChangeTracker.Clear();
-                var reason = $"Başlatılamadı: {exception.GetType().Name}";
+                var reason = $"{FullStockReconcilePolicy.StartFailedPrefix}{exception.GetType().Name}";
                 try
                 {
                     await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").Where(x => x.Id == due.Id)
@@ -679,10 +680,36 @@ internal static class FullStockReconcileRuns
         return changed;
     }
 
+    // A run the schedule started itself, never one the owner started (Eksikleri Gönder of a scheduled run included).
+    internal static bool StartedBySchedule(string trigger, Guid? requestedByUserId, string requestKey) =>
+        trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
+
+    // The runs the sweep ends itself: an hourly cycle paused or running too long, and a deep run StartedBySchedule that paused
+    // by itself. A deep run the owner stopped (Durdur) and every run he started keep waiting for him.
+    private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
+        x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
+            && (x.Cycle == FullStockReconcileCycles.Hourly
+                || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
+                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
+        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
+
+    // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
+    // for is kept in its own reason.
+    private static async Task EndStuckAsync(AppDbContext db, FullStockReconcileRun run, int minutes, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
+        var paused = run.Status == FullStockReconcilePolicy.Paused;
+        if (paused && !string.IsNullOrWhiteSpace(run.PauseReason) && run.PauseReason != FullStockReconcilePolicy.StoppedReason)
+            await CancelRunAsync(db, run, connection, ReconcileStallPolicy.EndedReason(run.PauseReason, minutes), now, cancellationToken,
+                ReconcileStallPolicy.EndedMessage(minutes, Math.Max(0, run.PlannedCount - run.ProcessedCount)));
+        else
+            await CancelRunAsync(db, run, connection, FullStockReconcilePolicy.HourlyStuckReason(paused, minutes), now, cancellationToken);
+    }
+
     // How long the deep run waits for an hourly cycle that is sending its batches before it closes it.
     internal static readonly TimeSpan DeepRunWait = TimeSpan.FromMinutes(30);
 
-    // An hourly cycle paused or running this long is stuck (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
+    // An hourly cycle paused or running this long is stuck; a scheduled deep run paused by itself this long is ended (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
     internal static TimeSpan HourlyStuck(IConfiguration configuration) =>
         TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120), 30, 24 * 60));
 
