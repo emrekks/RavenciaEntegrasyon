@@ -36,7 +36,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Ship a finished change yourself; do not wait for the user to type `/ship`. When the skill cannot be invoked, run
   its script from your worktree in the background: `bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>`
   and read its result lines as `.claude/skills/ship/SKILL.md` describes. Run it once: it queues under a lock and
-  merges a moved `main` itself. Never call the main checkout's copy (that checkout may sit on an old branch) or a
+  merges a moved `main` itself. Dispatch as usual: Ship runs that wait together go to `main` as one train automatically
+  (one Validate, one push, one Deploy; `.github/ship/train.sh`), so never hand-build a train branch; `SHIP_TRAIN=0` ships alone. Never call the main checkout's copy (that checkout may sit on an old branch) or a
   hand-written retry loop: a push to `main` outside the lock is what makes every other ship fail with "main moved".
 - One queue for `main`: `ship.sh` and `ship.yml` share the GitHub queue (`.github/ship/queue.sh`, `ship-queue/*` and
   `ship-lock/*` refs). `ship.sh` runs `check:fast`, pushes `codex/<topic>`, dispatches `ship.yml` for that sha and follows
@@ -49,7 +50,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` or root `*.md` changed since the running release)
   rebuilds and restarts only caddy: api and worker keep running their image, also tagged with the new sha, and
   the ship reports it live once caddy runs the sha.
-- Batch small UI requests that arrive close together into one ship instead of one ship each.
+- Batch small UI requests that arrive close together into one ship instead of one ship each (separate ships that queue
+  together still go as one train).
 - A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`, one to
   three short Turkish lines for the owner, rules in its README.md); the "Yeni Sürüm Hazır" card lists the notes a tab has not seen.
   Validate's `check:release-note` fails a `codex/*` branch that changes web source the owner sees without a new note; the escape for

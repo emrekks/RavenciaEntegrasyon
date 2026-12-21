@@ -110,6 +110,23 @@ assert_not_contains "$out" "Current runner version" "neither does the runner's o
 assert_not_contains "$out" "2026-12-21T10:00:00" "no line keeps the log's time"
 assert_not_contains "$(cat "$SHIP_TEST_STATE/calls.log")" "actions/runs?branch=" "the run waits for Validate, not ship.sh"
 assert_eq "" "$(cat "$SHIP_TEST_STATE/refs.log" 2>/dev/null)" "ship.sh takes no queue ref of its own: the run does"
+assert_not_contains "$(cat "$SHIP_TEST_STATE/calls.log")" "train=false" "a ship rides in a train unless asked otherwise"
+
+echo "dispatch: a run another ship's train took along"
+setup
+printf 'in_progress -\ncompleted success\n' > "$SHIP_TEST_STATE/ship-run/states"
+printf 'Queue for main\nWait for Deploy\n' > "$SHIP_TEST_STATE/ship-run/steps"
+train_sha="$(printf 'e%.0s' {1..40})"
+log_of "sha=$sha branch=codex/topic" "ship ticket: 1797809887542-777-1" "train: codex/other took this commit along" "sha=$train_sha" \
+  "pushed (train: codex/other codex/topic)" "ship lock: released" "deploy: run 9 succeeded" "the release ${train_sha:0:12} carries ${train_sha:0:12}" \
+  "live: marketplacehub-edge:manual-${train_sha:0:12} marketplacehub-app:manual-${train_sha:0:12} marketplacehub-app:manual-${train_sha:0:12}" \
+  > "$SHIP_TEST_STATE/ship-run/log"
+SHIP_TRAIN=0 run_ship
+assert_eq 0 "$code" "a run taken along by a train ends well on its live line"
+has_line "$out" "train: codex/other took this commit along" "the train lines pass as result lines"
+has_line "$out" "pushed (train: codex/other codex/topic)" "with the train's push"
+assert_contains "$(cat "$SHIP_TEST_STATE/calls.log")" "workflow run ship.yml --ref main -f topic=topic -f sha=$sha -f train=false" \
+  "SHIP_TRAIN=0 asks the run to ship alone"
 
 echo "dispatch: a red Validate"
 setup

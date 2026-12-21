@@ -71,7 +71,8 @@ kendisinin olduğuna bakar (`queue.sh held`); değilse ya da okunamazsa `not pus
 Arka arkaya iki kalp atışı yazılamazsa `ship lock heartbeat failing: …` satırı çıkar. Kalp atışı bir durdurma dosyasıyla biter ve
 durduktan sonra açtığı atışı geri siler; ardından `leave` bütün atış dallarını kaldırır.
 
-**Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
+**Tren:** Ship iş akışı birlikte bekleyen yayınları kendiliğinden tek trende gönderir ("Buluttan yayın ve canlı denetim" adım 4);
+yerel yolun da aynı kurallarla kendi treni vardır. **Tren (yerel yol):** kilidi bekleyen yayın, doğrulanmış commit'i ve 15 saniyede bir yenilenen bir canlılık işaretiyle kilidin yanındaki kuyruğa
 (`<git-common-dir>/ship.queue`) yazılır. Kilidi alan yayın bekleyenleri yanına alır (en çok `SHIP_TRAIN_MAX`, varsayılan 5; en eski önce):
 `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri `main` ve her konunun commit'i; `git merge-tree` ile, çalışma
 ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** doğrulanır, `main`'e **bir kez** itilir ve **tek deploy**
@@ -1129,8 +1130,12 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 **Adımlar.** Satırlar `ship.sh`'ınkilerdir (`.claude/skills/ship/SKILL.md`); her biri iş loguna ve çalışmanın özet sayfasına yazılır.
 
 1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
-   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer.
-2. O sha'nın daldaki Validate'i yeşil olmalı (`validate=0`); kırmızıysa `validate=1` ve başarısız işlerin adları.
+   kuru çalıştırma hangisinin eksik olduğunu yazıp sürer. `-f 'inputs[train]=false'` (`SHIP_TRAIN=0 ship.sh`) yayını trensiz
+   gönderir (`(no train)`).
+2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın her dakika
+   (`SHIP_TRAIN_CHECK_SECONDS`) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
+   beklemez: treni süren yayın onu trenle birlikte doğrular, tek başına giden yayın kilidi aldıktan sonra bekler (adım 5). Kuru
+   çalıştırma kuyruğa girmez, dalın Validate'ini bekler.
 3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
    çıkar, sıradakiler bekler, her istek sırayla yayınlanır. Biletin zamanı çalıştırıcının saatidir ama kuyruktaki en yeni biletten
    eski olamaz (saati geri kalan bir çalıştırıcı öne geçmez). Önünde canlı bilet ve başka bir çalışmanın kilit dalı olmayan yayın bunu
@@ -1148,21 +1153,43 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu.
-4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
-   yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
-5. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
+4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
+   `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
+   işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
+   henüz bulunmamış olanlar alınır (kırmızı olan geride kalır). `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri
+   `main` ve her yayının commit'i; `git merge-tree` ile, çalışma ağacına dokunmadan) `codex/train-<zaman>` dalına itilir ve **bir kez**
+   doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
+   kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
+   ships alone`). Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren `main`'e **bir kez** itilir (adım 6'daki
+   kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
+   `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
+   yeniden denemesini treni süren yayına bırakır). Ship dışından ilerlemiş `main`, kaybedilen kilit ya da başarısız itme treni dağıtır
+   ve bu yayını durdurur; yeni bir tur için süre kalmadıysa (`SHIP_TRAIN_BUDGET_MINUTES`, istekten 175 dk) tren dağılır. Bu yayının
+   kendi `main` çakışması ya da kırmızı Validate'i onu durdurur, yanına aldıklarını serbest bırakır (`train: released …`): onlar
+   kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
+   trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
+   Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
+   trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
+5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
+   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
+   Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
-6. O commit'in Deploy'u beklenir; yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden koşturulur
-   (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur. Deploy'un kendi `concurrency` grubu, arkasına yeni bir
-   `main` commit'i girince bekleyen çalışmayı iptal eder: yeni çalışmanın commit'i bu commit'i taşıyorsa yayın düşmez,
-   `deploy superseded: …` yazılır ve o çalışma izlenir; taşıyan yoksa `deploy cancelled: …` ile durur.
-7. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
+7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun
+   adını verir: arada bir sonraki yayın `main`'i ittiyse bu commit'in adını taşıyan çalışma hiç olmaz (21 Aralık 2026'da üç yayın kodu
+   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden commit'i ya da onu taşıyan daha yeni bir `main` commit'ini adlandıran her
+   Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
+   başarılıysa o da sayılır (canlı imajları adım 8 okur). Yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden
+   koşturulur (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur; en yenisi iptal edilmiş ve başarılı bir çalışma
+   yoksa `deploy cancelled: …` ile durur.
+8. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
    sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
    Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
    (`the release <sha> carries <sha>`).
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
-(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olanlar: tren (Ship'te her istek kendi sırasında tek başına gider) ve yalnız üretilmiş dosyalarda
+(itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olan: yalnız üretilmiş dosyalarda
 (`openapi.v1.json`, servis anlık görüntüsü, `api-types.ts`) çakışan bir birleşmede onları yeniden üretmek: Ship o çakışmada durur;
 dalda birleştirip yeniden istenir ya da `SHIP_LOCAL=1 ship.sh` ile yayınlanır. İtmeden önce `check:fast`'i `ship.sh` dispatch'ten önce
 koşar (Validate de koşar).
