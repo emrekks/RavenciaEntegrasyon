@@ -658,6 +658,15 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
   `boş − bu turda gönderilen − dosya < pay` olunca tur durur; yani Drive hiçbir zaman artıklar yüzünden gece kopyasının payının
   altına inmez (Gmail ve Fotoğraflar da aynı 15 GiB'ı kullanır; onlar büyürse artıklar bekler, gece kopyası yine gider).
+  **Set büyümesi ve "N gecede dolar" uyarısı (21 Aralık 2026):** gece seti = `database.dump` + `private-volumes.tar.gz` + resim listesi +
+  `extra/wal/wal-archive.tar.age` (en yeni taban yedek + o tabandan sonraki tüm WAL; sunucudaki set klasörünün ~460 MB'ı yalnız dökümle
+  dosya arşividir, geri kalanı bu ek paket). 18-20 Aralık'ta set 1,22 → 1,49 → 1,89 GB oldu; set klasörü 375 → 461 MB, ek paket ~0,63 → ~1,43 GB:
+  büyüme ek paketten (WAL hacmi, gece 02:30 tabanından 20:45 yayınına kadar birikir). Worker artık her kopyada setin her dosyasının düz
+  boyutunu "Off-site backup … uploaded" satırına (`parts: …`) yazar ve durumda tutar (`lastParts`, son 4 setin boyu `recentSets`).
+  Her set kopyasından ve her artık turundan sonra son setlerin bileşik büyüme hızıyla (`OffsiteBackupRules.NightsUntilFull`; en çok +%50/gece,
+  saklama silmeleri sayılmaz) Drive'ın kaç geceye yeteceği hesaplanır (`driveNightsLeft`); `OffsiteBackupRules.FullWarningNights` (2)
+  veya daha azsa (`driveFullSoonSince`) aynı "Drive Alanı Yetmiyor" bildirimi ("… N gece içinde dolacak") çıkar. Okumak:
+  `/prod-sql "select \"ValueJson\"::jsonb->'lastParts' parcalar, \"ValueJson\"::jsonb->'recentSets' son_setler, \"ValueJson\"::jsonb->>'driveNightsLeft' gece from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not

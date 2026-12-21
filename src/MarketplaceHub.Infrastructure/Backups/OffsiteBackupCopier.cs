@@ -110,8 +110,8 @@ public sealed class OffsiteBackupCopier(
                     }
                     remote.Add(uploaded);
                     result = OffsiteBackupRunResult.Uploaded;
-                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; extras: {Extras})",
-                        set.Name, size, set.PlainBytes,
+                    logger.LogInformation("Off-site backup {Set} uploaded to Google Drive ({Bytes} bytes, age-encrypted, from {PlainBytes} plain bytes; parts: {Parts}; extras: {Extras})",
+                        set.Name, size, set.PlainBytes, PartSizes(set),
                         string.Join(", ",
                             set.Files.Select(file => file.Name)
                                 .Where(file => file.StartsWith("extra/", StringComparison.Ordinal))) is { Length: > 0 } extraNames
@@ -134,7 +134,7 @@ public sealed class OffsiteBackupCopier(
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
                 // the set's copy count as failed (and be sent again).
-                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set));
+                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set), PartBytes(set));
                 try
                 {
                     await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
@@ -342,6 +342,13 @@ public sealed class OffsiteBackupCopier(
 
     // The write time of the WAL archive part the set carries (wal-archive.sh ship copies it into place after it encrypted the
     // archive, while it holds the WAL lock), or null without one.
+    // Plain bytes per file of the set, so a growing set can be traced to its part (the WAL archive extra, the dump, the files).
+    internal static IReadOnlyDictionary<string, long> PartBytes(VerifiedBackupSet set) =>
+        set.Files.GroupBy(file => file.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Sum(file => file.Stream.Length), StringComparer.Ordinal);
+
+    internal static string PartSizes(VerifiedBackupSet set) =>
+        string.Join(", ", PartBytes(set).OrderByDescending(part => part.Value).Select(part => $"{part.Key}={part.Value}"));
+
     internal static DateTimeOffset? WalShippedAt(VerifiedBackupSet set) =>
         set.Files.FirstOrDefault(file => file.Name.StartsWith("extra/wal/", StringComparison.Ordinal)).Stream is { } stream
             ? new DateTimeOffset(File.GetLastWriteTimeUtc(stream.Name), TimeSpan.Zero)
@@ -379,7 +386,7 @@ public sealed class OffsiteBackupCopier(
         }
     }
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt)
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;
@@ -390,6 +397,7 @@ public sealed class OffsiteBackupCopier(
             state.LastSuccessAt = now;
             state.LastSet = setName;
             state.LastSize = size;
+            OffsiteBackupSettingsService.RecordSetSize(state, setName, size, parts, now);
             state.LastMd5 = md5;
             state.LastExtras = extras;
             state.LastError = null;
