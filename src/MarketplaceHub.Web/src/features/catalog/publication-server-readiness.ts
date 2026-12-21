@@ -63,22 +63,25 @@ export function storeAnswer(items: readonly PublicationReadinessItem[]) {
   return blocked.length < asked.length ? { gaps: [], partial: unique, blockedCards: blocked.length } : { gaps: unique, partial: [], blockedCards: blocked.length }
 }
 
-// The bulk window asks about many records, a few at a time: the records asked for in one tick go in one request.
+// The bulk window asks about many records, a few at a time: the records asked for in one tick go in one request, which stops only
+// when every record in it was cancelled.
 const batchSize = 25
 export function serverReadinessBatcher(client: QueryClient, connectionIds: readonly string[]) {
-  let waiting: Array<{ productId: string; resolve: (items: PublicationReadinessItem[]) => void; reject: (reason: unknown) => void }> = []
+  let waiting: Array<{ productId: string; signal: AbortSignal; resolve: (items: PublicationReadinessItem[]) => void; reject: (reason: unknown) => void }> = []
   const flush = () => {
     const batch = waiting
     waiting = []
     for (let start = 0; start < batch.length; start += batchSize) {
       const part = batch.slice(start, start + batchSize)
-      readPublicationReadiness({ productIds: part.map(item => item.productId), connectionIds })
+      const request = new AbortController()
+      part.forEach(item => item.signal.addEventListener('abort', () => { if (part.every(other => other.signal.aborted)) request.abort() }, { once: true }))
+      readPublicationReadiness({ productIds: part.map(item => item.productId), connectionIds }, request.signal)
         .then(items => part.forEach(item => item.resolve(items.filter(answer => answer.productId === item.productId))), reason => part.forEach(item => item.reject(reason)))
     }
   }
-  const ask = (productId: string) => new Promise<PublicationReadinessItem[]>((resolve, reject) => {
+  const ask = (productId: string, signal: AbortSignal) => new Promise<PublicationReadinessItem[]>((resolve, reject) => {
     if (!waiting.length) setTimeout(flush, 0)
-    waiting.push({ productId, resolve, reject })
+    waiting.push({ productId, signal, resolve, reject })
   })
-  return (productId: string) => client.fetchQuery({ queryKey: serverReadinessKey('bulk', connectionIds.join(','), productId), queryFn: () => ask(productId), staleTime: 15_000, retry: false })
+  return (productId: string) => client.fetchQuery({ queryKey: serverReadinessKey('bulk', connectionIds.join(','), productId), queryFn: ({ signal }) => ask(productId, signal), staleTime: 15_000, retry: false })
 }
