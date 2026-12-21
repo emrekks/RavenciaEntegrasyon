@@ -48,7 +48,7 @@ public sealed partial class MarketplaceJobProcessor
         {
             await RecordSyncCompletion(tenantId, connectionId, resourceType, duration, false, error, cancellationToken);
         }
-        catch (Exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
         {
             // Telemetry only; the original failure is what the job reports.
             db.ChangeTracker.Clear();
@@ -205,7 +205,7 @@ public sealed partial class MarketplaceJobProcessor
                     .SetProperty(job => job.ProgressFailed, job => failed ?? job.ProgressFailed)
                     .SetProperty(job => job.ProgressLabel, label), cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             // Display only: a failed progress write never fails the read it describes.
         }

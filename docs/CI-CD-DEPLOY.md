@@ -1324,6 +1324,12 @@ eylem) ile çalıştırır.
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
+- **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
+  src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
+  (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
+  bir yardımcı, ör. `DatabaseFaults.IsStoreFault`, dar sayılır) ve çıplak `catch { }`. Sayı artarsa test kırmızıdır; düşüş hata
+  değildir, taban dosyada elle düşürülür. Yalnız veritabanı işi saran bir işleyici `DatabaseFaults.IsStoreFault`'a daralır; çökmemesi
+  gereken üst düzey döngüler ve ara katmanlar geniş kalır ve günlüğe yazar. (`ArchitectureTests/BroadCatchRatchetTests.cs`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
