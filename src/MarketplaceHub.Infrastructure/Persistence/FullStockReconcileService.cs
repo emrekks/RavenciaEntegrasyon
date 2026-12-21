@@ -34,8 +34,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
         // Only each connection's newest run is read whole: a run keeps its plan (PlannedJson), and reading every run sent 7 MB (live 22 Dec 2026).
+        // Two runs with one CreatedAt: the later id (version 7, so in creation order), never whichever row the database's plan meets first.
         var newestIds = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId))
-            .GroupBy(x => x.ConnectionId).Select(group => group.OrderByDescending(x => x.CreatedAt).Select(x => x.Id).First()).ToListAsync(cancellationToken);
+            .GroupBy(x => x.ConnectionId).Select(group => group.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(x => x.Id).First()).ToListAsync(cancellationToken);
         var runs = (await RunsAsync(tenantId, newestIds, cancellationToken)).Values.ToDictionary(x => x.ConnectionId);
         var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed && x.Breaker == null)
             .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CompletedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => x.At, cancellationToken);
