@@ -555,8 +555,8 @@
       "marketplacehub.infrastructure": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.20.0, )",
-          "HtmlSanitizer": "[11.0.88, )",
+          "Anthropic": "[13.23.0, )",
+          "HtmlSanitizer": "[11.0.90, )",
           "MarketplaceHub.Application": "[1.0.0, )",
           "MarketplaceHub.Domain": "[1.0.0, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
@@ -580,18 +580,18 @@
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.20.0, )",
-        "resolved": "13.20.0",
-        "contentHash": "Fb8J30eNlfLmGkoWeSm4qHLJcUwfHQqcr6NjZmZ88p6GgsKuTT83Q359g2Kf4xOGECqTVfgixoHEOPSvgvXMbQ==",
+        "requested": "[13.23.0, )",
+        "resolved": "13.23.0",
+        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "HtmlSanitizer": {
         "type": "CentralTransitive",
-        "requested": "[11.0.88, )",
-        "resolved": "11.0.88",
-        "contentHash": "xmXOPBWcmG73SWKHh6o+94cCAwhocx9omAsImYbnBS6g1zfuoEWWiOEKKf7GeRZNprUVlauZWUDVyBWf3DV3nQ==",
+        "requested": "[11.0.90, )",
+        "resolved": "11.0.90",
+        "contentHash": "B/fuFnakkOnrlpbfkr9Q3HmSYH5mfu6cjXAVJRj0u22iQT6w+FQkwRlagECha/Jdxe5y0lEG532/XAaYBb9Zkg==",
         "dependencies": {
           "AngleSharp": "1.11.1",
           "AngleSharp.Css": "1.6.0"

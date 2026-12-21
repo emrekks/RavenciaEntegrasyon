@@ -153,6 +153,8 @@ internal sealed class SharedReferenceWriter
         {
             if (!await MayMoveAsync(list, now, cancellationToken)) return false;
             var (listId, source, type) = (list.Id, sourceSnapshotId, resourceType);
+            // A staging snapshot written in this transaction against the store's list: joins without nested loops (SharedReferenceStore.NestedLoopsOffAsync).
+            var nestedLoops = await SharedReferenceStore.NestedLoopsOffAsync(db, cancellationToken);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM integration.shared_reference_items t
                 WHERE t."ListId" = {listId}
@@ -179,6 +181,7 @@ internal sealed class SharedReferenceWriter
                 WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {source} AND r."ResourceType" = {type}
                   AND NOT EXISTS (SELECT 1 FROM integration.shared_reference_items t WHERE t."ListId" = {listId} AND t."ExternalId" = r."ExternalId")
                 """, cancellationToken);
+            await SharedReferenceStore.NestedLoopsBackAsync(db, nestedLoops, cancellationToken);
         }
         await FinishAsync(list.Id, contentHash, itemCount, sourceVersion, now, cancellationToken);
         return true;

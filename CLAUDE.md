@@ -60,8 +60,10 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   (`.claude/scripts/cloud-session-start.sh`) runs `npm ci`, restores NuGet, starts PostgreSQL 18 on 127.0.0.1:55432 and
   sets `MARKETPLACEHUB_TEST_CONNECTION`; its output at session start says what is ready and what failed.
 - Never push `main` and never run `ship.sh`: push only your own `codex/<topic>` branch (Validate runs on it) and name the
-  branch in your report; the local manager merges and ships it. A pre-push hook in the clone refuses `main`.
-- No live access there: no `/prod-sql`, `/prod-logs` or ssh. The local manager checks live.
+  branch in your report; the manager reviews and ships it. A pre-push hook in the clone refuses `main`.
+- Only the manager session ships: it alone runs `ship.yml` (workflow dispatch or a `ship/<topic>` push) or `ship.sh`, after
+  an independent review of the branch. A working session never triggers a ship, not even for its own branch.
+- No live access there: no `/prod-sql`, `/prod-logs` or ssh. The manager checks live (`live-check.yml` or the local skills).
 - Tests as above, only what the change touches. With `MARKETPLACEHUB_TEST_CONNECTION` set a bare `dotnet test` runs every
   PostgreSQL test too, so always pass `--filter` (e.g. `"Category=PostgreSql&FullyQualifiedName~.<Class>."`); `test-pg.sh`
   is for local machines (in the cloud it would pick the VM's PostgreSQL 16).
@@ -77,7 +79,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 ## Repository hygiene
 - The owner wants git and the server clean like a shipped SaaS product. Git holds code, migrations, tests (Validate
   runs them before every deploy), deploy files and the lasting docs only: `docs/ISLEYIS-KILAVUZU.md` (the
-  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, `docs/SAKLAMA-SURELERI.md`, and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
+  index; its chapters are `docs/kilavuz/NN-konu.md`, and tests pin their facts to the code), `docs/CI-CD-DEPLOY.md`, `docs/RUNBOOK-*.md`, `docs/SAKLAMA-SURELERI.md`, `docs/GELISTIRME.md` (the developer setup; never named README: GitHub would render it on the front page), and the sources code cites (`docs/KARGO-TARIFELERI-2026.md` with
   `docs/kargo-tarifeleri/`, `docs/*-ENTEGRASYON-PLANI.md`, `docs/PAZARYERI-VERI-CEKIMI-PLANI.md`,
   `docs/EFATURA-MUKELLEF-SORGUSU.md`), and the web's release notes (`src/MarketplaceHub.Web/release-notes/`, product text).
 - Never commit reports, handoff notes, scans, audits, one-task plans, HTML proposal or check pages, screenshots, logs or
@@ -91,7 +93,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 
 ## Docs stay current
 - The lasting docs describe the panel as it is today: `docs/ISLEYIS-KILAVUZU.md` with `docs/kilavuz/`, `docs/CI-CD-DEPLOY.md`,
-  `docs/RUNBOOK-*.md`, `README.md` and the `marketplace-docs` skill.
+  `docs/RUNBOOK-*.md`, `docs/GELISTIRME.md` and the `marketplace-docs` skill.
 - When a change alters a screen, a rule, a flow, a job, a setting or a deploy step, the same commit updates the matching
   doc: it fills in what is missing and corrects what is wrong.
 - A doc that nobody uses any more is removed together with the references to it.

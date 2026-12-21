@@ -83,3 +83,8 @@ changes: commit first (English message, no attribution lines).
 To stop a running ship, stop its background task; nothing is pushed to `main` before Validate is green. A ship that is
 stopped while another ship's train carries it disbands that train before its push (the train checks every heartbeat
 first); once the train is pushed, its commit is on `main`.
+
+The `Ship` workflow (`.github/workflows/ship.yml`) does the same on a GitHub runner, from `main`, and writes the same result
+lines to its log and summary: dispatch it with `topic` (and `dry_run`) or push `ship/<topic>`. It has no train and stops on a
+conflict in generated files; its queue, secrets and public-log rule are in `docs/CI-CD-DEPLOY.md` ("Buluttan yayın ve canlı
+denetim"). This script stays the local way and the fallback.

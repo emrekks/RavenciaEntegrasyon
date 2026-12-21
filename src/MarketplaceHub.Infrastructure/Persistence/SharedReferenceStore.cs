@@ -89,6 +89,31 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             ? new SharedReferenceStore(db, timeProvider, logger) { ConnectionWrites = IsOn(configuration, ConnectionWritesKey, ConnectionWritesByDefault) }
             : null;
 
+    // The difference of two whole lists (a snapshot's rows and a store list) joins them on the marketplace's id. A list written in this
+    // transaction (the snapshot just read, a store list just created) counts as one row in the planner's statistics, and the join then
+    // becomes a nested loop that reads the whole of one list for every row of the other: 200 000 brands ran for minutes, 825 000 would not
+    // end (Validate of D6, 20 Dec 2026, load lane). These statements run with hash or merge joins only, linear in the two lists whatever the
+    // estimates: enable_nestloop off for the transaction (they always run in one), set back after them. A statement that fails leaves it to
+    // the rollback, which undoes it with the rest. Like every statement of the store, each names it (a switched-off store sends none).
+    internal static async Task<string> NestedLoopsOffAsync(AppDbContext db, CancellationToken cancellationToken)
+    {
+        var before = await db.Database.SqlQuery<string>($"""
+            /* shared_reference_store: the planner setting before the list difference */
+            SELECT current_setting('enable_nestloop') AS "Value"
+            """).SingleAsync(cancellationToken);
+        await db.Database.ExecuteSqlRawAsync("""
+            /* shared_reference_store: the list difference without nested loops */
+            SET LOCAL enable_nestloop = off
+            """, cancellationToken);
+        return before;
+    }
+
+    internal static Task NestedLoopsBackAsync(AppDbContext db, string before, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<string>($"""
+            /* shared_reference_store: the planner setting back after the list difference */
+            SELECT set_config('enable_nestloop', {before}, true) AS "Value"
+            """).SingleAsync(cancellationToken);
+
     internal sealed record SourceSnapshot(string PlatformCode, string Environment, string ResourceType, string ScopeExternalId, string ContentHash,
         int ItemCount, string SourceVersion, DateTimeOffset FetchedAt, bool IsCurrent, Guid ConnectionId);
 
@@ -190,6 +215,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
         if (!await SharedReferenceHolders.MayMoveAsync(db, version, tenantId, source.ConnectionId, now, cancellationToken))
             return SharedReferenceCopy.Kept;
         var resourceType = source.ResourceType;
+        var nestedLoops = await NestedLoopsOffAsync(db, cancellationToken);
         var deleted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM integration.shared_reference_items t
             WHERE t."ListId" = {list.Id}
@@ -215,6 +241,7 @@ internal sealed class SharedReferenceStore(AppDbContext db, TimeProvider timePro
             WHERE r."TenantId" = {tenantId} AND r."SnapshotId" = {snapshotId} AND r."ResourceType" = {resourceType}
               AND NOT EXISTS (SELECT 1 FROM integration.shared_reference_items t WHERE t."ListId" = {list.Id} AND t."ExternalId" = r."ExternalId")
             """, cancellationToken);
+        await NestedLoopsBackAsync(db, nestedLoops, cancellationToken);
         var counts = await db.Database.SqlQuery<int>($"""
             SELECT (SELECT count(*)::int FROM integration.shared_reference_items WHERE "ListId" = {list.Id})
                  - (SELECT count(*)::int FROM integration.reference_items WHERE "TenantId" = {tenantId} AND "SnapshotId" = {snapshotId} AND "ResourceType" = {resourceType}) AS "Value"
