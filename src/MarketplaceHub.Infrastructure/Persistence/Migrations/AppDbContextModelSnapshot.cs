@@ -7857,18 +7857,84 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "SnapshotId", "ResourceType", "ExternalId")
                         .IsUnique();
 
-                    b.HasIndex(new[] { "TenantId", "SnapshotId", "NormalizedName" }, "IX_reference_items_brand_name_prefix")
-                        .HasFilter("\"ResourceType\" = 'BRANDS'");
-
-                    NpgsqlIndexBuilderExtensions.UseCollation(b.HasIndex(new[] { "TenantId", "SnapshotId", "NormalizedName" }, "IX_reference_items_brand_name_prefix"), new[] { null, null, "C" });
-
-                    b.HasIndex(new[] { "NormalizedName" }, "IX_reference_items_brand_name_trigram")
-                        .HasFilter("\"ResourceType\" = 'BRANDS'");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "NormalizedName" }, "IX_reference_items_brand_name_trigram"), "gin");
-                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex(new[] { "NormalizedName" }, "IX_reference_items_brand_name_trigram"), new[] { "gin_trgm_ops" });
-
                     b.ToTable("reference_items", "integration");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.ReferenceListEntry", b =>
+                {
+                    b.Property<bool?>("AllowsCustomValue")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("AllowsMultipleValues")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Depth")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsLeaf")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("IsRequired")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ParentExternalId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("SnapshotFetchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("SnapshotIsCurrent")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SnapshotScopeExternalId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.ToTable((string)null);
+
+                    b.ToSqlQuery("SELECT r.\"Id\", s.\"TenantId\", s.\"ConnectionId\", s.\"Id\" AS \"SnapshotId\", s.\"ResourceType\", r.\"ExternalId\", r.\"ParentExternalId\", r.\"Name\", r.\"NormalizedName\",\n       r.\"Path\", r.\"Depth\", r.\"IsLeaf\", r.\"IsActive\", r.\"IsRequired\", r.\"AllowsCustomValue\", r.\"AllowsMultipleValues\", r.\"PayloadHash\", r.\"SortOrder\",\n       s.\"ScopeExternalId\" AS \"SnapshotScopeExternalId\", s.\"IsCurrent\" AS \"SnapshotIsCurrent\", s.\"FetchedAt\" AS \"SnapshotFetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nLEFT JOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\" AND l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\nJOIN integration.reference_items r ON r.\"TenantId\" = s.\"TenantId\" AND r.\"SnapshotId\" = s.\"Id\" AND r.\"ResourceType\" = s.\"ResourceType\"\nWHERE l.\"Id\" IS NULL\nUNION ALL\nSELECT md5(s.\"Id\"::text || '/' || i.\"ExternalId\")::uuid, s.\"TenantId\", s.\"ConnectionId\", s.\"Id\", s.\"ResourceType\", i.\"ExternalId\", i.\"ParentExternalId\", i.\"Name\", i.\"NormalizedName\",\n       i.\"Path\", i.\"Depth\", i.\"IsLeaf\", i.\"IsActive\", i.\"IsRequired\", i.\"AllowsCustomValue\", i.\"AllowsMultipleValues\", i.\"PayloadHash\", i.\"SortOrder\",\n       s.\"ScopeExternalId\", s.\"IsCurrent\", s.\"FetchedAt\"\nFROM integration.reference_snapshots s\nJOIN integration.platform_connections c ON c.\"TenantId\" = s.\"TenantId\" AND c.\"Id\" = s.\"ConnectionId\"\nJOIN integration.shared_reference_lists l ON l.\"PlatformCode\" = c.\"PlatformCode\" AND l.\"Environment\" = c.\"Environment\" AND l.\"Region\" = ''\n     AND l.\"ResourceType\" = s.\"ResourceType\" AND l.\"ScopeExternalId\" = s.\"ScopeExternalId\"\n     AND (l.\"ContentHash\" = s.\"ContentHash\" AND l.\"ItemCount\" = s.\"ItemCount\"\n          OR s.\"IsCurrent\" AND NOT EXISTS (SELECT 1 FROM integration.reference_items o WHERE o.\"TenantId\" = s.\"TenantId\" AND o.\"SnapshotId\" = s.\"Id\"))\nJOIN integration.shared_reference_items i ON i.\"ListId\" = l.\"Id\"");
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.ReferenceSnapshot", b =>

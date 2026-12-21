@@ -35,7 +35,7 @@ public sealed class SharedReferenceStoreTests
     }
 
     // Compose passes every switch empty unless production.env sets it: missing, empty or unreadable is the switch's code default
-    // (Writes and Verify on since 19 Dec 2026, Reads on since 20 Dec); a readable true or false decides.
+    // (Writes on since 19 Dec 2026, Reads on since 20 Dec, ConnectionWrites off since D6); a readable true or false decides.
     [Theory]
     [InlineData(null, null)]
     [InlineData("", null)]
@@ -49,7 +49,7 @@ public sealed class SharedReferenceStoreTests
     public void AReadableValueDecidesAndAnythingElseIsTheCodeDefault(string? value, bool? decided)
     {
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
-        foreach (var (key, byDefault) in new[] { (SharedReferenceStore.WritesKey, true), (SharedReferenceVerifier.EnabledKey, true), (SharedReferenceReads.Key, true) })
+        foreach (var (key, byDefault) in new[] { (SharedReferenceStore.WritesKey, true), (SharedReferenceStore.ConnectionWritesKey, false), (SharedReferenceReads.Key, true) })
         {
             var values = new Dictionary<string, string?>();
             if (value is not null) values[key] = value;
@@ -63,10 +63,10 @@ public sealed class SharedReferenceStoreTests
     }
 
     [Fact]
-    public void AllThreeSwitchesAreOnByDefault_AndNoSettingsFileOverridesThem()
+    public void TheStoreWritesAndReadsByDefault_TheConnectionRowsAreOff_AndNoSettingsFileOverridesThem()
     {
         Assert.True(SharedReferenceStore.WritesByDefault);
-        Assert.True(SharedReferenceVerifier.OnByDefault);
+        Assert.False(SharedReferenceStore.ConnectionWritesByDefault);
         Assert.True(SharedReferenceReads.OnByDefault);
         // A service built without configuration (a test, a hand-built one) reads the connection's own lists.
         Assert.False(SharedReferenceReads.IsOn(null));
@@ -75,7 +75,7 @@ public sealed class SharedReferenceStoreTests
         {
             var settings = new ConfigurationBuilder().AddJsonFile(Path.Combine(TestRepository.Root(), "src", project, "appsettings.json")).Build();
             Assert.Null(settings[SharedReferenceStore.WritesKey]);
-            Assert.Null(settings[SharedReferenceVerifier.EnabledKey]);
+            Assert.Null(settings[SharedReferenceStore.ConnectionWritesKey]);
             Assert.Null(settings[SharedReferenceReads.Key]);
         }
     }
@@ -92,23 +92,6 @@ public sealed class SharedReferenceStoreTests
         }
         Assert.Contains(ArchitectureTests.TenantEntityInventoryTests.Pinned(), x => x.Name == nameof(SharedReferenceList) && x.Kind == "global");
         Assert.Contains(ArchitectureTests.TenantEntityInventoryTests.Pinned(), x => x.Name == nameof(SharedReferenceItem) && x.Kind == "global");
-    }
-
-    [Fact]
-    public void TheVerifierWarnsOnlyWhenAListDiffers()
-    {
-        var logger = new Lines();
-        var id = Guid.CreateVersion7();
-        SharedReferenceVerifier.Report(logger, [new(id, id, PlatformCodes.Trendyol, "PRODUCTION", "BRANDS", "", SharedReferenceVerifier.Outcome.Equal, 3, 3, 0, 0),
-            new(id, id, PlatformCodes.Trendyol, "PRODUCTION", "ATTRIBUTE_VALUES", "1/2", SharedReferenceVerifier.Outcome.Missing, 2, 0, 2, 0)], 5);
-        var line = Assert.Single(logger.Written);
-        Assert.Equal(LogLevel.Information, line.Level);
-        Assert.Contains("2 connection lists compared, 1 equal, 1 not in the store yet, 0 different", line.Text, StringComparison.Ordinal);
-
-        logger.Written.Clear();
-        SharedReferenceVerifier.Report(logger, [new(id, id, PlatformCodes.N11, "PRODUCTION", "CATEGORIES", "", SharedReferenceVerifier.Outcome.Different, 2, 3, 1, 2)], 5);
-        Assert.Equal([LogLevel.Warning, LogLevel.Warning], logger.Written.Select(x => x.Level));
-        Assert.Contains("1 entries only in the connection list, 2 only in the shared list", logger.Written[1].Text, StringComparison.Ordinal);
     }
 
     // The fill (SharedReferenceBackfill): small lists first, every brand list after every other kind, one order on every pass.
