@@ -8,7 +8,7 @@ import { UiIcon } from '../../shared/components'
 import { JobStateGlyph } from './job-state-glyph'
 import { jobModelCardColour, jobModelGroupLine, jobModelGroupState, type JobModelGroup, type JobModelGroupCard } from './job-model-group'
 import { groupAcknowledgement } from './job-acknowledgement'
-import { JobAckControl } from './JobAckControl'
+import { JobAckControl, JobAckSeenLine } from './JobAckControl'
 
 export type JobAckActions = { allowed: boolean; pending: boolean; onMark: (ids: string[]) => void; onClear: (ids: string[]) => void }
 
@@ -29,8 +29,10 @@ export default function JobModelGroupRows({ group, open, onToggle, title, attemp
   const line = jobModelGroupLine(group)
   const toggleLabel = open ? 'Tümünü Kapat' : 'Tümünü Aç'
   const marks = groupAcknowledgement(group.cards.map(card => card.job))
+  // Every failure of the group seen: the row turns to the quiet seen tone, as a single seen job does.
+  const allSeen = marks.unseen.length === 0 && marks.seen.length > 0
   return <>
-    <tr className={`jobs-reference-row jobs-model-group-row${open ? ' is-open' : ''}`} onClick={() => onToggle(group.key)}>
+    <tr className={`jobs-reference-row jobs-model-group-row${open ? ' is-open' : ''}${allSeen ? ' is-seen' : ''}`} onClick={() => onToggle(group.key)}>
       <td>
         <div className="jobs-reference-type">
           <button type="button"
@@ -55,8 +57,9 @@ export default function JobModelGroupRows({ group, open, onToggle, title, attemp
       <td>
         <div className="jobs-model-group-state">
           <span className={`jobs-reference-status ${state.tone}`} title={state.counts ?? undefined}><JobStateGlyph tone={state.tone} />{state.label}</span>
-          <JobAckControl allowed={ack.allowed} pending={ack.pending} unseen={marks.unseen} seen={marks.seen} seenTitle={`${marks.seen.length} hata görüldü olarak işaretli`} onMark={ack.onMark} onClear={ack.onClear} />
+          <JobAckControl allowed={ack.allowed} pending={ack.pending} unseen={marks.unseen} seen={marks.seen} onMark={ack.onMark} onClear={ack.onClear} />
         </div>
+        {allSeen && <JobAckSeenLine title={`${marks.seen.length} hata görüldü olarak işaretli`} line={marks.seen.length > 1 ? `${marks.seen.length} hata` : ''} />}
       </td>
       <td className="jobs-reference-attempt">{attempts}</td>
       <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day}, {group.cards.length} iş</small></div></td>

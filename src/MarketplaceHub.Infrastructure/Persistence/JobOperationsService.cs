@@ -19,7 +19,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     {
         var query = db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId);
         if (since is { } from) query = InWindow(query, from);
-        query = OfPlatforms(query, tenantId, platforms);
+        query = OfPlatforms(db, query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
         // A failed job the owner marked as seen (SeenMarks) is counted apart too (JobCountView.Acknowledged).
         var groups = await query
@@ -40,7 +40,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
 
     public async Task<IReadOnlyList<JobSummaryView>> ListAsync(Guid tenantId, JobListQuery listQuery, CancellationToken cancellationToken)
     {
-        var query = FilteredJobs(tenantId, listQuery);
+        var query = FilteredJobs(db, tenantId, listQuery);
         if (query is null) return [];
         var jobs = await query.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(listQuery.EffectiveLimit).ToListAsync(cancellationToken);
         return await SummariesAsync(tenantId, jobs, cancellationToken);
@@ -48,7 +48,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
 
     public async Task<ServiceResult<PageResult<JobSummaryView>>> PageAsync(Guid tenantId, JobListQuery listQuery, CancellationToken cancellationToken)
     {
-        var query = FilteredJobs(tenantId, listQuery);
+        var query = FilteredJobs(db, tenantId, listQuery);
         if (query is null) return ServiceResult<PageResult<JobSummaryView>>.Ok(new([], null, false));
         (DateTimeOffset CreatedAt, Guid Id)? cursor = null;
         if (!string.IsNullOrWhiteSpace(listQuery.After))
@@ -76,8 +76,9 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private static IQueryable<IntegrationJob> UpToPosition(IQueryable<IntegrationJob> query, DateTimeOffset createdAt, Guid id) =>
         query.Where(x => x.CreatedAt > createdAt || (x.CreatedAt == createdAt && x.Id.CompareTo(id) >= 0));
 
-    // Null when a filter can never match (an unknown status), so the caller answers with an empty list.
-    private IQueryable<IntegrationJob>? FilteredJobs(Guid tenantId, JobListQuery listQuery)
+    // Null when a filter can never match (an unknown status), so the caller answers with an empty list. The list, the page
+    // and the bulk "Görüldü" (JobAcknowledgements.MarkMatchingAsync) read the same filters through it.
+    internal static IQueryable<IntegrationJob>? FilteredJobs(AppDbContext db, Guid tenantId, JobListQuery listQuery)
     {
         var query = db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId);
         if (!string.IsNullOrWhiteSpace(listQuery.Status))
@@ -111,7 +112,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             query = query.Where(x => wanted.Contains(x.Id));
         }
         if (!string.IsNullOrWhiteSpace(listQuery.Search)) query = MatchingSearch(query, listQuery.Search);
-        return OfPlatforms(query, tenantId, listQuery.Platforms);
+        if (listQuery.HideSeen) query = query.Where(SeenMarks.JobUnseen(db));
+        return OfPlatforms(db, query, tenantId, listQuery.Platforms);
     }
 
     // The jobs one identifier names, each matched whole: the job id (when the term is a GUID), the correlation id, or a
@@ -144,7 +146,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
 
     // Jobs whose connection belongs to one of the platforms (PlatformCode, e.g. TRENDYOL, TRENDYOL_EFATURAM). A job
     // without a connection has no platform, so it is left out whenever a platform is chosen.
-    private IQueryable<IntegrationJob> OfPlatforms(IQueryable<IntegrationJob> query, Guid tenantId, IReadOnlyList<string>? platforms)
+    private static IQueryable<IntegrationJob> OfPlatforms(AppDbContext db, IQueryable<IntegrationJob> query, Guid tenantId, IReadOnlyList<string>? platforms)
     {
         var codes = (platforms ?? []).Select(code => code.Trim().ToUpperInvariant()).Where(code => code.Length > 0).Distinct().ToArray();
         if (codes.Length == 0) return query;

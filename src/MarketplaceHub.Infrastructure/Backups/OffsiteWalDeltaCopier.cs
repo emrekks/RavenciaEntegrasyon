@@ -444,11 +444,13 @@ public sealed class OffsiteWalDeltaCopier(
 
 // The worker's loop for the deltas: once a minute it looks whether a new turn (:10, :25, :40, :55) began and runs it under the
 // off-site copy's PostgreSQL advisory lock (OFFSITE1): never at the same time as the full set copy, and with two workers only
-// one of them sends; when the lock is held the turn is skipped. Off unless OffsiteBackup:WalDelta:Enabled is true (compose:
-// MARKETPLACEHUB_WAL_DELTA_DRIVE); off, it makes no call at all.
+// one of them sends. A held lock is waited for (LockWait, tried every two seconds) before the turn is skipped: a short hold
+// (the other worker's turn ending) does not cost a turn, a full set copy still running does. Off unless
+// OffsiteBackup:WalDelta:Enabled is true (compose: MARKETPLACEHUB_WAL_DELTA_DRIVE); off, it makes no call at all.
 public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFactory, IConfiguration configuration, TimeProvider timeProvider, ILogger<OffsiteWalDeltaWorkerService> logger) : BackgroundService
 {
     public const string EnabledKey = "OffsiteBackup:WalDelta:Enabled";
+    internal static readonly TimeSpan LockWait = TimeSpan.FromSeconds(30);
 
     // Only "true" switches it on; empty, missing or anything else is off (an empty value must not stop the worker host).
     internal static bool IsEnabled(IConfiguration configuration) =>
@@ -468,8 +470,9 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
             lastTurn = turn;
             try
             {
-                var result = await TickAsync(scopeFactory, stoppingToken);
-                if (result is WalDeltaRunResult.Locked) logger.LogInformation("WAL delta turn skipped: the off-site copy lock is held (the full set copy runs)");
+                var result = await TickAsync(scopeFactory, LockWait, stoppingToken);
+                if (result is WalDeltaRunResult.Locked)
+                    logger.LogInformation("WAL delta turn skipped: the off-site copy lock stayed held for {Seconds} s (the full set copy runs)", (int)LockWait.TotalSeconds);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             // Whatever else goes wrong is logged and tried again next turn: this loop never stops the worker host.
@@ -492,18 +495,13 @@ public sealed class OffsiteWalDeltaWorkerService(IServiceScopeFactory scopeFacto
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    internal static async Task<WalDeltaRunResult> TickAsync(IServiceScopeFactory scopeFactory, CancellationToken stoppingToken)
+    internal static async Task<WalDeltaRunResult> TickAsync(IServiceScopeFactory scopeFactory, TimeSpan lockWait, CancellationToken stoppingToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await using var connection = new NpgsqlConnection(db.Database.GetConnectionString());
-        await connection.OpenAsync(stoppingToken);
-        await using (var command = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection))
-        {
-            command.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            if (await command.ExecuteScalarAsync(stoppingToken) is not true) return WalDeltaRunResult.Locked;
-        }
         // Closing the connection releases the lock.
+        await using var held = await OffsiteBackupWorkerService.TryLockAsync(db.Database.GetConnectionString(), lockWait, stoppingToken);
+        if (held is null) return WalDeltaRunResult.Locked;
         return await scope.ServiceProvider.GetRequiredService<OffsiteWalDeltaCopier>().RunAsync(stoppingToken);
     }
 }

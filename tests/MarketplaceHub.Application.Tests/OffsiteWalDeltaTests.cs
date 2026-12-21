@@ -652,10 +652,11 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Contains("Drive alanı okunamadı", (await service.LoadAsync(tenantId, CancellationToken.None)).State.WalDeltaLastError, StringComparison.Ordinal);
     }
 
-    // The turn takes the off-site copy's advisory lock (OFFSITE1): while the full set copy (or another worker) holds it, the
-    // turn is skipped and the copier is not even created.
+    // The turn takes the off-site copy's advisory lock (OFFSITE1). A lock held only briefly (the other worker's turn or tick
+    // ending) is waited for and the turn runs; one held for the whole wait (the full set copy runs) skips the turn without
+    // creating the copier, so nothing runs twice.
     [PostgreSqlFact]
-    public async Task Tick_SkipsTheTurnWhileTheOffsiteLockIsHeld()
+    public async Task Tick_WaitsOutABriefLockHold_SkipsTheTurnWhileTheFullCopyHoldsIt()
     {
         var created = 0;
         await using var provider = new ServiceCollection()
@@ -663,22 +664,26 @@ public sealed class OffsiteWalDeltaPostgreSqlTests(PostgreSqlTenantIsolationFixt
             .AddScoped<OffsiteWalDeltaCopier>(_ => { created++; throw new InvalidOperationException("copier created"); })
             .BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
-        await using var holder = new NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
-        await holder.OpenAsync();
-        await using (var take = new NpgsqlCommand("SELECT pg_advisory_lock(@key)", holder))
+
+        // Held for the whole wait: skipped after waiting, copier never made.
+        await using (var holder = await OffsiteLockHolder.TakeAsync())
         {
-            take.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            await take.ExecuteScalarAsync();
+            var started = DateTimeOffset.UtcNow;
+            Assert.Equal(WalDeltaRunResult.Locked, await OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.FromSeconds(3), CancellationToken.None));
+            Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromSeconds(2.5));
+            Assert.Equal(0, created);
         }
-        Assert.Equal(WalDeltaRunResult.Locked, await OffsiteWalDeltaWorkerService.TickAsync(scopes, CancellationToken.None));
-        Assert.Equal(0, created);
-        await using (var release = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", holder))
-        {
-            release.Parameters.AddWithValue("key", OffsiteBackupWorkerService.LockKey);
-            await release.ExecuteScalarAsync();
-        }
-        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, CancellationToken.None));
+
+        // Held for a moment when the turn starts: the turn waits and runs.
+        var brief = await OffsiteLockHolder.TakeAsync();
+        var release = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(1)); await brief.DisposeAsync(); });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.FromSeconds(15), CancellationToken.None));
+        await release;
         Assert.Equal(1, created);
+
+        // Free: runs at once.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => OffsiteWalDeltaWorkerService.TickAsync(scopes, TimeSpan.Zero, CancellationToken.None));
+        Assert.Equal(2, created);
     }
 
     private static OffsiteWalDeltaCopier Copier(OffsiteBackupSettingsService service, FakeGoogleDrive google, TempBackupRoot root, OffsiteClock clock) =>
