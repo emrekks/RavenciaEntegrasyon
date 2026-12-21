@@ -171,7 +171,8 @@ public static class PanelFactoryResetInventory
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
         D("integration.external_effect_records", Jobs), D("integration.reconciliation_catches", Jobs),
         D("integration.full_stock_reconcile_runs", Jobs, "stok ve fiyat kontrolü çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gecelik kontrolün fark ve kanıt satırları"),
-        D("integration.offer_write_shadow_diffs", Jobs, "teklif yazma modelinin gölge ölçümü (14 gün)"),
+        // ARC-001 exit (20 Dec 2026): nothing writes or reads it any more; the next release drops it, so no reset reads it.
+        K("integration.offer_write_shadow_diffs", "kullanılmayan eski ölçüm tablosu; sonraki sürüm kaldırır"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),
         D("integration.outbox_events", Jobs, "değişiklik olayları (panellere ve önbelleğe giden iç olaylar)"),
         S("integration.connection_backoffs", Jobs, "bağlantıların bekleme süreleri (TenantId yok; bağlantı kimliğiyle)"),

@@ -143,6 +143,32 @@ commit "Rename the family and grow it"
 run_gate 1 "a renamed family that grew fails" "$base" HEAD
 assert_contains "$out" "offer-measurement: 315 -> 335 lines (+20), no reason" "its base is the same files' lines"
 
+# A renamed family that did not grow passes: its files are still watched under the new name.
+branch renamed-only
+sed -i 's/new("offer-shadow",/new("offer-measurement",/' "$registry"
+commit "Rename the family"
+run_gate 0 "a renamed family that did not grow passes" "$base" HEAD
+assert_contains "$out" "offer-shadow: left the table, 315 lines at the base, none left where no family watches them" "the old name is shown as gone"
+
+# A family leaves the table at its exit (the offer write families, 20 Dec 2026): with its files gone it passes and is shown.
+branch exit
+sed -i '/new("offer-shadow",/,/new DateOnly(2027, 1, 10), "reason"),/d' "$registry"
+git rm --quiet src/P/OfferShadow.cs src/P/OfferMemory.cs
+commit "The offer shadow exits"
+run_gate 0 "a family that left the table with its files passes" "$base" HEAD
+assert_contains "$out" "offer-shadow: left the table, 315 lines at the base, none left where no family watches them" "the exit is shown"
+assert_contains "$out" "tenant-shadow: 535 -> 535 lines" "the families that stay are still compared"
+
+# Leaving the table while its files stay takes them out of the gate's sight: that needs a reason line.
+branch exit-files-stay
+sed -i '/new("offer-shadow",/,/new DateOnly(2027, 1, 10), "reason"),/d' "$registry"
+commit "Drop the offer shadow from the table only"
+run_gate 1 "a family that left the table while its files stay fails without a reason" "$base" HEAD
+assert_contains "$out" "offer-shadow: left the table, 315 of its lines stay where no family watches them, no reason" "the unwatched lines are named"
+git commit --quiet --allow-empty -m "Graduate" -m "Shadow-code-growth: offer-shadow its files became the model's permanent code"
+run_gate 0 "with its reason line it passes" "$base" HEAD
+assert_contains "$out" "offer-shadow: left the table, 315 of its lines stay where no family watches them, explained" "the reason is shown"
+
 # A table the gate cannot read fails as an error, never as "nothing grew".
 branch unreadable
 sed -i 's/^            \[Persistence + "TenantFilter\*.cs"\],$/            [\n                Persistence + "TenantFilter*.cs"],/' "$registry"
@@ -167,7 +193,7 @@ run_gate 2 "no usable base is an error" "" HEAD
 echo "the real table"
 cd "$repository_root"
 run_gate 0 "the real table parses and compares" HEAD HEAD
-for family in offer-write-shadow offer-write-mirror tenant-filter-shadow save-hook-budgets; do
+for family in tenant-filter-shadow save-hook-budgets; do
   assert_contains "$out" "  $family: " "the real family $family is read"
 done
 cd "$repo"

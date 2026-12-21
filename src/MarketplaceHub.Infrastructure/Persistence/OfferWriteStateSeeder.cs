@@ -20,7 +20,7 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan ShutdownDrain = TimeSpan.FromSeconds(5);
     private (long Failures, long Conflicts, long Retried, long Cancelled, long Dropped, long Cut) last;
-    private (long Mirrored, long Left, long Skipped, long Failures, long Diverged, long OverBudget) lastMirror;
+    private (long Mirrored, long Left, long Skipped, long Failures, long OverBudget) lastMirror;
     private (long Model, long FellBack, long NoCode, long ReadFailures, long Accepted) lastDecisions;
 
     public override Task StartAsync(CancellationToken cancellationToken)
@@ -58,14 +58,15 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
             logger.LogInformation("Offer write shadow, {Window}: {Failures} failed, {Conflicts} rows left after a retry, {Retried} rows retried, {Cancelled} cancelled, {Dropped} dropped, {Cut} cut at shutdown (enabled: {Enabled})",
                 window, now.Failures - last.Failures, now.Conflicts - last.Conflicts, now.Retried - last.Retried, now.Cancelled - last.Cancelled, now.Dropped - last.Dropped, now.CutAtShutdown - last.Cut, shadow.Enabled);
         last = now;
-        // F1's mirror (the results folded in the pipeline's own transaction): the gate wants failures and diverged at 0 over the window.
-        var mirror = (shadow.Mirrored, shadow.MirrorLeft, shadow.MirrorSkipped, shadow.MirrorFailures, shadow.MirrorDiverged, shadow.MirrorOverBudget);
+        // The in-transaction write (the model's write path of a polled answer): failures and over-budget saves leave their rows to
+        // the background fold, so they are counted, never lost.
+        var mirror = (shadow.Mirrored, shadow.MirrorLeft, shadow.MirrorSkipped, shadow.MirrorFailures, shadow.MirrorOverBudget);
         if (always || mirror != lastMirror)
             logger.LogInformation(
                 "Offer write shadow mirror, {Window}: {Folded} send log rows folded in the pipeline's transaction, {Left} left for the background fold, "
-                + "{Skipped} saves without a usable transaction, {Failed} failed, {OverBudget} over their time budget, {Diverged} diverged from LastSent* (enabled: {Enabled})",
+                + "{Skipped} saves without a usable transaction, {Failed} failed, {OverBudget} over their time budget (enabled: {Enabled})",
                 window, mirror.Mirrored - lastMirror.Mirrored, mirror.MirrorLeft - lastMirror.Left, mirror.MirrorSkipped - lastMirror.Skipped,
-                mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorOverBudget - lastMirror.OverBudget, mirror.MirrorDiverged - lastMirror.Diverged, shadow.MirrorEnabled);
+                mirror.MirrorFailures - lastMirror.Failures, mirror.MirrorOverBudget - lastMirror.OverBudget, shadow.MirrorEnabled);
         lastMirror = mirror;
         // F2 (OfferWriteDecision): offers whose automatic send decision was the model's, fell back to legacy, met the no-code rule.
         var decisions = (shadow.DecidedByModel, shadow.DecisionFellBack, shadow.DecisionNoCode, shadow.DecisionReadFailures, shadow.DecisionAccepted);
@@ -85,7 +86,6 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
 // - Confirmed values: the offer's LastSent* as LEGACY; marks current with nothing confirmed is decision B's baseline
 //   (SuppressedThrough = the desired version: it goes only after the next change).
 // - A send in flight (a PRICE_INVENTORY_SYNC job in its POLL phase) is the lane's in-flight value.
-// - A lane whose marks say sent while the value last confirmed is not the desired one is written as SEED_MISMATCH.
 // Each batch is its own short transaction of INSERT … ON CONFLICT DO NOTHING (a row the live shadow made meanwhile stays):
 // no lock on channel_offers beyond the foreign key's share lock of the batch's rows. Off with the shadow's switch.
 public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<OfferWriteStateSeeder> logger) : BackgroundService
@@ -95,7 +95,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
     public const int BatchSize = 200;
 
-    public sealed record Outcome(int Connections, int Seeded, int Mismatches, int InFlight, int FailedBatches = 0);
+    public sealed record Outcome(int Connections, int Seeded, int InFlight, int FailedBatches = 0);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -106,8 +106,8 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
             var watch = Stopwatch.StartNew();
             await using var scope = scopes.CreateAsyncScope();
             var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Pause, timeProvider, stoppingToken, logger: logger);
-            logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {Mismatches} seed mismatches, {InFlight} sends in flight, {Failed} batches failed, in {ElapsedSeconds:0.0} s",
-                outcome.Connections, outcome.Seeded, outcome.Mismatches, outcome.InFlight, outcome.FailedBatches, watch.Elapsed.TotalSeconds);
+            logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {InFlight} sends in flight, {Failed} batches failed, in {ElapsedSeconds:0.0} s",
+                outcome.Connections, outcome.Seeded, outcome.InFlight, outcome.FailedBatches, watch.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         catch (Exception exception) { logger.LogWarning(exception, "Offer write state seeding stopped; the next worker start resumes it"); }
@@ -117,13 +117,13 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
     internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null, ILogger? logger = null)
     {
         var shadow = OfferWriteModel.Current;
-        if (!shadow.Enabled) return new(0, 0, 0, 0);
+        if (!shadow.Enabled) return new(0, 0, 0);
         var connections = await db.PlatformConnections.AcrossTenants("PlatformConnection@OfferWriteStateSeeder.RunAsync").AsNoTracking()
             .Where(x => x.Status != ConnectionLeftovers.DeletedStatus && (onlyTenantId == null || x.TenantId == onlyTenantId))
             .OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode })
             .ToListAsync(cancellationToken);
-        int seeded = 0, mismatches = 0, inFlight = 0, failed = 0;
+        int seeded = 0, inFlight = 0, failed = 0;
         // A batch (or a connection) that fails (a foreign key, a timeout) is counted and logged; the pass goes on with the next.
         bool Failed(Exception exception, Guid connectionId)
         {
@@ -178,7 +178,6 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                 var cards = await PriceInventoryComposer.CardPanelPricesAsync(db, connection.TenantId, batch.Select(row => row.Variant.ProductId), cancellationToken);
                 var now = timeProvider.GetUtcNow();
                 var rows = new List<OfferWriteState>();
-                var diffs = new List<OfferWriteShadowDiff>();
                 foreach (var row in batch)
                 {
                     var inventory = row.Inventory ?? new InventoryItem { TenantId = row.Offer.TenantId, VariantId = row.Offer.VariantId, LocationCode = "MAIN" };
@@ -189,8 +188,8 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                     state.PriceSourceStamp = desired.PriceStamp.Length > 300 ? desired.PriceStamp[..300] : desired.PriceStamp;
                     var stockMarkCurrent = row.Inventory is not null && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion;
                     var priceMarkCurrent = row.Offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platformCode, row.Offer);
-                    diffs.AddRange(OfferWriteModel.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode,
-                        row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt, now));
+                    OfferWriteModel.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode,
+                        row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt);
                     if (sending.TryGetValue(row.Offer.Id, out var flight))
                     {
                         OfferWriteModel.SeedInFlight(state, flight.JobId, flight.Line, flight.SubmittedAt);
@@ -198,12 +197,10 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                     }
                     rows.Add(state);
                 }
-                var written = await shadow.SeedAsync(db, rows, diffs, cancellationToken);
-                seeded += written.Rows;
-                mismatches += written.Diffs;
+                seeded += await shadow.SeedAsync(db, rows, cancellationToken);
             }
         }
-        return new(connections.Count, seeded, mismatches, inFlight, failed);
+        return new(connections.Count, seeded, inFlight, failed);
     }
 
     // The lines of the connection's price/stock jobs that went and wait for their result (POLL phase).

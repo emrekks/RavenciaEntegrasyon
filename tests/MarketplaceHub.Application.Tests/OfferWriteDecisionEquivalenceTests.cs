@@ -67,8 +67,8 @@ public sealed partial class OfferWriteDecisionEquivalenceTests
     {
         if (c.Model is ModelState.NoRow or ModelState.Unreadable) return null;
         var row = OfferWriteModel.NewRow(Guid.Empty, Guid.Empty, "TRENDYOL", offer.Id, offer.VariantId, T0);
-        _ = OfferWriteModel.SeedLegacy(row, desired, c.StockMark == Mark.Current, c.PriceMark == Mark.Current, offer.LastSentCode, offer.LastSentQuantity,
-            offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt, T0).ToList();
+        OfferWriteModel.SeedLegacy(row, desired, c.StockMark == Mark.Current, c.PriceMark == Mark.Current, offer.LastSentCode, offer.LastSentQuantity,
+            offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentAt);
         row.Code = offer.LastSentCode ?? (string.IsNullOrWhiteSpace(c.Code) ? null : c.Code);
         var stock = OfferWriteModel.StockLane(row);
         var price = OfferWriteModel.PriceLane(row);

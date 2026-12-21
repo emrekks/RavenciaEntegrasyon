@@ -53,40 +53,6 @@ public static class OfferHoldReasons
     public const string OwnerHold = "OWNER_HOLD";
 }
 
-// The measurement rows of the shadow (offer_write_shadow_diffs.Kind).
-public static class OfferWriteShadowDiffKinds
-{
-    // The pipeline settled or skipped a lane the model holds due (FS-1: a value equal to the confirmed one while another is
-    // on its way).
-    public const string LegacySettledShadowDue = "LEGACY_SETTLED_SHADOW_DUE";
-    // The pipeline sent a lane the model holds not due (the model would miss a send: must stay 0 before F1).
-    public const string LegacySentShadowIdle = "LEGACY_SENT_SHADOW_IDLE";
-    // A send was submitted while another send of the same lane was still in flight.
-    public const string ShadowInflightOverlap = "SHADOW_INFLIGHT_OVERLAP";
-    // A send's result arrived after a newer version had been confirmed.
-    public const string OutOfOrderResult = "OUT_OF_ORDER_RESULT";
-    // A send ended uncertain while the pipeline's marks already name a newer version as sent (§1.8-1).
-    public const string UnknownAfterSettle = "UNKNOWN_AFTER_SETTLE";
-    // Seeding: the pipeline's marks say sent, but the value it last confirmed is not the desired one.
-    public const string SeedMismatch = "SEED_MISMATCH";
-    // Both the pipeline and the model leave a lane that could send quiet, the model only because it trusts a LEGACY value
-    // (LastSent*) equal to the desired one: what F1 would rest on unproven.
-    public const string IdleOnLegacy = "IDLE_ON_LEGACY";
-    // The nightly read saw another value than the LEGACY one of a lane with nothing in flight: how often LastSent* is wrong.
-    public const string LegacyVsObserved = "LEGACY_VS_OBSERVED";
-    // F1 (the mirror): a result the pipeline saved as sent (LastSent*) and the model confirmed in the same transaction, and
-    // the two hold different values or addresses afterwards. Must stay 0: each one is a path where the model and the pipeline
-    // part, which F2 (readers moving to the model) would turn into a wrong number or a wrong send.
-    public const string MirrorDiverged = "MIRROR_DIVERGED";
-    // A deep nightly read of an AMBIGUOUS lane (plan of 11 Dec 2026, option A): one row per run and lane, its verdict VERIFIED
-    // (the read saw the confirmed value after the last send: the lane is trusted again, VerifiedByRead) or DIFFERENT (the
-    // marketplace holds another value: the lane stays AMBIGUOUS, a real difference to explain before F2).
-    public const string AmbiguousVsObserved = "AMBIGUOUS_VS_OBSERVED";
-    // F2 (OfferWriteDecision): a build whose platform decides from the model, where the model's answer was not used: it parted
-    // from the legacy answer (the write fell back to legacy), the model had no readable row, or the offer has no code.
-    public const string ModelDecision = "MODEL_DECISION";
-}
-
 // One lane's value: the stock (A) or the sale (A) and list (B) price.
 public readonly record struct OfferLaneValue(decimal A, decimal? B = null)
 {

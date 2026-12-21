@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Offer write model, phases F2-F3: the switch that lets a platform's automatic builds take their send decision from the model
-// (OfferWriteDecision, OfferWriteModelDecider), the model read a decision needs, its counters and its measurement rows.
+// (OfferWriteDecision, OfferWriteModelDecider), the model read a decision needs and its counters.
 // - MarketplaceSync:OfferWriteModel:DecideFrom:<PLATFORM> = MODEL or LEGACY (any other value: LEGACY; empty or missing: the code's
 //   default, ModelByDefault), read again every ten seconds; it counts only while the shadow and the mirror are on.
 // - The read runs on its own connection with the shadow's timeouts; a failure gives no rows and the whole build decides by legacy.

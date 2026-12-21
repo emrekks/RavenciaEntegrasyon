@@ -31,8 +31,8 @@ builder.Services.AddHostedService<DashboardSnapshotRefresher>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Files.ProductMediaRenditionBackfill>();
 // Offer write model, phase F0: seeds the shadow rows of offers that have none, once per start (resumable, idempotent).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteStateSeeder>();
-// Offer write model, phase F1: once an hour, how far the model's confirmed values and LastSent* agree (a log line).
-builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteMirrorAuditor>();
+// Offer write model: once an hour, the ACTIVE offers the model never sends because they have no marketplace code (a log line).
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.OfferWriteCodeScanner>();
 // ARC-010: once a start, the lists the connections already hold copied into the shared reference store (idempotent, off with
 // References:SharedStore:Writes; outside the reference read window).
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.SharedReferenceBackfillService>();
