@@ -95,8 +95,11 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   (`JobQuotaParks.cs` › `SaveWithParkAsync`; EF modelinde değil, yalnız ham SQL; aynı deyim biten parkları siler). Her kopyanın
   kiralaması bu tabloyu da okur (`JobQuotaPark.Shared`, `LaneRuntime.cs` › `QuotaParkNow`): parktaki işi ve kilit grubunda arkasındaki
   işleri park bitene kadar almaz; şerit bekleme alarmı da onları "parkta" sayar (`LaneWaitMonitor.cs`). `jobs` tablosuna sütun
-  eklenmedi: her iş satırı kaydeden ~425 sözleşme altını (golden) değişirdi. Tek kopyada tabloya yazılmaz ve okunmaz, kiralama sorgusu
-  eskisiyle aynıdır. Park bitince park eden kopya hemen uyanır (`QuotaParking.Ended`); öbür kopya işi bir sonraki bildirim ya da
+  eklenmedi: her iş satırı kaydeden ~425 sözleşme altını (golden) değişirdi. Tek kopyada satır yazılmaz ve okunmaz (koşul sabit
+  `false`); kiralama sorgusu ve şerit bekleme sorgusu tabloyu yine adıyla anar, bu yüzden tablo her kurulumda bulunmalıdır. Biten
+  parklar bir sonraki parkta, bir günden eski olanlar iş saklama turunda silinir (`JobRetentionService.cs` › `PurgeAsync`; iki
+  kopyadan bire dönünce kalan satırlar için). Fabrika sıfırlaması tabloyu sınıflandırılmış olarak bırakır (`PanelFactoryResetInventory`,
+  kiracı sütunu yok). Park bitince park eden kopya hemen uyanır (`QuotaParking.Ended`); öbür kopya işi bir sonraki bildirim ya da
   dağıtıcı güvenlik turunda (en çok 15 sn) alır.
 - **Mağaza tavanı ve bölmeler kopyalar arası** (A4): mağaza başına tavan (`JobConnectionCap`) ve pazaryeri bölmeleri (`JobBulkhead`)
   çalışan işleri veritabanındaki `LEASED` satırlardan sayar; tek dağıtıcı bir anda tek iş kiraladığı için süreç içinde tavan

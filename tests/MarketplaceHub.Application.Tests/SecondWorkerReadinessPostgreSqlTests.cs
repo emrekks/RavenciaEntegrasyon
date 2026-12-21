@@ -360,6 +360,29 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // (G2b) The job retention removes recorded parks that ended more than a day ago (rows left after going back to one copy,
+    // when nothing parks into the table any more); a running park and one that ended within the day stay.
+    [PostgreSqlFact]
+    public async Task G2b_TheJobRetentionRemovesParksThatEndedADayAgo()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (old, recent, running) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        await using var db = fixture.CreateContext();
+        try
+        {
+            foreach (var (id, until) in new[] { (old, clock.GetUtcNow().AddDays(-2)), (recent, clock.GetUtcNow().AddHours(-1)), (running, clock.GetUtcNow().AddMinutes(5)) })
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO integration.job_quota_parks (\"JobId\", \"ParkedUntil\") VALUES ({id}, {until})");
+            await new JobRetentionService(db, clock).PurgeAsync(TimeSpan.FromDays(30), TimeSpan.FromDays(30), TimeSpan.FromDays(30), 1, CancellationToken.None);
+            Assert.Empty(await ParkedUntilAsync(old));
+            Assert.Single(await ParkedUntilAsync(recent));
+            Assert.Single(await ParkedUntilAsync(running));
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_quota_parks WHERE \"JobId\" IN ({old}, {recent}, {running})");
+        }
+    }
+
     private async Task<List<DateTimeOffset>> ParkedUntilAsync(Guid jobId)
     {
         await using var db = fixture.CreateContext();

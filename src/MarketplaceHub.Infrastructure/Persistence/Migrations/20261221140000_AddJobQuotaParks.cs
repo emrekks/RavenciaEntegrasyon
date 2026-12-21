@@ -34,6 +34,9 @@ public sealed class AddJobQuotaParks : Migration
             column: "ParkedUntil");
     }
 
+    // Down drops the table: safe only while code older than 46de1a376 runs. From that release on the lease query and the lane wait
+    // query name the table even with one copy (the branch is constant false there, but PostgreSQL still resolves the table), so
+    // every lease would fail without it.
     protected override void Down(MigrationBuilder migrationBuilder) =>
         migrationBuilder.DropTable(name: "job_quota_parks", schema: "integration");
 }

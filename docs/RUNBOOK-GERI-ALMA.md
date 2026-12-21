@@ -1204,7 +1204,9 @@ yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (e
 5. 429 sayısı taban değerle aynı düzeyde; `/health/queues` ve `/health/order-reads` yeşil; `/prod-logs errors --since 24h` yeni hata yok.
 
 **Göç:** `20261221140000_AddJobQuotaParks` (A3) yalnız ekler: boş `integration.job_quota_parks` tablosu ve dizini (yeni tablo, var olan
-hiçbir tablo kilitlenmez). Tek worker'da tabloya yazılmaz; geri almak gerekmez. İki kopyada içinde yalnız süren ve son biten parklar
+hiçbir tablo kilitlenmez). Tek worker'da tabloya yazılmaz; geri almak gerekmez. Göçün `Down`'ı (tabloyu siler) yalnız
+`46de1a376`'dan eski kod çalışırken güvenlidir: o sürümden beri kiralama sorgusu ve şerit bekleme sorgusu tek kopyada da tabloyu adıyla
+anar, tablo yoksa her kiralama hata verir. İki kopyada içinde yalnız süren ve son biten parklar
 durur (`SELECT count(*) FROM integration.job_quota_parks WHERE "ParkedUntil" > now()`).
 
 **Geri alma (veri değişmez, anında):** `production.env`'de `MARKETPLACEHUB_WORKER_REPLICAS=1` (ya da satırı silin) ve yeniden deploy.
