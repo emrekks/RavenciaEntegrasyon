@@ -272,7 +272,8 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
     }
 
     // The seller quota is shared by the API and every worker, so it is counted in PostgreSQL. If the
-    // shared limiter cannot be reached, the in-process windows keep this process within the quota.
+    // shared limiter cannot be reached, the in-process windows keep this process within the quota; with several worker copies
+    // (Worker:Replicas, second worker A2) each copy's windows hold its share of the limit (TrendyolResilienceState.ProcessShareOf).
     private async Task WaitForQuotaAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var globalBucket = GlobalRateBucketFor(request);
@@ -309,13 +310,13 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
                 logger?.LogWarning(exception, "Shared Trendyol rate limiter unavailable; using the in-process limiter");
             }
         }
-        await WaitForRateWindowAsync(globalBucket, options.RequestsPerInterval, options.RequestInterval, cancellationToken);
+        await WaitForRateWindowAsync(globalBucket, state.ProcessShareOf(options.RequestsPerInterval), options.RequestInterval, cancellationToken);
         if (groupQuota is { } localGroup)
-            await WaitForRateWindowAsync(localGroup.Bucket, localGroup.Limit, localGroup.Interval, cancellationToken);
+            await WaitForRateWindowAsync(localGroup.Bucket, state.ProcessShareOf(localGroup.Limit), localGroup.Interval, cancellationToken);
         if (orderQuota is { } localQuota)
         {
             quotaWaitStarted = timeProvider.GetTimestamp();
-            await WaitForRateWindowAsync(localQuota.Bucket, localQuota.Limit, options.OrderRequestInterval, cancellationToken);
+            await WaitForRateWindowAsync(localQuota.Bucket, state.ProcessShareOf(localQuota.Limit), options.OrderRequestInterval, cancellationToken);
             RecordQuotaPressure(request, quotaWaitStarted);
             if (localQuota.Spacing > TimeSpan.Zero)
                 await WaitForRateWindowAsync(localQuota.SpacingBucket, int.MaxValue, options.OrderRequestInterval, cancellationToken, localQuota.Spacing);
@@ -601,11 +602,18 @@ public sealed class TrendyolResilienceState
 {
     internal const int MaxTrackedStateEntries = 4096;
 
-    public TrendyolResilienceState(IOptions<TrendyolOptions> options, ISharedCircuitStore? shared = null)
+    public TrendyolResilienceState(IOptions<TrendyolOptions> options, ISharedCircuitStore? shared = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
     {
         Concurrency = new SemaphoreSlim(Math.Clamp(options.Value.MaxConcurrency, 1, 64));
         Shared = shared;
+        Copies = Math.Clamp(configuration is null ? 1 : Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue(configuration, "Worker:Replicas", 1), 1, 4);
     }
+
+    // Second worker A2: how many worker copies run (Worker:Replicas); the fallback windows (the shared limiter unreachable) hold
+    // this process's share of a limit, at least one request. One copy: the limit as configured.
+    internal int Copies { get; }
+
+    internal int ProcessShareOf(int limit) => Copies <= 1 ? limit : Math.Max(1, limit / Copies);
 
     // Queue phase 4: the shared circuit store (Worker:Resilience:SharedCircuits); null = this process's memory only.
     internal ISharedCircuitStore? Shared { get; }

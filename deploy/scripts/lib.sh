@@ -201,13 +201,14 @@ wait_for_readiness() {
   return 1
 }
 
-# Waits until the worker container reports a healthy heartbeat.
+# Waits until every worker container (one per copy, MARKETPLACEHUB_WORKER_REPLICAS) reports a healthy heartbeat.
 wait_for_worker_health() {
-  local attempts="${1:-30}" worker_id worker_health="missing" attempt
-  worker_id="$("${compose[@]}" ps -q worker)"
-  [[ -n "$worker_id" ]] || { echo "Worker container was not created." >&2; return 1; }
+  local attempts="${1:-30}" worker_health="missing" attempt
+  local -a worker_ids=()
+  mapfile -t worker_ids < <("${compose[@]}" ps -q worker)
+  ((${#worker_ids[@]})) || { echo "Worker container was not created." >&2; return 1; }
   for ((attempt = 1; attempt <= attempts; attempt++)); do
-    worker_health="$("${sudo_cmd[@]}" docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$worker_id")"
+    worker_health="$(workers_health "${worker_ids[@]}")"
     [[ "$worker_health" == "healthy" ]] && return 0
     (( attempt == attempts )) || sleep 2
   done
@@ -215,14 +216,51 @@ wait_for_worker_health() {
   return 1
 }
 
-# Confirms the SPA shell and its first JavaScript asset are served by the edge.
+# "healthy" when every given worker container is healthy, else the first other state ("starting", "unhealthy", "missing").
+workers_health() {
+  local id health
+  for id in "$@"; do
+    health="$("${sudo_cmd[@]}" docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$id" 2>/dev/null || echo missing)"
+    [[ "$health" == "healthy" ]] || { printf '%s\n' "$health"; return 0; }
+  done
+  printf 'healthy\n'
+}
+
+# Confirms the SPA shell and its first JavaScript asset are served by the edge. Like wait_for_readiness it enters the
+# edge through loopback (--resolve <host>:<port>:127.0.0.1): the URL, TLS SNI, Host header and certificate check stay
+# those of the real site, but the check no longer depends on the host resolving its own name (21 Dec 2026: a DNS
+# timeout right after caddy was recreated failed a good release and rolled it back). A freshly recreated caddy may not
+# listen yet, so the check retries every RAVENCIA_FRONTEND_RETRY_SECONDS (2) for up to RAVENCIA_FRONTEND_WAIT_SECONDS
+# (60) and reports the last problem only when the edge never served the shell and its asset in that time.
 verify_frontend() {
-  local site_address="$1" html asset_path
-  html="$(curl --connect-timeout 3 --max-time 10 --silent --show-error --fail "$site_address/")"
-  [[ "$html" == *'<div id="root">'* ]] || { echo "Frontend root marker was not served." >&2; return 1; }
-  asset_path="$(printf '%s' "$html" | grep -oE 'src="/[^"]+\.js"' | head -1 | cut -d'"' -f2)"
-  [[ -n "$asset_path" ]] || { echo "Frontend JavaScript asset could not be identified." >&2; return 1; }
-  curl --connect-timeout 3 --max-time 10 --silent --show-error --fail --output /dev/null "$site_address$asset_path"
+  local site_address="$1" wait_seconds="${RAVENCIA_FRONTEND_WAIT_SECONDS:-60}" retry_seconds="${RAVENCIA_FRONTEND_RETRY_SECONDS:-2}"
+  local html asset_path problem deadline attempt=0
+  local -a resolve
+  mapfile -t resolve < <(loopback_resolve_args "$site_address")
+  deadline=$((SECONDS + wait_seconds))
+  while :; do
+    attempt=$((attempt + 1))
+    if ! html="$(curl "${resolve[@]}" --connect-timeout 3 --max-time 10 --silent --show-error --fail "$site_address/")" \
+      || [[ "$html" != *'<div id="root">'* ]]; then
+      problem="Frontend root marker was not served."
+    else
+      asset_path="$(printf '%s' "$html" | grep -oE 'src="/[^"]+\.js"' | head -1 | cut -d'"' -f2 || true)"
+      if [[ -z "$asset_path" ]]; then
+        problem="Frontend JavaScript asset could not be identified."
+      elif ! curl "${resolve[@]}" --connect-timeout 3 --max-time 10 --silent --show-error --fail --output /dev/null "$site_address$asset_path"; then
+        problem="Frontend JavaScript asset $asset_path was not served."
+      else
+        ((attempt == 1)) || echo "Frontend served after $attempt attempts."
+        return 0
+      fi
+    fi
+    if ((SECONDS >= deadline)); then
+      echo "$problem" >&2
+      echo "Frontend check gave up after $attempt attempt(s) in ${wait_seconds}s." >&2
+      return 1
+    fi
+    sleep "$retry_seconds"
+  done
 }
 
 # Chained with && so the result is also correct where errexit does not apply
@@ -275,6 +313,13 @@ running_service_container() {
     --filter label=com.docker.compose.project=marketplacehub \
     --filter "label=com.docker.compose.service=$1")
   newest_container "${ids[@]}"
+}
+
+# Every running container of a Compose service, one id per line (several worker copies, MARKETPLACEHUB_WORKER_REPLICAS).
+running_service_containers() {
+  "${sudo_cmd[@]}" docker ps -q \
+    --filter label=com.docker.compose.project=marketplacehub \
+    --filter "label=com.docker.compose.service=$1"
 }
 
 # Image the running service container was created from (empty when not running).

@@ -148,6 +148,14 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         // WAL deltas held back because sending them would leave less than the full copy's reserve (OffsiteWalDeltaCopier):
         // since when; cleared by the first turn that holds none back.
         [JsonPropertyName("walDeltaSpaceHeldSince")] public DateTimeOffset? WalDeltaSpaceHeldSince { get; set; }
+        // Drive projected full within OffsiteBackupRules.FullWarningNights nights from the recent set sizes (RecordDriveQuota): since
+        // when, and the nights left at the last read.
+        [JsonPropertyName("driveFullSoonSince")] public DateTimeOffset? DriveFullSoonSince { get; set; }
+        [JsonPropertyName("driveNightsLeft")] public int? DriveNightsLeft { get; set; }
+        // The last copied set's parts: plain bytes per file of the set (database.dump, private-volumes.tar.gz, extra/wal/..., ...),
+        // and the last few sets' sizes (oldest first, at most OffsiteBackupRules.RecentSetSamples) the projection grows from.
+        [JsonPropertyName("lastParts")] public Dictionary<string, long>? LastParts { get; set; }
+        [JsonPropertyName("recentSets")] public List<SetSizeSample>? RecentSets { get; set; }
         [JsonPropertyName("lastError")] public string? LastError { get; set; }
         [JsonPropertyName("lastErrorAt")] public DateTimeOffset? LastErrorAt { get; set; }
         [JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }
@@ -169,6 +177,25 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         state.DriveQuotaCheckedAt = now;
         var isShort = quota.Free is { } free && free < OffsiteBackupRules.SetCopyReserve(state.LastSize);
         state.DriveSpaceShortSince = isShort ? state.DriveSpaceShortSince ?? now : null;
+        var nights = OffsiteBackupRules.NightsUntilFull(quota.Free, (state.RecentSets ?? []).Select(sample => sample.Size).ToList());
+        state.DriveNightsLeft = nights;
+        state.DriveFullSoonSince = nights is { } left && left <= OffsiteBackupRules.FullWarningNights ? state.DriveFullSoonSince ?? now : null;
+    }
+
+    // Records a copied set's parts and size (inside MutateStateAsync): the same set sent again replaces its sample.
+    public static void RecordSetSize(State state, string setName, long size, IReadOnlyDictionary<string, long> parts, DateTimeOffset now)
+    {
+        state.LastParts = new Dictionary<string, long>(parts);
+        var samples = (state.RecentSets ?? []).Where(sample => sample.Set != setName).ToList();
+        samples.Add(new SetSizeSample { Set = setName, Size = size, At = now });
+        state.RecentSets = samples.OrderBy(sample => sample.Set, StringComparer.Ordinal).TakeLast(OffsiteBackupRules.RecentSetSamples).ToList();
+    }
+
+    public sealed class SetSizeSample
+    {
+        [JsonPropertyName("set")] public string Set { get; set; } = "";
+        [JsonPropertyName("size")] public long Size { get; set; }
+        [JsonPropertyName("at")] public DateTimeOffset At { get; set; }
     }
 
     public sealed class WalDeltaSent

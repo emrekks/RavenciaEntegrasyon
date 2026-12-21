@@ -33,9 +33,11 @@ internal enum SaveHookFailure
     Bookkeeping,
 }
 
-// BudgetMs: the longest a run of the step may take before the save logs a warning (SaveHookBudget). These are starting values, set well
-// above what the steps cost on a quiet host; they are read against the histogram marketplacehub.persistence.save_hook.duration and the
-// counter marketplacehub.persistence.save_hook.over_budget for a week of live data and tightened from it. CoveredBy: the test that
+// BudgetMs: the longest a run of the step may take before the save logs a warning (SaveHookBudget), an alarm line and nothing more.
+// Set 10 Dec 2026 as start values and kept as the standing ones on 21 Dec 2026 (the save-hook-budgets measurement family closed): from
+// 18 to 21 Dec, after the 17 Dec ChangeDetection split and the cold-save rule, the API logged no over-budget warning and the worker 6,
+// all on 50 ms steps (at most 69 ms, four in the nightly 21:00Z passes), none on a step of 250 ms or more. Live has no exporter for the
+// histogram, so the steps' typical times are unknown and a tighter budget would be a guess. CoveredBy: the test that
 // shows a non-default policy happening (Type.Method in the test project); null for a policy that has none yet (the gap list of the
 // architecture test names them).
 internal sealed record SaveHookPolicy(string Step, SaveHookFailure Failure, int BudgetMs, string Behaviour, string? CoveredBy = null);

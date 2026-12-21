@@ -10823,8 +10823,43 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
     // suites then show that the filtered model translates every query they run and changes no result (docs/RUNBOOK-GERI-ALMA.md, 16).
     internal static readonly bool TenantFilterOn = string.Equals(Environment.GetEnvironmentVariable("Database__TenantFilter__Enforce"), "true", StringComparison.OrdinalIgnoreCase);
 
-    private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null) =>
-        TenantFilterOn ? new(options, clock ?? TimeProvider.System, new TenantQueryScope(enforced: true)) : clock is null ? new(options) : new(options, clock);
+    private static AppDbContext New(DbContextOptions<AppDbContext> options, TimeProvider? clock = null)
+    {
+        options = WithServices(options);
+        return TenantFilterOn ? new(options, clock ?? TimeProvider.System, new TenantQueryScope(enforced: true)) : clock is null ? new(options) : new(options, clock);
+    }
+
+    // A flow can give every context these fixtures make the application services a host's container would (UseServices): a path that
+    // reads its settings through its context (WriteGateSwitches.Of) then reads the ones that flow put in its container, as a context the
+    // container made would. Without it a context has no container, like the migrator's.
+    private static readonly AsyncLocal<IServiceProvider?> FlowServices = new();
+
+    internal static IDisposable UseServices(IServiceProvider services)
+    {
+        var previous = FlowServices.Value;
+        FlowServices.Value = services;
+        return new FlowServicesScope(() => FlowServices.Value = previous);
+    }
+
+    // One service put in place for the rest of the flow over the services it already has (an offer write model for one story, say):
+    // the contexts made meanwhile (a context carries the services of the flow it was made in) resolve it from their container
+    // (OfferWriteModel.Of) and everything else as before; disposing the scope puts the previous services back.
+    internal static IDisposable UseService<T>(T service) where T : class => UseServices(new LayeredServices(typeof(T), service, FlowServices.Value));
+
+    private sealed class LayeredServices(Type type, object service, IServiceProvider? inner) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == type ? service : inner?.GetService(serviceType);
+    }
+
+    private sealed class FlowServicesScope(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    // The options with the flow's services, for a test that makes its contexts itself (a story's own World).
+    internal static DbContextOptions<AppDbContext> WithServices(DbContextOptions<AppDbContext> options) =>
+        FlowServices.Value is not { } services ? options
+            : (DbContextOptions<AppDbContext>)options.WithExtension((options.FindExtension<Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension>() ?? new()).WithApplicationServiceProvider(services));
 
     public AppDbContext CreateContext() => New(Observe(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(databaseConnectionString)).Options);
 

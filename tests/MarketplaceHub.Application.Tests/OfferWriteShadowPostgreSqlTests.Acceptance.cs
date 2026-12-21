@@ -21,7 +21,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     private async Task<(ServiceResult<PriceInventoryDraft> Draft, long Accepted)> BuildWithAsync(Seeded seed, string? accept, IReadOnlyCollection<Guid>? heldPrices = null, OfferWriteModel? given = null)
     {
         var shadow = given ?? Accepting(accept);
-        using var scope = OfferWriteModel.Use(shadow);
+        using var scope = PostgreSqlTenantIsolationFixture.UseService(shadow);
         await using var db = fixture.CreateContext();
         var draft = await new PriceInventoryComposer(db, new OfferWriteObservations()).BuildAsync(seed.TenantId, seed.ConnectionId, new() { Automatic = true, PriceHeldVariantIds = heldPrices }, CancellationToken.None);
         return (draft, shadow.DecisionAccepted);

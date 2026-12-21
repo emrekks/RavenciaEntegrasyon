@@ -168,6 +168,14 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
+- **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
+  `rollback.sh`'ın kendi son kontrolü aynısını kullanır): tüm kenar istekleri sunucunun kendi DNS'ine değil loopback'e
+  gider (`curl --resolve <host>:443:127.0.0.1`); URL, TLS SNI, Host başlığı ve sertifika doğrulaması gerçek sitenin
+  aynısıdır. Ön yüz kontrolü (`<div id="root">` + ilk JS dosyası) yeniden oluşturulan caddy dinlemeye başlayana kadar
+  2 sn arayla en çok 60 sn dener (`RAVENCIA_FRONTEND_RETRY_SECONDS`, `RAVENCIA_FRONTEND_WAIT_SECONDS`); süre dolunca
+  eskisi gibi "Frontend root marker was not served." yazar ve otomatik geri alma + alarm çalışır. Neden: 21 Aralık 2026
+  deploy'u (7057b82ea) caddy başladıktan 60 ms sonra bağlanamadı, ikinci denemede sunucu kendi adını çözemedi (DNS zaman
+  aşımı) ve sağlam sürüm ~5 sn içinde gereksiz yere geri alındı.
 - **Migration provası** (O12): CI migration'ları yalnız boş veritabanında dener. Deploy, taze yedekten
   sonra ve üretim migration'ından önce yeni imajın `migrate` komutunu o yedeğin izole bir geri yüklemesine
   karşı çalıştırır (`restore-drill.sh --migration-only`; ayrı ağ/volume, `marketplacehub_rehearsal_*`).
@@ -563,6 +571,12 @@ satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker c
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
+## İkinci worker
+
+`MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
+yuva payı (`Worker:Replicas`, `WorkerReplicas.cs`). Değişince yayın tam yoldan gider. Açma, kontroller ve geri alma:
+[RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 17.
+
 ## Kiracı filtresi gölgesi
 
 Anahtar `Database:TenantFilterShadow:Enabled`, compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_SHADOW` (varsayılan `true`; yalnız ölçer, hiçbir sorguyu değiştirmez).
@@ -669,7 +683,7 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:30 UTC (11:59 ve 23:30 TR; akşam seti 00:00 TR Drive kopyasına yetişir), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
 | `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, canlıdaki rol düzenini kurup migration (owner) ve API/Worker sağlığını (app) doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
-| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
+| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, her Worker kopyasının sağlığı ve kopya sayısı (`MARKETPLACEHUB_WORKER_REPLICAS`), tek zamanlayıcı lideri, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
 | `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
@@ -1351,6 +1365,12 @@ eylem) ile çalıştırır.
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
+- **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
+  src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
+  (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
+  bir yardımcı, ör. `DatabaseFaults.IsStoreFault`, dar sayılır) ve çıplak `catch { }`. Sayı artarsa test kırmızıdır; düşüş hata
+  değildir, taban dosyada elle düşürülür. Yalnız veritabanı işi saran bir işleyici `DatabaseFaults.IsStoreFault`'a daralır; çökmemesi
+  gereken üst düzey döngüler ve ara katmanlar geniş kalır ve günlüğe yazar. (`ArchitectureTests/BroadCatchRatchetTests.cs`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası

@@ -81,11 +81,28 @@ start_segment() {
   "${sudo_cmd[@]}" tar -xzOf "$1/base/$2/base.tar.gz" backup_label | sed -n 's/^START WAL LOCATION: .* (file \([0-9A-F]\{24\}\))$/\1/p'
 }
 
-# WAL files a recovery from the base backup needs: every segment from its start on, and every timeline history file.
+# The last WAL segment the base backup needs to be consistent: the STOP WAL LOCATION of its backup history file
+# (<start segment>.<offset>.backup.gz in wal/, archived when pg_basebackup finished; the one whose START WAL LOCATION is the
+# base's own label). Prints nothing when it is not there (the caller then keeps all the WAL).
+stop_segment() {
+  local root="$1" base="$2" start="$3" label_start file history
+  label_start="$("${sudo_cmd[@]}" tar -xzOf "$root/base/$base/base.tar.gz" backup_label | sed -n 's/^START WAL LOCATION: \([0-9A-F]*\/[0-9A-F]*\) .*/\1/p')"
+  [[ -n "$label_start" ]] || return 0
+  while IFS= read -r file; do
+    history="$("${sudo_cmd[@]}" zcat -- "$root/wal/$file")" || continue
+    if grep -qF "START WAL LOCATION: $label_start " <<<"$history"; then
+      sed -n 's/^STOP WAL LOCATION: .* (file \([0-9A-F]\{24\}\))$/\1/p' <<<"$history" | head -n 1
+      return 0
+    fi
+  done < <("${sudo_cmd[@]}" find "$root/wal" -mindepth 1 -maxdepth 1 -type f -name "$start.*.backup.gz" -printf '%f\n' | sort)
+}
+
+# WAL files a recovery from the base backup needs: every segment from its start on (up to $3 when given: the base backup's
+# own last segment, everything after it rides the 15-minute deltas), and every timeline history file.
 needed_wal() {
-  local root="$1" start="$2" name
+  local root="$1" start="$2" stop="${3:-}" name
   while IFS= read -r name; do
-    if [[ "$name" == *.history.gz ]] || [[ "${name:0:24}" > "$start" ]] || [[ "${name:0:24}" == "$start" ]]; then
+    if [[ "$name" == *.history.gz ]] || { { [[ "${name:0:24}" > "$start" ]] || [[ "${name:0:24}" == "$start" ]]; } && { [[ -z "$stop" ]] || ! [[ "${name:0:24}" > "$stop" ]]; }; }; then
       printf 'wal/%s\n' "$name"
     fi
   done < <("${sudo_cmd[@]}" find "$root/wal" -mindepth 1 -maxdepth 1 -type f -name '*.gz' -printf '%f\n' | sort)
@@ -131,13 +148,28 @@ case "${1:-}" in
     [[ -n "$start" ]] || { echo "No START WAL LOCATION in base backup $newest." >&2; exit 1; }
     recipient="$(extra_recipient "$repository_root/deploy/secrets")"
     [[ -n "$recipient" ]] || { echo "No age public key (panel: Sistem Ayarları › Google Drive Yedeği); nothing shipped." >&2; exit 1; }
-    mapfile -t wal < <(needed_wal "$root" "$start")
+    # Trimmed (from 21 Dec 2026): the set carries the base backup and only the WAL it needs to be consistent (start..stop); the WAL
+    # after it rides the 15-minute deltas on Drive (a PITR from the set needs the wal-delta folder, offsite-drill.sh). Only while the
+    # delta stream is on, and only when the base's backup history file names its stop segment; otherwise all the WAL stays in, as
+    # before. RAVENCIA_WAL_SHIP_FULL=1 forces the old, full archive.
+    stop=""
+    trimmed=no
+    if [[ "${RAVENCIA_WAL_SHIP_FULL:-}" != 1 && "$(extra_wal_delta_switch)" == on ]]; then
+      stop="$(stop_segment "$root" "$newest" "$start")" || stop=""
+      [[ "$stop" =~ ^[0-9A-F]{24}$ ]] || { [[ -z "$stop" ]] || echo "Ignoring an unreadable stop segment '$stop'." >&2; stop=""; }
+      if [[ -n "$stop" ]]; then trimmed=yes; else echo "No STOP WAL LOCATION found for base backup $newest: the WAL archive keeps all the WAL." >&2; fi
+    fi
+    mapfile -t wal < <(needed_wal "$root" "$start" "$stop")
     staged="$(mktemp -d)"
     trap 'rm -rf -- "$staged"' EXIT
     "${sudo_cmd[@]}" tar -C "$root" -cf - -- "base/$newest" "${wal[@]}" | extra_encrypt "$recipient" > "$staged/wal-archive.tar.age"
     [[ -s "$staged/wal-archive.tar.age" ]] || { echo "Encryption produced nothing." >&2; exit 1; }
     extra_publish "$(extra_backup_root)" wal "$staged"
-    echo "WAL archive shipped: base $newest and ${#wal[@]} WAL file(s) from $start, in offsite-extra/wal for the next Drive copy."
+    if [[ "$trimmed" == yes ]]; then
+      echo "WAL archive shipped: base $newest and ${#wal[@]} WAL file(s) $start..$stop (trimmed: the WAL after it rides the 15-minute deltas), in offsite-extra/wal for the next Drive copy."
+    else
+      echo "WAL archive shipped: base $newest and ${#wal[@]} WAL file(s) from $start, in offsite-extra/wal for the next Drive copy."
+    fi
     ;;
   delta)
     # The worker's switch decides (offsite-extra-lib.sh extra_wal_delta_switch): the host publishes nothing the worker would not

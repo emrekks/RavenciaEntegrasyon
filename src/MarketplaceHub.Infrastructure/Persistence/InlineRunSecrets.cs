@@ -96,7 +96,7 @@ internal static class InlineRunSecrets
                 .Select(x => x.ProtectedPayload)
                 .FirstOrDefaultAsync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { Warn(logger, connectionId, exception); return true; }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { Warn(logger, connectionId, exception); return true; }
         if (stored is null) return false;
         try
         {

@@ -80,18 +80,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                 .ToListAsync(cancellationToken))
             .OrderBy(x => memberIndex[x.ProductId]).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToList();
-        foreach (var member in members)
-            if (!variants.Any(variant => variant.ProductId == member.Id))
-                return Fail("PRODUCT_VARIANT_REQUIRED", $"Shopify yayını için '{member.Title}' kartında en az bir etkin varyant gerekir.");
-        if (variants.Count > MaximumVariantCount) return Fail("PRODUCT_VARIANT_LIMIT_EXCEEDED",
-            $"Shopify bağlantısı için tek yayın isteğinde en fazla {MaximumVariantCount} varyant gönderilebilir; model ailesinin kartlarında {variants.Count} varyant var.");
-        if (variants.Any(variant => string.IsNullOrWhiteSpace(variant.Sku) || variant.Sku.Trim().Length > 100)) return Fail("SKU_INVALID", "Tüm Shopify varyantlarda en fazla 100 karakterlik SKU bulunmalıdır.", field: "variants");
-        if (variants.Select(variant => variant.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count() != variants.Count) return Fail("SKU_DUPLICATE",
-            "Shopify ürünündeki varyant SKU değerleri model ailesinin tüm kartlarında benzersiz olmalıdır.", field: "variants");
-        if (variants.Any(variant => !string.IsNullOrWhiteSpace(variant.Barcode)
-                && (variant.Barcode.Trim().Length > 40 || !variant.Barcode.Trim().All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))))
-            return Fail("BARCODE_INVALID", "Shopify varyant barkodu en fazla 40 karakter olabilir ve yalnızca harf, rakam, nokta, tire veya alt çizgi içerebilir.", field: "variants");
+        if (VariantsError(members, variants) is { } variantsError) return variantsError;
 
         var variantIds = variants.Select(variant => variant.Id).ToArray();
         var optionRows = await (from variantOption in db.VariantOptionValues.AsNoTracking()
@@ -173,19 +162,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
             var listPrice = PriceInventoryComposer.OutboundListPrice(offer);
             var variantImage = mediaPlan.VariantUrls.GetValueOrDefault(variant.Id);
-            productVariants.Add(new()
-            {
-                ["sku"] = sku,
-                // ProductVariantSetInput.barcode is deprecated (2026-10); barcodes replaces the variant's whole barcode list.
-                ["barcodes"] = string.IsNullOrWhiteSpace(barcode) ? null : new[] { new { value = barcode } },
-                ["price"] = salePrice.ToString("0.00", CultureInfo.InvariantCulture),
-                ["compareAtPrice"] = listPrice > salePrice ? listPrice.ToString("0.00", CultureInfo.InvariantCulture) : null,
-                ["inventoryItem"] = new { tracked = true, requiresShipping = true },
-                ["inventoryQuantity"] = decimal.ToInt32(decimal.Truncate(publishable)),
-                ["optionValues"] = plan.VariantValues[variant.Id].Select(value => new { optionName = value.OptionName, name = value.Value }).ToArray(),
-                // The product files carry the same entry, as Shopify requires; Shopify attaches it once the media is ready.
-                ["file"] = variantImage is null ? null : FileInput(variantImage, title)
-            });
+            productVariants.Add(VariantInput(sku, barcode, salePrice, listPrice, publishable, plan.VariantValues[variant.Id], variantImage, title));
             // This card's job records only this card's variants; the family's other cards have jobs of their own.
             if (variant.ProductId == productId) draftVariants.Add(new(variant.Id, sku, barcode ?? string.Empty));
         }
@@ -379,6 +356,40 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
     private static string MemberTitle(IReadOnlyList<CatalogCard> members, Guid productId) => members.FirstOrDefault(member => member.Id == productId)?.Title ?? productId.ToString("D");
 
     private static bool IsCurrencyCode(string? value) => value is { Length: 3 } && value.All(character => character is >= 'A' and <= 'Z');
+
+    // The family's variant list against Shopify's rules: every card has a variant, the count limit, unique SKUs and valid barcodes.
+    private static ServiceResult<ProductPublicationDraft>? VariantsError(IReadOnlyList<CatalogCard> members, List<ProductVariant> variants)
+    {
+        foreach (var member in members)
+            if (!variants.Any(variant => variant.ProductId == member.Id))
+                return Fail("PRODUCT_VARIANT_REQUIRED", $"Shopify yayını için '{member.Title}' kartında en az bir etkin varyant gerekir.");
+        if (variants.Count > MaximumVariantCount) return Fail("PRODUCT_VARIANT_LIMIT_EXCEEDED",
+            $"Shopify bağlantısı için tek yayın isteğinde en fazla {MaximumVariantCount} varyant gönderilebilir; model ailesinin kartlarında {variants.Count} varyant var.");
+        if (variants.Any(variant => string.IsNullOrWhiteSpace(variant.Sku) || variant.Sku.Trim().Length > 100)) return Fail("SKU_INVALID", "Tüm Shopify varyantlarda en fazla 100 karakterlik SKU bulunmalıdır.", field: "variants");
+        if (variants.Select(variant => variant.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count() != variants.Count) return Fail("SKU_DUPLICATE",
+            "Shopify ürünündeki varyant SKU değerleri model ailesinin tüm kartlarında benzersiz olmalıdır.", field: "variants");
+        if (variants.Any(variant => !string.IsNullOrWhiteSpace(variant.Barcode)
+                && (variant.Barcode.Trim().Length > 40 || !variant.Barcode.Trim().All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))))
+            return Fail("BARCODE_INVALID", "Shopify varyant barkodu en fazla 40 karakter olabilir ve yalnızca harf, rakam, nokta, tire veya alt çizgi içerebilir.", field: "variants");
+        return null;
+    }
+
+    // One productSet variant input.
+    private static Dictionary<string, object?> VariantInput(string sku, string? barcode, decimal salePrice, decimal listPrice, decimal publishable,
+        IReadOnlyList<(string OptionName, string Value)> optionValues, string? variantImage, string title) => new()
+        {
+            ["sku"] = sku,
+            // ProductVariantSetInput.barcode is deprecated (2026-10); barcodes replaces the variant's whole barcode list.
+            ["barcodes"] = string.IsNullOrWhiteSpace(barcode) ? null : new[] { new { value = barcode } },
+            ["price"] = salePrice.ToString("0.00", CultureInfo.InvariantCulture),
+            ["compareAtPrice"] = listPrice > salePrice ? listPrice.ToString("0.00", CultureInfo.InvariantCulture) : null,
+            ["inventoryItem"] = new { tracked = true, requiresShipping = true },
+            ["inventoryQuantity"] = decimal.ToInt32(decimal.Truncate(publishable)),
+            ["optionValues"] = optionValues.Select(value => new { optionName = value.OptionName, name = value.Value }).ToArray(),
+            // The product files carry the same entry, as Shopify requires; Shopify attaches it once the media is ready.
+            ["file"] = variantImage is null ? null : FileInput(variantImage, title)
+        };
 
     private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, int status = 422, string? field = null)
     {

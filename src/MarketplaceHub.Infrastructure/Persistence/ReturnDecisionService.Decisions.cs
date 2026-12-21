@@ -51,11 +51,11 @@ internal sealed partial class ReturnDecisionService
         var normalizedKey = idempotencyKey.Trim();
         if (await PriorInstantDecisionAnswerAsync(tenantId, claimId, normalizedKey, cancellationToken) is { } priorAnswer) return priorAnswer;
         var checkedDecision = await CheckInstantDecisionAsync(tenantId, claimId, expectedVersion, command, correlationId, cancellationToken);
-        if (checkedDecision.Answer is { } refusal) return refusal;
-        var facts = checkedDecision.Value!;
+        if (checkedDecision.Stops) return checkedDecision.Answer;
+        var facts = checkedDecision.Value;
         var (_, _, isHepsiburada, _, _, action, _, _, _, returnLineIds, _, finalizedWith) = facts;
         var plannedStock = await PlanInstantDecisionStockAsync(tenantId, claimId, command, action, returnLineIds, cancellationToken);
-        if (plannedStock.Answer is { } stockRefusal) return stockRefusal;
+        if (plannedStock.Stops) return plannedStock.Answer;
         var (stockTargets, stockPlan) = plannedStock.Value;
 
         var now = timeProvider.GetUtcNow();
@@ -83,31 +83,20 @@ internal sealed partial class ReturnDecisionService
         db.ReturnDecisions.Add(decision);
 
         var evidence = await ReadInstantDecisionEvidenceAsync(tenantId, claimId, command, decision, now, cancellationToken);
-        if (evidence.Answer is { } evidenceRefusal) return evidenceRefusal;
+        if (evidence.Stops) return evidence.Answer;
         var sent = await SendInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, command, facts, decision, evidence.Value, now, cancellationToken);
-        if (sent.Answer is { } sendAnswer) return sendAnswer;
+        if (sent.Stops) return sent.Answer;
         var (effect, result, lineIds) = sent.Value;
         if (await SettleInstantDecisionAsync(tenantId, claimId, correlationId, facts, decision, result, effect, stockTargets, cancellationToken) is { } unsettledAnswer) return unsettledAnswer;
         return await ReadBackInstantDecisionAsync(tenantId, claimId, normalizedKey, correlationId, facts, decision, lineIds, cancellationToken);
     }
 
-    // Where a stage of an instant decision leaves it. Stop(answer) ends the decision with that answer: a refusal, but
-    // also an OK one on purpose (the earlier decision read back when the same Idempotency-Key was reserved first, or
-    // the "verifying" answer of an unclear send). Continue(value) goes on with the stage's value. Both are named, so a
-    // stage never stops or goes on by an implicit conversion of whatever it returns.
-    private readonly struct InstantStage<T>
-    {
-        private InstantStage(ServiceResult<ReturnDetailView>? answer, T value) => (Answer, Value) = (answer, value);
-        public ServiceResult<ReturnDetailView>? Answer { get; }
-        public T Value { get; }
-        public static InstantStage<T> Continue(T value) => new(null, value);
-        public static implicit operator InstantStage<T>(InstantStop stop) => new(stop.Answer, default!);
-    }
-
-    // The answer an instant decision stops with; only Stop(answer) makes one.
-    private readonly record struct InstantStop(ServiceResult<ReturnDetailView> Answer);
-    private static InstantStop Stop(ServiceResult<ReturnDetailView> answer) => new(answer ?? throw new ArgumentNullException(nameof(answer)));
-    private static InstantStage<T> Continue<T>(T value) => InstantStage<T>.Continue(value);
+    // Where a stage of an instant decision leaves it (StageOutcome). Stop(answer) ends the decision with that answer: a refusal,
+    // but also an OK one on purpose (the earlier decision read back when the same Idempotency-Key was reserved first, or the
+    // "verifying" answer of an unclear send). Continue(value) goes on with the stage's value. Both are named, so a stage never
+    // stops or goes on by an implicit conversion of whatever it returns.
+    private static StageStop<ServiceResult<ReturnDetailView>> Stop(ServiceResult<ReturnDetailView> answer) => StageOutcome.Stop(answer);
+    private static StageContinue<T> Continue<T>(T value) => StageOutcome.Continue(value);
 
     private sealed record ReturnLineState(Guid Id, string? RawStatus);
 
@@ -130,7 +119,7 @@ internal sealed partial class ReturnDecisionService
     }
 
     // The claim, the command, the lines it covers and the write gates, in the order the panel answers them.
-    private async Task<InstantStage<InstantReturnFacts>> CheckInstantDecisionAsync(Guid tenantId, Guid claimId, long expectedVersion, ReturnDecisionCommand command,
+    private async Task<StageOutcome<ServiceResult<ReturnDetailView>, InstantReturnFacts>> CheckInstantDecisionAsync(Guid tenantId, Guid claimId, long expectedVersion, ReturnDecisionCommand command,
         string correlationId, CancellationToken cancellationToken)
     {
         var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == claimId
@@ -216,7 +205,7 @@ internal sealed partial class ReturnDecisionService
 
     // "Stoğa ekle": every approved line must already map to a local variant with a MAIN inventory item,
     // otherwise nothing is sent to the marketplace and nothing is half-done.
-    private async Task<InstantStage<(List<(ReturnLine Line, InventoryItem Item)> Targets, Dictionary<Guid, decimal?> Plan)>> PlanInstantDecisionStockAsync(Guid tenantId, Guid claimId,
+    private async Task<StageOutcome<ServiceResult<ReturnDetailView>, (List<(ReturnLine Line, InventoryItem Item)> Targets, Dictionary<Guid, decimal?> Plan)>> PlanInstantDecisionStockAsync(Guid tenantId, Guid claimId,
         ReturnDecisionCommand command, string action, Guid[] returnLineIds, CancellationToken cancellationToken)
     {
         var stockTargets = new List<(ReturnLine Line, InventoryItem Item)>();
@@ -250,7 +239,7 @@ internal sealed partial class ReturnDecisionService
     }
 
     // The evidence files of a rejection, checked and read, each recorded with the decision.
-    private async Task<InstantStage<List<ReturnEvidenceFile>>> ReadInstantDecisionEvidenceAsync(Guid tenantId, Guid claimId, ReturnDecisionCommand command, ReturnDecision decision,
+    private async Task<StageOutcome<ServiceResult<ReturnDetailView>, List<ReturnEvidenceFile>>> ReadInstantDecisionEvidenceAsync(Guid tenantId, Guid claimId, ReturnDecisionCommand command, ReturnDecision decision,
         DateTimeOffset now, CancellationToken cancellationToken)
     {
         var evidenceFiles = new List<ReturnEvidenceFile>(); long totalBytes = 0;
@@ -288,7 +277,7 @@ internal sealed partial class ReturnDecisionService
     }
 
     // The reserved decision sent through the effect guard; an accepted write is recorded on its own before anything else.
-    private async Task<InstantStage<(ExternalEffectRecord Effect, AdapterResult<ReturnActionResult> Result, List<string> LineIds)>> SendInstantDecisionAsync(Guid tenantId, Guid claimId,
+    private async Task<StageOutcome<ServiceResult<ReturnDetailView>, (ExternalEffectRecord Effect, AdapterResult<ReturnActionResult> Result, List<string> LineIds)>> SendInstantDecisionAsync(Guid tenantId, Guid claimId,
         string normalizedKey, string correlationId, ReturnDecisionCommand command, InstantReturnFacts facts, ReturnDecision decision, List<ReturnEvidenceFile> evidenceFiles,
         DateTimeOffset now, CancellationToken cancellationToken)
     {

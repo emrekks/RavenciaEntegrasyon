@@ -227,4 +227,39 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
             await worker.StopAsync(CancellationToken.None);
         }
     }
+
+    // Second worker A6: a leader whose scheduler loop is stuck (it never finishes a pass, so it never pulses) gives the lock up
+    // once the pulse is older than the progress timeout; the worker whose loop pulses takes it and keeps it.
+    [PostgreSqlFact]
+    public async Task ALeaderWhoseSchedulerMakesNoProgress_GivesTheLockToAWorkerThatPulses()
+    {
+        await using var scratch = await ScratchDatabase.CreateAsync();
+        var stuckLog = new ListLogger();
+        using var stopping = new CancellationTokenSource();
+        var settings = Settings() with { ProgressTimeout = TimeSpan.FromSeconds(1) };
+        await using var stuck = new SchedulerLeadership(scratch.ConnectionString, settings, stuckLog);
+        await using var healthy = new SchedulerLeadership(scratch.ConnectionString, settings, new ListLogger());
+        Func<CancellationToken, Task> neverPulses = token => Task.Delay(Timeout.Infinite, token);
+        Func<CancellationToken, Task> pulses = async token =>
+        {
+            while (true)
+            {
+                healthy.Pulse();
+                await Task.Delay(TimeSpan.FromMilliseconds(100), token);
+            }
+        };
+        var first = stuck.RunAsync([neverPulses], _ => Task.CompletedTask, stopping.Token);
+        await Eventually(() => stuck.IsLeader, "the stuck worker leads first");
+        var second = healthy.RunAsync([pulses], _ => Task.CompletedTask, stopping.Token);
+
+        await Eventually(() => healthy.IsLeader, "the pulsing worker takes the lock");
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+        Assert.True(healthy.IsLeader);
+        Assert.False(stuck.IsLeader);
+        Assert.Contains(stuckLog.Messages, message => message.StartsWith("The scheduler loop has made no progress"));
+        Assert.Contains(stuckLog.Messages, message => message.StartsWith("Scheduler leadership lost: no scheduler progress"));
+
+        await stopping.CancelAsync();
+        await Task.WhenAll(first, second).WaitAsync(Patience);
+    }
 }

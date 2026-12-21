@@ -55,7 +55,7 @@ public sealed partial class MarketplaceJobProcessor
             run.ReadRecorder.Reset();
             return counts;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is System.Text.Json.JsonException)
         {
             run.ReadRecorder.Reset();
             return null;

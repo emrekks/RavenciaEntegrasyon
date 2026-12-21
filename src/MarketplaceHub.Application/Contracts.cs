@@ -63,6 +63,11 @@ public interface IJobLeaseService
     /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
     /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
     Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    /// <summary>Second worker A3: the same hand-back, with the moment its park ends recorded in the database
+    /// (integration.job_quota_parks), so every worker copy keeps off the job until then (JobQuotaPark.Shared). Without a store
+    /// for it, the plain hand-back.</summary>
+    Task<bool> ParkForQuotaAsync(Guid tenantId, Guid jobId, string leaseToken, DateTimeOffset parkedUntil, CancellationToken cancellationToken) =>
+        ParkForQuotaAsync(tenantId, jobId, leaseToken, cancellationToken);
 }
 
 // Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a
@@ -75,6 +80,10 @@ public sealed record JobQuotaPark(IReadOnlyList<Guid> JobIds)
 {
     public static readonly JobQuotaPark None = new([]);
     public bool IsEmpty => JobIds.Count == 0;
+    // Second worker A3: also keep off the parks any worker copy recorded in integration.job_quota_parks (still running), with
+    // the same lock group rule. Set only with more than one worker copy (Worker:Replicas); with one copy the lease is unchanged.
+    public bool Shared { get; init; }
+    public static readonly JobQuotaPark SharedOnly = new([]) { Shared = true };
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the
@@ -111,6 +120,9 @@ public sealed record JobBulkhead(IReadOnlyList<string> JobTypes, IReadOnlyList<s
     int ClassMinimumPriority = 0, int ClassMaximumPriority = JobQuotaHold.DefaultHeldAbovePriority)
 {
     public bool IsEmpty => (ClassNames.Count == 0 || JobTypes.Count == 0) && LaneCap is null;
+    // Second worker A4: the lease that applies this bulkhead is serialised with every other such lease of every worker copy
+    // (JobLeaseService.CappedLeaseLockKey), so two copies never both see a class at cap - 1. Set only with more than one copy.
+    public bool AcrossProcesses { get; init; }
 }
 
 // Queue phase 2 (27 Nov 2026), the dispatcher's per-store cap: a capped job is not leased while Cap capped jobs of its
@@ -121,6 +133,11 @@ public sealed record JobBulkhead(IReadOnlyList<string> JobTypes, IReadOnlyList<s
 // lane models before the dispatcher).
 public sealed record JobConnectionCap(int Cap, IReadOnlyList<JobConnectionCap.Rule> Rules)
 {
+    // Second worker A4: what one dispatcher's one-at-a-time leasing gives inside a process, across processes: the lease that
+    // applies the cap is serialised with every other capped lease of every worker copy (JobLeaseService.CappedLeaseLockKey), so a
+    // store's count is read after the other copy's lease committed. Set only with more than one copy.
+    public bool AcrossProcesses { get; init; }
+
     public sealed record Rule(int? MinimumPriority, int? MaximumPriority, IReadOnlyList<string> IncludedJobTypes, IReadOnlyList<string> ExcludedJobTypes);
 
     public bool Caps(string jobType, int priority) => Rules.Any(rule =>

@@ -40,32 +40,38 @@ cat > "$work/bin/systemctl" <<'EOF'
 printf '%b' "${UNITS_FAILED:-}"
 EOF
 # CONTAINERS (optional): "<id>=<created>=<health>" words, in the order docker ps prints them, for every service; without it
-# one healthy "container-id".
+# one healthy "container-id". WORKER_CONTAINERS (optional), the same for the worker service alone (its copies).
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
   ps)
-    if [[ -z "${CONTAINERS:-}" ]]; then printf 'container-id\n'; exit 0; fi
-    for entry in $CONTAINERS; do printf '%s\n' "${entry%%=*}"; done ;;
+    list="${CONTAINERS:-}"
+    [[ "$*" != *service=worker* || -z "${WORKER_CONTAINERS:-}" ]] || list="$WORKER_CONTAINERS"
+    if [[ -z "$list" ]]; then printf 'container-id\n'; exit 0; fi
+    for entry in $list; do printf '%s\n' "${entry%%=*}"; done ;;
   inspect)
     if [[ "$*" == *Config.Env* ]]; then printf '%b' "${WORKER_ENV:-}"; exit 0; fi
-    if [[ -z "${CONTAINERS:-}" ]]; then printf 'healthy\n'; exit 0; fi
+    all="${CONTAINERS:-} ${WORKER_CONTAINERS:-}"
+    if [[ -z "${all// /}" ]]; then printf 'healthy\n'; exit 0; fi
     if [[ "$*" == *'{{.Created}}'* ]]; then
       shift 3
       for id in "$@"; do
-        for entry in $CONTAINERS; do
+        for entry in $all; do
           [[ "${entry%%=*}" != "$id" ]] || { rest="${entry#*=}"; printf '%s %s\n' "${rest%%=*}" "$id"; }
         done
       done
     else
       id="${*: -1}"
-      for entry in $CONTAINERS; do [[ "${entry%%=*}" != "$id" ]] || printf '%s\n' "${entry##*=}"; done
+      found=0
+      for entry in $all; do [[ "${entry%%=*}" != "$id" ]] || { printf '%s\n' "${entry##*=}"; found=1; }; done
+      (( found )) || printf 'healthy\n'
     fi ;;
   volume) printf '%s\n' "$BACKUP_ROOT" ;;
   exec)
     sql="${*: -1}"
     case "$sql" in
       *max_connections*) printf '5 100\n' ;;
+      *pg_locks*) printf '%s\n' "${LEADERS:-1}" ;;
       *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
       *driveQuotaLimit*) printf '%s\n' "${SPACE_STATE:-}" ;;
       *walDeltaStaleSince*) printf '%s\n' "${DELTA_STATE:-}" ;;
@@ -117,11 +123,26 @@ assert_eq "$before" "$(cat "$work/state/last.txt")" "the record is left alone"
 
 # 1c. Two api copies during a full release's rollover (OPS-006): the newest running copy is judged, whatever order docker ps
 # prints (here the old one first). The old copy being stopped does not count; the new one still starting does.
-status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=unhealthy new=2026-12-19T10:05:00.5Z=healthy" watch)" || status=$?
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=unhealthy new=2026-12-19T10:05:00.5Z=healthy" WORKER_CONTAINERS="w1=2026-12-19T10:00:00Z=healthy" watch)" || status=$?
 assert_eq "0" "$status" "the new copy healthy, the old one stopping: a healthy run ($output)"
-status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=healthy new=2026-12-19T10:05:00.5Z=starting" watch)" || status=$?
+status=0; output="$(CONTAINERS="old=2026-12-19T10:00:00Z=healthy new=2026-12-19T10:05:00.5Z=starting" WORKER_CONTAINERS="w1=2026-12-19T10:00:00Z=healthy" watch)" || status=$?
 assert_eq "1" "$status" "the new copy still starting is what the run reports"
 assert_contains "$(last)" "- api starting" "last.txt names the new copy's state"
+status=0; output="$(watch)" || status=$?
+
+# 1d. Second worker (A7): every worker copy is judged, the count of running copies against MARKETPLACEHUB_WORKER_REPLICAS
+# (RAVENCIA_WORKER_REPLICAS overrides production.env here), and exactly one scheduler leader.
+status=0; output="$(WORKER_CONTAINERS="w1=2026-12-19T10:00:00Z=healthy w2=2026-12-19T10:00:01Z=healthy" RAVENCIA_WORKER_REPLICAS=2 watch)" || status=$?
+assert_eq "0" "$status" "two healthy worker copies of two: a healthy run ($output)"
+status=0; output="$(WORKER_CONTAINERS="w1=2026-12-19T10:00:00Z=healthy w2=2026-12-19T10:00:01Z=unhealthy" RAVENCIA_WORKER_REPLICAS=2 watch)" || status=$?
+assert_eq "1" "$status" "the second copy unhealthy is a problem though the first is healthy"
+assert_contains "$(last)" "- worker unhealthy" "last.txt names it"
+status=0; output="$(WORKER_CONTAINERS="w1=2026-12-19T10:00:00Z=healthy" RAVENCIA_WORKER_REPLICAS=2 watch)" || status=$?
+assert_eq "1" "$status" "one copy running of two is a problem"
+assert_contains "$(last)" "- worker copies running 1 of 2" "last.txt says how many run"
+status=0; output="$(LEADERS=0 watch)" || status=$?
+assert_eq "1" "$status" "no scheduler leader is a problem"
+assert_contains "$(last)" "- scheduler leaders 0 (expected 1)" "last.txt says so"
 status=0; output="$(watch)" || status=$?
 
 # 2. A failed ravencia unit is a problem and stays in last.txt.

@@ -32,13 +32,7 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         if (platform == PlatformCodes.PttAvm && requestedEnvironment != "PRODUCTION") return Invalid<ConnectionView>("environment", "PttAVM'nin test ortamı yok; bağlantı yalnız Canlı ortamda oluşturulabilir.");
         var environment = platform is PlatformCodes.Shopify or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm ? "PRODUCTION" : requestedEnvironment;
         var apiVersion = command.ApiVersion.Trim();
-        if (platform == PlatformCodes.Trendyol && !string.Equals(apiVersion, "V2", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Trendyol marketplace bağlantısı yalnız Product Integration V2 kullanır.");
-        if (platform == PlatformCodes.Shopify && !string.Equals(apiVersion, "2026-10", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Shopify bağlantısı yalnız GraphQL Admin API 2026-10 kullanır.");
-        if (platform == PlatformCodes.Hepsiburada && !string.Equals(apiVersion, "V1.0", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Hepsiburada bağlantısı sipariş/listeleme API sürümü V1.0 ile pinlenmelidir.");
-        if (platform == PlatformCodes.N11 && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "N11 bağlantısı REST API sürümü V1 ile pinlenmelidir.");
-        if (platform == PlatformCodes.Pazarama && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Pazarama bağlantısı API sürümü V1 ile pinlenmelidir.");
-        if (platform == PlatformCodes.PttAvm && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "PttAVM bağlantısı API sürümü V1 ile pinlenmelidir.");
-        if (platform == "TRENDYOL_EFATURAM" && !string.Equals(apiVersion, "1.0.0", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "E-Faturam bağlantısı doğrulanmış doküman sürümü 1.0.0 ile pinlenmelidir.");
+        if (InvalidApiVersion(platform, apiVersion) is { } apiVersionError) return apiVersionError;
         if (string.IsNullOrWhiteSpace(command.DisplayName) || string.IsNullOrWhiteSpace(command.ExternalStoreId) || platform == PlatformCodes.Trendyol
             && string.IsNullOrWhiteSpace(command.UserAgentIdentity)) return Invalid<ConnectionView>("connection",
             "Ad ve mağaza kapsamı; Trendyol için ayrıca User-Agent kimliği zorunludur.");
@@ -97,22 +91,7 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
             Version = 1
         };
         db.PlatformConnections.Add(connection);
-        var capabilities = CapabilityCodesFor(platform);
-        db.PlatformCapabilities.AddRange(capabilities.Select(code => new PlatformCapability
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ConnectionId = connection.Id,
-            Code = code,
-            SupportLevel = CapabilitySupportLevel.Unknown,
-            ApiVersion = connection.ApiVersion,
-            Environment = environment,
-            StoreScope = connection.ExternalStoreId,
-            EvidenceNote = platform == PlatformCodes.Shopify ? "Shopify canlı bağlantı doğrulaması bekleniyor." : platform == PlatformCodes.N11
-                ? "N11 canlı mağaza doğrulaması bekleniyor." : platform == PlatformCodes.Pazarama ? "Pazarama canlı mağaza doğrulaması bekleniyor."
-                : platform == PlatformCodes.PttAvm ? "PttAVM canlı mağaza doğrulaması bekleniyor." : "Stage/SIT kanıtı bekleniyor.",
-            Version = 1
-        }));
+        AddCapabilities(tenantId, connection, platform, environment);
         if (platform == PlatformCodes.Shopify)
         {
             var accessToken = command.ShopifyAccessToken!.Trim();
@@ -189,6 +168,40 @@ internal sealed class ConnectionCredentialWrites(AppDbContext db, IDataProtectio
         }
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<ConnectionView>.Ok(views.Map(connection, platform is PlatformCodes.Shopify or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm));
+    }
+
+    // The pinned API version each platform's connection is created with; null when the typed version is the pinned one.
+    private static ServiceResult<ConnectionView>? InvalidApiVersion(string platform, string apiVersion)
+    {
+        if (platform == PlatformCodes.Trendyol && !string.Equals(apiVersion, "V2", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Trendyol marketplace bağlantısı yalnız Product Integration V2 kullanır.");
+        if (platform == PlatformCodes.Shopify && !string.Equals(apiVersion, "2026-10", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Shopify bağlantısı yalnız GraphQL Admin API 2026-10 kullanır.");
+        if (platform == PlatformCodes.Hepsiburada && !string.Equals(apiVersion, "V1.0", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Hepsiburada bağlantısı sipariş/listeleme API sürümü V1.0 ile pinlenmelidir.");
+        if (platform == PlatformCodes.N11 && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "N11 bağlantısı REST API sürümü V1 ile pinlenmelidir.");
+        if (platform == PlatformCodes.Pazarama && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "Pazarama bağlantısı API sürümü V1 ile pinlenmelidir.");
+        if (platform == PlatformCodes.PttAvm && !string.Equals(apiVersion, "V1", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "PttAVM bağlantısı API sürümü V1 ile pinlenmelidir.");
+        if (platform == "TRENDYOL_EFATURAM" && !string.Equals(apiVersion, "1.0.0", StringComparison.OrdinalIgnoreCase)) return Invalid<ConnectionView>("apiVersion", "E-Faturam bağlantısı doğrulanmış doküman sürümü 1.0.0 ile pinlenmelidir.");
+        return null;
+    }
+
+    // The new connection's capability rows, every one Unknown until the platform's own check proves it.
+    private void AddCapabilities(Guid tenantId, PlatformConnection connection, string platform, string environment)
+    {
+        var capabilities = CapabilityCodesFor(platform);
+        db.PlatformCapabilities.AddRange(capabilities.Select(code => new PlatformCapability
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
+            Code = code,
+            SupportLevel = CapabilitySupportLevel.Unknown,
+            ApiVersion = connection.ApiVersion,
+            Environment = environment,
+            StoreScope = connection.ExternalStoreId,
+            EvidenceNote = platform == PlatformCodes.Shopify ? "Shopify canlı bağlantı doğrulaması bekleniyor." : platform == PlatformCodes.N11
+                ? "N11 canlı mağaza doğrulaması bekleniyor." : platform == PlatformCodes.Pazarama ? "Pazarama canlı mağaza doğrulaması bekleniyor."
+                : platform == PlatformCodes.PttAvm ? "PttAVM canlı mağaza doğrulaması bekleniyor." : "Stage/SIT kanıtı bekleniyor.",
+            Version = 1
+        }));
     }
 
     public async Task<ServiceResult<ConnectionView>> RotateCredentialAsync(Guid tenantId, Guid id, long expectedVersion, CredentialCommand command, CancellationToken cancellationToken)

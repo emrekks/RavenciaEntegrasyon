@@ -54,11 +54,11 @@ public sealed partial class ShopifyHttpClient(
         return true;
     }
 
-    private static string? NestedText(JsonElement element, string objectName, string propertyName) =>
+    internal static string? NestedText(JsonElement element, string objectName, string propertyName) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(objectName, out var nested) && nested.ValueKind == JsonValueKind.Object
             ? TextValue(nested, propertyName)
             : null;
-    private static string? TextValue(JsonElement element, string property) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    internal static string? TextValue(JsonElement element, string property) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     // Shopify's GraphQL Money and Decimal scalars arrive as JSON strings ("2099.0"); Int fields (quantities) as numbers. A
     // number read only as a JSON number left every price, total, discount and refund of an API read at 0 or unknown.
     internal static decimal? DecimalOrNull(JsonElement element, string property) =>

@@ -54,7 +54,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         using var culture = JobGolden.InvariantCulture();
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
         World world;
-        using (OfferWriteModel.Use(deciding)) world = await Story(story);
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding)) world = await Story(story);
         await world.MatchesAsync($"PriceInventoryBuilds/{story}.golden.json");
         Assert.Equal((0L, 0L, 0L), (deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
     }
@@ -514,7 +514,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         {
             var trace = new StatementTrace();
             await using var db = fixture.CreateContextWith(trace);
-            var decisions = OfferWriteModel.Current.DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
+            var decisions = OfferWriteModel.Of(db).DecidesFromModel(Platform) ? new OfferWriteObservations() : null;
             var composer = new PriceInventoryComposer(db, decisions, Clock);
             var reads = Clock.Reads;
             var result = await composer.BuildAsync(TenantId, ConnectionId, options(this), CancellationToken.None);

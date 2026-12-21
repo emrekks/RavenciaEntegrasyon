@@ -73,18 +73,3 @@ public sealed class OfferWriteState : IConcurrencyVersioned
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }
-
-// Where the shadow's decision and the running pipeline's decision parted (F0–F4 measurement). Nothing writes or reads it since
-// the ARC-001 exit (20 Dec 2026, UnusedTablesTests); it stays mapped only until the next release drops its table.
-public sealed class OfferWriteShadowDiff
-{
-    public Guid Id { get; set; }
-    public Guid TenantId { get; set; }
-    public Guid ConnectionId { get; set; }
-    public Guid OfferId { get; set; }
-    public Guid? JobId { get; set; }
-    public required string Kind { get; set; }
-    public required string Fingerprint { get; set; }
-    public string? Detail { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}

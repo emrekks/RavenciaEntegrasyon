@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -26,31 +28,18 @@ internal sealed record WriteGateMismatch(string Path, string Stages, bool Own, b
 // an Error line too (the own decision stood for that call); the counters are one line every five minutes and one at shutdown
 // (WriteGateLogStartup). It reads nothing and decides nothing. The shadow comparison of phase F1 that came before it (a second read
 // of the stored state on a connection of its own, sampled) was deleted on 19 Dec 2026 (ARC-012 F4) once every family was bound.
-// A static per process (Configure at start-up, Current; a test puts its own in place for one flow with Use).
+// One per container (AddMarketplaceInfrastructure: a singleton logging as WriteGateLogStartup, which writes its counters), read through
+// the deciding path's own context (Of). A context made with `new` (the migrator, the lease writes, the design-time factory, the offer
+// model's own connections) has no container: it gets a log without a logger, a new one each time, as the process had before its host
+// started; none of those contexts reaches a write gate. Nothing process-wide, so one host or test never counts into another's.
 internal sealed class WriteGateLog
 {
     private static readonly TimeSpan LogSpacing = TimeSpan.FromMinutes(1);
     private const int MaxRecent = 50;
 
-    private static WriteGateLog configured = new(logger: null);
-    private static readonly AsyncLocal<WriteGateLog?> Scoped = new();
-
-    // The process's log (Configure at start-up); a test can put its own in place for one flow (Use).
-    public static WriteGateLog Current => Scoped.Value ?? configured;
-
-    public static void Configure(ILogger? logger) => configured = new(logger);
-
-    internal static IDisposable Use(WriteGateLog log)
-    {
-        var previous = Scoped.Value;
-        Scoped.Value = log;
-        return new Restore(() => Scoped.Value = previous);
-    }
-
-    private sealed class Restore(Action restore) : IDisposable
-    {
-        public void Dispose() => restore();
-    }
+    internal static WriteGateLog Of(DbContext db) =>
+        db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider?.GetService(typeof(WriteGateLog)) as WriteGateLog
+        ?? new WriteGateLog(logger: null);
 
     private sealed class PathCounts
     {
@@ -116,17 +105,16 @@ internal sealed class WriteGateLog
     }
 }
 
-// Hands the log its logger once the host has one, names which gates WritePermission decides on this process, and says once every
-// five minutes (when it changed) and at shutdown how many decisions were taken and how many differed (the proof that a run of zero
-// mismatches looked at something).
-internal sealed class WriteGateLogStartup(IConfiguration configuration, ILogger<WriteGateLogStartup> logger, TimeProvider timeProvider) : BackgroundService
+// Names which gates WritePermission decides on this process, and says once every five minutes (when it changed) and at shutdown how
+// many decisions this container's log (WriteGateLog) counted and how many differed (the proof that a run of zero mismatches looked
+// at something).
+internal sealed class WriteGateLogStartup(IConfiguration configuration, WriteGateLog log, ILogger<WriteGateLogStartup> logger, TimeProvider timeProvider) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
     private (long Compared, long Mismatched, long Failures) last;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        WriteGateLog.Configure(logger);
         // Which gates WritePermission decides on this process, and any switch whose value is not true/false (it counts as off).
         var (effective, unreadable) = WriteGateDecision.Describe(configuration);
         logger.LogInformation("Write gates bound to WritePermission (MarketplaceSync:WriteGates): {Effective}", effective);
@@ -137,7 +125,7 @@ internal sealed class WriteGateLogStartup(IConfiguration configuration, ILogger<
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        Summarize(WriteGateLog.Current, "at shutdown", always: true);
+        Summarize("at shutdown", always: true);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -147,13 +135,13 @@ internal sealed class WriteGateLogStartup(IConfiguration configuration, ILogger<
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(Every, timeProvider, stoppingToken);
-                Summarize(WriteGateLog.Current, "last 5 minutes", always: false);
+                Summarize("last 5 minutes", always: false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
 
-    private void Summarize(WriteGateLog log, string window, bool always)
+    private void Summarize(string window, bool always)
     {
         var now = (log.Compared, log.Mismatched, log.Failures);
         if (always || now != last)

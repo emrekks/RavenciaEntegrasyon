@@ -16,7 +16,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var seed = await SeedAsync(available: 4m, lastSentQuantity: null, marksCurrent: false);
         await SetLinkBarcodeAsync(seed, "");
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = new HashSet<string>(StringComparer.Ordinal) { "TRENDYOL" } };
-        using var scope = OfferWriteModel.Use(deciding);
+        using var scope = PostgreSqlTenantIsolationFixture.UseService(deciding);
 
         var withoutCode = await BuildAutomaticAsync(seed);
         Assert.False(withoutCode.Succeeded && withoutCode.Value!.Lines.Count > 0, "no line without a code");

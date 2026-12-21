@@ -380,19 +380,7 @@ internal sealed partial class CatalogImportService
             if (panel is not null) (offer.LastSentSalePrice, offer.LastSentListPrice) = (salePrice, listPrice);
             db.ChannelOffers.Add(offer);
             run.PriceChangedVariantIds.Add(variant.Id);
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                OfferId = offer.Id,
-                PriceVersion = offer.PriceVersion,
-                ListPrice = offer.ListPrice,
-                SalePrice = offer.SalePrice,
-                Currency = offer.Currency,
-                Reason = $"{observationSource}_CATALOG_IMPORT",
-                ActorSource = $"SYSTEM:{observationSource}",
-                EffectiveAt = now
-            });
+            db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
             return;
         }
 
@@ -426,19 +414,7 @@ internal sealed partial class CatalogImportService
             // The new price is the one the marketplace already holds; without this marker the next
             // price-and-stock send would push it back as a local change.
             offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
-            db.ChannelPriceHistory.Add(new ChannelPriceHistory
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                OfferId = offer.Id,
-                PriceVersion = offer.PriceVersion,
-                ListPrice = offer.ListPrice,
-                SalePrice = offer.SalePrice,
-                Currency = offer.Currency,
-                Reason = $"{observationSource}_CATALOG_IMPORT",
-                ActorSource = $"SYSTEM:{observationSource}",
-                EffectiveAt = now
-            });
+            db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
         }
     }
 
@@ -604,4 +580,142 @@ internal sealed partial class CatalogImportService
             }
         }
     }
+
+    private async Task RepairHepsiburadaVariantLinks(Guid tenantId, Guid connectionId, Product product, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
+    {
+        var localVariants = await db.ProductVariants
+            .Where(variant => variant.TenantId == tenantId && variant.ProductId == product.Id)
+            .ToListAsync(cancellationToken);
+        var localVariantIds = localVariants.Select(variant => variant.Id).ToArray();
+        var externalIds = snapshot.Variants
+            .Select(variant => MarketplaceVariantLinkCoverage.Normalize(Short(variant.ExternalVariantId, 256)))
+            .Where(externalId => externalId.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (localVariantIds.Length > 0 || externalIds.Length > 0)
+        {
+            var existingLinks = await db.MarketplaceVariantLinks
+                .Where(link => link.TenantId == tenantId
+                    && link.ConnectionId == connectionId
+                    && (localVariantIds.Contains(link.VariantId)
+                        || externalIds.Contains(link.ExternalId.Trim().ToUpper())))
+                .ToListAsync(cancellationToken);
+            var linkedExternalIds = existingLinks
+                .Select(link => MarketplaceVariantLinkCoverage.Normalize(link.ExternalId))
+                .ToHashSet(StringComparer.Ordinal);
+            var linkedVariantIds = existingLinks.Select(link => link.VariantId).ToHashSet();
+
+            foreach (var remote in snapshot.Variants)
+            {
+                var externalId = Short(remote.ExternalVariantId, 256);
+                var externalKey = MarketplaceVariantLinkCoverage.Normalize(externalId);
+                if (externalKey.Length == 0 || linkedExternalIds.Contains(externalKey)) continue;
+
+                var skuKey = NormalizeCatalogKey(remote.Sku, 160);
+                var externalSkuKey = NormalizeCatalogKey(externalId, 160);
+                var barcodeKey = NormalizeCatalogKey(remote.Barcode, 160);
+                var candidates = localVariants
+                    .Where(variant =>
+                        skuKey.Length > 0 && CatalogKeyNormalizer.SameKey(variant.SkuNormalized, skuKey)
+                        || externalSkuKey.Length > 0 && CatalogKeyNormalizer.SameKey(variant.SkuNormalized, externalSkuKey)
+                        || barcodeKey.Length > 0 && CatalogKeyNormalizer.SameKey(variant.BarcodeNormalized, barcodeKey))
+                    .Select(variant => variant.Id)
+                    .Distinct()
+                    .ToArray();
+                if (candidates.Length != 1 || linkedVariantIds.Contains(candidates[0])) continue;
+
+                var link = new MarketplaceVariantLink
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenantId,
+                    ConnectionId = connectionId,
+                    VariantId = candidates[0],
+                    ExternalId = externalId,
+                    Version = 1
+                };
+                ListingSaleStateReads.ApplyToNewLink(link, remote.SaleState, remote.SaleStateReason, timeProvider.GetUtcNow());
+                db.MarketplaceVariantLinks.Add(link);
+                existingLinks.Add(link);
+                linkedExternalIds.Add(externalKey);
+                linkedVariantIds.Add(link.VariantId);
+                run.InsertedCount++;
+            }
+        }
+
+        var hasUsableMedia = await (from media in db.ProductMedia.AsNoTracking()
+                                    join asset in db.FileAssets.AsNoTracking()
+                                        on new { media.TenantId, FileAssetId = media.FileAssetId }
+                                        equals new { asset.TenantId, FileAssetId = asset.Id }
+                                    where media.TenantId == tenantId
+                                        && media.ProductId == product.Id
+                                        && media.Status == "ACTIVE"
+                                        && asset.Status == "ACTIVE"
+                                        && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                                    select media.Id).AnyAsync(cancellationToken);
+        if (!hasUsableMedia)
+        {
+            var imageUrls = CatalogImageIdentity.DistinctUrls(
+                snapshot.ImageUrls.Concat(snapshot.Variants.SelectMany(variant => variant.ImageUrls ?? [])));
+            if (imageUrls.Count > 0)
+                await UpsertCatalogMedia(tenantId, product, null, imageUrls, product.Title, cancellationToken);
+        }
+    }
+
+    // The listing's variants the panel does not hold at all: no variant link of this connection names them and no panel
+    // variant carries their stock code or barcode (a code known on any card is not a new size).
+    private async Task<List<RemoteCatalogVariant>> RemoteVariantsMissingFromPanel(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
+    {
+        var externalIds = snapshot.Variants.Select(variant => Short(variant.ExternalVariantId, 256)).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        var linked = externalIds.Length == 0
+            ? []
+            : (await db.MarketplaceVariantLinks.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && externalIds.Contains(x.ExternalId))
+                .Select(x => x.ExternalId)
+                .ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        var candidates = new List<(RemoteCatalogVariant Remote, string Sku, string[] SkuKeys, string[] BarcodeKeys)>();
+        foreach (var remote in snapshot.Variants)
+        {
+            var externalId = Short(remote.ExternalVariantId, 256);
+            if (string.IsNullOrWhiteSpace(externalId) || linked.Contains(externalId)) continue;
+            var sku = Short(string.IsNullOrWhiteSpace(remote.Sku) ? remote.Barcode ?? remote.ExternalVariantId : remote.Sku, 160);
+            var skuKeys = CatalogLookupKeys(sku);
+            var barcodeKeys = CatalogLookupKeys(remote.Barcode);
+            if (skuKeys.Length == 0) continue;
+            if (db.ProductVariants.Local.Any(x => x.TenantId == tenantId && (CatalogKeyNormalizer.SameKey(x.SkuNormalized, sku) || barcodeKeys.Length > 0 && CatalogKeyNormalizer.SameKey(x.BarcodeNormalized, remote.Barcode)))) continue;
+            candidates.Add((remote, sku, skuKeys, barcodeKeys));
+        }
+        if (candidates.Count == 0) return [];
+        // The stored keys of every candidate read in one query, not one query per variant: a variant is known when a panel
+        // variant's stock code is one of its stock-code keys or that variant's barcode one of its barcode keys, as before.
+        var allSkuKeys = candidates.SelectMany(x => x.SkuKeys).Distinct(StringComparer.Ordinal).ToArray();
+        var allBarcodeKeys = candidates.SelectMany(x => x.BarcodeKeys).Distinct(StringComparer.Ordinal).ToArray();
+        var known = await db.ProductVariants.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && (allSkuKeys.Contains(x.SkuNormalized) || x.BarcodeNormalized != null && allBarcodeKeys.Contains(x.BarcodeNormalized)))
+            .Select(x => new { x.SkuNormalized, x.BarcodeNormalized })
+            .ToListAsync(cancellationToken);
+        var knownSkus = known.Select(x => x.SkuNormalized).ToHashSet(StringComparer.Ordinal);
+        var knownBarcodes = known.Where(x => x.BarcodeNormalized != null).Select(x => x.BarcodeNormalized!).ToHashSet(StringComparer.Ordinal);
+        return candidates
+            .Where(x => !x.SkuKeys.Any(knownSkus.Contains) && !x.BarcodeKeys.Any(knownBarcodes.Contains))
+            .Select(x => x.Remote)
+            .ToList();
+    }
+}
+
+// The price history row a catalog import writes for an offer's price read from the marketplace.
+internal static class CatalogImportPriceHistory
+{
+    internal static ChannelPriceHistory Entry(Guid tenantId, ChannelOffer offer, string observationSource, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        OfferId = offer.Id,
+        PriceVersion = offer.PriceVersion,
+        ListPrice = offer.ListPrice,
+        SalePrice = offer.SalePrice,
+        Currency = offer.Currency,
+        Reason = $"{observationSource}_CATALOG_IMPORT",
+        ActorSource = $"SYSTEM:{observationSource}",
+        EffectiveAt = now
+    };
 }

@@ -404,7 +404,7 @@ public sealed class TenantFilterShadowTests
                                          from package in packages.DefaultIfEmpty()
                                          where state.TenantId == Tenant
                                          select new { state.Id, Package = package == null ? null : package.ExternalPackageId }).ToQueryString(),
-        // ProductTransferService's apply (ApplyRun.CheckModelFieldsAsync and CheckDesiAsync): the cards' models.
+        // ProductTransferService's apply (ProductTransferApplyRun.CheckModelFieldsAsync and CheckDesiAsync): the cards' models.
         ["transfer-models"] = db => (from product in db.Products.AsNoTracking()
                                      join model in TenantOwnedRows.Models(db, Tenant) on product.FamilyId equals model.Id into models
                                      from model in models.DefaultIfEmpty()
