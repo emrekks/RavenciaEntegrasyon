@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS web
 WORKDIR /web
 COPY src/MarketplaceHub.Web/package.json src/MarketplaceHub.Web/package-lock.json ./
 # npm retries a failed registry fetch itself (fetch-retries), so a transient network fault does not fail the build.
@@ -11,7 +11,7 @@ COPY src/MarketplaceHub.Web/ ./
 # Caddy serves from /assets (scripts/precompress-assets.mjs).
 RUN npm run build:assets
 
-FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+FROM caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 # The base image still ships brotli-libs 1.2.0 (CVE-2026-111497, CRITICAL, fixed in 1.2.1-r0; Trivy in
 # Validate). Drop this line once a caddy digest carries the fixed package.
 RUN for i in 1 2 3; do apk upgrade --no-cache brotli-libs && exit 0; sleep $((i * 10)); done; exit 1
