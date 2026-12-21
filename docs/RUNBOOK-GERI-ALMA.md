@@ -1115,7 +1115,7 @@ gibi görür. Bilerek kiracılar arası okuyan yollar `AcrossTenants("Varlık@T�
 veri yazılmaz. Kapalıyken modelde hiçbir sorgu filtresi yoktur: SQL ve sonuçlar F2'den öncekiyle aynıdır (`TenantQueryFilterTests`).
 
 **Açılış kanıtı (21 Aralık 2026, salt okunur):**
-1. Gölge: 20 Aralık 02:19Z'den 21 Aralık 06:45Z'ye journald'da api 90, worker 267 "Tenant filter shadow" özet satırı; hiçbirinde
+1. Gölge: 20 Aralık 02:19Z'den 21 Aralık 07:12Z'ye journald'da api 97, worker 274 "Tenant filter shadow" özet satırı; hiçbirinde
    bilinmeyen çift, `Unknown` ya da `Failed` sıfırdan büyük değil; "compiled without a TenantId condition" uyarısı yok (önceki uyarı
    19 Aralık 21:07Z, düzeltildi). Resmî 3 günlük pencere 23 Aralık 12:01Z'de bitecekti; sahip beklememeyi söyledi.
 2. Veri: canlıda tek kiracı (`iam.tenants` 1 satır); `TenantId` sütunlu 147 tablonun hiçbirinde boş, sıfır GUID'li ya da var

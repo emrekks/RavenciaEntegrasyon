@@ -36,8 +36,8 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             "F2 met: the global filter (TenantQueryFilter) is on by code default since 21 Dec 2026. Next: F5, contexts without a tenant scope fail closed "
             + "(nothing without an AcrossTenants mark); until then the shadow keeps naming the unscoped paths F2 lets through, then its counting goes and "
             + "its known-path list stays as the AcrossTenants registry",
-            // 31 Dec 2026 -> 31 Jan 2027, 21 Dec 2026: exit met. The shadow had 0 unknown pairs in the api (90 summary lines) and the worker (267)
-            // from 20 Dec 02:19Z to 21 Dec 06:45Z (journald, "Tenant filter shadow" lines; no "compiled without a TenantId condition" warning),
+            // 31 Dec 2026 -> 31 Jan 2027, 21 Dec 2026: exit met. The shadow had 0 unknown pairs in the api (97 summary lines) and the worker (274)
+            // from 20 Dec 02:19Z to 21 Dec 07:12Z (journald, "Tenant filter shadow" lines; no "compiled without a TenantId condition" warning),
             // live has one tenant and no row of any of the 147 TenantId tables is null, empty or of another tenant; the owner said not to wait
             // for the formal window's end (23 Dec 12:01Z). F2 is switched on by code default; the date now gives F5 its first review.
             // 20 -> 24 Dec 2026, measured 17 Dec 2026 (journal of both processes 13 Dec 14:27Z - 17 Dec 18:20Z, "Tenant filter shadow" lines): the
