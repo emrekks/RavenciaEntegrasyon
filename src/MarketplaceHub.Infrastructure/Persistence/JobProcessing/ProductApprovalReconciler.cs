@@ -263,14 +263,14 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                     $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."),
                 cancellationToken, payload.NotSentVariantIds);
 
-        return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol,
+        return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol, isPazarama,
             marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, placeholderProductLink, cancellationToken);
     }
 
     // The candidates' statuses and links written in one transaction, the card's roll-up, and the job's outcome.
     private async Task<JobExecutionResult> ApplyApprovalStatuses(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
         ChannelListingProfile profile, List<ChannelListingVariant> listings, List<ChannelListingVariant> candidates, Dictionary<Guid, MarketplaceListingState> states,
-        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, string marketplaceName,
+        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, bool isPazarama, string marketplaceName,
         List<string> approvedContentIds, bool hasSplitApprovedContents, bool contentHeldByFamily, MarketplaceProductLink? placeholderProductLink,
         CancellationToken cancellationToken)
     {
@@ -382,7 +382,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await CreatedOfferPrices.RecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash,
-            [.. candidates.Where(x => x.ActualStatus == "LIVE").Select(x => new CreatedOfferPrices.Approved(x.VariantId, remoteByBarcode[approvalKey(x)!].RawJson))], cancellationToken);
+            [.. candidates.Where(x => x.ActualStatus == "LIVE").Select(x => CreatedOfferPrices.Read(x.VariantId, remoteByBarcode[approvalKey(x)!].RawJson, namesPrices: isPazarama))], cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         if (ProductApprovalReconciliationPolicy.KeepsCheckingSiblings(exceptional, unconfirmedNotFound, pending))
@@ -686,8 +686,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
-        await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash,
-            [.. listings.Where(x => x.ActualStatus == "LIVE" && !IsHepsiburadaUpdateLine(byMerchantSku[x.ExternalSku!])).Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
+        // The price its create carried is not recorded here: only the listing read that first shows it proves it (CreatedOfferPrices).
+        await db.SaveChangesAsync(cancellationToken);
         if (manualReview > 0) return JobExecutionResult.ManualReview(firstCode ?? "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN", "Hepsiburada ürün durum eşlemesi veya HB SKU kimliği belirsiz; manuel inceleme gerekir.", payload.ExternalOperationId);
         // A product waiting in Hepsiburada's catalog process from an earlier upload: the trackingId answers the same until a
         // listing read sees it or the deadline ends the wait, so it is read seldom (HepsiburadaListingPendingPolicy.CatalogProcessRecheck).

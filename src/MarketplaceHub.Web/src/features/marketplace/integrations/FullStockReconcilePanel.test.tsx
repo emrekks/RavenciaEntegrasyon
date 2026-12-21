@@ -237,7 +237,7 @@ describe('full stock flow row state', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
     const flow = fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)
     expect(owner(flow)).toEqual({ issue: true, waiting: false, ownerWaits: true, glyph: { state: 'partial', label: 'Kararınızı bekliyor' } })
-    expect(flow.ownerAction).toBe('Göndermek için Şimdi Çalıştır’da Tam Gönderim’i seçin.')
+    expect(flow.ownerAction).toBe('Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise mağazanın bütün stok ve fiyatlarını gönderir.')
   })
   it('lists prices held by the price guard as waiting for the owner', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }

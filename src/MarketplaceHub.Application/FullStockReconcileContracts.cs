@@ -241,7 +241,7 @@ public static class FullStockReconcilePolicy
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
     public static string RetryFirstPriceMessage(int count) =>
-        $"{Tr(count)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderilir. Fiyatları göndermek için Veri Eşitleme, Stok ve Fiyat Kontrolü, Şimdi Çalıştır yolunda Tam Gönderim'i seçin.";
+        $"{Tr(count)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderilir. Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise yalnız bunları değil, mağazanın bütün stok ve fiyatlarını gönderir.";
     public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez.";
     public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";

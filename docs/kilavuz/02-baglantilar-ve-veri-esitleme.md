@@ -510,7 +510,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   **İstisna PttAVM** (sahip, 3 Ara 2026): PttAVM fiyatsız stok almadığı ve stok güvenliği önce geldiği için Bekleyenler gönderimi
   PttAVM'de fiyat tutmaz; ürün bütünüyle, fiyatıyla gider (gece çalışmasının PttAVM kuralı değişmedi). Tutulan fiyatlar
   zilde bağlantı başına tek bildirimle görünür ("N teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden
-  gönderilmez, …"; bildirim nereden gönderileceğini de yazar: Şimdi Çalıştır, Tam Gönderim; aynı küme bir daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
+  gönderilmez, …"; bildirim nasıl gideceğini de yazar: ürünün panelde fiyatı değişince ya da mağazanın hepsini gönderen Tam Gönderim'le; aynı küme bir daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
   bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
   (`PriceStockService.cs` › `ReconcileStock`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`).
   **Panelden yayınlanan ürünün fiyatı ilk kez gidecek fiyat sayılmaz** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
@@ -518,7 +518,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   stok da) gönderilmiş sayılır, stok yine bir kez olağan yolla gider (`JobProcessing/CreatedOfferPrices.cs`,
   `OfferWriteModel.Created.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
   zaten bulunan barkod, yayından sonra fiyatı panelde değişen varyant, yayından sonra fiyatı gönderilmiş teklif. Pazarama toplu
-  sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır.
+  sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır. Hepsiburada aralık dışı ya
+  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ilanı ilk gösteren satış listesi okumasında aynı
+  görünürse yazılır (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
+  ailesinin yanıtıdır: tek satırlık sonuç bütün renk ve bedenler için sayılır. Teklifin kaydı ile yazma modelinin satırı birlikte
+  yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat tutulmaya devam eder.
 - **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
   tekliflerinin stoğunu, imlerine bakmadan, geçerli fiyatla birlikte gönderir; turlar hâlinde (her tur bir
   `STOCK_RECONCILIATION` işi, İşlem Takibi'nde "Stok ve Fiyat Kontrolü Turu") normal fiyat-stok gönderim hattından

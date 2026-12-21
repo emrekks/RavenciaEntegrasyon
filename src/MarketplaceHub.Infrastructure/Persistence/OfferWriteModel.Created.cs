@@ -11,29 +11,27 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The values an accepted product create carried, confirmed on the offers' model rows (CreatedOfferPrices), in the approval's own
 // transaction beside LastSent*: a row the seeder made before the approval holds no price, and the first-price rule reads the row
 // (PriceInventoryComposer.FirstPriceHeld). An offer without a row gets none here: its first fold starts it from LastSent*.
-// Isolated as the mirror is (a savepoint, the short lock and statement timeouts, the time budget): a failure leaves the rows as
-// they were, so the price stays held, and the approval's own save stands.
+// The caller holds the savepoint both records share: false means the model could not take them (a store fault, the mirror's time
+// budget, a row other writers kept moving) and the caller rolls both back, so the price stays held and the approval's save stands.
 internal sealed partial class OfferWriteModel
 {
     // Quantity: null when a later stock send already recorded its own.
     internal sealed record CreatedSend(Guid OfferId, string Code, decimal Sale, decimal List, decimal? Quantity);
 
-    internal async Task<int> RecordCreatedAsync(AppDbContext db, Guid tenantId, Guid jobId, IReadOnlyList<CreatedSend> sends, DateTimeOffset sentAt, CancellationToken cancellationToken)
+    internal async Task<bool> RecordCreatedAsync(AppDbContext db, Guid tenantId, Guid jobId, IReadOnlyList<CreatedSend> sends, DateTimeOffset sentAt, CancellationToken cancellationToken)
     {
-        if (!MirrorEnabled || sends.Count == 0) return 0;
+        if (!MirrorEnabled || sends.Count == 0) return true;
         if (db.Database.CurrentTransaction?.GetDbTransaction() is not NpgsqlTransaction transaction || db.Database.GetDbConnection() is not NpgsqlConnection connection)
         {
             Interlocked.Increment(ref mirrorSkipped);
-            return 0;
+            return false;
         }
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(MirrorBudget);
-        var written = 0;
-        (string Lock, string Statement) before;
-        await transaction.SaveAsync(Savepoint, cancellationToken);
         try
         {
-            before = await SetLocalTimeoutsAsync(connection, transaction, budget.Token);
+            var before = await SetLocalTimeoutsAsync(connection, transaction, budget.Token);
+            if (MirrorStep is { } step) await step(connection, transaction, budget.Token);
             var left = sends;
             // A row another writer moved meanwhile is folded once more on what it holds now.
             for (var attempt = 0; attempt < 2 && left.Count > 0; attempt++)
@@ -43,24 +41,20 @@ internal sealed partial class OfferWriteModel
                     .Select(send => (Original: rows[send.OfferId], Row: Created(rows[send.OfferId], send, jobId, sentAt)))
                     .Where(pair => !SameState(pair.Original, pair.Row)).Select(pair => (pair.Row, pair.Original.Version)).ToList();
                 var moved = await UpsertAsync(connection, transaction, writes, DateTimeOffset.UtcNow, budget.Token);
-                written += writes.Count - moved.Count;
                 left = [.. left.Where(send => moved.Contains(send.OfferId))];
             }
-            await transaction.ReleaseAsync(Savepoint, cancellationToken);
+            await RestoreTimeoutsAsync(connection, transaction, before, budget.Token);
+            return left.Count == 0;
         }
-        catch (DbException exception) { return await GiveUpAsync(exception); }
-        catch (InvalidOperationException exception) { return await GiveUpAsync(exception); }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { return await GiveUpAsync(exception); }
-        await RestoreTimeoutsAsync(connection, transaction, before, cancellationToken);
-        return written;
+        catch (DbException exception) { return GiveUp(exception); }
+        catch (InvalidOperationException exception) { return GiveUp(exception); }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested) { return GiveUp(exception); }
 
-        // Rolling back the savepoint also puts the timeouts back; a rollback that fails is the caller's failure (its transaction is gone).
-        async Task<int> GiveUpAsync(Exception exception)
+        bool GiveUp(Exception exception)
         {
             Interlocked.Increment(ref mirrorFailures);
-            logger?.LogWarning(exception, "Offer write model: the prices of an accepted product create could not be confirmed on the model rows; they stay held as first prices");
-            await transaction.RollbackAsync(Savepoint, CancellationToken.None);
-            return 0;
+            logger?.LogWarning(exception, "Offer write model: the prices of an accepted product create could not be confirmed on the model rows; nothing of them is recorded and they stay held as first prices");
+            return false;
         }
     }
 

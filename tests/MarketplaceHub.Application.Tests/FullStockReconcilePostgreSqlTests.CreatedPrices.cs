@@ -4,6 +4,7 @@ using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -58,8 +59,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     {
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        var platform = seed.Run.Connection.PlatformCode;
+        // Hepsiburada is recorded by the listing read, which shows the sale price; Pazarama's approval read shows its own.
+        CreatedOfferPrices.Approved Approved(string key) => platform == "HEPSIBURADA" ? new(seed.Variants[key], 500m) : CreatedOfferPrices.Read(seed.Variants[key], readJson ?? "{}", namesPrices: platform == "PAZARAMA");
         var recorded = await CreatedOfferPrices.RecordAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, seed.CardA, hash,
-            [new(seed.Variants["A-S"], readJson), new(seed.Variants["A-M"], readJson)], CancellationToken.None);
+            [Approved("A-S"), Approved("A-M")], CancellationToken.None);
         await transaction.CommitAsync();
         return recorded;
     }
@@ -270,21 +274,141 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         return await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants[key]).Select(x => x.ExternalId).SingleAsync();
     }
 
-    // PTT AVM and Shopify write a model family in one request; another card's job that follows the same send but would have
+    // PTT AVM takes a model family in one request; another card's job that follows the same send but would have
     // carried another price leaves it unknown which one went.
     [PostgreSqlFact]
     public async Task ASharedFamilySendWithTwoPrices_RecordsNothing()
     {
-        var seed = await SeedAsync("SHOPIFY");
-        await PublishCardAAsync(seed, "SHOPIFY");
+        var seed = await SeedAsync("PTTAVM");
+        await PublishCardAAsync(seed, "PTTAVM");
         await using (var db = fixture.CreateContext())
         {
             var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.ProductId == seed.CardA).ToListAsync();
             var id = Guid.CreateVersion7();
-            var payload = new ProductPublicationJobPayload(id, seed.CardB, Guid.CreateVersion7(), "POLL", "other", CreatePayload("SHOPIFY", variants, 470m, 600m), "create-op", CreateSent);
+            var payload = new ProductPublicationJobPayload(id, seed.CardB, Guid.CreateVersion7(), "POLL", "other", CreatePayload("PTTAVM", variants, 470m, 600m), "create-op", CreateSent);
             db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, ResourceType = "PRODUCT", OperationType = "CREATE", TriggerType = "MANUAL", PayloadJson = JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "other", JobDedupKey = $"product-create:{seed.Run.Connection.Id:N}:{seed.CardB:N}:other", EffectIdempotencyKey = $"create:{id:N}", Status = JobStatus.Succeeded, CorrelationId = "create", CreatedAt = CreateSent, Version = 1 });
             await db.SaveChangesAsync();
         }
         Assert.Equal(0, await RecordAsync(seed));
+    }
+
+    // The jobs of another request (the card's own earlier create, another family) are not this send's: their prices do not matter.
+    [PostgreSqlFact]
+    public async Task AnotherRequestsPrice_DoesNotHoldBackTheRecord()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await PublishCardAAsync(seed, "PTTAVM");
+        await using (var db = fixture.CreateContext())
+        {
+            var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.ProductId == seed.CardA).ToListAsync();
+            var id = Guid.CreateVersion7();
+            var payload = new ProductPublicationJobPayload(id, seed.CardA, Guid.CreateVersion7(), "POLL", "other", CreatePayload("PTTAVM", variants, 470m, 600m), "earlier-op", CreateSent);
+            db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.ProductCreate, ResourceType = "PRODUCT", OperationType = "CREATE", TriggerType = "MANUAL", PayloadJson = JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "other", JobDedupKey = $"product-create:{seed.Run.Connection.Id:N}:{seed.CardA:N}:other:retired:{id:N}", EffectIdempotencyKey = $"create:{id:N}", Status = JobStatus.Succeeded, CorrelationId = "create", CreatedAt = CreateSent, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(2, await RecordAsync(seed));
+    }
+
+    // Hepsiburada opens the listing of a create whose price it did not take at price 0, stock 0 (hepsiburada-api-son.md :548-558) and
+    // the answer need not say so: the price counts as sent only when the first listing read that shows the listing shows it too.
+    [PostgreSqlTheory]
+    [InlineData(500, true)]
+    [InlineData(0, false)]
+    [InlineData(480, false)]
+    [InlineData(null, false)]
+    public async Task AHepsiburadaCreate_IsRecordedOnlyByTheListingReadThatShowsItsPrice(int? shown, bool recorded)
+    {
+        var seed = await SeedAsync("HEPSIBURADA");
+        await PublishCardAAsync(seed, "HEPSIBURADA");
+        var tenantId = seed.Run.Tenant.Id;
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.ListingPending));
+            // The approval's own word is no proof.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            Assert.Equal(0, await CreatedOfferPrices.RecordAsync(db, tenantId, seed.Run.Connection.Id, seed.CardA, CreateHash, [new(seed.Variants["A-M"])], CancellationToken.None));
+            await transaction.CommitAsync();
+        }
+        var links = new Dictionary<string, string> { ["A-S"] = await LinkIdAsync(seed, "A-S"), ["A-M"] = await LinkIdAsync(seed, "A-M") };
+        var page = links.Select(link => new RemoteCatalogProduct(link.Value, null, "Kazak", "", null, null, null, null, [],
+            [new(link.Value, $"sku-{link.Key}", null, null, new Dictionary<string, string>(), false, shown, shown, 10m, 3m, "TRY", "{}")], "{}")).ToList();
+        await using (var db = fixture.CreateContext())
+            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(tenantId, seed.Run.Connection.Id, page, CancellationToken.None, fetchedAt: Start);
+
+        await using var after = fixture.CreateContext();
+        Assert.Null((await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.VariantId == seed.Variants["A-M"])).HealthStatus);
+        Assert.Equal(recorded ? 500m : null, (await OfferAsync(seed, "A-M")).LastSentSalePrice);
+        // A link that did not wait for its listing is not this read's to settle.
+        Assert.Null((await OfferAsync(seed, "A-S")).LastSentSalePrice);
+        Assert.Equal(!recorded, (await RetryDraftAsync(seed)).Lines.Single(x => x.VariantId == seed.Variants["A-M"]).PriceHeld);
+    }
+
+    // The offer's record and its model row stand or fall together: a model that cannot be written leaves neither, the approval's
+    // transaction goes on, and the price stays held.
+    [PostgreSqlFact]
+    public async Task AModelRowThatCannotBeWritten_LeavesNothingRecorded_AndTheApprovalStands()
+    {
+        var model = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10))
+        {
+            Mirror = true,
+            MirrorStep = async (connection, transaction, token) => { await using var fault = new NpgsqlCommand("SELECT 1/0", connection, transaction); await fault.ExecuteScalarAsync(token); }
+        };
+        using var _ = PostgreSqlTenantIsolationFixture.UseService(model);
+        var seed = await SeedAsync("TRENDYOL");
+        await PublishCardAAsync(seed, "TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.ChannelListingProfiles.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastRejectionCode, "SAVED"));
+            Assert.Equal(0, await CreatedOfferPrices.RecordAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, seed.CardA, CreateHash, [new(seed.Variants["A-S"]), new(seed.Variants["A-M"])], CancellationToken.None));
+            await transaction.CommitAsync();
+        }
+        Assert.Equal(1, model.MirrorFailures);
+        await using var after = fixture.CreateContext();
+        Assert.Equal("SAVED", (await after.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id)).LastRejectionCode);
+        var offer = await OfferAsync(seed, "A-M");
+        Assert.Null(offer.LastSentSalePrice);
+        Assert.Null(offer.LastPriceHash);
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.True(line.PriceHeld));
+    }
+
+    // n11 end to end: the task answers the stock codes accepted, the create queues its approval check, and the check that reads them
+    // approved records the prices.
+    [PostgreSqlFact]
+    public async Task AnN11Create_IsRecordedByItsOwnApprovalCheck()
+    {
+        var seed = await SeedAsync("N11");
+        await PublishCardAAsync(seed, "N11");
+        var tenantId = seed.Run.Tenant.Id;
+        IntegrationJob create;
+        List<string> skus;
+        await using (var db = fixture.CreateContext())
+        {
+            create = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate);
+            await db.JobVariantResults.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && (x.VariantId == seed.Variants["A-S"] || x.VariantId == seed.Variants["A-M"])).ExecuteDeleteAsync();
+            await db.ChannelListingVariants.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "CREATE_SUBMITTED"));
+            await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "CREATE_SUBMITTED"));
+            skus = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.ProductId == seed.CardA).Select(x => x.Sku).ToListAsync();
+        }
+        var port = new GoldenMarketplace();
+        port.Answers["products.GetOperation"] = _ => AdapterResult<RemoteOperationStatus>.Success(new("create-op", "COMPLETED", [.. skus.Select(sku => new RemoteOperationLine(sku, true, null, null, false))]));
+        port.Answers["products.GetPublicationStatus"] = args => AdapterResult<RemotePublicationStatus>.Success(new((string)args[0]!, "APPROVED", "n11-product", (string)args[0]!, null, "{}"));
+        await seed.Run.RunAsync("n11-create", MarketplaceJobTypes.ProductCreate, port, create.PayloadJson, create.Id);
+        Assert.Null((await OfferAsync(seed, "A-M")).LastSentSalePrice);
+        IntegrationJob approval;
+        await using (var db = fixture.CreateContext())
+            approval = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+
+        var result = await seed.Run.RunAsync("n11-approval", MarketplaceJobTypes.ProductApprovalReconcile, port, approval.PayloadJson, approval.Id);
+
+        Assert.Equal(JobCompletionKind.Succeeded, result.Kind);
+        foreach (var key in new[] { "A-S", "A-M" })
+        {
+            var offer = await OfferAsync(seed, key);
+            Assert.Equal((500m, 600m, 3m), (offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentQuantity));
+            Assert.Equal(await LinkIdAsync(seed, key), offer.LastSentCode);
+        }
+        Assert.All((await RetryDraftAsync(seed)).Lines, line => Assert.False(line.PriceHeld));
     }
 }

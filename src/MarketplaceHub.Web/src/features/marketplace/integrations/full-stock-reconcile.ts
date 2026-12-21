@@ -163,7 +163,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     glyph: 'partial',
     issue: true,
     ownerWaits: true,
-    ownerAction: 'Göndermek için Şimdi Çalıştır’da Tam Gönderim’i seçin.',
+    ownerAction: 'Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise mağazanın bütün stok ve fiyatlarını gönderir.',
     detail: ptt ? `${count(held)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderildi.`
   }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with

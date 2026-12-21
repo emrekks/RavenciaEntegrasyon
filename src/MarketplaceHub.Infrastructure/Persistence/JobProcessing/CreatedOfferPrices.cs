@@ -18,6 +18,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - the create job of exactly this publication (its payload hash) carried a price for the variant, and the marketplace accepted it:
 //   the job's answer named the variant accepted, or (Pazarama: a finished batch names no accepted code) the approval read itself
 //   shows the marketplace holding that price. A refused or already existing barcode is never recorded;
+// - Hepsiburada always needs a listing read that shows the price: it accepts a create whose price is out of its range or badly
+//   formatted and opens the listing at price 0, stock 0 (hepsiburada-api-son.md :548-558), and names no warning for the first
+//   case. The read that first sees the listing records it (RecordSeenAsync); until then the link takes no send anyway;
+// - PTT AVM's proof is the family's answer: its tracking result may hold one row under the model barcode and no row per variant
+//   (PttAvmProductPayloadRules.FamilyResultLines), and names none of them; the approval read then lists the variant itself;
 // - a read that shows a price shows this one;
 // - no price of the offer was recorded, marked or sent since: a newer send is never overwritten;
 // - the price in force is still the one the create carried. A price changed in the panel meanwhile was never sent: it stays held as
@@ -27,22 +32,22 @@ internal static class CreatedOfferPrices
 {
     internal readonly record struct Carried(decimal Sale, decimal? List, decimal? Quantity);
 
-    // A variant the marketplace answered live, with what the read showed of it (null: the read names no price).
-    internal sealed record Approved(Guid VariantId, string? ReadJson = null);
+    // A variant the marketplace answered live, with the prices the read showed (null: the read names no price).
+    internal sealed record Approved(Guid VariantId, decimal? ReadSale = null, decimal? ReadList = null);
 
     // How a marketplace's create payload names a variant and its values, the code its price/stock sends go by, whether one request
-    // carries the whole model family for several cards' jobs, and how its approval read names the price.
+    // carries the whole model family for several cards' jobs, and whether only a read that shows the price proves it was taken.
     private sealed record Shape(Func<string, IEnumerable<(string? Key, Carried Values)>> Read, Func<ChannelListingVariant, string?> Key,
-        Func<ChannelListingVariant, MarketplaceVariantLink, string?> SendCode, bool SharedSend = false, Func<string, (decimal? Sale, decimal? List)>? ReadPrice = null);
+        Func<ChannelListingVariant, MarketplaceVariantLink, string?> SendCode, bool SharedSend = false, bool ProvenByReadOnly = false);
 
     private static readonly Dictionary<string, Shape> Shapes = new(StringComparer.Ordinal)
     {
         [PlatformCodes.Trendyol] = new(json => Items(json, "items", "barcode", "salePrice", "listPrice", "quantity"), listing => listing.ExternalBarcode, (listing, link) => link.ExternalBarcode ?? listing.ExternalBarcode),
-        [PlatformCodes.Hepsiburada] = new(HepsiburadaItems, listing => listing.ExternalSku, (listing, _) => listing.ExternalBarcode),
+        [PlatformCodes.Hepsiburada] = new(HepsiburadaItems, listing => listing.ExternalSku, (listing, _) => listing.ExternalBarcode, ProvenByReadOnly: true),
         [PlatformCodes.N11] = new(json => Items(json, "payload.skus", "stockCode", "salePrice", "listPrice", "quantity"), listing => listing.ExternalSku, (_, link) => link.ExternalId),
-        [PlatformCodes.Pazarama] = new(json => Items(json, "products", "code", "salePrice", "listPrice", "stockCount"), listing => listing.ExternalBarcode, (_, link) => link.ExternalId, ReadPrice: PazaramaReadPrice),
+        [PlatformCodes.Pazarama] = new(json => Items(json, "products", "code", "salePrice", "listPrice", "stockCount"), listing => listing.ExternalBarcode, (_, link) => link.ExternalId),
         [PlatformCodes.PttAvm] = new(PttAvmItems, listing => listing.ExternalBarcode, (_, link) => link.ExternalId, SharedSend: true),
-        [PlatformCodes.Shopify] = new(ShopifyItems, listing => listing.ExternalSku, (listing, link) => link.ExternalBarcode ?? listing.ExternalBarcode, SharedSend: true)
+        [PlatformCodes.Shopify] = new(ShopifyItems, listing => listing.ExternalSku, (listing, link) => link.ExternalBarcode ?? listing.ExternalBarcode)
     };
 
     // Saves the caller's approval and records the prices in one transaction (the caller's own when it has one).
@@ -93,10 +98,14 @@ internal static class CreatedOfferPrices
         var pricedSince = (await db.PriceStockSendLogs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && x.NewSalePrice != null && x.CreatedAt >= submittedAt)
             .Select(x => x.OfferId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
-        var siblings = shape.SharedSend ? await SharedSendsAsync(db, tenantId, connectionId, job.Id, operationId, job.CreatedAt, shape, cancellationToken) : [];
-        var reads = approved.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First().ReadJson);
+        var siblings = shape.SharedSend ? await SharedSendsAsync(db, tenantId, connectionId, productId, job.Id, job.CreatedAt, operationId, shape, cancellationToken) : [];
+        var reads = approved.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var missing = ProductBatchResultPolicy.MissingReason(MarketplaceDisplayNames.Of(platformCode, platformCode));
 
+        // The offer's own record and its model row stand or fall together: the first-price rule asks both, so one without the other
+        // would leave a price that reads as sent and is held all the same, with nothing left to complete it.
+        var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("CreatedOfferPrices records inside the approval's transaction.");
+        await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
         var recorded = new List<OfferWriteModel.CreatedSend>();
         foreach (var offer in offers)
         {
@@ -107,7 +116,8 @@ internal static class CreatedOfferPrices
             if (siblings.Any(sent => sent.TryGetValue(key, out var other) && (other.Sale != values.Sale || other.List != values.List))) continue;
             var code = shape.SendCode(listing, link)?.Trim();
             if (string.IsNullOrEmpty(code) || offer.LastSentCode is not null && !string.Equals(offer.LastSentCode, code, StringComparison.Ordinal)) continue;
-            var (readSale, readList) = reads[offer.VariantId] is { } json && shape.ReadPrice is { } readPrice ? readPrice(json) : (null, null);
+            var (_, readSale, readList) = reads[offer.VariantId];
+            if (shape.ProvenByReadOnly && readSale is null) continue;
             var accepted = answer.Status == JobVariantResultPolicy.Sent
                 || answer.Status == JobVariantResultPolicy.Pending && string.Equals(answer.Reason, missing, StringComparison.Ordinal) && readSale is not null;
             if (!accepted || readSale is not null && readSale != values.Sale || readList is not null && values.List is not null && readList != values.List) continue;
@@ -131,19 +141,49 @@ internal static class CreatedOfferPrices
                     .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
             if (written == 1) recorded.Add(new(offer.Id, code, values.Sale, recordedList, first ? values.Quantity : null));
         }
-        if (recorded.Count > 0) await OfferWriteModel.Of(db).RecordCreatedAsync(db, tenantId, job.Id, recorded, submittedAt, cancellationToken);
+        if (recorded.Count > 0 && !await OfferWriteModel.Of(db).RecordCreatedAsync(db, tenantId, job.Id, recorded, submittedAt, cancellationToken))
+        {
+            await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None);
+            return 0;
+        }
+        await transaction.ReleaseSavepointAsync(Savepoint, cancellationToken);
         return recorded.Count;
     }
 
-    // PTT AVM and Shopify write a model family once: the cards' other jobs follow that send (the same operation id) with a body of
-    // their own that was never sent. Which of them went is not kept, so all must agree on a variant's price.
-    private static async Task<List<Dictionary<string, Carried>>> SharedSendsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, string operationId, DateTimeOffset createdAt, Shape shape, CancellationToken cancellationToken)
+    private const string Savepoint = "created_offer_prices";
+
+    // The links that waited for their Hepsiburada listing and that this read shows for the first time (VariantLinkBookkeeping): each
+    // with its variant and the listing's price, checked against the create its listing state names.
+    public static async Task RecordSeenAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Approved> seen, CancellationToken cancellationToken)
     {
+        var variantIds = seen.Select(x => x.VariantId).ToArray();
+        var sends = await (from state in db.MarketplaceListingStates.AsNoTracking()
+                           join variant in db.ProductVariants.AsNoTracking() on new { state.TenantId, state.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
+                           where state.TenantId == tenantId && state.ConnectionId == connectionId && state.PayloadHash != null && variantIds.Contains(state.VariantId)
+                           select new { variant.ProductId, PayloadHash = state.PayloadHash!, state.VariantId }).ToListAsync(cancellationToken);
+        var reads = seen.ToLookup(x => x.VariantId);
+        foreach (var send in sends.GroupBy(x => (x.ProductId, x.PayloadHash)))
+            await RecordAsync(db, tenantId, connectionId, send.Key.ProductId, send.Key.PayloadHash, [.. send.Select(x => reads[x.VariantId].First())], cancellationToken);
+    }
+
+    // PTT AVM takes a model family once: the cards' other jobs follow that send (the same operation id) with a body of their own that
+    // was never sent. Which of them went is not kept, so all must agree on a variant's price. Only the jobs of the family's cards are
+    // looked up, by their key's prefix (IX_jobs_TenantId_JobType_JobDedupKey_prefix; a retired key keeps it), not every
+    // create of the connection. Shopify needs none of it: a job follows only a send of its own payload hash, prices included.
+    private static async Task<List<Dictionary<string, Carried>>> SharedSendsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid cardId, Guid jobId, DateTimeOffset createdAt, string operationId, Shape shape, CancellationToken cancellationToken)
+    {
+        var productIds = await ProductJobService.FamilyProductIdsAsync(db, tenantId, cardId, cancellationToken);
         var (from, to) = (createdAt.AddDays(-1), createdAt.AddDays(1));
-        var payloads = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductCreate && x.Id != jobId && x.CreatedAt >= from && x.CreatedAt <= to)
-            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
-        return [.. payloads.Select(Payload).Where(x => x is not null && x.ExternalOperationId == operationId).Select(x => Read(shape, x!.PayloadJson))];
+        var sends = new List<Dictionary<string, Carried>>();
+        foreach (var productId in productIds)
+        {
+            var prefix = $"product-create:{connectionId:N}:{productId:N}:";
+            var payloads = await db.IntegrationJobs.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(prefix) && x.Id != jobId && x.CreatedAt >= from && x.CreatedAt <= to)
+                .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
+            sends.AddRange(payloads.Select(Payload).OfType<ProductPublicationJobPayload>().Where(x => string.Equals(x.ExternalOperationId, operationId, StringComparison.Ordinal)).Select(x => Read(shape, x.PayloadJson)));
+        }
+        return sends;
     }
 
     private static ProductPublicationJobPayload? Payload(string json)
@@ -194,6 +234,22 @@ internal static class CreatedOfferPrices
         using var document = JsonDocument.Parse(json);
         return [.. Array(Property(document.RootElement, "variants")).Select(item => (Text(item, "sku"),
             new Carried(RemoteJson.Decimal(item, "price") ?? 0m, RemoteJson.Decimal(item, "compareAtPrice") ?? RemoteJson.Decimal(item, "price"), RemoteJson.NumberDecimal(item, "inventoryQuantity"))))];
+    }
+
+    // What a listing page shows of a marketplace id: its prices, none when the page does not name them or names the id with two.
+    internal static Approved Listed(Guid variantId, string externalId, IReadOnlyList<RemoteCatalogProduct> page)
+    {
+        var prices = page.Where(product => !product.IsPendingApproval).SelectMany(product => product.Variants)
+            .Where(variant => string.Equals(variant.ExternalVariantId?.Trim(), externalId, StringComparison.Ordinal))
+            .Select(variant => (variant.SalePrice, variant.ListPrice)).Distinct().ToList();
+        return prices.Count == 1 ? new(variantId, prices[0].SalePrice, prices[0].ListPrice) : new(variantId);
+    }
+
+    // What an approval's status answer shows. Only Pazarama's names the prices: another marketplace's raw text is not read.
+    internal static Approved Read(Guid variantId, string platformRead, bool namesPrices)
+    {
+        var (sale, list) = namesPrices ? PazaramaReadPrice(platformRead) : (null, null);
+        return new(variantId, sale, list);
     }
 
     // The approved and unapproved lists name the prices as numbers, or as {"value": …} (PazaramaProductMapper).

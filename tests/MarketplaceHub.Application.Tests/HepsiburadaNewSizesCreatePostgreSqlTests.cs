@@ -56,8 +56,8 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.False(MarketplaceVariantLinkHealth.IsBroken(link.HealthStatus));
     }
 
-    // Owner question of 22 Dec 2026 (CreatedOfferPrices): the approval that puts the new size on sale records the price its own
-    // create carried as sent; the size already on sale, which that create did not carry, keeps nothing recorded.
+    // Owner question of 22 Dec 2026 (CreatedOfferPrices): the first listing read that shows the new size at the price its own create
+    // carried records that price as sent; the size already on sale, which that create did not carry, keeps nothing recorded.
     [PostgreSqlFact]
     public async Task ANewSizeHepsiburadaMatched_HasItsCreatePriceRecordedAsSent()
     {
@@ -81,6 +81,14 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         }
 
         await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+        await using (var db = fixture.CreateContext())
+        {
+            // The approval says the product matched, not which price its listing took.
+            Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), offer => Assert.Null(offer.LastSentSalePrice));
+            var listing = new RemoteCatalogProduct("HBCV-NEW-P", null, "Kazak", "", null, null, null, null, [],
+                [new("HBCV-NEW-P", seed.NewSku, null, null, new Dictionary<string, string>(), false, 975.5m, 975.5m, 10m, 4m, "TRY", "{}")], "{}");
+            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(seed.TenantId, seed.ConnectionId, [listing], CancellationToken.None);
+        }
 
         await using var after = fixture.CreateContext();
         var offers = await after.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.VariantId);

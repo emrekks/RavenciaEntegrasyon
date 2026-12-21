@@ -69,7 +69,7 @@ internal static class OwnCreatedListingLinks
         var linkedVariants = linked.Select(x => x.VariantId).ToHashSet();
         var takenIds = linked.Select(x => x.ExternalId).ToHashSet(StringComparer.Ordinal);
         var made = new List<Guid>();
-        var created = new List<(Guid ProductId, string PayloadHash, Guid VariantId)>();
+        var created = new List<(Guid ProductId, string PayloadHash, Guid VariantId, string HbSku)>();
         foreach (var group in rows.GroupBy(x => x.Listing.ExternalSku!.Trim(), StringComparer.Ordinal))
         {
             // Exactly one listing row of the connection with that stock code (any status), and it is the panel's own create.
@@ -96,7 +96,7 @@ internal static class OwnCreatedListingLinks
                 state.ActualStatus = "LIVE";
                 state.LastRejectionCode = null;
                 state.BumpVersion();
-                if (state.PayloadHash is { } payloadHash) created.Add((group.Single().ProductId, payloadHash, listing.VariantId));
+                if (state.PayloadHash is { } payloadHash) created.Add((group.Single().ProductId, payloadHash, listing.VariantId, hbSku));
             }
             takenIds.Add(hbSku);
             linkedVariants.Add(listing.VariantId);
@@ -107,7 +107,7 @@ internal static class OwnCreatedListingLinks
         {
             await db.SaveChangesAsync(cancellationToken);
             foreach (var send in created.GroupBy(x => (x.ProductId, x.PayloadHash)))
-                await CreatedOfferPrices.RecordAsync(db, tenantId, connectionId, send.Key.ProductId, send.Key.PayloadHash, [.. send.Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
+                await CreatedOfferPrices.RecordAsync(db, tenantId, connectionId, send.Key.ProductId, send.Key.PayloadHash, [.. send.Select(x => CreatedOfferPrices.Listed(x.VariantId, x.HbSku, page))], cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         }
         await CloseSettledApprovalChecksAsync(db, tenantId, connectionId, [.. rows.Where(x => made.Contains(x.Listing.VariantId)).Select(x => x.Listing.ProfileId).Distinct()], now, cancellationToken);

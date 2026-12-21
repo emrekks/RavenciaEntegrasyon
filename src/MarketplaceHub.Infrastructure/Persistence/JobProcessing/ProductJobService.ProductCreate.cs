@@ -676,7 +676,9 @@ internal sealed partial class ProductJobService
             PttAvmProductPayloadRules.AcceptedFamilyBarcodes(jobs.Where(x => x.Status == JobStatus.Succeeded).Select(x => x.PayloadJson), publicationHash));
     }
 
-    internal async Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken)
+    internal Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) => FamilyProductIdsAsync(db, tenantId, productId, cancellationToken);
+
+    internal static async Task<List<Guid>> FamilyProductIdsAsync(AppDbContext db, Guid tenantId, Guid productId, CancellationToken cancellationToken)
     {
         var card = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => new { x.BrandId, x.FamilyId }).SingleOrDefaultAsync(cancellationToken);
         var brandId = card?.BrandId;
