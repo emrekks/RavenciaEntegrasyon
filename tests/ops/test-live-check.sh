@@ -227,7 +227,71 @@ status=0
 out="$(live status)" || status=$?
 rm -f "$fake/exit"
 assert_eq 1 "$status" "a failed read fails the check"
-assert_eq "live check failed: the read-only request exited with 255" "$out" "and prints its exit status only, never ssh's error text"
+assert_eq "live check failed: the read-only request exited with 255 (other)" "$out" "and prints its exit status and an error class only, never ssh's error text"
+
+# --- ssh's error classes and a runner that never reaches the server ----------------------------------------------------------
+# 21 Dec 2026: a Ship run's Live step failed all 30 tries with exit 255 while the release was live; some GitHub runners never
+# get a TCP answer from the host's port 22. The error is printed as a class, its text never (it may name the host or a user).
+cat > "$work/prod-logs-ssh" <<'EOF2'
+#!/usr/bin/env bash
+echo "prod-logs $*" >> "$FAKE_LIVE/calls.log"
+# answer-first: the first call answers with the images, every later one fails as ssh does.
+if [[ -f "$FAKE_LIVE/answer-first" ]]; then rm -f "$FAKE_LIVE/answer-first"; cat "$FAKE_LIVE/images"; exit 0; fi
+printf '%s\n' "$(cat "$FAKE_LIVE/ssh-error")" "Ayşe Yılmaz ravencia-ro@203.0.113.9" >&2
+exit 255
+EOF2
+ssh_live() { LIVE_CHECK_PROD_LOGS="$work/prod-logs-ssh" live "$@"; }
+while IFS='|' read -r text class; do
+  printf '%s\n' "$text" > "$fake/ssh-error"
+  status=0
+  out="$(ssh_live status)" || status=$?
+  assert_eq "live check failed: the read-only request exited with 255 ($class)" "$out" "ssh error class: $class"
+  never_printed "$out" "($class: the text is not printed)"
+  [[ "$out" != *203.0.113.9* ]] || fail "($class: the address is not printed)"
+done <<'CLASSES'
+Host key verification failed.|host key verification failed
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @|host key verification failed
+ravencia-ro@203.0.113.9: Permission denied (publickey).|permission denied (publickey)
+ssh: connect to host 203.0.113.9 port 22: Connection timed out|connection timed out
+Connection timed out during banner exchange|connection timed out
+ssh: connect to host 203.0.113.9 port 22: Connection refused|connection refused
+ssh: connect to host 203.0.113.9 port 22: No route to host|no route to host
+ssh: Could not resolve hostname example.invalid: Name or service not known|could not resolve
+Load key "/home/runner/work/_temp/ravencia_ro": error in libcrypto|other
+CLASSES
+
+# A runner whose path is dead: after 4 failed reads of the same class the wait stops instead of running out its 30 tries.
+printf '%s\n' "marketplacehub-edge:manual-aaaaaaaaaaaa" "marketplacehub-app:manual-aaaaaaaaaaaa" "marketplacehub-app:manual-aaaaaaaaaaaa" > "$fake/images"
+echo "ssh: connect to host 203.0.113.9 port 22: Connection timed out" > "$fake/ssh-error"
+: > "$fake/calls.log"
+status=0
+out="$(ssh_live images --expect "$new" --tries 30)" || status=$?
+assert_eq 1 "$status" "no read answered and Deploy not verified: not live"
+assert_contains "$out" "live check: 4 reads in a row failed (connection timed out); this runner does not reach the server, the wait stops" "the wait stops after 4 reads that never connected"
+assert_contains "$out" "not live yet: no answer (read-only check unreachable: connection timed out)" "and says why it is not called live"
+assert_eq 4 "$(grep -c '^prod-logs images$' "$fake/calls.log")" "(4 tries, not 30)"
+# With --deploy-verified (the Ship workflow's Deploy run succeeded) the same runner ends live, with the reason.
+: > "$fake/calls.log"
+status=0
+out="$(ssh_live images --expect "$new" --tries 30 --deploy-verified)" || status=$?
+assert_eq 0 "$status" "Deploy verified and the read-only check unreachable: live"
+assert_contains "$out" "live (deploy verified; read-only check unreachable: connection timed out)" "with the deploy-verified live line"
+never_printed "$out" "the unreachable wait prints no error text"
+# A read that answered and showed another release outweighs the deploy: not live, whatever later reads say.
+printf '%s\n' "marketplacehub-edge:manual-cccccccccccc" "marketplacehub-app:manual-cccccccccccc" "marketplacehub-app:manual-cccccccccccc" > "$fake/images"
+touch "$fake/answer-first"
+status=0
+out="$(ssh_live images --expect "$new" --tries 30 --deploy-verified)" || status=$?
+assert_eq 1 "$status" "a read that showed another release is not overruled by the deploy"
+assert_contains "$out" "not live yet: marketplacehub-edge:manual-cccccccccccc" "it ends not live, naming the release it read"
+assert_not_contains "$out" "deploy verified" "(no deploy-verified line then)"
+# An unclassified error does not stop the wait early (it may be passing), it only runs out the tries.
+echo "something else" > "$fake/ssh-error"
+: > "$fake/calls.log"
+status=0
+out="$(ssh_live images --expect "$new" --tries 6 --deploy-verified)" || status=$?
+assert_eq 6 "$(grep -c '^prod-logs images$' "$fake/calls.log")" "an error of class other does not stop the wait early"
+assert_contains "$out" "live (deploy verified; read-only check unreachable: other)" "and ends deploy-verified when no read answered"
 
 # --- the allow-list --------------------------------------------------------------------------------------------------------
 # Read as text (no YAML library on the runner): the dispatch's choice lists, the action's case labels and the run: blocks.
