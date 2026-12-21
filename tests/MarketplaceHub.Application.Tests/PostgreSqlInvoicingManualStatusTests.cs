@@ -725,6 +725,107 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
         }
     }
 
+    // A stored draft's lines are read in the preview's order (the marketplace's line numbers) for the drift comparison:
+    // only this invoice's lines, arranged by this order's lines; lines of the same order line keep their saved sequence;
+    // a line without an order line, or pointing at another order's line, goes last (no order line first). Nothing is written.
+    [PostgreSqlFact]
+    public async Task StoredInPreviewOrder_ReadsThisInvoicesLinesInTheMarketplaceOrder()
+    {
+        var seed = NewSeed("stored-preview-order", "TRENDYOL", null);
+        var invoice = NewInvoice(seed, InvoiceStatus.Draft);
+        var other = NewInvoice(seed, InvoiceStatus.Draft);
+        // Another invoice of the same tenant and order (the unique index holds one sale invoice per order).
+        other.SequencePurpose = "OTHER";
+        other.OrderFiscalGuarded = false;
+        other.InvoiceNumber = null;
+        other.ExternalReference = null;
+        var lineFirst = Guid.CreateVersion7();
+        var lineSecond = Guid.CreateVersion7();
+        var lineLast = Guid.CreateVersion7();
+        var foreignOrderLine = Guid.CreateVersion7();
+        var foreignOrderId = Guid.CreateVersion7();
+        OrderLine NewOrderLine(Guid id, Guid orderId, string externalLineId) => new()
+        {
+            Id = id,
+            TenantId = seed.Tenant.Id,
+            OrderId = orderId,
+            ExternalLineId = externalLineId,
+            Sku = "SKU-" + externalLineId,
+            TitleSnapshot = "Ürün " + externalLineId,
+            OrderedQuantity = 1,
+            UnitPrice = 10m,
+            VatRate = 20m,
+            RawStatus = "Delivered",
+            Version = 1
+        };
+        InvoiceLine Stored(Invoice owner, Guid? orderLine, int sequence, string name) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.Tenant.Id,
+            InvoiceId = owner.Id,
+            OrderLineId = orderLine,
+            LineSequence = sequence,
+            DescriptionSnapshot = name,
+            UnitSnapshot = "ADET",
+            Quantity = 1m,
+            UnitPrice = 10m,
+            VatRate = 20m,
+            VatAmount = 2m,
+            LineTotal = 12m
+        };
+        await SeedAsync(seed, db =>
+        {
+            db.Invoices.AddRange(invoice, other);
+            db.Orders.Add(new Order
+            {
+                Id = foreignOrderId,
+                TenantId = seed.Tenant.Id,
+                ConnectionId = seed.Marketplace.Id,
+                ExternalOrderId = "foreign-order",
+                OrderNumber = "foreign-order",
+                Currency = "TRY",
+                GrossAmount = 1m,
+                NetAmount = 1m,
+                OrderedAt = fixture.Now.AddDays(-3),
+                LastRemoteModifiedAt = fixture.Now.AddDays(-3),
+                CustomerSnapshotJson = "{}",
+                ShipmentAddressSnapshotJson = "{}",
+                InvoiceAddressSnapshotJson = "{}",
+                DerivedStatus = "DELIVERED",
+                CreatedAt = fixture.Now,
+                UpdatedAt = fixture.Now,
+                Version = 1
+            }.Derived());
+            // Marketplace line numbers 3 < 20 < 100 (not text order); the foreign order's line "1" would sort first if it were trusted.
+            db.OrderLines.AddRange(NewOrderLine(lineFirst, seed.Order.Id, "3"), NewOrderLine(lineSecond, seed.Order.Id, "20"),
+                NewOrderLine(lineLast, seed.Order.Id, "100"), NewOrderLine(foreignOrderLine, foreignOrderId, "1"));
+        });
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.InvoiceLines.AddRange(
+                    Stored(invoice, lineLast, 1, "A-100"),
+                    Stored(invoice, lineSecond, 2, "B-20 first"),
+                    Stored(invoice, lineSecond, 3, "B-20 second"),
+                    Stored(invoice, lineFirst, 4, "C-3"),
+                    Stored(invoice, foreignOrderLine, 5, "foreign"),
+                    Stored(invoice, null, 6, "no order line"),
+                    Stored(other, lineFirst, 1, "other invoice"));
+                await db.SaveChangesAsync();
+            }
+
+            await using var read = fixture.CreateContext();
+            var lines = await InvoiceLineArrangement.StoredInPreviewOrderAsync(read, invoice, CancellationToken.None);
+            Assert.Equal(["C-3", "B-20 first", "B-20 second", "A-100", "no order line", "foreign"], lines.Select(line => line.DescriptionSnapshot));
+            Assert.All(lines, line => Assert.Equal(invoice.Id, line.InvoiceId));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private Invoice NewInvoice(Seed seed, InvoiceStatus status) => new()
     {
         Id = Guid.CreateVersion7(),
