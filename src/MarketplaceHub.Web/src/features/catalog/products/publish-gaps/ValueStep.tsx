@@ -6,7 +6,8 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { UiIcon } from '../../../../shared/components'
 import { locative } from '../../../../shared/job-outcome'
 import { ValuePicker, pickerOptions, type PickerOption } from '../../../marketplace/mappings/ValuePicker'
-import { planDirectReferenceValues } from '../../../marketplace/attribute-value-mapping'
+import { planWithStoreUsage } from '../../../marketplace/attribute-value-mapping'
+import { readUsedValueIds } from '../../../marketplace/mappings/value-field-queries'
 import { rankValueCandidates } from '../../value-mapping-suggestions'
 import { CategoryPath, GapNote, StepSave, type GapStore } from './GapParts'
 import { categoriesText, count, valuesSavedText, yourValueText } from './gap-texts'
@@ -85,10 +86,13 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
   const unchosen = values.filter(gap => !keptFor(work.choices, gap) && keptFor(work.saved, gap) !== true)
   async function matchSameNames() {
     setMatching(true); setMatched(null); setOpened(true)
+    let listRead = false
     try {
       const all = toList(await client.fetchQuery(listQuery))
+      listRead = true
       const options = offered ? all.options.filter(option => offered.has(option.value)) : all.options
-      const plan = planDirectReferenceValues(unchosen.map(gap => ({ id: gap.key, value: gap.valueLabel })), options.map(option => ({ externalId: option.value, name: option.label })))
+      const plan = await planWithStoreUsage(unchosen.map(gap => ({ id: gap.key, value: gap.valueLabel })), options.map(option => ({ externalId: option.value, name: option.label })),
+        undefined, () => readUsedValueIds(client, connectionId, externalAttributeId))
       const byKey = new Map(unchosen.map(gap => [gap.key, gap]))
       for (const item of plan.mappings) {
         const gap = byKey.get(item.localId)
@@ -98,7 +102,7 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
         ? { text: `${count(plan.mappings.length)} değer aynı adlı ${store.name} değeriyle seçildi; kontrol edip Kaydet’e basın.`, tone: 'info' }
         : { text: `Aynı adlı ${store.name} değeri bulunamadı; değerleri listeden seçin.`, tone: 'info' })
     } catch {
-      setMatched({ text: `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.`, tone: 'error' })
+      setMatched({ tone: 'error', text: listRead ? 'Aynı adlı değerler seçilemedi; yeniden deneyin.' : `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.` })
     } finally { setMatching(false) }
   }
   const where = paths && (paths.length === 1 ? <>Kategori: <CategoryPath category={paths[0]} /></> : `Kategori: ${categoriesText(categoryNames)}`)

@@ -85,7 +85,7 @@ public sealed class ShopifyCategoryMappingPostgreSqlTests(PostgreSqlTenantIsolat
         var preview = await service.ExactMatchShopifyCategoriesAsync(seed.Tenant.Id, seed.Connection.Id, false, CancellationToken.None);
         Assert.True(preview.Succeeded, preview.Error?.Message);
         // elbise ↔ Elbise; Etek and Anne Bluz have no type of that name.
-        Assert.Equal((1, 2, 0, false), (preview.Value!.MatchCount, preview.Value.WithoutTypeCount, preview.Value.AmbiguousCount, preview.Value.Applied));
+        Assert.Equal((1, 2, false), (preview.Value!.MatchCount, preview.Value.WithoutTypeCount, preview.Value.Applied));
         Assert.Equal(1, await db.CategoryMappings.CountAsync(x => x.TenantId == seed.Tenant.Id));
 
         var applied = await service.ExactMatchShopifyCategoriesAsync(seed.Tenant.Id, seed.Connection.Id, true, CancellationToken.None);

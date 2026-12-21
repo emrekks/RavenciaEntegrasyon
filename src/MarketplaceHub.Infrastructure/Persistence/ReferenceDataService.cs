@@ -129,8 +129,14 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var scope = string.IsNullOrWhiteSpace(scopeExternalId) ? "" : scopeExternalId.Trim();
         var query = Query(mappingType).AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId);
         // The mapping centre's read-only overview intentionally uses '*' to show
-        // already saved category-scoped mappings before a category is selected.
-        if (scope != "*") query = query.Where(x => x.ScopeExternalId == scope);
+        // already saved category-scoped mappings before a category is selected. "*/{field}" is one field's value mappings in
+        // every category: the values the store already uses there (the panel's choice between same-named values).
+        if (mappingType == "attribute-values" && scope.StartsWith("*/", StringComparison.Ordinal))
+        {
+            var field = scope[1..];
+            query = query.Where(x => x.ScopeExternalId.EndsWith(field));
+        }
+        else if (scope != "*") query = query.Where(x => x.ScopeExternalId == scope);
         var entities = await query.OrderBy(x => x.LocalId).ToListAsync(cancellationToken);
         if (mappingType != "categories" || entities.Count == 0) return ServiceResult<IReadOnlyList<CatalogMappingView>>.Ok(entities.Select(item => Map(item)).ToList());
 
@@ -220,7 +226,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<CatalogMappingView?>();
         var scope = string.IsNullOrWhiteSpace(scopeExternalId) ? "" : scopeExternalId.Trim();
         var query = Query(mappingType).AsNoTracking().Where(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == connectionId && x.ScopeExternalId == scope);
-        if (!string.IsNullOrWhiteSpace(externalId)) query = query.Where(x => x.ExternalId == externalId.Trim());
+        if (!string.IsNullOrWhiteSpace(externalId)) query = query.Where(x => x.ExternalId == externalId);
         var mappings = await query.OrderBy(x => x.ExternalId).Take(2).ToListAsync(cancellationToken);
         if (mappings.Count > 1) return ServiceResult<CatalogMappingView?>.Fail("MAPPING_EXTERNAL_ID_REQUIRED", "Bu panel değerinin birden fazla pazar yeri değeri var; externalId belirtilmelidir.", 409);
         var mapping = mappings.SingleOrDefault();
@@ -272,8 +278,9 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
                 422);
 
         var scope = snapshot.ScopeExternalId;
-        // A Shopify product type is kept exactly as the store holds it: publication sends it back as productType.
-        var externalId = shopifyProductTypes ? external.ExternalId : command.ExternalId.Trim();
+        // The id is kept exactly as the list holds it: a Shopify product type goes back as productType, and Hepsiburada lists values
+        // that differ only by stray spaces ("Pembe", "Pembe       "); trimmed, the second was saved as the first.
+        var externalId = external.ExternalId;
         var mapping = await Query(mappingType).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope && x.ExternalId == externalId, cancellationToken);
         if (mapping is null && mappingType != "attribute-values" && expectedVersion is not null)
         {
@@ -676,7 +683,8 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             .Where(x => x.TenantId == tenantId && x.IsActive && x.IsLeaf && !mappedIds.Contains(x.Id))
             .Select(x => new { x.Id, x.Name })
             .ToListAsync(cancellationToken);
-        var plan = ShopifyProductTypeNames.PlanExactMatches(unmapped.Select(x => (x.Id, x.Name)), productTypes);
+        var usedTypes = await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId).Select(x => x.ExternalId).ToListAsync(cancellationToken);
+        var plan = ShopifyProductTypeNames.PlanExactMatches(unmapped.Select(x => (x.Id, x.Name)), productTypes, usedTypes.ToHashSet(StringComparer.Ordinal));
         if (apply && plan.Matches.Count > 0)
         {
             var now = timeProvider.GetUtcNow();
@@ -701,7 +709,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             }
         }
         return ServiceResult<ShopifyExactCategoryMatchView>.Ok(new(
-            plan.Matches.Count, plan.WithoutTypeCount, plan.AmbiguousCount, apply && plan.Matches.Count > 0,
+            plan.Matches.Count, plan.WithoutTypeCount, apply && plan.Matches.Count > 0,
             plan.Matches.Select(x => new ShopifyExactCategoryMatchItem(x.CategoryId, x.CategoryName, x.ProductType)).ToList()));
     }
 
@@ -710,7 +718,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         if (!await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)) return NotFound<bool>();
         var scope = string.IsNullOrWhiteSpace(scopeExternalId) ? "" : scopeExternalId.Trim();
         var query = Query(mappingType).Where(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == connectionId && x.ScopeExternalId == scope);
-        if (!string.IsNullOrWhiteSpace(externalId)) query = query.Where(x => x.ExternalId == externalId.Trim());
+        if (!string.IsNullOrWhiteSpace(externalId)) query = query.Where(x => x.ExternalId == externalId);
         var candidates = await query.OrderBy(x => x.ExternalId).Take(2).ToListAsync(cancellationToken);
         if (candidates.Count > 1) return ServiceResult<bool>.Fail("MAPPING_EXTERNAL_ID_REQUIRED", "Bu panel değerinin birden fazla pazar yeri değeri var; externalId belirtilmelidir.", 409);
         var mapping = candidates.SingleOrDefault();

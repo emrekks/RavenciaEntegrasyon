@@ -7,8 +7,8 @@ import './value-picker.css'
 import { SearchInput } from '../../../shared/components/SearchInput'
 
 // One marketplace value: its id, its name and the folded name the search compares (matchingKey, worked out once). `short`: what the
-// closed cell shows when the name is a long path (the category itself; the path is its tooltip).
-export type PickerOption = { value: string; label: string; key: string; short?: string }
+// closed cell shows when the name is a long path (the category itself; the path is its tooltip). `hint`: a quiet second line that tells apart values of one name.
+export type PickerOption = { value: string; label: string; key: string; short?: string; hint?: string }
 
 // The whole list is shown when the picker opens (owner, 18 Dec: "değerleri bilmeden yazamam"); past this many rows it asks for letters.
 const shownLimit = 300
@@ -23,7 +23,17 @@ export function alphabetical(options: readonly PickerOption[]) {
 }
 
 export function pickerOptions(items: readonly { externalId: string; name: string }[]): PickerOption[] {
-  return items.map(item => ({ value: item.externalId, label: item.name, key: matchingKey(item.name) }))
+  const listed = new Map<string, number>()
+  const options = items.map(item => ({ value: item.externalId, label: item.name, key: matchingKey(item.name) }))
+  for (const { key } of options) listed.set(key, (listed.get(key) ?? 0) + 1)
+  return options.map(option => { const hint = listed.get(option.key)! > 1 ? twinHint(option) : undefined; return hint ? { ...option, hint } : option })
+}
+
+// What tells a value from another of the same name: its marketplace id; where the id is the name itself (Hepsiburada), its
+// stray spaces.
+function twinHint({ value, label }: { value: string; label: string }) {
+  if (value.trim() !== label.trim()) return `Kimlik ${value}`
+  return label !== label.trim() || /\s{2,}/.test(label) ? 'Fazla Boşluklu Yazım' : undefined
 }
 
 // The search hits, most fitting first: the value itself ("Sarı"), then values starting with it ("Sarı - Beyaz"), then
@@ -41,7 +51,7 @@ export function rankPickerMatches(options: readonly PickerOption[], folded: stri
 // The width the longest name needs on one line (14 px text, the row's and the list's padding): the owner's rule for a field's list.
 function optionsWidth(options: readonly PickerOption[]) {
   let longest = ''
-  for (const option of options) if (option.label.length > longest.length) longest = option.label
+  for (const option of options) for (const text of [option.label, option.hint ?? '']) if (text.length > longest.length) longest = text
   return Math.min(560, Math.ceil(longest.length * 7.4) + 48)
 }
 
@@ -124,7 +134,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   return <>
     <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}
       onClick={() => open ? setOpen(false) : openMenu()} onKeyDown={triggerKeyDown}>
-      <span title={selected?.short ? selected.label : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? 'Listede olmayan değer' : placeholder)}</span>
+      <span title={selected?.short ? selected.label : selected?.hint ? `${selected.label} (${selected.hint})` : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? 'Listede olmayan değer' : placeholder)}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>
@@ -175,7 +185,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
             onClick={
             () => choose(option.value)
           }>
-            {option.label}
+            {option.label}{option.hint && <> <small className="vp-hint">{option.hint}</small></>}
           </button>)
           : <p className="vp-none">Aramaya uyan {noun} yok.</p>)}
         {!notice && matches.length > shownLimit && <p className="vp-none">{(matches.length - shownLimit).toLocaleString('tr-TR')} {noun} daha var; daha fazlası için yazın.</p>}
