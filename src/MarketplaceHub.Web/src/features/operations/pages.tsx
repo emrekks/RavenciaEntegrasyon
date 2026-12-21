@@ -662,9 +662,9 @@ export function JobsPage({ me }: { me: Me }) {
         <div className="jobs-reference-toolbar-actions">
           {/* "Tümü Görüldü" and "Görülenleri Gizle" (owner, 21 Dec 2026): the bulk mark of the filtered unseen
               failures, and the switch that leaves the seen ones out (?gorulen=gizle; off, everything is listed). */}
-          {ackActions.allowed && bulkCount > 0 && <button type="button" className="jobs-ack-bulk" disabled={ackActions.pending} onClick={() => void markMatching(bulkCount)}
+          {ackActions.allowed && bulkCount > 0 && <span className="rr jobs-ack-tools"><button type="button" className="rr-btn jobs-ack-bulk" disabled={ackActions.pending} onClick={() => void markMatching(bulkCount)}
             aria-label={`Seçili filtrelerdeki ${bulkCount} görülmemiş hatayı görüldü olarak işaretle`} title="Seçili filtrelerdeki görülmemiş hataların hepsini görüldü olarak işaretler; işler değişmez.">
-            <UiIcon name="eye" size={16} />Tümü Görüldü <strong>{bulkCount.toLocaleString('tr-TR')}</strong></button>}
+            <UiIcon name="eye" size={16} />Tümü Görüldü <strong>{bulkCount.toLocaleString('tr-TR')}</strong></button></span>}
           <label className="jobs-seen-toggle" title="Görüldü olarak işaretlenen hataları listede göstermez; Hata sayısı değişmez.">
             <input type="checkbox" role="switch" checked={hideSeen} onChange={event => updateView({ hideSeen: event.target.checked })} />Görülenleri Gizle</label>
           <span className="rr ops-psize"><RrPageSize remember="jobs" value={pageSize} sizes={[...jobPageSizes]} onChange={setPageSize} /></span>
