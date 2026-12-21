@@ -75,6 +75,14 @@ Tam deploy'da yeni API kopyası sağlıklı olmazsa (bölüm 10) eski API, worke
 hizmettedir, yalnız şema yenidir. Otomatik geri alma o durumda değişen bir şey bulmaz; migration değiştiyse de stack
 olduğu gibi kalır ve alarm gider.
 
+**GitHub'dan gelen yayın hatası e-postası** (21 Aralık 2026, CI-CD-DEPLOY "Yayın hatası alarmı"): Deploy iş akışı SSH
+bağlandıktan sonra kırmızı olursa panelin alarm e-postası tür+sha başına bir kez gelir. Konu `[Ravencia] Yayın BAŞARISIZ:
+<sha12>` ise sunucudaki dağıtım hatayla bitmiştir: `~/deploy-logs/deploy-*-<sha12>.log`'a bakın, sonra yukarıdaki kurallarla
+ileri düzeltme ya da geri alma. `Yayın doğrulaması BAŞARISIZ` ise dağıtım bitti ama dışarıdan `/health/live` geçmedi:
+önce `/prod-logs status` ve Caddy/API günlükleri (RUNBOOK-OLAY). E-postadaki bağlantı GitHub koşusunu açar. Gönderim
+kaydı sunucuda `~/deploy-logs/alerts.log`. SSH hiç bağlanamadıysa bu e-posta gelmez; o durumu GitHub'ın kendi e-postası
+duyurur ve sunucuda hiçbir şey çalışmamıştır.
+
 Not: Çalışma ağacı (git checkout) geri alınan sürümde kalmaz, son çekilen commit'te kalır; bu
 bilinçlidir — sonraki düzeltme commit'i fast-forward ile gelir.
 
@@ -1011,24 +1019,20 @@ yoksa içerir.
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
 
-## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`)
+## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 
-Kopya (Writes) ve karşılaştırma (Verify) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**
-(kılavuz §2.13: bedeli, ne zaman ödediği, okumanın koruması). Her referans okuması listeyi bağlantıya eskisi gibi yazar, aynı
-işlemde pazaryerinin ortak listesine de kopyalar (`src/MarketplaceHub.Infrastructure/Persistence/SharedReferenceStore.cs` ›
-`CopyAsync`); kopya hata verirse yalnız kendisi geri alınır ve okuma sürer ("Shared reference store: the copy failed …"). Reads
-açıkken yalnız Eşleştirmeler'in marka seçicisi, ortak liste bağlantının listesini tam tuttuğunda ortak depodan okur
-(`SharedReferenceReads.cs`; tutmuyorsa bağlantının kendi listesi); diğer her okuyucu bağlantının listesini okur. Kararlar API günlüğünde
-beş dakikada bir: `/prod-logs logs api --since 24h --grep "Shared reference reads"`.
+Kopya (Writes) 19 Aralık 2026'dan, marka okuyucusu (Reads) 20 Aralık'tan beri kodda varsayılan **açık**; D6'dan (20 Aralık) beri ortak
+listeler yalnız depoya yazılır (aşağıda), D7 bağlantıların eski kopyalarını ve iki marka indeksini kaldırdı (kılavuz §2.13). Okuyucuların
+hepsi listeyi depodan okur (`ReferenceEntries.cs`); marka seçicinin kararları API günlüğünde beş dakikada bir:
+`/prod-logs logs api --since 24h --grep "Shared reference reads"`.
 
 **Açmak / kapatmak (sahibin adımı):** `deploy/secrets/production.env` içine `MARKETPLACEHUB_SHARED_REFERENCE_WRITES`,
-`_VERIFY` ya da `_READS` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
+`_READS` ya da `_CONNECTION_WRITES` = `true` / `false` ve yeniden deploy; satırı silmek kodun varsayılanına döndürür. Compose üçünü de boş
 geçirir; boş ya da okunamayan değer varsayılandır. Doğrulama:
 `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv References__SharedStore__Writes`.
-Bir sorunda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_READS=false` ve yeniden deploy'dur (marka seçici bağlantının listesine döner;
-veri silinmez); sonra gerekirse Writes'ı. Kapatınca
-tablolar kalır, yazılmaz; yeniden açınca bir sonraki okuma farkı yazar. Karşılaştırma worker'da günde bir kez salt okunur çalışır
-(`SharedReferenceVerifier.cs` › `SharedReferenceVerifier`), `/prod-logs logs worker --since 24h --grep "Shared reference"`.
+Bir yazım sorununda ilk adım `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` ve yeniden deploy'dur (aşağıda D6, 1. adım):
+okumalar listeyi bağlantıya da yazar; veri silinmez. Reads kapatılırsa yalnız kendi satırı olan bir bağlantının marka seçicisi o satırları okur;
+satırı olmayan (D6'dan beri hepsi) yine depodan okur. Günlük karşılaştırma (Verify) D7 ile kalktı.
 **Tabloları kaldırmak:** kod geri alma (§2) tabloları bırakır; kimse okumaz, ama geri alınmış kodda "Paneli Sıfırla" hiçbir
 şey silmeden durur ("Sınıflandırılmamış tablo: integration.shared_reference_items …"; `PanelFactoryResetService` canlı şemayı
 okur ve eski kodun envanterinde bu iki tablo yoktur). Bu durum migration'ın `Down`'u çalıştırılana ya da yeni kod geri gelene
@@ -1077,11 +1081,35 @@ Geri dönüş, en hafifinden başlayarak:
    (Canlıda 969 liste, ~1.040.707 satır, birkaç dakika; marka indeksleri D7'ye kadar durduğu için en uzun kısım Trendyol markalarıdır.)
    Ardından gerekirse `MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES=true` (yeni yazılar da bağlantıya gitsin) ve kod geri alma.
 3. **Satırları SQL yerine okumayla geri getirmek.** Kategori ağacı her gün kendi saatinde (06:00-10:00 İstanbul) yeniden okunur; elle:
-   Eşleştirmeler › Kategori Eşleme › Senkronize Et, markalar için Marka Eşleme › Markaları Yenile (Trendyol ~1 saat). Alan ve değer
+   Eşleştirmeler › Kategori Eşleme › (pazaryeri sekmesi) › Senkronize Et, markalar için Eşleştirmeler › Marka Eşleme › Senkronize Et (Trendyol ~1 saat). Alan ve değer
    listeleri yalnız açıldıklarında okunur, bu yüzden kod geri almadan önce 2. adımdaki SQL daha güvenlidir.
 
-D7 (bağlantı başına eski satırların ve marka indekslerinin silinmesi) bu geri dönüşleri değiştirmez: 1. ve 2. adım D7'den sonra da çalışır
-(2. adım bütün güncel listeleri geri yazar).
+**D7: bağlantıların eski kopyaları silindi (migration `20261220160014_DropConnectionCopiesOfSharedReferenceLists`).** D7 yalnız
+ortak deponun **kayıt kayıt aynen** tuttuğu güncel listelerin bağlantı satırlarını siler: aynı pazaryeri, ortam, tür, kapsam, içerik
+karması ve kayıt sayısı, kayıtların hepsi depoda, bağlantıda sayısı kadar satır ve hiçbiri depodakinden hiçbir sütunda
+(`NormalizedName`, `PayloadHash`, `SortOrder` dahil) farklı değil; bir anlık görüntüde tek kayıt tutmazsa o listenin hiçbir satırı
+silinmez. Güncel olmayan anlık görüntüler, Shopify, `RETIRED-`, `PENDING-`, `SUPERSEDED-` kalır. Silmeden önce aynı işlemde
+`integration.shared_reference_lists` SHARE kipinde kilitlenir: o sırada listeyi değiştirecek bir D6 okuması silme bitene kadar bekler.
+Ayrıca `integration.reference_items` üzerindeki iki marka indeksi (`IX_reference_items_brand_name_prefix`, `_trigram`) düşer. 1. ve
+2. adım D7'den sonra da çalışır. D6 kodu satırlı da satırsız da çalışır: kod aynı kalırken D7'yi geri almak gerekmez. D6 öncesi koda
+dönülecekse migration'ın `Down`'unun yaptığını elle yapın (canlı imajlarda `dotnet ef` yoktur), sahibin adımı, sunucuda.
+
+`Down` silinen satırları **değil**, deponun **o anki** sürümünü geri yazar, **yeni kimliklerle** (`gen_random_uuid()`): deponun hâlâ
+anahtar, karma ve sayıyla tuttuğu ve satırı olmayan her güncel anlık görüntüye. D7'den sonra deposundaki listesi değişmiş (başka bir
+okuma onu değiştirmiş) bir anlık görüntü bir şey geri almaz; satırları D7 ile gitmiştir (böyle bir
+anlık görüntü artık güncel değildir: D6 depoda satırsız güncel bir anlık görüntünün okuduğu sürümü değiştirmez); eski kod için o
+listeler bir sonraki okumalarında yeniden yazılır (3. adım).
+
+1. Satırlar: migration dosyasındaki `RestoreCopiesSql` (tekrar çalıştırmak bir şey eklemez) ya da yukarıdaki 2. adımın SQL'i (aynı
+   kural; güncel olmayan, eşlemelerin durduğu anlık görüntüleri de doldurur).
+2. İndeksler: `20261028212555_AddBrandReferenceSearchIndexes.cs` içindeki iki `CREATE INDEX CONCURRENTLY` ifadesi, her biri ayrı ve işlem
+   dışında (`BEGIN` yok); Trendyol'un 825 bin markasıyla birkaç dakika, okuma ve yazmaları bekletmez.
+
+**Silinen yerin diske dönmesi (isteğe bağlı, sahibin adımı).** D7'den sonra `integration.reference_items` ~1 milyon ölü satır tutar
+(canlı 20 Ara: yığın 436 MB, kalan indeksler ~360 MB); autovacuum yeri yeniden kullanılır yapar ama dosya küçülmez. Diske geri vermek için
+sakin bir saatte `VACUUM (FULL, ANALYZE) integration.reference_items;` (tabloda yalnız Shopify ve `RETIRED-` satırları kalır, birkaç
+saniye sürer; o sırada tablo kilitlidir, Eşleştirmeler ve yayın besteleyicileri bekler). Silme ~1 milyon satırlık WAL üretir; WAL
+yedeği (§9a) o saatte büyür.
 
 ## 15. Ürün etiketleri (migration `20261214225637_AddProductTags`)
 

@@ -23,9 +23,13 @@ internal sealed class BrandReferenceReader(AppDbContext db, IConfiguration? conf
         return snapshot.Succeeded ? ServiceResult<ReferenceSliceView>.Ok(snapshot.Value!.Slice([])) : new ServiceResult<ReferenceSliceView>(null, snapshot.Error);
     }
 
-    // Prefix matches come from the (TenantId, SnapshotId, NormalizedName COLLATE "C") index in name order, contains
-    // matches from the trigram index (both partial on BRANDS, migration AddBrandReferenceSearchIndexes), an id from
-    // the unique (TenantId, SnapshotId, ResourceType, ExternalId) index. No query reads the whole snapshot.
+    // A list in the shared store (every shared brand list since D6/D7): prefix matches from its (ListId, NormalizedName COLLATE "C")
+    // index in name order, contains matches from its trigram index (AddSharedReferenceBrandSearchIndexes), an id from its key. A
+    // connection's own rows (a RETIRED- list, a list the store does not hold) lost their two search indexes with D7 (migration
+    // DropConnectionCopiesOfSharedReferenceLists): read through the unique (TenantId, SnapshotId, ResourceType, ExternalId) index; such
+    // a list is small, except a whole brand list a connection keeps while another connection still reads the store's version
+    // (SharedReferenceHolders; never on live with one connection per marketplace), searched without them until the store moves.
+    // No query reads the whole list of the store.
     public async Task<ServiceResult<ReferenceSliceView>> SearchBrandsAsync(Guid tenantId, Guid connectionId, string? query, int? limit, CancellationToken cancellationToken)
     {
         var take = limit is null ? DefaultBrandSearchLimit : Math.Clamp(limit.Value, 1, MaximumBrandSearchLimit);

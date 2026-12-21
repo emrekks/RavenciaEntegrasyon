@@ -54,20 +54,6 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
             + "the shadow now watches the unscoped paths F2 lets through until F5. Before: the clean window restarted after the 19 Dec fix of "
             + "PlatformConnection@JobFailureAlerts.RaiseAsync; 2 unknown pairs on 17 Dec 2026 (IntegrationJob@StockDispatchOrigin.ReadAsync, "
             + "Brand@InventoryService.PreviewStockResendAsync), fixed"),
-        new("shared-reference-store",
-            [Persistence + "SharedReferenceVerifier.cs"],
-            "ARC-010: compares the shared reference store with every connection's own current lists, entry by entry (a daily worker pass, on by code default "
-            + "since 19 Dec 2026, References:SharedStore:Verify); reads only and decides nothing. The store's writer (SharedReferenceStore.cs) and its brand "
-            + "reader (SharedReferenceReads.cs, on by default since 20 Dec 2026, guarded per read) are the store itself and stay",
-            "2.13",
-            "Verify on in production and 0 lists different for at least one full read round (the weekly Trendyol brand read included), and the brand reads "
-            + "served from the store for some days (Shared reference reads line); then the readers of the other kinds move, phase 4 stops the per-connection writes and "
-            + "the verifier is deleted",
-            // Kept 28 Dec 2026, 19 Dec 2026: Writes and Verify turned on by code default (live 0 shared rows until then, no copy or verifier line in 5 days);
-            // the first verifier line comes 20 min after the deploy, the weekly Trendyol brand read (last 18 Dec 17:26Z) about 25 Dec.
-            // 20 Dec 2026: Reads on by code default (first verifier pass 10:13Z: 969 lists, 0 different, 969 not in the store yet).
-            new DateOnly(2026, 12, 28), "Writes and Verify on from 19 Dec 2026, Reads from 20 Dec; by 28 Dec the verifier lines of a week, one weekly brand read "
-            + "and the read decisions show whether the old copies can go (0 different, reads from the store) or what differs"),
         new("save-hook-budgets",
             [Persistence + "SaveHookPolicies.cs"],
             "The failure-policy table and the per-step time budgets of SaveHooks.Pipeline; the budgets are start values, to be tightened by a week of live save_hook.duration readings",

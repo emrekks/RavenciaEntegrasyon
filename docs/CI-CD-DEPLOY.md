@@ -19,6 +19,8 @@ Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayı
    `fast-deploy.sh`'ı SSH bağlantısından bağımsız çalıştırır ve logu `~/deploy-logs/` altına yazar.
 5. İş sonunda `https://panel.ravencia.com/health/live` kontrol edilir (ready/queues dışarıya kapalı,
    bkz. Kenar). Hazırlık (`/health/ready`) sunucu tarafında deploy betiği içinde doğrulanır.
+6. Bağlantı kurulduktan sonra bir tur kırmızı olursa `notify-failure` sunucuya `alert <tür> <sha> <run id>` gönderir ve
+   sunucu panelin alarm e-postasıyla bildirir ("Yayın hatası alarmı" bölümü).
 
 Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `flock` ile sıraya girer.
 
@@ -115,6 +117,7 @@ etkileri, migration'lı sürüm ve doğrulama: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GE
 | SHA, `.hold` içindeki SHA'nın atası/aynısı (geri alınmış sürüm) | deploy yok, `::warning::`, çıkış 0 |
 | `.last-success` SHA'yı içeriyor (ve `redeploy` yok) | "already live", çıkış 0 |
 | SHA, çalışma ağacındaki HEAD'in atası ama `.last-success` içermiyor (daha yeni deploy başarısız olmuş) | **çıkış 1** — ileri düzeltme ya da `rollback.sh` |
+| İstek `alert <tür> <sha> <run id>` (yayın hatası alarmı) | deploy yok, deploy kilidi beklenmez; sabit şablonlu alarm e-postası (tür+sha başına bir kez), çıkış 0; gönderilemezse 1, biçim bozuksa 2 |
 | Diğer | fast-forward + `fast-deploy.sh`; başarıda `.last-success` = SHA, daha yeni bir sürüm `.hold`'u kaldırır |
 
 `.last-success` henüz yoksa (bu betiğin ilk kurulumu) eski kural geçerlidir: HEAD'in atası olan SHA için 0.
@@ -129,8 +132,9 @@ görünmeli. Sağlayıcı (Hostinger) durdurmayı kendi süre sınırından sonr
 süren bir deploy yarıda kesilebilir.
 `releases.tsv` her deploy/geri alma için bir satır tutar (zaman, tür, SHA, imajlar).
 
-**`ci-entrypoint.sh` değiştiğinde** sunucuda bir kez yeniden kurulmalıdır (root'a ait kopya):
-`bash deploy/scripts/install-ci-deploy.sh "$(cat deploy_key.pub)"`.
+**`ci-entrypoint.sh` değiştiğinde** sunucuda bir kez yeniden kurulmalıdır (root'a ait kopya). Anahtar değişmiyorsa
+argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-deploy.sh` (yalnız
+`/usr/local/bin/ravencia-ci-deploy`'u yeniler); yeni anahtarla: `bash deploy/scripts/install-ci-deploy.sh "$(cat deploy_key.pub)"`.
 
 ## Deploy betikleri
 
@@ -213,7 +217,7 @@ bu kural ona engel olmaz).
 | `DEPLOY_USER` | `deploy` (3 Kasım 2026'dan beri; ayrı, kısıtlı kullanıcı, bkz. Güvenlik modeli) |
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
-| `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
+| `ALERT_WEBHOOK_URL` | *(isteğe bağlı)* Validate (main) veya Deploy başarısız olunca sohbet webhook bildirimi; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlanır. Deploy hatası bu secret olmadan da sunucunun alarm e-postasıyla gelir ("Yayın hatası alarmı"); webhook yalnız SSH hiç bağlanamadığında tek ek kanaldır, yoksa orada GitHub'ın kendi e-postası kalır (denetim QA-003/OPS-008) |
 
 Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
 environment'ında durur: "Buluttan yayın ve canlı denetim".
@@ -247,6 +251,47 @@ sunucuda hiçbir şey çalıştırmaz; kurulan bağlantıdan sonraki tur başlam
 içeriyorsa "already live" deyip çıkar. Testler: `tests/ops/test-deploy-ssh-retry.sh` (sahte `ssh`: üç tur zincirinde teslim
 sayısı), `tests/ops/test-ship-deploy-rerun.sh` (sahte `gh`). Not: her iş `environment: production` kullanır; ortama onay
 kuralı eklenirse her tur ayrı onay ister.
+
+
+### Yayın hatası alarmı: sunucunun alarm e-postası (denetim QA-003/OPS-008, 21 Aralık 2026)
+
+`ALERT_WEBHOOK_URL` hiç tanımlanmadığı için başarısız bir Deploy'u yalnız GitHub'ın kendi e-postası duyuruyordu. Sahibin kararı
+("alarm bildirimleri ekli zaten ordan çek"): yeni bir GitHub secret'ı yok; alarm, host alarmlarının (yedek, disk, zamanlayıcılar)
+kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bildirimleri; gönderen Gmail ve alıcılar) gider.
+
+- **Ne zaman:** bir tur, SSH bağlantısı kurulduktan **sonra** kırmızı olduğunda: "Deploy to server" adımı başarısız (ya da
+  zaman aşımıyla iptal) → `deploy-failed`; dağıtım bitti ama "Verify production" (`/health/live`) geçmedi → `verify-failed`.
+  Her tur bunu `alert_kind` iş çıktısıyla bildirir (üç turda aynı ifade); `notify-failure` işinin "Alert through the server"
+  adımı aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
+  (bağlanamazsa 15 sn sonra bir kez daha dener). Adım asla ikinci kez kırmızı olmaz; gönderilemezse `::warning::` yazar.
+- **Sunucu tarafı** (`ci-entrypoint.sh`): istek tam olarak `^alert (deploy-failed|verify-failed|test) [0-9a-f]{40} [1-9][0-9]{0,19}$`
+  olmalı ve en çok 100 karakter; başka her şey (fazla argüman, büyük harf/kısa sha, bilinmeyen tür, `;`, `$(...)`, satır sonu)
+  **çıkış 2** ile reddedilir. Konu ve gövde sabit şablonlardır (Türkçe; tür, kısa/tam sha ve
+  `https://github.com/emrekks/RavenciaEntegrasyon/actions/runs/<id>` bağlantısı); çalıştırıcıdan serbest metin gelmez.
+  Alarm deploy kilidini beklemez (başarısız deploy onu hâlâ tutuyor olabilir), ayrı `~/deploy-logs/.alert-lock` kullanır.
+  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her deploy yenilenir), yoksa repodan
+  çalışır.
+- **Tekrar yok:** tür+sha başına bir e-posta (`~/deploy-logs/alerts/<tür>-<sha>`, 30 günden eskiler silinir); aynı koşunun
+  yeniden çalıştırılması "already sent; not sent again" der. Teslim edilemeyen alarm işaret bırakmaz, sonraki deneme gönderir.
+  Sunucuda hiç alarm kanalı yoksa çıkış 1 ("No alarm channel is configured").
+- **Açık günlük temiz:** Actions günlüğü herkese açıktır. Sunucu yalnız sabit satırlar basar; `send-alert.sh`'ın kendi çıktısı
+  (alıcı, SMTP hatası) yalnız sunucuda `~/deploy-logs/alerts.log`'a yazılır. İş akışı ne alıcı ne posta ayarı görür.
+- **SSH hiç bağlanamazsa** (üç tur da `SSH never connected`, ya da koşu SSH'tan önce düştüyse) alarm sunucudan geçemez:
+  adım bunu `::warning::` ile söyler; bu durumu GitHub'ın kendi başarısız iş akışı e-postası karşılar. `ALERT_WEBHOOK_URL`
+  tanımlıysa "Notify failure" adımı webhook'a da gönderir (değişmedi).
+- **Kapsam dışı:** Ship iş akışının canlı denetimi `ship` environment'ında, yalnız salt okunur `ravencia-ro` anahtarıyla koşar;
+  deploy anahtarı orada yoktur ve salt okunur giriş alarm göndermez. Deploy'un kendi "Verify production" hatası kapsanır.
+- **Kurulum (bir kez, bu değişiklik sunucuya deploy edildikten sonra, `ubuntu` olarak):**
+  `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-deploy.sh` (argümansız: yalnız
+  `/usr/local/bin/ravencia-ci-deploy` kopyasını yeniler; anahtar, kullanıcı ve sudoers değişmez). Kurulmadan önce eski kopya
+  `alert ...` isteğini kullanım hatasıyla reddeder; adım yalnız uyarı yazar.
+- **Canlıda güvenli deneme** (gerçek hata gerekmez; deploy etmez, depoya dokunmaz, `TEST:` konulu bir e-posta gönderir):
+  sunucuda `ubuntu` olarak `/usr/local/bin/ravencia-ci-deploy "alert test $(git -C ~/RavenciaEntegrasyon rev-parse HEAD) 1"`.
+  Beklenen satır `Alert test for <sha12> sent through the server's alarm channels.`; aynı komut ikinci kez "already sent" der.
+  Yeniden denemek için başka bir sha verin (biçim yeterli, commit olması gerekmez). Tür `test`'i iş akışı asla göndermez.
+- Testler: `tests/ops/test-ci-entrypoint.sh` (kabul edilen türler, reddedilen girdiler ve enjeksiyon denemeleri, tekrar
+  engeli, çıktıda alıcı olmaması), `tests/ops/test-deploy-failure-alert.sh` (iş akışı adımı: yalnız bağlantı kurulmuş bir
+  turun hatasında, sahte `ssh` ile istek biçimi).
 
 ## Güvenlik modeli
 

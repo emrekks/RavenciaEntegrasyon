@@ -43,16 +43,17 @@ jobs:
       sha: ${{ steps.revision.outputs.sha }}
       request: ${{ steps.revision.outputs.request }}
       unreachable: ${{ steps.ssh.outputs.unreachable }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
     steps:
-      # Audit QA-003 / OPS-008: without the repository secret ALERT_WEBHOOK_URL a failed deploy reaches nobody but
-      # GitHub's own e-mail; say so on every run instead of only inside the failure step's log.
+      # Audit QA-003 / OPS-008: a failed deploy is alerted by the server's alarm e-mail (job notify-failure, "alert" verb
+      # of the forced command) whenever the SSH connection worked. Only a run whose SSH never reached the server depends
+      # on the optional ALERT_WEBHOOK_URL, else on GitHub's own failure e-mail; say which on every run.
       - name: Check alert channel
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
           if [[ -z "$ALERT_WEBHOOK_URL" ]]; then
-            echo "::warning::Repository secret ALERT_WEBHOOK_URL is not set: a failed deploy sends no alert (docs/CI-CD-DEPLOY.md)."
-            echo "> **Warning:** repository secret \`ALERT_WEBHOOK_URL\` is not set, so a failed deploy sends no alert." >> "$GITHUB_STEP_SUMMARY"
+            echo "A failed deploy is alerted through the server's alarm e-mail; when SSH never reaches the server only GitHub's own failure e-mail does (ALERT_WEBHOOK_URL is not set; docs/CI-CD-DEPLOY.md)."
           fi
 
       - name: Resolve revision
@@ -135,6 +136,7 @@ jobs:
       # deploy already required readiness); the public liveness probe confirms the
       # edge and API answer from outside.
       - name: Verify production
+        id: verify
         if: steps.ssh.outputs.unreachable != 'true'
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
@@ -149,6 +151,7 @@ jobs:
     environment: production
     outputs:
       unreachable: ${{ steps.ssh.outputs.unreachable }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -204,6 +207,7 @@ jobs:
           done
 
       - name: Verify production
+        id: verify
         if: steps.ssh.outputs.unreachable != 'true'
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
@@ -216,6 +220,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: production
+    outputs:
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -280,12 +286,18 @@ jobs:
           exit 1
 
       - name: Verify production
+        id: verify
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
             --output /dev/null https://panel.ravencia.com/health/live
 
-  # Optional: repository secret ALERT_WEBHOOK_URL (same URL as the server's
-  # deploy/secrets/alert_webhook_url.txt). Without it the step does nothing.
+  # Audit QA-003 / OPS-008. A failure after the SSH connection worked (a round's alert_kind: its "Deploy to server" step
+  # failed, or its "Verify production" step did) is sent through the server: one more SSH call to the same forced command,
+  # "alert <kind> <sha> <run id>". The server fills fixed templates and mails the panel's alarm recipients (Sistem
+  # Ayarları › Alarm Bildirimleri), once per kind and SHA. Nothing but the kind, the SHA and the run id leaves the
+  # runner, and the server answers with fixed lines only: no recipient or mail setting reaches this public log.
+  # When SSH never reached the server, the optional repository secret ALERT_WEBHOOK_URL (same URL as the server's
+  # deploy/secrets/alert_webhook_url.txt) is the only channel besides GitHub's own failure e-mail.
   notify-failure:
     needs: [deploy, deploy-retry-1, deploy-retry-2]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
@@ -293,13 +305,45 @@ jobs:
     timeout-minutes: 5
     environment: production
     steps:
+      - name: Alert through the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          ALERT_KIND: ${{ needs.deploy-retry-2.outputs.alert_kind || needs.deploy-retry-1.outputs.alert_kind || needs.deploy.outputs.alert_kind }}
+          ALERT_SHA: ${{ needs.deploy.outputs.sha }}
+          ALERT_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          if [[ -z "$ALERT_KIND" ]]; then
+            echo "::warning::No server alert: the SSH connection never reached the server (or the run failed before it). Only GitHub's own failure e-mail (and ALERT_WEBHOOK_URL, if set) reports this run."
+            exit 0
+          fi
+          if [[ ! "$ALERT_KIND" =~ ^(deploy-failed|verify-failed)$ || ! "$ALERT_SHA" =~ ^[0-9a-f]{40}$ || ! "$ALERT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+            echo "::warning::Unexpected alert input; no server alert was sent."
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          for attempt in 1 2; do
+            status=0
+            ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              "$DEPLOY_USER@$DEPLOY_HOST" "alert $ALERT_KIND $ALERT_SHA $ALERT_RUN_ID" || status=$?
+            (( status != 0 )) || exit 0
+            (( attempt == 2 )) || sleep 15
+          done
+          echo "::warning::The server alert could not be sent (exit $status); GitHub's own failure e-mail still reports this run."
+
       - name: Notify failure
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ALERT_TEXT: "[Ravencia CI] Deploy (${{ github.event_name }}) failed for ${{ needs.deploy.outputs.sha || 'unresolved revision' }}: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -Eeuo pipefail
-          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "::warning::ALERT_WEBHOOK_URL is not configured; no failure notification was sent."; exit 0; }
+          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "ALERT_WEBHOOK_URL is not set; no webhook notification (the server alert above is the main channel)."; exit 0; }
           if [[ "$ALERT_WEBHOOK_URL" == https://api.telegram.org/* ]]; then
             chat_id="$(sed -nE 's/.*[?&]chat_id=([^&]+).*/\1/p' <<<"$ALERT_WEBHOOK_URL")"
             curl --silent --show-error --fail --max-time 15 --output /dev/null \
