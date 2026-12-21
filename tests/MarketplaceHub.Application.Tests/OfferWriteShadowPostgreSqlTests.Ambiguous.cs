@@ -6,7 +6,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// AMBIGUOUS lanes (plan of 11 Dec 2026, options E and A and the scan's third number) on PostgreSQL: the live pattern of 11 Dec
+// AMBIGUOUS lanes (plan of 11 Dec 2026, options E and A) on PostgreSQL: the live pattern of 11 Dec
 // (a scheduled reconcile still out when a manual stock change sends the same value) no longer leaves the lane AMBIGUOUS; a
 // deep nightly read that saw an AMBIGUOUS lane's value after its last send makes it trusted; everything else stays as it was.
 // Each test also proves that only the model's rows moved: the offer (LastSent*, marks, version), the jobs and the send log are
@@ -46,7 +46,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
     }
 
     // 11 Dec 2026, 09:03: the scheduled RECONCILE job carries 6 and waits for its answer while the owner's MANUAL_STOCK job sends
-    // 6 again. Whichever answer comes first, the lane ends CONFIRMED at 6, nothing due; the overlap is still measured (sameValue).
+    // 6 again. Whichever answer comes first, the lane ends CONFIRMED at 6, nothing due; the overlap of one value is the DUPLICATE phase.
     [PostgreSqlFact]
     public async Task AReconcileAndAManualChangeSendingOneValueLeaveTheLaneConfirmed()
     {
@@ -64,9 +64,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             await RecordJobAsync(seed, manual);
             var state = await StateAsync(seed);
             Assert.Equal((manual, OfferInFlightPhases.Duplicate, true, false), (state.StockInFlightJobId!.Value, state.StockInFlightPhase, state.StockOverlapPending, state.NeedsSend));
-            var overlap = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.ShadowInflightOverlap);
-            using (var detail = JsonDocument.Parse(overlap.Detail!))
-                Assert.True(detail.RootElement.GetProperty("sameValue").GetBoolean());
+            Assert.Equal((false, OfferWriteDecision.InFlightCarriesValue), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
 
             var before = await PipelineSnapshotAsync(seed, results: false);
             foreach (var (row, job) in reconcileFirst ? new[] { (reconcileRow, reconcile), (manualRow, manual) } : [(manualRow, manual), (reconcileRow, reconcile)])
@@ -77,7 +75,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
             state = await StateAsync(seed);
             Assert.Equal((6m, OfferConfirmedStates.Confirmed, 2L, false, false), (state.StockConfirmed!.Value, state.StockConfirmedState, state.StockConfirmedVersion!.Value, state.StockOverlapPending, state.NeedsSend));
             Assert.Null(state.StockInFlightJobId);
-            Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind is OfferWriteShadowDiffKinds.LegacySettledShadowDue or OfferWriteShadowDiffKinds.MirrorDiverged);
+            Assert.Equal((false, OfferWriteDecision.ValueAlreadyConfirmed), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
             // Only the answers the test itself wrote changed in the send log; the offer and the jobs did not move.
             Assert.Equal(before, await PipelineSnapshotAsync(seed, results: false));
             await using var db = fixture.CreateContext();
@@ -108,9 +106,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await RecordJobAsync(seed, reconcile);
         var state = await StateAsync(seed);
         Assert.Equal((7m, OfferConfirmedStates.Ambiguous, true), (state.StockConfirmed!.Value, state.StockConfirmedState, state.NeedsSend));
-        var overlap = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.ShadowInflightOverlap);
-        using var detail = JsonDocument.Parse(overlap.Detail!);
-        Assert.False(detail.RootElement.GetProperty("sameValue").GetBoolean());
+        Assert.Equal((true, "UNTRUSTED_AMBIGUOUS"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
     }
 
     // An AMBIGUOUS stock lane at 7 (confirmed now - 3 h, its last send answered then).
@@ -139,42 +135,34 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await Shadow.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, run ?? Guid.CreateVersion7(), rows, fixture.Now, CancellationToken.None, readStartedAt);
     }
 
-    // The deep nightly read began after the lane's last send and saw 7: the lane is trusted (OBSERVED), its value, version, code
-    // and time as they were, nothing due; one VERIFIED row. The scan's third number counts it before and not after.
+    // The deep nightly read began after the lane's last send and saw 7: the lane is trusted (OBSERVED, the run it was seen in), its
+    // value, version, code and time as they were, nothing due. Before, the model held the lane in doubt (it would send it again);
+    // after, its answer is the confirmed value, and the model and LastSent* still agree.
     [PostgreSqlFact]
     public async Task ADeepReadThatSawTheConfirmedValueAfterTheLastSendClearsAnAmbiguousLane()
     {
         var seed = await AmbiguousAsync();
         var held = await StateAsync(seed);
-        await using (var db = fixture.CreateContext())
-        {
-            var scan = Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId));
-            Assert.Equal((0L, 0L, 1L), (scan.StockParted, scan.PriceParted, scan.StuckUncertain));
-        }
+        Assert.Equal((true, "UNTRUSTED_AMBIGUOUS"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
         var before = await PipelineSnapshotAsync(seed, results: true);
         var run = Guid.CreateVersion7();
         await ObserveReadAsync(seed, [Read(seed, 7.00m)], fixture.Now.AddHours(-1), run);
 
         var state = await StateAsync(seed);
-        Assert.Equal((OfferConfirmedStates.Observed, false), (state.StockConfirmedState, state.NeedsSend));
+        Assert.Equal((OfferConfirmedStates.Observed, false, run), (state.StockConfirmedState, state.NeedsSend, state.ObservedRunId!.Value));
         Assert.Equal((held.StockConfirmed, held.StockConfirmedVersion, held.StockConfirmedCode, held.StockConfirmedAt), (state.StockConfirmed, state.StockConfirmedVersion, state.StockConfirmedCode, state.StockConfirmedAt));
         Assert.Equal((held.PriceConfirmedState, held.PriceConfirmedSale), (state.PriceConfirmedState, state.PriceConfirmedSale));
-        var verdict = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.AmbiguousVsObserved);
-        Assert.Equal($"STOCK:run:{run}", verdict.Fingerprint);
-        using (var detail = JsonDocument.Parse(verdict.Detail!))
-            Assert.Equal("VERIFIED", detail.RootElement.GetProperty("verdict").GetString());
+        Assert.Equal((false, OfferWriteDecision.ValueAlreadyConfirmed), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
         Assert.Equal(before, await PipelineSnapshotAsync(seed, results: true));
+        Assert.Equal((0L, 0L), await PartedAsync(seed));
         await using (var db = fixture.CreateContext())
-        {
-            var scan = Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId));
-            Assert.Equal((0L, 0L, 0L), (scan.StockParted, scan.PriceParted, scan.StuckUncertain));
             Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
-        }
     }
 
-    // Each failing condition leaves the lane AMBIGUOUS: another value (a DIFFERENT row: a real difference), no value read, a read
-    // that began before the lane's last answer, a send during the read (the race), a second listing, and any read not passed as
-    // the deep one (readStartedAt null: the hourly cycle never passes it). The pipeline's record never moves.
+    // Each failing condition leaves the lane AMBIGUOUS: another value (a real difference: the read's value is observed, the
+    // confirmed one stays), no value read, a read that began before the lane's last answer, a send during the read (the race), a
+    // second listing, and any read not passed as the deep one (readStartedAt null: the hourly cycle never passes it). The
+    // pipeline's record never moves.
     [PostgreSqlFact]
     public async Task AnAmbiguousLaneStaysUnlessTheDeepReadProvesItsValue()
     {
@@ -182,14 +170,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         var before = await PipelineSnapshotAsync(seed, results: true);
         var start = fixture.Now.AddHours(-1);
         await ObserveReadAsync(seed, [Read(seed, 7m)], readStartedAt: null);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, (await StateAsync(seed)).StockConfirmedState);
         await ObserveReadAsync(seed, [Read(seed, 6m, MarketplaceComparisonOutcomes.Different)], start);
+        var different = await StateAsync(seed);
+        Assert.Equal((OfferConfirmedStates.Ambiguous, 7m, 6m, true), (different.StockConfirmedState, different.StockConfirmed!.Value, different.ObservedStock!.Value, different.NeedsSend));
         await ObserveReadAsync(seed, [Read(seed, null, MarketplaceComparisonOutcomes.Unreadable)], start);
         await ObserveReadAsync(seed, [Read(seed, 7m)], fixture.Now.AddHours(-4));
         await ObserveReadAsync(seed, [Read(seed, 7m), Read(seed, 7m, MarketplaceComparisonOutcomes.SecondListing)], start);
         Assert.Equal(OfferConfirmedStates.Ambiguous, (await StateAsync(seed)).StockConfirmedState);
-        var verdicts = (await DiffsAsync(seed)).Where(x => x.Kind == OfferWriteShadowDiffKinds.AmbiguousVsObserved).ToList();
-        using (var detail = JsonDocument.Parse(Assert.Single(verdicts).Detail!))
-            Assert.Equal(("DIFFERENT", "7", "6"), (detail.RootElement.GetProperty("verdict").GetString(), detail.RootElement.GetProperty("confirmed").GetString(), detail.RootElement.GetProperty("observed").GetString()));
         Assert.Equal(before, await PipelineSnapshotAsync(seed, results: true));
 
         // The race: a send of the offer went (here: was answered) after the read began; the read proves nothing.
@@ -228,14 +216,8 @@ public sealed partial class OfferWriteShadowPostgreSqlTests
         await ObserveReadAsync(seed, [Read(seed, 7m)], fixture.Now.AddHours(-1));
         var state = await StateAsync(seed);
         Assert.Equal((OfferConfirmedStates.Unknown, held.NeedsSend), (state.StockConfirmedState, state.NeedsSend));
-        Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.AmbiguousVsObserved);
-        await using (var db = fixture.CreateContext())
-            Assert.Equal(1L, Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId)).StuckUncertain);
-        // A lane that became UNKNOWN just now (an uncertain answer, its confirmation hours old) is not stuck yet: its age is
-        // that of its last answer in the send log.
-        await SendLogAsync(seed, Guid.CreateVersion7(), 7m, null, PriceStockSendResults.Unknown, "PRICE_INVENTORY_LINE_UNCONFIRMED");
-        await using (var db = fixture.CreateContext())
-            Assert.Equal(0L, Assert.Single(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, seed.TenantId)).StuckUncertain);
+        Assert.Equal((held.StockConfirmed, held.StockConfirmedVersion, held.StockConfirmedAt), (state.StockConfirmed, state.StockConfirmedVersion, state.StockConfirmedAt));
+        Assert.Equal((true, "UNTRUSTED_UNKNOWN"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
     }
 
     // Option E compares prices only in one currency: the same numbers sent once in TRY and once in another currency within a

@@ -4,8 +4,8 @@ using Xunit.Abstractions;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
-// The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror, the write-gate shadow until its exit on 19 Dec
-// 2026, the tenant filter shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
+// The measurement ("shadow") code of 9-11 Dec 2026 (the offer write shadow and mirror until their exit on 20 Dec 2026, the write-gate
+// shadow until its exit on 19 Dec 2026, the tenant filter shadow, the save-hook time budgets) is code that measures and decides nothing; each family has an exit condition in
 // docs/ISLEYIS-KILAVUZU.md, and those conditions were not enforced by anything (the audit of 11 Dec 2026 counted ~2,700 lines
 // growing). This is the one table of those families: what each is for, where its exit condition stands in the guide, the date by
 // which a person must look at it again. Three rules follow from it:
@@ -29,25 +29,6 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
     // [Persistence + "A.cs", ...] list (The_growth_gate_can_read_every_family_of_this_table holds the format).
     internal static readonly IReadOnlyList<Family> Families =
     [
-        new("offer-write-shadow",
-            [Persistence + "OfferWriteShadow.Measurement.cs", Persistence + "OfferWriteDiffMemory.cs"],
-            "The offer write model's measurement only (integration.offer_write_shadow_diffs): the model's send decision held against the legacy rule "
-            + "(LEGACY_SENT_SHADOW_IDLE, LEGACY_SETTLED_SHADOW_DUE, IDLE_ON_LEGACY, MODEL_DECISION), the results its fold met (overlap, out of order, unknown "
-            + "after settle), the in-transaction write against LastSent* (MIRROR_DIVERGED), the seed against the legacy record and the deep read's verdicts; "
-            + "decides nothing. The model itself (its writer, switches and decision read, the in-transaction write) is permanent code: OfferWriteModel*.cs",
-            "2.11",
-            "F4's first week (and three nights) read on live with no unexplained parting, then these rows, their memory and the table's writes are deleted",
-            new DateOnly(2027, 1, 10), "Only measurement is left (20 Dec 2026): the model's writer, its switches and decision read and its in-transaction write moved "
-            + "to OfferWriteModel.cs, OfferWriteModel.Decision.cs, OfferWriteModel.ReadVerify.cs, OfferWriteModel.InTransaction.cs and OfferWriteModelSave.cs; "
-            + "the rows here measure F4's first week against the old rule (owner: \"Evet, göndermesin\", 19 Dec 2026)"),
-        new("offer-write-mirror",
-            [Persistence + "OfferWriteMirrorAudit.cs"],
-            "The hourly scan that counts the lanes where the model's confirmed value and LastSent* (still the fold's source) differ; decides nothing. The "
-            + "in-transaction write it checks is the model's own write path (OfferWriteModel.InTransaction.cs, OfferWriteModelSave.cs), permanent code",
-            "2.11",
-            "Both scan numbers 0 through F4's first week (and three nights), then the scan and its worker line are deleted",
-            new DateOnly(2027, 1, 10), "Only the scan is left (20 Dec 2026): the in-transaction write moved to OfferWriteModel.InTransaction.cs and "
-            + "OfferWriteModelSave.cs as the model's write path; the scan checks it through F4's first week (0 parted on live since 10 Dec 2026)"),
         new("tenant-filter-shadow",
             [Persistence + "TenantFilter*.cs"],
             "Reads the compiled query tree and counts the tenant-owned roots that carry no TenantId condition, classed by the known-paths list; changes and rejects nothing",
@@ -140,10 +121,14 @@ public sealed class ShadowCodeRegistryArchitectureTests(ITestOutputHelper output
         Assert.True(verdict.Failures.Count == 0, string.Join("\n", verdict.Failures));
     }
 
+    // The logic is judged on a family of its own, not on a row of the table: the rows leave as their families exit (the offer write
+    // families on 20 Dec 2026 were the first row), and the logic must hold whatever the table holds.
+    private static readonly Family Sample = new("sample", [Persistence + "Sample.cs"], "purpose", "2.11", "exit", new DateOnly(2027, 1, 10), "reason");
+
     [Fact]
     public void The_review_date_logic_is_silent_before_the_date_warns_for_a_week_and_fails_after()
     {
-        var family = Families[0];
+        var family = Sample;
         foreach (var offset in new[] { -30, -1, 0 })
         {
             var quiet = Evaluate([family], new FixedClock(family.ReviewBy.AddDays(offset)));

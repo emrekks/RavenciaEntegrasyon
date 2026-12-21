@@ -579,7 +579,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
-- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok):** `ravencia-wal-delta.timer`
+- **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
   çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
   `true` açar, `OffsiteBackup__Enabled=false` her sunucu dışı kopyayı kapatır). **Kapalıysa** hiçbir şey yayımlamaz ve sunucudaki
@@ -604,7 +604,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   Şifrelemeyi çalışan worker konteyneri yapar; konteyner adla değil compose etiketiyle bulunur (ikinci worker kopyası için hazır).
   Şifreleme ya da disk hatası çalışmayı düşürür ve alarm verir (`OnFailure`, healthwatch'ın başarısız birim denetimi).
 - **Artıkların Drive'a çıkışı (worker, `OffsiteWalDeltaCopier`):** ayar `OffsiteBackup:WalDelta:Enabled`, compose değişkeni
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `false`; kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
+  `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan 21 Aralık 2026'dan beri `true`; `false` ile kapalıyken worker hiçbir çağrı yapmaz). Açıkken worker her 15 dakikada
   (:10, :25, :40, :55 UTC: sunucu zamanlayıcısından 3 dk sonra) `offsite-extra/wal-delta/` klasörüne bakar: `.verified` yoksa
   (yayın sürüyor) tur alarmsız atlanır, sonraki tur dener. `SHA256SUMS`'ta olan, adı kalıba uyan, age başlıklı
   ve sağlaması tutan, Drive'da henüz olmayan her `.tar.age` dosyası olduğu gibi (zaten şifreli; düz dosya asla) panelin Drive yedek
@@ -645,7 +645,11 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
   Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
   (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
-  Boyut, Sonraki Gönderim, Drive'daki Kopya).
+  Boyut, Sonraki Gönderim, Drive'daki Kopya). **Açılış anındaki rakamlar (20 Aralık 2026 21:02 UTC okuması, salt okunur):** sınır
+  15 GiB (16 106 127 360 bayt), kullanım 12 505 117 760 bayt (çöp 0), boş ~3,35 GiB; son kopya 1 889 870 504 bayt, pay (+%10)
+  2 078 857 555 bayt (~1,94 GiB). Artıklara kalan yer ~1,42 GiB: beklenen en çok ~0,8-0,9 GB'ın üstünde. Eşik
+  `boş − bu turda gönderilen − dosya < pay` olunca tur durur; yani Drive hiçbir zaman artıklar yüzünden gece kopyasının payının
+  altına inmez (Gmail ve Fotoğraflar da aynı 15 GiB'ı kullanır; onlar büyürse artıklar bekler, gece kopyası yine gider).
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
   bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
@@ -654,13 +658,13 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   delta": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
   kopyasının koyduğu aynı "yeniden bağlanın" işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz.
   Ayar kapalıyken bunların hiçbiri çalışmaz.
-  **Açmak (sahip adımı yok):** tek anahtar `MARKETPLACEHUB_WAL_DELTA_DRIVE`. Ya bir sürümle: `deploy/compose/compose.production.yaml`'da
-  `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-false}"` satırının varsayılanı `true` yapılıp ship edilir
-  (`tests/ops/test-wal-delta-drive-env.sh` aynı commit'te güncellenir); ya da sunucuda `production.env`'e
-  `MARKETPLACEHUB_WAL_DELTA_DRIVE=true` yazılıp yeniden deploy edilir (`production.env`'deki değer varsayılanı her iki yönde ezer).
-  Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama: `/prod-logs logs worker --since 30m --grep "WAL delta"`
-  ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"), `/prod-logs journal ravencia-wal-delta --since 30m`
-  ("WAL delta published" ya da "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler) ve
+  **Durum: AÇIK (21 Aralık 2026, OPS-004; sahip Drive alanını çözdüğünü bildirdi).** Bir sürümle açıldı:
+  `deploy/compose/compose.production.yaml`'da `OffsiteBackup__WalDelta__Enabled: "${MARKETPLACEHUB_WAL_DELTA_DRIVE:-true}"`
+  (`tests/ops/test-wal-delta-drive-env.sh` bu varsayılanı ister). Sunucuda `production.env`'e `MARKETPLACEHUB_WAL_DELTA_DRIVE=…` yazılırsa
+  o değer varsayılanı her iki yönde ezer. Sunucu zamanlayıcısı zaten kuruludur, ayrıca bir şey yapılmaz. Doğrulama (salt okunur):
+  `/prod-logs logs worker --since 30m --grep "WAL delta"` ("WAL delta copy to Google Drive is on", sonra "WAL delta turn: … on Drive …"),
+  `/prod-logs host --since 30m` (bölüm "ravencia unit journal": `ravencia-wal-delta` satırları "WAL delta published" ya da
+  "nothing new"; "WAL delta off" anahtarın kapalı kaldığını söyler; `journal` alt komutu yalnız konteynerleri okur) ve
   `/prod-sql "select \"ValueJson\"::jsonb->>'walDeltaLastSuccessAt', \"ValueJson\"::jsonb->>'walDeltaLastError', \"ValueJson\"::jsonb->>'walDeltaOnDrive' from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Açtıktan sonra gözlenecekler:** (a) ilk turda yüklenen artık (log satırında "sent now" ve bayt; ilk dosya en büyüğüdür);
   (b) `walDeltaLastSuccessAt` her 15 dakikada ilerliyor, `walDeltaLastError` boş; (c) ilk silme: ertesi taban yedek (02:30) + 6 saat
