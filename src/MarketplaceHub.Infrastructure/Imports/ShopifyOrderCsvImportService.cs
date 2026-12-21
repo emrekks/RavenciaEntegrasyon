@@ -114,16 +114,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             // An order already invoiced keeps the amounts its invoice was cut with; the file only
             // brings its buyer and address details. One whose amounts were never read (all 0, as the orders
             // Shopify gave without prices) has none to keep: it takes the file's amounts and prices.
-            var invoicedOrderIds = (await db.Invoices.AsNoTracking()
-                    .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.OriginalInvoiceId == null
-                        && invoice.Status != InvoiceStatus.Cancelled && invoice.Status != InvoiceStatus.CancelledLocal)
-                    .Select(invoice => invoice.OrderId)
-                    .Concat(db.ShipmentPackages.AsNoTracking()
-                        .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.ManualInvoiceStatus == "UPLOADED")
-                        .Select(package => package.OrderId))
-                    .Distinct()
-                    .ToListAsync(cancellationToken))
-                .ToHashSet();
+            var invoicedOrderIds = await InvoicedOrderIdsAsync(tenantId, orderIds, cancellationToken);
             var keptInvoicedAmounts = 0;
             var filledInvoicedAmounts = 0;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -137,23 +128,9 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
                 else if (missingAmounts && invoicedOrderIds.Contains(order.Id) && changed) filledInvoicedAmounts++;
                 if (!linesByOrder.TryGetValue(order.Id, out var existingLines)) existingLines = [];
                 var unusedLines = existingLines.ToHashSet();
-                foreach (var importedLine in imported.Lines)
-                {
-                    var line = FindLine(unusedLines, importedLine);
-                    if (line is null) { unmatchedLineCount++; continue; }
-                    unusedLines.Remove(line);
-                    var lineChanged = false;
-                    if (!string.IsNullOrWhiteSpace(importedLine.Sku) && line.Sku != importedLine.Sku) { line.Sku = importedLine.Sku; lineChanged = true; }
-                    if (line.TitleSnapshot != importedLine.Title) { line.TitleSnapshot = importedLine.Title; lineChanged = true; }
-                    if (!invoiced && importedLine.UnitPrice is { } price && line.UnitPrice != price) { line.UnitPrice = price; lineChanged = true; }
-                    if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.HasImport(line.SourceSnapshotJson))
-                    {
-                        line.SourceSnapshotJson = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
-                        line.BumpVersion();
-                        lineChanged = true;
-                    }
-                    if (lineChanged) updatedLineCount++;
-                }
+                var (linesUpdated, linesUnmatched) = ApplyLines(unusedLines, imported.Lines, invoiced, now);
+                updatedLineCount += linesUpdated;
+                unmatchedLineCount += linesUnmatched;
 
                 if (changed)
                 {
@@ -310,6 +287,43 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
         if (imported.DiscountAmount is { } discount && order.DiscountAmount != discount) { order.DiscountAmount = discount; changed = true; }
         return changed;
     }
+    // The orders of the file that already carry an invoice (a live original invoice or an uploaded manual one).
+    private async Task<HashSet<Guid>> InvoicedOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
+        (await db.Invoices.AsNoTracking()
+                .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.OriginalInvoiceId == null
+                    && invoice.Status != InvoiceStatus.Cancelled && invoice.Status != InvoiceStatus.CancelledLocal)
+                .Select(invoice => invoice.OrderId)
+                .Concat(db.ShipmentPackages.AsNoTracking()
+                    .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.ManualInvoiceStatus == "UPLOADED")
+                    .Select(package => package.OrderId))
+                .Distinct()
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
+    // The file's lines of one matched order onto its order lines; returns how many lines changed and how many found no line.
+    private static (int Updated, int Unmatched) ApplyLines(HashSet<OrderLine> unusedLines, IEnumerable<ShopifyOrderCsvLine> importedLines, bool invoiced, DateTimeOffset now)
+    {
+        int updatedLineCount = 0, unmatchedLineCount = 0;
+        foreach (var importedLine in importedLines)
+        {
+            var line = FindLine(unusedLines, importedLine);
+            if (line is null) { unmatchedLineCount++; continue; }
+            unusedLines.Remove(line);
+            var lineChanged = false;
+            if (!string.IsNullOrWhiteSpace(importedLine.Sku) && line.Sku != importedLine.Sku) { line.Sku = importedLine.Sku; lineChanged = true; }
+            if (line.TitleSnapshot != importedLine.Title) { line.TitleSnapshot = importedLine.Title; lineChanged = true; }
+            if (!invoiced && importedLine.UnitPrice is { } price && line.UnitPrice != price) { line.UnitPrice = price; lineChanged = true; }
+            if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.HasImport(line.SourceSnapshotJson))
+            {
+                line.SourceSnapshotJson = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
+                line.BumpVersion();
+                lineChanged = true;
+            }
+            if (lineChanged) updatedLineCount++;
+        }
+        return (updatedLineCount, unmatchedLineCount);
+    }
+
 
     private static OrderLine? FindLine(HashSet<OrderLine> candidates, ShopifyOrderCsvLine imported)
     {
