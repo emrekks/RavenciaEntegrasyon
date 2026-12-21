@@ -162,17 +162,24 @@ public static class ScheduledReadSupersession
     internal const string ReferenceSummary =
         "Aynı mağazadaki aynı listenin sonraki okuması başarılı oldu; bu eski hata kaydı kapatıldı.";
 
-    // Closes the reference reads a later successful read of the same list answered; returns how many.
-    internal static async Task<int> CloseReferenceReadsAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    internal sealed record ReferenceFailure(Guid Id, Guid TenantId, Guid ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorCode, string PayloadJson);
+
+    // The reference reads still failed or waiting, of every tenant (the job pass's one cross-tenant read, CloseAsync).
+    private static IQueryable<ReferenceFailure> ReferenceFailures(IQueryable<IntegrationJob> jobs)
     {
         var types = ReferenceJobTypes.ToArray();
         var statuses = ReferenceClosableStatuses;
-        var failed = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseReferenceReadsAsync").AsNoTracking()
+        return jobs.AsNoTracking()
             .Where(x => statuses.Contains(x.Status) && x.ConnectionId != null && types.Contains(x.JobType))
             .OrderBy(x => x.CreatedAt)
-            .Select(x => new { x.Id, x.TenantId, ConnectionId = x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson })
-            .Take(2000)
-            .ToListAsync(cancellationToken);
+            .Select(x => new ReferenceFailure(x.Id, x.TenantId, x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson))
+            .Take(2000);
+    }
+
+    // Closes the reference reads a later successful read of the same list answered; returns how many. Every query here carries
+    // the failed job's tenant.
+    internal static async Task<int> CloseReferenceReadsAsync(AppDbContext db, IReadOnlyList<ReferenceFailure> failed, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var closed = 0;
         var byTenant = new Dictionary<Guid, int>();
         // One query per list: the successes of the same connection and type whose payload names the list (the exact check is
@@ -204,6 +211,9 @@ public static class ScheduledReadSupersession
     // Closes the superseded failures; returns how many. Each pass looks at a bounded number of failures.
     internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // Marketplace list reads first: any later successful read of the same list answers them (CloseReferenceReadsAsync).
+        var referenceFailures = await ReferenceFailures(db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseAsync")).ToListAsync(cancellationToken);
+        var references = await CloseReferenceReadsAsync(db, referenceFailures, now, cancellationToken);
         var types = ReadJobTypes.ToArray();
         var reviewCodes = TransientReviewCodes.ToArray();
         var failed = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledReadSupersession.CloseAsync").AsNoTracking()
@@ -245,6 +255,6 @@ public static class ScheduledReadSupersession
         }
         // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
         await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
-        return closed;
+        return references + closed;
     }
 }

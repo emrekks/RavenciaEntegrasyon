@@ -34,13 +34,6 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             await ScheduledReadSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
-        // A marketplace list read (brands, categories, attributes) that failed or waits for its retry is closed once a later read of the
-        // same list succeeded, whoever started it (ScheduledReadSupersession.CloseReferenceReadsAsync, 21 Dec 2026).
-        try
-        {
-            await ScheduledReadSupersession.CloseReferenceReadsAsync(db, timeProvider.GetUtcNow(), cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException) { LogMaintenanceFailure(exception); }
         // Reads asked for by hand that wait in review on refused credentials run again once a later run of the same read got through.
         try
         {

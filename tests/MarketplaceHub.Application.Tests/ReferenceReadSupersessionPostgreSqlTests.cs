@@ -92,7 +92,7 @@ public sealed class ReferenceReadSupersessionPostgreSqlTests(PostgreSqlTenantIso
             Assert.Contains(await OpenProblemsAsync(tenantId), x => x.Subject == MarketplaceJobTypes.ReferenceSync && x.ConnectionId == connection.Id);
 
             await using (var db = fixture.CreateContext())
-                Assert.Equal(2, await ScheduledReadSupersession.CloseReferenceReadsAsync(db, now, CancellationToken.None));
+                Assert.Equal(2, await ScheduledReadSupersession.CloseAsync(db, now, CancellationToken.None));
             await using (var db = fixture.CreateContext())
             {
                 var jobs = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id);
@@ -106,7 +106,7 @@ public sealed class ReferenceReadSupersessionPostgreSqlTests(PostgreSqlTenantIso
             }
             // Idempotent: nothing more to close.
             await using (var db = fixture.CreateContext())
-                Assert.Equal(0, await ScheduledReadSupersession.CloseReferenceReadsAsync(db, now.AddMinutes(1), CancellationToken.None));
+                Assert.Equal(0, await ScheduledReadSupersession.CloseAsync(db, now.AddMinutes(1), CancellationToken.None));
 
             // The attribute read of that connection still fails, so its problem stays; once it too is answered the problem resolves.
             await using (var db = fixture.CreateContext())
@@ -116,7 +116,7 @@ public sealed class ReferenceReadSupersessionPostgreSqlTests(PostgreSqlTenantIso
             {
                 db.IntegrationJobs.Add(Job(connection, Payload(connection.Id, "CATEGORY_ATTRIBUTES", "1000066"), JobStatus.Succeeded, now.AddMinutes(3), "attributes-again"));
                 await db.SaveChangesAsync();
-                Assert.Equal(1, await ScheduledReadSupersession.CloseReferenceReadsAsync(db, now.AddMinutes(4), CancellationToken.None));
+                Assert.Equal(1, await ScheduledReadSupersession.CloseAsync(db, now.AddMinutes(4), CancellationToken.None));
             }
             await using (var db = fixture.CreateContext())
                 await new OperationalIssueSync(db, new FixedClock(now.AddMinutes(5))).RunAsync(CancellationToken.None);
