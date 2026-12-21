@@ -1013,7 +1013,7 @@ internal sealed partial class CatalogImportService
             productIds.UnionWith(await PttAvmModelProfileProductIdsAsync(tenantId, connectionId, snapshots, cancellationToken));
             await ImportedListingProfiles.EnsureAsync(db, tenantId, connectionId, productIds, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             db.ChangeTracker.Clear();
         }
@@ -1025,7 +1025,7 @@ internal sealed partial class CatalogImportService
         {
             await ImportedApprovalStates.ApplyAsync(db, tenantId, connectionId, snapshots, cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             db.ChangeTracker.Clear();
         }

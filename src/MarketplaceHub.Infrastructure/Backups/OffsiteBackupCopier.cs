@@ -148,7 +148,7 @@ public sealed class OffsiteBackupCopier(
                 return result;
             }
         }
-        catch (Exception exception) when (cancellationToken.IsCancellationRequested && exception is OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The worker is stopping (a deploy): the run did not happen, so it is due again at the next start.
             await settingsService.MutateStateAsync(tenantId, state =>

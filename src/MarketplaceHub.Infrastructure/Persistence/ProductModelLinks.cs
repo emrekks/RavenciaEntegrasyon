@@ -731,7 +731,7 @@ public static class ProductModelLinks
                     "ResolvedAt" = NULL
                 """, CancellationToken.None);
         }
-        catch (Exception recordFailure) when (recordFailure is not OperationCanceledException) { }
+        catch (Exception recordFailure) when (DatabaseFaults.IsStoreFault(recordFailure)) { }
     }
 
     private static Task ResolveAmbiguityAsync(AppDbContext db, Guid tenantId, string key, DateTimeOffset now, CancellationToken cancellationToken)

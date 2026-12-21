@@ -100,12 +100,12 @@ internal static class CancelledOrderNotice
             if (transaction is not null) await transaction.ReleaseSavepointAsync(RestoredReadSavepoint, cancellationToken);
             return restored;
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when ((DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException) && !cancellationToken.IsCancellationRequested)
         {
             if (transaction is not null)
             {
                 try { await transaction.RollbackToSavepointAsync(RestoredReadSavepoint, CancellationToken.None); }
-                catch (Exception) { /* the savepoint was never made: nothing to undo */ }
+                catch (Exception rollback) when (DatabaseFaults.IsStoreFault(rollback)) { /* the savepoint was never made: nothing to undo */ }
             }
             return null;
         }
@@ -207,7 +207,7 @@ internal static class CancelledOrderNotice
             if (transaction is not null)
             {
                 try { await transaction.RollbackToSavepointAsync(ReturnsReadSavepoint, CancellationToken.None); }
-                catch (Exception) { /* the savepoint was never made: nothing to undo */ }
+                catch (Exception rollback) when (DatabaseFaults.IsStoreFault(rollback)) { /* the savepoint was never made: nothing to undo */ }
             }
             return null;
         }

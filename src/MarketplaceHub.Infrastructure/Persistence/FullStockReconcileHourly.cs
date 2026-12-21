@@ -226,7 +226,7 @@ internal static class FullStockReconcileHourly
                 .Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
                 .ExecuteDeleteAsync(limit.Token);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
         {
             (db.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger(typeof(FullStockReconcileHourly))
                 .LogWarning(exception, "Hourly check {RunId}: the read's same rows were not removed; the plan goes on and the retention removes them later", run.Id);
