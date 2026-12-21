@@ -296,8 +296,8 @@ Ayrıntılar:
   açık kaydı sürdürür), fatura işleri (gönderim, iptal, teslimler) ile yetenek/sahne denemeleri; 40 sn'yi aşarlarsa öldürülür ve
   kira dolunca bir deneme harcanarak kurtarılır. Kota bekleyen bir yazma isteği kapanışta zaten gönderilmeden durur (KUYRUK-1).
 
-Canlı doğrulama (salt okunur, `/prod-sql`): ana çalışma kopyasında git dışı `.local-docs/kuyruk-faz4-verify.sql`; dört bölüm:
-tekrarların yayılımı, devre satırları, kira dolmaları, kapanışta devredilen denemeler.
+Canlı doğrulama (salt okunur, `/prod-sql`), dört bölüm: tekrarların yayılımı (`integration.job_attempts`), devre satırları
+(`integration.marketplace_circuits`), kira dolmaları (`LEASE_EXPIRED`), kapanışta devredilen denemeler (`WORKER_SHUTDOWN_HANDOVER`).
 
 Geri dönüş eşikleri (biri aşılırsa ilgili anahtarı kapat):
 
