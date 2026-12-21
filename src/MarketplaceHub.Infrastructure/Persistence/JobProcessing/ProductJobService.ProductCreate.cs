@@ -641,20 +641,13 @@ internal sealed partial class ProductJobService
         return JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Pazaryeri gönderimin sonucunu dört saatte bildirmedi; sonuç bilinmiyor, onay kontrolü ürünlerin durumunu pazaryerinden okuyor.", payload.ExternalOperationId);
     }
 
-    // " Reddedilen: SKU (reason); …" for the refused lines that carry a reason, cut to stay readable; empty without one.
-    internal static string RejectionReasons(IEnumerable<RemoteOperationLine> lines)
-    {
+    // The refused lines that carry a reason, grouped by it (VariantIssueText); empty without one.
+    internal static string RejectionReasons(IEnumerable<RemoteOperationLine> lines) =>
         // Trendyol gives its reasons as failureReasons (Reasons); n11 and Pazarama write theirs as the line's status text.
-        var parts = lines
+        VariantIssueText.Refused(lines
             .Where(line => !line.Succeeded)
-            .Select(line => (line.ExternalKey, Reason: line.Reasons is { Count: > 0 } reasons ? JobVariantResultPolicy.Reason(reasons) : JobVariantResultPolicy.Reason([line.Status])))
-            .Where(item => item.Reason is not null)
-            .Select(item => $"{item.ExternalKey} ({item.Reason})")
-            .ToList();
-        if (parts.Count == 0) return string.Empty;
-        var text = " Reddedilen: " + string.Join("; ", parts);
-        return text.Length <= 900 ? text : text[..897] + "…";
-    }
+            .Select(line => new VariantIssueText.Line(line.ExternalKey, line.Reasons is { Count: > 0 } reasons ? JobVariantResultPolicy.Reason(reasons) : JobVariantResultPolicy.Reason([line.Status])))
+            .Where(line => line.Reason is not null));
 
     // The colour cards of the product's model family (same brand and model code), the product itself included.
     // The family request a PTT AVM publication went out as: the request of this publication's product job (the same

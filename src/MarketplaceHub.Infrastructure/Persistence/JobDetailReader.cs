@@ -20,7 +20,7 @@ internal sealed class JobDetailReader(AppDbContext db)
             .OrderByDescending(x => x.AttemptNumber)
             .Select(x => new JobAttemptDetailView(x.AttemptNumber, x.StartedAt, x.CompletedAt, x.Succeeded, x.ErrorCode, x.ErrorSummary, "FAILED"))
             .ToListAsync(cancellationToken);
-        attempts = attempts.Select(x => x with { Outcome = AttemptOutcome(job, x), ErrorSummary = JobErrorMessages.Display(x.ErrorCode, x.ErrorSummary) }).ToList();
+        attempts = attempts.Select(x => x with { Outcome = AttemptOutcome(job, x), ErrorSummary = JobErrorMessages.DisplayWhole(x.ErrorCode, x.ErrorSummary) }).ToList();
         // A waiting check (the marketplace was still processing) and a run still in progress are not errors.
         var failure = attempts.Where(x => x.Outcome == "FAILED").ToList();
         var failureTimes = new FailureTime(

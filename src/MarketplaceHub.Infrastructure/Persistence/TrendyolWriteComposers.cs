@@ -181,7 +181,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // What a send whose build had nothing to send says: everything left out waits for its Hepsiburada listing, or is closed for good
     // on the marketplace or held by its link (ListingSendHold); else a plain success.
     internal JobExecutionResult NothingBuiltResult(string? platformCode) =>
-        listingPending.Count > 0 ? JobExecutionResult.SuccessWithNote("HEPSIBURADA_LISTING_PENDING", PriceStockService.ListingPendingNote(listingPending))
+        listingPending.Count > 0 ? JobExecutionResult.SuccessWithNote(VariantIssueText.ListingPendingCode, PriceStockService.ListingPendingNote(listingPending))
         : saleClosed.Count > 0 ? JobExecutionResult.SuccessWithNote(saleClosed.All(x => ListingSendHold.IsRefusal(platformCode, x.Reason)) ? SaleClosedPriceStock.Code : ListingSendHold.Code,
             ListingSendHold.SkippedNote(platformCode, [.. saleClosed.Select(x => (x.Sku, x.Reason, x.LastSeenAt))]))
         : JobExecutionResult.Success();
@@ -800,7 +800,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     };
 
     internal static string MissingInventoryMessage(IReadOnlyList<string> skus) =>
-        $"MAIN stok kaydı olmayan {skus.Count} aktif teklif fiyat-stok gönderimine alınmadı: {string.Join(", ", skus.Take(10))}{(skus.Count > 10 ? ", …" : "")}. Bu varyantlar için stok kaydı oluşturun.";
+        $"MAIN stok kaydı olmayan {skus.Count} aktif teklif fiyat-stok gönderimine alınmadı: {VariantIssueText.CodeList(skus, skus.Count)}. Bu varyantlar için stok kaydı oluşturun.";
 
     internal static ServiceResult<PriceInventoryDraft> MissingInventory(IReadOnlyList<string> skus) =>
         ServiceResult<PriceInventoryDraft>.Fail("INVENTORY_REQUIRED", MissingInventoryMessage(skus), 422);

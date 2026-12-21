@@ -2786,6 +2786,7 @@ export type OperationalProblemView = {
   sku?: null | string
   linkHealth?: null | string
   canResolve: boolean
+  nextStep?: null | string
 }
 
 export type OrderAddressView = {

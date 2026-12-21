@@ -42511,6 +42511,12 @@
           },
           "canResolve": {
             "type": "boolean"
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

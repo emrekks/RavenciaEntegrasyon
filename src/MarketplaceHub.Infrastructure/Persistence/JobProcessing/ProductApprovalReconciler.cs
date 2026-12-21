@@ -574,7 +574,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             || lines.Count != listings.Count
             || lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
-                $"Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor (beklenen: {string.Join(", ", expectedSkus.Take(10))}; gelen: {string.Join(", ", lines.Select(x => x.ExternalKey).Take(10))}).",
+                $"Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor (beklenen: {VariantIssueText.CodeList(expectedSkus)}; gelen: {VariantIssueText.CodeList(lines.Select(x => x.ExternalKey))}).",
                 payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
         var byMerchantSku = lines.ToDictionary(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase);
         if (expectedSkus.Any(sku => !byMerchantSku.ContainsKey(sku)) || byMerchantSku.Keys.Any(sku => !expectedSkus.Contains(sku, StringComparer.OrdinalIgnoreCase)))
@@ -748,10 +748,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                 ProductApprovalReconciliationPolicy.PendingRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()));
         if (remote.Count != candidates.Count || remote.Any(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)))
         {
-            var missing = remote.Where(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)).Select(status => $"{status.Barcode} ({status.Status})");
+            var missing = remote.Where(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)).Select(status => new VariantIssueText.Line(status.Barcode, status.Status));
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "SHOPIFY_PUBLICATION_PARTIAL",
                 JobExecutionResult.ManualReview("SHOPIFY_PUBLICATION_PARTIAL",
-                    $"Shopify'da bu kartın varyantlarının hepsi etkin bir üründe değil: {string.Join(", ", missing)}."),
+                    $"Shopify'da bu kartın varyantlarının hepsi etkin bir üründe değil: {VariantIssueText.Listed(missing)}."),
                 cancellationToken);
         }
 

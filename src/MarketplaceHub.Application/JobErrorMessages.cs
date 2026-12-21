@@ -134,6 +134,10 @@ public static class JobErrorMessages
 
     /// <summary>The sentence a job screen shows for a stored code and summary: the plain one when the code has it.</summary>
     public static string? Display(string? code, string? summary) =>
+        code is not null && Messages.TryGetValue(code.Trim().ToUpperInvariant(), out var message) ? message : VariantIssueText.Compact(WithoutIdsAndCodes(summary));
+
+    /// <summary>The same with the stored summary whole: a job's own attempts, where the raw answer belongs.</summary>
+    public static string? DisplayWhole(string? code, string? summary) =>
         code is not null && Messages.TryGetValue(code.Trim().ToUpperInvariant(), out var message) ? message : WithoutIdsAndCodes(summary);
 
     // Closing notes written before 7 Nov 2026 named the later job's id and the earlier raw code ("… yazma işi
