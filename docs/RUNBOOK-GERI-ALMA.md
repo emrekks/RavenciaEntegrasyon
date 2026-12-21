@@ -587,6 +587,17 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
   dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
+  **Kısaltılmış ek paket (21 Aralık 2026, sahip kararı):** `wal-archive.sh ship`, artık akışı AÇIKKEN ek pakete en yeni taban yedeği ve yalnız
+  tabanın tutarlı olması için gereken WAL'ı koyar (başlangıç parçasından, taban yedeğin geçmiş dosyasındaki `STOP WAL LOCATION` parçasına kadar);
+  tabandan sonraki WAL setle gitmez, 15 dakikalık artıklarla Drive'dadır. Durum ve işaretler değişmedi (`lastWalShippedAt`, yüksek su işareti,
+  artık saklaması dosyanın yazılma zamanına bakar, içeriğine değil). Artık akışı kapalıysa ya da geçmiş dosyasında STOP satırı yoksa tüm WAL
+  eskisi gibi pakette kalır (stderr'de uyarı); `RAVENCIA_WAL_SHIP_FULL=1` eski tam arşivi zorlar. **Geri yükleme etkisi:** `database.dump`
+  yolu (bölüm 3) hiç değişmedi, set tek başına yeter. Taban yedekten sonrasına zamana dönük kurtarma (PITR) artık set kopyası + Drive
+  `wal-delta` klasörünün TAMAMI ister (aşağıdaki "Sunucu dışı WAL tatbikatı" adımları); klasör eksikse tatbikat "WAL gap" ile durur,
+  klasör hiç yoksa kurtarma yalnız tabanın kendi durma noktasına (02:30 UTC dolayı) varır. Yalnız EN YENİ set artıklarla tam zincir kurar:
+  eski setler (yedi günlük pencerede) taban anına ya da dökümüne döner, çünkü eski tabanları aşan artıklar Drive'dan yeni set gidince silinir.
+  Saklama 14 günden 7 güne indi (kod varsayılanı `DefaultKeepDays = 7`; canlı değer panelde saklı, Sistem Ayarları › Google Drive Yedeği › Günlük
+  Saklama); ayların ilk kopyaları (12 ay) ve en yeni kopya her zaman kalır, silme yalnız her iki kuralın da dışındakileri alır.
 - **15 dakikalık artık akışı (`wal-archive.sh delta`; tek anahtar, sunucuda ayar yok; 21 Aralık 2026'dan beri AÇIK, compose varsayılanı `true`):** `ravencia-wal-delta.timer`
   (`OnCalendar=*:07/15`: :07, :22, :37 ve :52; `Persistent=true`) 19 Aralık 2026'dan beri her deploy'da kurulur. Her çalışma önce
   çalışan worker'ın anahtarını okur (`OffsiteBackup__WalDelta__Enabled`, compose `MARKETPLACEHUB_WAL_DELTA_DRIVE`; `.NET` gibi: yalnız
@@ -712,7 +723,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   yedeği aşan bir zincirle, eksik artığın "WAL gap" ile reddiyle); sahibin gerçek anahtarıyla provası yapılana kadar bu yol canlı
   kurtarma planına (RUNBOOK-FELAKET adım 8) yazılmaz.
 - **Saklama/boyut:** arşiv günde yüzlerce MB ile birkaç GB arasıdır (yazma yoğunluğuna bağlı; ilk gün sonunda
-  `wal-archive.sh status` ile ölçün) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
+  `wal-archive.sh status` ile ölçün; Drive kopyasındaki ek paket ise 21 Aralık 2026'dan beri yalnız tabanı ve kendi WAL'ını taşır) + 2 taban (sıkıştırılmış, veritabanının bir kısmı; veritabanı 1,35 GB). Drive'da her kopya
   bir taban taşır: saklama gün sayısını buna göre seçin.
 - **Zaman damgalı kurtarma tatbikatı:** `sudo bash deploy/backup/restore-drill.sh --pitr "<zaman>"` izole, ağsız konteynerde
   hedef zamandan önceki en yeni tabanı açar, arşivdeki WAL'ı hedef zamana kadar oynatır, öne alır ve verileri denetler

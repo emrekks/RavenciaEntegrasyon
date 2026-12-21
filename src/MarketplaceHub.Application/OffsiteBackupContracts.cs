@@ -12,7 +12,7 @@ public static partial class OffsiteBackupRules
     public const string DefaultFolderName = "Ravencia Yedek";
     public const string FolderModeName = "NAME";
     public const string FolderModeId = "ID";
-    public const int DefaultKeepDays = 14;
+    public const int DefaultKeepDays = 7;
     public const int MinimumKeepDays = 3;
     public const int MaximumKeepDays = 365;
     public const int DefaultKeepMonths = 12;

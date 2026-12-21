@@ -70,6 +70,31 @@ public sealed class OffsiteBackupRulesTests
         Assert.Equal(["20250801T085900Z.tar.age"], OffsiteBackupRules.SelectForDeletion(["20250801T085900Z.tar.age", "20250901T085900Z.tar.age"], now, 14, 0));
     }
 
+    // Owner, 21 Dec 2026: seven days on Drive (the default), the monthly first copies as before; the newest and a monthly copy
+    // are never deleted, only what lies beyond both rules.
+    [Fact]
+    public void Retention_SevenDays_DeletesOnlyBeyondTheRule_NeverTheNewestOrAMonthlyCopy()
+    {
+        Assert.Equal(7, OffsiteBackupRules.DefaultKeepDays);
+        Assert.Equal(7, OffsiteBackupRules.ClampKeepDays(null));
+        var now = new DateTimeOffset(2026, 12, 21, 21, 31, 0, TimeSpan.Zero);
+        string[] names =
+        [
+            "20261101T205900Z.tar.age", // first of November: monthly, kept
+            "20261120T205900Z.tar.age", // removed
+            "20261201T205900Z.tar.age", // first of December: monthly, kept
+            "20261210T205900Z.tar.age", // 11 days: removed
+            "20261214T205900Z.tar.age", // 7 days and 1 hour: removed
+            "20261215T205900Z.tar.age", // inside 7 days: kept
+            "20261220T203006Z.tar.age", // kept
+            "20261221T203006Z.tar.age", // newest: kept
+        ];
+        Assert.Equal(["20261120T205900Z.tar.age", "20261210T205900Z.tar.age", "20261214T205900Z.tar.age"],
+            OffsiteBackupRules.SelectForDeletion(names, now, keepDays: 7, keepMonths: 12).Order(StringComparer.Ordinal));
+        // Whatever the rule, the newest copy stays.
+        Assert.DoesNotContain("20261221T203006Z.tar.age", OffsiteBackupRules.SelectForDeletion(names, now.AddDays(60), 3, 0));
+    }
+
     [Fact]
     public void Schedule_RunsOnceANightAfterTheEveningBackup_RetriesWithGrowingWaits_AndStopsWhenGoogleRefuses()
     {
