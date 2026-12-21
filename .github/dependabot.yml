@@ -54,7 +54,8 @@ updates:
     schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
     open-pull-requests-limit: 5
     ignore:
-      # typescript-eslint does not run on TypeScript 7 yet (its peer range is still <6.1.0 at 8.76.0).
+      # typescript-eslint does not run on TypeScript 7 yet (peer range still <6.1.0 at 8.76.0): `typescript` stays 6.x for eslint and scripts,
+      # `npm run typecheck` runs on the `typescript-7` alias (npm:typescript@7).
       - dependency-name: typescript
         update-types: [version-update:semver-major]
       # ESLint 10: typescript-eslint, eslint-plugin-jsx-a11y and eslint-plugin-react-hooks must declare it first

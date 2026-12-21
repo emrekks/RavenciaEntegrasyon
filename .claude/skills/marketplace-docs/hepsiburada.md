@@ -479,6 +479,17 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   to 6 h), since its answer does not change; a listing read that saw the variant on sale, or the check's 7-day deadline,
   settles it. Yayınla does not send those barcodes again meanwhile. Text: "Ürün Hepsiburada'da önceki yüklemeden katalog
   sürecinde; Merchant Panel > Aksiyon Bekleyen Ürünler'den kontrol edin."
+- Own creates whose approval was never read (owner, 21 Dec 2026; `OwnCreatedListingLinks`). Live: the RYP003T 2XL sizes created
+  1 Dec 12:08 UTC (RYP003T-04, -08, -16, -20, -28 CREATE_ACCEPTED; -12 CREATE_REJECTED with the catalog-process text) got a status
+  answer with hbSku and importStatus but an empty productStatus: no approval was read, no link made, five approval checks of their
+  cards went to MANUAL_REVIEW (PRODUCT_APPROVAL_BARCODES_INVALID), and from 2 Dec every nightly comparison listed the six
+  merchantSkus UNMATCHED with their hbSku (HBCV0000SUM9KJ, SSJWAI, STUEDL, SUL381, SSWNM3, SUKFAS). Since then the nightly listing
+  verification links such a listing as an approval read would (ExternalId = hbSku, listing row and state LIVE) when the merchant's
+  listing shows exactly the stock code the panel created it with, under exactly one hbSku, the listing row is CREATE_ACCEPTED (or
+  refused only with the catalog-process text), it is the only listing row of the connection with that code, the variant has no
+  link and no link holds the hbSku. The approval checks of cards whose every listed variant then has its link close CANCELLED
+  (PRODUCT_APPROVAL_SETTLED_BY_READ). Nothing is sent again (Hepsiburada already holds them); price and stock follow the normal
+  rules from then on (the panel is the stock source). No other matching: imported or never-created rows are left alone.
 - `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
   HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
 
