@@ -1,8 +1,9 @@
-// The "Görüldü" control of a failed job row or a model group's row (job-acknowledgement.ts). Unseen: an eye button marks
-// it (a model group's row carries the count of its unseen failures). Seen (owner, 21 Dec 2026: "işaretli feedbacki yok"):
-// the row turns to the quiet seen tone (.is-seen), a "Geri Al" button stands beside the state and JobAckSeenLine below
-// it says "Görüldü" with who and when. Owners and administrators get the buttons; other roles see the line only. A click
-// never opens the row's detail.
+// The "Görüldü" control of a failed job row, a model group's row (job-acknowledgement.ts) and a Sorunlar row. Unseen: an
+// eye button marks it (a model group's row carries the count of its unseen failures).
+// Seen, in İşlem Takibi's list (owner, 21 Dec 2026: "işaretli feedbacki yok"): the row turns to the quiet seen tone
+// (.is-seen), a "Geri Al" button stands beside the state and JobAckSeenLine below it says "Görüldü" with who and when.
+// Seen, in Sorunlar (seenTitle given): the filled eye chip, its title who and when, is the Geri Al, as before.
+// Owners and administrators get the buttons. A click never opens the row's detail.
 import { UiIcon } from '../../shared/components'
 
 type Props = {
@@ -10,13 +11,15 @@ type Props = {
   pending: boolean
   unseen: readonly string[]
   seen: readonly string[]
+  /** Sorunlar' compact seen chip: who and when, in its title. Left out, the job list's Geri Al button is drawn. */
+  seenTitle?: string
   onMark: (ids: string[]) => void
   onClear: (ids: string[]) => void
 }
 
-export function JobAckControl({ allowed, pending, unseen, seen, onMark, onClear }: Props) {
-  if (!allowed) return null
+export function JobAckControl({ allowed, pending, unseen, seen, seenTitle, onMark, onClear }: Props) {
   if (unseen.length > 0) {
+    if (!allowed) return null
     const several = unseen.length > 1
     const label = several ? `${unseen.length} Hatayı Görüldü Olarak İşaretle` : 'Görüldü Olarak İşaretle'
     return <button type="button"
@@ -32,10 +35,25 @@ export function JobAckControl({ allowed, pending, unseen, seen, onMark, onClear 
   }
   if (seen.length === 0) return null
   const several = seen.length > 1
+  const undoLabel = `Görüldü işaretini geri al${several ? ` (${seen.length} iş)` : ''}`
+  if (seenTitle !== undefined) {
+    if (!allowed) return <span className="jobs-ack-chip" role="img" aria-label={seenTitle} title={seenTitle}><UiIcon name="eye" size={14} /></span>
+    return <button type="button"
+      className="jobs-ack-chip"
+      disabled={pending}
+      aria-label={undoLabel}
+      title={`${seenTitle}\nGeri Al: işaret kaldırılır, hata yeniden sayılır.`}
+      onClick={event => { event.stopPropagation(); onClear([...seen]) }}
+      onKeyDown={event => event.stopPropagation()}>
+      <UiIcon name="eye" size={14} />
+      {several && <span>{seen.length}</span>}
+    </button>
+  }
+  if (!allowed) return null
   return <button type="button"
     className="jobs-ack-undo"
     disabled={pending}
-    aria-label={`Görüldü işaretini geri al${several ? ` (${seen.length} iş)` : ''}`}
+    aria-label={undoLabel}
     title="Geri Al: görüldü işareti kaldırılır, hata yeniden sayılır."
     onClick={event => { event.stopPropagation(); onClear([...seen]) }}
     onKeyDown={event => event.stopPropagation()}>

@@ -108,3 +108,15 @@ export function withCountsMoved<Row extends CountRow>(rows: readonly Row[], jobs
   }
   return next.filter(row => row.count > 0)
 }
+
+/** The unseen failures "Tümü Görüldü" would mark: those the server's filters hold (the tab's job types, the status filter
+ * or the status chips), from the same counts as the Hata number. None while a search narrows the list in the browser only:
+ * the button would mark more than is shown. */
+export function bulkSeenCount(rows: readonly CountRow[], matchesCategory: (jobType: string) => boolean, filters: { search: string; status: string; chips: readonly string[] }) {
+  if (filters.search.trim()) return 0
+  return rows.reduce((total, row) => {
+    if (row.acknowledged || !failedStatuses.has(row.status) || !matchesCategory(row.jobType)) return total
+    if (filters.status ? row.status !== filters.status : filters.chips.length > 0 && !filters.chips.includes('error')) return total
+    return total + row.count
+  }, 0)
+}

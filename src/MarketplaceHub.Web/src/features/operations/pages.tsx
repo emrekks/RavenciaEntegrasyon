@@ -32,7 +32,6 @@ import { isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, j
 import { jobCategoryMatcher, jobCategoryTabs, jobTypesForCategoryTab, type JobCategory } from './job-categories'
 import { jobPageSizes, jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, type JobsMainTab, type JobStatusChip, type JobsViewState } from './jobs-url-state'
 import type { IntegrationFeedback } from '../marketplace/shared'
-import type { ToastAction } from '../../shared/toast-stack'
 
 // The logs (Loglar: Ürün Hareketleri and the send log) and the sending health (API Sağlık) load with their own chunks the
 // first time their tab opens.
@@ -65,7 +64,8 @@ import { jobAttemptDuration } from './job-duration'
 import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobDescription, waitingJobLabel } from './job-waiting'
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
-import { acknowledgedLine, acknowledgedTitle, isAcknowledgeable, isFailedStatus, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
+import { acknowledgedLine, acknowledgedTitle, bulkSeenCount, isAcknowledgeable, isSeenFailure, isUnseenFailure } from './job-acknowledgement'
+import { useJobAcknowledgement, type JobsFeedback } from './use-job-acknowledgement'
 import { jobCountTotal, jobStatusChip, jobStatusSummary } from './job-status-summary'
 import { useJobListReads } from './job-list-reads'
 import { jobActionNotice } from './job-action-notice'
@@ -435,7 +435,7 @@ export function JobsPage({ me }: { me: Me }) {
   // A job opened from an API Sağlık detail window opens over that window, which stays open underneath.
   const [jobOverDialog, setJobOverDialog] = useState(false)
   // action: the toast's own button (the "Görüldü" toast's Geri Al).
-  const [feedback, setFeedback] = useState<{ message: string; tone: 'success' | 'danger' | 'info' | 'warning'; context?: NotificationContext; action?: ToastAction } | null>(null)
+  const [feedback, setFeedback] = useState<JobsFeedback | null>(null)
   useEffect(() => {
     if (!feedback) return
     appendNotification({ ...feedback.context, message: feedback.message, kind: feedback.tone === 'danger' ? 'error' : feedback.tone })
@@ -509,57 +509,9 @@ export function JobsPage({ me }: { me: Me }) {
       setFeedback({ message: failure.message, tone: 'danger', context: { ...(job ? jobNotificationContext(job) : { jobId: variables.id }), title: variables.verb === 'retry' ? 'İşlem Yeniden Denenemedi' : variables.running ? 'İşlem Durdurulamadı' : 'İşlem İptal Edilemedi', code: failure.code } })
     }
   })
-  // "Görüldü Olarak İşaretle" / "Geri Al" on failed jobs (a row, a model group's cards, the drawer's job): a mark only.
-  // After a mark: the list, the counts, Genel Bakış's matrix and the marked jobs' details read the server again.
-  const refreshAcknowledged = (ids: readonly string[]) => Promise.all([client.invalidateQueries({ queryKey: queryKeys.jobs() }), client.invalidateQueries({ queryKey: queryKeys.dashboard('integration-matrix') }), ...ids.map(id => client.invalidateQueries({ queryKey: queryKeys.job(id) }))])
-  // "Tümü Görüldü" (owner, 21 Dec 2026: "toplu görüldü işaretlenmiyor"): every unseen failure the list's
-  // filters hold, marked by the server in batches (period, platforms, the tab's job types, the status filter); the
-  // answer says how many. Asked first, like the page's other actions.
-  const [confirmBulk, confirmBulkDialog] = useConfirmDialog()
-  const acknowledgeMatching = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postJobsAcknowledgementsMatching'>>(`/jobs/acknowledgements/matching${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform })}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('job-ack-matching') } }),
-    onSuccess: async result => {
-      setFeedback(result.marked === 0
-        ? { message: 'Bu filtrelerde görülmemiş hata kalmadı.', tone: 'info', context: { title: 'İşaretlenecek Hata Yok', operation: 'İşlem Takibi' } }
-        : { message: `${result.marked.toLocaleString('tr-TR')} hata görüldü olarak işaretlendi.${result.more ? ' Kalanlar için yeniden basın.' : ''} İşler değişmez ve listede kalır.`, tone: 'success', context: { title: 'Görüldü Olarak İşaretlendi', operation: 'İşlem Takibi' } })
-      await refreshAcknowledged([])
-    },
-    onError: error => {
-      const failure = notificationError(error, 'Hatalar görüldü olarak işaretlenemedi.')
-      setFeedback({ message: failure.message, tone: 'danger', context: { title: 'İşaretlenemedi', code: failure.code, operation: 'İşlem Takibi' } })
-    }
-  })
-  // The row turns to its seen state and the Hata count moves at once (owner, 21 Dec 2026: "işaretli feedbacki yok"); a
-  // refused request puts the server's state back. The toast says what changed and offers Geri Al.
-  const acknowledge = useMutation({
-    mutationFn: ({ ids, clear }: { ids: string[]; clear: boolean }) => hubApi<ApiAnswer<'postJobsAcknowledgements'> | ApiAnswer<'postJobsAcknowledgementsClear'>>(clear ? '/jobs/acknowledgements/clear' : '/jobs/acknowledgements', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'job-ack-clear' : 'job-ack') }, body: JSON.stringify({ jobIds: ids }) }),
-    onMutate: async ({ ids, clear }) => {
-      await client.cancelQueries({ queryKey: queryKeys.jobs() })
-      const known = new Map(rawJobs.flatMap(rowJobs).map(job => [job.id, job]))
-      const moved = ids.map(id => known.get(id)).filter((job): job is JobSummary => Boolean(job) && (clear ? isSeenFailure(job!) : isUnseenFailure(job!)))
-      const mark = clear ? null : { at: new Date().toISOString(), by: me.displayName ?? null }
-      client.setQueriesData({ queryKey: queryKeys.jobs() }, (data: unknown) => Array.isArray(data) ? data : withJobMark(data, ids, mark))
-      client.setQueryData<JobCount[]>(queryKeys.jobs('counts', timeRange, platform), rows => rows ? withCountsMoved(rows, moved, !clear) : rows)
-      for (const id of ids) client.setQueryData(queryKeys.job(id), (data: unknown) => withJobMark(data, [id], mark))
-    },
-    onSuccess: async (result, { ids, clear }) => {
-      if (!clear) readJobAlertsInBell(ids)
-      const one = ids.length === 1 ? rawJobs.flatMap(rowJobs).find(job => job.id === ids[0]) : undefined
-      const what = one ? jobTitle(one.jobType, one.marketplace, one.resource) : `${ids.length} iş`
-      const marked = 'marked' in result ? result.marked : 0
-      setFeedback(clear
-        ? { message: `${what}: görüldü işareti kaldırıldı, hata yeniden sayılır.`, tone: 'info', context: { title: 'İşaret Kaldırıldı', operation: 'İşlem Takibi' } }
-        : { message: marked === 0 ? `${what} zaten görüldü olarak işaretliydi.` : `${what} görüldü olarak işaretlendi. İş değişmez ve listede kalır; hata sayımından çıkar.`, tone: 'success', context: { title: 'Görüldü Olarak İşaretlendi', operation: 'İşlem Takibi' },
-          action: { label: 'Geri Al', run: () => acknowledge.mutate({ ids, clear: true }) } })
-      await refreshAcknowledged(ids)
-    },
-    onError: async (error, { ids, clear }) => {
-      const failure = notificationError(error, clear ? 'İşaret kaldırılamadı.' : 'İşler görüldü olarak işaretlenemedi.')
-      setFeedback({ message: failure.message, tone: 'danger', context: { title: clear ? 'İşaret Kaldırılamadı' : 'İşaretlenemedi', code: failure.code, operation: 'İşlem Takibi' } })
-      await refreshAcknowledged(ids)
-    }
-  })
-  const ackActions: JobAckActions = { allowed: elevated, pending: acknowledge.isPending || acknowledgeMatching.isPending, onMark: ids => acknowledge.mutate({ ids, clear: false }), onClear: ids => acknowledge.mutate({ ids, clear: true }) }
+  // "Görüldü Olarak İşaretle" / "Geri Al" on failed jobs (a row, a model group's cards, the drawer's job) and "Tümü Görüldü".
+  const { ackActions, markMatching, confirmBulkDialog } = useJobAcknowledgement({ userName: me.displayName ?? null, allowed: elevated, timeRange, platform, setFeedback,
+    matchingQuery: jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform }), rows: () => rawJobs })
   const oneTimeInvoiceDelivery = useMutation({
     mutationFn: ({ id, confirmed, orderNumber }: { id: string; confirmed: boolean; orderNumber: string }) => hubApi<ApiAnswer<'postJobsByIdInvoiceDeliveryOnce'>>(`/jobs/${id}/invoice-delivery-once`, {
       method: 'POST',
@@ -657,22 +609,7 @@ export function JobsPage({ me }: { me: Me }) {
   // The pager names the jobs from the server counts while older pages are unread (a search or ?durum= is counted only here).
   // With "Görülenleri Gizle" on, the seen failures are not in the list and not in its total either.
   const serverJobs = serverCounts.data && !search.trim() && !status ? jobCountTotal(hideSeen ? countRows.filter(row => !row.acknowledged) : countRows, jobCategoryMatcher(category), statusChips) : null
-  // The unseen failures "Tümü Görüldü" would mark: those the server's filters hold (the tab, the direction,
-  // the status filter or chips), from the same counts as the Hata number. Not offered while a search narrows the list
-  // in the browser only: the button would mark more than is shown.
-  const bulkSeenCount = useMemo(() => {
-    if (search.trim()) return 0
-    const matches = jobCategoryMatcher(category)
-    return countRows.reduce((total, row) => {
-      if (row.acknowledged || !isFailedStatus(row.status) || !matches(row.jobType)) return total
-      if (status ? row.status !== status : statusChips.length > 0 && !statusChips.includes('error')) return total
-      return total + row.count
-    }, 0)
-  }, [countRows, category, search, status, statusChips])
-  const markMatching = async () => {
-    const accepted = await confirmBulk({ title: 'Hatalar Görüldü Olarak İşaretlensin mi?', message: `Seçili filtrelerdeki ${bulkSeenCount.toLocaleString('tr-TR')} görülmemiş hata görüldü olarak işaretlenir. İşler değişmez ve listede kalır; hata sayımından çıkar. Tek tek Geri Al ile geri alınabilir.`, confirmLabel: 'Görüldü İşaretle' })
-    if (accepted) acknowledgeMatching.mutate()
-  }
+  const bulkCount = useMemo(() => bulkSeenCount(countRows, jobCategoryMatcher(category), { search, status, chips: statusChips }), [countRows, category, search, status, statusChips])
   // The status counts cover the open category tab, as the list below them does (the tab counts cover every category).
   const statusSummary = useMemo(() => jobStatusSummary(countRows, jobCategoryMatcher(category)), [countRows, category])
   const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
@@ -725,8 +662,11 @@ export function JobsPage({ me }: { me: Me }) {
         <div className="jobs-reference-toolbar-actions">
           {/* "Tümü Görüldü" and "Görülenleri Gizle" (owner, 21 Dec 2026): the bulk mark of the filtered unseen
               failures, and the switch that leaves the seen ones out (?gorulen=gizle; off, everything is listed). */}
-          {ackActions.allowed && bulkSeenCount > 0 && <button type="button" className="jobs-ack-bulk" disabled={ackActions.pending} aria-label={`Seçili filtrelerdeki ${bulkSeenCount} görülmemiş hatayı görüldü olarak işaretle`} title="Seçili filtrelerdeki görülmemiş hataların hepsini görüldü olarak işaretler; işler değişmez." onClick={() => void markMatching()}><UiIcon name="eye" size={16} />Tümü Görüldü <strong>{bulkSeenCount.toLocaleString('tr-TR')}</strong></button>}
-          <label className="jobs-seen-toggle" title="Görüldü olarak işaretlenen hataları listede göstermez; Hata sayısı değişmez."><input type="checkbox" role="switch" checked={hideSeen} onChange={event => updateView({ hideSeen: event.target.checked })} />Görülenleri Gizle</label>
+          {ackActions.allowed && bulkCount > 0 && <button type="button" className="jobs-ack-bulk" disabled={ackActions.pending} onClick={() => void markMatching(bulkCount)}
+            aria-label={`Seçili filtrelerdeki ${bulkCount} görülmemiş hatayı görüldü olarak işaretle`} title="Seçili filtrelerdeki görülmemiş hataların hepsini görüldü olarak işaretler; işler değişmez.">
+            <UiIcon name="eye" size={16} />Tümü Görüldü <strong>{bulkCount.toLocaleString('tr-TR')}</strong></button>}
+          <label className="jobs-seen-toggle" title="Görüldü olarak işaretlenen hataları listede göstermez; Hata sayısı değişmez.">
+            <input type="checkbox" role="switch" checked={hideSeen} onChange={event => updateView({ hideSeen: event.target.checked })} />Görülenleri Gizle</label>
           <span className="rr ops-psize"><RrPageSize remember="jobs" value={pageSize} sizes={[...jobPageSizes]} onChange={setPageSize} /></span>
           <button type="button" className="jobs-reference-refresh" title="Yenile" aria-label="İşlemleri yenile" onClick={refreshJobs}><JobsIcon name="refresh" /></button>
         </div>

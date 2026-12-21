@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acknowledgedLine, acknowledgedTitle, errorCounts, groupAcknowledgement, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
+import { acknowledgedLine, acknowledgedTitle, bulkSeenCount, errorCounts, groupAcknowledgement, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
 import { appendNotification, readNotificationHistory } from '../../shared/notifications'
 import { jobPageQueryString } from './job-list-query'
 
@@ -42,7 +42,7 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     ] }
     const marked = withJobMark({ pages: [page] }, ['a', 'b', 'c'], mark)
     expect(marked.pages[0].items.map(row => row.acknowledgedAt)).toEqual([mark.at, null, null])
-    expect(marked.pages[0].items[0].acknowledgedBy).toBe('Ravencia Admin')
+    expect(marked.pages[0].items[0]).toMatchObject({ acknowledgedBy: 'Ravencia Admin' })
     expect(marked.pages[0].items[2].modelGroup!.cards.map(card => card.job.acknowledgedAt)).toEqual([mark.at, null])
     expect(withJobMark(marked.pages[0], ['a'], null).items[0]).toMatchObject({ acknowledgedAt: null, acknowledgedBy: null })
     expect(withJobMark({ job: { id: 'a', status: 'DEAD', acknowledgedAt: null } }, ['a'], mark).job.acknowledgedAt).toBe(mark.at)
@@ -53,6 +53,20 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     const seen = withCountsMoved(counts, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC' }], true)
     expect(errorCounts(seen)).toEqual({ unseen: 1, seen: 1 })
     expect(errorCounts(withCountsMoved(seen, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }], false))).toEqual({ unseen: 2, seen: 0 })
+  })
+
+  it('counts what Tümü Görüldü would mark from the status counts and the filters', () => {
+    const rows = [
+      { status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC', count: 3 }, { status: 'DEAD', jobType: 'TRENDYOL_ORDER_SYNC', count: 2 },
+      { status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC', count: 4, acknowledged: true }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC', count: 9 },
+    ]
+    const all = () => true
+    expect(bulkSeenCount(rows, all, { search: '', status: '', chips: [] })).toBe(5)
+    expect(bulkSeenCount(rows, type => type === 'PRICE_INVENTORY_SYNC', { search: '', status: '', chips: [] })).toBe(3)
+    expect(bulkSeenCount(rows, all, { search: '', status: 'DEAD', chips: [] })).toBe(2)
+    expect(bulkSeenCount(rows, all, { search: '', status: '', chips: ['success'] })).toBe(0)
+    expect(bulkSeenCount(rows, all, { search: '', status: '', chips: ['error', 'success'] })).toBe(5)
+    expect(bulkSeenCount(rows, all, { search: 'corr', status: '', chips: [] })).toBe(0)
   })
 
   it('reads the marked job’s alert in this browser’s bell, and nothing else', () => {

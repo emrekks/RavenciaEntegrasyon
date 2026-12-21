@@ -457,6 +457,21 @@ _Son doğrulama: 9 Aralık 2026._
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
   Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
+  durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
+  ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
+  Entegrasyon Durumu'ndan ve zildeki iş uyarısından çıkar. Sonradan yeniden başarısız olan işin işareti geçersizleşir.
+  Yalnız Sahip ve Yönetici işaretler (`JobAckControl.tsx` › `JobAckControl`; uçlar `JobEndpoints.cs` › `/acknowledgements`).
+  - İşaret anında görünür: satır sönük tona geçer, durumun yanında **Geri Al** düğmesi, altında "Görüldü, 21.12 03:59, kişi"
+    satırı çıkar; Hata sayısı ve yanındaki "(N görüldü)" sunucunun cevabını beklemeden değişir. Bir bildirim ne olduğunu
+    söyler ve kendi **Geri Al** düğmesini taşır (`use-job-acknowledgement.tsx` › `useJobAcknowledgement`).
+  - **Tümü Görüldü N**: listenin süzgeçlerindeki (zaman aralığı, platform, kategori ve yön, durum çipi ya da ayrıntılı Durum)
+    bütün görülmemiş hataları, onay sorduktan sonra sunucuda 500'erli partilerle işaretler, bir basışta en çok 5.000; bildirim
+    kaç hatanın işaretlendiğini söyler. N, Hata sayısıyla aynı sayımdan gelir. Arama kutusu doluyken düğme çıkmaz, çünkü arama
+    yalnız tarayıcıdaki listeyi süzer (`JobAcknowledgements.cs` › `MarkMatchingAsync`; uç `JobEndpoints.cs` › `/acknowledgements/matching`).
+  - **Görülenleri Gizle**: görüldü işaretli hataları listeden çıkarır. Süzme sunucudadır (`/jobs/page` üzerinde `hideSeen=true`,
+    `JobOperationsService.cs` › `FilteredJobs`), seçim adreste `?gorulen=gizle` olarak kalır; varsayılan kapalıdır, her şey listelenir.
+    Hata sayısı değişmez, sayfa altındaki toplam görülenleri saymaz. Model satırı, görülmemiş bir işi oldukça bütün kartlarıyla kalır.
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
   gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
