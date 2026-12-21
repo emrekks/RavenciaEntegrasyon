@@ -24,7 +24,6 @@ public static class ConnectionDataInventory
         "inventory.channel_offers", "inventory.channel_inventory_observations", "inventory.offer_write_states",
         "catalog.marketplace_comparison_runs",
         "integration.jobs", "integration.external_effect_records", "integration.reconciliation_catches", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
-        "integration.offer_write_shadow_diffs",
         "integration.sync_cursors", "integration.connection_backoffs", "integration.failure_acknowledgements",
         "integration.reference_snapshots", "integration.reference_items",
         "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
@@ -40,4 +39,8 @@ public static class ConnectionDataInventory
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
         "sales.cargo_provider_mappings",
     ];
+
+    // ARC-001 exit (20 Dec 2026): the offer write model's measurement table, which nothing writes or reads any more; the next
+    // release drops it. A reset no longer touches it, so the drop never meets a reset of this release.
+    public static readonly IReadOnlyList<string> Unused = ["integration.offer_write_shadow_diffs"];
 }

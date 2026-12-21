@@ -8,10 +8,11 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The offer write model's shadow (plan of 5 Dec 2026, phase F0) on PostgreSQL: what it writes from a build's desired values
-// and a job's send log rows, the measurement rows, the baseline and the nightly observation, the seeding pass, the cascade
-// with raw offer deletes, and that it never writes the offer itself. That it cannot change or fail a job is pinned by the
-// price/stock goldens run with a failing shadow (PriceStockJobGoldenPostgreSqlTests).
+// The offer write model's writer (plan of 5 Dec 2026; the shadow of phase F0) on PostgreSQL: what it writes from a build's desired
+// values and a job's send log rows, the model's own answer (OfferWriteDecision) and its decision counters, the baseline and the
+// nightly observation, the seeding pass, the cascade with raw offer deletes, and that it never writes the offer itself. Since the
+// ARC-001 exit (20 Dec 2026) no measurement row is written: what the rows used to show is held here by the model's state. That it
+// cannot change or fail a job is pinned by the price/stock goldens run with a failing shadow (PriceStockJobGoldenPostgreSqlTests).
 [Collection("postgres-integration")]
 public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -88,10 +89,14 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         return await db.OfferWriteStates.AsNoTracking().SingleAsync(x => x.OfferId == seed.OfferId);
     }
 
-    private async Task<List<OfferWriteShadowDiff>> DiffsAsync(Seeded seed)
+    // The model's own answer for the offer as its row stands (what a build deciding from the model asks): whether each lane is due,
+    // and each lane's reason (OfferWriteDecision.LaneReason: VALUE_EQUALS_LEGACY, IN_FLIGHT_OTHER_VALUE, UNTRUSTED_UNKNOWN, …).
+    private async Task<(bool StockDue, bool PriceDue, string StockReason, string PriceReason)> ModelAnswerAsync(Seeded seed)
     {
-        await using var db = fixture.CreateContext();
-        return await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == seed.TenantId).OrderBy(x => x.CreatedAt).ToListAsync();
+        var state = await StateAsync(seed);
+        var (stock, price, code) = (OfferWriteModel.StockLane(state), OfferWriteModel.PriceLane(state), state.Code ?? "");
+        var due = OfferWriteDecision.Model(stock, price, state.Code);
+        return (due.Stock, due.Price, OfferWriteDecision.LaneReason(stock, code), OfferWriteDecision.LaneReason(price, code));
     }
 
     private async Task<(long Version, string? Hash, long? Stock, decimal? Sent)> OfferAsync(Seeded seed)
@@ -161,19 +166,22 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal(failures, Shadow.Failures);
     }
 
+    // FS-1's trace at seeding: the marks say sent while the value last confirmed (LastSent*) is not the desired one. The lane keeps
+    // the LEGACY value it was given and is due for its own reason (VALUE_DIFFERS), whatever the marks say; the price is not.
     [PostgreSqlFact]
-    public async Task MarksCurrentWithNothingConfirmedIsTheBaselineAndAnUnequalConfirmationIsASeedMismatch()
+    public async Task MarksCurrentWithNothingConfirmedIsTheBaselineAndAnUnequalConfirmationIsDue()
     {
         var baseline = await SeedAsync(lastSentQuantity: null);
         await RecordDesiredAsync(await ObserveAsync(baseline, decision: false));
         var state = await StateAsync(baseline);
         Assert.Equal((1L, 1L, OfferConfirmedStates.None, false), (state.StockSuppressedThrough!.Value, state.PriceSuppressedThrough!.Value, state.StockConfirmedState, state.NeedsSend));
+        Assert.Equal((false, false, "BASELINE", "BASELINE"), await ModelAnswerAsync(baseline));
 
         var mismatch = await SeedAsync(available: 7m);
         await RecordDesiredAsync(await ObserveAsync(mismatch, decision: false));
-        var diff = Assert.Single(await DiffsAsync(mismatch));
-        Assert.Equal((OfferWriteShadowDiffKinds.SeedMismatch, "STOCK:seed"), (diff.Kind, diff.Fingerprint));
-        Assert.True((await StateAsync(mismatch)).NeedsSend);
+        state = await StateAsync(mismatch);
+        Assert.Equal((7m, 5m, OfferConfirmedStates.Legacy, 0L, true), (state.StockDesired!.Value, state.StockConfirmed!.Value, state.StockConfirmedState, state.StockConfirmedVersion!.Value, state.NeedsSend));
+        Assert.Equal((true, false, "VALUE_DIFFERS", "VALUE_EQUALS_LEGACY"), await ModelAnswerAsync(mismatch));
     }
 
     [PostgreSqlFact]
@@ -209,7 +217,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
     }
 
     [PostgreSqlFact]
-    public async Task TheFs1TraceIsMeasuredOnceAndAnUncertainResultAfterItToo()
+    public async Task TheFs1TraceKeepsTheLaneDueAndAnUncertainResultAfterItToo()
     {
         // C=5; 6 goes with J2; an order makes it 5 again and the pipeline settles 5 without a request (FS-1).
         var seed = await SeedAsync();
@@ -228,37 +236,41 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             return observations;
         }
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) => Settled(observations, offer)));
+        var settled = await StateAsync(seed);
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) => Settled(observations, offer)));
-        var diff = Assert.Single(await DiffsAsync(seed), x => x.Kind != OfferWriteShadowDiffKinds.IdleOnLegacy);
-        Assert.Equal(OfferWriteShadowDiffKinds.LegacySettledShadowDue, diff.Kind);
-        using (var detail = JsonDocument.Parse(diff.Detail!))
-        {
-            Assert.Equal("STOCK", detail.RootElement.GetProperty("lane").GetString());
-            Assert.Equal("SETTLED", detail.RootElement.GetProperty("reason").GetString());
-            Assert.Equal("6", detail.RootElement.GetProperty("inFlight").GetString());
-        }
-        Assert.True((await StateAsync(seed)).NeedsSend);
+        // The settle moved nothing of the model: 5 is wanted (version 3), 6 is still on its way with J2, so the lane stays due
+        // (another value in flight, never the one wanted); the same build again writes nothing.
+        var state = await StateAsync(seed);
+        Assert.Equal(settled.Version, state.Version);
+        Assert.Equal((5m, 3L, j2, 6m, true), (state.StockDesired!.Value, state.StockDesiredVersion, state.StockInFlightJobId!.Value, state.StockInFlightValue!.Value, state.NeedsSend));
+        Assert.Equal((true, "IN_FLIGHT_OTHER_VALUE"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
 
-        // J2 ends uncertain while the pipeline's mark says the current projection was sent (§1.8-1).
+        // J2 ends uncertain while the pipeline's mark says the current projection was sent (§1.8-1): the lane is in doubt and due.
         await SettleSendLogAsync(row, PriceStockSendResults.Unknown, "PRICE_INVENTORY_LINE_UNCONFIRMED");
         await RecordJobAsync(seed, j2);
-        Assert.Contains(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.UnknownAfterSettle && x.JobId == j2);
-        var state = await StateAsync(seed);
+        state = await StateAsync(seed);
+        Assert.Null(state.StockInFlightJobId);
         Assert.Equal((OfferConfirmedStates.Unknown, true), (state.StockConfirmedState, state.NeedsSend));
+        Assert.Equal((true, "UNTRUSTED_UNKNOWN"), ((await ModelAnswerAsync(seed)).StockDue, (await ModelAnswerAsync(seed)).StockReason));
     }
 
+    // Nothing changed, yet the pipeline would send the stock again (its mark cleared): the model holds the lane idle, the value it
+    // took from LastSent* being the one wanted. A build deciding from the model meets the parting: with no accepted reason the
+    // offer falls back to legacy (the line goes as before) and is counted as such, never as a model decision.
     [PostgreSqlFact]
-    public async Task ThePipelineSendingALaneTheModelHoldsIdleIsMeasured()
+    public async Task ThePipelineSendingALaneTheModelHoldsIdleFallsBackToLegacyAndIsCounted()
     {
-        // Nothing changed, yet the pipeline sends the stock (a new version of the same value): the model would not.
         var seed = await SeedAsync();
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
-        await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) =>
-            observations.Decided([new PriceInventoryPushLine(offer.VariantId, offer.Id, Barcode, 5m, 150m, 120m, "TRY", 3, 1, "h", PriceOmitted: true)], [], [])));
-        var diff = Assert.Single(await DiffsAsync(seed), x => x.Kind != OfferWriteShadowDiffKinds.IdleOnLegacy);
-        Assert.Equal(OfferWriteShadowDiffKinds.LegacySentShadowIdle, diff.Kind);
-        using var detail = JsonDocument.Parse(diff.Detail!);
-        Assert.Equal("VALUE_ALREADY_CONFIRMED", detail.RootElement.GetProperty("reason").GetString());
+        Assert.Equal((false, false, "VALUE_EQUALS_LEGACY", "VALUE_EQUALS_LEGACY"), await ModelAnswerAsync(seed));
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastStockProjectionVersion, (long?)null));
+
+        var deciding = Accepting(null);
+        var (draft, accepted) = await BuildWithAsync(seed, null, given: deciding);
+        var line = Assert.Single(draft.Value!.Lines);
+        Assert.Equal((5m, false, false), (line.Quantity, line.QuantityOmitted, line.PriceOmitted));
+        Assert.Equal((0L, 1L, 0L, 0L, 0L), (deciding.DecidedByModel, deciding.DecisionFellBack, deciding.DecisionNoCode, deciding.DecisionReadFailures, accepted));
     }
 
     [PostgreSqlFact]
@@ -361,11 +373,15 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
         await using (var db = fixture.CreateContext())
             second = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
-        Assert.Equal((2, 1, 1), (first.Seeded, first.Mismatches, first.InFlight));
+        Assert.Equal((2, 1), (first.Seeded, first.InFlight));
         Assert.Equal(0, second.Seeded);
         var state = await StateAsync(seed);
         Assert.Equal((job, 7m, 1L), (state.StockInFlightJobId!.Value, state.StockInFlightValue!.Value, state.StockInFlightVersion!.Value));
+        // The marks say sent while the value last confirmed (5) is not the desired one (7): the lane keeps 5 as LEGACY, and the
+        // send of 7 in flight carries the wanted value, so nothing more is due.
+        Assert.Equal((7m, 5m, OfferConfirmedStates.Legacy), (state.StockDesired!.Value, state.StockConfirmed!.Value, state.StockConfirmedState));
         Assert.False(state.NeedsSend);
+        Assert.Equal("IN_FLIGHT_CARRIES_VALUE", (await ModelAnswerAsync(seed)).StockReason);
         await using (var db = fixture.CreateContext())
         {
             var fresh = await db.OfferWriteStates.AsNoTracking().SingleAsync(x => x.OfferId == secondOffer);
@@ -373,7 +389,6 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             // (owner, 13 Dec 2026) holds it not due, as the pipeline, which builds no line without a code, never sends it either.
             Assert.Equal((2m, OfferConfirmedStates.None, (string?)null, false), (fresh.StockDesired!.Value, fresh.StockConfirmedState, fresh.Code, fresh.NeedsSend));
         }
-        Assert.Contains(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.SeedMismatch && x.OfferId == seed.OfferId);
     }
 
     // Review of 5 Dec 2026: a job's rows are read again after each of its runs; a result already folded is never folded twice.
@@ -405,7 +420,8 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         var after = await StateAsync(seed);
         Assert.Equal(before.Version, after.Version);
         Assert.Equal((OfferConfirmedStates.Confirmed, j2, OfferInFlightPhases.Submitted), (after.StockConfirmedState, after.StockInFlightJobId!.Value, after.StockInFlightPhase));
-        Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind is OfferWriteShadowDiffKinds.OutOfOrderResult or OfferWriteShadowDiffKinds.ShadowInflightOverlap);
+        // Neither an overlap (J1's send was over when J2 went) nor a late result over a newer one: the confirmation stays J1's 6.
+        Assert.Equal((false, 6m, 2L), (after.StockOverlapPending, after.StockConfirmed!.Value, after.StockConfirmedVersion!.Value));
     }
 
     [PostgreSqlFact]
@@ -456,23 +472,57 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal((OfferConfirmedStates.Unknown, true), (state.StockConfirmedState, state.NeedsSend));
     }
 
-    // F1 rests on LEGACY: quiet lanes that trust it are counted apart, and the nightly read says how often it is wrong.
+    // A lane quiet only because its LEGACY value (LastSent*) equals the wanted one is idle with that very reason, never "confirmed".
+    // A nightly read that sees another value only observes it: the LEGACY value, its state and the lane's answer stay.
     [PostgreSqlFact]
-    public async Task QuietLanesOnLegacyAndLegacyAgainstTheNightlyReadAreMeasured()
+    public async Task AQuietLaneOnLegacyIsIdleForThatReasonAndTheNightlyReadOnlyObservesIt()
     {
         var seed = await SeedAsync();
+        var failures = Shadow.Failures;
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
-        var idle = (await DiffsAsync(seed)).Where(x => x.Kind == OfferWriteShadowDiffKinds.IdleOnLegacy).Select(x => x.Fingerprint).Order().ToList();
-        Assert.Equal(["PRICE:LEGACY_EQUALS_DESIRED:v1:LEGACY", "STOCK:LEGACY_EQUALS_DESIRED:v1:LEGACY"], idle);
+        Assert.Equal((false, false, "VALUE_EQUALS_LEGACY", "VALUE_EQUALS_LEGACY"), await ModelAnswerAsync(seed));
         var run = Guid.CreateVersion7();
         await using (var db = fixture.CreateContext())
             await Shadow.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, run,
                 [new NightlyReadRow(seed.VariantId, "DIFFERENT", [new NightlyReadCell(MarketplaceComparisonFields.Stock, "DIFFERENT", 5m, 4m, null), new NightlyReadCell(MarketplaceComparisonFields.SalePrice, "SAME", 120m, 120m, null)], null)],
                 fixture.Now, CancellationToken.None);
-        var legacy = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.LegacyVsObserved);
-        Assert.Equal($"STOCK:run:{run}", legacy.Fingerprint);
-        using var detail = JsonDocument.Parse(legacy.Detail!);
-        Assert.Equal((5m, 4m), (detail.RootElement.GetProperty("legacy").GetDecimal(), detail.RootElement.GetProperty("observed").GetDecimal()));
+        var state = await StateAsync(seed);
+        Assert.Equal((4m, 120m, run), (state.ObservedStock!.Value, state.ObservedSale!.Value, state.ObservedRunId!.Value));
+        Assert.Equal((5m, OfferConfirmedStates.Legacy, 120m, OfferConfirmedStates.Legacy), (state.StockConfirmed!.Value, state.StockConfirmedState, state.PriceConfirmedSale!.Value, state.PriceConfirmedState));
+        Assert.Equal((false, false, "VALUE_EQUALS_LEGACY", "VALUE_EQUALS_LEGACY"), await ModelAnswerAsync(seed));
+        Assert.Equal(failures, Shadow.Failures);
+    }
+
+    // A decision build seen again with nothing changed writes nothing (the row's version stays) and never the offer; with no
+    // measurement left there is nothing else a repeated build could write.
+    [PostgreSqlFact]
+    public async Task ARepeatedDecisionBuildWritesNothingAndNeverTheOffer()
+    {
+        var seed = await SeedAsync();
+        var offerBefore = await OfferAsync(seed);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
+        var first = await StateAsync(seed);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
+        var again = await StateAsync(seed);
+        Assert.Equal((first.Version, first.StockDesiredVersion, first.PriceDesiredVersion, first.NeedsSend, first.UpdatedAt),
+            (again.Version, again.StockDesiredVersion, again.PriceDesiredVersion, again.NeedsSend, again.UpdatedAt));
+        Assert.Equal(offerBefore, await OfferAsync(seed));
+    }
+
+    // A fold that fails after reading its rows and before it commits leaves no row behind, is counted, and the next build writes it.
+    [PostgreSqlFact]
+    public async Task AFoldThatFailsBeforeItsCommitLeavesNothingAndTheNextBuildWritesIt()
+    {
+        var seed = await SeedAsync();
+        var failing = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { BeforeWrite = () => throw new InvalidOperationException("the fold fails after reading its rows") };
+        await using (var db = fixture.CreateContext())
+            await failing.RecordDesiredAsync(db, await ObserveAsync(seed, decision: true), CancellationToken.None);
+        Assert.Equal(1L, failing.Failures);
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.OfferWriteStates.AnyAsync(x => x.OfferId == seed.OfferId));
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
+        Assert.Equal((5m, OfferConfirmedStates.Legacy, false), ((await StateAsync(seed)).StockDesired!.Value, (await StateAsync(seed)).StockConfirmedState, (await StateAsync(seed)).NeedsSend));
     }
 
     [PostgreSqlFact]

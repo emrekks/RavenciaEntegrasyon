@@ -164,7 +164,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
 
     // Offer write model, phase F1 (the mirror): with the mirror on, the same scenarios match the same goldens (what is sent and
     // stored is the same, the polled answer's save only runs in an explicit transaction), and afterwards the model's confirmed
-    // values equal the pipeline's own record (LastSent*) on every lane: no MIRROR_DIVERGED row, no lane the scan counts as parted.
+    // values equal the pipeline's own record (LastSent*) on every lane: no lane parted (OfferModelAgreement), no mirror failure.
     [PostgreSqlTheory]
     [MemberData(nameof(SendScenarios))]
     public async Task ThePriceStockGoldensHoldWithTheMirrorOnAndItAgreesWithLastSent(string platform, string scenario)
@@ -173,9 +173,8 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         GoldenRun run;
         using (OfferWriteModel.Use(mirror)) run = await SendScenarioAsync(platform, scenario);
         await using var db = fixture.CreateContext();
-        Assert.Empty(await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id && x.Kind == OfferWriteShadowDiffKinds.MirrorDiverged).Select(x => x.Detail).ToListAsync());
-        Assert.All(await OfferWriteMirrorAudit.ScanAsync(db, CancellationToken.None, run.Tenant.Id), scan => Assert.Equal((0L, 0L), (scan.StockParted, scan.PriceParted)));
-        Assert.Equal((0L, 0L), (mirror.MirrorFailures, mirror.MirrorDiverged));
+        Assert.Equal((0L, 0L), await OfferModelAgreement.PartedLanesAsync(db, run.Tenant.Id));
+        Assert.Equal(0L, mirror.MirrorFailures);
         // A scenario that ends in an accepted poll folded its rows in the polled answer's own transaction.
         if (scenario == "accepted") Assert.True(mirror.Mirrored > 0, $"mirrored {mirror.Mirrored} rows");
     }
@@ -274,7 +273,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         {
             await holder.OpenAsync();
             lockTransaction = await holder.BeginTransactionAsync();
-            await using var lockTables = new NpgsqlCommand("LOCK TABLE inventory.offer_write_states, integration.offer_write_shadow_diffs IN ACCESS EXCLUSIVE MODE", holder, lockTransaction);
+            await using var lockTables = new NpgsqlCommand("LOCK TABLE inventory.offer_write_states IN ACCESS EXCLUSIVE MODE", holder, lockTransaction);
             await lockTables.ExecuteNonQueryAsync();
         }
         var watch = System.Diagnostics.Stopwatch.StartNew();

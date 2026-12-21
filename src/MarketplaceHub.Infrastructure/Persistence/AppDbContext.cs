@@ -51,6 +51,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ExternalEffectRecord> ExternalEffectRecords => Set<ExternalEffectRecord>();
     public DbSet<PriceStockSendLog> PriceStockSendLogs => Set<PriceStockSendLog>();
     public DbSet<OfferWriteState> OfferWriteStates => Set<OfferWriteState>();
+    // ARC-001 exit (20 Dec 2026): read and written by nothing (UnusedTablesTests); the next release drops the table.
     public DbSet<OfferWriteShadowDiff> OfferWriteShadowDiffs => Set<OfferWriteShadowDiff>();
     public DbSet<IntegrationFailureAcknowledgement> IntegrationFailureAcknowledgements => Set<IntegrationFailureAcknowledgement>();
     public DbSet<IntegrationJobAcknowledgement> IntegrationJobAcknowledgements => Set<IntegrationJobAcknowledgement>();
