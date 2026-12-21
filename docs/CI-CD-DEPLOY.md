@@ -1170,6 +1170,17 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
    Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
+
+   **Duraklatılan dal Validate'leri** (22 Aralık 2026). Hesap aynı anda 20 iş koşar; 21 Aralık akşamı bekleyen yayınların dal
+   Validate'leri trenin Validate'ini bir saatten uzun süre çalıştırıcısız bıraktı. Tren commit'i itilince treni süren yayın,
+   trendeki yayınların hâlâ süren dal Validate'lerini sahibin anahtarıyla iptal eder (tren aynı commit'leri doğruluyor). İptalden önce
+   `ship-train/<bilet>/paused/<çalışma>-<deneme>` işareti konur; betikler bu iptali kırmızı değil "duraklatıldı" okur. Bitmiş ya da bir işi
+   başarısız olmuş koşuya dokunulmaz (başarısız işi olan yayın trene de alınmaz: `left behind: a job of its Validate failed`). Tren
+   kırmızıysa duraklatılan koşular baştan yeniden koşturulur ve **hepsinin** sonucu beklenir; kırmızı olanlar düşer, ikinci tren yalnız
+   tek başına yeşil olanlarla kurulur. Tek başına kalan yayın, `main` ilerlemediyse, kendi koşusunu yeniden başlatıp yeşilini bekler
+   (`not pushed: the paused Validate of … could not be started again`: GitHub reddetti, yeniden yayınla). Yayın istendiğinde dal ucunun
+   Validate'i zaten iptal edilmişse aynı kural geçerlidir. Kapı değişmez: `main`'e yalnız itilen commit'in kendisi tam ve yeşil bir
+   Validate'ten geçtiyse gidilir; iptal edilmiş koşu hiçbir zaman yeşil sayılmaz. Kapatmak için repo değişkeni `SHIP_TRAIN_PAUSE=0`.
 5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
    dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
    Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
@@ -1213,7 +1224,7 @@ düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'
 
 | Secret (`ship` environment) | Değer |
 | --- | --- |
-| `SHIP_TOKEN` | Sahibin fine-grained personal access token'ı: Repository access → Only select repositories → `emrekks/RavenciaEntegrasyon`; Repository permissions → **Contents: Read and write** (`codex/<konu>` ve `main`'e push), **Workflows: Read and write** (yayınlanan commit `.github/workflows/` dosyası değiştirdiğinde push'un kabulü), **Actions: Read and write** (Deploy çalışmalarını okumak, SSH'ı bağlanamayan çalışmayı yeniden koşturmak); Metadata: Read-only kendiliğinden eklenir, başka izin yok. İş akışının kendi anahtarıyla yapılan push Validate ve Deploy başlatmadığı için gerekir; push sahibin adıyla olur. Süresi dolunca yenilenir. |
+| `SHIP_TOKEN` | Sahibin fine-grained personal access token'ı: Repository access → Only select repositories → `emrekks/RavenciaEntegrasyon`; Repository permissions → **Contents: Read and write** (`codex/<konu>` ve `main`'e push), **Workflows: Read and write** (yayınlanan commit `.github/workflows/` dosyası değiştirdiğinde push'un kabulü), **Actions: Read and write** (Deploy çalışmalarını okumak, SSH'ı bağlanamayan çalışmayı yeniden koşturmak, tren sürerken dal Validate'lerini duraklatıp yeniden başlatmak); Metadata: Read-only kendiliğinden eklenir, başka izin yok. İş akışının kendi anahtarıyla yapılan push Validate ve Deploy başlatmadığı için gerekir; push sahibin adıyla olur. Süresi dolunca yenilenir. |
 | `RAVENCIA_RO_SSH_KEY` | `ravencia-ro` girişinin özel anahtarı (tüm içerik). `deploy/scripts/install-readonly-access.sh` tek bir anahtar yazar; bu yüzden yerel `~/.ssh/ravencia_ro` ile aynı anahtardır. |
 | `RAVENCIA_RO_KNOWN_HOSTS` | Sunucunun host key satırı (`187.126.24.163 ssh-ed25519 AAAA...`, `DEPLOY_KNOWN_HOSTS` ile aynı biçim). |
 
@@ -1284,7 +1295,9 @@ eylem) ile çalıştırır.
   Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
   atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
   koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
-  ve değişmedi. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  ve yalnız **push** koşusunu sayar. Böyle bir `main` push'unda ağır işlerle birlikte `ops`, `image-mirror` ve ona bağlı `backup-chain` ile
+  `postgres-boot` da atlanır (22 Aralık 2026; aynı commit dalda ya da trende hepsinden geçti): `main`'in Validate'i yalnız `plan`, `nuget-cache`
+  ve `gate`'tir. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
@@ -1326,7 +1339,7 @@ eylem) ile çalıştırır.
 - **Mutasyon testi** (`Mutation` workflow'u, `.github/workflows/mutation.yml`; 16 Aralık 2026): Stryker.NET, para ve yazma iznine karar veren beş
   küçük sınıfta (`InvoiceAmounts`, `OrderLineOrdering`, `MarketplaceInvoiceLinkPolicy`, `WritePermission`, `InvoiceLineArrangement`). Validate'in işi
   **değildir**: ayrı workflow'dur, `gate`'e girmez; Deploy yalnız Validate'i izlediği için yavaş ya da kırmızı bir mutasyon koşusu sürümü tutamaz.
-  `main` ve `codex/**` push'unda, `application` ve `domain` yapılandırmalarının sınıflarından biri, onların test sınıflarından biri ya da
+  `main` ve `codex/**` (tren dalı `codex/train-*` hariç) push'unda, `application` ve `domain` yapılandırmalarının sınıflarından biri, onların test sınıflarından biri ya da
   `tests/mutation/` değiştiğinde (`paths`) bu iki yapılandırma koşar (yerelde 1,5 ve 2 dk). `infrastructure` (`WritePermission`,
   `InvoiceLineArrangement`) yerelde 23,7 dk sürdü, her push için fazla uzun: öteki ikisiyle birlikte haftada bir (pazar 05:00) ve elle koşar
   (Actions → Mutation → Run workflow). Yapılandırmalar ayrı koşucularda paralel koşar; Stryker adımı 50 dakikada kesilir (iş sınırı 60 dk). Her sınıfın puanı `tests/mutation/thresholds.json`'daki eşiğiyle karşılaştırılır
@@ -1338,8 +1351,9 @@ eylem) ile çalıştırır.
 - **Kaskad kâhini** (`Cascade oracle` workflow'u, `.github/workflows/cascade-oracle.yml`; 20 Aralık 2026): kaskad kontrolünün dayandığı
   işaretleme gerçeklerini (`cascade-markup.mjs`) gerçek sayfada sınar (`tests/visual/cascade-oracle.mjs`). Validate'in işi **değildir**,
   `gate`'e girmez ve yalnız rapor verir: çelişki koşu özetinde tablo ve uyarı olur, koşu kırmızı olmaz; yalnız rapor hiç yazılamazsa
-  (çökme ya da 75 dakikada kesilme) iş kırmızı olur. Pazar 06:00'da, elle ve `tests/visual/cascade*.mjs` değişen `main`/`codex/**`
-  push'unda koşar; stil anlık görüntülerinin her genişliği (1440, 1024, 390) ayrı koşucuda. JSON raporu ve günlük
+  (çökme ya da 75 dakikada kesilme) iş kırmızı olur. Pazar 06:00'da, elle ve `tests/visual/cascade*.mjs` değişen `main`
+  push'unda koşar (dal push'unda koşmaz, çalıştırıcıları Validate'e bırakır; modeli değiştiren dalda elle:
+  `gh workflow run cascade-oracle.yml --ref codex/<konu>`); stil anlık görüntülerinin her genişliği (1440, 1024, 390) ayrı koşucuda. JSON raporu ve günlük
   `cascade-oracle-<genişlik>` adıyla 14 gün saklanır. Kuralı `tests/ops/test-ci-cascade-oracle.sh` sınar.
 - **Yedek zinciri** (`backup-chain` işi, zorunlu): `BackupChainEndToEndTests` gerçek `backup.sh` (pg_dump), Worker'ın set
   denetimi ve tar'ı, gerçek `age`, sahte Drive'a yükleme, `offsite-drill.sh` (indirme tarafı: şifre çözme, denetimler) ve `pg_restore` ile

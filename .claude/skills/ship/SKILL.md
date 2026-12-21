@@ -102,6 +102,10 @@ changes: commit first (English message, no attribution lines).
    - `deploy superseded: run <id> deploys <sha>, which carries <sha>`: no Deploy run names this commit (GitHub names a run after
      main's head when Validate ended, so the next push to main takes the name); the run of a later main commit that carries it is
      followed. `deploy: run <id> succeeded (the newer run <id> ended failure)`: an older run deployed it; the live check decides.
+   - `train: the branch Validate of codex/<x> paused (run …)`: the train validates that commit, so its own run was cancelled to free
+     runners; a `cancelled` branch Validate of a waiting ship is therefore normal, leave it. `… started again (run …)`: the train was
+     red (or the ship goes alone) and the run is needed after all. `not pushed: the paused Validate of … could not be started again`:
+     GitHub refused the rerun; ship again.
    - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again. A Ship
      run merges in a worktree of its own and pushes the merge to `codex/<topic>`: fetch and merge `origin/codex/<topic>`
      before you ship from that worktree again, else the push is refused (`push to codex/<topic> failed`).

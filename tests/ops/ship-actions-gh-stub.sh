@@ -10,6 +10,8 @@
 #                              the same moment), then the file is removed
 #   runs/<id>                  a run: "<status> <run attempt> <title>"; "error" makes the API fail (HTTP 502); missing: HTTP 404;
 #                              a completed run concludes "success" unless runs/<id>.conclusion says otherwise
+#                              POST runs/<id>/cancel ends a running one as cancelled; POST runs/<id>/rerun makes the next attempt,
+#                              which concludes runs/<id>.rerun (default success), or answers HTTP 403 with a refuse-rerun file
 #   train-validate             lines of Validate run ids: the Validate list of the n-th train branch asked for
 #                              (actions/runs?branch=codex/train-...) answers the n-th id (the last one repeats); the branches
 #                              asked for are appended to train-branches
@@ -84,6 +86,22 @@ case "$method $path" in
     id="$(sed -n "${n}p" "$state/train-validate")"
     [[ -n "$id" ]] || id="$(tail -1 "$state/train-validate")"
     printf '{"workflow_runs":[{"id":%s,"name":"Validate"}]}\n' "$id"
+    ;;
+  "POST actions/runs/"[0-9]*/cancel)
+    id="${path#actions/runs/}"; id="${id%/cancel}"
+    read -r status attempt title < "$state/runs/$id"
+    [[ "$status" == completed ]] && fail_with 409 "Cannot cancel a workflow run that is completed."
+    echo cancelled > "$state/runs/$id.conclusion"
+    echo "completed $attempt $title" > "$state/runs/$id"
+    echo '{}'
+    ;;
+  "POST actions/runs/"[0-9]*/rerun)
+    id="${path#actions/runs/}"; id="${id%/rerun}"
+    [[ -f "$state/refuse-rerun" ]] && fail_with 403 "Refused"
+    read -r status attempt title < "$state/runs/$id"
+    cat "$state/runs/$id.rerun" > "$state/runs/$id.conclusion" 2>/dev/null || echo success > "$state/runs/$id.conclusion"
+    echo "completed $((attempt + 1)) $title" > "$state/runs/$id"
+    echo '{}'
     ;;
   "GET actions/runs/"[0-9]*)
     id="${path#actions/runs/}"

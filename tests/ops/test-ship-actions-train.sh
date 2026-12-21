@@ -2,7 +2,8 @@
 # The Ship workflow's train (.github/ship/train.sh) with real git (a bare origin, one runner clone per Ship run) and a fake
 # GitHub (ship-actions-gh-stub.sh): Ship runs waiting in the queue together go to main as one commit, one Validate and one
 # push; each ship taken along answers with the train's sha. A conflict drops only that ship, a red train falls back to
-# shipping alone (or drops the ship whose own Validate turned red and goes again), and SHIP_TRAIN=0 ships alone.
+# shipping alone (or drops the ship whose own Validate turned red and goes again), and SHIP_TRAIN=0 ships alone. The branch
+# Validates that still run are paused while the train validates their commits and started again only when it is red.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -235,5 +236,107 @@ assert_not_contains "$(out 602)" "train" "(it never hears of a train)"
 train_sha="$(remote main)"
 assert_eq "train carried $train_sha" "$(kv 603 mode) $(kv 604 mode) $(kv 604 sha)" "the next ship takes the one after it along"
 assert_eq "$before ${sha_of[c]} ${sha_of[d]}" "$(parents "$train_sha")" "(their train has only those two)"
+
+# --- paused Validates: a train cancels the branch Validates that still run, and nobody takes that for red -------------------
+calls() { grep -cE "^POST .*/actions/runs/$1/$2 " "$FAKE_GH_STATE/calls.log" 2>/dev/null || true; }
+setup pause
+branch a a.txt a success
+branch b b.txt b in_progress
+branch c c.txt c in_progress
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 in_progress
+blocker
+ship_run 701 a SHIP_CANCEL_TOKEN=t
+ship_run 702 b SHIP_CANCEL_TOKEN=t
+ship_run 703 c SHIP_CANCEL_TOKEN=t
+# The train's Validate stays open until both waiting ships have looked at their cancelled runs a few times.
+( for _ in $(seq 1 1200); do grep -q "runs/${vid_of[c]}/cancel" "$FAKE_GH_STATE/calls.log" && break; sleep 0.1; done; sleep 8; set_run 900 success ) &
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "0 1 1" "$(calls "${vid_of[a]}" cancel) $(calls "${vid_of[b]}" cancel) $(calls "${vid_of[c]}" cancel)" "only the branch Validates that still run are paused"
+assert_eq "train carried carried" "$(kv 701 mode) $(kv 702 mode) $(kv 703 mode)" "a paused Validate is not red: every ship reaches main"
+assert_eq "$train_sha $train_sha" "$(kv 702 sha) $(kv 703 sha)" "with the train's commit"
+assert_eq 0 "$(calls '[0-9]+' rerun)" "a green train starts none of them again"
+assert_eq "" "$(left_refs)" "the pause marks are gone"
+
+# --- a red train starts the paused Validates again and finds the red ship ---------------------------------------------------
+setup pause-red
+branch a a.txt a in_progress
+branch b b.txt b in_progress
+branch c c.txt c in_progress
+printf '900\n901\n' > "$FAKE_GH_STATE/train-validate"
+set_run 900 failure
+set_run 901 success
+echo failure > "$FAKE_GH_STATE/runs/${vid_of[b]}.rerun"
+before="$(remote main)"
+blocker
+ship_run 801 a SHIP_CANCEL_TOKEN=t
+ship_run 802 b SHIP_CANCEL_TOKEN=t
+ship_run 803 c SHIP_CANCEL_TOKEN=t
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "1 1 1" "$(calls "${vid_of[a]}" rerun) $(calls "${vid_of[b]}" rerun) $(calls "${vid_of[c]}" rerun)" "a red train starts every paused Validate again, once"
+assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the second train carries the ships that are green by themselves"
+assert_eq 2 "$(train_rounds)" "two rounds"
+assert_eq "1" "$(rc 802)" "the red ship stops"
+assert_eq "train carried" "$(kv 801 mode) $(kv 803 mode)" "the others reach main"
+
+# --- a Validate cancelled before the ship began is started again when the ship goes alone -----------------------------------
+setup pause-alone
+branch a a.txt a success
+echo cancelled > "$FAKE_GH_STATE/runs/${vid_of[a]}.conclusion"
+before="$(remote main)"
+ship_run 811 a SHIP_CANCEL_TOKEN=t
+wait
+assert_eq "0 alone 1" "$(rc 811) $(kv 811 mode) $(calls "${vid_of[a]}" rerun)" "its Validate runs again before the next steps wait for it"
+assert_eq "completed 2" "$(cut -d' ' -f1,2 "$FAKE_GH_STATE/runs/${vid_of[a]}")" "as a new attempt of the same run"
+assert_eq "$before" "$(remote main)" "nothing reached main without it"
+setup pause-refused
+branch a a.txt a success
+echo cancelled > "$FAKE_GH_STATE/runs/${vid_of[a]}.conclusion"
+touch "$FAKE_GH_STATE/refuse-rerun"
+ship_run 812 a SHIP_CANCEL_TOKEN=t
+wait
+assert_eq "1 " "$(rc 812) $(kv 812 mode)" "a refused rerun stops the ship"
+assert_contains "$(out 812)" "not pushed: the paused Validate of codex/a could not be started again" "and says why"
+
+# --- who is not paused: SHIP_TRAIN_PAUSE=0, a run with a failed job ---------------------------------------------------------
+setup pause-off
+branch a a.txt a success
+branch b b.txt b in_progress
+branch c c.txt c in_progress
+answer GET "actions/runs/${vid_of[c]}/jobs?per_page=100" 1 '{"jobs":[{"name":"ops","conclusion":"failure"}]}'
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 success
+blocker
+ship_run 821 a SHIP_CANCEL_TOKEN=t SHIP_TRAIN_PAUSE=0
+ship_run 822 b SHIP_CANCEL_TOKEN=t
+ship_run 823 c SHIP_CANCEL_TOKEN=t
+( for _ in $(seq 1 1200); do [[ -f "$s/rc-822" ]] && break; sleep 0.1; done; set_run "${vid_of[c]}" failure ) &
+unblock
+wait
+assert_eq "train carried" "$(kv 821 mode) $(kv 822 mode)" "SHIP_TRAIN_PAUSE=0: the train ships as before"
+assert_eq 0 "$(calls '[0-9]+' cancel)" "and cancels nothing"
+assert_contains "$(out 821)" "train: codex/c left behind: a job of its Validate failed" "a ship whose Validate already has a failed job is left behind"
+
+# --- a ship of an older script (no pausable mark) is taken along but never paused -------------------------------------------
+setup pause-old
+branch a a.txt a success
+branch b b.txt b in_progress
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 success
+echo "in_progress 1 Ship b" > "$FAKE_GH_STATE/runs/832"
+blocker
+ship_run 831 a SHIP_CANCEL_TOKEN=t
+old="9999999999999-832-1"
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue" "$FAKE_GH_STATE/refs/heads/ship-train/$old/want/${sha_of[b]}"
+remote main > "$FAKE_GH_STATE/refs/heads/ship-queue/$old"
+remote main > "$FAKE_GH_STATE/refs/heads/ship-train/$old/want/${sha_of[b]}/b"
+unblock
+wait
+assert_contains "$(out 831)" "pushed (train: codex/a codex/b)" "the older ship rides along"
+assert_eq 0 "$(calls '[0-9]+' cancel)" "its Validate is left alone: that script would read the cancel as red"
 
 finish "ship actions train"

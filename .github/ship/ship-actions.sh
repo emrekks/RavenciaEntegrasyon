@@ -127,6 +127,15 @@ run_conclusion() {
   echo "$conclusion"
 }
 
+# run_state <run id>: prints "<status> <conclusion or -> <attempt>"; status 1 without an answer.
+run_state() {
+  local out line
+  out="$(ship_api "repos/$(ship_repo)/actions/runs/$1")" || return 1
+  line="$(jq -r '"\(.status // "") \(.conclusion // "-") \(.run_attempt // 1)"' <<<"$out")"
+  [[ "$line" =~ ^[a-z_]+\ [a-z_-]+\ [0-9]+$ ]] || return 1
+  echo "$line"
+}
+
 # failed_jobs <run id>: the failed jobs of a Validate run by name (Validate's own logs are on its run page).
 failed_jobs() {
   ship_api "repos/$(ship_repo)/actions/runs/$1/jobs?per_page=100" \

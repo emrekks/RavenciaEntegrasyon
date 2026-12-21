@@ -397,6 +397,7 @@ assert_contains "$(step_block "Queue for main")" "SHIP_QUEUE_DEADLINE: \${{ step
 # shellcheck disable=SC2016 # the literal script text of the step
 assert_contains "$(step_block "Queue for main")" 'bash .github/ship/train.sh wait "$SHA" "$BRANCH"' "the queue step ships as a train, taken along or alone"
 assert_contains "$(step_block "Queue for main")" "SHIP_TRAIN: \${{ steps.request.outputs.train }}" "the dispatch input train=false ships alone"
+assert_contains "$(step_block "Queue for main")" "SHIP_TRAIN_PAUSE: \${{ vars.SHIP_TRAIN_PAUSE || '1' }}" "the pausing of branch Validates has an off switch"
 for name in "Merge a moved main" "Push main"; do
   assert_contains "$(step_block "$name")" "steps.queue.outputs.mode == 'alone'" "$name runs only for a ship alone (or a dry run)"
 done

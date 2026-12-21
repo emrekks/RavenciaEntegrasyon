@@ -120,7 +120,10 @@ jobs:
           SHIP_TRAIN: ${{ steps.request.outputs.train }}
           SHIP_TRAIN_MAX: ${{ vars.SHIP_TRAIN_MAX || '10' }}
           SHIP_TRAIN_DEADLINE: ${{ steps.request.outputs.train_deadline }}
-          # Cancelling a train's Validate that is no longer needed: as the owner (the job's own token only reads Actions).
+          # 0 leaves the branch Validates of the ships in a train running (.github/ship/train.sh "Paused Validates").
+          SHIP_TRAIN_PAUSE: ${{ vars.SHIP_TRAIN_PAUSE || '1' }}
+          # Cancelling a Validate that is no longer needed, and starting a paused one again: as the owner (the job's own token
+          # only reads Actions).
           SHIP_CANCEL_TOKEN: ${{ secrets.SHIP_TOKEN }}
         run: |
           set -Eeuo pipefail
