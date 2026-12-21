@@ -15,6 +15,13 @@ work="$(mktemp -d)"
 trap 'jobs -p | xargs -r kill 2>/dev/null; rm -rf -- "$work"' EXIT
 mkdir -p "$work/bin"
 ln -s "$tests_dir/ship-actions-gh-stub.sh" "$work/bin/gh"
+# Every train is built within the same second, as on a fast runner: the branch name alone must keep the rounds apart.
+real_date="$(command -v date)"
+cat > "$work/bin/date" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == "-u +%Y%m%d%H%M%S" ]]; then echo 20261221120000; else exec "$real_date" "\$@"; fi
+EOF
+chmod +x "$work/bin/date"
 export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_API_RETRY_SECONDS=0 SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 \
   SHIP_TRAIN_CHECK_SECONDS=0 SHIP_TRAIN_POLL_SECONDS=0.2 SHIP_VALIDATE_POLL_SECONDS=0.2 SHIP_VALIDATE_FIND_TRIES=100
 export GIT_AUTHOR_NAME=ops-test GIT_AUTHOR_EMAIL=ops-test@example.invalid
@@ -190,6 +197,12 @@ wait
 train_sha="$(remote main)"
 assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the second train carries the other ships, not the red one"
 assert_eq 2 "$(train_rounds)" "two Validate rounds"
+assert_eq 2 "$(sort -u "$FAKE_GH_STATE/train-branches" | wc -l | tr -d ' ')" "each round on a branch of its own (a rebuilt train never reuses the dropped one's)"
+if grep -qE '^codex/train-[0-9]{14}-501-1$' "$FAKE_GH_STATE/train-branches" && grep -qE '^codex/train-[0-9]{14}-501-2$' "$FAKE_GH_STATE/train-branches"; then
+  pass "the train branch names the run and the round"
+else
+  fail "the train branch names the run and the round (got: $(tr '\n' ' ' < "$FAKE_GH_STATE/train-branches"))"
+fi
 if grep -qE "train: codex/b (dropped \(its own Validate is red\): it ships alone|stopped; the train goes on without it)" "$s/out-501"; then
   pass "the red ship is dropped from the train"
 else

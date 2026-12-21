@@ -12,7 +12,7 @@
 # The ship that gets the lock takes the other waiting ships along (oldest first, at most SHIP_TRAIN_MAX, 10): those that
 # offer themselves, are not alone (solo) and whose branch Validate is green, running or not found yet (red ones are left
 # behind). One commit with origin/main and every ship's commit as parents (the tree of merging them in turn, git merge-tree:
-# nothing is checked out) goes to codex/train-<time> and is validated once. While that runs a ship whose own Validate turns
+# nothing is checked out) goes to codex/train-<time>-<run>-<round> and is validated once. While that runs a ship whose own Validate turns
 # red, or that stopped (its offer is gone), is dropped and the train is built again without it. A ship whose commit conflicts
 # is dropped and ships alone. A red train drops the ships whose own Validate is red and goes again; when none is red, the
 # train disbands. Green: main is pushed once (only when main is its ancestor, never forced) and every ship taken along gets
@@ -296,7 +296,7 @@ bisect() {
 # alone (nobody to take along, or the train disbanded), 3 when it stops (its own conflict or red Validate, main moved outside
 # ship, a lost lock, a failed push).
 holder() {
-  local i tip train_sha status all
+  local i tip train_sha status all round=0
   collect || return 1
   ((${#m_ticket[@]})) || return 1
   while true; do
@@ -305,6 +305,7 @@ holder() {
       disband no-time "no time for another train round"
       return 1
     fi
+    round=$((round + 1))
     git fetch -q origin main
     tip="$(git rev-parse origin/main)"
     current="$tip" tree="$(git rev-parse "$tip^{tree}")" parents=() included=()
@@ -333,7 +334,9 @@ holder() {
       disband stopped "git commit-tree failed"
       return 1
     fi
-    train_branch="codex/train-$(date -u +%Y%m%d%H%M%S)"
+    # A name of its own for every run and round: a train rebuilt within the same second must not reuse the dropped one's
+    # branch name (a Validate looked up by that branch could be the dropped train's red run; CI hit this on 21 Dec).
+    train_branch="codex/train-$(date -u +%Y%m%d%H%M%S)-${GITHUB_RUN_ID:-0}-$round"
     if ! git push -q origin "$train_sha:refs/heads/$train_branch"; then
       train_branch=""
       disband stopped "the train branch could not be pushed"

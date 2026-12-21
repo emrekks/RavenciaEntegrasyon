@@ -26,7 +26,7 @@ changes: commit first (English message, no attribution lines).
    (`gh workflow run ship.yml --ref main -f topic=<topic> -f sha=<sha>`), finds that run and follows it to its end. The run
    queues for `main` at once while the commit's Validate runs (red: it stops), and **ships that wait together go as one
    train** (`.github/ship/train.sh`): the run that gets the lock takes up to `SHIP_TRAIN_MAX` (10) waiting runs along, one
-   commit with `origin/main` and all of them is validated once on `codex/train-<time>` and pushed to `main` once, one Deploy
+   commit with `origin/main` and all of them is validated once on `codex/train-<time>-<run>-<round>` and pushed to `main` once, one Deploy
    ships them all, and every run taken along prints its own `pushed (train: …)` and `live:` lines without validating again.
    Alone (nobody waiting, a disbanded train, `SHIP_TRAIN=0`, which dispatches with `-f train=false`), it merges a moved
    `main` into the branch and validates that merge (or waits for the branch's Validate when `main` has not moved), pushes

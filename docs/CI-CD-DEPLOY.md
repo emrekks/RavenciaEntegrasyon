@@ -1171,7 +1171,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
    henüz bulunmamış olanlar alınır (kırmızı olan geride kalır). `origin/main` ile hepsini sırayla birleştiren tek commit (ebeveynleri
-   `main` ve her yayının commit'i; `git merge-tree` ile, çalışma ağacına dokunmadan) `codex/train-<zaman>` dalına itilir ve **bir kez**
+   `main` ve her yayının commit'i; `git merge-tree` ile, çalışma ağacına dokunmadan) `codex/train-<zaman>-<çalışma>-<tur>` dalına itilir ve **bir kez**
    doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
    kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
    ships alone`). Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
