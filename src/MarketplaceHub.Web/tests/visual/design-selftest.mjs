@@ -46,8 +46,8 @@ const d6 = state => state === 'bad'
   : `<div data-case="14-good" style="display:block">${overlapBox('', 'Üst blok')}${overlapBox('margin-top:-24px;position:sticky;bottom:0', 'Yapışkan çubuk')}</div>`
 
 // D13 runs on opened layers only (layer: true, scope .dt-layer): a plain absolute box the page scrolled out of the window
-// (the top bar's running-jobs trigger) is not a misplaced layer; a menu fixed partly above the window is.
-export const designLayerSelfTestHtml = `<div class="dt-layer" data-case="17-good" style="position:absolute;top:-300px;left:20px;width:120px;height:40px;font-size:13px">Kayan çubuk</div><div class="dt-layer" data-case="17-bad" role="menu" style="position:fixed;top:-20px;left:200px;width:160px;height:60px;font-size:13px">Taşan menü</div>`
+// (the top bar's running-jobs trigger) is not a misplaced layer; a fixed layer partly above the window is.
+export const designLayerSelfTestHtml = `<div class="dt-layer" data-case="17-good" style="position:absolute;top:-300px;left:20px;width:120px;height:40px;font-size:13px">Kayan çubuk</div><div class="dt-layer" data-case="17-bad" style="position:fixed;top:-20px;left:200px;width:160px;height:60px;font-size:13px">Taşan menü</div>`
 
 export const designSelfTestHtml = `<div class="dt-fixture" style="display:grid;gap:16px;padding:16px;font-family:system-ui,sans-serif;color:#ddd">${d3('bad')}${d3('good')}${d12('bad')}${d12('good')}${d9('bad')}${d9('good')}${d4('bad')}${d4('good')}${d6('bad')}${d6('good')}${d15('bad')}${d15('good')}${d16('bad')}${d16('good')}</div>`
 
