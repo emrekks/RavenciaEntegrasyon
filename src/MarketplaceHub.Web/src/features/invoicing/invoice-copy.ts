@@ -84,24 +84,6 @@ export function invoiceTypeLabel(invoiceType: string | null | undefined) {
   return ({ EARSIVFATURA: 'e-Arşiv Fatura', TEMELFATURA: 'e-Fatura (Temel)', TICARIFATURA: 'e-Fatura (Ticari)' } as Record<string, string>)[invoiceType?.trim().toUpperCase() ?? ''] ?? readable(invoiceType ?? '')
 }
 
-/** The E-Faturam taxpayer lookup behind the invoice type (InvoiceWorkspacePreviewItem.TaxpayerStatus); null when not looked up. */
-export function taxpayerStatusLabel(status: string | null | undefined) {
-  return ({ REGISTERED: 'e-Fatura Mükellefi', NOT_REGISTERED: 'e-Fatura Mükellefi Değil', UNKNOWN: 'Sorgulanamadı' } as Record<string, string>)[status ?? ''] ?? null
-}
-
-/** The outcome of one order after "Onayla ve Faturayı Kes" (InvoiceWorkspaceConfirmItemResult.Status). */
-export function invoiceConfirmResultLabel(status: string) {
-  return ({
-    QUEUED: 'Sırada',
-    IN_PROGRESS: 'İşleniyor',
-    COMPLETED: 'Tamamlandı',
-    FAILED: 'Başarısız',
-    BLOCKED: 'Durduruldu',
-    CONFLICT: 'Eşzamanlı Değişiklik',
-    PREVIEW_STALE: 'Önizleme Güncel Değil',
-  } as Record<string, string>)[status.trim().toUpperCase()] ?? readable(status)
-}
-
 /** An invoice error code as text: the known codes by their reason, the rest as a labelled code. */
 export function invoiceErrorText(code: string | null | undefined) {
   if (!code?.trim()) return 'Yok'

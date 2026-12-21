@@ -22,8 +22,6 @@ type OrderProfitAnswer = ApiAnswer<'getReportsOrderProfitability'>
 // unreadableLines: product lines the panel could not read; the order is marked and its cost and profit are unknown.
 // CONTRACT: the API declares the state as a string; ReportOrderProfit writes SOLD, PARTLY_RETURNED or RETURNED.
 export type OrderProfit = Omit<OrderProfitAnswer['items'][number], 'state'> & { state: 'SOLD' | 'PARTLY_RETURNED' | 'RETURNED' }
-export type OrderProfitCost = OrderProfit['costs'][number]
-export type OrderProfitLine = OrderProfit['lines'][number]
 // The totals of every order the filter keeps: amount over all of them; profit, profitAmount (their amount) and margin
 // only over the profitOrders whose profit is known (profit null when none is).
 export type OrderProfitPage = Omit<OrderProfitAnswer, 'items'> & { items: OrderProfit[] }

@@ -479,46 +479,50 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
     private static void CheckInvariants(State state, string where)
     {
         var core = state.Core;
-        Assert.True(core.Violation() is null, $"{core.Violation()}: {where}");
+        // The messages are built only for a failure: this runs on every one of millions of transitions.
+        if (core.Violation() is { } violation) Assert.Fail($"{violation}: {where}");
         var reservedIdle = Enumerable.Range(0, SmallLanes.Length).Sum(lane => Math.Max(0, SmallLanes[lane].Reserved - core.Running(lane)));
-        Assert.True(core.Total - core.RunningTotal >= reservedIdle, $"a reservation was lent: {where}");
+        if (core.Total - core.RunningTotal < reservedIdle) Assert.Fail($"a reservation was lent: {where}");
         foreach (var store in "ab")
-            Assert.True(state.Running.Count(job => job.Store == store && !Exempt(job.Lane)) <= Cap, $"store {store} over the cap: {where}");
+            if (state.Running.Count(job => job.Store == store && !Exempt(job.Lane)) > Cap) Assert.Fail($"store {store} over the cap: {where}");
         for (var lane = 0; lane < SmallLanes.Length; lane++)
         {
             var modelled = state.Running.Count(job => job.Lane == lane) - (state.LeaseTaken && state.LeaseResult?.Lane == lane ? 1 : 0);
-            Assert.True(modelled == core.Running(lane), $"lane {lane}: core counts {core.Running(lane)}, model runs {modelled}: {where}");
+            if (modelled != core.Running(lane)) Assert.Fail($"lane {lane}: core counts {core.Running(lane)}, model runs {modelled}: {where}");
         }
         if (state.LeaseLane < 0 && core.Next(state.Now) is var chosen and >= 0)
         {
             int Tier(int lane) => core.Running(lane) < SmallLanes[lane].Reserved ? 0 : core.Running(lane) - SmallLanes[lane].Reserved < SmallLanes[lane].Share ? 1 : SmallLanes[lane].Bulk ? 3 : 2;
             for (var lane = 0; lane < SmallLanes.Length; lane++)
                 if (core.Hint(lane) == DispatcherCore.LaneHint.Ready && !core.BackingOff(lane, state.Now) && core.HasRoom(lane))
-                    Assert.True(Tier(chosen) <= Tier(lane), $"lane {chosen} chosen over lane {lane} of a lower tier: {where}");
+                    if (Tier(chosen) > Tier(lane)) Assert.Fail($"lane {chosen} chosen over lane {lane} of a lower tier: {where}");
         }
     }
 
-    private static void CheckNoBusyLoop(State state, string where)
+    // Returns the state the dispatcher waits in and the steps it took to get there: CheckEveryJobRuns goes on from it instead of
+    // walking the same steps again (the dispatcher steps read nothing it sets aside).
+    private static (State Waiting, int Steps) CheckNoBusyLoop(State state, string where)
     {
         var probe = state.Copy();
         var bound = (3 * SmallLanes.Length) + probe.Queued.Count + 4;
         for (var steps = 0; ; steps++)
         {
-            Assert.True(steps <= bound, $"the dispatcher took {steps} steps without waiting: {where}");
+            if (steps > bound) Assert.Fail($"the dispatcher took {steps} steps without waiting: {where}");
             var step = DispatcherSteps(probe).FirstOrDefault();
-            if (step.Next is null) return;
+            if (step.Next is null) return (probe, steps);
             probe = step.Next;
         }
     }
 
-    private static void CheckEveryJobRuns(State state, string where)
+    // waiting: the state after the dispatcher steps CheckNoBusyLoop took (a copy of its own), which count as the first rounds.
+    private static void CheckEveryJobRuns((State Waiting, int Steps) waiting, string where)
     {
-        var probe = state.Copy();
+        var probe = waiting.Waiting;
         probe.ArrivalsLeft = 0;
         probe.FreedLeft = 0;
         probe.RequeuesLeft = 0;
         probe.FailuresLeft = 0;
-        for (var round = 0; round < 300; round++)
+        for (var round = waiting.Steps; round < 300; round++)
         {
             var step = DispatcherSteps(probe).FirstOrDefault();
             if (step.Next is not null)
@@ -553,9 +557,9 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         {
             var (state, path) = queue.Dequeue();
             explored++;
-            CheckInvariants(state, path);
-            CheckNoBusyLoop(state, path);
-            CheckEveryJobRuns(state, path);
+            // Every state but the start had its invariants checked when it was reached (below), on this same object.
+            if (explored == 1) CheckInvariants(state, path);
+            CheckEveryJobRuns(CheckNoBusyLoop(state, path), path);
             foreach (var (name, next) in Successors(state))
             {
                 transitions++;

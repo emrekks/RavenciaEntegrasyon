@@ -38,8 +38,6 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = { ...dateOptions, ...timeOpt
 export const formatDateTime = (value: DateInput, fallback = '—') => formatIstanbul(value, dateTimeOptions, fallback)
 /** 19.10.2026 */
 export const formatDate = (value: DateInput, fallback = '—') => formatIstanbul(value, dateOptions, fallback)
-/** 13:24:19 */
-export const formatTime = (value: DateInput, fallback = '—') => formatIstanbul(value, timeOptions, fallback)
 
 function istanbulParts(date: Date) {
   const parts = Object.fromEntries(formatter({ year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(date).map(part => [part.type, part.value]))

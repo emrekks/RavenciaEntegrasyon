@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;

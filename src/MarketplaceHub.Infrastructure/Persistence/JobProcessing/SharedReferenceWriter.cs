@@ -104,9 +104,6 @@ internal sealed class SharedReferenceWriter
     private Task<bool> MayMoveAsync(ListRow list, DateTimeOffset now, CancellationToken cancellationToken) =>
         SharedReferenceHolders.MayMoveAsync(db, new(platformCode, environment, resourceType, scope, list.Id, list.ContentHash, list.ItemCount), tenantId, connectionId, now, cancellationToken);
 
-    public Task<bool> HasOwnRowsAsync(Guid snapshotId, CancellationToken cancellationToken) =>
-        db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshotId, cancellationToken);
-
     // A category, field or value list as the read built it (ordered, one entry per id): the difference to the store's list. False when
     // the store holds another version that another connection still reads: nothing is written, the caller keeps the list in the
     // connection's own rows.

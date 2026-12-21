@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Sockets;
-using MarketplaceHub.Api.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;

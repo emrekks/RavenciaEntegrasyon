@@ -11,14 +11,6 @@ public static class InvoiceDeliveredLinks
 {
     public const string MarketplaceDeliveryDocumentType = "MARKETPLACE_DELIVERY";
 
-    // The link the latest invoice document holds: how a delivery recorded before InvoiceLink found its link.
-    public static Task<string?> LegacyAsync(AppDbContext db, Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
-        db.InvoiceDocuments.AsNoTracking()
-            .Where(document => document.TenantId == tenantId && document.InvoiceId == invoiceId && document.PermanentUrl != null)
-            .OrderByDescending(document => document.CreatedAt)
-            .Select(document => document.PermanentUrl)
-            .FirstOrDefaultAsync(cancellationToken);
-
     // Every link of the invoice: the document links (E-Faturam's URL, the panel link and its .pdf alias) and the links its
     // deliveries recorded. Any of them on a marketplace package is this invoice; none of them is any other invoice's.
     public static async Task<IReadOnlyList<string>> OwnAsync(AppDbContext db, Guid tenantId, Guid invoiceId, CancellationToken cancellationToken)

@@ -788,7 +788,7 @@ kaydın bulduğunu çalardı. Fatura yolunda 105 kayıt çağrısını değişti
 
 **Fatura durumu tek kapıdan yazılır.** Faturanın durumu (`Status`, `LastErrorCode`, `ExternalReference`) ve teslim yeniden deneme sayaçları
 (`DeliveryRetryAttempts`, `DeliveryRetryNextAt`) yalnız `InvoiceStatusTransition` (`InvoiceStatusTransition.cs`) üzerinden yazılır: tek alanlı
-yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `SetDeliveryRetryAttempts`, `CountDeliveryAttempt`,
+yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `CountDeliveryAttempt`,
 `SetDeliveryRetryNextAt`) ve eski kodun iki alanı art arda yazdığı yerlerde bileşik yöntemler (`Move`: durum sonra hata kodu,
 `SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
 çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).

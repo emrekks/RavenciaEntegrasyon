@@ -24,8 +24,6 @@ public static class InvoiceStatusTransition
 
     public static void SetExternalReference(Invoice invoice, string? externalReference) => invoice.ExternalReference = externalReference;
 
-    public static void SetDeliveryRetryAttempts(Invoice invoice, int attempts) => invoice.DeliveryRetryAttempts = attempts;
-
     public static void CountDeliveryAttempt(Invoice invoice) => invoice.DeliveryRetryAttempts++;
 
     public static void SetDeliveryRetryNextAt(Invoice invoice, DateTimeOffset? nextAt) => invoice.DeliveryRetryNextAt = nextAt;
