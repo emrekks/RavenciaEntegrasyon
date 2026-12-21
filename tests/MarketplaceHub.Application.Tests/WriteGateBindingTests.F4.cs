@@ -253,7 +253,6 @@ public sealed partial class WriteGateBindingTests
         string extra, bool expected)
     {
         var decisions = new WriteGateLog(logger: null);
-        using var _ = WriteGateLog.Use(decisions);
         var bound = Enum.Parse<WriteGateFamily>(family);
         Assert.True(WriteGateDecision.Bound(new ConfigurationBuilder().Build(), bound), $"{family} is not bound by default");
         var state = Parse(new State(platform, status, environment, global, writeSwitch, true, true, true, true, false), extra);
@@ -272,7 +271,7 @@ public sealed partial class WriteGateBindingTests
             var (inDomain, own) = LegacyF4(stage, state, connection, rows);
             Assert.True(inDomain, $"{family} {state} is not asked by its path");
             Assert.Equal(expected, own);
-            Assert.Equal(expected, WriteGateDecision.Decide(family, stage, SnapshotF4(stage, state, connection, rows), own).Allowed);
+            Assert.Equal(expected, WriteGateDecision.Decide(decisions, family, stage, SnapshotF4(stage, state, connection, rows), own).Allowed);
         }
         Assert.Equal(stages.Length, decisions.Compared);
         Assert.Equal(0, decisions.Mismatched);

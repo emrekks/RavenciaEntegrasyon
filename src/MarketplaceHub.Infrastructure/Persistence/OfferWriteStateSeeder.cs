@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // count these lines too (failed, cancelled, dropped and cut at shutdown must be 0 over the window, or explained), so a
 // worker stopping (every deploy) first gives its background folds a few seconds, then writes the last partial window with
 // how many folds it had to cut, instead of losing both without a trace.
-internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILogger<OfferWriteShadowStartup> logger, TimeProvider timeProvider) : BackgroundService
+internal sealed class OfferWriteShadowStartup(OfferWriteModel shadow, ILogger<OfferWriteShadowStartup> logger, TimeProvider timeProvider) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan ShutdownDrain = TimeSpan.FromSeconds(5);
@@ -25,15 +25,13 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        OfferWriteModel.Configure(configuration, logger);
-        OfferWriteModel.Current.WarnAboutAcceptSwitches(PlatformProfile.All.Select(profile => profile.Code));
+        shadow.WarnAboutAcceptSwitches(PlatformProfile.All.Select(profile => profile.Code));
         return base.StartAsync(cancellationToken);
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        var shadow = OfferWriteModel.Current;
         await shadow.DrainAtShutdownAsync(ShutdownDrain);
         Summarize(shadow, "at shutdown", always: true);
     }
@@ -45,7 +43,7 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(Every, timeProvider, stoppingToken);
-                Summarize(OfferWriteModel.Current, "last 5 minutes", always: false);
+                Summarize(shadow, "last 5 minutes", always: false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
@@ -99,7 +97,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!OfferWriteModel.Current.Enabled) return;
+        if (!ModelEnabled()) return;
         try
         {
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
@@ -113,10 +111,17 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
         catch (Exception exception) { logger.LogWarning(exception, "Offer write state seeding stopped; the next worker start resumes it"); }
     }
 
+    // The container's offer write model (its switch read as it is now).
+    private bool ModelEnabled()
+    {
+        using var scope = scopes.CreateScope();
+        return OfferWriteModel.From(scope.ServiceProvider).Enabled;
+    }
+
     // onlyTenantId: one tenant's connections (a test); null: every tenant.
     internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null, ILogger? logger = null)
     {
-        var shadow = OfferWriteModel.Current;
+        var shadow = OfferWriteModel.Of(db);
         if (!shadow.Enabled) return new(0, 0, 0);
         var connections = await db.PlatformConnections.AcrossTenants("PlatformConnection@OfferWriteStateSeeder.RunAsync").AsNoTracking()
             .Where(x => x.Status != ConnectionLeftovers.DeletedStatus && (onlyTenantId == null || x.TenantId == onlyTenantId))

@@ -320,7 +320,6 @@ public sealed partial class WriteGateBindingTests
     public void NoBoundGate_EverAllowsWhatItsOwnCheckRefuses()
     {
         var log = new WriteGateLog(logger: null);
-        using var _ = WriteGateLog.Use(log);
         long decisions = 0, divergent = 0;
         foreach (var state in AllStates().Where((_, index) => index % 3 == 0))
         {
@@ -332,7 +331,7 @@ public sealed partial class WriteGateBindingTests
                 var permission = WritePermission.EvaluateStage(snapshot, stage).Passes;
                 foreach (var own in new[] { false, true })
                 {
-                    var verdict = WriteGateDecision.Decide("p", stage, snapshot, own);
+                    var verdict = WriteGateDecision.Decide(log, "p", stage, snapshot, own);
                     Assert.Equal(own && permission, verdict.Allowed);
                     if (!own) Assert.False(verdict.Allowed, $"{stage} {state}: allowed what the own check refused");
                     decisions++;
@@ -364,7 +363,7 @@ public sealed partial class WriteGateBindingTests
             for (var round = 0; round < 20; round++)
             {
                 var own = ids.Where(_ => random.Next(2) == 0).ToHashSet();
-                var decided = WriteGateDecision.DecideLoaded(configured, WriteGateFamily.ChangeEnqueue, "p", WriteGateStage.ChangeEnqueue, tenantId, ids, own, connections, policies, globalWrites: false);
+                var decided = WriteGateDecision.DecideLoaded(new WriteGateLog(logger: null), configured, WriteGateFamily.ChangeEnqueue, "p", WriteGateStage.ChangeEnqueue, tenantId, ids, own, connections, policies, globalWrites: false);
                 Assert.True(decided.IsSubsetOf(own), $"switch '{value}': {decided.Except(own).Count()} connection(s) the own check left out");
             }
         }
@@ -386,11 +385,10 @@ public sealed partial class WriteGateBindingTests
     {
         var log = new LevelLogger();
         var decisions = new WriteGateLog(log);
-        using var _ = WriteGateLog.Use(decisions);
         var open = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
         var closed = open with { Price = false };
-        WriteGateDecision.Decide("a", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(open.Connection(), true, open.Policies()), legacy: false);
-        WriteGateDecision.Decide("b", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(closed.Connection(), true, closed.Policies()), legacy: true);
+        WriteGateDecision.Decide(decisions, "a", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(open.Connection(), true, open.Policies()), legacy: false);
+        WriteGateDecision.Decide(decisions, "b", WriteGateStage.AutomaticDispatch, WriteGateDecision.Snapshot(closed.Connection(), true, closed.Policies()), legacy: true);
         var lines = log.Lines.Where(x => x.Message.StartsWith("write-gate mismatch", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, lines.Count);
         Assert.All(lines, line => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, line.Level));
@@ -403,11 +401,10 @@ public sealed partial class WriteGateBindingTests
     public void AnEvaluationThatThrows_LeavesTheOwnDecision()
     {
         var decisions = new WriteGateLog(logger: null);
-        using var _ = WriteGateLog.Use(decisions);
         var state = new State("N11", ConnectionStatus.Active, "PRODUCTION", true, "on", true, true, true, true, false);
         var broken = WriteGateDecision.Snapshot(state.Connection(), true, state.Policies()) with { Policies = null! };
-        Assert.True(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: true).Allowed);
-        Assert.False(WriteGateDecision.Decide("p", WriteGateStage.AutomaticDispatch, broken, legacy: false).Allowed);
+        Assert.True(WriteGateDecision.Decide(decisions, "p", WriteGateStage.AutomaticDispatch, broken, legacy: true).Allowed);
+        Assert.False(WriteGateDecision.Decide(decisions, "p", WriteGateStage.AutomaticDispatch, broken, legacy: false).Allowed);
         Assert.Equal(2, decisions.Failures);
         Assert.Equal(0, decisions.Compared);
     }
@@ -526,7 +523,6 @@ public sealed partial class WriteGateBindingTests
         bool? price, bool? stock, bool? manual, bool expected)
     {
         var decisions = new WriteGateLog(logger: null);
-        using var _ = WriteGateLog.Use(decisions);
         var bound = Enum.Parse<WriteGateFamily>(family);
         Assert.True(WriteGateDecision.Bound(new ConfigurationBuilder().Build(), bound), $"{family} is not bound by default");
         var stage = StageOf(bound);
@@ -537,7 +533,7 @@ public sealed partial class WriteGateBindingTests
         Assert.True(inDomain, $"{family} {state} is not asked by its path");
         Assert.Equal(expected, own);
         var snapshot = WriteGateDecision.Snapshot(connection, global, rows.Where(x => WriteGateDecision.PolicyTypes(stage).Contains(x.ResourceType)));
-        Assert.Equal(expected, WriteGateDecision.Decide(family, stage, snapshot, own).Allowed);
+        Assert.Equal(expected, WriteGateDecision.Decide(decisions, family, stage, snapshot, own).Allowed);
         Assert.Equal(0, decisions.Mismatched);
     }
 }

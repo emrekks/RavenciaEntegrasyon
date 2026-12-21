@@ -71,15 +71,19 @@ public static class DependencyInjection
             if (tenantFilterShadow) options.AddInterceptors(provider.GetRequiredService<TenantFilterShadow>());
         });
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
-        // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
-        OfferWriteModel.Configure(configuration, null);
+        // Offer write model: one per container, its switches read from this configuration (MarketplaceSync:OfferWriteModel:*), logging as
+        // OfferWriteShadowStartup (which writes its counters every five minutes); the paths read it through their context (OfferWriteModel.Of).
+        services.AddSingleton(provider => OfferWriteModel.ForConfiguration(configuration, provider.GetService<Microsoft.Extensions.Logging.ILogger<OfferWriteShadowStartup>>()));
         services.AddHostedService<OfferWriteShadowStartup>();
-        // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), its logger and five-minute line.
+        // Write gates (ARC-012): the record of every gate decision (own check AND WritePermission), one per container, logging as
+        // WriteGateLogStartup (which writes its five-minute line); the deciding paths read it through their context (WriteGateLog.Of).
+        services.AddSingleton(provider => new WriteGateLog(provider.GetService<Microsoft.Extensions.Logging.ILogger<WriteGateLogStartup>>()));
         services.AddHostedService<WriteGateLogStartup>();
         // ARC-010 phase 3: the five-minute line of the shared reference read decisions (SharedReferenceReads).
         services.AddHostedService<SharedReferenceReadsLog>();
-        // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own.
-        WriteGateDecision.Configure(configuration);
+        // Phase F2: the switches of the write gates WritePermission decides, for the paths that read no configuration of their own
+        // (the outbox reads them through its context: WriteGateSwitches.Of).
+        services.AddSingleton(new WriteGateSwitches(configuration));
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;
