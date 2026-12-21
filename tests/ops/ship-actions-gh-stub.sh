@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A fake `gh api` for the Ship workflow's script tests (tests/ops/test-ship-actions-*.sh, test-live-check.sh): GitHub kept as
-# files under $FAKE_GH_STATE. Every call is appended to calls.log as "<METHOD> <endpoint> <fields>".
+# files under $FAKE_GH_STATE. Every call is appended to calls.log as "<METHOD> <endpoint> <fields>". `--jq <filter>` (or -q)
+# runs the answer through `jq -r <filter>`, as gh's own jq prints it.
 #   refs/<ref>                 a ref made with POST git/refs (content: its sha); read by git/ref, listed by git/matching-refs,
 #                              removed by DELETE
 #   post-lost                  a number N: the next N ref POSTs make the ref but answer HTTP 502 (an answer lost on the way)
@@ -16,14 +17,22 @@ set -u
 state="${FAKE_GH_STATE:?}"
 [[ "${1:-}" == api ]] || { echo "fake gh: only 'gh api' is faked" >&2; exit 2; }
 shift
-method=GET endpoint="" fields=()
+method=GET endpoint="" fields=() filter=""
 while (($#)); do
   case "$1" in
     -X) method="$2"; shift 2 ;;
     -f) fields+=("$2"); shift 2 ;;
+    -q|--jq) filter="$2"; shift 2 ;;
     *) endpoint="$1"; shift ;;
   esac
 done
+if [[ -n "$filter" ]]; then
+  set -o pipefail
+  again=(api -X "$method")
+  for f in ${fields[@]+"${fields[@]}"}; do again+=(-f "$f"); done
+  "$0" "${again[@]}" "$endpoint" | jq -r "$filter"
+  exit
+fi
 mkdir -p "$state/refs" "$state/runs" "$state/answers"
 printf '%s %s %s\n' "$method" "$endpoint" "${fields[*]:-}" >> "$state/calls.log"
 field() { local f; for f in "${fields[@]}"; do [[ "$f" == "$1="* ]] && { printf '%s' "${f#*=}"; return; }; done; }

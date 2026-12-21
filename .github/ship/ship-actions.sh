@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The steps of the Ship workflow (.github/workflows/ship.yml), ship.sh's (.claude/skills/ship/ship.sh) on a GitHub runner:
+# The steps of the Ship workflow (.github/workflows/ship.yml), which ship.sh (.claude/skills/ship/ship.sh) dispatches and follows:
 #   forward                         a push of ship/<topic> or ship-dry/<topic>: dispatches the workflow on main for that commit
 #                                   (the ship itself only runs from main, where its secrets are) and removes the request branch
 #   request                         the dispatch's inputs (topic, sha, dry_run): writes topic, branch, sha, dry_run and
@@ -9,9 +9,10 @@
 #   push-main <sha>                 pushes the commit to main only when main is its ancestor (not in a dry run)
 #   deploy-wait <sha>               waits for the Deploy run of the commit; reruns it once when its SSH never connected
 # Run from a full clone of the repository (fetch-depth 0) whose origin pushes with SHIP_TOKEN: a push with the workflow's own
-# GITHUB_TOKEN starts no Validate and no Deploy. Never force-pushes. Not ported from ship.sh: the train (each request ships
-# on its own, in turn), check:fast before a push (Validate runs it) and generating openapi.v1.json, the service snapshot and
-# api-types.ts again after a merge that conflicts only in them (such a merge stops here; ship.sh does it).
+# GITHUB_TOKEN starts no Validate and no Deploy. Never force-pushes. Only in ship.sh's local path: the train (here each request
+# ships on its own, in turn), check:fast before a push (ship.sh runs it before it dispatches; Validate runs it too) and
+# generating openapi.v1.json, the service snapshot and api-types.ts again after a merge that conflicts only in them (such a
+# merge stops here; SHIP_LOCAL=1 ship.sh does it).
 set -u
 # shellcheck source=.github/ship/common.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/common.sh"
@@ -130,7 +131,7 @@ merge() {
     files="$(git -C "$tree" diff --name-only --diff-filter=U | head -20 | tr '\n' ' ')"
     git -C "$tree" merge --abort 2>/dev/null
     git worktree remove --force "$tree"
-    say "not pushed: merge conflict with main (${files% }); merge it on the branch and ship again, or ship with ship.sh"
+    say "not pushed: merge conflict with main (${files% }); merge it on the branch and ship again, or ship with SHIP_LOCAL=1 ship.sh"
     return 1
   fi
   merged="$(git -C "$tree" rev-parse HEAD)"
