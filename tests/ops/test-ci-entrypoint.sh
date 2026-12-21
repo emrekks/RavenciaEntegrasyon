@@ -99,4 +99,85 @@ result="$(STUB_EXIT=3 deploy "$rev_d")"
 assert_contains "$result" "exit=3" "passes on a failed deploy's exit code"
 assert_eq "$rev_a" "$(head -c 40 "$state/.last-success")" "a failed deploy does not move .last-success"
 
+# Failure alerts (audit QA-003/OPS-008): "alert <kind> <sha> <run id>", sent through a stub of send-alert.sh.
+echo "ci-entrypoint failure alerts"
+sent="$work/sent"
+cat > "$work/send-alert-stub.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n----\n' "$1" >> "$SENT_FILE"
+[[ -z "${STUB_ALERT_OUTPUT:-}" ]] || echo "$STUB_ALERT_OUTPUT" >&2
+exit "${STUB_ALERT_EXIT:-0}"
+STUB
+chmod +x "$work/send-alert-stub.sh"
+alert() {
+  local status=0 output
+  output="$(SSH_ORIGINAL_COMMAND="$1" RAVENCIA_REPOSITORY_ROOT="$checkout" RAVENCIA_SEND_ALERT="$work/send-alert-stub.sh" \
+    SENT_FILE="$sent" bash "$entrypoint" 2>&1)" || status=$?
+  printf '%s\nexit=%s\n' "$output" "$status"
+}
+sent_count() { if [[ -f "$sent" ]]; then grep -c '^----$' "$sent"; else echo 0; fi; }
+sha="0123456789abcdef0123456789abcdef01234567"
+head_before="$(git -C "$checkout" rev-parse HEAD)"
+logs_before="$(find "$state" -name 'deploy-*.log' | wc -l)"
+
+for kind in deploy-failed verify-failed test; do
+  result="$(alert "alert $kind $sha 4242")"
+  assert_contains "$result" "exit=0" "accepts the kind $kind"
+  assert_contains "$result" "Alert $kind for ${sha:0:12} sent" "reports $kind as sent with a fixed line"
+done
+assert_eq "3" "$(sent_count)" "one mail per accepted kind"
+body="$(cat "$sent")"
+assert_contains "$body" "Yayın BAŞARISIZ: ${sha:0:12}" "deploy-failed uses its fixed subject line"
+assert_contains "$body" "Yayın doğrulaması BAŞARISIZ: ${sha:0:12}" "verify-failed uses its fixed subject line"
+assert_contains "$body" "TEST: yayın alarmı denemesi" "the test kind is clearly marked as a test"
+assert_contains "$body" "https://github.com/emrekks/RavenciaEntegrasyon/actions/runs/4242" "the mail carries the run URL"
+assert_contains "$body" "Commit: $sha" "the mail carries the full SHA"
+assert_eq "$head_before" "$(git -C "$checkout" rev-parse HEAD)" "an alert does not touch the checkout"
+assert_eq "$logs_before" "$(find "$state" -name 'deploy-*.log' | wc -l)" "an alert does not start a deploy"
+
+result="$(alert "alert deploy-failed $sha 4243")"
+assert_contains "$result" "already sent; not sent again" "debounce: a second alert of the same kind and SHA is not sent"
+assert_contains "$result" "exit=0" "a debounced alert exits 0"
+assert_eq "3" "$(sent_count)" "debounce: no extra mail"
+other_sha="fedcba9876543210fedcba9876543210fedcba98"
+result="$(alert "alert deploy-failed $other_sha 4244")"
+assert_eq "4" "$(sent_count)" "another SHA is alerted again"
+
+before="$(sent_count)"
+for bad in \
+  "alert deploy-failed ${sha:0:39} 1" \
+  "alert deploy-failed ${sha^^} 1" \
+  "alert deploy-failed $sha 1 extra" \
+  "alert deploy-failed $sha" \
+  "alert unknown-kind $sha 1" \
+  "alert deploy-failed $sha 0" \
+  "alert deploy-failed $sha 123456789012345678901" \
+  "alert deploy-failed $sha 1;id" \
+  "alert deploy-failed $sha \$(id)" \
+  "alert deploy-failed $sha 1 && touch $work/pwned" \
+  "alert  deploy-failed $sha 1" \
+  "alert deploy-failed $sha 1
+id" \
+  "alert test $sha 12x" \
+  "alertdeploy-failed $sha 1" \
+  "alert"; do
+  result="$(alert "$bad")"
+  assert_contains "$result" "exit=2" "rejects: ${bad//$'\n'/\\n}"
+done
+assert_eq "$before" "$(sent_count)" "no rejected request sends anything"
+if [[ -e "$work/pwned" ]]; then fail "an injection attempt runs nothing"; else pass "an injection attempt runs nothing"; fi
+
+# A failed or unconfigured channel: a fixed line, nothing from send-alert.sh's output, no debounce marker.
+secret_line="recipient@example.invalid smtp detail"
+result="$(STUB_ALERT_EXIT=1 STUB_ALERT_OUTPUT="$secret_line" alert "alert verify-failed $other_sha 5")"
+assert_contains "$result" "exit=1" "a failed delivery exits 1"
+assert_contains "$result" "could not be delivered" "a failed delivery says so"
+assert_not_contains "$result" "recipient@example.invalid" "the output never shows send-alert.sh's own text (recipients, settings)"
+assert_contains "$(cat "$state/alerts.log")" "$secret_line" "send-alert.sh's output goes to the server-side log only"
+result="$(alert "alert verify-failed $other_sha 6")"
+assert_contains "$result" "sent through" "a failed delivery leaves no debounce marker, so the next try sends"
+result="$(STUB_ALERT_OUTPUT="No alert channel is configured (x); alert not sent: y" alert "alert test $other_sha 7")"
+assert_contains "$result" "exit=1" "no configured channel exits 1"
+assert_contains "$result" "No alarm channel is configured on the server" "no configured channel says so"
+
 finish "ci-entrypoint decisions"

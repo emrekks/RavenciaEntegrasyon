@@ -75,6 +75,14 @@ Tam deploy'da yeni API kopyası sağlıklı olmazsa (bölüm 10) eski API, worke
 hizmettedir, yalnız şema yenidir. Otomatik geri alma o durumda değişen bir şey bulmaz; migration değiştiyse de stack
 olduğu gibi kalır ve alarm gider.
 
+**GitHub'dan gelen yayın hatası e-postası** (21 Aralık 2026, CI-CD-DEPLOY "Yayın hatası alarmı"): Deploy iş akışı SSH
+bağlandıktan sonra kırmızı olursa panelin alarm e-postası tür+sha başına bir kez gelir. Konu `[Ravencia] Yayın BAŞARISIZ:
+<sha12>` ise sunucudaki dağıtım hatayla bitmiştir: `~/deploy-logs/deploy-*-<sha12>.log`'a bakın, sonra yukarıdaki kurallarla
+ileri düzeltme ya da geri alma. `Yayın doğrulaması BAŞARISIZ` ise dağıtım bitti ama dışarıdan `/health/live` geçmedi:
+önce `/prod-logs status` ve Caddy/API günlükleri (RUNBOOK-OLAY). E-postadaki bağlantı GitHub koşusunu açar. Gönderim
+kaydı sunucuda `~/deploy-logs/alerts.log`. SSH hiç bağlanamadıysa bu e-posta gelmez; o durumu GitHub'ın kendi e-postası
+duyurur ve sunucuda hiçbir şey çalışmamıştır.
+
 Not: Çalışma ağacı (git checkout) geri alınan sürümde kalmaz, son çekilen commit'te kalır; bu
 bilinçlidir — sonraki düzeltme commit'i fast-forward ile gelir.
 
