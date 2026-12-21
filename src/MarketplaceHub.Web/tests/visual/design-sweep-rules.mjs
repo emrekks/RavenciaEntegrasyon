@@ -373,8 +373,17 @@ export function auditDesign(cfg) {
       if (r0.width >= view.width - 2 && r0.height >= view.height - 2) box = [...root.querySelectorAll(':scope > *, :scope > * > *')].find(kid => shown(kid) && kid.getBoundingClientRect().height > 40) ?? root
       const r = box.getBoundingClientRect()
       if (r.left < -tol || r.right > view.width + tol) add('D13', box, `pencerenin yanından taşıyor (${r.left.toFixed(0)}..${r.right.toFixed(0)} / ${view.width.toFixed(0)})`, { value: Math.round(r.right) })
-      if (r.top < -tol || r.bottom > view.height + tol) add('D13', box, `pencerenin altından/üstünden taşıyor (${r.top.toFixed(0)}..${r.bottom.toFixed(0)} / ${view.height.toFixed(0)})`, { value: Math.round(r.bottom) })
-      else if (r.bottom > dockTop + tol && r.top < dockTop) {
+      // Page chrome (a plain absolute box in the document's flow, e.g. the top bar's running-jobs trigger) that the page
+      // scrolled out of the window is not a misplaced layer: only fixed / sticky boxes and real layers (dialog, menu,
+      // listbox, tooltip, popover) are judged when they sit completely above or below the window.
+      let anchored = false
+      for (let node = box; node && node !== document.documentElement; node = node.parentElement) {
+        const position = getComputedStyle(node).position
+        if (position === 'fixed' || position === 'sticky' || node.matches(':popover-open, dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], .rr-modal')) { anchored = true; break }
+      }
+      const scrolledAway = !anchored && (r.bottom <= tol || r.top >= view.height - tol)
+      if (!scrolledAway && (r.top < -tol || r.bottom > view.height + tol)) add('D13', box, `pencerenin altından/üstünden taşıyor (${r.top.toFixed(0)}..${r.bottom.toFixed(0)} / ${view.height.toFixed(0)})`, { value: Math.round(r.bottom) })
+      else if (!scrolledAway && r.bottom > dockTop + tol && r.top < dockTop) {
         const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1), Math.min((r.bottom + dockTop) / 2 + 1, innerHeight - 1))
         if (hit && hit.closest('.rv-dock-layer')) add('D13', box, `alt çubuğun altında kalıyor (alt kenar ${r.bottom.toFixed(0)}, çubuk ${dockTop.toFixed(0)})`, { value: Math.round(r.bottom) })
       }
