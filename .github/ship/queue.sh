@@ -21,7 +21,8 @@
 # A ticket or lock ref whose run has ended (a cancelled or killed run that never left) or was rerun as a newer attempt is
 # stale and is removed by the next ship that finds it. A run whose state cannot be read counts as alive: it is never skipped
 # on a doubt. The wait ends at SHIP_QUEUE_DEADLINE (epoch seconds; the workflow sets it from the run's start, so a long wait
-# ends with a "not pushed" line instead of the job's time limit) or after SHIP_QUEUE_MAX_WAIT_SECONDS.
+# ends with a "not pushed" line instead of the job's time limit) or after SHIP_QUEUE_MAX_WAIT_SECONDS, never before one look at
+# the queue.
 # A local ship (SHIP_QUEUE_LOCAL=1) has no workflow run: its ticket carries run id 0 (<ms>-0-<random>), and it proves it is
 # alive with heartbeat refs ship-beat/<ticket>/<epoch s>, a new one every SHIP_QUEUE_BEAT_SECONDS (60), the previous one
 # removed. Its ticket and lock ref are stale once its newest heartbeat is older than SHIP_QUEUE_BEAT_STALE_SECONDS (600) or
@@ -226,14 +227,15 @@ blocker() {
 }
 
 wait_turn() {
-  local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced=""
+  local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced="" passes=0
   read -r ticket sha < "$ticket_file" || { say "not pushed: no ship ticket"; return 1; }
   start="$(date +%s)"
   deadline=$((start + max_wait_seconds))
   [[ "${SHIP_QUEUE_DEADLINE:-}" =~ ^[0-9]+$ ]] && ((SHIP_QUEUE_DEADLINE < deadline)) && deadline="$SHIP_QUEUE_DEADLINE"
   while true; do
     waited=$(($(date +%s) - start))
-    if (($(date +%s) >= deadline)); then
+    # The first pass always looks at the queue (and says whom it waits for) before the deadline can end the wait.
+    if ((passes++ > 0)) && (($(date +%s) >= deadline)); then
       drop_ref "$lock_prefix/$ticket"
       say "not pushed: waited $((waited / 60)) min for the ship lock; ship again"
       return 1

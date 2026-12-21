@@ -301,7 +301,7 @@ PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açıl�
    önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
    (HtmlSanitizer, Npgsql, ASP.NET) ayrı bir dalda, kendi testleriyle ele alınır; PR doğrudan birleştirilmez.
-   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (TypeScript 7, ESLint 10,
+   Şimdilik gelemeyen majörler `dependabot.yml`'de nedenleriyle birlikte `ignore` altındadır (`typescript` 7: typescript-eslint desteklemiyor, bu yüzden `npm run typecheck` `typescript-7` takma adıyla (`npm:typescript@7.1.2`, yerel Go derleyicisi) koşar, eslint ve betikler `typescript` 6.0.3'te kalır; ESLint 10,
    SignalR istemcisi 11, jsdom 31, .NET 11 imajları ve `Microsoft.*`/Serilog.AspNetCore 11): PR listesi yalnız işlenebilir
    PR'ları tutar. Engel kalkınca ilgili `ignore` satırı silinir; Dependabot PR'ı o hafta yeniden açar.
 4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest dört dosyada aynı olmalı: `deploy/compose/compose.yaml`
@@ -525,9 +525,10 @@ Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.comp
 
 ## Kiracı filtresi (ARC-011 F2)
 
-Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (varsayılan `false`:
-modelde filtre yok, davranış F2 öncesiyle aynı). Açmak sahibin onayladığı sunucu adımıdır: `deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=true`
-ve yeniden deploy (anahtar açılışta okunur); geri dönüş satırı silip aynı adım. Ön koşullar, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
+Anahtar `Database:TenantFilter:Enforce` (`TenantQueryFilter.cs` › `TenantQueryFilter`), compose değişkeni `MARKETPLACEHUB_TENANT_FILTER_ENFORCE` (**21 Aralık 2026'dan beri
+varsayılan `true`, filtre açık**; kod varsayılanı da açık: `TenantQueryFilter.EnforcedByDefault`; sahibin 19 Aralık kararı). Tek satırlık geri dönüş:
+`deploy/secrets/production.env` içine `MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false` ve yeniden deploy (anahtar açılışta okunur; `false` modelden filtreyi çıkarır,
+davranış F2 öncesiyle aynı). Açılış kanıtı, doğrulama ve izlenecekler: `docs/RUNBOOK-GERI-ALMA.md` §16.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Database__TenantFilter__Enforce`.
 
 ## WAL artıklarının Drive'a kopyası
@@ -1100,7 +1101,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    `gh api --jq` ile okunur (gh'nin kendi jq'su): betik jq ikilisi gerektirmez, sahibin bilgisayarında jq yoktur. Bekleme, istekten
    170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
-   biter. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
+   biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu.
 4. `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir, dala düz push edilir (dal bu arada ilerlediyse durur, üstüne
    yazılmaz) ve birleşmenin Validate'i beklenir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
@@ -1310,5 +1311,5 @@ eylem) ile çalıştırır.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
   yeniden derletmez. Build cache 7 gün korunur (disk 15 GB altına düşerse tamamı silinir).
 - Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 253 KiB (20 Ara: 248,7),
-  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3666 KiB; aşılırsa Validate kırmızı olur
+  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3490 KiB; aşılırsa Validate kırmızı olur
   ve Deploy çalışmaz.

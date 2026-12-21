@@ -9,9 +9,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && npm run build:assets",
+    "build": "npm run typecheck && npm run build:assets",
     "build:assets": "vite build && node scripts/precompress-assets.mjs",
-    "typecheck": "tsc -b --pretty false",
+    "typecheck": "node node_modules/typescript-7/bin/tsc -b --pretty false",
     "test": "vitest run",
     "check:no-test-code": "node scripts/check-no-test-code.mjs",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
@@ -67,6 +67,7 @@
     "globals": "17.15.0",
     "jsdom": "^30.1.3",
     "typescript": "6.0.3",
+    "typescript-7": "npm:typescript@7.1.2",
     "typescript-eslint": "8.76.0",
     "vite": "8.4.4",
     "vitest": "^5.1.2"

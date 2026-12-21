@@ -6,7 +6,8 @@ namespace MarketplaceHub.Application;
 // SaleReasonsRefusingPriceStock; Trendyol: blacklisted). Owner, 20 Dec 2026: no send carries it while its link reads so: the event
 // send, the 15-minute catch-up, the nightly and hourly checks and the offer write model all build through the composer, which leaves
 // it out; a send from the panel ("Stok ve Fiyatı Gönder") leaves it out row by row and says why. Only the marketplace's own word
-// counts: a link never read, or read without a reason, is unknown and still goes; an archived or stock-zero listing still goes.
+// counts: a link never read, or read without a reason, is unknown and still goes; a stock-zero listing still goes (an archived
+// Trendyol listing, a not-found or an unconfirmed link is held by ListingSendHold, which asks this rule first).
 // Nothing is written to the offer or its marks, so once a read no longer names the closure the next send (the nightly check's
 // difference at the latest) carries the listing again.
 public static class SaleClosedPriceStock

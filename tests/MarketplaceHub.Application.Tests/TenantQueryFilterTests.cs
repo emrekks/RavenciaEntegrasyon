@@ -8,7 +8,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// ARC-011 F2: the global tenant filter behind Database:TenantFilter:Enforce. Off (the default) the model carries no query filter and the
+// ARC-011 F2: the global tenant filter behind Database:TenantFilter:Enforce (on by default since 21 Dec 2026). Off the model carries no query filter and the
 // SQL is the SQL of before; on, every root entity with a TenantId carries the one named filter, and without a scope the SQL is still
 // the unfiltered SQL (EF folds the null scope away). No database is needed: models and SQL text only.
 public sealed class TenantQueryFilterTests
@@ -130,9 +130,10 @@ public sealed class TenantQueryFilterTests
         Assert.Throws<ArgumentException>(() => Enumerable.Empty<Product>().AsQueryable().AcrossTenants(" "));
     }
 
-    // The container reads the switch once and gives every AppDbContext of a scope that scope's TenantQueryScope.
+    // The container reads the switch once and gives every AppDbContext of a scope that scope's TenantQueryScope. Absent, the code
+    // default holds: on since 21 Dec 2026.
     [Theory]
-    [InlineData(null, false)]
+    [InlineData(null, true)]
     [InlineData("false", false)]
     [InlineData("true", true)]
     public void The_container_builds_contexts_with_the_switch(string? value, bool enforced)
