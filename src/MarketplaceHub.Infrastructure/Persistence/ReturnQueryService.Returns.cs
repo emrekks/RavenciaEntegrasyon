@@ -41,13 +41,7 @@ internal sealed partial class ReturnQueryService
     {
         var orderIds = claims.Select(x => x.OrderId).Distinct().ToArray();
         var claimIds = claims.Select(x => x.Id).ToArray();
-        var approvedAtByClaim = claimIds.Length == 0
-            ? new Dictionary<Guid, DateTimeOffset?>()
-            : await db.ReturnDecisions.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && claimIds.Contains(x.ClaimId) && x.Action == "APPROVE" && x.Status == "SUCCEEDED")
-                .GroupBy(x => x.ClaimId)
-                .Select(group => new { ClaimId = group.Key, ApprovedAt = group.Max(decision => decision.CompletedAt) })
-                .ToDictionaryAsync(x => x.ClaimId, x => x.ApprovedAt, cancellationToken);
+        var approvedAtByClaim = await ReturnClaimReads.ApprovedAtAsync(db, tenantId, claimIds, cancellationToken);
         var orders = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var connectionIds = claims.Select(x => x.ConnectionId).Concat(orders.Values.Select(x => x.ConnectionId)).Distinct().ToArray();
         var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
@@ -126,24 +120,7 @@ internal sealed partial class ReturnQueryService
                 .Where(delivery => delivery.TenantId == tenantId && invoiceIds.Contains(delivery.InvoiceId))
                 .Select(delivery => new { delivery.InvoiceId, delivery.PackageId, delivery.Status })
                 .ToListAsync(cancellationToken);
-        // "Kısmen Onaylandı" at order level: every claim of the listed orders (also those outside this page), with
-        // their lines' own statuses (OrderReturnPartialApprovalPolicy).
-        var siblingClaims = orderIds.Length == 0 ? [] : await db.ReturnClaims.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId))
-            .Select(x => new { x.Id, x.OrderId, x.Status })
-            .ToListAsync(cancellationToken);
-        var siblingClaimIds = siblingClaims.Select(x => x.Id).ToArray();
-        var siblingLineStatuses = siblingClaimIds.Length == 0 ? [] : (await db.ReturnLines.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && siblingClaimIds.Contains(x.ClaimId))
-                .Select(x => new { x.ClaimId, x.RawStatus })
-                .ToListAsync(cancellationToken))
-            .GroupBy(x => x.ClaimId)
-            .ToDictionary(x => x.Key, x => (IReadOnlyCollection<string?>)x.Select(line => line.RawStatus).ToList());
-        var partiallyApprovedOrders = siblingClaims
-            .GroupBy(x => x.OrderId)
-            .Where(group => OrderReturnPartialApprovalPolicy.IsPartiallyApproved(group.Select(x => (x.Status, siblingLineStatuses.GetValueOrDefault(x.Id) ?? []))))
-            .Select(group => group.Key)
-            .ToHashSet();
+        var partiallyApprovedOrders = await ReturnClaimReads.PartiallyApprovedOrdersAsync(db, tenantId, orderIds, cancellationToken);
         var rows = claims.Select(claim =>
         {
             var order = orders.GetValueOrDefault(claim.OrderId);

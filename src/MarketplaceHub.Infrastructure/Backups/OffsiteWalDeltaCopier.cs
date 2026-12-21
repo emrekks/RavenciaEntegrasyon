@@ -281,20 +281,7 @@ public sealed class OffsiteWalDeltaCopier(
             (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
             var tombstones = WalDeltaRules.Tombstones(state.WalDeltaTombstones, remote.Select(item => item.Name), host.Names, timeProvider.GetUtcNow());
             var deletable = WalDeltaRules.Deletable(tombstones, sent, state.LastWalShippedAt, timeProvider.GetUtcNow());
-            if (deletable.Count > 0 && state.LastSet is { } lastSet
-                && OffsiteBackupCopier.PresentCopy(await google.ListAsync(accessToken, folderId, timeout.Token), OffsiteBackupRules.ObjectName(lastSet), state) is not null)
-            {
-                foreach (var name in deletable)
-                {
-                    foreach (var item in remote.Where(item => item.Name == name).ToList())
-                    {
-                        await google.DeleteAsync(accessToken, item.Id, timeout.Token);
-                        remote.Remove(item);
-                        deleted++;
-                    }
-                    tombstones.Remove(name);
-                }
-            }
+            deleted += await DeleteReplacedAsync(accessToken, folderId, deletable, tombstones, remote, state, timeout.Token);
             var driveNames = remote.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
             await RecordAsync(tenantId, started, complete: problems.Count == 0 && pending == 0, problems.Count == 0 ? null : string.Join(" ", problems),
                 remote.Count(item => WalDeltaRules.IsDeltaName(item.Name)), tombstones, keep: name => driveNames.Contains(name) || host.Names.Contains(name), quota, spaceHeld: held > 0);
@@ -319,18 +306,44 @@ public sealed class OffsiteWalDeltaCopier(
         }
         catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var message = exception switch
-            {
-                GoogleDriveException drive => drive.Message,
-                OperationCanceledException => "Artık yüklemesi süresinde bitmedi; sonraki turda yeniden denenecek.",
-                HttpRequestException => "Google'a ulaşılamadı.",
-                _ => $"Artık gönderimi tamamlanamadı: {exception.Message}"
-            };
+            var message = FailureMessage(exception);
             logger.LogWarning(exception, "WAL delta turn failed after {Uploaded} upload(s): {Message}; the next turn tries again", uploaded, message);
             await RecordFailureAsync(tenantId, started, message);
             return WalDeltaRunResult.Failed;
         }
     }
+
+    // Retention: the deltas a newer base backup replaced go only while that base backup's copy is on Drive; returns how many
+    // Drive files went.
+    private async Task<int> DeleteReplacedAsync(string accessToken, string folderId, IReadOnlyList<string> deletable, Dictionary<string, DateTimeOffset> tombstones,
+        List<DriveObject> remote, OffsiteBackupSettingsService.State state, CancellationToken cancellationToken)
+    {
+        var deleted = 0;
+        if (deletable.Count > 0 && state.LastSet is { } lastSet
+            && OffsiteBackupCopier.PresentCopy(await google.ListAsync(accessToken, folderId, cancellationToken), OffsiteBackupRules.ObjectName(lastSet), state) is not null)
+        {
+            foreach (var name in deletable)
+            {
+                foreach (var item in remote.Where(item => item.Name == name).ToList())
+                {
+                    await google.DeleteAsync(accessToken, item.Id, cancellationToken);
+                    remote.Remove(item);
+                    deleted++;
+                }
+                tombstones.Remove(name);
+            }
+        }
+        return deleted;
+    }
+
+    // The status text of a failed turn.
+    private static string FailureMessage(Exception exception) => exception switch
+    {
+        GoogleDriveException drive => drive.Message,
+        OperationCanceledException => "Artık yüklemesi süresinde bitmedi; sonraki turda yeniden denenecek.",
+        HttpRequestException => "Google'a ulaşılamadı.",
+        _ => $"Artık gönderimi tamamlanamadı: {exception.Message}"
+    };
 
     // After every turn while the copy is on (OffsiteWalDeltaWorkerService): Drive has not been up to date with the host for
     // StaleAfter, counted from the later of the last fully successful turn and watchingSince (this worker's start, so a copy

@@ -237,26 +237,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         else
             connection.SettingsJson = JsonSerializer.Serialize(new ShopifyConnectionSettings(requestedExternalWrites, command.InvoiceCreationEnabled ?? invoiceCreationEnabled));
 
-        if (userAgentChanged)
-        {
-            connection.LastTestedAt = null;
-            connection.LastSuccessAt = null;
-            connection.LastErrorCode = null;
-            connection.LastErrorClass = null;
-            connection.Status = "DRAFT";
-            foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken))
-            {
-                capability.SupportLevel = CapabilitySupportLevel.Unknown;
-                capability.SourceUrl = null;
-                capability.SourceVersion = null;
-                capability.RequiredScope = null;
-                capability.ConstraintsJson = null;
-                capability.EvidenceNote = "User-Agent değişti; yeniden bağlantı testi gerekiyor.";
-                capability.FixtureChecksum = null;
-                capability.VerifiedAt = null;
-                capability.BumpVersion();
-            }
-        }
+        if (userAgentChanged) await ResetConnectionTestAsync(tenantId, id, connection, cancellationToken);
 
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && currentExternalWrites && !requestedExternalWrites)
             await syncPolicies.DisableExternalWriteAutomationAsync(tenantId, id, cancellationToken);
@@ -266,6 +247,28 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
 
         connection.BumpVersion();
         await db.SaveChangesAsync(cancellationToken); return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)));
+    }
+
+    // A changed User-Agent: the connection is a draft again and every capability's evidence is dropped until a new connection test.
+    private async Task ResetConnectionTestAsync(Guid tenantId, Guid id, PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        connection.LastTestedAt = null;
+        connection.LastSuccessAt = null;
+        connection.LastErrorCode = null;
+        connection.LastErrorClass = null;
+        connection.Status = "DRAFT";
+        foreach (var capability in await db.PlatformCapabilities.Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken))
+        {
+            capability.SupportLevel = CapabilitySupportLevel.Unknown;
+            capability.SourceUrl = null;
+            capability.SourceVersion = null;
+            capability.RequiredScope = null;
+            capability.ConstraintsJson = null;
+            capability.EvidenceNote = "User-Agent değişti; yeniden bağlantı testi gerekiyor.";
+            capability.FixtureChecksum = null;
+            capability.VerifiedAt = null;
+            capability.BumpVersion();
+        }
     }
 
     public async Task<ServiceResult<Guid>> EnqueueInitialDataSyncAsync(Guid tenantId, Guid id, string idempotencyKey, long expectedVersion, string correlationId, CancellationToken cancellationToken)
