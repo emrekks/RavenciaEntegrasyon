@@ -1189,6 +1189,16 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
    `prod-logs`/`prod-sql` ssh'ı `ConnectTimeout=15`, `ServerAliveInterval=10`, `ServerAliveCountMax=3` ile açar. 21 Aralık 2026'da
    asılı kalan tek bir ssh oturumu, sürüm canlıyken Live adımını 44 dk bekletmişti.
+   Başarısız bir okuma çıkış kodunu ve ssh hatasının yalnız sınıfını yazar, metnini asla (`live check failed: the read-only request exited
+   with 255 (connection timed out)`; sınıflar: `connection timed out`, `connection refused`, `no route to host`, `could not resolve`,
+   `host key verification failed`, `permission denied (publickey)`, `other`). Bazı GitHub runner'ları sunucunun 22. portundan hiç TCP
+   cevabı alamaz, aynı dakikada başkaları alır (Deploy böyle bir turu yeni bir runner'a devreder; 21 Aralık 2026'da bir Ship'in Live
+   adımı sürüm canlıyken 30 denemenin hepsinde `connection timed out` aldı). Bu yüzden aynı sınıftan art arda 4 başarısız okumadan sonra
+   (`LIVE_CHECK_GIVE_UP_AFTER`; `other`, okuma zaman aşımı ve uzak komutun kendi çıkış kodu hariç) bekleme durur. Hiçbir okuma cevap
+   vermediyse ve commit'in Deploy çalışması başarılıysa (Live adımına `deploy-verified` girdisi: sunucu tarafı deploy ve sağlık kontrolü
+   sürümü doğruladı) sonuç `live (deploy verified; read-only check unreachable: <sınıf>)` olur ve yayın canlı sayılır; Deploy
+   doğrulanmadıysa `not live yet: no answer (read-only check unreachable: <sınıf>)`. Bir okuma cevap verip başka bir sürüm gösterdiyse
+   Deploy onu geçersiz kılmaz: `not live yet`.
 
 Kuru çalıştırma kuyruğa girmez (hiçbir şey itmez, gerçek bir yayını bekletmez), bütün kontrolleri yapar, birleşmeyi worktree'de dener
 (itilmediği için doğrulanmaz), `main`'e itmeyi yalnız yazar, Deploy beklemez ve canlı imajları bir kez okur. Yalnız `ship.sh`'ın yerel yolunda olan: yalnız üretilmiş dosyalarda
@@ -1209,7 +1219,8 @@ düzeyindeki bir gizli değere her daldan ulaşılabilir; `ship` yalnız `main`'
 
 **Herkese açık log kuralı.** Repo herkese açık, Actions logları ve özet sayfaları da öyle. Ship ve Live check yalnız durum, sha, dal adı,
 imaj etiketi, sayı ve hata kategorisi yazar; bir log satırı, mesaj ya da satır değeri asla yazılmaz. `.github/ship/live-check.sh` sunucunun
-cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu yazar.
+cevabını bir dosyaya alır, katı kalıplara uyanı yazar, uymayanı yalnız sayar ("withheld"); okuma hata verirse yalnız çıkış kodunu ve
+ssh hatasının sınıfını yazar.
 `tests/ops/test-live-check.sh` sahte cevaplara bir müşteri adı, telefon, adres, sipariş numarası ve token koyar ve hiçbirinin yazılmadığını
 denetler.
 

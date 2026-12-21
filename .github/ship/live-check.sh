@@ -7,10 +7,12 @@
 # printed, whatever it holds (customer names, addresses, phones, order numbers, tokens). What does not match is counted as
 # withheld, never shown.
 #   live-check.sh status                         every container: image, state, health, restarts
-#   live-check.sh images [--expect <sha>] [--tries N]
+#   live-check.sh images [--expect <sha>] [--tries N] [--deploy-verified]
 #                                                the caddy, api and worker images; with --expect, waits until the release
 #                                                runs the commit (ship.sh's rule: all three on it, or a web-only release on
-#                                                caddy while api and worker keep their release; needs the git history)
+#                                                caddy while api and worker keep their release; needs the git history);
+#                                                --deploy-verified: the commit's Deploy run succeeded, so a read-only login
+#                                                that never answers ends "live (deploy verified; ...)", not "not live yet"
 #   live-check.sh errors [--since 30m]           Error and Fatal lines of api and worker: counts per service and category
 #   live-check.sh sql <name>                     .github/live-checks/<name>.sql, a reviewed query whose every value is a number
 set -u
@@ -22,20 +24,49 @@ prod_logs="${LIVE_CHECK_PROD_LOGS:-$root/.claude/skills/prod-logs/run.sh}"
 prod_sql="${LIVE_CHECK_PROD_SQL:-$root/.claude/skills/prod-sql/run.sh}"
 queries="${LIVE_CHECK_QUERIES:-$root/.github/live-checks}"
 
-usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] | errors [--since 30m] | sql <name>" >&2; exit 2; }
+usage() { echo "usage: live-check.sh status | images [--expect <sha>] [--tries N] [--deploy-verified] | errors [--since 30m] | sql <name>" >&2; exit 2; }
 
-# Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only. A read
-# that does not end within LIVE_CHECK_READ_TIMEOUT seconds (60) is stopped and counts as a failed try (a Ship run's Live step
-# hung 44 min on one stalled ssh session, 21 Dec 2026); timeout ends its whole process group, the ssh with it.
+# Runs a read; its output goes to a file that is parsed, never printed. A failed read prints its exit code only, and for ssh's
+# own failure (255) the class of its error, never the text (ssh_class). A read that does not end within
+# LIVE_CHECK_READ_TIMEOUT seconds (60) is stopped and counts as a failed try (a Ship run's Live step hung 44 min on one
+# stalled ssh session, 21 Dec 2026); timeout ends its whole process group, the ssh with it. The failure's class goes to
+# LIVE_CHECK_CLASS_FILE when set (images reads it across its command substitutions).
 read_live() {
-  local out="$1" code limit="${LIVE_CHECK_READ_TIMEOUT:-60}"
+  local out="$1" code limit="${LIVE_CHECK_READ_TIMEOUT:-60}" err class
   shift
-  timeout -k 5 "$limit" "$@" > "$out" 2>/dev/null
+  err="$(mktemp)"
+  timeout -k 5 "$limit" "$@" > "$out" 2>"$err"
   code=$?
-  ((code == 0)) && return 0
-  if ((code == 124 || code == 137)); then say "live check failed: the read-only request did not answer within $limit s"
-  else say "live check failed: the read-only request exited with $code"; fi
+  if ((code == 0)); then rm -f "$err"; return 0; fi
+  if ((code == 124 || code == 137)); then
+    class="read timeout"
+    say "live check failed: the read-only request did not answer within $limit s"
+  elif ((code == 255)); then
+    class="$(ssh_class "$err")"
+    say "live check failed: the read-only request exited with 255 ($class)"
+  else
+    class="exit $code"
+    say "live check failed: the read-only request exited with $code"
+  fi
+  rm -f "$err"
+  [[ -z "${LIVE_CHECK_CLASS_FILE:-}" ]] || printf '%s\n' "$class" > "$LIVE_CHECK_CLASS_FILE"
   return 1
+}
+
+# ssh_class <stderr file>: the class of an ssh failure (exit 255) from its error text. Only the class is printed: the text may
+# hold the host, a user name or, from the server side, anything. The classes that say the connection never reached the
+# server's sshd are "connection timed out", "connection refused", "no route to host" and "could not resolve".
+ssh_class() {
+  local err="$1"
+  if grep -qE 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No [A-Za-z0-9-]+ host key is known' "$err"; then
+    echo "host key verification failed"
+  elif grep -qE 'Permission denied \(publickey' "$err"; then echo "permission denied (publickey)"
+  elif grep -qE 'Could not resolve hostname|Name or service not known|Temporary failure in name resolution' "$err"; then
+    echo "could not resolve"
+  elif grep -qE 'Connection refused' "$err"; then echo "connection refused"
+  elif grep -qE 'Connection timed out|Operation timed out|timed out during banner exchange' "$err"; then echo "connection timed out"
+  elif grep -qE 'No route to host|Network is unreachable' "$err"; then echo "no route to host"
+  else echo "other"; fi
 }
 
 image_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9._/-]{0,127}:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; }
@@ -116,11 +147,12 @@ is_live() {
 }
 
 images() {
-  local expect="" tries=1 images=""
+  local expect="" tries=1 images="" verified=""
   while (($#)); do
     case "$1" in
       --expect) expect="${2:-}"; shift 2 ;;
       --tries) tries="${2:-}"; shift 2 ;;
+      --deploy-verified) verified=1; shift ;;
       *) usage ;;
     esac
   done
@@ -133,20 +165,48 @@ images() {
   fi
   # The tries also share a time budget (tries x poll + one read's limit: 16 min by default), so reads that run into their
   # limit cannot stretch the wait past the step's own timeout (20 min); the first try always runs.
-  local poll="${LIVE_CHECK_POLL_SECONDS:-30}" n end
+  # A runner whose path to the host is broken stays broken: some GitHub runners never get a TCP answer from the host's port 22
+  # while others reach it at the same minute (Deploy hands such a round to a fresh runner, deploy.yml; a Ship run's Live step
+  # failed all 30 tries with "connection timed out" on 21 Dec 2026 while the release was live). So after
+  # LIVE_CHECK_GIVE_UP_AFTER (4) failed reads in a row of the same ssh class (exit 255; not "other"), the wait stops. When no read answered at all and the Deploy run of the commit succeeded (--deploy-verified: its server-side deploy
+  # and its health check proved the release), the commit counts as live with the reason said; else it is not live.
+  local poll="${LIVE_CHECK_POLL_SECONDS:-30}" n end class="" last="" same=0 answered="" give_up="${LIVE_CHECK_GIVE_UP_AFTER:-4}"
+  local class_file seen=""
+  class_file="$(mktemp)"
   end=$(($(date +%s) + tries * ${poll%.*} + ${LIVE_CHECK_READ_TIMEOUT:-60}))
   for ((n = 1; n <= tries; n++)); do
-    if ! images="$(images_line)"; then
+    : > "$class_file"
+    if ! images="$(LIVE_CHECK_CLASS_FILE="$class_file" images_line)"; then
       # A failed read's line (its summary entry is already written) stays in the log even when a later try succeeds.
       [[ -n "$images" ]] && printf '%s\n' "$images"
-    elif is_live "$expect" "$images"; then
-      say "live: $images"
-      return 0
+      images=""
+      class="$(head -n 1 "$class_file")"
+      if [[ "$class" == "$last" ]]; then same=$((same + 1)); else same=1 last="$class"; fi
+      if [[ -n "$class" && ! "$class" =~ ^(other|read\ timeout|exit\ [0-9]+)$ ]] && ((same >= give_up)); then
+        say "live check: $same reads in a row failed ($class); this runner does not reach the server, the wait stops"
+        break
+      fi
+    else
+      answered=1 same=0 last="" seen="$images"
+      if is_live "$expect" "$images"; then
+        rm -f "$class_file"
+        say "live: $images"
+        return 0
+      fi
     fi
     ((n < tries && $(date +%s) < end)) || break
     sleep "$poll"
   done
-  say "not live yet: ${images:-no answer}"
+  rm -f "$class_file"
+  if [[ -z "$answered" ]]; then
+    if [[ -n "$verified" ]]; then
+      say "live (deploy verified; read-only check unreachable: ${class:-other})"
+      return 0
+    fi
+    say "not live yet: no answer (read-only check unreachable: ${class:-other})"
+    return 1
+  fi
+  say "not live yet: ${seen:-no answer}"
   return 1
 }
 
