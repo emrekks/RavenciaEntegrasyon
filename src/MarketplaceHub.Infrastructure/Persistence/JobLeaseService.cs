@@ -12,6 +12,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimeProvider timeProvider, JobErrorMask errorMask, ILogger<JobLeaseService>? logger = null) : IJobLeaseService
 {
     private static readonly TimeSpan MaximumDeferralAge = TimeSpan.FromHours(24);
+    // pg_advisory_xact_lock key of the capped leases across worker copies (A4): "RVLEASEC" as ASCII.
+    internal const long CappedLeaseLockKey = 0x52564C4541534543L;
+
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
     private static readonly string[] LockGroups = [.. MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor)];
 
@@ -61,7 +64,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // slots leasing at the same instant may both see N - 1 and run N + 1 for a moment. Left so (24 Nov 2026): a class's jobs of one connection share a lock
         // group (the busy check and the processor's advisory lock keep them apart), live has one connection per tenant and marketplace (no overlapping class job
         // in 7 days), and the marketplace's request rate is kept by its quota limiter, not by this cap. Serialising the lease (an advisory lock and a recount)
-        // would cost every lease a round trip for a case that cannot happen today.
+        // would cost every lease a round trip for a case that cannot happen today. With more than one worker copy it is serialised (A4, below).
         var bulk = bulkhead is { IsEmpty: false } ? bulkhead : null;
         var bulkJobTypes = bulk?.JobTypes.ToArray() ?? [];
         var bulkClasses = bulk?.Classes.ToArray() ?? [];
@@ -72,7 +75,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var classMaximumPriority = bulk?.ClassMaximumPriority ?? 0;
         var bulkOn = bulk is not null;
         var heldAbovePriority = Math.Max(JobPriorityPolicy.BulkUserAction, hold.HeldAbovePriority);
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        await using var transaction = await BeginLeaseTransactionAsync(connectionCap is { AcrossProcesses: true } || bulkhead is { AcrossProcesses: true }, cancellationToken);
         // A job whose connection already runs a job of the same execution-lock group, or whose connection and group wait out a quota
         // backoff, is skipped here instead of being leased and then deferred, so the slot takes the next job at once. Two slots leasing
         // at the same instant can still collide; the processor's advisory lock remains the final guard. A job's stored LockGroup wins
@@ -342,6 +345,18 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             """).AcrossTenants("IntegrationJob@JobLeaseService.TryLeaseAsync").SingleOrDefaultAsync(cancellationToken);
         if (job is null) { await transaction.CommitAsync(cancellationToken); return null; }
         return await TakeLeaseAsync(job, leaseDuration, attemptStart, now, transaction, cancellationToken);
+    }
+
+    // The lease's READ COMMITTED transaction. Second worker A4: with more than one worker copy (acrossProcesses: the lease applies
+    // the per-store cap or a bulkhead) it first waits for every other such lease of every copy (a transaction advisory lock, freed
+    // at its commit or rollback). The lease query then reads the LEASED rows in a snapshot taken after the other lease committed
+    // (READ COMMITTED takes one per statement), so two copies never both see cap - 1: across the copies the caps hold as within
+    // one dispatcher, which leases one job at a time. One copy: no lock, the transaction as before.
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginLeaseTransactionAsync(bool acrossProcesses, CancellationToken cancellationToken)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        if (acrossProcesses) await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({CappedLeaseLockKey})", cancellationToken);
+        return transaction;
     }
 
     // The row the lease query locked becomes this run's lease: its state, its attempt row (with the waits measured for it) and, on

@@ -98,6 +98,14 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   eklenmedi: her iş satırı kaydeden ~425 sözleşme altını (golden) değişirdi. Tek kopyada tabloya yazılmaz ve okunmaz, kiralama sorgusu
   eskisiyle aynıdır. Park bitince park eden kopya hemen uyanır (`QuotaParking.Ended`); öbür kopya işi bir sonraki bildirim ya da
   dağıtıcı güvenlik turunda (en çok 15 sn) alır.
+- **Mağaza tavanı ve bölmeler kopyalar arası** (A4): mağaza başına tavan (`JobConnectionCap`) ve pazaryeri bölmeleri (`JobBulkhead`)
+  çalışan işleri veritabanındaki `LEASED` satırlardan sayar; tek dağıtıcı bir anda tek iş kiraladığı için süreç içinde tavan
+  aşılmaz, ama iki kopyanın aynı anda kiralaması ikisine de "tavan - 1" gösterebilirdi (tavan + 1). Birden çok kopyada tavanlı
+  her kiralama kendi işleminin başında `pg_advisory_xact_lock` alır (`JobLeaseService.cs` › `CappedLeaseLockKey`, "RVLEASEC";
+  `AcrossProcesses`), commit'te bırakır: sorgu öbür kopyanın kiralaması işlendikten sonraki anlık görüntüyü okur ve tavan iki kopyada
+  da tek dağıtıcıdaki gibi tutar (`MultiWorkerWriteSafetyPostgreSqlTests` › `S5b_*`). Tek kopyada kilit alınmaz. Adalet: mağaza ve
+  kiracı başına çalışan iş sayıları zaten veritabanından okunur (ortak); "en uzun süredir hizmet görmeyen" eşitlik bozucusu
+  (`ConnectionLeaseClock`) kopya başınadır (kabul edildi: sırayı etkiler, tavanı ve kotayı etkilemez).
 - **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
   `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
   adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi
