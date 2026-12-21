@@ -48,7 +48,8 @@ public static class ReconcileStallPolicy
 
     // endsAfterMinutes: when the sweep ends the run itself; null: it waits for the owner.
     public static string PausedSummary(string? reason, int? endsAfterMinutes) =>
-        $"Stok ve fiyat kontrolü duraklatıldı{Because(reason)}. Nedenine bakın; Devam Et kalanları gönderir, {(endsAfterMinutes is { } minutes ? $"karar vermezseniz {Duration(minutes)} sonra kendiliğinden kapanır" : "Çalışmayı Bitir kontrolü kapatır")}.";
+        $"Stok ve fiyat kontrolü duraklatıldı{Because(reason)}. Nedenine bakın; Devam Et kalanları gönderir, "
+        + $"{(endsAfterMinutes is { } minutes ? $"karar vermezseniz {Duration(minutes)} sonra kendiliğinden kapanır" : "Çalışmayı Bitir kontrolü kapatır")}.";
 
     public static string EndedSummary(string? reason) =>
         $"Stok ve fiyat kontrolü yarıda kaldı{Because(reason)}. Nedenlerine İşlem Takibi'nde bakın; sonraki kontrol kendiliğinden başlar.";
