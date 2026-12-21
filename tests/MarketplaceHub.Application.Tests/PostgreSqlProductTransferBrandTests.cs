@@ -187,6 +187,9 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
 
         Assert.False(applied.Succeeded);
         Assert.Equal((ProductTransferService.ModelFieldMixedCode, 422), (applied.Error!.Code, applied.Error.Status));
+        var label = firstTitle is null ? "KDV oranı" : "ürün adı";
+        Assert.EndsWith($") satırlarında farklı {label} var; {label} modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. "
+            + "Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.", applied.Error.Message, StringComparison.Ordinal);
         db.ChangeTracker.Clear();
         var cards = await CardsAsync(db, seed);
         Assert.All(cards.Values, card => Assert.Equal((1L, 10m), (card.Version, card.VatRate!.Value)));

@@ -25,7 +25,6 @@ class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persiste
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|12
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|6
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|8
-class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductTransferService|1
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|5
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|8
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnReadService|6
@@ -52,7 +51,6 @@ class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.Or
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|2358
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|1615
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|2068
-class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductTransferService|1002
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|914
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|1447
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnReadService|1119
@@ -64,7 +62,6 @@ file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportSe
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
 file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
 file|src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|868
-file|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|1009
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
@@ -179,7 +176,7 @@ long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductImportFailureRea
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductMarketplaceCodesService.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinks.cs|4
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductPublicationComposer.cs|18
-long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|24
+long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductTransferService.cs|9
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ProductViewBuilder.cs|5
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/RejectedOrderRereadPolicy.cs|1
 long-lines|src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs|5
