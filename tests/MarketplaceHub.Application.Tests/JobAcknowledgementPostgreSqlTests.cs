@@ -135,6 +135,70 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.False(await db.IntegrationJobAcknowledgements.AnyAsync(x => x.TenantId == tenantId));
     }
 
+    // Owner, 21 Dec 2026: "toplu görüldü işaretlenmiyor ... Görüldüleri gösterme vs filtreleme yapılmıyor." The bulk mark takes
+    // every unseen failure the list's filters hold (only the tenant's, only failed jobs, a repeat marks nothing), and
+    // "Görülenleri Gizle" leaves the seen failures out of the page while every other job stays.
+    [PostgreSqlFact]
+    public async Task The_bulk_mark_takes_the_filtered_unseen_failures_once_and_hide_seen_leaves_them_out()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var otherTenantId = Guid.CreateVersion7();
+        var trendyol = Connection(tenantId, "TRENDYOL");
+        var hepsiburada = Connection(tenantId, "HEPSIBURADA");
+        var foreign = Connection(otherTenantId, "TRENDYOL");
+        var blocked = Failed(trendyol, MarketplaceJobTypes.ProductUpdate, now.AddHours(-2));
+        var dead = Failed(trendyol, MarketplaceJobTypes.ProductUpdate, now.AddHours(-1), JobStatus.Dead);
+        var retrying = Failed(trendyol, MarketplaceJobTypes.ProductUpdate, now.AddMinutes(-30), JobStatus.RetryScheduled);
+        var otherPlatform = Failed(hepsiburada, MarketplaceJobTypes.ProductUpdate, now.AddMinutes(-20));
+        var old = Failed(trendyol, MarketplaceJobTypes.ProductUpdate, now.AddDays(-3));
+        var foreignJob = Failed(foreign, MarketplaceJobTypes.ProductUpdate, now.AddMinutes(-10));
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.AddRange(Tenant(tenantId, now), Tenant(otherTenantId, now));
+            seed.PlatformConnections.AddRange(trendyol, hepsiburada, foreign);
+            seed.IntegrationJobs.AddRange(blocked, dead, retrying, otherPlatform, old, foreignJob);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            var filter = new JobListQuery(Since: now.AddDays(-1), Platforms: ["TRENDYOL"]);
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await JobAcknowledgements.MarkMatchingAsync(db, tenantId, Guid.CreateVersion7(), filter, now, "test", CancellationToken.None);
+                Assert.Equal(new JobAcknowledgeMatchingResult(2, false), result.Value);
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var marked = await db.IntegrationJobAcknowledgements.AsNoTracking().Where(x => x.TenantId == tenantId || x.TenantId == otherTenantId).Select(x => x.JobId).ToListAsync();
+                Assert.Equal(new[] { blocked.Id, dead.Id }.Order(), marked.Order());
+                Assert.Equal(2, await db.AuditLogs.CountAsync(x => x.TenantId == tenantId && x.Action == JobAcknowledgements.MarkedAction));
+                // The same request again: nothing is left to mark.
+                var again = await JobAcknowledgements.MarkMatchingAsync(db, tenantId, Guid.CreateVersion7(), filter, now, "test", CancellationToken.None);
+                Assert.Equal(new JobAcknowledgeMatchingResult(0, false), again.Value);
+                // An unknown status matches nothing.
+                Assert.Equal(0, (await JobAcknowledgements.MarkMatchingAsync(db, tenantId, Guid.CreateVersion7(), filter with { Status = "NOPE" }, now, "test", CancellationToken.None)).Value!.Marked);
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var service = new JobOperationsService(db, TimeProvider.System);
+                var all = (await service.PageAsync(tenantId, new JobListQuery(), CancellationToken.None)).Value!.Items.Select(x => x.Id).ToList();
+                Assert.Equal(5, all.Count);
+                var unseen = (await service.PageAsync(tenantId, new JobListQuery(HideSeen: true), CancellationToken.None)).Value!.Items.Select(x => x.Id).ToList();
+                Assert.Equal(new[] { retrying.Id, otherPlatform.Id, old.Id }.Order(), unseen.Order());
+                var grouped = (await service.PageAsync(tenantId, new JobListQuery(HideSeen: true, GroupByModel: true), CancellationToken.None)).Value!.Items;
+                Assert.DoesNotContain(grouped, x => x.Id == blocked.Id || x.Id == dead.Id);
+            }
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            Guid[] tenants = [tenantId, otherTenantId];
+            await cleanup.IntegrationJobAcknowledgements.Where(x => tenants.Contains(x.TenantId)).ExecuteDeleteAsync();
+            await cleanup.IntegrationJobs.Where(x => tenants.Contains(x.TenantId)).ExecuteDeleteAsync();
+        }
+    }
+
     // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." Stage 5 (plan 2 Dec 2026): failed jobs ring through the job alerts,
     // what no job alert covers through the issue alerts. A failed job marked as seen raises no bell entry, the failing read is
     // no notice of the notification center any more (it is a SYNC_FAILING problem), and a new failure of the same flow clears
@@ -297,6 +361,7 @@ public sealed class JobAcknowledgementRoleTests
     [Theory]
     [InlineData("/api/v1/jobs/acknowledgements")]
     [InlineData("/api/v1/jobs/acknowledgements/clear")]
+    [InlineData("/api/v1/jobs/acknowledgements/matching")]
     public void Only_the_owner_and_administrators_may_mark(string path)
     {
         var roles = RoleAuthorizationMiddleware.RolesFor("POST", path)!;

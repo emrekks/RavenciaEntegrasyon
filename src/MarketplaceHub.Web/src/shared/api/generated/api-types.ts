@@ -1794,6 +1794,11 @@ export type JobAcknowledgeCommand = {
   jobIds?: null | string[]
 }
 
+export type JobAcknowledgeMatchingResult = {
+  marked: number
+  more: boolean
+}
+
 export type JobAcknowledgeResult = {
   marked: number
   unchanged: number
@@ -7764,6 +7769,7 @@ export interface ApiOperations {
       platforms?: string
       search?: string
       groupBy?: string
+      hideSeen?: boolean
     }
     headers: Record<string, never>
     body: never
@@ -11101,6 +11107,29 @@ export interface ApiOperations {
     body: JobAcknowledgeCommand
     status: 200
     response: JobAcknowledgeClearResult
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postJobsAcknowledgementsMatching: {
+    method: "POST"
+    path: "/api/v1/jobs/acknowledgements/matching"
+    pathParams: Record<string, never>
+    query: {
+      status?: string
+      since?: string
+      dateFrom?: string
+      jobTypes?: string
+      platform?: string
+      platforms?: string
+    }
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: never
+    status: 200
+    response: JobAcknowledgeMatchingResult
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   postJobsByIdCancel: {

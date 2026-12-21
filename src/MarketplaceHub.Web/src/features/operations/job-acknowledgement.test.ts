@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acknowledgedTitle, errorCounts, groupAcknowledgement, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
+import { acknowledgedLine, acknowledgedTitle, errorCounts, groupAcknowledgement, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
 import { appendNotification, readNotificationHistory } from '../../shared/notifications'
 import { jobPageQueryString } from './job-list-query'
 
@@ -24,9 +24,35 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     ])).toEqual({ unseen: 4, seen: 2 })
   })
 
-  // Owner, 1 Dec 2026: marked failures stay in the list like the rest, only the "Görüldü" chip tells them apart.
-  it('never leaves the marked failures out of the list', () => {
-    expect(new URLSearchParams(jobPageQueryString('BLOCKED,DEAD,MANUAL_REVIEW', 'all').slice(1)).has('unseen')).toBe(false)
+  // Owner, 1 Dec 2026: marked failures stay in the list like the rest. The owner asked again on 21 Dec 2026 for a switch
+  // that hides them ("Görülenleri Gizle"): it is off by default, so the list still asks for every job unless it is on.
+  it('lists the marked failures unless Görülenleri Gizle is on', () => {
+    const query = (hideSeen?: boolean) => new URLSearchParams(jobPageQueryString('BLOCKED,DEAD,MANUAL_REVIEW', 'all', { hideSeen }).slice(1))
+    expect(query().has('hideSeen')).toBe(false)
+    expect(query(false).has('hideSeen')).toBe(false)
+    expect(query(true).get('hideSeen')).toBe('true')
+  })
+
+  it('marks the cached rows, a model row’s cards and a detail at once, and moves the Hata count between its parts', () => {
+    const mark = { at: '2026-12-21T00:59:00Z', by: 'Ravencia Admin' }
+    const page = { items: [
+      { id: 'a', status: 'BLOCKED', acknowledgedAt: null },
+      { id: 'b', status: 'SUCCEEDED', acknowledgedAt: null },
+      { id: 'g', status: 'DEAD', acknowledgedAt: null, modelGroup: { cards: [{ job: { id: 'c', status: 'DEAD', acknowledgedAt: null } }, { job: { id: 'd', status: 'SUCCEEDED', acknowledgedAt: null } }] } },
+    ] }
+    const marked = withJobMark({ pages: [page] }, ['a', 'b', 'c'], mark)
+    expect(marked.pages[0].items.map(row => row.acknowledgedAt)).toEqual([mark.at, null, null])
+    expect(marked.pages[0].items[0].acknowledgedBy).toBe('Ravencia Admin')
+    expect(marked.pages[0].items[2].modelGroup!.cards.map(card => card.job.acknowledgedAt)).toEqual([mark.at, null])
+    expect(withJobMark(marked.pages[0], ['a'], null).items[0]).toMatchObject({ acknowledgedAt: null, acknowledgedBy: null })
+    expect(withJobMark({ job: { id: 'a', status: 'DEAD', acknowledgedAt: null } }, ['a'], mark).job.acknowledgedAt).toBe(mark.at)
+    expect(isSeenFailure(marked.pages[0].items[0])).toBe(true)
+    expect(acknowledgedLine(marked.pages[0].items[0])).toBe('21.12 03:59, Ravencia Admin')
+
+    const counts = [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC', count: 2 }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC', count: 5 }]
+    const seen = withCountsMoved(counts, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC' }], true)
+    expect(errorCounts(seen)).toEqual({ unseen: 1, seen: 1 })
+    expect(errorCounts(withCountsMoved(seen, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }], false))).toEqual({ unseen: 2, seen: 0 })
   })
 
   it('reads the marked job’s alert in this browser’s bell, and nothing else', () => {

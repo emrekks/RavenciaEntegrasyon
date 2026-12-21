@@ -220,8 +220,11 @@ public sealed record JobVariantResultView(string? Barcode, string? StockCode, st
 // payload (externalOrderId and the like), each matched whole (JobOperationsService.MatchingSearch).
 // GroupByModel (paged list only): a model's product jobs of one send come as one row (JobSummaryView.ModelGroup,
 // JobModelGroupPolicy); Limit then counts rows, a group being one, and a group is never split across pages.
+// HideSeen: İşlem Takibi's "Görülenleri Gizle" (owner, 21 Dec 2026): failed jobs carrying a holding "Görüldü" mark
+// (SeenMarks) are left out; every other job stays. A model row still lists all its cards.
 public sealed record JobListQuery(string? Status = null, DateTimeOffset? Since = null, IReadOnlyList<string>? JobTypes = null, int? Limit = null,
-    string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false)
+    string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false,
+    bool HideSeen = false)
 {
     public const int MaximumSearchLength = 200;
     // Shorter terms would match too many payload values; the job id and correlation id still match at any length.
@@ -307,6 +310,14 @@ public sealed record JobAcknowledgeCommand(IReadOnlyList<Guid>? JobIds)
 }
 public sealed record JobAcknowledgeResult(int Marked, int Unchanged, int Skipped);
 public sealed record JobAcknowledgeClearResult(int Cleared);
+
+// İşlem Takibi › "Tümü Görüldü" (owner, 21 Dec 2026): every unseen failed job the list's filters hold (status,
+// period, job types, platforms), marked in batches of JobAcknowledgeCommand.MaximumJobs, at most MaximumMatching per
+// request. Marked: newly marked; More: unseen failures were left at the cap (pressing again marks the next ones).
+public sealed record JobAcknowledgeMatchingResult(int Marked, bool More)
+{
+    public const int MaximumMatching = 5_000;
+}
 
 // Lane is USER (actions a user started), INITIAL (first imports), HOT (new data) or BACKGROUND.
 // Slots: how many jobs the lane runs at once (the worker's Worker:LaneSlots:<lane>, else the lane's default).
