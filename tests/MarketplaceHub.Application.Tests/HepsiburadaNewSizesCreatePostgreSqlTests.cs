@@ -56,6 +56,41 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.False(MarketplaceVariantLinkHealth.IsBroken(link.HealthStatus));
     }
 
+    // Owner question of 22 Dec 2026 (CreatedOfferPrices): the approval that puts the new size on sale records the price its own
+    // create carried as sent; the size already on sale, which that create did not carry, keeps nothing recorded.
+    [PostgreSqlFact]
+    public async Task ANewSizeHepsiburadaMatched_HasItsCreatePriceRecordedAsSent()
+    {
+        var seed = await SeedCardAsync("hb-new-price");
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var variantId in new[] { seed.KeptVariantId, seed.NewVariantId })
+                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = variantId, ListPrice = 1200m, SalePrice = 975.5m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
+            var job = await db.IntegrationJobs.SingleAsync(x => x.Id == seed.JobId);
+            var items = JsonSerializer.Serialize(new[] { new { categoryId = 1, attributes = new { merchantSku = seed.NewSku, price = "975,50", stock = "4" } } });
+            job.PayloadJson = JsonSerializer.Serialize(JsonSerializer.Deserialize<ProductPublicationJobPayload>(job.PayloadJson)! with { PayloadJson = items });
+            await db.SaveChangesAsync();
+        }
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, "HBCV-NEW-P", null, false, "MATCHED")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+        {
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+            Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), offer => Assert.Null(offer.LastSentSalePrice));
+        }
+
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        await using var after = fixture.CreateContext();
+        var offers = await after.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.VariantId);
+        var added = offers[seed.NewVariantId];
+        Assert.Equal((seed.NewSku, 975.5m, 1200m, 4m), (added.LastSentCode, added.LastSentSalePrice, added.LastSentListPrice, added.LastSentQuantity));
+        Assert.Equal(PriceInventoryComposer.CurrentPriceHash("HEPSIBURADA", added), added.LastPriceHash);
+        Assert.Null(offers[seed.KeptVariantId].LastSentSalePrice);
+        Assert.Null(offers[seed.KeptVariantId].LastPriceHash);
+    }
+
     // Live 1 Dec 2026: Hepsiburada answered the file line FAILED with its documented "Can not update product in matched or
     // in catalog progress status": the product waits in Hepsiburada's catalog process. It is not refused, and its link that
     // a ListingNotFound refusal made SUSPECT waits for the listing instead (the repair the next check makes on live).

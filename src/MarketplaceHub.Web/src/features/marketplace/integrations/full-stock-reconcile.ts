@@ -163,8 +163,8 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     glyph: 'partial',
     issue: true,
     ownerWaits: true,
-    ownerAction: 'Başlat ile elle çalıştırırsanız fiyatlar da gider.',
-    detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.`
+    ownerAction: 'Göndermek için Şimdi Çalıştır’da Tam Gönderim’i seçin.',
+    detail: ptt ? `${count(held)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderildi.`
   }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.

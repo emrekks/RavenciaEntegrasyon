@@ -392,7 +392,9 @@ internal sealed partial class ProductJobService
         }
         await RecordJobVariantResults(tenantId, job.Id, MarketplaceJobTypes.ProductCreate, listings,
             listings.ToDictionary(x => x.VariantId, ListingReason), cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        // Shopify has no approval step: an accepted SKU is live here, so the price it was created with counts as sent here.
+        await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash,
+            [.. listings.Where(x => isShopify && x.ActualStatus == "LIVE").Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
         // Every variant is live, but the marketplace reported something that did not go through (Shopify: pictures); the
         // job ends with it so it shows instead of passing as a plain success.
         if (succeeded == listings.Count && operationStatus.IssueCode is { } issueCode)
