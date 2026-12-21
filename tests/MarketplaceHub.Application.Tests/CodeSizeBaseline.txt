@@ -18,7 +18,6 @@ class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persiste
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InstantNotificationService|1
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InventoryService|4
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InvoiceReconciliationService|1
-class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionService|1
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OfferWriteModel|4
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderIngestionService|8
 class-files|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderQueryService|5
@@ -44,13 +43,12 @@ class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.Ca
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InstantNotificationService|965
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InventoryService|860
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.InvoiceReconciliationService|1083
-class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionService|803
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OfferWriteModel|1106
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderIngestionService|2175
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderQueryService|1118
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.OrderReadService|2358
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.PriceStockService|1615
-class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|2068
+class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ProductJobService|2062
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReferenceSyncService|914
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnQueryService|1426
 class|MarketplaceHub.Infrastructure|MarketplaceHub.Infrastructure.Persistence.ReturnReadService|1119
@@ -60,7 +58,6 @@ file|src/MarketplaceHub.Infrastructure/Persistence/CatalogProductQueryService.cs
 file|src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs|975
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImport.cs|834
 file|src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/InvoiceReconciliationService.cs|1106
-file|src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs|847
 long-lines|src/MarketplaceHub.Api/Catalog/CatalogEndpoints.cs|13
 long-lines|src/MarketplaceHub.Api/Common/OpenApiOperationContract.cs|1
 long-lines|src/MarketplaceHub.Api/Marketplace/MarketplaceEndpoints.cs|31
