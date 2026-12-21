@@ -189,10 +189,5 @@ long-lines|src/MarketplaceHub.Infrastructure/SizeCharts/SizeChartService.cs|1
 long-lines|src/MarketplaceHub.Worker/LaneRuntime.cs|2
 long-lines|src/MarketplaceHub.Worker/LeasedJobRunner.cs|1
 long-lines|src/MarketplaceHub.Worker/WorkerJobDispatch.cs|2
-<<<<<<< HEAD
-long-lines|src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs|3
-method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|304
-=======
 long-lines|src/MarketplaceHub.Worker/WorkerUpkeepLoops.cs|2
-method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|316
->>>>>>> codex/split-long-methods
+method|src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs|TryLeaseAsync|304
