@@ -10841,12 +10841,23 @@ public class PostgreSqlTenantIsolationFixture : IAsyncLifetime
         return new FlowServicesScope(() => FlowServices.Value = previous);
     }
 
+    // One service put in place for the rest of the flow over the services it already has (an offer write model for one story, say):
+    // the contexts made meanwhile (a context carries the services of the flow it was made in) resolve it from their container
+    // (OfferWriteModel.Of) and everything else as before; disposing the scope puts the previous services back.
+    internal static IDisposable UseService<T>(T service) where T : class => UseServices(new LayeredServices(typeof(T), service, FlowServices.Value));
+
+    private sealed class LayeredServices(Type type, object service, IServiceProvider? inner) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == type ? service : inner?.GetService(serviceType);
+    }
+
     private sealed class FlowServicesScope(Action restore) : IDisposable
     {
         public void Dispose() => restore();
     }
 
-    private static DbContextOptions<AppDbContext> WithServices(DbContextOptions<AppDbContext> options) =>
+    // The options with the flow's services, for a test that makes its contexts itself (a story's own World).
+    internal static DbContextOptions<AppDbContext> WithServices(DbContextOptions<AppDbContext> options) =>
         FlowServices.Value is not { } services ? options
             : (DbContextOptions<AppDbContext>)options.WithExtension((options.FindExtension<Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension>() ?? new()).WithApplicationServiceProvider(services));
 

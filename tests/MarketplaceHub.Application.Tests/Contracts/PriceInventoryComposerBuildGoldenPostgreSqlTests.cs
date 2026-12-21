@@ -54,7 +54,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
         using var culture = JobGolden.InvariantCulture();
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = AllPlatforms };
         World world;
-        using (OfferWriteModel.Use(deciding)) world = await Story(story);
+        using (PostgreSqlTenantIsolationFixture.UseService(deciding)) world = await Story(story);
         await world.MatchesAsync($"PriceInventoryBuilds/{story}.golden.json");
         Assert.Equal((0L, 0L, 0L), (deciding.DecisionReadFailures, deciding.DecisionNoCode, deciding.DecisionAccepted));
     }

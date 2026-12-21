@@ -312,7 +312,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await off.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, Guid.CreateVersion7(), [new NightlyReadRow(seed.VariantId, "SAME", [], null)], fixture.Now, CancellationToken.None);
             Assert.False(await db.OfferWriteStates.AnyAsync(x => x.TenantId == seed.TenantId));
         }
-        using (OfferWriteModel.Use(off))
+        using (PostgreSqlTenantIsolationFixture.UseService(off))
         await using (var db = fixture.CreateContext())
             Assert.Equal(0, (await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, onlyTenantId: seed.TenantId)).Seeded);
         Assert.Equal((0, 0L), (opened, off.Failures));
@@ -368,7 +368,7 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             await db.SaveChangesAsync();
         }
         OfferWriteStateSeeder.Outcome first, second;
-        using var inline = OfferWriteModel.Use(Shadow);
+        using var inline = PostgreSqlTenantIsolationFixture.UseService(Shadow);
         await using (var db = fixture.CreateContext())
             first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
         await using (var db = fixture.CreateContext())
@@ -615,8 +615,8 @@ public sealed partial class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsol
             ConnectionFactory = _ => calls++ == 0 ? throw new TimeoutException("first batch times out") : new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"))
         };
         OfferWriteStateSeeder.Outcome first, second;
-        using var inline = OfferWriteModel.Use(Shadow);
-        using (OfferWriteModel.Use(flaky))
+        using var inline = PostgreSqlTenantIsolationFixture.UseService(Shadow);
+        using (PostgreSqlTenantIsolationFixture.UseService(flaky))
         {
             await using (var db = fixture.CreateContext())
                 first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
