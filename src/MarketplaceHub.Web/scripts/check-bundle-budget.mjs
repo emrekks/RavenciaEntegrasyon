@@ -17,11 +17,13 @@ import { pathToFileURL } from 'node:url'
 // how many new chunks may appear.
 
 /**
- * The first-visit budget (20 Dec 2026): 248.7 KiB brotli measured on origin/main 42c140583 (JavaScript 171.8 KiB, CSS
- * 76.8 KiB), plus 4.3 KiB. A fixed number in code, not in the baseline: --write-baseline never moves it, and raising it is a
- * code change reviewed on its own (move the code that grew into a lazy chunk first).
+ * The first-visit budget (21 Dec 2026): 235.8 KiB brotli measured after the shell stopped loading the sign-in screens
+ * (AuthScreens.tsx), the barrel's other components and the building blocks beyond RrModal and Drawer (JavaScript 158.7 KiB,
+ * CSS 77.1 KiB; it was 251.9 KiB on origin/main 58a8990a3), plus 4.2 KiB. A fixed number in code, not in the baseline:
+ * --write-baseline never moves it, and raising it is a code change reviewed on its own (move the code that grew into a lazy
+ * chunk first).
  */
-export const initialLoadBudgetBytes = 253 * 1024
+export const initialLoadBudgetBytes = 240 * 1024
 
 /** The raw limits of the main chunks. The main stylesheet: 451.6 KiB on 20 Dec 2026 (the limit was 672 KiB). */
 export const mainBudgets = [
