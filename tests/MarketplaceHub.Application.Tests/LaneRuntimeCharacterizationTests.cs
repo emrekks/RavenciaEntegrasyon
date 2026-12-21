@@ -55,6 +55,8 @@ public sealed class LaneRuntimeCharacterizationTests
         Assert.Null(call.Bulkhead);
         Assert.Null(call.ConnectionCap);
         Assert.Null(call.Deferral);
+        // One copy: no fleet slot count (second worker G1).
+        Assert.Null(call.LaneSlots);
         // Without attempt facts of its own the lease names no lane and no borrowing.
         Assert.NotNull(call.AttemptStart);
         Assert.Equal((null, null, false), (call.AttemptStart.Lane, call.AttemptStart.Borrowed, call.AttemptStart.FinishOnceLocked));
@@ -294,7 +296,7 @@ public sealed class LaneRuntimeCharacterizationTests
     internal static Func<CancellationToken, Task> AlertLoop(WorkerService worker) => worker.SchedulerLoops().Single(loop => loop.Name == "RunLaneWaitAlertsAsync").Run;
 
     private static Task<LeasedJob?> Lease(WorkerService worker, int? maximumPriority, int? minimumPriority, bool reap, string[]? included = null, string[]? excluded = null, JobBulkhead? bulkhead = null) =>
-        CallAsync<LeasedJob?>(worker, "LeaseNextAsync", maximumPriority, minimumPriority, CancellationToken.None, null, reap, included, excluded, bulkhead, null, null, null);
+        CallAsync<LeasedJob?>(worker, "LeaseNextAsync", maximumPriority, minimumPriority, CancellationToken.None, null, reap, included, excluded, bulkhead, null, null, null, null);
 
     // The startup lines in the order they were logged: the lane lines in full, the others by their opening words.
     private static string[] StartupLines(WorkerLogLines log, IEnumerable<string> laneLines)

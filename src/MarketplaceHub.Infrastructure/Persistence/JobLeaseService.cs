@@ -21,7 +21,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority,
         CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null,
         string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null,
-        JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
+        JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null, JobLaneSlots? laneSlots = null)
     {
         // Queue phase 3, quota-aware work (JobQuotaPark): off (null or empty) the park term is constant false.
         var parkOn = quotaPark is { IsEmpty: false };
@@ -75,7 +75,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var classMaximumPriority = bulk?.ClassMaximumPriority ?? 0;
         var bulkOn = bulk is not null;
         var heldAbovePriority = Math.Max(JobPriorityPolicy.BulkUserAction, hold.HeldAbovePriority);
-        await using var transaction = await BeginLeaseTransactionAsync(connectionCap is { AcrossProcesses: true } || bulkhead is { AcrossProcesses: true }, cancellationToken);
+        // Second worker G1: with more than one copy (laneSlots) the lease is serialised too and first counts every copy's lanes.
+        await using var transaction = await BeginLeaseTransactionAsync(connectionCap is { AcrossProcesses: true } || bulkhead is { AcrossProcesses: true } || laneSlots is not null, cancellationToken);
         // A job whose connection already runs a job of the same execution-lock group, or whose connection and group wait out a quota
         // backoff, is skipped here instead of being leased and then deferred, so the slot takes the next job at once. Two slots leasing
         // at the same instant can still collide; the processor's advisory lock remains the final guard. A job's stored LockGroup wins
@@ -84,7 +85,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         // eligible row), and the tenant fairness order is applied to those: one tenant's hundreds of older jobs can no longer fill the
         // whole candidate list and keep the other tenants out of it. The status, availability and attempt conditions are repeated on
         // the locked row so a row another slot leased meanwhile is re-checked after its lock is taken.
-        var job = await db.IntegrationJobs.FromSqlInterpolated($"""
+        var job = !await JobFleetSlots.HasRoomAsync(db, laneSlots, now, cancellationToken) ? null : await db.IntegrationJobs.FromSqlInterpolated($"""
             WITH busy AS (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
                 FROM integration.jobs running
@@ -351,7 +352,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     // the per-store cap or a bulkhead) it first waits for every other such lease of every copy (a transaction advisory lock, freed
     // at its commit or rollback). The lease query then reads the LEASED rows in a snapshot taken after the other lease committed
     // (READ COMMITTED takes one per statement), so two copies never both see cap - 1: across the copies the caps hold as within
-    // one dispatcher, which leases one job at a time. One copy: no lock, the transaction as before.
+    // one dispatcher, which leases one job at a time. G1: every dispatcher lease of a copy among several (laneSlots) takes the
+    // lock too, so its count of every copy's lanes (JobFleetSlots) is read the same way. One copy: no lock, the transaction as before.
     private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginLeaseTransactionAsync(bool acrossProcesses, CancellationToken cancellationToken)
     {
         var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);

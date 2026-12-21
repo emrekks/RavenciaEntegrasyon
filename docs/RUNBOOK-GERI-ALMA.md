@@ -1208,7 +1208,10 @@ kılavuz §6.1 "İkinci worker hazırlığı". İki kopya aynı işi iki kez kir
 **Bağlantı hesabı:** tek kopya bugün ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
 ~70, API ~35. İkinci kopya aynı ayarla toplamı ~159'a çıkarır (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
 yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (eskiden 55), yuvalar şerit şerit yarıya, yukarı yuvarlanır
-(kopya başına 12, toplam 24; eskiden 20). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır.
+(kopya başına 12). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır. İki kopyanın birlikte çalıştırdığı iş yine
+en çok 20'dir, şerit şerit tek worker'daki gibi: her kiralama bütün kopyaların şeritlerini veritabanından sayar (G1, kılavuz §6.1
+"Yuvalar kopyalar arası"). Bir kopyanın dolu bulduğu kota kovası öbür kopyanın arka plan işlerini de tutar (G3, "Dolu kova bilgisi
+kopyalar arası").
 
 **Açmadan önce (salt okunur, bir kez):** `/prod-sql` ile son 24 saatin taban değerlerini not edin (aşağıdaki 3. ve 4. sorgu) ve
 `/prod-logs logs worker --since 24h --grep ' 429 '` satır sayısını.
@@ -1220,7 +1223,9 @@ yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (e
 
 **Kontroller (açtıktan sonra; 1-2 ilk 15 dakikada, 3-5 24 saat sonra):**
 1. İki worker sağlıklı, aynı sha: `/prod-logs status` iki worker satırı `healthy`; her birinin günlüğünde
-   `This worker is one of 2 copies (Worker:Replicas): ... database pool (28) ... dispatcher slots (12)`.
+   `This worker is one of 2 copies (Worker:Replicas): ... database pool (28) ... dispatcher slots (12)`, ardından
+   `Dispatcher slots are counted over every worker copy: the copies together run at most 20 jobs` ve
+   `Quota-aware leasing is shared between the worker copies`.
 2. Tek lider: `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1 AND ((classid::bigint << 32) | objid::bigint) = 5933021107547620437`
    = 1; bir kopyada `Scheduler leadership acquired`, diğerinde `Another worker leads the scheduler`. healthwatch de bakar
    (`scheduler leaders N (expected 1)`, `worker copies running N of 2`).
@@ -1232,12 +1237,20 @@ yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (e
 4. Bağlantı < 130: `SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'` (dağılım için
    `GROUP BY application_name`).
 5. 429 sayısı taban değerle aynı düzeyde; `/health/queues` ve `/health/order-reads` yeşil; `/prod-logs errors --since 24h` yeni hata yok.
+6. Filo yuvası (G1), istenen anda: çalışan iş 20'yi geçmez
+   `SELECT a."Lane", count(*) FROM integration.jobs j JOIN integration.job_attempts a ON a."JobId" = j."Id" AND a."AttemptNumber" = j."AttemptCount" WHERE j."Status" = 'LEASED' AND j."LeaseExpiresAt" > now() GROUP BY a."Lane"`
+   (toplam ≤ 20; bir şerit en çok kendi ayrılmış yuvası + ortak yuvalar). Paylaşılan dolu kovalar (G3):
+   `SELECT "Key", "Copy", "ExpiresAt" FROM integration.quota_full_buckets WHERE "ExpiresAt" > now()` yalnız o an dolu kovaları gösterir;
+   `/prod-logs logs worker --since 1h --grep 'Sharing the full quota buckets'` boş.
 
 **Göç:** `20261221140000_AddJobQuotaParks` (A3) yalnız ekler: boş `integration.job_quota_parks` tablosu ve dizini (yeni tablo, var olan
 hiçbir tablo kilitlenmez). Tek worker'da tabloya yazılmaz; geri almak gerekmez. Göçün `Down`'ı (tabloyu siler) yalnız
 `46de1a376`'dan eski kod çalışırken güvenlidir: o sürümden beri kiralama sorgusu ve şerit bekleme sorgusu tek kopyada da tabloyu adıyla
 anar, tablo yoksa her kiralama hata verir. İki kopyada içinde yalnız süren ve son biten parklar
 durur (`SELECT count(*) FROM integration.job_quota_parks WHERE "ParkedUntil" > now()`).
+`20261221180000_AddQuotaFullBuckets` (G3) de yalnız ekler: boş `integration.quota_full_buckets` tablosu ve dizini. Tek worker'da
+tabloya yazılmaz, okunmaz; kiralama sorgusu onu hiç anmaz. Yalnız iş saklama turu her saat bir günden eski satırları siler, bu yüzden
+`Down`'ı (tabloyu siler) yalnız bu sürümden eski kod çalışırken güvenlidir.
 
 **Geri alma (veri değişmez, anında):** `production.env`'de `MARKETPLACEHUB_WORKER_REPLICAS=1` (ya da satırı silin) ve yeniden deploy.
 Compose `worker-2`'yi durdurur; elindeki işleri kapanışta kuyruğa geri verir (`stop_grace_period` 45 sn, kapanış devri), kalanını

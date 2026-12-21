@@ -20,6 +20,64 @@ public sealed class WorkerReplicasTests
         Assert.Equal(1, WorkerReplicas.Count(Configuration()));
         Assert.Equal(1, WorkerReplicas.Count(Configuration((WorkerReplicas.Key, "0"))));
         Assert.Equal(WorkerReplicas.Maximum, WorkerReplicas.Count(Configuration((WorkerReplicas.Key, "9"))));
+        // G1: no fleet count with one copy (the dispatcher's lease passes no JobLaneSlots, as before).
+        Assert.Null(WorkerReplicas.FleetSlots(Configuration(("Database:MaxPoolSize", "55"))));
+        Assert.Null(WorkerReplicas.FleetSlots(Configuration((WorkerReplicas.Key, "1"))));
+    }
+
+    // G1: with two copies each copy holds its share of every lane, and the fleet count uses the whole fleet's slots: the 20 one
+    // worker held, lane by lane, not the 24 the two shares add up to.
+    [Fact]
+    public void TwoCopies_CountTheFleetsSlots_TheSettingsOneWorkerHeld()
+    {
+        var shared = Configuration((WorkerReplicas.Key, "2"), ("Worker:Dispatcher:Reserved:" + DispatcherLanes.User, "3"));
+        var copy = new ConfigurationBuilder().AddConfiguration(shared).AddInMemoryCollection(WorkerReplicas.Overrides(shared)).Build();
+        var fleet = WorkerReplicas.FleetSlots(copy) ?? throw new InvalidOperationException("No fleet slots with two copies.");
+        var whole = DispatcherSettings.From(shared);
+        Assert.Equal(2, DispatcherSettings.From(copy).ReservedOf(DispatcherLanes.User));
+        Assert.Equal(DispatcherLanes.Names.Order(StringComparer.Ordinal), fleet.Keys.Order(StringComparer.Ordinal));
+        foreach (var (lane, slots) in fleet)
+        {
+            Assert.Equal(lane, slots.Lane);
+            for (var index = 0; index < slots.Lanes.Count; index++)
+            {
+                Assert.Equal(whole.ReservedOf(slots.Lanes[index]), slots.Reserved[index]);
+                Assert.Equal(whole.ShareOf(slots.Lanes[index]), slots.Share[index]);
+            }
+        }
+        Assert.Equal(whole.Total, fleet[DispatcherLanes.User].Reserved.Sum() + fleet[DispatcherLanes.User].Share.Sum());
+    }
+
+    // G1: the fleet's room rule is the dispatcher's own (DispatcherCore.HasRoom) over the running jobs of every copy, for every
+    // running state of a small lane table.
+    [Fact]
+    public void TheFleetsRoomRule_IsTheDispatchersRoomRule()
+    {
+        string[] lanes = ["a", "b", "c"];
+        int[] reserved = [1, 0, 2];
+        int[] share = [1, 2, 0];
+        var configs = lanes.Select((lane, index) => new DispatcherCore.LaneConfig(lane, reserved[index], share[index])).ToList();
+        for (var a = 0; a <= 4; a++)
+            for (var b = 0; b <= 4; b++)
+                for (var c = 0; c <= 4; c++)
+                {
+                    int[] running = [a, b, c];
+                    if (Enumerable.Range(0, 3).Sum(index => Math.Max(0, running[index] - reserved[index])) > share.Sum()) continue;
+                    var core = new DispatcherCore(configs);
+                    for (var lane = 0; lane < 3; lane++)
+                        for (var job = 0; job < running[lane]; job++) Running(core, lane);
+                    var counts = lanes.Select((lane, index) => (Lane: lane, Running: running[index])).ToDictionary(item => item.Lane, item => item.Running);
+                    for (var lane = 0; lane < 3; lane++)
+                        Assert.Equal(core.HasRoom(lane), new JobLaneSlots(lanes[lane], lanes, reserved, share).HasRoom(counts));
+                }
+        Assert.True(new JobLaneSlots("other", lanes, reserved, share).HasRoom(new Dictionary<string, int> { ["a"] = 9 }));
+
+        // A job runs on the core's lane as the dispatcher starts one (BeginLease, Leased), whatever its room.
+        static void Running(DispatcherCore core, int lane)
+        {
+            core.BeginLease(lane);
+            core.Leased(lane);
+        }
     }
 
     [Theory]

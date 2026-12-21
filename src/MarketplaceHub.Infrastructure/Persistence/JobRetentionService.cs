@@ -135,6 +135,8 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         // Second worker A3: a quota park that ended a day ago is only history. The next park deletes ended ones anyway; this
         // catches the rows left when the copies go back from two to one (nothing parks into the table then).
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_quota_parks WHERE \"ParkedUntil\" < {now - TimeSpan.FromDays(1)}", cancellationToken);
+        // Second worker G3: a full bucket's record that ran out a day ago (a copy that died, or rows left after going back to one copy).
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.quota_full_buckets WHERE \"ExpiresAt\" < {now - TimeSpan.FromDays(1)}", cancellationToken);
         return deleted;
     }
 
