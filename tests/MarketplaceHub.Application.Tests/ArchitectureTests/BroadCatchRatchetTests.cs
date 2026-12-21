@@ -17,7 +17,7 @@ public sealed partial class BroadCatchRatchetTests(Xunit.Abstractions.ITestOutpu
     private static readonly Dictionary<string, int> Baseline = new()
     {
         ["catch (Exception"] = 321,
-        ["broad"] = 123,
+        ["broad"] = 110,
         ["bare catch"] = 20,
     };
 
@@ -25,7 +25,7 @@ public sealed partial class BroadCatchRatchetTests(Xunit.Abstractions.ITestOutpu
     private static readonly string[] TypePredicates =
     [
         "DatabaseFaults.IsStoreFault", "SerializableWriteRetry.IsLockConflict", "SerializableWriteRetry.IsRetryable", "IsLockConflict(", "IsRetryable(",
-        "IsLockTimeout(", "IsModelKeyRefusal(", "SaveConflict<", "IsDatabaseError(", "IsClaimRecordFault(",
+        "IsLockTimeout(", "IsModelKeyRefusal(", "SaveConflict<", "IsDatabaseError(", "IsClaimRecordFault(", "LeaseWriteFault(",
     ];
 
     [Fact]

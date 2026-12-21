@@ -1,6 +1,7 @@
 using System.Data;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Telemetry;
 using Npgsql;
 
@@ -264,7 +265,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
                 await using var command = UnlockCommand(connection);
                 await command.ExecuteScalarAsync(timeout.Token);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
             {
                 logger.LogWarning(exception, "Scheduler lock was not released by hand; closing its connection releases it");
             }
@@ -301,7 +302,8 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         Interlocked.Decrement(ref leadersInProcess);
         MarketplaceHubTelemetry.SchedulerLeadershipChanges.Add(1, new TagList { { "event", what } });
         try { leadership?.Cancel(); }
-        catch (Exception exception) { logger.LogWarning(exception, "A scheduler loop failed while the leadership was cancelled"); }
+        // Cancel throws only what the token's callbacks threw (AggregateException) or that the source was disposed.
+        catch (Exception exception) when (exception is AggregateException or ObjectDisposedException) { logger.LogWarning(exception, "A scheduler loop failed while the leadership was cancelled"); }
     }
 
     // Another session holds the lock. A follower that has been refused for Worker:Leadership:HeldWarnSeconds says so once a
@@ -350,7 +352,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
                 await using var keepAlive = new NpgsqlCommand(KeepAliveSql, opened);
                 await keepAlive.ExecuteNonQueryAsync(cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
             {
                 logger.LogWarning(exception, "The scheduler lock session could not set its TCP keepalive; a vanished leader is then noticed by the server only at the operating system's default");
             }
@@ -382,7 +384,10 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         connection = null;
         if (dropped is null) return;
         try { await dropped.DisposeAsync(); }
-        catch (Exception exception) { logger.LogDebug(exception, "The scheduler lock connection was already broken when it was closed"); }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is IOException or System.Net.Sockets.SocketException or TimeoutException or OperationCanceledException)
+        {
+            logger.LogDebug(exception, "The scheduler lock connection was already broken when it was closed");
+        }
     }
 }
 
