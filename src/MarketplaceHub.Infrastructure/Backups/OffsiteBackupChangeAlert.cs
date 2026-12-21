@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Backups;
@@ -30,7 +31,7 @@ public sealed class OffsiteBackupChangeAlert(IPanelNotificationService notificat
             await notifications.SaveAsync(tenantId, Guid.Empty, [new PanelNotificationInput($"offsite-backup:destination:{now:yyyyMMddHHmmssfff}", PanelNotificationSeverities.Info, "ACCOUNT", Title, message,
                 Href: AttentionNoticePolicy.OffsiteBackupHref, ActionLabel: "Ayarlara Git", Shared: true)], cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
         {
             logger.LogWarning(exception, "Off-site backup destination change notice could not be saved");
         }
