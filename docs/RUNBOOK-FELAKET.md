@@ -5,8 +5,9 @@ Sunucunun kendisi gittiğinde (disk, VPS, hesap) panelin yeni bir makinede nası
 [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md). Deploy yolunun ayrıntıları: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md). Komutlar, aksi
 söylenmedikçe yeni sunucuda `ubuntu` kullanıcısıyla, `~/RavenciaEntegrasyon` kökünden çalıştırılır.
 
-**Bu belge başka bir makinede uçtan uca denenmedi; tam bir RTO ölçülmedi.** Yalnız AYNI sunucuda geri yükleme süresi ölçüldü
-(11 Aralık 2026; bkz. "Tatbikat ve ölçüm kaydı"). Komutlar
+**Bu belge başka bir makinede uçtan uca denenmedi; tam bir RTO ölçülmedi.** Ölçülenler parça parçadır: AYNI sunucuda geri yükleme
+süresi (11 Aralık 2026) ve sahibin bilgisayarında Drive setinin açılıp veritabanının geri yüklenmesi (22 Aralık 2026); bkz.
+"Tatbikat ve ölçüm kaydı". Komutlar
 bugünkü betiklere göre yazıldı ve her betik/bayrak adı `tests/ops/test-disaster-runbook.sh` ile depoda var mı diye
 denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltilir.
 
@@ -17,7 +18,7 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
   2. Yerel WAL arşivi yalnız diski sağlam bir sunucuda kaybı dakikalara indirir.
   3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; gecelik Drive kopyası (21:00) 20:45 paketini sete ekler (08:45 paketi sunucuda kalır, 20:45 paketi onu kapsar).
   4. Akşam paketi setten (20:30) ~15 dk SONRA kesilir, yani setten yalnız ~15 dk yeni WAL taşır; bu WAL'la geri dönüş tatbik edilmediği için sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 24-25 saattir (gecenin kopyası Drive'a yazılmadan hemen önce kayıp).
-  5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ.
+  5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ. Setin kendisi ise 22 Aralık 2026'da Drive'dan indirilip sahibin özel anahtarıyla açıldı ve `database.dump` geri yüklendi ("Tatbikat ve ölçüm kaydı").
   6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) 21 Aralık 2026'dan beri AÇIKTIR: tek anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `true`; `production.env`'de `false` kapatır); sunucu zamanlayıcısı her deploy'da kurulur ve worker'ın anahtarını izler, sunucuda ayrı bayrak yoktur.
   7. Böylece Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur (Drive'da gece kopyasının payı kaldıkça) ve sunucu dışı kayıp saatlerden ~15-30 dakikaya inebilir; ama artıklarla geri dönüş sahibin anahtarıyla provası yapılana kadar bu runbook'un kurtarma noktası yine son Drive setidir (aşağıda; RUNBOOK-GERI-ALMA bölüm 9a).
   8. 10-11 Aralık 2026'da `ravencia-wal-ship` `RestrictSUIDSGID=yes` yüzünden düştüğünden o günlerde paket üretilmedi; ayar 12 Aralık 2026'da tüm birimlerden çıkarıldı (commit 19ca90f2c).
@@ -379,7 +380,7 @@ Eski sunucuyu Hostinger'da silin (adım 0'daki iki-worker riski), geçici dosyal
 ## Tatbikat ve ölçüm kaydı
 
 Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir tatbikatla bilinir (denetim OPS-005 ve ARC-018;
-özel anahtar bulunana kadar bekliyor). Üretimi etkilemeden yapılacak varyant:
+22 Aralık 2026'da yalnız setin açılması ve veritabanının geri yüklenmesi denendi, aşağıda). Üretimi etkilemeden yapılacak varyant:
 
 1. Geçici bir VPS'te adım 1-4 ve 5 (emanet kolu); DNS'e **dokunmayın** (üretim paneli taşınmasın).
 2. Adım 6, ardından yalnız adım 8'in roller, `pg_restore` ve dosya birimi komutları, sonra
@@ -391,15 +392,32 @@ Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir ta
 | Adım | Süre | Tarih / not |
 | --- | --- | --- |
 | 1-4 VPS, kullanıcı, Docker, depo | ölçülmedi | |
-| 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | ölçülmedi | |
-| 8 PostgreSQL geri yükleme ve dosya birimleri | **30 sn** (11 Aralık 2026 00:50 tatbikatı, AYNI sunucuda; ayrıca yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | 232 migration geri yüklendi; PITR hedefe 20 sn yakınlıkta |
+| 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | açma: `age -d` **1 sn**, `tar` 1 sn, `sha256sum -c` 1 sn; indirme, emanet, sunucuya alma ölçülmedi | 22 Aralık 2026, sahibin bilgisayarı, Docker'sız |
+| 8 PostgreSQL geri yükleme ve dosya birimleri | **30 sn** (11 Aralık 2026 00:50 tatbikatı, AYNI sunucuda; ayrıca yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam). Yalnız `pg_restore`: **8 sn** (22 Aralık 2026, sahibin bilgisayarı, Docker'sız; dosya birimleri orada geri yüklenmedi) | 232 migration geri yüklendi; PITR hedefe 20 sn yakınlıkta (11 Aralık). 22 Aralık: 248 migration |
 | 9 imaj derleme ve yığın | ölçülmedi | |
 | WAL'ın sunucu dışı kopyası (`wal-archive.sh ship`, gecelik Drive setinde `extra/wal/`) | **Düzeltildi (12 Aralık 2026, 19ca90f2c): 12 Aralık 2026 08:45 ve 20:45 UTC koşuları başarılı (20:45'te 9 sn) ve 09:31 UTC Drive seti WAL paketini taşıdı (canlıda salt okunur doğrulandı).** 10 Aralık 20:45 ve 11 Aralık 08:45 UTC çalışmaları düşmüştü (exit 2) | Kök neden `RestrictSUIDSGID=yes` (RUNBOOK-GERI-ALMA bölüm 9a). Paket yedekten ~15 dk önce kesildiğinden felaket kurtarma noktasını setten ileri götürmez (RPO ~24-25 saat: Drive kopyası 18 Aralık 2026'dan beri gecede bir); 15 dk'lık delta akışı KAPALI |
 | 7, 11 DNS yayılması, GitHub secret'ları | ölçülmedi | |
-| **Toplam (RTO)** | **ölçülmedi** (parçaların toplamı yok: 1-7, 9, 11 ölçülmedi) | |
+| **Toplam (RTO)** | **ölçülmedi** (parçaların toplamı yok: 1-4, 7, 9, 11 ölçülmedi, 5-6 ve 8 yalnız kısmen) | |
 
 **11 Aralık 2026 00:50 tatbikatı (ölçüm kaydı).** Ölçülen, AYNI sunucuda: geri yükleme 30 sn; 232 migration geri yüklendi; API ve
 Worker sağlıklı döndü; PITR (zamana geri dönüş) geri yüklenen durumu hedef zamana 20 sn yakınlıkta verdi; Google Drive'daki
 yedek kaydının denetimi geçti. **Ölçülmeyen:** başka bir makinede Drive'dan indirme + şifre çözme + kurulum (adım 1-6, 9);
 bu, sahibin özel anahtarıyla yapılacak tatbikatı bekliyor, o zamana dek ölçülmüş bir RTO ve "yeni makinede açılır" iddiası yoktur.
 Aynı sunucudaki 30 sn bir felaket süresi değildir.
+
+**22 Aralık 2026 02:05-02:20 İstanbul tatbikatı (21 Aralık 23:05-23:20 UTC; ölçüm kaydı; sahibin bilgisayarı, Docker'sız).**
+`ravencia-backup.service` elle başlatıldı: set `20261221T225322Z`, birim doğruladı. Sahip **Şimdi Gönder** ile Drive'a yolladı ve
+`20261221T225322Z.tar.age` dosyasını (1.054.284.792 bayt) kendi Windows bilgisayarına indirdi. Sahibin age özel anahtarı
+dosyasından okundu (kopyalanmadı, ekrana yazılmadı): başlık `age-encryption.org/v1`, `age -d` 1 sn. Arşivde 6 normal dosya ve
+1 dizin: `manifest.json`, `database.dump` (177.248.406 bayt), `private-volumes.tar.gz` (219.913.683 bayt),
+`media-archive.manifest` (0 bayt), `SHA256SUMS`, `extra/wal/wal-archive.tar.age` (656.851.720 bayt); açma 1 sn;
+`sha256sum -c SHA256SUMS` 4/4 OK (1 sn). Atılacak yerel PostgreSQL 18.4 kümesine (döküm 18.7 ile alınmış) önce
+`deploy/backup/restore-roles.sql`, ardından `pg_restore --exit-on-error --no-owner -j 4`: çıkış 0, 8 sn, veritabanı 1.043 MB.
+Aynı anda canlıyla salt okunur SQL karşılaştırması: 248 migration (sonuncusu `20261221201623_AddJobLookupIndexes`), 168 tablo,
+ürün, varyant, sipariş, teklif ve listeleme varyantı sayıları, stok toplamı ve satış fiyatı toplamı birebir aynı; iş sayısında
+canlıda 70 fazla (yedekten sonra oluşan işler). `private-volumes.tar.gz` içinde `files` (509 kayıt) ve `dp-keys` (6 kayıt)
+listelendi, bir uygulamaya açılmadı. Açılmış dosyalar ve geçici küme sonra silindi.
+**Denenmeyen:** geri yüklenen Data Protection anahtar halkasıyla API ve Worker'ı başlatmak (o bilgisayarda Docker yok); WAL'ı
+oynatmak (`extra/wal/wal-archive.tar.age` ve Drive'daki `wal-delta` klasörü; sahibin anahtarıyla `offsite-drill.sh pitr`); sır
+emaneti (hâlâ kapalı); yeni sunucuda yeniden kurma süresi (adım 1-4, 7, 9, 11); indirme süresi (ölçülmedi). WAL oynatma
+denenmediği için kurtarma noktası yine son Drive setidir.

@@ -351,6 +351,12 @@ Başarısızlık "wrong key or a damaged copy", "does not match the worker's upl
 diyorsa Drive kopyasına güvenilemez: Sistem Ayarları › Google Drive Yedeği'nde **Şimdi Gönder** ile yeni kopya alın ve
 adımı yeni kopyayla tekrarlayın; yine başarısızsa age açık anahtarının sizdeki özel anahtarla eşleştiğini kontrol edin.
 
+**22 Aralık 2026 notu (sunucusuz, Docker'sız varyant; yukarıdaki sunucu adımlarının yerine geçmez):** set `20261221T225322Z`
+Drive'dan sahibin Windows bilgisayarına indirildi, özel anahtarla açıldı, `SHA256SUMS` tuttu ve `database.dump` atılacak bir
+yerel PostgreSQL kümesine geri yüklendi; canlıyla karşılaştırılan sayılar aynıydı (iş sayısındaki fark yedekten sonra oluşan
+işlerdi). `offsite-drill.sh restore` koşulmadı; API ve Worker başlatılmadı, WAL oynatılmadı. Ayrıntı ve süreler:
+[RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) "Tatbikat ve ölçüm kaydı".
+
 ## 7. Uygulama veritabanı rolleri (sahibin adımı, VERITABANI-DAGITIM-1)
 
 **Durum (6 Aralık 2026, denetim SEC-001):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
