@@ -89,6 +89,11 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   alır: toplam ÷ kopya, yukarı yuvarlanır, yuvası olan şerit her kopyada en az 1 yuva tutar (`WorkerReplicas.cs` › `Overrides`; iki kopyada
   havuz 28, yuva 12, toplam 24). Paylar son yapılandırma kaynağı olarak eklenir (`Program.cs`); açılışta `This worker is one of N copies`.
   Yalnız dağıtıcı şerit modeli (varsayılan) bölünür. Tek kopyada hiçbir şey eklenmez. Açma, kontrol ve geri alma: RUNBOOK-GERI-ALMA §17.
+- **Kopya adı günlükte** (A8): worker'ın her günlük satırı onu yazan kopyayı `Replica` özelliğinde taşır (`Program.cs`,
+  `WorkerReplicas.Name` = konteynerin ana bilgisayar adı, Docker'da kısa konteyner kimliği; `docker ps --format '{{.ID}} {{.Names}}'`
+  adla eşler). Beş dakikalık gölge özetleri (teklif yazma modeli, yazma kapıları, kiracı filtresi, ortak referanslar) süreç içi
+  sayaçlardır: iki kopyada her kopya kendi satırını yazar, pencere toplamı iki kopyanın satırlarının toplamıdır. İleti metni
+  değişmedi, eski aramalar (ör. `"Unknown":[1-9]`) aynı çalışır; `prod-logs logs worker` iki kopyanın satırlarını zamana göre birleştirir.
 - **İzleme** (A7): healthwatch her worker kopyasının sağlığına, çalışan kopya sayısına (`worker copies running N of M`) ve tek
   zamanlayıcı liderine (`scheduler leaders N (expected 1)`, lider kilidini tutan oturum sayısı) bakar; dağıtım (`lib.sh` ›
   `wait_for_worker_health`) her kopyanın sağlıklı olmasını bekler. Betikler kopyaları adla değil compose etiketiyle bulur.

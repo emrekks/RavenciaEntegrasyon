@@ -20,6 +20,9 @@ builder.Services.AddSerilog(configuration => configuration
     .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
     // Log scopes (the job, its type, connection and correlation id) become properties of every line.
     .Enrich.FromLogContext()
+    // Second worker (A8): every line names the copy that wrote it, so the five-minute shadow summaries (offer write model, write
+    // gates, tenant filter, shared references), whose counters are per process, are read per copy and summed across copies.
+    .Enrich.WithProperty(WorkerReplicas.LogProperty, WorkerReplicas.Name)
     .WriteTo.Console(new RenderedCompactJsonFormatter()));
 builder.Services.AddMarketplaceInfrastructure(builder.Configuration);
 // Queue phase 4: heartbeats, completions and releases on a small pool of their own (Worker:Resilience:LeaseControlPool).

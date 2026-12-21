@@ -55,6 +55,16 @@ public sealed class WorkerReplicasTests
         Assert.True(WorkerLanes.RequiredPoolSize(share.Total, leaseControlPool: true) <= 28);
     }
 
+    // A8: every worker log line carries the copy's name (Replica), so per-process shadow summaries can be told apart and summed.
+    [Fact]
+    public void EveryWorkerLogLineNamesItsCopy()
+    {
+        var program = File.ReadAllText(Path.Combine(TestRepository.Root(), "src", "MarketplaceHub.Worker", "Program.cs"));
+        Assert.Contains(".Enrich.WithProperty(WorkerReplicas.LogProperty, WorkerReplicas.Name)", program, StringComparison.Ordinal);
+        Assert.Equal("Replica", WorkerReplicas.LogProperty);
+        Assert.False(string.IsNullOrWhiteSpace(WorkerReplicas.Name));
+    }
+
     [Fact]
     public void WithoutAPoolSetting_TheConnectionStringsPoolIsShared()
     {

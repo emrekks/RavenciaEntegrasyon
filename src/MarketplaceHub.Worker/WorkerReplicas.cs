@@ -12,13 +12,18 @@ namespace MarketplaceHub.Worker;
 //   - the dispatcher's slots, lane by lane (Worker:Dispatcher:Reserved:<lane>, Share:<lane>), so the work in flight across
 //     the copies stays near what one worker ran.
 // A share is the total divided by N rounded up, never below 1 where the total is above 0 (a lane that has a slot keeps one on
-// every copy): two copies run 24 slots in all where one ran 20, each pool still holding 2 per slot + 10 (WorkerLanes.RequiredPoolSize).
+// every copy): two copies run 24 slots in all where one ran 20, each pool still big enough for its slots (WorkerLanes.RequiredPoolSize).
 // The overrides go in as the last configuration source (Program.cs), so the rest of the worker reads its share as the setting.
 // Only the dispatcher lane model (the default, Worker:LaneModel=dispatcher) is divided; the legacy and flexible lane slots are not.
 internal static class WorkerReplicas
 {
     public const string Key = "Worker:Replicas";
     public const int Maximum = 4;
+
+    // A8: the log property that names the copy on every worker line, and its value: the container's host name, which Docker sets
+    // to the container's short id (`docker ps --format '{{.ID}} {{.Names}}'` maps it to marketplacehub-worker-<n>).
+    public const string LogProperty = "Replica";
+    public static string Name => Environment.MachineName;
 
     public static int Count(IConfiguration configuration) => Math.Clamp(configuration.GetValue(Key, 1), 1, Maximum);
 
