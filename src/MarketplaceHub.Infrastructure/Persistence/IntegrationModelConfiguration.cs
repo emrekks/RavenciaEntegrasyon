@@ -265,8 +265,7 @@ internal static class IntegrationModelConfiguration
             entity.Property(x => x.Detail).HasColumnType("jsonb");
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.OfferId, x.Kind, x.Fingerprint }).IsUnique();
-            // No foreign key: a measurement row must never stop a tenant's or connection's removal; the retention, the resets and
-            // the connection purge remove it by its columns.
+            // No foreign key. Read and written by nothing since the ARC-001 exit (20 Dec 2026); the next release drops the table.
         });
         builder.Entity<ProductChangeEntry>(entity =>
         {

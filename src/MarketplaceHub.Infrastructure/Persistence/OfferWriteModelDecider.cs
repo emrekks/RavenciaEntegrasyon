@@ -208,7 +208,6 @@ internal sealed class OfferWriteModelDecider
 
     private void Record(ChannelOffer offer, OfferWriteDecision.Choice choice, OfferWriteDecision.Fields legacy)
     {
-        observations!.ModelDecided(offer.Id, choice);
         shadow!.Count(choice);
         var noCode = choice.Cause == OfferWriteDecision.NoCode;
         if (noCode || choice.Skipped.Stock || choice.Skipped.Price) heldBack.Add(offer.Id);

@@ -737,8 +737,6 @@
         "NightlyReconcilePolicyTests": 0.1,
         "NoticeTurkishTests": 0.1,
         "OfferWriteDecisionEquivalenceTests": 1.7,
-        "OfferWriteDiffMemoryTests": 0.1,
-        "OfferWriteMirrorAuditLineTests": 0.1,
         "OfferWriteStateMachineTests": 0.1,
         "OffsiteBackupExtrasTests": 0.1,
         "OffsiteBackupRulesTests": 0.3,

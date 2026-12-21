@@ -55,7 +55,6 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var state = await check.OfferWriteStates.AsNoTracking().SingleAsync(x => x.OfferId == offerId);
         Assert.Equal((OfferConfirmedStates.Observed, 5m, 1L, false), (state.StockConfirmedState, state.StockConfirmed!.Value, state.StockConfirmedVersion!.Value, state.NeedsSend));
         Assert.Equal(runId, state.ObservedRunId);
-        Assert.Contains(await check.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.OfferId == offerId).ToListAsync(), x => x.Kind == OfferWriteShadowDiffKinds.AmbiguousVsObserved);
         Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync));
         Assert.False(await check.PriceStockSendLogs.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
         Assert.Equal(before, JsonSerializer.Serialize(await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == offerId)));

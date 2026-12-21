@@ -7,7 +7,11 @@
 # date is the reviewed step. A family that grew needs a line in a commit message of the range, `Shadow-code-growth: <id> <why>`,
 # so a deliberate rise is reasoned where it is reviewed. No number is written by hand, so two branches that touch the table never
 # conflict over a line ceiling (until 20 Dec 2026 each family kept a MaxLines constant in the table).
-# Exit 0: nothing grew or every growth is explained; 1: an unexplained growth; 2: usage or an unreadable table.
+# A family in the table at <base> and not at <head> left it (its exit, as the offer write families on 20 Dec 2026): its files are
+# shown with their lines at both ends. Files gone, or still watched by a family at <head> (a rename), pass; files still there that
+# no family watches any more are measurement code out of the gate's sight, so they need the same reason line (a family that
+# graduates into permanent code says so there).
+# Exit 0: nothing grew or every growth is explained; 1: an unexplained growth or unwatched leftover; 2: usage or an unreadable table.
 #   bash .claude/scripts/shadow-code-growth-gate.sh <base> <head>
 # An empty or all-zero <base> (a new branch's first push) or one that is not in the clone falls back to the merge base with
 # origin/main; SHADOW_GATE_OFF_MAIN=1 (Validate sets it for every ref but main) always compares with that merge base, so a branch
@@ -60,25 +64,31 @@ files_at() {
   git ls-tree -r --name-only "$rev" -- "${pattern%/*}/" | grep -E "$regex" || true
 }
 
-# The source lines of a family's patterns at <rev>.
+# The source lines at <rev> of a family's patterns, as the table in $3 (default: the one at <head>) gives them; with $4 set, only
+# the files that no family at <head> watches.
 lines_at() {
-  local rev="$1" id="$2" pattern file total=0 count
+  local rev="$1" id="$2" table="${3:-$head_families}" unwatched="${4:-}" pattern file total=0 count
   while read -r _ pattern; do
     while IFS= read -r file; do
       [[ -n "$file" ]] || continue
+      [[ -z "$unwatched" ]] || ! grep -qxF "$file" <<< "$watched" || continue
       count="$(git show "$rev:$file" | awk 'END { print NR }')"
       total=$((total + count))
     done < <(files_at "$rev" "$pattern")
-  done < <(grep -E "^$id " <<< "$head_families")
+  done < <(grep -E "^$id " <<< "$table")
   echo "$total"
 }
 
 head_families="$(git show "$head:$registry" | families)" || exit 2
 [[ -n "$head_families" ]] || { echo "shadow-code-growth-gate: no family found in $registry at $head." >&2; exit 2; }
-base_ids=""
+base_families=""
 if git cat-file -e "$base:$registry" 2> /dev/null; then
-  base_ids="$(git show "$base:$registry" | families | cut -d' ' -f1 | sort -u)" || exit 2
+  base_families="$(git show "$base:$registry" | families)" || exit 2
 fi
+base_ids="$(cut -d' ' -f1 <<< "$base_families" | sort -u)"
+head_ids="$(cut -d' ' -f1 <<< "$head_families" | sort -u)"
+# Every file a family at <head> watches.
+watched="$(while read -r _ pattern; do files_at "$head" "$pattern"; done <<< "$head_families" | sort -u)"
 reasons="$(git log --format=%B "$base..$head" | sed -nE 's/^Shadow-code-growth:[[:space:]]+([a-z0-9-]+)[[:space:]]+([^[:space:]].*)$/\1/p' | sort -u)"
 
 echo "shadow-code-growth-gate: comparing the measurement families at $(git rev-parse --short "$base") and $(git rev-parse --short "$head")"
@@ -101,6 +111,21 @@ while IFS= read -r id; do
     fi
   fi
 done < <(cut -d' ' -f1 <<< "$head_families" | awk '!seen[$0]++')
+
+# The families that left the table: their files at <base>, counted at both ends from the <base> table's patterns.
+while IFS= read -r id; do
+  if [[ -z "$id" ]] || grep -qxF "$id" <<< "$head_ids"; then continue; fi
+  before="$(lines_at "$base" "$id" "$base_families")"
+  left="$(lines_at "$head" "$id" "$base_families" unwatched)"
+  if (( left == 0 )); then
+    echo "  $id: left the table, $before lines at the base, none left where no family watches them"
+  elif grep -qxF "$id" <<< "$reasons"; then
+    echo "  $id: left the table, $left of its lines stay where no family watches them, explained by a Shadow-code-growth line"
+  else
+    echo "  $id: left the table, $left of its lines stay where no family watches them, no reason"
+    unexplained+=("$id")
+  fi
+done < <(cut -d' ' -f1 <<< "$base_families" | awk 'NF && !seen[$0]++')
 
 echo "shadow-code-growth-gate: $grew family(ies) grew, ${#unexplained[@]} without a reason."
 if ((${#unexplained[@]})); then

@@ -74,8 +74,8 @@ public sealed class OfferWriteState : IConcurrencyVersioned
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// Where the shadow's decision and the running pipeline's decision parted (F0–F2 measurement, kept 14 days). Kind is one of
-// OfferWriteShadowDiffKinds; Fingerprint keeps one row per offer, kind and occasion (a trace is not written every pass).
+// Where the shadow's decision and the running pipeline's decision parted (F0–F4 measurement). Nothing writes or reads it since
+// the ARC-001 exit (20 Dec 2026, UnusedTablesTests); it stays mapped only until the next release drops its table.
 public sealed class OfferWriteShadowDiff
 {
     public Guid Id { get; set; }

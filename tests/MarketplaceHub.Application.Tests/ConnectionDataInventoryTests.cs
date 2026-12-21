@@ -23,17 +23,18 @@ public sealed class ConnectionDataInventoryTests
     [Fact]
     public void EveryTableWithAConnectionColumn_IsRemovedOrKept()
     {
-        var unplaced = ConnectionTables().Where(table => !ConnectionDataInventory.Removed.Contains(table) && !ConnectionDataInventory.Kept.Contains(table)).ToList();
+        var unplaced = ConnectionTables().Where(table => !ConnectionDataInventory.Removed.Contains(table) && !ConnectionDataInventory.Kept.Contains(table) && !ConnectionDataInventory.Unused.Contains(table)).ToList();
         Assert.Empty(unplaced);
     }
 
     [Fact]
     public void NoTableIsBothRemovedAndKept_AndEveryListedTableExists()
     {
-        Assert.All(ConnectionDataInventory.Removed, table => Assert.DoesNotContain(table, ConnectionDataInventory.Kept));
+        Assert.All(ConnectionDataInventory.Removed, table => Assert.DoesNotContain(table, ConnectionDataInventory.Kept.Concat(ConnectionDataInventory.Unused)));
+        Assert.All(ConnectionDataInventory.Kept, table => Assert.DoesNotContain(table, ConnectionDataInventory.Unused));
         // The backoff table is written with SQL only; every other listed table is mapped.
         var mapped = ConnectionTables().Append("integration.connection_backoffs").ToHashSet();
-        Assert.All(ConnectionDataInventory.Removed.Concat(ConnectionDataInventory.Kept), table => Assert.Contains(table, mapped));
+        Assert.All(ConnectionDataInventory.Removed.Concat(ConnectionDataInventory.Kept).Concat(ConnectionDataInventory.Unused), table => Assert.Contains(table, mapped));
     }
 
     [Fact]
