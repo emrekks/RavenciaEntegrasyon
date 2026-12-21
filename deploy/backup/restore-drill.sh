@@ -45,7 +45,7 @@ backup_set="$1"
 app_image="$2"
 secrets_root="${3:-deploy/secrets}"
 backup_volume="${4:-marketplacehub_backup_staging}"
-postgres_image="postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336"
+postgres_image="postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 
 [[ "$backup_set" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { echo "Backup set must be a UTC timestamp directory name." >&2; exit 1; }
 # name@sha256:<digest> for registry images, or the local image ID sha256:<id>
