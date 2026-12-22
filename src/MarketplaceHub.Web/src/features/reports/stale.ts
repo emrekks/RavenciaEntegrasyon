@@ -1,3 +1,5 @@
+import './stale.css'
+
 // The rows on screen belong to an older question while the newer one is read (a query's placeholderData): their area is
 // dimmed and announced as busy. Whatever acts on a shown row or page is switched off with the same flag.
 export function staleArea(stale: boolean, className = '') {

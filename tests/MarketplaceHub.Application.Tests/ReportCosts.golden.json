@@ -48,7 +48,8 @@
       "Amount": -100,
       "Records": 1,
       "OrderLinked": -100,
-      "Estimated": 0
+      "Estimated": 0,
+      "OtherPlatforms": 0
     },
     {
       "Category": "DISCOUNT",
@@ -57,7 +58,8 @@
       "Amount": 5,
       "Records": 1,
       "OrderLinked": 5,
-      "Estimated": 0
+      "Estimated": 0,
+      "OtherPlatforms": 0
     },
     {
       "Category": "COUPON",
@@ -66,7 +68,8 @@
       "Amount": 2.5,
       "Records": 1,
       "OrderLinked": 2.5,
-      "Estimated": 0
+      "Estimated": 0,
+      "OtherPlatforms": 0.0
     },
     {
       "Category": "COMMISSION",
@@ -75,7 +78,8 @@
       "Amount": 17,
       "Records": 2,
       "OrderLinked": 17,
-      "Estimated": 0
+      "Estimated": 0,
+      "OtherPlatforms": 0
     },
     {
       "Category": "CARGO",
@@ -84,7 +88,8 @@
       "Amount": 44.24,
       "Records": 2,
       "OrderLinked": 44.24,
-      "Estimated": 0
+      "Estimated": 0,
+      "OtherPlatforms": 0.00
     },
     {
       "Category": "SERVICE_FEE",
@@ -93,7 +98,8 @@
       "Amount": 32.88,
       "Records": 1,
       "OrderLinked": 6.5,
-      "Estimated": 26.38
+      "Estimated": 26.38,
+      "OtherPlatforms": 13.19
     },
     {
       "Category": "STOPPAGE",
@@ -102,7 +108,8 @@
       "Amount": 3.68,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 3.68
+      "Estimated": 3.68,
+      "OtherPlatforms": 2.18
     }
   ],
   "Channels": [
@@ -285,7 +292,8 @@
       "Amount": 13.19,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 13.19
+      "Estimated": 13.19,
+      "OtherPlatforms": 13.19
     },
     {
       "Category": "STOPPAGE",
@@ -294,7 +302,8 @@
       "Amount": 2.18,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 2.18
+      "Estimated": 2.18,
+      "OtherPlatforms": 2.18
     }
   ],
   "Channels": [
