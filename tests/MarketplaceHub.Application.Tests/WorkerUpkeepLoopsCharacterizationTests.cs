@@ -21,6 +21,7 @@ public sealed class WorkerUpkeepLoopsCharacterizationTests
         { "RunWebhookUpkeepAsync", "webhook-upkeep", "IInstantNotificationService", "Webhook upkeep pass failed" },
         { "RunExternalEffectSweepAsync", "external-effect-sweep", "ExternalEffectSweep", "External effect sweep failed" },
         { "RunJobFailureAlertsAsync", "job-failure-alerts", "AppDbContext", "Job failure alert pass failed" },
+        { "RunPushNotificationsAsync", "push-notifications", "PushSender", "Push notification pass failed" },
         { "RunProductModelScanAsync", "product-model-scan", "AppDbContext", "Product model scan failed" },
         { "RunReturnCardColumnsRepairAsync", "return-card-columns", "AppDbContext", "Return card columns repair failed" },
         { "RunProductWarrantyRepairAsync", "product-warranty", "AppDbContext", "Product warranty check failed" },

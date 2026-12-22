@@ -26,7 +26,7 @@ Entegrasyonlar, Eşleştirmeler, İşlem Takibi. Altta **Sistem Ayarları** ve *
 
 Menüde olmayan detay sayfaları: Gönderi Ayrıntıları (`/shipments/:id`), Fatura detayı (`/invoices/:id`), İçe Aktarma
 Ayrıntıları (`/imports/:id`), Okunamayan Siparişler (`/orders/unreadable`), Okunamayan İadeler (`/returns/unreadable`);
-**Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
+**Google ile Bağlan**'ın dönüş adresi `/settings/google-drive-callback` sonucu Sistem Ayarları'nda gösterir (`GoogleDriveCallbackPage.tsx` › `GoogleDriveCallbackPage`). iOS uygulamasında Google izin sayfası açılamadığından bu düğmenin yerinde "Bu adım bilgisayardaki tarayıcıdan yapılır." yazar. Ayrı Kategoriler/Markalar/Özellikler sayfası yoktur; hepsi Eşleştirmeler'dedir.
 
 **Eski adresler** yönlendirilir (`App.tsx` › `ShellPages`): `/settings/security` → `?tab=auth`, `/settings/appearance` →
 `?tab=read`, `/catalog/categories`, `/catalog/attributes`, `/mappings/attributes` ve `/mappings/product-matches` → Eşleştirmeler, `/catalog/brands` → Marka Eşleme,
@@ -78,11 +78,13 @@ _Son doğrulama: 9 Aralık 2026._
 - Giriş, ilk parola değişikliği ve iki adımlı doğrulama ekranları `AuthScreens.tsx` içindedir ve ayrı bir parça olarak yalnız giriş
   gerektiğinde yüklenir; tarayıcıda oturum izi yoksa indirme sayfa açılırken oturum sorgusuyla birlikte başlar (`App.tsx` ›
   `loadAuthScreens`). Oturumu olan tarayıcı bu kodu hiç indirmez (21 Aralık 2026).
-- **Beni Hatırla (30 gün)** varsayılan açıktır (`AuthScreens.tsx` › `rememberMe`). Sunucu kuralları (`SessionLifetime.cs` › `SessionLifetime`):
+- **Beni Hatırla (30 gün)** varsayılan açıktır; bu cihazda kapatıldıysa sonraki girişte kapalı gelir, iOS uygulamasında ise hep açık gelir (`AuthScreens.tsx` › `rememberMe`). Sunucu kuralları (`SessionLifetime.cs` › `SessionLifetime`):
   - **Hatırlanan oturum**: en çok 30 gün; 7 gün hiç kullanılmazsa kapanır; tarayıcı kapanınca da sürer.
   - **Hatırlanmayan oturum**: 30 dakika boşta kalınca, 12 saat dolunca ya da tarayıcı kapanınca biter.
   - **İkinci adımı tamamlanmamış oturum** (iki adımlı doğrulama ya da zorunlu parola değişikliği bekleyen): her zaman 30
     dakikalık kısa süre.
+- iOS uygulamasında girişte telefonun **Parolalar**'ında panel için kayıtlı hesap klavyenin üstünde önerilir ve Face ID ile doldurulur. Parolayı
+  uygulama değil iOS saklar (`Caddyfile.production` › `apple-app-site-association`).
 - **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`AuthScreens.tsx` › `Login`). Parolayı
   Sahip ya da Yönetici **Ayarlar › Kullanıcılar**'dan sıfırlar (7.5); kullanıcı yeni tek kullanımlık parola alır.
 - **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`AuthScreens.tsx` › `ChangePassword`).

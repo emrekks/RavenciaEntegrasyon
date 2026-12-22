@@ -200,6 +200,8 @@ export type HubRequestInit = RequestInit & {
   timeoutMs?: number
   /** A POST that only reads (its question goes in the body; the server marks it WriteReasons.ReadOnly): it is told and counted as a read. */
   read?: boolean
+  /** A read of something the address does not open with (a period prefetched or picked): not asked for ahead on the next load (shared/boot.ts). */
+  notForNextLoad?: boolean
 }
 
 const isWrite = (init: HubRequestInit | undefined) => !init?.read && !['GET', 'HEAD'].includes(init?.method?.toUpperCase() ?? 'GET')
@@ -248,11 +250,11 @@ function requestDeadline(init: HubRequestInit | undefined) {
 export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T> {
   const deadline = requestDeadline(init)
   let requestInit: RequestInit | undefined = init
-  if (init && ('timeoutMs' in init || 'read' in init)) { const { timeoutMs: _timeoutMs, read: _read, ...rest } = init; requestInit = rest }
+  if (init && ('timeoutMs' in init || 'read' in init || 'notForNextLoad' in init)) { const { timeoutMs: _timeoutMs, read: _read, notForNextLoad: _notForNextLoad, ...rest } = init; requestInit = rest }
   if (deadline) requestInit = { ...requestInit, signal: deadline.signal }
   if (sessionHold) { deadline?.dispose(); throw sessionHeldError() }
   // The reads an address makes as it opens are asked for at once on its next load (shared/boot.ts).
-  if ((init?.method?.toUpperCase() ?? 'GET') === 'GET') noteRead(`/api/v1${path}`)
+  if ((init?.method?.toUpperCase() ?? 'GET') === 'GET' && !init?.notForNextLoad) noteRead(`/api/v1${path}`)
   try {
     const response = await fetchThroughRestart(`/api/v1${path}`, automaticReadInit(requestInit))
     if (!response.ok) {

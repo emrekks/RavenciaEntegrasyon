@@ -48,8 +48,8 @@ backend_input_file() {
 }
 
 # True when <from>..<to> changes files and every changed file (both sides of a rename) is outside the app image and
-# the compose/deploy plumbing: the web app, the edge image's own files, agent notes and docs. A backend input is never
-# web-only, whatever its name.
+# the compose/deploy plumbing: the web app, the edge image's own files, agent notes, docs, and the iOS app with its
+# workflow (no image holds them). A backend input is never web-only, whatever its name.
 web_only_change() {
   local from="$1" to="$2" files file
   files="$(git diff --no-renames --name-only "$from" "$to" --)" || return 1
@@ -57,7 +57,7 @@ web_only_change() {
   while IFS= read -r file; do
     backend_input_file "$file" && return 1
     case "$file" in
-      src/MarketplaceHub.Web/*|deploy/caddy/*|.claude/*|docs/*) ;;
+      src/MarketplaceHub.Web/*|deploy/caddy/*|.claude/*|docs/*|mobile/*|.github/workflows/ios.yml) ;;
       */*) return 1 ;;
       *.md) ;;
       *) return 1 ;;

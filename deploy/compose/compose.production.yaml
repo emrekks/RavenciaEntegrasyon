@@ -98,6 +98,14 @@ services:
       # D6 (20 Dec 2026): empty is off (a read of a shared list writes the store only); "true" brings the connection's own rows back
       # exactly as before D6, the rollback of D6 by one setting (RUNBOOK-GERI-ALMA 14).
       References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"
+      # Phone notifications: the installation's one APNs key (ApnsKey), put on the server by deploy/scripts/install-apns-key.sh. Not set: push
+      # is off. The key itself is only in the secret file that api and worker mount: here are its two ids, which are no secret, and the file's
+      # path (no *_FILE setting: a missing or empty one stops the start). The app does not read the fingerprint (SHA-256 of the public key):
+      # Compose does not see a changed secret file, and this value makes the next deploy re-create api and worker after any key change.
+      Push__Apns__KeyId: "${MARKETPLACEHUB_APNS_KEY_ID:-}"
+      Push__Apns__TeamId: "${MARKETPLACEHUB_APNS_TEAM_ID:-}"
+      Push__Apns__KeyFingerprint: "${MARKETPLACEHUB_APNS_KEY_FINGERPRINT:-}"
+      Push__Apns__PrivateKeyPath: /run/secrets/apns_key
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
     # The migration connection at the app's path (compose.yaml, secret migrate_db_connection); !override so the lists
@@ -118,7 +126,7 @@ services:
       # Host sync of the panel's alert e-mail settings (deploy/scripts/alert-settings-sync.sh); the file is
       # created by deploy/scripts/lib.sh (ensure_alert_sync_token) before Compose reads this file.
       Alerts__HostSyncToken_FILE: /run/secrets/alert_sync_token
-    secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password, alert_sync_token]
+    secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password, alert_sync_token, apns_key]
     logging: !override
       driver: journald
       # VERITABANI-DAGITIM-4: a release may run the api as marketplacehub-api-<n>; its entries also carry the field
@@ -136,7 +144,7 @@ services:
       Worker__HistoryRetention__ChannelPriceHistoryDays: "${MARKETPLACEHUB_RETENTION_CHANNEL_PRICE_HISTORY_DAYS:-}"
       Worker__HistoryRetention__ProductChangeEntryDays: "${MARKETPLACEHUB_RETENTION_PRODUCT_CHANGE_ENTRY_DAYS:-}"
       Worker__HistoryRetention__OrderStatusHistoryDays: "${MARKETPLACEHUB_RETENTION_ORDER_STATUS_HISTORY_DAYS:-}"
-    secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password]
+    secrets: [app_db_connection, credential_key, dp_certificate, dp_certificate_password, apns_key]
     logging: !override
       driver: journald
       options: { tag: "{{.Name}}" }
@@ -151,6 +159,8 @@ services:
     build: null
     environment:
       MARKETPLACEHUB_SITE_ADDRESS: ${MARKETPLACEHUB_SITE_ADDRESS:?set production https address}
+      # /.well-known/apple-app-site-association names the iOS app with it; without it that address is a 404.
+      MARKETPLACEHUB_APNS_TEAM_ID: "${MARKETPLACEHUB_APNS_TEAM_ID:-}"
     logging: !override
       driver: journald
       options: { tag: "{{.Name}}" }
@@ -159,3 +169,5 @@ secrets:
   dp_certificate: { file: ../secrets/dp_certificate.pfx }
   dp_certificate_password: { file: ../secrets/dp_certificate_password.txt }
   alert_sync_token: { file: ../secrets/alert_sync_token.txt }
+  # Optional: lib.sh (ensure_apns_key_file) keeps a placeholder there until install-apns-key.sh puts the key.
+  apns_key: { file: ../secrets/apns_key.txt }

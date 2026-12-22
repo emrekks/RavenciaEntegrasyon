@@ -3,6 +3,8 @@
 // downloaded from Drive is decrypted here and saved as the original .tar. typage (npm "age-encryption", BSD-3-Clause,
 // by the author of age) is loaded only when one of these is used.
 
+import { saveFile, saveText } from '../../shared/save-file'
+
 const loadAge = () => import('age-encryption')
 
 export const backupKeyFileName = 'ravencia-yedek-anahtari.txt'
@@ -49,20 +51,9 @@ export async function saveStream(stream: ReadableStream<Uint8Array>, name: strin
     return
   }
   const blob = await new Response(stream).blob()
-  downloadBlob(blob, name)
+  await saveFile(blob, name)
 }
 
 export function downloadText(text: string, name: string) {
-  downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), name)
-}
-
-function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return saveText(text, name, 'text/plain;charset=utf-8')
 }

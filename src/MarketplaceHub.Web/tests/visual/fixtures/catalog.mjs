@@ -6,7 +6,7 @@
 // read its platform from the id when they can and fall back to a neutral answer otherwise.
 
 const img = {
-  symbol: '/pack/brand/ravencia-symbol-256.webp',
+  symbol: '/pack/brand/ravencia-symbol-light.svg',
   wordmark: '/pack/brand/ravencia-wordmark-light.webp',
   trendyol: '/platforms/trendyol.webp',
   hepsiburada: '/platforms/hepsiburada.webp',
@@ -250,6 +250,12 @@ const productSummary = {
 const shellConnectionPlatforms = { 'c-ty': 'TRENDYOL', 'c-hb': 'HEPSIBURADA', 'c-sh': 'SHOPIFY', 'c-n11': 'N11', 'c-pz': 'PAZARAMA', 'c-ef': 'TRENDYOL_EFATURAM' }
 function platformOf(connectionId) {
   return shellConnectionPlatforms[decodeURIComponent(connectionId)] ?? 'UNKNOWN'
+}
+
+// The request body arrives as text (api-mock.mjs).
+function publicationReadiness({ body }) {
+  const { connectionIds = [], productIds } = JSON.parse(body ?? '{}')
+  return { items: connectionIds.flatMap(connectionId => (productIds?.length ? productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) }
 }
 
 function publicationStatus({ match }) {
@@ -620,7 +626,7 @@ export const catalog = [
   ['GET /catalog/brands', { items: brands, totalCount: brands.length, hasMore: false, nextCursor: null }],
   ['^/catalog/brands/([^/]+)$', ({ match }) => brands.find(brand => brand.id === match[1]) ?? null],
   // What the send itself would answer: every asked card can go to every asked store.
-  ['POST /products/publication-readiness', ({ body }) => ({ items: (body?.connectionIds ?? []).flatMap(connectionId => (body?.productIds?.length ? body.productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) })],
+  ['POST /products/publication-readiness', publicationReadiness],
   ['^/catalog/categories/([^/]+)/attribute-requirements$', ({ match }) => match[1] === 'cat-trenckot' ? trenchRequirements : genericRequirements],
 
   // Publication readiness (only reached for a channel where the product is not live)

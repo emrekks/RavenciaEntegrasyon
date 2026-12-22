@@ -81,7 +81,7 @@ mkdir -p -- "$drill/deploy/scripts" "$drill/deploy/backup" "$drill/deploy/compos
 cp -- "$repository_root/deploy/scripts/monthly-restore-drill.sh" "$repository_root/deploy/scripts/lib.sh" "$drill/deploy/scripts/"
 cp -- "$maint/deploy/scripts/send-alert.sh" "$drill/deploy/scripts/send-alert.sh"
 printf '    image: postgres:18.7@sha256:%064d\n' 1 > "$drill/deploy/compose/compose.yaml"
-for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env alert_sync_token.txt; do
+for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env alert_sync_token.txt apns_key.txt; do
   echo x > "$drill/deploy/secrets/$name"
 done
 cat > "$drill/deploy/backup/restore-drill.sh" <<'STUB'

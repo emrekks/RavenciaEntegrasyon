@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Push;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Worker.WorkerPeriodic;
 
@@ -16,7 +17,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
     internal static readonly IReadOnlyList<string> JobRetentionSteps =
     [
         "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair",
-        "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
+        "reconciliation-catches", "return-quarantine", "panel-notifications", "push-devices", "realtime-outbox", "comparisons", "reference-lists",
         "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
     ];
 
@@ -80,6 +81,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                 ["reconciliation-catches"] = Purge(() => retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} reconciliation catch rows older than 180 days"),
                 ["return-quarantine"] = Purge(() => retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token), "Job retention removed {Count} return quarantine rows resolved over 90 days ago"),
                 ["panel-notifications"] = Purge(() => retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} notification center rows older than a week"),
+                ["push-devices"] = Purge(() => retention.PurgePushDevicesAsync(token), "Job retention removed {Count} phone(s) not seen for 180 days"),
                 // ARC-017: the realtime outbox's published rows (3 days) go here, in the worker, instead of in the API process.
                 ["realtime-outbox"] = Purge(() => retention.PurgePublishedOutboxEventsAsync(maximumBatches: 25, token), "Job retention removed {Count} published realtime outbox events older than 3 days"),
                 // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
@@ -271,4 +273,16 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             if (raised > 0) logger.LogInformation("Job failure alerts: {Raised} bell notification(s) raised", raised);
         }, exception => logger.LogError(exception, "Job failure alert pass failed"), stoppingToken, "job-failure-alerts");
     }
+
+    // Phone notifications: every 15 seconds the server's new notices of the pushed kinds go to the phones of the people who see
+    // them in the bell, once each (PushSender). Without an installed APNs key it does nothing. Worker:Push:Enabled false stops
+    // it (read at worker start).
+    internal Task RunPushNotificationsAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), async token =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<PushSender>().RunPassAsync(token);
+            if (result.Queued + result.Sent + result.Dropped > 0)
+                logger.LogInformation("Push notifications: {Claimed} new notice(s), {Queued} push(es) made, {Sent} sent, {Dropped} given up", result.Claimed, result.Queued, result.Sent, result.Dropped);
+        }, exception => logger.LogError(exception, "Push notification pass failed"), stoppingToken, "push-notifications");
 }

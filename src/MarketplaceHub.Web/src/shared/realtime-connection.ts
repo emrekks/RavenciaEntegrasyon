@@ -1,7 +1,7 @@
 // Whether the realtime channel (app/hooks/useOperationsRealtime) is up. While it is, every order, return, invoice and
 // question change reaches the panel as an announcement that refreshes the menu counts and the bell at once, so their
 // polls only back it up and run every few minutes (PRF-002: an idle tab made ~670 requests an hour). When the channel
-// drops, the polls go back to their own short intervals at once (useOperationsRealtime reads them again on the drop).
+// drops, the polls go back to their own short intervals at once (app/realtime-catch-up.ts reads them when it stays away).
 
 let connected = false
 const listeners = new Set<() => void>()

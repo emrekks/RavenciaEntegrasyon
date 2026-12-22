@@ -77,3 +77,7 @@ docs/tasarim-onerileri/
 
 # Mutation testing reports (Stryker.NET, tests/mutation)
 **/StrykerOutput/
+
+# iOS app (mobile/): Xcode build output and the links `cap sync` makes to the plugins
+mobile/build/
+mobile/ios/App/CapApp-SPM/symlinks/

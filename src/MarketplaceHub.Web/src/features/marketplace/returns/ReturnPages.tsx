@@ -62,6 +62,9 @@ import { useCursorPager } from '../../../shared/list/useCursorPager'
 import { useListSelection } from '../../../shared/list/useListSelection'
 import { readFormCount } from '../../../shared/form-numbers'
 import { trNumberInput } from '../../../shared/tr-number'
+import { isNativeApp } from '../../../shared/native-app'
+import { printHtml } from '../../../shared/native-windows'
+import { usePrint } from '../use-print'
 
 // Empty text of the tabs that list a special state, instead of the generic "sync the returns" line.
 const tabEmptyCopy: Record<string, [string, string]> = {
@@ -87,19 +90,14 @@ function DispositionSelect() {
   const [kind, setKind] = useState('PASS')
   return <PanelSelect name="disposition" ariaLabel="Stok kabul kararı" value={kind} onChange={setKind} options={RETURN_DISPOSITION_OPTIONS} />
 }
-function printReturnLabel(item: ReturnClaim, lines: OrderLine[]) {
+function returnLabelHtml(item: ReturnClaim, lines: OrderLine[]) {
   const label = returnLabelContent(item, lines)
   const bars = code128Bars(label.barcodeValue)
   const barcode = bars.map((isBar, index) => isBar ? `<rect x="${index}" y="0" width="1" height="48"/>` : '').join('')
   const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
   const products = label.products.map(line => `<li>${escape(line.text)}</li>`).join('')
   const fields = label.fields.map(([name, value]) => `<div><small>${escape(name)}</small><strong>${escape(value)}</strong></div>`).join('')
-  const popup = window.open('', '_blank', 'popup,width=760,height=650')
-  if (!popup) return
-  popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>İade Etiketi ${escape(label.title)}</title><style>body{font:14px Arial,sans-serif;color:#111;margin:0;padding:24px}.label{width:100%;max-width:680px;margin:auto;border:2px solid #111;padding:20px;box-sizing:border-box}.head{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #999;padding-bottom:12px}.eyebrow{font-size:11px;letter-spacing:1px;color:#555}h1{font-size:22px;margin:5px 0}.meta{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}.meta div{display:grid;gap:5px}.meta small{color:#555}.barcode{width:100%;height:70px;margin:16px 0}.barcode rect{fill:#111}.number{text-align:center;font-size:18px;font-weight:700;letter-spacing:2px}.products{border-top:1px solid #999;padding-top:12px}.products ul{padding-left:18px;line-height:1.6}@media print{body{padding:0}.label{max-width:none;min-height:250mm;page-break-inside:avoid}}</style></head><body><main class="label"><div class="head"><div><span class="eyebrow">${escape(label.eyebrow)}</span><h1>${escape(label.title)}</h1></div><strong>${escape(label.status)}</strong></div><div class="meta">${fields}</div><svg class="barcode" viewBox="0 0 ${bars.length} 48" role="img" aria-label="${escape(label.barcodeValue)}">${barcode}</svg><div class="number">${escape(label.barcodeValue)}</div><section class="products"><strong>Ürünler</strong><ul>${products || '<li>Ürün Ayrıntısı Yok</li>'}</ul></section></main></body></html>`)
-  popup.document.close()
-  popup.focus()
-  popup.print()
+  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>İade Etiketi ${escape(label.title)}</title><style>body{font:14px Arial,sans-serif;color:#111;margin:0;padding:24px}.label{width:100%;max-width:680px;margin:auto;border:2px solid #111;padding:20px;box-sizing:border-box}.head{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #999;padding-bottom:12px}.eyebrow{font-size:11px;letter-spacing:1px;color:#555}h1{font-size:22px;margin:5px 0}.meta{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}.meta div{display:grid;gap:5px}.meta small{color:#555}.barcode{width:100%;height:70px;margin:16px 0}.barcode rect{fill:#111}.number{text-align:center;font-size:18px;font-weight:700;letter-spacing:2px}.products{border-top:1px solid #999;padding-top:12px}.products ul{padding-left:18px;line-height:1.6}@media print{body{padding:0}.label{max-width:none;min-height:250mm;page-break-inside:avoid}}</style></head><body><main class="label"><div class="head"><div><span class="eyebrow">${escape(label.eyebrow)}</span><h1>${escape(label.title)}</h1></div><strong>${escape(label.status)}</strong></div><div class="meta">${fields}</div><svg class="barcode" viewBox="0 0 ${bars.length} 48" role="img" aria-label="${escape(label.barcodeValue)}">${barcode}</svg><div class="number">${escape(label.barcodeValue)}</div><section class="products"><strong>Ürünler</strong><ul>${products || '<li>Ürün Ayrıntısı Yok</li>'}</ul></section></main></body></html>`
 }
 function returnGroup(status: string) { const value = status.toUpperCase(); if (['APPROVED', 'COMPLETED', 'PARTIALLY_APPROVED', 'EXCHANGE_APPROVED'].includes(value)) return 'APPROVED'; if (['REJECTED', 'CANCELLED'].includes(value)) return 'REJECTED'; if (['REQUESTED', 'CREATED'].includes(value)) return 'REQUESTED'; if (['ACTION_REQUIRED', 'WAITING_FOR_SELLER_ACTION'].includes(value)) return 'ACTION_REQUIRED'; if (['AWAITING_SHIPMENT', 'WAITING_FOR_SHIPMENT', 'IN_TRANSIT', 'RETURN_IN_TRANSIT', 'SHIPPED'].includes(value)) return 'SHIPPING'; if (value === 'DISPUTED') return 'DISPUTED'; if (['SUSPENDED', 'ON_HOLD'].includes(value)) return 'SUSPENDED'; return 'REVIEW' }
 function returnRemaining(value: string | null) { const text = remainingText(value); return /doldu|gelmedi/u.test(text) ? text : `${text.replace(/\s*kaldı$/u, '')} kaldı` }
@@ -123,7 +121,11 @@ function ReturnImagePreview({ title, imageUrl, fallbackUrl, facts, onClose }: { 
 }
 function ReturnLabelPreview({ item, lines, onClose }: { item: ReturnClaim; lines: OrderLine[]; onClose: () => void }) {
   const label = returnLabelContent(item, lines)
-  return <RrModal crumb="Yazdırma Önizlemesi" title="İade Etiketi Yazdır" desc={displayOrderNumber(item.orderNumber)} hint="Etiket yeni pencerede açılır ve yazdırma başlar." size="md" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => { printReturnLabel(item, lines); onClose() }}><RrIcon name="print" />Yazdır</button></>}>
+  const { print, printNotice } = usePrint()
+  // In the app the window stays open when printing did not start: it holds the notice.
+  const printLabel = async () => { if (await print(() => printHtml(returnLabelHtml(item, lines))) || !isNativeApp()) onClose() }
+  return <RrModal crumb="Yazdırma Önizlemesi" title="İade Etiketi Yazdır" desc={displayOrderNumber(item.orderNumber)} hint={isNativeApp() ? 'Yazdırma ekranı açılır.' : 'Etiket yeni pencerede açılır ve yazdırma başlar.'} size="md" onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button></>}>
+    {printNotice}
     <div style={{ display: 'grid', placeItems: 'center' }}><div className="rr-rlabel"><div className="rr-hd"><div><small>{label.eyebrow}</small><h4>{label.title}</h4></div><b>{label.status}</b></div><div className="rr-mt">{label.fields.map(([name, value]) => <div key={name}><small>{name}</small><b>{value}</b></div>)}</div><div className="rr-bars" /><div className="rr-no">{label.barcodeValue}</div><ul>{label.products.length ? label.products.map(line => <li key={line.key}>{line.text}</li>) : <li>Ürün Ayrıntısı Yok</li>}</ul></div></div>
   </RrModal>
 }

@@ -76,8 +76,19 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.
-        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(segments);
+        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments)
+            : IsOwnPushWrite(method, segments) ? null : RequiredRoles(segments);
     }
+
+    // The kind switches and the phone of the caller's own push notifications: a READONLY user has a phone too. Exactly these three
+    // routes; their endpoints refuse a caller without a tenant.
+    private static bool IsOwnPushWrite(string method, string[] segments) =>
+        string.Join('/', segments.Skip(2)).ToLowerInvariant() switch
+        {
+            "notifications/push/kinds" or "notifications/push/device" => HttpMethods.IsPut(method),
+            "notifications/push/device/remove" => HttpMethods.IsPost(method),
+            _ => false
+        };
 
     // The reads that call a marketplace live and spend its quota (area = the segment after /api/v1, last = the final one).
     private static bool IsLiveMarketplaceRead(string area, string last) => area switch
