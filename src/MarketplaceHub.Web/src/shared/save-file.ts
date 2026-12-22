@@ -1,7 +1,7 @@
 import { nativeCall, nativeHas } from './native-app'
 
 // The one way the panel hands a file to the person. A browser downloads it. The iOS app's web view has no downloads, so
-// there the file is written to the app's cache and offered in the share sheet ("Dosyalara Kaydet", mail, print…).
+// there the file is written to the app's cache, offered in the share sheet ("Dosyalara Kaydet", mail, print…) and deleted.
 
 /** What the page says when saveFile rejects. */
 export const saveFailedMessage = 'Dosya kaydedilemedi.'
@@ -13,9 +13,16 @@ export async function saveFile(blob: Blob, fileName: string): Promise<void> {
   try {
     const data = toBase64(new Uint8Array(await blob.arrayBuffer()))
     // No encoding: the Filesystem plugin then reads the data as base64 and writes the bytes.
-    const { uri } = await nativeCall<{ uri: string }>('Filesystem', 'writeFile', { path: safeFileName(fileName), data, directory: 'CACHE' })
-    // Rejects too when the person closes the sheet without choosing anything.
-    await nativeCall('Share', 'share', { files: [uri] })
+    // A folder per save: a second tap on the same export must not delete the file the first one is still sharing.
+    const file = { path: `${crypto.randomUUID()}/${safeFileName(fileName)}`, directory: 'CACHE' }
+    const { uri } = await nativeCall<{ uri: string }>('Filesystem', 'writeFile', { ...file, data, recursive: true })
+    try {
+      // Rejects too when the person closes the sheet without choosing anything.
+      await nativeCall('Share', 'share', { files: [uri] })
+    } finally {
+      // Exports hold customer data and the backup key: none stays behind. A failed delete changes nothing about the save.
+      await nativeCall('Filesystem', 'deleteFile', file).catch(() => undefined)
+    }
   } catch (cause) {
     // The plugins' own messages are English.
     throw new Error(saveFailedMessage, { cause })

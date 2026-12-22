@@ -43,12 +43,15 @@ describe('in a browser', () => {
 
 describe('in the app', () => {
   const uri = 'file:///var/mobile/Library/Caches/x.xlsx'
-  const writeFile = vi.fn(async (_options: { path: string; data: string; directory: string }) => ({ uri }))
-  const share = vi.fn(async (_options: { files: string[] }) => ({ activityType: '' }))
+  const steps: string[] = []
+  const writeFile = vi.fn(async (_options: { path: string; data: string; directory: string }) => { steps.push('write'); return { uri } })
+  const share = vi.fn(async (_options: { files: string[] }) => { steps.push('share'); return { activityType: '' } })
+  const deleteFile = vi.fn(async (_options: { path: string; directory: string }) => { steps.push('delete') })
   beforeEach(() => {
-    writeFile.mockClear(); share.mockClear()
-    const plugins = { Filesystem: { writeFile }, Share: { share } }
-    vi.stubGlobal('Capacitor', { Plugins: plugins, isNativePlatform: () => true, isPluginAvailable: (name: string) => name in plugins })
+    steps.length = 0
+    writeFile.mockClear(); share.mockClear(); deleteFile.mockClear()
+    const plugins = { Filesystem: { writeFile, deleteFile }, Share: { share } }
+    vi.stubGlobal('Capacitor', { Plugins: plugins, isNativePlatform: () => true })
   })
 
   it.each([0, 1, 2, 3, 3 * 1024 * 1024 + 1])('writes %i bytes as base64 to the cache and shares the written file', async size => {
@@ -57,7 +60,7 @@ describe('in the app', () => {
     const written = writeFile.mock.calls[0][0]
     // Compared as a boolean: a failed comparison of megabytes would print them.
     expect(written.data === node.Buffer.from(bytes).toString('base64')).toBe(true)
-    expect(written).toMatchObject({ path: 'rapor-ek.xlsx', directory: 'CACHE' })
+    expect(written).toMatchObject({ path: expect.stringMatching(/^[^/]+\/rapor-ek\.xlsx$/), directory: 'CACHE', recursive: true })
     expect(written).not.toHaveProperty('encoding')
     expect(share).toHaveBeenCalledExactlyOnceWith({ files: [uri] })
     expect(clicked).toEqual([])
@@ -67,12 +70,30 @@ describe('in the app', () => {
     await expect(saveFile(new Blob(['a']), 'x.csv')).rejects.toThrow(saveFailedMessage)
     expect(share).not.toHaveBeenCalled()
   })
-  it('rejects in Turkish when the share sheet is dismissed', async () => {
-    share.mockRejectedValueOnce(new Error('Share canceled'))
-    await expect(saveFile(new Blob(['a']), 'x.csv')).rejects.toThrow(saveFailedMessage)
+  it('deletes the written file only once the share is over', async () => {
+    await saveFile(new Blob(['a']), 'x.csv')
+    expect(steps).toEqual(['write', 'share', 'delete'])
+    expect(deleteFile).toHaveBeenCalledExactlyOnceWith({ path: writeFile.mock.calls[0][0].path, directory: 'CACHE' })
+  })
+  it('rejects in Turkish with the error of the share when the sheet is dismissed, and still deletes the file', async () => {
+    const canceled = new Error('Share canceled')
+    share.mockRejectedValueOnce(canceled)
+    deleteFile.mockRejectedValueOnce(new Error('no such file'))
+    const failure = await saveFile(new Blob(['a']), 'x.csv').catch((reason: unknown) => reason)
+    expect(failure).toMatchObject({ message: saveFailedMessage, cause: canceled })
+    expect(deleteFile).toHaveBeenCalledExactlyOnceWith({ path: writeFile.mock.calls[0][0].path, directory: 'CACHE' })
+  })
+  it('is saved even when the file cannot be deleted afterwards', async () => {
+    deleteFile.mockRejectedValueOnce(new Error('no such file'))
+    await expect(saveFile(new Blob(['a']), 'x.csv')).resolves.toBeUndefined()
+  })
+  it('writes each save to a folder of its own, so a second tap never deletes the file still being shared', async () => {
+    await Promise.all([saveFile(new Blob(['a']), 'x.csv'), saveFile(new Blob(['a']), 'x.csv')])
+    const paths = writeFile.mock.calls.map(([options]) => options.path)
+    expect(new Set(paths).size).toBe(2)
   })
   it('downloads as a browser does in an app build without the plugins', async () => {
-    vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true, isPluginAvailable: () => false })
+    vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
     await saveFile(new Blob(['a']), 'x.csv')
     expect(clicked).toHaveLength(1)
   })

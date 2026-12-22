@@ -7,10 +7,11 @@ type Methods = Record<string, (options?: Record<string, unknown>) => unknown>
 function stubShell(plugins: Record<string, Methods>, native = true) {
   vi.stubGlobal('Capacitor', {
     Plugins: plugins,
-    isNativePlatform: () => native,
-    isPluginAvailable: (name: string) => Object.prototype.hasOwnProperty.call(plugins, name)
+    isNativePlatform: () => native
   })
 }
+
+const method = () => undefined
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -21,19 +22,31 @@ describe('isNativeApp', () => {
 })
 
 describe('nativeHas', () => {
-  it('needs every plugin of the feature', () => {
-    stubShell({ Filesystem: {} })
+  it('needs every method of every plugin of the feature', () => {
+    const files = { writeFile: method, deleteFile: method }
+    stubShell({ Filesystem: files })
     expect(nativeHas('saveFile')).toBe(false)
-    stubShell({ Filesystem: {}, Share: {} })
+    stubShell({ Filesystem: { writeFile: method }, Share: { share: method } })
+    expect(nativeHas('saveFile')).toBe(false)
+    stubShell({ Filesystem: files, Share: { share: method } })
     expect(nativeHas('saveFile')).toBe(true)
+  })
+  it('tells apart two features of one plugin by their methods', () => {
+    stubShell({ RavenciaShell: { print: method, printHtml: method } })
+    expect(nativeHas('print')).toBe(true)
+    expect(nativeHas('biometric')).toBe(false)
+    stubShell({ RavenciaShell: { print: method, authenticate: method } })
+    expect(nativeHas('print')).toBe(false)
+    expect(nativeHas('biometric')).toBe(true)
   })
   it('is false in a browser', () => {
     expect(nativeHas('print')).toBe(false)
-    stubShell({ RavenciaShell: {} }, false)
+    stubShell({ RavenciaShell: { print: method, printHtml: method } }, false)
     expect(nativeHas('print')).toBe(false)
   })
-  it('has no barcode scanner while its plugin is not chosen', () => {
-    stubShell({ Filesystem: {}, Share: {}, RavenciaShell: {} })
+  it('is false for push and barcode, whose methods are not listed, even when their plugins are there', () => {
+    stubShell({ PushNotifications: { register: method }, '': { scan: method } })
+    expect(nativeHas('push')).toBe(false)
     expect(nativeHas('barcode')).toBe(false)
   })
 })
