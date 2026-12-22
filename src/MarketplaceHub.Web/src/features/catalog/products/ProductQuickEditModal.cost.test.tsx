@@ -14,6 +14,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { ProductQuickEditModal } from './ProductQuickEditModal'
 import type { Product } from '../shared'
 import { testProduct, testVariant } from '../../../test/product'
+import { waitFor } from '../../../test/render'
 
 // Maliyet in the products page's Toplu Düzenleme (owner, 19 Dec 2026): the panel's own unit cost, one box a variant like Stok,
 // written alone by Kaydet (POST /variants/cost-writes); nothing goes to a marketplace.
@@ -27,6 +28,8 @@ let container: HTMLDivElement
 let root: Root
 const calls: Array<{ path: string; body: { writes?: Array<{ variantId: string; expectedVersion: number; costPrice: number }> } }> = []
 const results: Array<[string, string, string]> = []
+// Uygula and Kaydet load the write module first: what they change is waited for, not read at once.
+const wait = (check: () => void) => waitFor(() => { check(); return true }, 4000)
 async function render(role?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (role) client.setQueryData(queryKeys.me(), { role })
@@ -49,7 +52,7 @@ const options = async () => { await click(trigger()); return Array.from(document
 async function pickCost() { await click(trigger()); await click(Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Maliyet'))!) }
 const costBox = (sku: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${sku} maliyet"]`)!
 const stepField = () => document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input[aria-label^="Maliyet"]')!
-const selectAll = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
+const selectAll = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await wait(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
 const footBar = () => document.body.querySelector('.rr-m-foot')
 const barButton = (label: string) => Array.from(footBar()!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === label)!
 const dialog = () => document.body.querySelector('[role="alertdialog"]')
@@ -104,20 +107,20 @@ describe('ProductQuickEditModal Maliyet value', () => {
     await chooseOperation('Yüzde Artır')
     await type(stepField(), '10')
     await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
-    await vi.waitFor(() => expect([costBox('SKU-v1').value, costBox('SKU-v2').value]).toEqual(['44,00', '110,00']))
+    await wait(() => expect([costBox('SKU-v1').value, costBox('SKU-v2').value]).toEqual(['44,00', '110,00']))
     expect(footBar()?.textContent).toContain('2 hücre taslak oldu')
     expect(calls).toEqual([])
     await chooseOperation('Tutar Azalt (₺)')
     await type(stepField(), '4')
     await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
-    await vi.waitFor(() => expect([costBox('SKU-v1').value, costBox('SKU-v2').value]).toEqual(['40,00', '106,00']))
+    await wait(() => expect([costBox('SKU-v1').value, costBox('SKU-v2').value]).toEqual(['40,00', '106,00']))
     await click(barButton('Kaydet'))
     expect(dialog()?.querySelector('h2')?.textContent).toBe('Maliyet Kaydedilsin mi?')
     expect(Array.from(dialog()!.querySelectorAll('p')).map(line => line.textContent)).toEqual(['1 varyantın maliyeti değişecek.', 'Pazaryerine bir şey gönderilmez.'])
     await click(dialogButton('Kaydet'))
-    expect(calls).toEqual([{ path: '/variants/cost-writes', body: { writes: [{ variantId: 'v2', expectedVersion: 4, costPrice: 106 }] } }])
-    expect(footBar()?.textContent).toContain('1 varyantın maliyeti kaydedildi')
-    expect(results.at(-1)?.[0]).toBe('Maliyet Kaydedildi')
+    await wait(() => expect(calls).toEqual([{ path: '/variants/cost-writes', body: { writes: [{ variantId: 'v2', expectedVersion: 4, costPrice: 106 }] } }]))
+    await wait(() => expect(footBar()?.textContent).toContain('1 varyantın maliyeti kaydedildi'))
+    await wait(() => expect(results.at(-1)?.[0]).toBe('Maliyet Kaydedildi'))
   })
 
   it('a typed cost writes a value; 0 and an emptied box are "not entered", a negative cost keeps Kaydet off', async () => {
@@ -130,7 +133,7 @@ describe('ProductQuickEditModal Maliyet value', () => {
     expect(costBox('SKU-v2').getAttribute('aria-invalid')).toBe('true')
     await type(costBox('SKU-v2'), '')
     await click(barButton('Kaydet')); await click(dialogButton('Kaydet'))
-    expect(calls.map(call => call.body.writes?.map(write => [write.variantId, write.costPrice]))).toEqual([[['v1', 0], ['v2', 0]]])
+    await wait(() => expect(calls.map(call => call.body.writes?.map(write => [write.variantId, write.costPrice]))).toEqual([[['v1', 0], ['v2', 0]]]))
   })
 
   it('a percent cannot move a variant that has no cost', async () => {
@@ -142,7 +145,7 @@ describe('ProductQuickEditModal Maliyet value', () => {
     await chooseOperation('Yüzde Artır')
     await type(stepField(), '10')
     await click(document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!)
-    await vi.waitFor(() => expect(costBox('SKU-v2').value).toBe('110,00'))
+    await wait(() => expect(costBox('SKU-v2').value).toBe('110,00'))
     expect(footBar()?.textContent).toContain('maliyet yok')
   })
 })
