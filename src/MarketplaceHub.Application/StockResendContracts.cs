@@ -83,7 +83,7 @@ public static class StockResendPolicy
     public const string PttAvmDraftSiblingMessage = "PttAVM ürünü taslak bir kartın varyantlarını da içeriyor; gönderilmedi.";
     public const string PttAvmRideAlongCode = "PTTAVM_RESEND_RIDE_ALONG_UNCONFIRMED";
     public const string PttAvmRideAlongMessage = "PttAVM ürünü seçmediğiniz kartların varyantlarını da içeriyor; onaylanmadığı için gönderilmedi.";
-    public const string PttAvmProductCodeMissingMessage = "PttAVM ürün kodu henüz eşleşmedi; PttAVM ürün eşleştirmesi bekleniyor, gönderilmedi.";
+    public const string PttAvmProductCodeMissingMessage = "Ürünün PttAVM ürün kodu panelde kayıtlı değil; stok ve fiyat değişiklikleri PttAVM'ye gönderilemiyor. Kod, Yayın Kontrolü ya da Platformdan Ürün Çek çalışınca yazılır.";
 
     public static string PttAvmSiblingRefusedMessage(IReadOnlyCollection<string> refusedSkus) =>
         $"Aynı PttAVM ürünündeki {string.Join(", ", refusedSkus.Take(3))}{(refusedSkus.Count > 3 ? $" ve {refusedSkus.Count - 3} varyant daha" : "")} gönderilemediği için PttAVM ürünü gönderilmedi.";

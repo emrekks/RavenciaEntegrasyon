@@ -131,7 +131,6 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
                               join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
                               from inventory in inventories.DefaultIfEmpty()
                               where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
-                                   && (isHepsiburada ? link.ExternalSku != null : isShopify || link.ExternalBarcode != null)
                                    && (variantId == null || offer.VariantId == variantId)
                                    && (productScope == null || productScope.Contains(variant.ProductId))
                                    && (resend == null || resend.Contains(offer.VariantId))
@@ -139,8 +138,20 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
                               select new { Offer = offer, Variant = variant, Inventory = inventory, Link = link }).ToListAsync(cancellationToken);
         foreach (var row in imported.Where(row => !publishedVariantIds.Contains(row.Variant.Id) && !listedVariantIds.Contains(row.Variant.Id)))
         {
-            // Hepsiburada needs the hbSku beside the merchant SKU; a link that holds the merchant SKU instead stays out.
-            if (isHepsiburada && !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)) continue;
+            // Hepsiburada needs the merchant SKU and the hbSku, Trendyol the barcode it holds: a link without them (kept before the
+            // codes were, or one that holds the merchant SKU as its id) stays out. With a change waiting it says so, never a silent skip.
+            var unaddressed = isHepsiburada ? row.Link.ExternalSku is null || !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)
+                : !isShopify && row.Link.ExternalBarcode is null;
+            if (unaddressed)
+            {
+                if (row.Inventory is { } waiting && ListingSendHold.Reason(scope.PlatformCode, row.Link, composer.saleOpening) is null
+                    && !MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)
+                    && (resend is not null || row.Offer.LastStockProjectionVersion != waiting.ProjectionVersion || row.Offer.LastPriceHash != StandardPriceHash(row.Offer)))
+                    scope.Invalid.Add(isHepsiburada
+                        ? new(row.Variant.Id, row.Variant.Sku, PriceStockOfferIssueCodes.HepsiburadaListingLinkRequired, HepsiburadaLinkRefusal(row.Variant.Sku))
+                        : new(row.Variant.Id, row.Variant.Sku, PriceStockOfferIssueCodes.TrendyolBarcodeMissing, $"'{row.Variant.Sku}' Trendyol'a barkodsuz bağlı; stok ve fiyat değişikliği gönderilmedi. Ürün eşleştirmesini çalıştırın."));
+                continue;
+            }
             if (row.Link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) composer.listingPending.Add(row.Variant.Sku);
             if (SaleClosed(row.Link, row.Variant) || MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)) { skippedByHealth++; continue; }
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
@@ -153,6 +164,8 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         if (missingInventory.Count == rows.Count) return StageOutcome.Stop(MissingInventory(missingInventory));
         return StageOutcome.Continue(new StandardRows(rows, missingInventory));
     }
+
+    private static string HepsiburadaLinkRefusal(string sku) => $"'{sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.";
 
     // One row of a Trendyol, Hepsiburada or Shopify build: a line added, the row settled or left out (Skip), or the build refused
     // (Stop, a send from the panel only).
@@ -178,7 +191,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // The merchant SKU is the panel SKU unless Hepsiburada itself reported it (an import read it back).
         if (isHepsiburada && (string.IsNullOrWhiteSpace(row.MerchantSku) || !row.MarketplaceCodes && !string.Equals(row.MerchantSku, row.Variant.Sku, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(row.HepsiburadaSku)))
         {
-            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused)
+            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", HepsiburadaLinkRefusal(row.Variant.Sku), 409) is { } refused)
                 return BuildStep.Stop(refused);
             return BuildStep.Skip;
         }

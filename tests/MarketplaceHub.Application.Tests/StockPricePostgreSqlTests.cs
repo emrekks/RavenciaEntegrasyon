@@ -839,6 +839,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal(("QU2410121", "QU2410121"), (lines[singleVariant.Id].Barcode, lines[singleVariant.Id].ExternalVariantId));
         Assert.False(lines.ContainsKey(staleVariant.Id));
         Assert.DoesNotContain("/7101", draft.Value.PayloadJson, StringComparison.Ordinal);
+        // The one left out is named with its reason; its change waited without a word before (scan of 22 Dec 2026, 24-1).
+        Assert.Equal((staleVariant.Id, PriceStockOfferIssueCodes.PttAvmProductCodeMissing), Assert.Single(draft.Value.InvalidOffers.Select(x => (x.VariantId, x.Code))));
     }
 
     // A PTT AVM model variant that cannot be named (no colour or size), and a model whose variant stocks add up to more
@@ -917,7 +919,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.ChannelOffers.AddRange(NewOffer(tenant, trendyol, variant), NewOffer(tenant, trendyol, withoutCodes));
             seed.MarketplaceVariantLinks.AddRange(
                 new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, ExternalId = "777001", ExternalBarcode = "TY-BARKOD-1", ExternalSku = "TY-STOK-1" },
-                // Linked before the codes were kept: nothing to address it by until the next import.
+                // Linked before the codes were kept: nothing to address it by until the next import, and the build says so.
                 new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = withoutCodes.Id, ExternalId = "777002" });
             await seed.SaveChangesAsync();
         }
@@ -929,6 +931,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var line = Assert.Single(draft.Value!.Lines);
         Assert.Equal(variant.Id, line.VariantId);
         Assert.Equal("TY-BARKOD-1", line.Barcode);
+        // It was left out without a word before (scan of 22 Dec 2026, 24-1): its waiting change names the missing barcode.
+        Assert.Equal((withoutCodes.Id, PriceStockOfferIssueCodes.TrendyolBarcodeMissing), Assert.Single(draft.Value.InvalidOffers.Select(x => (x.VariantId, x.Code))));
     }
 
     // Shopify addresses a variant by its own id: an imported variant without a barcode is still sent, keyed by it.

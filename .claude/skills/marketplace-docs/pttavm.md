@@ -210,3 +210,6 @@ PTTAVM_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORD
   other colour card holds PTT AVM variant links; the rest wait for the next import's evidence).
 - Family publication adds the model link's barcode to the parent-barcode check (can only stop a send); price/stock of a
   card without its own link goes under the model link's barcode before the model-code rule (`TrendyolWriteComposers`).
+- The approval writes the family's parent barcode (from the create request) as the product link's ExternalCode; a link without
+  one is filled by the listing scan when PTT AVM's `Barkod` for that `UrunId` equals the panel's own succeeded create request
+  (`PttAvmCreatedProductCodes`, 23 Dec 2026: five panel-opened families, 137 variants, had sent no stock or price since opening).

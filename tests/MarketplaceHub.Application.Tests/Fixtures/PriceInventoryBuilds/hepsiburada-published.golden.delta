@@ -15,7 +15,14 @@
 +      "DraftInvalidOffers": null,
 +      "PttAvmPartial": null,
 +      "PttAvmMixedPrices": null,
-+      "InvalidOffers": [],
++      "InvalidOffers": [
++        {
++          "VariantId": "variant-HP-D",
++          "Sku": "HP-D",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-D' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        }
++      ],
 +      "ListingPendingSkus": [],
 +      "FirstPricesHeld": [],
 +      "Statements": [
@@ -27,11 +34,20 @@
 +      ],
 +      "ClockReads": 0
 +    },
-@ 3-28 "manual-bulk"→"resend-fulfilled"  Steps[1]
+@ 3-35 "manual-bulk"→"resend-fulfilled"  Steps[1]
 =4
 ~        "Code": "NO_EXTERNAL_CHANGES",
 ~        "Message": "Pazaryerine gönderilecek yeni fiyat veya stok değişikliği yok.",
-=20
+=8
+~      "InvalidOffers": [],
+-        {
+-          "VariantId": "variant-HP-D",
+-          "Sku": "HP-D",
+-          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
+-          "Message": "'HP-D' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
+-        }
+-      ],
+=11
 +    {
 +      "Build": "resend-fulfilled-price",
 +      "Succeeded": true,
@@ -58,7 +74,7 @@
 +          "PriceHeld": false,
 +          "StockHeld": false
 +        },
-@ 61-80 "E"→"F"  Steps[2].Lines[1]
+@ 68-87 "E"→"F"  Steps[2].Lines[1]
 =3
 ~          "Barcode": "8690000000260",
 =6
@@ -75,11 +91,11 @@
 +      "InvalidOffers": [],
 +      "ListingPendingSkus": [],
 +      "FirstPricesHeld": [],
-@ 46-52  Steps[2].Statements
+@ 53-59  Steps[2].Statements
 =7
 +      "ClockReads": 0
 +    },
-@ 55-117 "resend-fulfilled-price"→"automatic"  Steps[3]
+@ 62-124 "resend-fulfilled-price"→"automatic"  Steps[3]
 =4
 ~      "Payload": "{\"merchantId\":\"store-golden\",\"items\":[{\"hepsiburadaSku\":\"HBV00000HPAGOLD\",\"merchantSku\":\"HP-A\",\"price\":120.00,\"availableStock\":5},{\"hepsiburadaSku\":\"HBV00000HPEGOLD\",\"merchantSku\":\"HP-E\",\"price\":120.00}]}",
 =2
@@ -101,6 +117,12 @@
 =9
 ~      "DraftInvalidOffers": [
 +        {
++          "VariantId": "variant-HP-D",
++          "Sku": "HP-D",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-D' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        },
++        {
 +          "VariantId": "variant-HP-B",
 +          "Sku": "HP-B",
 +          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
@@ -115,6 +137,12 @@
 +      ],
 =2
 ~      "InvalidOffers": [
++        {
++          "VariantId": "variant-HP-D",
++          "Sku": "HP-D",
++          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
++          "Message": "'HP-D' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++        },
 +        {
 +          "VariantId": "variant-HP-B",
 +          "Sku": "HP-B",
@@ -132,8 +160,8 @@
 ~        "SELECT catalog.products",
 +        "UPDATE inventory.channel_offers"
 =3
-@ 118-207 "automatic"→"automatic-again"  Steps[4]
-=85
+@ 125-226 "automatic"→"automatic-again"  Steps[4]
+=97
 ~        "SELECT catalog.products"
 -        "UPDATE inventory.channel_offers"
 =2
@@ -232,7 +260,7 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 367-390  Tables[ChannelOffer].Rows[1]
+@ 398-421  Tables[ChannelOffer].Rows[1]
 =4
 ~          "Id": "offer-HP-B",
 =2
@@ -240,21 +268,21 @@
 =11
 ~          "VariantId": "variant-HP-B",
 =4
-@ 391-414 "B"→"C"  Tables[ChannelOffer].Rows[2]
+@ 422-445 "B"→"C"  Tables[ChannelOffer].Rows[2]
 =7
 ~          "LastSentCode": "8690000000230",
 =16
-@ 391-414 "B"→"D"  Tables[ChannelOffer].Rows[3]
+@ 422-445 "B"→"D"  Tables[ChannelOffer].Rows[3]
 =7
 ~          "LastSentCode": "8690000000240",
 =16
-@ 391-414 "B"→"E"  Tables[ChannelOffer].Rows[4]
+@ 422-445 "B"→"E"  Tables[ChannelOffer].Rows[4]
 =7
 ~          "LastSentCode": "8690000000250",
 =3
 ~          "LastStockProjectionVersion": 2,
 =12
-@ 391-414 "B"→"F"  Tables[ChannelOffer].Rows[5]
+@ 422-445 "B"→"F"  Tables[ChannelOffer].Rows[5]
 =7
 ~          "LastSentCode": "8690000000260",
 =3
@@ -281,19 +309,19 @@
 +          "VariantId": "variant-HP-A",
 +          "Version": 1
 +        },
-@ 516-529  Tables[InventoryItem].Rows[1]
+@ 547-560  Tables[InventoryItem].Rows[1]
 =2
 ~          "Id": "inventory-HP-B",
 =8
 ~          "VariantId": "variant-HP-B",
 =2
-@ 530-543 "B"→"C"  Tables[InventoryItem].Rows[2]
+@ 561-574 "B"→"C"  Tables[InventoryItem].Rows[2]
 =14
-@ 530-543 "B"→"D"  Tables[InventoryItem].Rows[3]
+@ 561-574 "B"→"D"  Tables[InventoryItem].Rows[3]
 =14
-@ 558-571 "D"→"E"  Tables[InventoryItem].Rows[4]
+@ 589-602 "D"→"E"  Tables[InventoryItem].Rows[4]
 =14
-@ 572-585 "E"→"F"  Tables[InventoryItem].Rows[5]
+@ 603-616 "E"→"F"  Tables[InventoryItem].Rows[5]
 =13
 ~        }
 +      ]
@@ -312,11 +340,11 @@
 +          "VariantId": "variant-HP-A",
 +          "Version": 1
 +        },
-@ 605-615 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
+@ 636-646 "A"→"B"  Tables[MarketplaceListingState].Rows[1]
 =1
 ~          "ActualStatus": "LIVE",
 =9
-@ 616-626 "B"→"C"  Tables[MarketplaceListingState].Rows[2]
+@ 647-657 "B"→"C"  Tables[MarketplaceListingState].Rows[2]
 =10
 ~        }
 +      ]
@@ -346,7 +374,7 @@
 +          "VariantId": "variant-HP-A",
 +          "Version": 1
 +        },
-@ 643-664 "8690000000210"→"8690000000230"  Tables[MarketplaceVariantLink].Rows[1]
+@ 674-695 "8690000000210"→"8690000000230"  Tables[MarketplaceVariantLink].Rows[1]
 =3
 ~          "ExternalId": "HBV00000HPCGOLD",
 ~          "ExternalSku": null,
@@ -355,7 +383,7 @@
 =9
 ~          "VariantId": "variant-HP-C",
 =2
-@ 665-686 "8690000000230"→"8690000000240"  Tables[MarketplaceVariantLink].Rows[2]
+@ 696-717 "8690000000230"→"8690000000240"  Tables[MarketplaceVariantLink].Rows[2]
 =3
 ~          "ExternalId": "HP-D",
 ~          "ExternalSku": "HP-D",
@@ -364,7 +392,7 @@
 =9
 ~          "VariantId": "variant-HP-D",
 =2
-@ 687-708 "8690000000240"→"8690000000250"  Tables[MarketplaceVariantLink].Rows[3]
+@ 718-739 "8690000000240"→"8690000000250"  Tables[MarketplaceVariantLink].Rows[3]
 =3
 ~          "ExternalId": "HBV00000HPEGOLD",
 ~          "ExternalSku": "HP-E",
@@ -374,7 +402,7 @@
 =9
 ~          "VariantId": "variant-HP-E",
 =2
-@ 709-730 "8690000000250"→"8690000000260"  Tables[MarketplaceVariantLink].Rows[4]
+@ 740-761 "8690000000250"→"8690000000260"  Tables[MarketplaceVariantLink].Rows[4]
 =3
 ~          "ExternalId": "HBV00000HPFGOLD",
 ~          "ExternalSku": "HP-F",
@@ -440,7 +468,7 @@
 +        }
 +      ]
 +    },
-@ 780-808 "Product"→"ProductModel"  Tables[ProductModel]
+@ 811-839 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -482,7 +510,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 838-860 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
+@ 869-891 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-HP-B",
 =2
@@ -492,7 +520,7 @@
 ~          "SkuNormalized": "HP-B",
 ~          "SortOrder": 2,
 =7
-@ 861-883 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
+@ 892-914 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-HP-C",
 =2
@@ -502,7 +530,7 @@
 ~          "SkuNormalized": "HP-C",
 ~          "SortOrder": 3,
 =7
-@ 884-906 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
+@ 915-937 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-HP-D",
 =2
@@ -512,7 +540,7 @@
 ~          "SkuNormalized": "HP-D",
 ~          "SortOrder": 4,
 =7
-@ 907-929 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
+@ 938-960 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-HP-E",
 =2
@@ -522,7 +550,7 @@
 ~          "SkuNormalized": "HP-E",
 ~          "SortOrder": 5,
 =7
-@ 930-952 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
+@ 961-983 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-HP-F",
 =2

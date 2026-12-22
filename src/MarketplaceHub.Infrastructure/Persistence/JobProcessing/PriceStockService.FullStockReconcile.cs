@@ -263,7 +263,7 @@ internal sealed partial class PriceStockService
             FullStockReconcileRuns.AddExcluded(run, withheld);
             (composer, build) = await BuildFullStockBatchAsync(round, settings, variantIds, held, cancellationToken);
         }
-        foreach (var invalid in composer.InvalidOffers)
+        foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         run.Cursor += batch.Count; run.ProcessedCount += allVariants.Length; run.UpdatedAt = now; run.BumpVersion();
         // What the composer left out of the batch for its own reasons is an exclusion, never missing (PTT AVM's held

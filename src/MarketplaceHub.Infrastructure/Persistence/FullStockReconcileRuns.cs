@@ -151,6 +151,9 @@ internal static class FullStockReconcileRuns
         "CHANNEL_OFFER_INVALID" => "Teklifin fiyatı, para birimi ya da kodu pazaryerinin kabul etmediği biçimde.",
         "HEPSIBURADA_LISTING_LINK_REQUIRED" => "Hepsiburada SKU eşleşmesi eksik.",
         "PAZARAMA_BARCODE_INVALID" => "Pazarama barkodu boş ya da çok uzun.",
+        PriceStockOfferIssueCodes.PttAvmProductCodeMissing => "PttAVM ürün kodu panelde kayıtlı değil.",
+        PriceStockOfferIssueCodes.N11StockCodeMissing => "N11 stok kodu yok.",
+        PriceStockOfferIssueCodes.TrendyolBarcodeMissing => "Trendyol barkodu yok.",
         _ => code
     };
 

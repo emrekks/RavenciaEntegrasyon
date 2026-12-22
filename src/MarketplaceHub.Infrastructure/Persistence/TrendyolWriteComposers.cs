@@ -28,7 +28,12 @@ internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJso
     public IReadOnlyList<Guid>? ModelFirstPriceHolds { get; init; }
 }
 
-internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message);
+// IssueVariantId: several offers left out for one shared reason keep one issue, on this variant (null: the offer's own).
+internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? IssueVariantId = null)
+{
+    internal bool HoldsIssue => IssueVariantId is null || IssueVariantId == VariantId;
+}
 
 // What a price and stock build is for (PriceInventoryComposer.BuildAsync; P7 of the 9 Dec 2026 review gathered its fifteen
 // parameters here). Every option defaults to what the parameter it replaced defaulted to (null or false), so a call that
@@ -382,8 +387,13 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             var (listPrice, salePrice) = (desired.ListPrice, desired.SalePrice);
             var priceKnown = desired.PriceKnown;
             // An n11 product read without a stock code is linked as "n11:{productId}"; n11 takes price and stock by
-            // stock code only, so it cannot be addressed and stays out.
-            if (row.StockCode.StartsWith("n11:", StringComparison.Ordinal)) continue;
+            // stock code only, so it cannot be addressed and stays out; with a change waiting it says so.
+            if (row.StockCode.StartsWith("n11:", StringComparison.Ordinal))
+            {
+                if (force || row.Offer.LastStockProjectionVersion != row.Inventory!.ProjectionVersion || row.Offer.LastPriceHash != N11PriceHash(row.Offer))
+                    invalid.Add(new(row.Variant.Id, row.Variant.Sku, PriceStockOfferIssueCodes.N11StockCodeMissing, $"'{row.Variant.Sku}' N11'de stok kodu olmadan bağlı; stok ve fiyat değişikliği gönderilmedi. N11'deki ürüne stok kodu yazıp ürün eşleştirmesini çalıştırın."));
+                continue;
+            }
             var quantity = desired.Quantity;
             var priceHash = N11PriceHash(row.Offer);
             observations?.Desired(row.Offer, row.StockCode.Trim(), desired, row.Inventory!.ProjectionVersion, priceHash);

@@ -121,7 +121,11 @@ internal sealed class ListingVerificationService(
             if (!observe) await OwnCreatedListingLinks.LinkAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, fetchedAt, cancellationToken);
             // An observing run records only when a code was seen; it heals nothing.
             await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt, recordsCreated: OwnCreatedListingLinks.Supports(connection.PlatformCode));
-            if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, fetchedAt, cancellationToken);
+            if (connection.PlatformCode == PlatformCodes.PttAvm)
+            {
+                await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, fetchedAt, cancellationToken);
+                if (!observe) await PttAvmCreatedProductCodes.FillAsync(db, tenantId, connectionId, page.Items, cancellationToken);
+            }
             // The scan reads every listing, so the products it matched get their listing profile as a product sync gives
             // it (ImportedListingProfiles: local rows only, states UNKNOWN). Without this only the products a sync happened
             // to read since 6 Nov 2026 had one, and the update refused every other linked card (live 9 Nov 2026: 914 of

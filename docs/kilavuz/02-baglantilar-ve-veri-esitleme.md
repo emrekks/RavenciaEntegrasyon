@@ -505,7 +505,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
+  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). Pazaryeri kodu eksik olduğu için
+  gönderilemeyen değişiklik sessizce geçilmez, sorun kaydı açar ve bekler (`PriceStockOfferIssueCodes`): PttAVM'de varyantlı
+  ürünün ürün kodu yoksa ürün başına bir kayıt, N11'de stok kodu, Trendyol'da barkod ve Hepsiburada'da hbSku eksikse varyant başına bir kayıt.
+  PttAVM ürün kodunu onay kontrolü açma isteğinden yazar; kodsuz kalan bağa, PttAVM listesi ile panelin başarılı açma isteği
+  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.

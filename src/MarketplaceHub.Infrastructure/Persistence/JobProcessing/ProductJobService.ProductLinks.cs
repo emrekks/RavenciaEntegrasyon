@@ -6,10 +6,17 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class ProductJobService
 {
-    internal async Task UpsertMarketplaceProductLink(Guid tenantId, Guid connectionId, Guid productId, string externalProductId, CancellationToken cancellationToken)
+    // externalCode: the parent barcode a PTT AVM family's create request named (null elsewhere). PTT AVM takes a product with
+    // variants' price and stock by it alone, so a link without one gets it here; a code already kept is never replaced.
+    internal async Task UpsertMarketplaceProductLink(Guid tenantId, Guid connectionId, Guid productId, string externalProductId, string? externalCode, CancellationToken cancellationToken)
     {
         var productLink = await db.MarketplaceProductLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
-        if (productLink is null) db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalProductId, Version = 1 });
+        if (productLink is null) db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalProductId, ExternalCode = externalCode, Version = 1 });
+        else if (externalCode is not null && string.IsNullOrWhiteSpace(productLink.ExternalCode) && string.Equals(productLink.ExternalId, externalProductId, StringComparison.Ordinal))
+        {
+            productLink.ExternalCode = externalCode;
+            productLink.BumpVersion();
+        }
     }
 
     // A Trendyol placeholder link (the unapproved list's model code) takes the approved content's id, or is dropped when

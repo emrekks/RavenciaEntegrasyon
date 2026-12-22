@@ -264,7 +264,11 @@ public static class PriceStockOfferIssueCodes
     public const string ChannelOfferInvalid = "CHANNEL_OFFER_INVALID";
     public const string HepsiburadaListingLinkRequired = "HEPSIBURADA_LISTING_LINK_REQUIRED";
     public const string PazaramaBarcodeInvalid = "PAZARAMA_BARCODE_INVALID";
-    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid];
+    // A PttAVM product with variants whose product code the panel does not hold: one issue per product, on its first variant.
+    public const string PttAvmProductCodeMissing = "PTTAVM_PRODUCT_CODE_MISSING";
+    public const string N11StockCodeMissing = "N11_STOCK_CODE_MISSING";
+    public const string TrendyolBarcodeMissing = "TRENDYOL_BARCODE_MISSING";
+    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing, N11StockCodeMissing, TrendyolBarcodeMissing];
     public static bool IsOfferProblem(string? code) => code is not null && All.Contains(code);
 }
 
