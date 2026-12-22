@@ -97,7 +97,7 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
     <section className="rv-auth-stage" aria-label={ariaLabel}>
       <div className="auth-focus-column">
         <div className="rv-auth-hero-brand">
-          <BrandSymbol size={256} className="rv-auth-hero-symbol" />
+          <BrandSymbol large className="rv-auth-hero-symbol" />
           <BrandWordmark className="rv-auth-hero-wordmark" />
         </div>
         <div className="rv-auth-login-shell">

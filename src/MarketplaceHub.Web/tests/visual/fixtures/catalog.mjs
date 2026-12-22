@@ -6,7 +6,7 @@
 // read its platform from the id when they can and fall back to a neutral answer otherwise.
 
 const img = {
-  symbol: '/pack/brand/ravencia-symbol-256.webp',
+  symbol: '/pack/brand/ravencia-symbol-light.svg',
   wordmark: '/pack/brand/ravencia-wordmark-light.webp',
   trendyol: '/platforms/trendyol.webp',
   hepsiburada: '/platforms/hepsiburada.webp',
