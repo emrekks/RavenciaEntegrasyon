@@ -213,13 +213,15 @@ jobs:
           set -Eeuo pipefail
           xcrun altool --upload-app -f "$RUNNER_TEMP/signed/App.ipa" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 
-      - name: Revoke the certificate of this run
-        if: always() && inputs.temporary_certificate
+      # Also after a failure or a cancel. Red when something is left in the Apple account; the line says what to remove by hand.
+      - name: Revoke the certificate of this run and delete the keys
+        if: always()
+        timeout-minutes: 5
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" node mobile/scripts/temporary-certificate.mjs revoke "$RUNNER_TEMP/signed/certificate"
-
-      - name: Delete the key files
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/signed/certificate" "$RUNNER_TEMP/signed/signing.keychain-db"
+        run: |
+          status=0
+          KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" node mobile/scripts/temporary-certificate.mjs revoke "$RUNNER_TEMP/signed/certificate" || status=1
+          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/signed/certificate" "$RUNNER_TEMP/signed/signing.keychain-db"
+          exit "$status"

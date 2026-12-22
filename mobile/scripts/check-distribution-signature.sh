@@ -26,28 +26,34 @@ for part in "${parts[@]}"; do
   if grep -q '^Signature=adhoc' "$work/signature"; then fail "$name is signed ad hoc."; fi
   grep -qxF "TeamIdentifier=$TEAM_ID" "$work/signature" || fail "$name is not signed by the team."
 
-  # App Store Connect checks the signature against the requirement written in it (error 90035).
   if codesign --verify --strict "$part" > "$work/verify" 2>&1; then
-    echo "The signature is valid and satisfies its own requirement."
+    echo "codesign --verify --strict: valid."
   else
     fail "$name: codesign --verify says: $(sed 's/^.*: //' "$work/verify" | tr '\n' ';')"
   fi
+  # App Store Connect also holds the signature against the requirement written in it, byte by byte (error 90035); the codesign of
+  # macOS does not mind a name that is written composed in one and decomposed in the other.
   codesign -d -r- "$part" > "$work/requirement" 2>/dev/null || true
   rm -f "$work"/codesign*
   (cd "$work" && codesign -d --extract-certificates "$part" 2>/dev/null) || true
-  node - "$work/requirement" "$work/codesign0" <<'JS' 2>/dev/null || echo "The requirement could not be read."
+  node - "$work/requirement" "$work/codesign0" <<'JS' 2>/dev/null || fail "$name: the name in the requirement is not, byte by byte, the one on the certificate, or could not be read."
 const { X509Certificate } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const requirement = readFileSync(process.argv[2], 'utf8')
 const subject = /subject\.CN\] = (?:"((?:[^"\\]|\\.)*)"|0x([0-9a-fA-F]+))/
 console.log('Requirement: ' + requirement.trim().replace(subject, 'subject.CN] = (name hidden)'))
 const written = subject.exec(requirement)
+if (!requirement.includes('designated => ')) process.exit(1)
 const held = /^CN=(.*)$/m.exec(new X509Certificate(readFileSync(process.argv[3])).subject)?.[1]
 const form = text => (/^[\x00-\x7f]*$/.test(text) ? 'ASCII only' : text === text.normalize('NFC') ? 'composed (NFC)' : 'decomposed (NFD)')
-if (held) console.log(`Name on the certificate: ${form(held)}.`)
-if (written && held) {
+if (!held) process.exit(1)
+console.log(`Name on the certificate: ${form(held)}.`)
+if (written) {
   const name = written[2] ? Buffer.from(written[2], 'hex').toString('utf8') : written[1]
   console.log(`Name in the requirement: ${form(name)}; same bytes: ${name === held}; same letters: ${name.normalize('NFC') === held.normalize('NFC')}.`)
+  if (name !== held) process.exit(1)
+} else if (requirement.includes('subject.CN')) {
+  process.exit(1)
 }
 JS
 done

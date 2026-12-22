@@ -92,7 +92,7 @@ else
     local app="$folder/plain/ipa/Payload/App.app" made="$folder/certificate" keychain="$folder/signing.keychain-db" password identity part
     node "$scripts/temporary-certificate.mjs" create "$made" "$bundle" || return 1
     password="$(openssl rand -hex 24)"
-    security create-keychain -p "$password" "$keychain" || return 1
+    (umask 077 && security create-keychain -p "$password" "$keychain") || return 1
     security unlock-keychain -p "$password" "$keychain" || return 1
     security import "$made/key.pem" -k "$keychain" -T /usr/bin/codesign || return 1
     security import "$made/certificate.cer" -k "$keychain" -T /usr/bin/codesign || return 1
