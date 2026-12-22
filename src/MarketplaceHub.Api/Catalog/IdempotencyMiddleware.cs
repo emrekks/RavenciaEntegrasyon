@@ -369,10 +369,6 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             .SetProperty(x => x.ResponseLocation, record.ResponseLocation), CancellationToken.None);
     }
 
-    // The record could not be written. Npgsql's own exceptions are DbExceptions, but EF wraps a transient one (a dropped connection,
-    // a timeout) in an InvalidOperationException, which would take the place of the endpoint's own error.
-    private static bool IsStoreFailure(Exception exception) => exception is DbException or TimeoutException or OperationCanceledException || exception is InvalidOperationException { InnerException: DbException };
-
     private static async Task ForgetAsync(HeldRequest held, ApiIdempotencyRecord record)
     {
         held.Db.ChangeTracker.Clear();
@@ -380,9 +376,13 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         {
             await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS").ExecuteDeleteAsync(CancellationToken.None);
         }
-        catch (Exception exception) when (IsStoreFailure(exception))
+        catch (DbException)
         {
             // The expiry sweep turns a row that could not be removed into an unknown outcome later.
+        }
+        catch (InvalidOperationException)
+        {
+            // EF's form of a dropped connection or a timeout: it must not take the place of the endpoint's own error either.
         }
     }
 
@@ -397,11 +397,15 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS")
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "UNKNOWN").SetProperty(x => x.ExpiresAt, expiresAt), CancellationToken.None);
         }
-        catch (Exception exception) when (IsStoreFailure(exception))
+        catch (DbException)
         {
             // Preserve the endpoint's original response/exception. The row
             // remains IN_PROGRESS when this durable recovery marker itself
             // cannot be written and will be retried by the expiry sweep.
+        }
+        catch (InvalidOperationException)
+        {
+            // EF's form of a dropped connection or a timeout, as in ForgetAsync.
         }
     }
 }
