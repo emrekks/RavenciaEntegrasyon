@@ -285,7 +285,7 @@ public static class UserManagementEndpoints
         await users.ResetAccessFailedCountAsync(user);
         // The user store saved the row; read it again before changing it.
         await db.Entry(user).ReloadAsync(http.RequestAborted);
-        user.ForcePasswordChange = true; user.SessionVersion++; user.UpdatedAt = now;
+        user.ForcePasswordChange = true; user.PasswordChangedAt = now; user.SessionVersion++; user.UpdatedAt = now;
         var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
         // The user's phones stop with the old password, in every workspace.
         await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, http.RequestAborted);

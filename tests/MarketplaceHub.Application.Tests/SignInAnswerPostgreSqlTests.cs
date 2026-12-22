@@ -26,7 +26,45 @@ public sealed class SignInAnswerPostgreSqlTests(ApiEndToEndFixture fixture) : IC
             Assert.Equal((state, oneTime), (answer.GetProperty("state").GetString(), answer.GetProperty("mustChangePassword").GetBoolean()));
             var refused = await SignInAsync(email, "Wrong-Password#2026", HttpStatusCode.Unauthorized);
             Assert.False(refused.TryGetProperty("mustChangePassword", out _));
+            Assert.False(refused.TryGetProperty("passwordChangedAt", out _));
         }
+    }
+
+    [PostgreSqlFact]
+    public async Task TheTimeOfTheLastPasswordChangeIsNamed_ByEveryWayAPasswordIsSet()
+    {
+        var email = $"changed-{fixture.Run}@example.invalid".ToLowerInvariant();
+        await CreateUserAsync(email, authenticator: false, oneTimePassword: false);
+        // Not known until the password changes for the first time.
+        Assert.Equal(JsonValueKind.Null, (await SignInAsync(email, ApiEndToEndFixture.Password, HttpStatusCode.OK)).GetProperty("passwordChangedAt").ValueKind);
+
+        const string next = "Yeni-Deneme#2026-kisi";
+        var start = DateTimeOffset.UtcNow.AddSeconds(-1);
+        using (var client = fixture.Host!.ClientFromOwnNetwork())
+        {
+            var csrf = await fixture.Host.CsrfAsync(client);
+            using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email, password = ApiEndToEndFixture.Password }));
+            using var change = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = next }));
+            Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        }
+        var changed = (await SignInAsync(email, next, HttpStatusCode.OK)).GetProperty("passwordChangedAt").GetDateTimeOffset();
+        Assert.InRange(changed, start, DateTimeOffset.UtcNow);
+
+        Guid userId;
+        await using (var scope = fixture.Host.Services.CreateAsyncScope())
+            userId = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+        var (admin, adminCsrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
+        string temporary;
+        using (admin)
+        using (adminSignIn)
+        using (var reset = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/settings/users/{userId}/password-reset", adminCsrf, new { password = ApiEndToEndFixture.Password })))
+        {
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            temporary = (await reset.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("temporaryPassword").GetString()!;
+        }
+        var answer = await SignInAsync(email, temporary, HttpStatusCode.OK);
+        Assert.True(answer.GetProperty("mustChangePassword").GetBoolean());
+        Assert.InRange(answer.GetProperty("passwordChangedAt").GetDateTimeOffset(), changed.AddTicks(1), DateTimeOffset.UtcNow);
     }
 
     private async Task<JsonElement> SignInAsync(string email, string password, HttpStatusCode expected)

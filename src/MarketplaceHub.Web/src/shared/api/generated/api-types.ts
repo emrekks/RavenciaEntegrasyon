@@ -5763,6 +5763,7 @@ export type SignInSessionView = {
 export type SignInView = {
   state: string
   mustChangePassword: boolean
+  passwordChangedAt?: null | string
 }
 
 export type SizeChartGenerated = {

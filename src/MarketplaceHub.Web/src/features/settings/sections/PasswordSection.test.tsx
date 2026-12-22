@@ -173,7 +173,7 @@ describe('after the change', () => {
     server.onChange = null
     submit()
     await waitFor(() => !dialog())
-    expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@example.invalid', password: next, changed: true }]])
+    expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@example.invalid', password: next, changed: true, changedAt: null }]])
   })
 })
 

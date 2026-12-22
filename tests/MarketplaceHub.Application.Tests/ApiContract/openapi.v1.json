@@ -56904,6 +56904,13 @@
           },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "passwordChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

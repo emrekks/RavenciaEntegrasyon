@@ -142,9 +142,9 @@ describe('signing in', () => {
     it.each(['ACTIVE', 'MFA_CHALLENGE'])('hands the accepted password over once (%s) and keeps it nowhere', async state => {
       // A refusal of the shell stays unseen.
       savePassword.mockRejectedValueOnce(new Error('no'))
-      const host = await signIn({ status: 200, body: { state, mustChangePassword: false } }, { status: 200, body: { ...active, state } })
+      const host = await signIn({ status: 200, body: { state, mustChangePassword: false, passwordChangedAt: '2026-12-22T10:00:00+00:00' } }, { status: 200, body: { ...active, state } })
       await waitFor(() => state === 'ACTIVE' ? shell(host) : host.querySelector('#mfa-code'))
-      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'gizli-parola', changed: false }]])
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'gizli-parola', changed: false, changedAt: Date.UTC(2026, 11, 22, 10) }]])
       expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) + document.documentElement.outerHTML).not.toContain('gizli-parola')
     })
     it('hands nothing over when the password is refused', async () => {
@@ -167,7 +167,7 @@ describe('signing in', () => {
       for (const id of ['current-password', 'new-password', 'confirm-password']) host.querySelector<HTMLInputElement>('#' + id)!.value = 'Yeni-Parola-1234'
       submit(field.form!)
       await waitFor(() => savePassword.mock.calls.length === 1)
-      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'Yeni-Parola-1234', changed: true }]])
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'Yeni-Parola-1234', changed: true, changedAt: null }]])
     })
   })
 
@@ -449,6 +449,14 @@ describe('a session that ends while the panel is open', () => {
   // It now stays where it is (not mounted afresh) behind a window that signs in again and continues the work.
   it('keeps the workspace behind an Oturum Doldu window and continues it after signing in again', async () => {
     server.me = [{ status: 200, body: active }]
+    const savePassword = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { savePassword } }, isNativePlatform: () => true })
+    const fetchMock = vi.mocked(fetch)
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => {
+      const answer = await original(url, init)
+      return url === '/api/v1/auth/login' ? reply({ status: 200, body: { state: 'ACTIVE', mustChangePassword: false, passwordChangedAt: null } }) : answer
+    })
     const { host } = mount()
     const workspace = await waitFor(() => shell(host))
     // Something typed into the open page, not saved: it is only in the page's memory.
@@ -469,6 +477,8 @@ describe('a session that ends while the panel is open', () => {
     await waitFor(() => document.querySelector('.rv-session-expired') === null)
     const login = server.calls.find(call => call.url === '/api/v1/auth/login' && call.method === 'POST')
     expect(JSON.parse(login!.body!)).toMatchObject({ email: active.email, tenantId: active.tenantId })
+    // In the iOS app the password goes to iOS's "save password?" question here too: a password changed elsewhere ended this session.
+    expect(savePassword.mock.calls).toEqual([[{ user: active.email, password: 'test-only-value', changed: false, changedAt: null }]])
     // the same workspace, with what was typed into it
     expect(shell(host)).toBe(workspace)
     expect(draft.value).toBe('kaydedilmemiş not')

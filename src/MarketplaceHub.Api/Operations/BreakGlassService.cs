@@ -49,6 +49,7 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         // ResetPasswordAsync saved the user through the user store; read the row again before changing it.
         await db.Entry(user).ReloadAsync(cancellationToken);
         user.ForcePasswordChange = true;
+        user.PasswordChangedAt = now;
         user.SessionVersion++;
         user.UpdatedAt = now;
         await db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetPasswordAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked)

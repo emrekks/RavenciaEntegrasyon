@@ -204,7 +204,7 @@ export function ChangePassword() {
     }
     try {
       await api('/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: data.get('current'), newPassword: data.get('next') }) })
-      offerPasswordToPhone(client.getQueryData<Me>(queryKeys.me())?.email ?? '', String(data.get('next')), true)
+      offerPasswordToPhone(client.getQueryData<Me>(queryKeys.me())?.email ?? '', String(data.get('next')), { changed: true })
       await client.invalidateQueries({ queryKey: queryKeys.me() })
     } catch (reason) {
       setError(passwordChangeErrorMessage(reason))
