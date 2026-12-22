@@ -47,11 +47,5 @@ internal static class PushModelConfiguration
             entity.HasOne<PushDevice>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
-        builder.Entity<PushApnsCredential>(entity =>
-        {
-            entity.ToTable("push_apns_credentials", "ops"); entity.HasKey(x => x.TenantId);
-            entity.Property(x => x.KeyId).HasMaxLength(10); entity.Property(x => x.TeamId).HasMaxLength(10); entity.Property(x => x.ProtectedPrivateKey).HasMaxLength(4096);
-            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-        });
     }
 }

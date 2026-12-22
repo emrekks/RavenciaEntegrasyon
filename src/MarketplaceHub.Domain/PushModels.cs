@@ -72,13 +72,3 @@ public static class PushDeliveryStates
     public const string Sent = "SENT";
     public const string Dropped = "DROPPED";
 }
-
-// Unused: the APNs key is the installation's (ApnsKey), no code reads or writes this table (UnusedTablesTests) and the next release drops it.
-public sealed class PushApnsCredential
-{
-    public Guid TenantId { get; set; }
-    public required string KeyId { get; set; }
-    public required string TeamId { get; set; }
-    public required string ProtectedPrivateKey { get; set; }
-    public DateTimeOffset UpdatedAt { get; set; }
-}

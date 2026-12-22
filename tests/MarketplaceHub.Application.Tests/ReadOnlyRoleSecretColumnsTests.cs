@@ -123,7 +123,6 @@ public sealed class ReadOnlyRoleSecretColumnsPostgreSqlTests(PostgreSqlTenantIso
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'integration.platform_credentials', 'ProtectedPayload', 'SELECT')"""));
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.user_tokens', 'Value', 'SELECT')"""));
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'ops.push_devices', 'DeviceToken', 'SELECT')"""));
-        Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'ops.push_apns_credentials', 'ProtectedPrivateKey', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'ops.push_devices', 'LastSeenAt', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.users', 'Email', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.user_sessions', 'ExpiresAt', 'SELECT')"""));

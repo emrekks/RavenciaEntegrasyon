@@ -7656,34 +7656,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("promotion_offer_files", "catalog");
                 });
 
-            modelBuilder.Entity("MarketplaceHub.Domain.PushApnsCredential", b =>
-                {
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("KeyId")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
-
-                    b.Property<string>("ProtectedPrivateKey")
-                        .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("character varying(4096)");
-
-                    b.Property<string>("TeamId")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("TenantId");
-
-                    b.ToTable("push_apns_credentials", "ops");
-                });
-
             modelBuilder.Entity("MarketplaceHub.Domain.PushClaim", b =>
                 {
                     b.Property<Guid>("NotificationId")
@@ -11171,15 +11143,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "ConnectionId")
                         .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("MarketplaceHub.Domain.PushApnsCredential", b =>
-                {
-                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

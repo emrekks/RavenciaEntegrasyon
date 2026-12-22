@@ -66,7 +66,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<PushKindPreference> PushKindPreferences => Set<PushKindPreference>();
     public DbSet<PushClaim> PushClaims => Set<PushClaim>();
     public DbSet<PushDelivery> PushDeliveries => Set<PushDelivery>();
-    public DbSet<PushApnsCredential> PushApnsCredentials => Set<PushApnsCredential>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
     public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
     public DbSet<ApiIdempotencyRecord> ApiIdempotencyRecords => Set<ApiIdempotencyRecord>();

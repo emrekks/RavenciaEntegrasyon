@@ -22,7 +22,7 @@ set -Eeuo pipefail
 # install-app-db-roles.sh --apply. Writes only role metadata and grants, no table data.
 #   --print-sql  print the SQL and touch nothing
 
-secret_columns=(PasswordHash SecurityStamp ProtectedTotpSecret PendingProtectedTotpSecret CodeDigest TokenHash ProtectedPayload ProtectedVerifierSecret RouteTokenHash DeviceToken ProtectedPrivateKey)
+secret_columns=(PasswordHash SecurityStamp ProtectedTotpSecret PendingProtectedTotpSecret CodeDigest TokenHash ProtectedPayload ProtectedVerifierSecret RouteTokenHash DeviceToken)
 secret_table_columns=(iam.user_tokens.Value)
 
 sql_array() {
