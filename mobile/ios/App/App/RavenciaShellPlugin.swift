@@ -33,6 +33,13 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The document `printHtml` prints; kept until its print sheet closes, because the sheet draws its pages from it.
     private var document: PrintDocument?
 
+    /// iOS's question about a password is on screen, and when the last one closed (main queue only).
+    private var askingAboutPassword = false
+    private var askedAboutPassword: ContinuousClock.Instant?
+    /// So that a script in the page cannot bring the question up again and again, whatever it says. Long enough to be worthless for
+    /// that; short enough that signing in and then changing the password in the settings by hand always takes longer.
+    private static let passwordPause = Duration.seconds(30)
+
     /// Prints the page the web view shows.
     @objc(print:) func printPage(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -141,7 +148,16 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
                 return
             }
+            guard !self.askingAboutPassword, self.askedAboutPassword.map({ ContinuousClock.now - $0 >= Self.passwordPause }) ?? true else {
+                call.reject("iOS was asked about a password a moment ago.")
+                return
+            }
+            self.askingAboutPassword = true
             Task { @MainActor in
+                defer {
+                    self.askingAboutPassword = false
+                    self.askedAboutPassword = .now
+                }
                 do {
                     try await ASCredentialDataManager().save(
                         password: ASPasswordCredential(user: user, password: password),
@@ -196,8 +212,9 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// When iOS was last asked to save an account's password. iOS does not say what the person answered, so a sign-in asks once a month at
-/// most. Kept on this phone: a salted hash of the account's address and the time, nothing else.
+/// When iOS was last asked to save an account's password. iOS says neither what the person answered nor whether it showed anything, so
+/// every call it accepted counts as asked, and a sign-in asks once a month at most. Kept on this phone for that month: a salted hash of
+/// the account's address and the time, nothing else.
 private enum PasswordOffers {
     static let host = "panel.ravencia.com"
 
@@ -211,7 +228,7 @@ private enum PasswordOffers {
     }
 
     static func note(_ user: String) {
-        var noted = offers
+        var noted = offers.filter { Date().timeIntervalSince($0.value) < interval }
         noted[key(user)] = Date()
         UserDefaults.standard.set(noted, forKey: offersKey)
     }
