@@ -106,6 +106,14 @@ internal static class ReportParcelDesi
         }
     }
 
+    // The desi Hepsiburada put on an order's lines, added up. A line with no unit left (cancelled in full) is not in the parcel, as in
+    // Learn; null when no line is left or one that is left carries none.
+    public static decimal? Declared(IEnumerable<(string? Snapshot, decimal Units)> lines)
+    {
+        var desi = lines.Where(line => line.Units > 0m).Select(line => HepsiburadaLineDesi(line.Snapshot)).ToList();
+        return desi.Count > 0 && desi.All(value => value is not null) ? desi.Sum() : null;
+    }
+
     // Hepsiburada's desi of one order line, from the line as it was read: totalDeci (the line's units together), else
     // deci times the quantity. Null when the line carries neither. A number written as text is read by RemoteJson's rule: with a
     // comma it is unknown, never 15 for "1,5".

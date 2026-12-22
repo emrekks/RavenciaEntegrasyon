@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using System.Text.Json;
 
 namespace MarketplaceHub.Infrastructure.Adapters;
@@ -156,14 +157,7 @@ internal static class RemoteFields
         return value.ValueKind == JsonValueKind.String ? TurkishMoney(value.GetString()) : null;
     }
 
-    // Only the exact Turkish money shape: a decimal comma with one or two digits after it, dots only as thousands groups.
-    internal static decimal? TurkishMoney(string? text)
-    {
-        var trimmed = text?.Trim();
-        if (string.IsNullOrEmpty(trimmed) || !System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^-?(\d{1,3}(\.\d{3})+|\d+),\d{1,2}$")) return null;
-        return decimal.TryParse(trimmed, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowThousands,
-            System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), out var amount) ? amount : null;
-    }
+    internal static decimal? TurkishMoney(string? text) => RemoteNumberText.TurkishMoney(text);
 
     private static string? ScalarText(JsonElement value) => value.ValueKind switch
     {

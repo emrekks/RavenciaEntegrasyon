@@ -56,6 +56,19 @@ public sealed class ReportParcelDesiTests
         Assert.Equal((2m, 1m), (part.ByProduct[Sweater], part.ByProduct[Coat]));
     }
 
+    // B09's twin: the desi Hepsiburada declared is the first source of an order's parcel, so a line cancelled in full counts there no more
+    // than in Learn, whether it carries a desi or not.
+    [Fact]
+    public void TheDeclaredDesiLeavesOutALineCancelledInFull()
+    {
+        const string two = """{"totalDeci":2}""", five = """{"totalDeci":5}""", none = """{"sku":"x"}""";
+        Assert.Equal(7m, ReportParcelDesi.Declared([(two, 1m), (five, 1m)]));
+        Assert.Equal(2m, ReportParcelDesi.Declared([(two, 1m), (five, 0m)]));
+        Assert.Equal(2m, ReportParcelDesi.Declared([(two, 1m), (none, 0m)]));
+        Assert.Null(ReportParcelDesi.Declared([(two, 1m), (none, 1m)]));
+        Assert.Null(ReportParcelDesi.Declared([(two, 0m), (five, 0m)]));
+    }
+
     [Fact]
     public void TheOrdersDesiComesFromTheMarketplaceFirst_ThenTheEnteredDesi_ThenTheMeasuredOne()
     {

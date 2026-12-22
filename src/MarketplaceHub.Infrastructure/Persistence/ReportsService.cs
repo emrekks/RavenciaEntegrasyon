@@ -718,7 +718,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             .Select(group => new ReportParcelDesi.Parcel(parcels[group.Key], group.Select(row => row.Line).ToList())));
     }
 
-    // By Hepsiburada order: the desi Hepsiburada put on its lines, added up; an order with a line without one has none.
+    // By Hepsiburada order: the desi Hepsiburada put on its lines (ReportParcelDesi.Declared); an order without one is left out.
     private async Task<IReadOnlyDictionary<Guid, decimal>> DeclaredDesiAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         CancellationToken cancellationToken)
     {
@@ -729,13 +729,10 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         {
             var lines = await db.OrderLines.AsNoTracking()
                 .Where(line => line.TenantId == tenantId && chunk.Contains(line.OrderId))
-                .Select(line => new { line.OrderId, line.SourceSnapshotJson })
+                .Select(line => new { line.OrderId, line.SourceSnapshotJson, Units = line.OrderedQuantity - line.CancelledQuantity })
                 .ToListAsync(cancellationToken);
             foreach (var order in lines.GroupBy(line => line.OrderId))
-            {
-                var desi = order.Select(line => ReportParcelDesi.HepsiburadaLineDesi(line.SourceSnapshotJson)).ToList();
-                if (desi.All(value => value is not null)) result[order.Key] = desi.Sum(value => value!.Value);
-            }
+                if (ReportParcelDesi.Declared(order.Select(line => (line.SourceSnapshotJson, line.Units))) is { } desi) result[order.Key] = desi;
         }
         return result;
     }
