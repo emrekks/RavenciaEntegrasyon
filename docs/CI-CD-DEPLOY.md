@@ -1294,13 +1294,24 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
   çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
-- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi App Store Connect API anahtarıyla imzalar (sertifikayı
-  ve profili Apple'da kendisi oluşturur), imzada `aps-environment` = `production` yoksa durur, sonra TestFlight'a yükler. Öteki iki işi
-  beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyası her durumda silinir.
+- `testflight`: elle ve `upload` kutusu işaretliyken, `main`'de ya da imzalamayı denemek için `codex/ios-sign-*` dalında. Arşivi imzalar
+  (`mobile/scripts/sign-for-app-store.sh`), imzayı denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi
+  beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyaları her durumda silinir.
+
+**İmza neden denetleniyor:** Apple hesabının adında ASCII dışı harf vardır. Xcode'un imzası bu adı kendi koşuluna ayrışık (NFD) yazar,
+sertifika ise bileşik (NFC) tutar; baytlar tutmadığı için App Store Connect paketi 90035 ("Invalid Signature") ile reddeder. macOS'taki
+`codesign --verify` bu farkı görmez, bu yüzden `mobile/scripts/check-distribution-signature.sh` baytları da karşılaştırır; ayrıca her parçanın
+Apple Distribution sertifikası ve ekiple imzalandığına, profilin `com.ravencia.panel` App Store profili olduğuna bakar. Günlük herkese açık
+olduğundan hesap sahibinin adı yazılmaz.
+
+Bulut sertifikasının anahtarı Apple'da kaldığı için o imza düzeltilemez. `temporary_certificate` işaretliyse iş, Apple hesabında o çalışmaya
+özel bir dağıtım sertifikası ve profil oluşturur (`mobile/scripts/temporary-certificate.mjs`), paketi adı değil ekibi anan bir koşulla yeniden
+imzalar ve sonunda sertifikayı iptal edip profili siler. İptal edilemezse iş kırmızı biter ve elle silinecek sertifikayı söyler. Hesapta üç
+dağıtım sertifikası varsa yenisi oluşturulmaz.
 
 GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 
-**TestFlight'a yükleme:** Actions → iOS → Run workflow, dal `main`, `upload` işaretli. Derleme numarası çalışma numarasıdır ve App Store
+**TestFlight'a yükleme:** Actions → iOS → Run workflow, dal `main`, `upload` ve `temporary_certificate` işaretli. Derleme numarası çalışma numarasıdır ve App Store
 Connect her numarayı bir kez alır: yeni yükleme için **yeni çalışma başlatılır, yüklemesi bitmiş çalışma yeniden koşulmaz**. Sürüm
 numarası (`1.0.0`) `App.xcodeproj` içindeki `MARKETING_VERSION`'dır.
 
