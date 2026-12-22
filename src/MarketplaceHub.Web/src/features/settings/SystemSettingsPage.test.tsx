@@ -194,8 +194,16 @@ describe('SystemSettingsPage', () => {
     const groups = Array.from(container.querySelectorAll('.ss-gtabs > button')).map(item => item.textContent)
     expect(groups).toEqual(['Güvenlik ve Oturumlar', 'Kullanıcılar', 'Veri', 'Yapay Zekâ', 'Kargo Ayarları', 'Görünüm'])
     expect(container.querySelector('.ss-gtabs > button.is-on')?.textContent).toBe('Güvenlik ve Oturumlar')
-    expect(Array.from(container.querySelectorAll('.ss-seg > button')).map(item => item.textContent)).toEqual(['Authenticator', 'Oturumlar3', 'Alarm BildirimleriAlarmlar', 'Telefon BildirimleriTelefon'])
+    expect(Array.from(container.querySelectorAll('.ss-seg > button')).map(item => item.textContent)).toEqual(['Authenticator', 'Parola', 'Oturumlar3', 'Alarm BildirimleriAlarmlar', 'Telefon BildirimleriTelefon'])
     expect(button('Authenticator’ı Etkinleştir')).toBeTruthy()
+  })
+
+  it('offers every role, also a read-only one, to change the own password', async () => {
+    await renderPage('/settings?tab=password', 'READONLY')
+    expect(paneTitle()).toBe('Parola')
+    click(button('Parolayı Değiştir'))
+    expect(document.querySelector('.ss-modal h2')?.textContent).toBe('Parolayı Değiştir')
+    expect(document.querySelector<HTMLInputElement>('.ss-modal input[name="username"]')?.value).toBe('a@example.test')
   })
 
   it('sets up the authenticator with the password in the setup call, shows the base32 key and keeps the codes open on Escape (W31)', async () => {

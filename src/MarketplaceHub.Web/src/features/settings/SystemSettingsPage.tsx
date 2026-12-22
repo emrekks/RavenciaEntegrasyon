@@ -26,6 +26,7 @@ import { ShippingLabelSettingsPanel } from './sections/ShippingLabelSection'
 import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
+import { PasswordSection } from './sections/PasswordSection'
 import { PushNotificationsSection } from './sections/PushNotificationsSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
 import { SecurityPolicyCard } from './sections/SecurityPolicySection'
@@ -360,6 +361,7 @@ export function SystemSettingsPage() {
             {(actorRole === 'OWNER' || actorRole === 'ADMINISTRATOR') && <SecurityPolicyCard role={actorRole} totpEnabled={totpEnabled} />}
           </>}<AppLockSection /></div>
         </>}
+        {section === 'password' && <PasswordSection />}
         {section === 'sessions' && <>
           <SettingsPaneHead section="sessions"actions={activeOtherSessions.length || closedSessions.length ? <>{activeOtherSessions.length > 0 && <button type="button" className="ss-btn is-danger" onClick={() => setSessionConfirmation({ action: 'revoke-others' })}><span className="ss-lbl-long">Diğer Tüm Oturumları Kapat</span><span className="ss-lbl-short">Diğerlerini Kapat</span> <span className="ss-count">{activeOtherSessions.length}</span></button>}{closedSessions.length > 0 && <button type="button" className="ss-btn" onClick={() => setSessionConfirmation({ action: 'delete-closed' })}><span className="ss-lbl-long">Kapalı Oturumları Sil</span><span className="ss-lbl-short">Kapalıları Sil</span> <span className="ss-count">{closedSessions.length}</span></button>}</> : undefined} />
           <div className="ss-body is-flush">{sessions.isLoading ? <div className="ss-pad"><LoadingState>Oturumlar yükleniyor…</LoadingState></div> : sessions.isError || !sessions.data ? <div className="ss-pad"><div role="alert" className="ss-callout is-danger"><SettingsIcon name="alert" /><span>Oturumlar alınamadı.</span></div></div> : <div className="ss-sess">

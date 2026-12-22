@@ -133,16 +133,16 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
 
-      # The check testflight runs on the signed app: it passes here, and stops for the same app signed without the entitlement.
-      - name: Check the push entitlement check
+      # The check testflight runs on the signed app: it passes here, and stops for the same app signed without the entitlements.
+      - name: Check the entitlements check
         run: |
           set -Eeuo pipefail
           app="$RUNNER_TEMP/Ravencia.xcarchive/Products/Applications/App.app"
-          bash mobile/scripts/check-push-entitlement.sh "$app"
+          bash mobile/scripts/check-entitlements.sh "$app"
           cp -R "$app" "$RUNNER_TEMP/Without.app"
           codesign --force --sign - "$RUNNER_TEMP/Without.app"
-          if bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/Without.app"; then
-            echo "The check let an app without the entitlement pass." >&2
+          if bash mobile/scripts/check-entitlements.sh "$RUNNER_TEMP/Without.app"; then
+            echo "The check let an app without the entitlements pass." >&2
             exit 1
           fi
 
@@ -213,7 +213,9 @@ jobs:
           API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/private_keys
         run: |
           set -Eeuo pipefail
-          xcrun altool --upload-app -f "$RUNNER_TEMP/signed/App.ipa" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
+          # Its messages without names; whether the upload worked is altool's own answer.
+          xcrun altool --upload-app -f "$RUNNER_TEMP/signed/App.ipa" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" 2>&1 |
+            node mobile/scripts/apple-log.mjs all || exit "${PIPESTATUS[0]}"
 
       # Also after a failure or a cancel. Red when something is left in the Apple account; the line says what to remove by hand.
       - name: Revoke the certificate of this run

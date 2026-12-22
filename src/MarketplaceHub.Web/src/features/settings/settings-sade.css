@@ -71,6 +71,14 @@
 .ss-page .ss-faint { color: var(--rv-color-subtle); font-size: 12px; }
 .ss-page .ss-stack { display: grid; gap: 16px; align-content: start; }
 
+/* Parola: the show/hide button inside the field; the account's name is there for password managers only. */
+.app-shell.stitch-shell main .ss-page .ss-pw { position: relative; }
+.app-shell.stitch-shell main .ss-page .ss-pw > .ss-in { padding-right: 40px; }
+.app-shell.stitch-shell main .ss-page .ss-pw > button { position: absolute; top: 3px; right: 4px; display: grid; width: 30px; height: 30px; min-height: 0; place-items: center; padding: 0; color: var(--rv-color-muted);
+  background: none; border: 0; border-radius: 7px; cursor: pointer; }
+.app-shell.stitch-shell main .ss-page .ss-pw > button:hover { color: var(--rv-color-ink); }
+.app-shell.stitch-shell main .ss-page .ss-pw-user { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; }
+
 /* Buttons */
 .app-shell.stitch-shell main .ss-page .ss-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); white-space: nowrap;
   background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1; text-transform: none;

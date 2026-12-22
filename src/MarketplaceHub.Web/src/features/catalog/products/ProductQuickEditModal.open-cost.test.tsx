@@ -13,11 +13,11 @@ const colors = ['Bej', 'Bordo', 'Ekru', 'Gri', 'Haki', 'Lacivert', 'Mavi', 'Mür
 const sizes = ['S', 'M', 'L', 'XL']
 const variantOf = (color: string, size: string, read: boolean) => testVariant({
   id: `${color}-${size}`, sku: `SKU-${color}-${size}`, modelCode: 'M1', productId: `p-${color}`, optionSignature: `Renk: ${color} | Beden: ${size}`,
-  onHand: read ? 5 : 3, available: read ? 5 : 3, inventoryVersion: 1, currency: 'TRY', salePrice: 100, listPrice: 120, options: { Renk: color, Beden: size },
+  defaultListPrice: 120, defaultSalePrice: 100, onHand: read ? 5 : 3, available: read ? 5 : 3, inventoryVersion: 1, currency: 'TRY', salePrice: 100, listPrice: 120, options: { Renk: color, Beden: size },
   platformStatuses: read ? [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL' })] : null
 })
 const card = (color: string, read: boolean) => testProduct({
-  id: `p-${color}`, title: 'Gömlek', modelCode: 'M1', brandId: 'b1', familyKey: 'b1|M1', totalStock: 12, activePlatforms: [],
+  id: `p-${color}`, title: 'Gömlek', modelCode: 'M1', brandId: 'b1', familyKey: 'b1|M1', totalStock: 12, activePlatforms: [], ...(read ? { familyProductIds: colors.map(each => `p-${each}`) } : {}),
   variants: read ? colors.flatMap(each => sizes.map(size => variantOf(each, size, true))) : sizes.map(size => variantOf(color, size, false))
 })
 const requested: string[] = []
@@ -62,10 +62,10 @@ let client: QueryClient
 const settle = (holdingCardReads = false) => settleWhileBusy(holdingCardReads ? busyExcept(client, { queries: [{ queryKey: queryKeys.products('by-ids') }] }) : client, 1, 5)
 const cardReads = () => requested.filter(path => path.startsWith('/products/p-')).length
 
-// The window is drawn from the list's cards and its matrix laid out once; the 11 reads land together and lay it out once
-// more. Laying it out again in between (a new products array on a page render that changed nothing in the window) is
+// The window is drawn from the list's cards and its matrix laid out once; the read of the model (one for its 11 cards)
+// lands and lays it out once more. Laying it out again in between (a new products array on a page render that changed nothing in the window) is
 // the whole page and the 44-cell matrix drawn again while the person is already clicking.
-it('opens a family from its row with one layout before the reads and one after, keeping what was typed meanwhile', async () => {
+it('opens a family from its row with one read of its model, one layout before it and one after, keeping what was typed meanwhile', async () => {
   root = createRoot(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => {
@@ -90,12 +90,12 @@ it('opens a family from its row with one layout before the reads and one after, 
   })
   vi.mocked(quickEditVariantItems).mockClear()
 
-  while (cardReads() < 11 || heldAnswers.length) {
+  while (heldAnswers.length) {
     heldAnswers.splice(0).forEach(release => release())
     await until(() => heldAnswers.length > 0 || !client.isFetching(), 'the next card read or the end of the reads')
   }
   await settle()
-  expect(cardReads()).toBe(11)
+  expect(cardReads()).toBe(1)
   expect(quickEditVariantItems).toHaveBeenCalledTimes(1)
   expect(document.body.querySelector<HTMLInputElement>('input[aria-label="SKU-Gri-M stok"]')!.value).toBe('7')
   expect(document.body.querySelector<HTMLInputElement>('input[aria-label="SKU-Gri-S stok"]')!.value).toBe('5')

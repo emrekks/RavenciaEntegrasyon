@@ -56,6 +56,9 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     setReplacedPlaceholderIds,
     requestBaseline,
     adjustBaseline,
+    baseline,
+    baselineRequest,
+    openingDone,
     setWebColorAutoEnabled,
     setManualWebColorValueId,
     webColorSeed,
@@ -81,6 +84,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     productToEdit,
     seedProduct,
     requirements,
+    editorSeeded,
     allRequirements,
     webColorRequirement,
     optionRequirements
@@ -303,6 +307,11 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
   // The page's own dependency list, unchanged by the split: the names it leaves out are useEditorState's setters and refs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allRequirements, duplicateProductId, editProductId, optionRequirements, requirements.isLoading, seedProduct])
+
+  // After the seed, the options and the Web Color, and after the baseline taken of them: the publish cards ask the send about the
+  // saved card only now. Asked earlier, the fills in between read as an unsaved edit and the first two rounds were thrown away.
+  const fillsAwaited = !editorSeeded || (Boolean(seedProduct?.categoryId) && requirements.isLoading)
+  useEffect(() => { if (!fillsAwaited) openingDone() }, [baseline, baselineRequest, fillsAwaited, openingDone])
 
   return { reseedRequest, setReseedRequest, seedStamp, adoptOwnProductWrite, standOnOwnWrite, reloadEditedProduct }
 }
