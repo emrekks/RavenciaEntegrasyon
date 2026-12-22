@@ -131,7 +131,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   useEffect(() => {
     let active = true
     setLoading(true); setError(null); setPreviews([])
-    void hubApi<ApiAnswer<'postInvoiceWorkspacePreview'>>('/invoice-workspace/preview', { method: 'POST', body: JSON.stringify({ items: JSON.parse(targetPayload) as InvoicePreviewTarget[], includeInternetSalesInfo }) })
+    void hubApi<ApiAnswer<'postInvoiceWorkspacePreview'>>('/invoice-workspace/preview', { method: 'POST', read: true, body: JSON.stringify({ items: JSON.parse(targetPayload) as InvoicePreviewTarget[], includeInternetSalesInfo }) })
       .then(items => { if (active) setPreviews(items) })
       .catch(reason => { if (active) setError(reason) })
       .finally(() => { if (active) setLoading(false) })

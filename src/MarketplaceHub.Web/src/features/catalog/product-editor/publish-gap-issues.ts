@@ -6,6 +6,7 @@ import type { PublicationAttributeIssue } from '../publication-attribute-readine
 import type { PublicationProductCheck } from './publication-readiness'
 import { attributeGapField, type PublicationProductGap } from './publication-product-gaps'
 import { requiredEditorFieldLabels, type RequiredEditorField } from './required-fields'
+import type { PublicationGap } from '../publication-server-readiness'
 
 export type PublishGapIssue = {
   // The field's name, and everything found on it, joined.
@@ -17,6 +18,8 @@ export type PublishGapIssue = {
   gap?: PublicationProductGap
   // What the store's check says about it, in its order.
   mappings: PublicationAttributeIssue[]
+  // The send's own refusal, when no check of the window says it (publication-server-readiness.ts): its fix is the server's.
+  server?: PublicationGap
 }
 
 type MissingCheck = Pick<PublicationProductCheck, 'title' | 'detail' | 'gaps'>

@@ -62,19 +62,6 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Several sessions commit in this checkout and on `main` at once. Work in a worktree under `.claude/worktrees/` and
   never commit, revert or stash another session's uncommitted files.
 
-## Cloud sessions (`CLAUDE_CODE_REMOTE=true`)
-- Work in the session's own clone: no worktree, no `link-web-deps.sh`. The SessionStart hook
-  (`.claude/scripts/cloud-session-start.sh`) runs `npm ci`, restores NuGet, starts PostgreSQL 18 on 127.0.0.1:55432 and
-  sets `MARKETPLACEHUB_TEST_CONNECTION`; its output at session start says what is ready and what failed.
-- Never push `main` and never run `ship.sh`: push only your own `codex/<topic>` branch (Validate runs on it) and name the
-  branch in your report; the manager reviews and ships it. A pre-push hook in the clone refuses `main`.
-- Only the manager session ships: it alone runs `ship.yml` (workflow dispatch or a `ship/<topic>` push) or `ship.sh`
-  (which dispatches `ship.yml`), after an independent review of the branch. A working session never triggers a ship, not even for its own branch.
-- No live access there: no `/prod-sql`, `/prod-logs` or ssh. The manager checks live (`live-check.yml` or the local skills).
-- Tests as above, only what the change touches. With `MARKETPLACEHUB_TEST_CONNECTION` set a bare `dotnet test` runs every
-  PostgreSQL test too, so always pass `--filter` (e.g. `"Category=PostgreSql&FullyQualifiedName~.<Class>."`); `test-pg.sh`
-  is for local machines (in the cloud it would pick the VM's PostgreSQL 16).
-
 ## Live server
 - Read-only, always: SQL inside `BEGIN READ ONLY … ROLLBACK` (`/prod-sql`), `docker inspect` and `docker logs`.
   Never restart, edit or write anything on the server.

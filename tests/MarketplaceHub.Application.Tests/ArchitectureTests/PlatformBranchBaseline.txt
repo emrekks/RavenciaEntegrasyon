@@ -44,7 +44,7 @@ src/MarketplaceHub.Infrastructure/Jobs/Handlers/TrendyolFinanceSyncJobHandler.cs
 src/MarketplaceHub.Infrastructure/MarketplacePortRouter.cs|6
 src/MarketplaceHub.Infrastructure/MarketplaceWebhookVerifier.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/AutomaticPriceStockWrites.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|26
+src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs|22
 src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialWrites.cs|106
 src/MarketplaceHub.Infrastructure/Persistence/ConnectionReferencePlan.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/ConnectionSyncPolicies.cs|10
