@@ -21,7 +21,6 @@ Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.c
 | `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, parola değişikliği ve Pasife Al daha önce siler (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
 | `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
 | `ops.push_kind_preferences` | Süresiz; kullanıcı ayarı |
-| `ops.push_apns_credentials` | Kullanılmıyor; hiçbir kod okumaz ve yazmaz |
 
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 
