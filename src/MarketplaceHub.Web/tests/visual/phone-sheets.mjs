@@ -12,6 +12,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
+import { readWaitingPanels } from './settle.mjs'
 import { checkScrolledLayers } from './phone-scrolled-layers.mjs'
 
 const argv = process.argv.slice(2)
@@ -401,6 +402,7 @@ async function load(page, path) {
   await page.goto(server.origin + path)
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
+  await readWaitingPanels(page)
   await page.waitForTimeout(300)
 }
 

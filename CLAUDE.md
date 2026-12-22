@@ -48,7 +48,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Commit messages in English, no attribution lines.
 - Never force-push, and never push to `main` outside the queue: that makes every other ship fail with "main moved".
 - Live means the images reach the sha (the ship's `live:` line, or `docker inspect`). A web-only release (nothing but
-  `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` or root `*.md` changed since the running release)
+  `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`, `.github/workflows/ios.yml` or root `*.md` changed since the running release)
   rebuilds and restarts only caddy: api and worker keep running their image, also tagged with the new sha, and
   the ship reports it live once caddy runs the sha.
 - Batch small UI requests that arrive close together into one ship instead of one ship each (separate ships that queue

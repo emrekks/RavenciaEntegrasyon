@@ -20,6 +20,7 @@ internal sealed partial class Worker
         scheduled.Add((nameof(lanes.RunLaneWaitAlertsAsync), lanes.RunLaneWaitAlertsAsync));
         scheduled.Add((nameof(upkeep.RunExternalEffectSweepAsync), upkeep.RunExternalEffectSweepAsync));
         if (configuration.GetValue("Worker:JobFailureAlerts:Enabled", true)) scheduled.Add((nameof(upkeep.RunJobFailureAlertsAsync), upkeep.RunJobFailureAlertsAsync));
+        if (configuration.GetValue("Worker:Push:Enabled", true)) scheduled.Add((nameof(upkeep.RunPushNotificationsAsync), upkeep.RunPushNotificationsAsync));
         if (configuration.GetValue("Worker:ProductModelScan:Enabled", true)) scheduled.Add((nameof(upkeep.RunProductModelScanAsync), upkeep.RunProductModelScanAsync));
         if (configuration.GetValue("Worker:ReturnCardColumns:Enabled", true)) scheduled.Add((nameof(upkeep.RunReturnCardColumnsRepairAsync), upkeep.RunReturnCardColumnsRepairAsync));
         scheduled.Add((nameof(upkeep.RunProductWarrantyRepairAsync), upkeep.RunProductWarrantyRepairAsync));

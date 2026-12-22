@@ -1,8 +1,7 @@
-import { useId, useState, useContext } from 'react'
+import { useId, useState } from 'react'
 import { EmptyState, UiIcon, SearchInput } from '../../../shared/components'
 import {
   change,
-  downloadCsv,
   variantColourAndSize,
   formatCount,
   formatHours,
@@ -28,6 +27,7 @@ import {
   Panel,
   RevealPanel,
   type Column,
+  CsvButton,
   DataTable,
   Bars,
   TipMark,
@@ -53,8 +53,6 @@ import { Deferred } from './Deferred'
 import { useIsReadOnlyRole } from '../../elevated-role'
 import { tableEstimate } from './deferred-estimates'
 import { EstimateGaps, ProfitLedger } from './ProfitBridge'
-import { staleLock } from '../../../shared/stale'
-import { StaleSalesContext } from '../stale-sales'
 
 // İade ve İptal: the return rate, what came back (units, claims and the amount paid for them), then the cancel rate
 // against its warning line and what was cancelled.
@@ -302,10 +300,9 @@ function reasonColumns(total: number, header: string): Column<ReportReason>[] {
 // Reasons as bars with their share, the unknown last; the full list goes out as CSV instead of a three-column table.
 function ReasonsCard({ title, description, reasons, csvName, empty }: { title: string; description: string; reasons: ReportReason[]; csvName: string; empty: string }) {
   const total = reasons.reduce((sum, reason) => sum + reason.count, 0)
-  const stale = useContext(StaleSalesContext)
-  const exportCsv = () => downloadCsv(`${csvName}.csv`, toCsv(reasons, reasonColumns(total, 'Neden').map<CsvColumn<ReportReason>>(column => ({ header: column.header, value: column.value }))))
+  const csv = () => toCsv(reasons, reasonColumns(total, 'Neden').map<CsvColumn<ReportReason>>(column => ({ header: column.header, value: column.value })))
   return <Panel title={title} description={description} className="reports-list"
-    actions={<button type="button" className="secondary reports-csv" onClick={exportCsv} {...staleLock(stale)} disabled={stale || !reasons.length}><UiIcon name="download" size={16} />CSV</button>}>
+    actions={<CsvButton name={`${csvName}.csv`} content={csv} disabled={!reasons.length} />}>
     {total > 0 ? <Bars label={title} format={formatCount} items={topReasons(reasons, 8).map(item => ({ ...item, note: formatPercent(item.value / total) }))} /> : <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState>}
   </Panel>
 }
@@ -423,15 +420,14 @@ export function TimeOfDay({ data }: { data: ReportSales }) {
   const busiestHour = byHour.indexOf(Math.max(...byHour))
   const dayMax = Math.max(1, ...byDay)
   const toggle = (code: string) => setPicked(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code])
-  const stale = useContext(StaleSalesContext)
-  const csv = () => downloadCsv('rapor-saat-gun.csv', toCsv(grid.map((row, weekday) => ({ weekday, row })), [
+  const csv = () => toCsv(grid.map((row, weekday) => ({ weekday, row })), [
     { header: 'Gün', value: item => weekdays[item.weekday] }, ...Array.from({ length: 24 }, (_, hour): CsvColumn<{ weekday: number; row: number[] }> => ({ header: `${String(hour).padStart(2, '0')}:00`, value: item => item.row[hour] ?? 0 }))
-  ]))
+  ])
   const hours: ColumnPoint[] = byHour.map((value, hour) => ({ key: String(hour), short: String(hour).padStart(2, '0'), title: `${day === null ? '' : `${weekdays[day]} `}${hourRange(hour)}`, value, previous: null }))
   const scope = `${chosen ? chosen.map(source => platformName(source.platformCode)).join(' + ') : 'Tüm platformlar'}, ${day === null ? 'tüm hafta' : weekdays[day]}`
   return <div className="reports-grid">
     <RevealPanel title="Gün ve Saate Göre Siparişler" description="İstanbul saatiyle; iptaller hariç. Platform ve gün seçerek daraltın." className="is-wide reports-time-panel"
-      actions={<button type="button" className="secondary reports-csv" onClick={csv} {...staleLock(stale)}><UiIcon name="download" size={16} />CSV</button>}>
+      actions={<CsvButton name="rapor-saat-gun.csv" content={csv} />}>
       {shown => <>
         {sources && sources.length > 1 && <div className="reports-segmented" role="group" aria-label="Platform">
           <button type="button" aria-pressed={picked.length === 0} onClick={() => setPicked([])}>Tüm Platformlar</button>

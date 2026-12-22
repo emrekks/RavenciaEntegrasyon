@@ -10,7 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
-import { CardBackgroundIcon, StickyActionBar, TitleHint, useDockHost, useConfirmDialog, SearchInput } from '../../../shared/components'
+import { CardBackgroundIcon, StickyActionBar, TitleHint, useDockHost, useConfirmDialog } from '../../../shared/components'
 import { CountUp } from '../../../shared/components/CountUp'
 import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
@@ -39,7 +39,7 @@ import { ProductTransferDialog } from './ProductTransferDialog'
 import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
-import { loadProductsByIds } from './quick-edit-products'
+import { loadQuickEditProducts } from './quick-edit-products'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
@@ -71,11 +71,12 @@ import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
 import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, isProductPublicationConnection } from '../shared'
 import { ProductRowTags } from './ProductRowTags'
+import { ProductSearchField } from './ProductSearchField'
 import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField'
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { groupByFamily } from './product-family-key'
+import { groupByFamily, productFamilyKey } from './product-family-key'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
@@ -341,12 +342,12 @@ export function ProductsPage() {
   const activeProductSyncJobs = useMemo(() => filterActiveProductSyncJobs(productSyncJobsQuery.data ?? []), [productSyncJobsQuery.data])
   const cancelProductSync = useMutation({ mutationFn: (jobId: string) => hubApi(`/jobs/${jobId}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': `cancel-product-import:${jobId}` } }), onSuccess: () => { void productSyncJobsQuery.refetch(); void client.invalidateQueries({ queryKey: queryKeys.jobs() }) } })
   const pageCopyOf = (id: string) => products.find(product => product.id === id) ?? selectedProductCache[id]
-  // While the quick edit is open its products are read by id (loadProductsByIds): its saves refresh ['products'], which
+  // While the quick edit is open its products are read by id, once a model (loadQuickEditProducts): its saves refresh ['products'], which
   // covers this query, so every cell works on the latest versions. The page's copies show until the first answer.
   const quickEditIds = quickEdit?.productIds ?? []
   // Product, not ApiAnswer<'getProductsById'>: the card type the editor shares says a variant's options and mediaUrls are
   // absent or set (?:), where GET /products/{id} writes null; every read of them uses ?. or ??.
-  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadProductsByIds(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
+  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadQuickEditProducts(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf, id => productFamilyKey(pageCopyOf(id), id)), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
   // The page's copies as one array per change of the window, the list or the cache, not a new one on every render of this
   // page: the window lays out its matrix again whenever its products array changes (quickEditLayout).
   const quickEditPageCopies = useMemo(() => (quickEdit?.productIds ?? []).map(id => products.find(product => product.id === id) ?? selectedProductCache[id]).filter((product): product is Product => Boolean(product)), [products, quickEdit, selectedProductCache])
@@ -724,7 +725,7 @@ export function ProductsPage() {
     <div className="rr-fshell">
       <ViewTabsWithMore className="product-status-tabs" ariaLabel="Ürün durumları" value={status || 'ALL'} onChange={value => setStatus(value === 'ALL' ? '' : value)} items={productStatusTabs.map(([value, label, icon]) => ({ value: value || 'ALL', label: viewTabLabel(icon, label), count: tabCount(value) }))} />
       <RrFilterCard active={[Boolean(platform), Boolean(stock), Boolean(tags), Boolean(catalogSort)].filter(Boolean).length}><div className="rr-filters rr-has-sort">
-        <label className="rr-fld rr-search"><small>Ürün Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><SearchInput className="rr-in" style={{ paddingLeft: 34 }} aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod ara" value={search} onChange={event => setSearch(event.target.value)} onSearch={text => setSearchFilter(text.trim())} /></span></label>
+        <ProductSearchField value={search} onChange={setSearch} onSearch={text => setSearchFilter(text.trim())} />
         <div className="rr-fld"><small>Stok Durumu</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{productStockOptions.find(option => option.value === (stock || 'ALL'))?.label}</span><RrIcon name="chev" /></button>}>{columnPop('Stok Durumu', productStockOptions, stock, setStock)}</RrAnchor></div>
         <ProductTagFilterField value={tags} onChange={setTags} />
         <div className="rr-fld"><small>Sıralama</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{sortOptions.find(option => option[0] === sortValue)?.[1]}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop" role="listbox">{sortOptions.map(([value, label]) => { const on = value === sortValue; return <button key={value} type="button" className={`rr-opt${on ? ' rr-on' : ''}`} role="radio" aria-checked={on} onClick={() => { setSortValue(value); close() }}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{label}</span></button> })}</div>}</RrAnchor></div>

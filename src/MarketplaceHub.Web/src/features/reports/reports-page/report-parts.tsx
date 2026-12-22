@@ -3,6 +3,8 @@ import { isTouchOnly } from '../../../shared/touch-tips'
 import { useTipSlotPlace } from '../../../shared/ui/tip-slot'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
+import { MessageToast } from '../../../shared/components/NoticeToast'
+import { saveFailedMessage } from '../../../shared/save-file'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
 import {
   noValue,
@@ -76,6 +78,18 @@ export function RevealPanel({ title, description, actions, className, children }
   return <Panel title={title} description={description} actions={actions} className={className}><div ref={ref} className="reports-reveal-body">{children(shown)}</div></Panel>
 }
 
+// A panel's "CSV" button: saves what `content` returns at the click, and says so when the file could not be saved.
+export function CsvButton({ name, content, disabled }: { name: string; content: () => string; disabled?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  // The rows are the previous period's while the new one is read: not a file to take away.
+  const stale = useContext(StaleSalesContext)
+  const save = () => { setFailed(false); downloadCsv(name, content()).catch(() => setFailed(true)) }
+  return <>
+    <button type="button" className="secondary reports-csv" onClick={save} {...staleLock(stale)} disabled={stale || disabled}><UiIcon name="download" size={16} />CSV</button>
+    {failed && <MessageToast kind="error" message={saveFailedMessage} onClose={() => setFailed(false)} />}
+  </>
+}
+
 export type Column<T> = { key: string; header: string; value: (row: T) => number | string | null; render?: (row: T) => ReactNode; numeric?: boolean; csv?: (row: T) => string | number | null }
 
 // A table with sortable columns, the unknown bucket last and muted, an optional row expansion and its CSV export.
@@ -90,11 +104,8 @@ export function DataTable<T>({ title, description, rows, columns, rowKey, unknow
   const isUnknown = unknown ?? (() => false)
   const column = columns.find(item => item.key === sort.key)
   const sorted = column ? sortRows(rows, column.value, sort.direction, isUnknown) : sortRows(rows, () => 0, 'desc', isUnknown)
-  // The rows are the previous period's while the new one is read: not a file to take away.
-  const stale = useContext(StaleSalesContext)
-  const exportCsv = () => downloadCsv(`${csvName}.csv`, toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.header, value: item.csv ?? item.value }))))
-  const csv = <button type="button" className="secondary reports-csv" onClick={exportCsv} {...staleLock(stale)} disabled={stale || !rows.length}><UiIcon name="download" size={16} />CSV</button>
-  return <Panel title={title} description={description} actions={<>{tools}{csv}</>}>
+  const csv = () => toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.header, value: item.csv ?? item.value })))
+  return <Panel title={title} description={description} actions={<>{tools}<CsvButton name={`${csvName}.csv`} content={csv} disabled={!rows.length} /></>}>
     {toolbar}
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <div className="reports-table-wrap"><table className="reports-table">
       <thead>

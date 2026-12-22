@@ -12,9 +12,11 @@ import { readVisualThemePreference, switchVisualThemeSmoothly, type VisualTheme 
 import { readStoredItem, removeStoredItem, writeStoredItem } from '../shared/local-storage'
 import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
-import { clearPersonalStorage } from '../shared/storage-scope'
-import { clearQuerySnapshot, confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
-import { touchSessionHint } from '../shared/boot'
+import { signOut } from '../shared/sign-out'
+import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
+import { offerToSavePassword } from '../shared/save-password'
+import { landingPath, touchSessionHint } from '../shared/boot'
+import { isNativeApp } from '../shared/native-app'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
 // a session never runs them, so they stay off the first load of the workspace (App.tsx starts this download at once when the
@@ -96,7 +98,7 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
     <section className="rv-auth-stage" aria-label={ariaLabel}>
       <div className="auth-focus-column">
         <div className="rv-auth-hero-brand">
-          <BrandSymbol size={256} className="rv-auth-hero-symbol" />
+          <BrandSymbol large className="rv-auth-hero-symbol" />
           <BrandWordmark className="rv-auth-hero-wordmark" />
         </div>
         <div className="rv-auth-login-shell">
@@ -122,14 +124,6 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
   </main>
 }
 
-// A sign-in sent with fetch is not a form post, so Chrome may not offer to save the password; the Credential
-// Management API asks it outright. The form is read before it leaves the page; other browsers skip this.
-function offerToSavePassword(form: HTMLFormElement) {
-  const PasswordCredential = (window as { PasswordCredential?: new (form: HTMLFormElement) => Credential }).PasswordCredential
-  if (!PasswordCredential || !navigator.credentials) return
-  try { void navigator.credentials.store(new PasswordCredential(form)).catch(() => undefined) } catch { /* nothing to save */ }
-}
-
 export function Login({ notice }: { notice?: string }) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -137,7 +131,8 @@ export function Login({ notice }: { notice?: string }) {
   const rememberedEmail = readStoredItem('ravencia.rememberedEmail') ?? ''
   const [email, setEmail] = useState(rememberedEmail)
   // "Beni Hatırla" is on unless it was switched off on this device: without it a session ends after 30 idle minutes.
-  const [rememberMe, setRememberMe] = useState(readStoredItem('ravencia.rememberMe') !== '0')
+  // In the iOS app it always starts on: a session cookie does not survive iOS closing the app.
+  const [rememberMe, setRememberMe] = useState(isNativeApp() || readStoredItem('ravencia.rememberMe') !== '0')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -161,7 +156,7 @@ export function Login({ notice }: { notice?: string }) {
       confirmQuerySnapshotScope(client, currentUser.tenantId, currentUser.id)
       client.setQueryData(queryKeys.me(), currentUser)
       if (currentUser.state === 'ACTIVE') touchSessionHint()
-      if (location.pathname === '/' || location.pathname === '') navigate('/dashboard', { replace: true })
+      if (location.pathname === '/' || location.pathname === '') navigate(landingPath, { replace: true })
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.code === 'TENANT_SELECTION_REQUIRED') { setTenantOptions(reason.tenants ?? []); setError('Bir çalışma alanı seçip girişe devam edin.') }
       else if (reason instanceof ApiRequestError && reason.status === 401) setError('E-posta veya parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.')
@@ -261,7 +256,7 @@ export function MfaChallenge() {
   const choosingTenant = tenantOptions.length > 0
   async function backToLogin() {
     setLeaving(true)
-    try { await api('/logout', { method: 'POST' }) } catch { /* the redirect below leaves anyway */ } finally { clearPersonalStorage(); clearQuerySnapshot(); window.location.replace(`/?signedOut=${Date.now()}`) }
+    await signOut()
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

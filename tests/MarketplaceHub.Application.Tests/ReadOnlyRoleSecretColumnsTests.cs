@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 // secret or credential) fails here until the script's list names it, or the allow-list below says why it is not one.
 public sealed class ReadOnlyRoleSecretColumnsTests
 {
-    private static readonly Regex SecretLooking = new("(Password(Hash)?$|PasswordHash|Secret|TokenHash|Digest|SecurityStamp|ProtectedPayload|ApiKey|RefreshToken|PrivateKey)", RegexOptions.CultureInvariant);
+    private static readonly Regex SecretLooking = new("(Password(Hash)?$|PasswordHash|Secret|TokenHash|Digest|SecurityStamp|ProtectedPayload|ApiKey|RefreshToken|PrivateKey|DeviceToken)", RegexOptions.CultureInvariant);
 
     // Columns that match the pattern but give nothing away.
     private static readonly HashSet<string> NotSecret = new(StringComparer.Ordinal)
@@ -122,6 +122,8 @@ public sealed class ReadOnlyRoleSecretColumnsPostgreSqlTests(PostgreSqlTenantIso
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.user_sessions', 'TokenHash', 'SELECT')"""));
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'integration.platform_credentials', 'ProtectedPayload', 'SELECT')"""));
         Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.user_tokens', 'Value', 'SELECT')"""));
+        Assert.False(await Check("""SELECT has_column_privilege('ravencia_ro', 'ops.push_devices', 'DeviceToken', 'SELECT')"""));
+        Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'ops.push_devices', 'LastSeenAt', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.users', 'Email', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_column_privilege('ravencia_ro', 'iam.user_sessions', 'ExpiresAt', 'SELECT')"""));
         Assert.True(await Check("""SELECT has_table_privilege('ravencia_ro', 'sales.orders', 'SELECT')"""));

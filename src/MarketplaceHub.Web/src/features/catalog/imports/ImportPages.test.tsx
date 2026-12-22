@@ -22,6 +22,10 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })) }
 })
 
+vi.mock('../../../shared/save-file', async importOriginal => ({ ...(await importOriginal<typeof import('../../../shared/save-file')>()), saveText: vi.fn(async () => undefined) }))
+
+import { saveText } from '../../../shared/save-file'
+import { importTemplateCsv } from './import-template'
 import { ImportDetailPage } from './ImportPages'
 import { resetAnsweredIdempotencyKeys } from '../../../shared/idempotency'
 import { settleWhileBusy } from '../../../test/render'
@@ -82,5 +86,18 @@ describe('ImportDetailPage', () => {
     const interval = (query.options as { refetchInterval?: unknown }).refetchInterval as (query: unknown) => unknown
     expect(interval(query)).toBe(false)
     expect(container.textContent).toContain('İçe Aktarım imp-1')
+  })
+
+  it('saves the template under its name, and says so when it could not be saved', async () => {
+    await renderPage()
+    const template = Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Şablon İndir')!
+    await act(async () => { template.click() })
+    expect(saveText).toHaveBeenCalledWith(importTemplateCsv(), 'urun-iceri-aktarma-sablonu.csv', 'text/csv;charset=utf-8')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    vi.mocked(saveText).mockRejectedValueOnce(new Error('x'))
+    await act(async () => { template.click() })
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Dosya Kaydedilemedi')
+    // The button sits in the column form and must not submit it.
+    expect(apiState.calls.some(call => call.method === 'PUT')).toBe(false)
   })
 })

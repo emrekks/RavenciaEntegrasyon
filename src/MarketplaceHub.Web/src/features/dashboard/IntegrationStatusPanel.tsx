@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { platformDisplayOrder } from '../../shared/platform-names'
 import { Link } from 'react-router'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -97,12 +97,14 @@ const minuteText = (value: string) => formatIstanbul(value, { day: '2-digit', mo
 
 export const storeLabel =(row: MatrixRow) => /^\d+$/.test(row.externalStoreId) ? `Mağaza ${row.externalStoreId}` : row.externalStoreId.length > 24 ? `Mağaza ${row.externalStoreId.slice(0, 8)}…` : row.externalStoreId
 
-/** The matrix rows with each store's credentials and webhook as the integration page shows them, and whether it needs a look. */
-export function useIntegrationHealth() {
+/** The matrix rows with each store's credentials and webhook as the integration page shows them, and whether it needs a look.
+ * `read` false asks for nothing yet (Genel Bakış, until the panel comes near the screen); what is already known still shows. */
+export function useIntegrationHealth(read = true) {
   const matrix = useQuery({
     queryKey: queryKeys.dashboard('integration-matrix'),
     queryFn: async ({ signal }) => readIntegrationMatrix(await hubApi<ApiAnswer<'getDashboardIntegrationMatrix'>>('/dashboard/integration-matrix', { ...poll, signal })),
     ...refresh,
+    enabled: read,
     refetchInterval: 300_000,
     staleTime: 120_000
   })
@@ -114,6 +116,7 @@ export function useIntegrationHealth() {
       {
         queryKey: instantNotificationsQueryKey(row.connectionId),
         queryFn: ({ signal }) => hubApi<InstantNotificationStatus>(`/connections/${row.connectionId}/instant-notifications`, { ...poll, signal }),
+        enabled: read,
         staleTime: 300_000,
         refetchInterval: 300_000,
         refetchIntervalInBackground: false
@@ -127,7 +130,7 @@ export function useIntegrationHealth() {
     const attention = Boolean(row.issue || auth || webhook.tone === 'bad' || webhook.tone === 'warn' || Object.values(row.cells).some(cell => cell.state === 'bad' || cell.state === 'warn'))
     return { row, auth, webhook, attention }
   })
-  return { matrix, rows, health, attention: health.filter(item => item.attention).length }
+  return { read, matrix, rows, health, attention: health.filter(item => item.attention).length }
 }
 
 export type IntegrationHealth = ReturnType<typeof useIntegrationHealth>
@@ -154,9 +157,13 @@ export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][n
   return row.issue || Object.values(row.cells).some(cell => cell.state === 'bad' || cell.state === 'warn') ? matrixJobsLink(row.platformCode) : null
 }
 
-export function IntegrationStatusPanel({ integration, extras, headerAction, onProblemOpen }: { integration?: IntegrationHealth; extras?: Record<string, StatusExtras>; headerAction?: ReactNode; onProblemOpen?: (connectionId: string) => void }) {
-  const own = useIntegrationHealth()
-  const { matrix, rows, health } = integration ?? own
+/** `reservedHeight`: the panel's height on the last visit, held until its rows are read, so they do not make the page longer. */
+export function IntegrationStatusPanel({ integration, extras, headerAction, onProblemOpen, panelRef, reservedHeight }: {
+  integration?: IntegrationHealth; extras?: Record<string, StatusExtras>; headerAction?: ReactNode
+  onProblemOpen?: (connectionId: string) => void; panelRef?: RefObject<HTMLElement | null>; reservedHeight?: number
+}) {
+  const own = useIntegrationHealth(!integration)
+  const { read, matrix, rows, health } = integration ?? own
   // The pill: the unseen open problems (the one count the Sorun cells, the menu badge and İşlem Takibi › Sorunlar read) plus
   // the stores the matrix marks without a problem of their own (attentionSummary). Unknown while read: never "Her şey yolunda" then.
   const problemCounts = useProblemCounts()
@@ -166,11 +173,12 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   const bootstrap = useQuery(dashboardBootstrapQuery)
   const metrics = bootstrap.data?.metrics
   const loadingValue = (value: number | undefined) => { const known = knownCount(bootstrap.isLoading, value); return known === null ? '—' : known.toLocaleString('tr-TR') }
-  return <section className="rr-panel">
+  // data-waits-near: nothing is read yet; the visual tools scroll here first (tests/visual/settle.mjs readWaitingPanels).
+  return <section className="rr-panel" ref={panelRef} data-waits-near={read ? undefined : ''} style={matrix.isPending && reservedHeight ? { minHeight: reservedHeight } : undefined}>
     <div className="rr-panel-h">
       <div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>
       {
-        matrix.isLoading || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={
+        matrix.isPending || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={
           `rr-hpill${attention ? ' rr-attn' : ''}`
         }
           title={
@@ -198,7 +206,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           </tr>
         </thead>
         <tbody>
-      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isLoading ? 'Bağlantılar yükleniyor…' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
+      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isPending ? 'Bağlantılar yükleniyor…' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
       {
         health.map(item => {
           const { row, auth, webhook, attention: rowAttention } = item;
@@ -272,7 +280,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           to="/jobs?statu=MANUAL_REVIEW&aralik=tum"
           title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
           <b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link>
-        <NightlyCheckFoot />
+        <NightlyCheckFoot read={read} />
       </span>
       <span className="rr-legend">
         <span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span>
@@ -295,13 +303,13 @@ export function nightlyCheckLine(summary: ApiAnswer<'getConnectionsFullStockReco
   return { open, notProven, title: ran.map(item => `${item.displayName}: ${item.line}`).join('\n') }
 }
 
-function NightlyCheckFoot() {
+function NightlyCheckFoot({ read }: { read: boolean }) {
   const lacksRole = useLacksElevatedRole()
   const summary = useQuery({
     queryKey: queryKeys.dashboard('nightly-check'),
     queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileNightly'>>('/connections/full-stock-reconcile/nightly', { ...poll, signal }),
     ...refresh,
-    enabled: !lacksRole
+    enabled: read && !lacksRole
   })
   const line = nightlyCheckLine(summary.data)
   if (!line) return null

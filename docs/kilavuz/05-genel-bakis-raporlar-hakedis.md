@@ -40,7 +40,7 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | Faturalar | Canlı (fatura çalışma alanı özeti) | 60 sn |
 | İptal | Canlı (bugünün iptalleri) | 60 sn |
 | Düşük Stok, Aktif Ürün | Canlı (ürün özeti) | 60 sn |
-| Performans (Satış, Toplam Sipariş, Ortalama Sepet, grafik, Kanallara Göre Ciro) | **Canlı sorgu**, özet tablo değil | 60 sn; diğer hazır dönemler arka planda önceden okunur |
+| Performans (Satış, Toplam Sipariş, Ortalama Sepet, grafik, Kanallara Göre Ciro) | **Canlı sorgu**, özet tablo değil | 60 sn; diğer hazır dönemler düğmesine basılınca, ya da sayfaya 5 sn dokunulmayınca sırayla okunur (`dashboard-performance.ts` › `whenPageQuiet`) |
 
 Özet tablodaki eski `TodayOrders`, `MonthOrders` gibi sütunlar 12 Kas'ta **tablodan kaldırıldı** (göç
 `20261112200733_DropDeadDashboardSnapshotColumns`; `DashboardModels.cs` › `DashboardSnapshot`); hiçbir ekran rakamı bunlardan gelmezdi.
@@ -82,7 +82,9 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 
 **5.2.4 Entegrasyon Durumu.** Mağaza başına son 7 günün Sipariş, Ürün, Stok, Fiyat, İade, Fatura akışı (Güncel / Gecikiyor /
 Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N istek · Açıkta kalan: N tamamlanamayan · N karar bekleyen iş".
-5 dk'da bir okunur (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`).
+Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca okunur (geniş masaüstünde açılışta, telefonda
+kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
+`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.
 Bir hücrenin son başarısı, mağaza × iş türü başına başarılı işlerin en yeni `CompletedAt`'ıdır (yoksa `CreatedAt`; birleştirilen okuma
 `SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). 21 Aralık 2026'dan beri her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
 bulunur; önce 14 günün bütün başarılı işleri gruplanıyordu (canlıda ortalama 70 ms, sayfa açılışında 200 ms'ye kadar). Sonuç aynıdır

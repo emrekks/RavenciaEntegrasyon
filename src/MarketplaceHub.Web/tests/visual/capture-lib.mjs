@@ -2,6 +2,7 @@
 // flat computed-style snapshot): one scenario opened at one width on the mocked API with a frozen clock and no motion.
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
+import { readWaitingPanels } from './settle.mjs'
 
 export const heights = { 375: 812, 390: 844, 768: 1024, 1024: 768, 1280: 800, 1440: 900, 1920: 1080 }
 
@@ -99,6 +100,7 @@ export async function openScenario(browser, server, scenario, width, unhandled) 
     await page.goto(server.origin + scenario.path)
     await page.addStyleTag({ content: noMotion })
     await settle(page)
+    await readWaitingPanels(page)
     if (scenario.act) await scenario.act(page)
     // The pointer leaves the page, so no :hover style depends on where the last step clicked; a scenario that is about a
     // hover state names the element to rest the pointer on (`hover`, a selector).

@@ -32,13 +32,15 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
     }
 
     // Sets a one-time password (returned once, for the operator to hand over), which must be changed at the
-    // next sign-in; ends every session and lifts the account lockout. The authenticator stays as it is.
+    // next sign-in; ends every session, removes the user's phones (push notifications) and lifts the account
+    // lockout. The authenticator stays as it is.
     public async Task<string> ResetPasswordAsync(string email, string reason, CancellationToken cancellationToken)
     {
         EnsureAuthorized(reason);
         var user = await FindAsync(email, cancellationToken);
         var temporary = TemporaryPassword();
         var now = timeProvider.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var token = await users.GeneratePasswordResetTokenAsync(user);
         var reset = await users.ResetPasswordAsync(user, token, temporary);
         if (!reset.Succeeded) throw new InvalidOperationException("Password reset failed: " + string.Join(", ", reset.Errors.Select(error => error.Code)));
@@ -51,8 +53,10 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         user.UpdatedAt = now;
         await db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetPasswordAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, cancellationToken);
         db.AuditLogs.Add(new AuditLog { ActorUserId = null, Action = "IDENTITY_PASSWORD_BREAK_GLASS_RESET", TargetType = "User", TargetId = user.Id.ToString(), Reason = reason, CorrelationId = Guid.NewGuid().ToString("N"), CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return temporary;
     }
 

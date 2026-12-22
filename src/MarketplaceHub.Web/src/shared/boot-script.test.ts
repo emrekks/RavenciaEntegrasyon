@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bootReadPaths, bootReadsVersion, isBootRead } from './boot-reads'
-import { bootLayoutKey, bootLookKey, bootReadsKey, bootSessionKey, dropBootLook, finishRecording, forgetSessionHint, hasSessionHint, lastPageLayout, noteRead, recordReadsFor, rememberBootLook, rememberPageLayout, takeEarlyResponse, touchSessionHint, watchPageLayout } from './boot'
+import { bootLayoutKey, bootLookKey, bootReadsKey, bootSessionKey, dropBootLook, dropReadsOfOthers, finishRecording, forgetSessionHint, hasSessionHint, landingPath, lastPageLayout, noteRead, recordReadsFor, rememberBootLook, rememberPageLayout, takeEarlyResponse, touchSessionHint, watchPageLayout } from './boot'
+import { setStorageScope } from './storage-scope'
 
 // node:fs and node:crypto without @types/node, as bottom-nav.test.tsx does.
 const builtin = (name: string) => (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule(name)
@@ -30,7 +31,7 @@ beforeEach(() => {
   meta.content = metaVersion ?? ''
   document.head.append(meta)
 })
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); finishRecording() })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); finishRecording(); setStorageScope(null, null); window.history.replaceState(null, '', '/') })
 
 describe('the boot script in index.html', () => {
   it('is allowed by the Content-Security-Policy of both Caddyfiles, by its sha256', () => {
@@ -175,7 +176,7 @@ describe('the reads an address makes as it opens', () => {
     for (const url of ['/api/v1/orders?limit=50', '/api/v1/orders?limit=50', '/api/v1/auth/me', '/api/v1/auth/csrf', '/api/v1/auth/invitations', '/api/v1/orders?search=ay%C5%9Fe',
       '/api/v1/orders/product-image?barcode=1', '/api/v1/jobs/attention', '/api/v1/dashboard/bootstrap', '/api/v1/connections/c-ty/instant-notifications', '/api/v1/orders/summary']) noteRead(url)
     finishRecording()
-    expect(kept()).toEqual({ v: bootReadsVersion(), reads: { '/orders': ['/api/v1/orders?limit=50', '/api/v1/auth/invitations', '/api/v1/orders/summary'] } })
+    expect(kept()).toEqual({ v: bootReadsVersion(), owner: 'anonymous', reads: { '/orders': ['/api/v1/orders?limit=50', '/api/v1/auth/invitations', '/api/v1/orders/summary'] } })
     // An address that carries a search is not kept at all.
     recordReadsFor('/orders?search=ay%C5%9Fe')
     noteRead('/api/v1/orders/facets')
@@ -188,7 +189,7 @@ describe('the reads an address makes as it opens', () => {
     recordReadsFor('/orders')
     noteRead('/api/v1/orders?limit=50')
     finishRecording()
-    expect(kept()).toEqual({ v: bootReadsVersion(), reads: { '/orders': ['/api/v1/orders?limit=50'] } })
+    expect(kept()).toEqual({ v: bootReadsVersion(), owner: 'anonymous', reads: { '/orders': ['/api/v1/orders?limit=50'] } })
   })
 
   it('stop being kept 2.5 s after the address opened', () => {
@@ -203,6 +204,81 @@ describe('the reads an address makes as it opens', () => {
   it('names every boot key under the rv-boot- prefix cleared at sign-out', () => {
     for (const key of [bootSessionKey, bootLookKey, bootReadsKey, bootLayoutKey]) expect(key.startsWith('rv-boot-')).toBe(true)
   })
+})
+
+// The iPhone app always starts at "/", which gives way to the landing page.
+describe('a start at "/"', () => {
+  const start = async (path: string) => {
+    window.history.replaceState(null, '', path)
+    delete (window as { __rvBoot?: unknown }).__rvBoot
+    const fetch = vi.fn((url: string) => { void url; return Promise.resolve(new Response('{}')) })
+    vi.stubGlobal('fetch', fetch)
+    touchSessionHint()
+    runBootScript()
+    await settle()
+    return fetch.mock.calls.map(call => call[0]).filter(url => url !== '/api/v1/auth/me')
+  }
+  const open = (path: string, ...urls: string[]) => { recordReadsFor(path); urls.forEach(url => noteRead(url)); finishRecording() }
+
+  it('asks ahead for what the landing page read, and other addresses for their own reads', async () => {
+    open(landingPath, '/api/v1/dashboard/performance?dateFrom=a', '/api/v1/products/summary')
+    open('/orders', '/api/v1/orders?limit=50')
+    expect(await start('/')).toEqual(['/api/v1/dashboard/performance?dateFrom=a', '/api/v1/products/summary'])
+    expect(await start(landingPath)).toEqual(['/api/v1/dashboard/performance?dateFrom=a', '/api/v1/products/summary'])
+    expect(await start('/orders')).toEqual(['/api/v1/orders?limit=50'])
+  })
+
+  it('keeps the shell reads sent before the address became the landing page', async () => {
+    recordReadsFor('/')
+    noteRead('/api/v1/auth/invitations')
+    recordReadsFor(landingPath)
+    noteRead('/api/v1/products/summary')
+    finishRecording()
+    for (const path of ['/', landingPath]) expect(await start(path)).toEqual(['/api/v1/auth/invitations', '/api/v1/products/summary'])
+  })
+
+  it('never asks for what another person or workspace recorded', async () => {
+    setStorageScope('t1', 'ayse')
+    open(landingPath, '/api/v1/products/summary')
+    dropReadsOfOthers()
+    expect(await start('/')).toEqual(['/api/v1/products/summary'])
+    for (const [tenant, user] of [['t1', 'mehmet'], ['t2', 'ayse']]) {
+      setStorageScope('t1', 'ayse')
+      open(landingPath, '/api/v1/products/summary')
+      setStorageScope(tenant, user)
+      dropReadsOfOthers()
+      expect(await start('/')).toEqual([])
+    }
+    // Nor does a recording of the new person carry the old one's other addresses along.
+    setStorageScope('t1', 'ayse')
+    open('/orders', '/api/v1/orders?limit=50')
+    setStorageScope('t1', 'mehmet')
+    open('/products', '/api/v1/products?limit=20')
+    expect(await start('/orders')).toEqual([])
+  })
+
+  it('drops a recording still running for another person, and records the new one from the start', async () => {
+    setStorageScope('t1', 'ayse')
+    recordReadsFor(landingPath)
+    noteRead('/api/v1/products/summary')
+    // The shell's order (App.tsx) when another person's workspace opens on the same page within the 2.5 s.
+    setStorageScope('t1', 'mehmet')
+    dropReadsOfOthers()
+    recordReadsFor(landingPath)
+    noteRead('/api/v1/auth/invitations')
+    finishRecording()
+    expect(await start(landingPath)).toEqual(['/api/v1/auth/invitations'])
+    // Leaving for another page ends no old recording over the new person's list either.
+    setStorageScope('t1', 'ayse')
+    dropReadsOfOthers()
+    recordReadsFor('/orders')
+    noteRead('/api/v1/orders?limit=50')
+    setStorageScope('t1', 'mehmet')
+    dropReadsOfOthers()
+    recordReadsFor(landingPath)
+    expect(localStorage.getItem(bootReadsKey)).toBeNull()
+  })
+
 })
 
 describe('the layout an address showed last', () => {

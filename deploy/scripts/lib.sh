@@ -22,6 +22,7 @@ lib_required_secret_files=(postgres_password.txt app_db_connection.txt credentia
 require_secret_files() {
   local name
   ensure_alert_sync_token
+  ensure_apns_key_file
   for name in "${lib_required_secret_files[@]}" "$@"; do
     [[ -s "$repository_root/deploy/secrets/$name" ]] || { echo "Required deployment file is missing or empty: deploy/secrets/$name" >&2; exit 1; }
   done
@@ -53,6 +54,22 @@ resolve_migrate_connection() {
   fi
 }
 
+# Replaces a secret file that API or Worker read (root:1654 0640) with what arrives on stdin: a secret is never on a
+# command line. "$1" belongs to the inner sh.
+# shellcheck disable=SC2016
+write_app_secret() {
+  "${sudo_cmd[@]}" sh -c 'umask 077 && cat > "$1.new" && chown root:1654 "$1.new" && chmod 0640 "$1.new" && mv -f -- "$1.new" "$1"' sh "$1"
+}
+
+# The APNs key of the phone notifications (Compose secret apns_key, installed by install-apns-key.sh) is optional, but
+# Compose needs its file: a server without a key gets this word, which the app reads as "no key" (ApnsKey.NotInstalled).
+apns_key_not_installed=not-configured
+ensure_apns_key_file() {
+  local file="$repository_root/deploy/secrets/apns_key.txt"
+  if [[ -s "$file" ]] || "${sudo_cmd[@]}" test -s "$file" 2>/dev/null; then return 0; fi
+  printf '%s\n' "$apns_key_not_installed" | write_app_secret "$file"
+}
+
 # The host token of the panel's alert settings sync (alert-settings-sync.sh, API Alerts:HostSyncToken through the
 # Compose secret alert_sync_token). Created once, root:1654 0640 like the other secrets the API reads; every script
 # that resolves the production Compose file needs it to exist.
@@ -61,9 +78,7 @@ ensure_alert_sync_token() {
   if [[ -s "$file" ]] || "${sudo_cmd[@]}" test -s "$file" 2>/dev/null; then return 0; fi
   token="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   [[ ${#token} -eq 64 ]] || { echo "Could not generate the alert sync token." >&2; return 1; }
-  # The value goes through stdin, never a command line. "$1" belongs to the inner sh.
-  # shellcheck disable=SC2016
-  printf '%s\n' "$token" | "${sudo_cmd[@]}" sh -c 'umask 027 && cat > "$1" && chown root:1654 "$1" && chmod 0640 "$1"' sh "$file"
+  printf '%s\n' "$token" | write_app_secret "$file"
   echo "Created deploy/secrets/alert_sync_token.txt (alert settings sync)."
 }
 
