@@ -465,6 +465,7 @@ public static class DependencyInjection
     public static IServiceCollection AddPushSender(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<Push.ApnsOptions>(configuration.GetSection(Push.ApnsOptions.SectionName));
+        services.AddSingleton<PushApnsStore>();
         services.AddSingleton<Push.ApnsClients>();
         services.AddScoped<Push.PushSender>();
         return services;

@@ -18,6 +18,7 @@ public sealed class ApnsTokenSource
     private readonly Lock gate = new();
     private string? current;
     private DateTimeOffset issuedAt;
+    private bool renewWhenAllowed;
 
     public ApnsTokenSource(string keyId, string teamId, string privateKeyPem, TimeProvider timeProvider)
     {
@@ -32,7 +33,8 @@ public sealed class ApnsTokenSource
     {
         lock (gate)
         {
-            if (current is null || timeProvider.GetUtcNow() - issuedAt >= Lifetime) Issue();
+            var age = timeProvider.GetUtcNow() - issuedAt;
+            if (current is null || age >= Lifetime || renewWhenAllowed && age > ShortestLifetime) Issue();
             return current!;
         }
     }
@@ -50,6 +52,12 @@ public sealed class ApnsTokenSource
         }
     }
 
+    // After APNs refused the key: the token is replaced as soon as Apple allows it, never before.
+    public void RenewWhenAllowed()
+    {
+        lock (gate) renewWhenAllowed = true;
+    }
+
     private void Issue()
     {
         if (!IsConfigured) throw new InvalidOperationException("The APNs key is not usable.");
@@ -57,7 +65,7 @@ public sealed class ApnsTokenSource
         var header = Part(new Dictionary<string, object> { ["alg"] = "ES256", ["kid"] = keyId });
         var claims = Part(new Dictionary<string, object> { ["iss"] = teamId, ["iat"] = now.ToUnixTimeSeconds() });
         var signature = Sign(privateKeyPem, System.Text.Encoding.ASCII.GetBytes($"{header}.{claims}"));
-        (current, issuedAt) = ($"{header}.{claims}.{System.Buffers.Text.Base64Url.EncodeToString(signature)}", now);
+        (renewWhenAllowed, current, issuedAt) = (false, $"{header}.{claims}.{System.Buffers.Text.Base64Url.EncodeToString(signature)}", now);
     }
 
     private static string Part(Dictionary<string, object> values) => System.Buffers.Text.Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(values));

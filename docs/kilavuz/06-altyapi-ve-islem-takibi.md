@@ -686,8 +686,9 @@ _Son doğrulama: 9 Aralık 2026._
   - Metin tür, pazaryeri, mağaza ve sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir.
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
-    5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, o hesabın gönderimi 15 dk durur ve günlüğe
-    bir hata satırı düşer (`APNs refused the push key`).
+    5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, o hesabın reddeden Apple sunucusuna
+    (üretim ya da test) gönderimi 15 dk durur, öteki sürer ve günlüğe bir hata satırı düşer (`APNs refused the push key`). Bir hesabın turu
+    hata verirse öteki hesaplar aynı turda gönderilmeye devam eder.
   - Anahtar: Sahip, Ayarlar › Telefon Bildirimleri › APNs Anahtarı'na Key ID, Team ID ve `.p8` dosyasını girer. Hesapta anahtar yoksa hiçbir şey
     gönderilmez; kaydedilen, değiştirilen ya da kaldırılan anahtar worker yeniden başlamadan en geç 5 dk içinde geçerli olur (`ApnsClients.cs` ›
     `CredentialsFor`). Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).

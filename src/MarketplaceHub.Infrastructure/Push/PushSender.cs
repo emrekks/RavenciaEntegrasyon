@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Security.Cryptography;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -14,7 +16,10 @@ public sealed record PushPassResult(int Claimed, int Queued, int Sent, int Dropp
 // - Once: a notice is claimed once in its life (ops.push_claims, one row per notice id), so a refreshed or reopened notice, a second
 //   worker or a notice that was only a warning at first never rings again. The claim and its deliveries are one transaction.
 // - A push is marked SENDING before it goes out and is never taken again from there: after a crash one push may be lost, none doubles.
-// - Per tenant: a tenant without a usable APNs key (or with a refused one, for 15 minutes) has nothing claimed and nothing sent.
+// - Per tenant: without a usable APNs key nothing is claimed and nothing sent, and a tenant whose turn fails does not stop the others.
+// - Per APNs host: a host that refuses the key is left alone for 15 minutes; the phones of the other host go on. While every host the
+//   tenant's phones need is paused, nothing is claimed either, so the notices of the pause arrive as one burst.
+// - One pass at a time in a worker: a second one returns at once.
 public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsClients clients, TimeProvider timeProvider, ILogger<PushSender> logger)
 {
     // Also how long a waiting push stays worth sending: after an outage or a long refusal no old burst reaches the phone.
@@ -36,20 +41,73 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
 
     public async Task<PushPassResult> RunPassAsync(CancellationToken ct)
     {
+        using var pass = clients.TryStartPass();
+        if (pass is null) return new(0, 0, 0, 0);
         var tenants = await db.PushApnsCredentials.AcrossTenants("PushApnsCredential@PushSender.RunPassAsync").AsNoTracking().Select(x => x.TenantId).OrderBy(x => x).ToListAsync(ct);
         var (claimed, queued, sent, dropped) = (0, 0, 0, 0);
-        var usable = false;
+        var noKey = true;
         foreach (var tenantId in tenants)
         {
-            if (await clients.ForTenantAsync(db, credentials, tenantId, ct) is not { } client) continue;
-            usable = true;
-            var (looked, made) = await ClaimAsync(tenantId, ct);
-            var settled = await SendDueAsync(client, tenantId, ct);
-            (claimed, queued, sent, dropped) = (claimed + looked, queued + made, sent + settled.Sent, dropped + settled.Dropped);
+            var turn = await TurnAsync(tenantId, ct);
+            if (turn.HasKey) noKey = false;
+            (claimed, queued, sent, dropped) = (claimed + turn.Result.Claimed, queued + turn.Result.Queued, sent + turn.Result.Sent, dropped + turn.Result.Dropped);
         }
-        if (!usable && clients.FirstPassWithoutAKey())
+        if (noKey && clients.FirstPassWithoutAKey())
             logger.LogInformation("Push notifications: no tenant has a usable APNs key, nothing is sent. The owner enters it in Ayarlar, Telefon Bildirimleri");
         return new(claimed, queued, sent, dropped);
+    }
+
+    // One tenant's part of the pass. What its database reads and writes, its key and its requests throw ends its turn and no other's.
+    private async Task<(bool HasKey, PushPassResult Result)> TurnAsync(Guid tenantId, CancellationToken ct)
+    {
+        try
+        {
+            if (!await clients.HasKeyAsync(db, credentials, tenantId, ct)) return (false, new(0, 0, 0, 0));
+            if (!await AnyHostOpenAsync(tenantId, ct)) return (true, new(0, 0, 0, 0));
+            var (claimed, queued) = await ClaimAsync(tenantId, ct);
+            var settled = await SendDueAsync(tenantId, ct);
+            return (true, new(claimed, queued, settled.Sent, settled.Dropped));
+        }
+        catch (DbException exception)
+        {
+            return Failed(tenantId, exception);
+        }
+        catch (DbUpdateException exception)
+        {
+            return Failed(tenantId, exception);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Failed(tenantId, exception);
+        }
+        catch (CryptographicException exception)
+        {
+            return Failed(tenantId, exception);
+        }
+        // A library's own time limit, not the worker stopping.
+        catch (OperationCanceledException exception) when (!ct.IsCancellationRequested)
+        {
+            return Failed(tenantId, exception);
+        }
+    }
+
+    // Only the types are logged: a message could carry what the tenant's rows or a request hold.
+    private (bool HasKey, PushPassResult Result) Failed(Guid tenantId, Exception exception)
+    {
+        db.ChangeTracker.Clear();
+        var inner = exception.GetBaseException();
+        logger.LogError("Push notifications of tenant {TenantId} failed in this pass ({Error}, {Cause}); the other tenants go on", tenantId, exception.GetType().Name,
+            inner is DbException { SqlState: { } state } ? $"{inner.GetType().Name} {state}" : inner.GetType().Name);
+        return (true, new(0, 0, 0, 0));
+    }
+
+    private string[] OpenHosts(Guid tenantId) => [.. PushEnvironments.All.Where(environment => clients.PausedUntil(tenantId, environment) is null)];
+
+    private async Task<bool> AnyHostOpenAsync(Guid tenantId, CancellationToken ct)
+    {
+        var open = OpenHosts(tenantId);
+        if (open.Length == PushEnvironments.All.Count) return true;
+        return await db.PushDevices.AnyAsync(x => x.TenantId == tenantId && open.Contains(x.Environment), ct);
     }
 
     private async Task<(int Claimed, int Queued)> ClaimAsync(Guid tenantId, CancellationToken ct)
@@ -109,7 +167,7 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
             switches.GetValueOrDefault(x.Device.UserId) ?? []))];
     }
 
-    private async Task<Settled> SendDueAsync(ApnsClient client, Guid tenantId, CancellationToken ct)
+    private async Task<Settled> SendDueAsync(Guid tenantId, CancellationToken ct)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var expired = now - Lookback;
@@ -122,31 +180,37 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
             ct.ThrowIfCancellationRequested();
             // From here the round is finished even while the worker stops: a push that is SENDING is not sent again. It is short, at
             // most two or three request timeouts.
-            var ids = await TakeAsync(tenantId);
+            var ids = await TakeAsync(tenantId, OpenHosts(tenantId));
             if (ids.Count == 0) break;
             var (outgoing, unwanted) = await ReadAsync(tenantId, ids, badges);
             dropped += unwanted;
-            var results = await SendAsync(client, outgoing, warm);
-            var (refusal, settled) = await SettleAsync(tenantId, results);
+            var results = await SendAsync(tenantId, outgoing, warm);
+            var settled = await SettleAsync(tenantId, results);
             (sent, dropped) = (sent + settled.Sent, dropped + settled.Dropped);
-            if (refusal is null) continue;
-            var until = clients.Pause(tenantId);
-            await PutBackAsync(tenantId, [.. results.Where(x => x.Result is null or { Outcome: ApnsOutcome.ProviderProblem }).Select(x => x.Outgoing.Push.Id)], until);
-            logger.LogError("APNs refused the push key of tenant {TenantId} ({Reason}); its pushes wait until {Until:u}. The key is entered in Ayarlar, Telefon Bildirimleri", tenantId, refusal, until);
-            break;
+            foreach (var host in results.Where(x => x.Result is null or { Outcome: ApnsOutcome.ProviderProblem }).GroupBy(x => x.Outgoing.Message.Environment))
+                await PauseAsync(tenantId, host.Key, host.Select(x => x.Result?.Reason).FirstOrDefault(reason => reason is not null), [.. host.Select(x => x.Outgoing.Push.Id)]);
         }
         return new(sent, dropped);
     }
 
-    // The next waiting pushes, marked SENDING and committed before any request is made.
-    private Task<List<Guid>> TakeAsync(Guid tenantId)
+    // Reason null: the host was paused already, its pushes only go back.
+    private async Task PauseAsync(Guid tenantId, string environment, string? reason, Guid[] pushes)
+    {
+        var until = reason is null ? clients.PausedUntil(tenantId, environment) ?? timeProvider.GetUtcNow() : clients.Pause(tenantId, environment);
+        await PutBackAsync(tenantId, pushes, until);
+        if (reason is not null)
+            logger.LogError("APNs refused the push key of tenant {TenantId} for {Environment} ({Reason}); those pushes wait until {Until:u}. The key is entered in Ayarlar, Telefon Bildirimleri", tenantId, environment, reason, until);
+    }
+
+    // The next waiting pushes to the phones of the open hosts, marked SENDING and committed before any request is made.
+    private Task<List<Guid>> TakeAsync(Guid tenantId, string[] open)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         return db.Database.SqlQuery<Guid>($"""
             WITH due AS MATERIALIZED (
-                SELECT "Id" FROM ops.push_deliveries
-                WHERE "TenantId" = {tenantId} AND "State" = 'PENDING' AND "NextAttemptAt" <= {now}
-                ORDER BY "NextAttemptAt", "Id" LIMIT {Parallel} FOR UPDATE SKIP LOCKED)
+                SELECT waiting."Id" FROM ops.push_deliveries waiting JOIN ops.push_devices phone ON phone."Id" = waiting."DeviceId"
+                WHERE waiting."TenantId" = {tenantId} AND waiting."State" = 'PENDING' AND waiting."NextAttemptAt" <= {now} AND phone."Environment" = ANY({open})
+                ORDER BY waiting."NextAttemptAt", waiting."Id" LIMIT {Parallel} FOR UPDATE OF waiting SKIP LOCKED)
             UPDATE ops.push_deliveries push SET "State" = 'SENDING', "AttemptCount" = push."AttemptCount" + 1
             FROM due WHERE push."Id" = due."Id"
             RETURNING push."Id" AS "Value"
@@ -181,15 +245,21 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
     }
 
     // The first request to a host goes alone (APNs allows one stream until it has seen a valid token), the rest together. A null result
-    // was not sent: the first one showed that the key is refused.
-    private static async Task<List<(Outgoing Outgoing, ApnsResult? Result)>> SendAsync(ApnsClient client, List<Outgoing> outgoing, HashSet<string> warm)
+    // was not sent: the host is paused, or the first one showed that it refuses the key.
+    private async Task<List<(Outgoing Outgoing, ApnsResult? Result)>> SendAsync(Guid tenantId, List<Outgoing> outgoing, HashSet<string> warm)
     {
         var results = new List<(Outgoing, ApnsResult?)>();
-        var refused = false;
         foreach (var host in outgoing.GroupBy(x => x.Message.Environment))
         {
             var rest = host.ToList();
-            if (!refused && warm.Add(host.Key))
+            if (clients.PausedUntil(tenantId, host.Key) is not null)
+            {
+                results.AddRange(rest.Select(x => (x, (ApnsResult?)null)));
+                continue;
+            }
+            var client = clients.For(tenantId, host.Key);
+            var refused = false;
+            if (warm.Add(host.Key))
             {
                 var first = await client.SendAsync(rest[0].Message, CancellationToken.None);
                 results.Add((rest[0], first));
@@ -202,11 +272,11 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
         return results;
     }
 
-    private async Task<(string? Refusal, Settled Settled)> SettleAsync(Guid tenantId, List<(Outgoing Outgoing, ApnsResult? Result)> results)
+    // An answer about the key, or none, is not about the phone: SendDueAsync puts those pushes back.
+    private async Task<Settled> SettleAsync(Guid tenantId, List<(Outgoing Outgoing, ApnsResult? Result)> results)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var (sent, dropped) = (0, 0);
-        string? refusal = null;
         foreach (var (outgoing, result) in results)
         {
             switch (result?.Outcome)
@@ -229,12 +299,9 @@ public sealed class PushSender(AppDbContext db, PushApnsStore credentials, ApnsC
                     await CloseAsync(tenantId, outgoing.Push.Id, PushDeliveryStates.Dropped, result.Reason);
                     dropped++;
                     break;
-                case ApnsOutcome.ProviderProblem:
-                    refusal ??= result.Reason;
-                    break;
             }
         }
-        return (refusal, new(sent, dropped));
+        return new(sent, dropped);
     }
 
     // Apple: a 5xx answer may be tried again after 15 minutes. A network failure on our side is looked at sooner.

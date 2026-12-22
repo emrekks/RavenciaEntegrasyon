@@ -2,9 +2,12 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using MarketplaceHub.Infrastructure;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Push;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -198,6 +201,33 @@ public sealed class ApnsClientTests : IDisposable
         using var services = new ServiceCollection().AddSingleton<TimeProvider>(clock).AddPushSender(configuration).BuildServiceProvider();
         Assert.NotNull(services.GetRequiredService<ApnsClients>());
         Assert.Equal(expected, services.GetRequiredService<IOptions<ApnsOptions>>().Value.Topic);
+    }
+
+    // The worker's Program registers the push loop's services with these calls.
+    [Fact]
+    public void TheWorkersRegistrationBuildsTheSender()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Testing" });
+        var root = Path.Combine(Path.GetTempPath(), "marketplacehub-push-di", Guid.NewGuid().ToString("N"));
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AppDb"] = "Host=127.0.0.1;Port=1;Database=unreachable;Username=none;Password=none;Timeout=1",
+            ["Security:CredentialKey"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+            ["MARKETPLACEHUB_ENVIRONMENT"] = "PILOT_LOCAL",
+            ["Storage:Root"] = Path.Combine(root, "files"),
+            ["DataProtection:KeysRoot"] = Path.Combine(root, "keys")
+        });
+        builder.Services.AddMarketplaceInfrastructure(builder.Configuration);
+        builder.Services.AddLeaseControlDatabase(builder.Configuration);
+        builder.Services.AddPushSender(builder.Configuration);
+        builder.Services.RemoveAll<TenantFilterShadow>();
+        builder.Services.AddSingleton(TenantFilterShadowTestSupport.Shared);
+        builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
+        using var host = builder.Build();
+        using var first = host.Services.CreateScope();
+        using var second = host.Services.CreateScope();
+        Assert.NotSame(first.ServiceProvider.GetRequiredService<PushSender>(), second.ServiceProvider.GetRequiredService<PushSender>());
+        Assert.Same(first.ServiceProvider.GetRequiredService<ApnsClients>(), second.ServiceProvider.GetRequiredService<ApnsClients>());
     }
 
     // The request's path is the device token, so the real handler must take part in no trace.

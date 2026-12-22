@@ -54,7 +54,6 @@ builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteB
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaCopier>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaWorkerService>();
 // Phone notifications: the tenant's APNs key, entered by the owner in the panel.
-builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Persistence.PushApnsStore>();
 builder.Services.AddPushSender(builder.Configuration);
 var host = builder.Build();
 
