@@ -177,6 +177,7 @@ public static class AuthEndpoints
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 CancellationToken.None);
+        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, CancellationToken.None);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, CancellationToken.None);
         // With an authenticator the second factor was asked before the change (see LoginAsync); a session
         // that has not passed it on record (opened before that order) still has to.
@@ -188,17 +189,11 @@ public static class AuthEndpoints
         if (session.TenantId is null)
         {
             var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None);
-            if (membership is null)
-            {
-                await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, CancellationToken.None);
-                return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
-            }
+            if (membership is null) return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
             session.TenantId = membership.TenantId;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
-        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw); await db.SaveChangesAsync(CancellationToken.None);
-        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, CancellationToken.None);
-        SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
+        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw); await db.SaveChangesAsync(CancellationToken.None); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
 
