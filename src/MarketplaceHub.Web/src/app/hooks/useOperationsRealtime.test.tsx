@@ -119,7 +119,6 @@ describe('operations realtime connection', () => {
     ;(connection.onclose.mock.calls[0][0] as () => void)()
     await vi.advanceTimersByTimeAsync(3000)
     expect(connection.start).toHaveBeenCalledTimes(2)
-    expect(connection.start).toHaveBeenCalledTimes(2)
     // The counts whose drop was noticed 3 s before were read then too; everything else exactly once more.
     const backed = new Set(realtimeBackedPollKeys.map(key => key.join('/')))
     realtimeReconnectQueryKeys.forEach((key, index) => expect(reads[index].count, key.join('/')).toBe(backed.has(key.join('/')) ? 3 : 2))
@@ -250,16 +249,62 @@ describe('coming back from the background', () => {
   beforeEach(() => { visibility = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility }) })
   afterEach(() => setRealtimeConnected(false))
 
-  it('reads nothing announced after 10 s away with the connection up, however old the answers are', async () => {
-    const { live, payouts } = await start()
-    await vi.advanceTimersByTimeAsync(40_000)
+  it('makes each focus read once after 10 s away with the connection up, and only for answers over 30 s old', async () => {
+    const { client, live, payouts } = await start()
+    await vi.advanceTimersByTimeAsync(25_000)
+    const fresh = watch(client, ['orders', 'page'], focusRead)
+    await flush()
     show('hidden')
     await vi.advanceTimersByTimeAsync(10_000)
     show('visible')
+    await flush()
+    // At once, the revenue panel with the counts beside it: none of these is announced in full.
+    expect(counts([...live, payouts])).toEqual(each([...live, payouts], 2))
     await vi.advanceTimersByTimeAsync(5_000)
+    expect(counts([...live, payouts])).toEqual(each([...live, payouts], 2))
+    expect(fresh.count).toBe(1)
+  })
+
+  it('has the order list read once when the connection turns out dead just after a short absence and stays away', async () => {
+    const client = new QueryClient()
+    const orders = watch(client, ['orders', 'page'], focusRead)
+    await connect(client)
+    await vi.advanceTimersByTimeAsync(40_000)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(10_000)
+    hub.startResult = () => Promise.reject(new Error('Failed to fetch'))
+    show('visible')
+    await vi.advanceTimersByTimeAsync(2_000)
+    connection('onreconnecting')
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs + 10)
+    expect(orders.count).toBe(2)
+    connection('onclose')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(orders.count).toBe(2)
+  })
+
+  it.each([['the events come first', false], ['the tick wakes first', true]])('takes "hidden" and "visible" delivered together after hours for a long absence (%s)', async (_name, tickFirst) => {
+    const { live } = await start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    // Suspended: the clock goes on, no timer runs and no event came.
+    vi.setSystemTime(Date.now() + 3 * 3_600_000)
+    if (tickFirst) await vi.advanceTimersByTimeAsync(5_000)
+    show('hidden')
+    show('visible')
+    await vi.advanceTimersByTimeAsync(300)
+    // Held for the connection instead of read now and again when it is back.
     expect(counts(live)).toEqual(each(live, 1))
-    // No announcement tells of a payout: it follows its own focus read.
-    expect(payouts.count).toBe(2)
+    connection('onreconnecting')
+    connection('onreconnected')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(counts(live)).toEqual(each(live, 2))
+    // The next short absence is short again.
+    await vi.advanceTimersByTimeAsync(40_000)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(2_000)
+    show('visible')
+    await flush()
+    expect(counts(live)).toEqual(each(live, 3))
   })
 
   it('reads a count that was marked old while hidden, also after a short absence', async () => {

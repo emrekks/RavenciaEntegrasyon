@@ -7,24 +7,31 @@ import { realtimeReconnectQueryKeys, skipsRealtimeRefetch } from './realtime-que
 // What the panel reads again after it was in the background, or after the realtime connection dropped.
 //
 // THE RULE. A change is announced only while the connection is up, so an answer is complete only when its read BEGAN after
-// the connection (last) came up. When it comes back, every announced query (realtimeReconnectQueryKeys) whose read began
-// before that moment is read once more, whether it was read before the drop or during the gap; a read that began after it is
-// left alone. A read under way at that moment is not cancelled: it finishes, the screen shows it, and it is read once more.
+// the connection (last) came up. When it comes back, every query an announcement refreshes (realtimeReconnectQueryKeys) whose
+// read began before that moment is read once more, whether it was read before the drop or during the gap; a read that began
+// after it is left alone. A read under way at that moment is not cancelled: it finishes, the screen shows it, and it is read
+// once more. The page's FIRST connection is not a return: the reads made while it was being set up are not repeated, so a
+// change in those first seconds shows with the next announcement, poll or focus.
 //
 // ONE WAVE. Coming back to the panel used to read the same queries up to three times: on the focus, on the drop the phone
-// noticed a moment later, and when the connection was up again. The first two now wait `catchUpWaitMs` for the
-// connection, whose wave reads all of it; when it does not come in time they are read then, as before.
-//
+// noticed a moment later, and when the connection was up again. After a long absence the first two now wait
+// `catchUpWaitMs` for the connection, whose wave reads all of it; when it does not come in time they are read then.
 // While the focus waits TanStack is told the page is not focused yet, so the polls whose time ran out while the phone held
 // the app still do not all read in that moment either.
 //
-// SHORT ABSENCE. Back within `shortAbsenceMs` with the connection up, nothing announced is read: every change arrived.
-// Queries without announcements follow their own refetchOnWindowFocus at once in every case.
+// SHORT ABSENCE. Back within `shortAbsenceMs` with the connection up, nothing waits: every query makes its own focus read at
+// once (the stale ones that ask for it). None is skipped because "a change would have been announced": no root with a focus
+// read is announced in full (the revenue panel hears of connections only, the order list not of exchange claims, the menu
+// summaries not of jobs or return lines), and a dead connection says it is up until the phone notices.
+//
+// HOW LONG AWAY. Counted from the last sign of life, not from the "hidden" event: iOS may deliver "hidden" and "visible"
+// together when it wakes the app. The tick stands still while the app is suspended, which is what makes it a witness.
 
 /** How long the focus and the drop wait for the connection before they read by themselves. */
 export const catchUpWaitMs = 1_500
-/** An absence this short with the connection up reads no announced query. */
+/** An absence shorter than this, with the connection up, makes its focus reads at once. */
 export const shortAbsenceMs = 30_000
+const aliveTickMs = 5_000
 
 // The polls that run as a backup while the connection is up (pollUnlessRealtime): the menu counts a realtime announcement
 // refreshes and the bell. The problem counts poll on their own interval whatever the connection does.
@@ -42,7 +49,8 @@ export function installRealtimeCatchUp(client: QueryClient, hadConnection: () =>
   // What waits for the connection: the reads of the focus, and the counts whose backup poll lost its announcements.
   let focusWaits = false
   let dropWaits = false
-  let hiddenAt: number | null = onScreen() ? null : Date.now()
+  let lastAlive = Date.now()
+  let awaySince: number | null = onScreen() ? null : lastAlive
 
   const queries = (filter: (query: Query) => boolean) => client.getQueryCache().getAll().filter(filter)
   // What TanStack does on a focus, for these queries: the stale ones that ask for it are read, a waiting retry goes on.
@@ -53,6 +61,7 @@ export function installRealtimeCatchUp(client: QueryClient, hadConnection: () =>
     dropWaits = false
     if (!focusWaits) return
     focusWaits = false
+    if (onScreen()) awaySince = null
     // Focused again (unless hidden): TanStack makes the focus reads it held back, joining the ones already under way.
     focusManager.setFocused(undefined)
   }
@@ -66,26 +75,27 @@ export function installRealtimeCatchUp(client: QueryClient, hadConnection: () =>
   }
 
   const shown = () => {
-    const absence = hiddenAt === null ? 0 : Date.now() - hiddenAt
+    const absence = awaySince === null ? 0 : Date.now() - awaySince
+    lastAlive = Date.now()
     void client.resumePausedMutations()
-    if (!hadConnection()) { hiddenAt = null; focus(queries(() => true)); return }
+    if (!hadConnection() || (isRealtimeConnected() && absence < shortAbsenceMs)) { awaySince = null; focus(queries(() => true)); return }
     focus(queries(query => !announced(query)))
-    if (isRealtimeConnected() && absence < shortAbsenceMs) {
-      hiddenAt = null
-      // Marked old while hidden (a badge, a drop), or waiting for the focus to go on.
-      focus(queries(query => announced(query) && (query.state.isInvalidated || query.state.fetchStatus !== 'idle')))
-      return
-    }
     focusWaits = true
     focusManager.setFocused(false)
     wait()
   }
   const hidden = () => {
     // Hidden again before the reads of the last return were made: the absence goes on from its first moment.
-    if (!focusWaits) hiddenAt = Date.now()
+    awaySince ??= lastAlive
     settled()
   }
   const onVisibility = () => { if (onScreen()) shown(); else hidden() }
+  const tick = window.setInterval(() => {
+    const now = Date.now()
+    // The tick may wake before the events do: the time it stood still is kept for them.
+    if (now - lastAlive >= shortAbsenceMs) awaySince ??= lastAlive
+    if (onScreen()) lastAlive = now
+  }, aliveTickMs)
   // The one listener of TanStack's focus: it decides per query instead of telling every query at once.
   focusManager.setEventListener(() => {
     document.addEventListener('visibilitychange', onVisibility)
@@ -112,6 +122,7 @@ export function installRealtimeCatchUp(client: QueryClient, hadConnection: () =>
       settled()
     },
     dispose() {
+      window.clearInterval(tick)
       settled()
       // TanStack's own listener again (focusManager's default).
       focusManager.setEventListener(onFocus => {
