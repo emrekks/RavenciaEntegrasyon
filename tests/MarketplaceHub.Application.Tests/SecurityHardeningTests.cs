@@ -494,8 +494,8 @@ public sealed class FileAndNetworkBoundaryTests
             var mine = Guid.CreateVersion7(); var other = Guid.CreateVersion7();
             var stored = await storage.SaveAsync(other, "a.pdf", "application/pdf", new MemoryStream([1, 2, 3]), 1024, CancellationToken.None);
 
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => storage.OpenReadAsync(mine, $"{mine:N}/../{stored}", CancellationToken.None));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => storage.DeleteAsync(mine, $"{mine:N}/../{stored}", CancellationToken.None));
+            await Assert.ThrowsAsync<PrivateFileBoundaryException>(() => storage.OpenReadAsync(mine, $"{mine:N}/../{stored}", CancellationToken.None));
+            await Assert.ThrowsAsync<PrivateFileBoundaryException>(() => storage.DeleteAsync(mine, $"{mine:N}/../{stored}", CancellationToken.None));
             await using (var opened = await storage.OpenReadAsync(other, stored, CancellationToken.None)) Assert.Equal(3, opened.Length);
             Assert.True(await storage.DeleteAsync(other, stored, CancellationToken.None));
             Assert.False(await storage.DeleteAsync(other, stored, CancellationToken.None));

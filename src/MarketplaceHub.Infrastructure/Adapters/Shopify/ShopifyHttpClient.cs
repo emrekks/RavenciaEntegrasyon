@@ -69,7 +69,7 @@ public sealed partial class ShopifyHttpClient(
     internal static decimal? DecimalValue(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Number when value.TryGetDecimal(out var number) => number,
-        JsonValueKind.String when decimal.TryParse(value.GetString()?.Trim(), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed) => parsed,
+        JsonValueKind.String => RemoteNumberText.PlainDecimal(value.GetString()),
         _ => null
     };
 

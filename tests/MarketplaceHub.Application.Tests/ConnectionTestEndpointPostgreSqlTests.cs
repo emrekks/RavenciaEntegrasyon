@@ -282,7 +282,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
                 Assert.Equal(HttpStatusCode.OK, busy.StatusCode);
                 var body = await busy.Content.ReadFromJsonAsync<JsonElement>();
                 AssertBody(body, JobCompletionKind.Retry, "CONNECTION_OPERATION_BUSY", refundAttempt: true);
-                Assert.Equal("Bu bağlantıda aynı türde başka bir işlem sürüyor; işlem tamamlanınca otomatik çalıştırılacak.", body.GetProperty("errorSummary").GetString());
+                Assert.Equal("Bu bağlantıda aynı türde başka bir işlem sürüyor; test çalıştırılmadı. Süren işlem bitince yeniden deneyin.", body.GetProperty("errorSummary").GetString());
                 Assert.Equal(1, calls.Tests);
 
                 calls.Gate.SetResult();
@@ -352,10 +352,12 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
 
             Assert.Equal(HttpStatusCode.OK, answer.Status);
             AssertBody(answer.Body, JobCompletionKind.Retry, "CONNECTION_OPERATION_BUSY", refundAttempt: true);
-            Assert.Equal("Bu bağlantıda aynı türde başka bir işlem sürüyor; işlem tamamlanınca otomatik çalıştırılacak.", answer.Body.GetProperty("errorSummary").GetString());
+            Assert.Equal("Bu bağlantıda aynı türde başka bir işlem sürüyor; test çalıştırılmadı. Süren işlem bitince yeniden deneyin.", answer.Body.GetProperty("errorSummary").GetString());
             Assert.Equal(0, calls.Tests);
             var job = Assert.Single(answer.Jobs);
             Assert.Equal((JobStatus.Cancelled, "CONNECTION_OPERATION_BUSY", 0), (job.Status, job.LastErrorCode, job.AttemptCount));
+            // İşlem Takibi's line of the cancelled job promises no later run either.
+            Assert.Equal(ConnectionTestInlineRunner.BusySummary, job.LastErrorSummary);
             Assert.Empty(answer.Attempts);
         }
         finally { await DeleteConnectionAsync(id); }

@@ -200,7 +200,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
 
             var storage = new RecordingStorage();
             await using (var db = fixture.CreateContext())
-                Assert.True(await PurgedFileRetention.SweepAsync(db, storage, DateTimeOffset.UtcNow.AddHours(1), CancellationToken.None) >= 1);
+                Assert.True((await PurgedFileRetention.SweepAsync(db, storage, NullLogger.Instance, DateTimeOffset.UtcNow.AddHours(1), CancellationToken.None)).Purged >= 1);
 
             Assert.Contains((seed.Tenant.Id, label.RelativePath), storage.Deleted);
             Assert.DoesNotContain((seed.Tenant.Id, kept.RelativePath), storage.Deleted);

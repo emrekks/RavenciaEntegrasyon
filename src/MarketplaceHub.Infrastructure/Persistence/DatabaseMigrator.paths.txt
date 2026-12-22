@@ -1,0 +1,23 @@
+# The source files the deploy's `migrate` command runs after the EF migrations: DatabaseMigrator, its data repairs and the code and
+# constants they use. fast-deploy.sh rehearses a deploy on a restored backup when one of these, or a migration, changed. Not kept by hand:
+# DeployDataPathsArchitectureTests works the list out from the compiled code and fails with the lines to add or remove.
+src/MarketplaceHub.Application/CatalogKeyNormalizer.cs
+src/MarketplaceHub.Application/ProductFamilyColorOrder.cs
+src/MarketplaceHub.Application/ProductFamilyNewColorCard.cs
+src/MarketplaceHub.Application/ProductFamilySharedFields.cs
+src/MarketplaceHub.Domain/CatalogModels.cs
+src/MarketplaceHub.Domain/ReturnModels.cs
+src/MarketplaceHub.Infrastructure/Persistence/AppDbContext.cs
+src/MarketplaceHub.Infrastructure/Persistence/DatabaseFaults.cs
+src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.cs
+src/MarketplaceHub.Infrastructure/Persistence/ModelMirror.cs
+src/MarketplaceHub.Infrastructure/Persistence/OrderCustomerSearchNames.cs
+src/MarketplaceHub.Infrastructure/Persistence/OrderSnapshotReader.cs
+src/MarketplaceHub.Infrastructure/Persistence/ProductModelLinkCapture.cs
+src/MarketplaceHub.Infrastructure/Persistence/ProductModelSavedValues.cs
+src/MarketplaceHub.Infrastructure/Persistence/ProductModelValues.cs
+src/MarketplaceHub.Infrastructure/Persistence/ReturnCardColumns.cs
+src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnList.cs
+src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs
+src/MarketplaceHub.Infrastructure/Persistence/SalesContext.cs
+src/MarketplaceHub.Infrastructure/Persistence/TenantQueryFilter.cs

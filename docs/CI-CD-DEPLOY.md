@@ -166,7 +166,8 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
-  beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
+  beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı). Bir C# veri onarımı değiştiyse yine geri alır,
+  ama onarımın yazdığı verinin kaldığını `::warning::` ile söyler.
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
 - **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
@@ -191,13 +192,19 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   `roles=superuser`. Geçen satırda `roles=owner+app` görünür (`Migration rehearsal passed: … roles=owner+app …`).
   Başarısız olursa ya da süre (`RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS`, varsayılan 1200 sn) dolarsa
   deploy üretime dokunmadan durur. Bedeli tam bir `pg_restore` + migration süresidir (veritabanı boyutuna
-  göre birkaç dakika); bu yüzden varsayılan `auto` yalnız migration klasörü çalışan sürümden beri
-  değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar; kod-yalnız deploy'lar etkilenmez. Seçim:
+  göre birkaç dakika); bu yüzden varsayılan `auto` yalnız `migrate` komutunun çalıştırdığı bir şey çalışan sürümden beri
+  değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar: migration klasörü **ya da** migration'lardan sonra koşan C# veri
+  onarımları. Onarımların dosyaları `src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt` listesindedir; listeyi
+  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun ve kullandığı sabitlerin dosyası), eksik ya da fazla
+  satırda düşer ve eklenecek satırı yazar. Görmedikleri: Entity Framework'ün kendi kodu üzerinden çalışan model ayarı (kolon ya da tablo
+  değişikliği zaten migration getirir; yalnız değer dönüşümünü değiştiren bir ayar görülmez), enum üyeleri, yansıma ve SQL'in çağırdığı
+  veritabanı işlevleri. Kayıt kancaları kapsam dışıdır, çünkü hiçbir onarım `SaveChanges` çağırmaz (aynı sınıf bunu da denetler). Başka kod değişiklikleri provayı başlatmaz. Onarımların çoğu hatasını uyarıya çevirir: provada
+  düşen bir onarım deploy'u ne `auto`'da ne `always`'te durdurur, adıyla `::warning::` olarak yazılır (canlıda da büyük olasılıkla atlanır, eski değerler kalır). Seçim:
   `RAVENCIA_MIGRATION_REHEARSAL` (elle) ya da `production.env` içinde
   `MARKETPLACEHUB_MIGRATION_REHEARSAL=auto|always|never`. Kök disk %80'in üstündeyse (ikinci bir veritabanı
-  kopyası gerekir) ve migration'lar değiştiyse deploy üretime dokunmadan durur (yer açılır ya da migration
-  kontrol edilip elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile deploy edilir); migration değişmemişken
-  (`always`) prova yalnız uyarıyla atlanır. Süre dolması üretimde de uzun sürecek bir migration demektir:
+  kopyası gerekir) ya da doluluk okunamıyorsa ve bunlardan biri değiştiyse (ya da çalışan sürüm bilinmiyorsa) deploy `auto`'da da
+  `always`'te de üretime dokunmadan durur (yer açılır ya da migration kontrol edilip elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile
+  deploy edilir); hiçbiri değişmemişken (`always`) prova yalnız uyarıyla atlanır. Karar tablosunun testi: `tests/ops/test-migration-rehearsal-choice.sh`. Süre dolması üretimde de uzun sürecek bir migration demektir:
   bir pencere planlanıp elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile deploy edilir.
 - **Prova migration'dan önce düşerse** ("Migration rehearsal failed … production was not migrated"): canlı
   veritabanı ve çalışan api/worker/caddy değişmez, sürüm `.hold`'a girmez. Neden migration'ın kendisiyse düzeltme

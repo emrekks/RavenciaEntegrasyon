@@ -307,6 +307,9 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
 
             Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
             Assert.Equal("TARGETED_ORDER_SYNC_BUSY", body.GetProperty("code").GetString());
+            // Nothing runs it later, so neither the answer nor the cancelled job says it is waiting.
+            Assert.Contains("işleme alınmadı", body.GetRawText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("bekliyor", body.GetRawText(), StringComparison.Ordinal);
             Assert.Equal(0, calls.Gets);
             var footprint = await FootprintAsync(seed.ConnectionId);
             Assert.Equal((1, 0, 0), (footprint.Orders, footprint.Lines, footprint.Packages));
@@ -632,6 +635,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
         await using var db = NewContext();
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.ConnectionId);
         Assert.Equal((JobStatus.Cancelled, "TARGETED_ORDER_SYNC_BUSY", 0), (job.Status, job.LastErrorCode, job.AttemptCount));
+        Assert.Equal(InstantOrderReadRunner.BusySummary, job.LastErrorSummary);
         Assert.Equal(0, await db.JobAttempts.CountAsync(x => x.JobId == job.Id));
     }
 

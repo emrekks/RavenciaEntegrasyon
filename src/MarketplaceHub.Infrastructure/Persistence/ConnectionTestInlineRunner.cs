@@ -19,6 +19,10 @@ public sealed class ConnectionTestInlineRunner(
 {
     internal const int MaximumAttempts = InlineJobRunner.MaximumAttempts;
 
+    // What a busy connection answers this call. The processor's own sentence promises a later run, which is true of a queued job;
+    // this one is cancelled (InlineJobRunner) and nothing runs it again.
+    internal const string BusySummary = "Bu bağlantıda aynı türde başka bir işlem sürüyor; test çalıştırılmadı. Süren işlem bitince yeniden deneyin.";
+
     public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken) =>
         RunAsync(tenantId, connectionId, jobType, marketplace, correlationId, null, cancellationToken);
 
@@ -31,9 +35,13 @@ public sealed class ConnectionTestInlineRunner(
             {
                 Priority = JobPriorityPolicy.For(jobType, userInitiated: true)
             },
-            leased => marketplace
-                ? marketplaceProcessor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken)
-                : invoicingProcessor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken),
+            async leased =>
+            {
+                var result = marketplace
+                    ? await marketplaceProcessor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken)
+                    : await invoicingProcessor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
+                return result is { ErrorCode: "CONNECTION_OPERATION_BUSY", RefundAttempt: true } ? result with { ErrorSummary = BusySummary } : result;
+            },
             cancellationToken, secrets);
     }
 }

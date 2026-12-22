@@ -13,6 +13,7 @@ VPS, hesap) bu belge yetmez: [RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) yeni makin
 | Hata küçük ve nedeni belli | Geri almak yerine **ileri düzelt**: düzeltmeyi `main`'e push et; Validate → Deploy olağan yoldan gider. |
 | Migration yarıda kaldı / deploy "Database migration did not complete" ile durdu | Eski konteynerler hâlâ çalışıyor (deploy migration bitmeden onları değiştirmez). Panel çalışıyorsa acil iş yok: migration logunu incele, ileri düzelt. |
 | Deploy "Migration rehearsal failed … production was not migrated" ile durdu | Canlıya hiçbir şey olmadı; eski sürüm çalışıyor, `.hold` yok. Neden geçiciyse `gh workflow run deploy.yml --ref main` aynı sha'yı yeniden dener; migration hatalıysa ileri düzelt ([CI-CD-DEPLOY.md](CI-CD-DEPLOY.md) "Migration provası"). |
+| Deploy "Migration rehearsal is needed … production was not migrated" ile durdu | Canlıya hiçbir şey olmadı. Migration ya da veri onarımı değişti (ya da çalışan sürüm bilinmiyor) ama kök disk %80'in üstünde ya da doluluğu okunamadı (iletide `?%`), bu yüzden prova yapılamadı. Önce neyin yer tuttuğuna bak (`df -h /`, `sudo docker system df`), yer aç, sonra `gh workflow run deploy.yml --ref main` ([CI-CD-DEPLOY.md](CI-CD-DEPLOY.md) "Migration provası"). |
 | Yeni migration veriyi **bozdu ya da sildi** (yanlış UPDATE/DELETE, kolon düşürüldü, veri dönüşümü hatalı) | **Veritabanını geri yükle** (bölüm 3). Yedekten sonraki tüm yazmalar kaybolur — son çare. |
 | Eski kod yeni şemayla çalışamıyor (kolon adı değişti, NOT NULL kolon eklendi) | Kod geri alma tek başına yetmez: ya ileri düzelt ya da bölüm 3. |
 | `20261127170948_ProductFamilyRestrict` (kart→model bağı `ON DELETE RESTRICT`, KATALOG-14 D5 B1 incelemesi) kilit zaman aşımıyla durdu ya da yarıda kaldı | Veri değişmedi. Her adım yeniden çalışabilir: `gh workflow run deploy.yml --ref main` tamamlar. Yarıda kalırsa eski `SET NULL` bağın yanında `FK_products_product_models_TenantId_FamilyId_restrict` adlı geçici bağ kalabilir; zararsızdır (kartı olan modeli ikisi de silmez). Kod geri alınırsa şema kalabilir: önceki sürüm kartı olan modeli zaten silmez; tek fark, eşzamanlı yarışta not_null_violation yerine restrict_violation almasıdır. Şemayı da geri çevirmek gerekirse migration'ın `Down`'ı aynı üç adımla `SET NULL ("FamilyId")`'e döner. |
@@ -48,6 +49,8 @@ Betik:
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
+   Migration'la koşan bir C# veri onarımı değiştiyse durmaz, `::warning::` yazar: onarımın yazdığı veri kod geri alınınca geri dönmez;
+   yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
    imajı tutulur (çalışan, bir önceki ve ondan önceki; `fast-deploy.sh`, `lib.sh` `recent_release_images`, denetim
    OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
