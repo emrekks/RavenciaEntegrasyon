@@ -1275,7 +1275,8 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
-  çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+  çalıştığını, commit'teki paket listelerinin güncel olduğunu ve logo görsellerinin web'in bugünkü dosyalarından üretildiğini
+  (`mobile/scripts/sync-brand.mjs`) gösterir.
 - `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi App Store Connect API anahtarıyla imzalar (sertifikayı
   ve profili Apple'da kendisi oluşturur), imzada `aps-environment` = `production` yoksa durur, sonra TestFlight'a yükler. Öteki iki işi
   beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyası her durumda silinir.

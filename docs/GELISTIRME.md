@@ -71,6 +71,11 @@ Derleme macOS ve Xcode 27 ister; Mac yoksa `codex/ios-*` dalına push edilir, Gi
 sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package.swift` elle değiştirilmez, `npm run sync` yazar; `Package.resolved` ile birlikte commit'lenir ve
 `iOS` iş akışının `archive` işi ikisinin güncel olduğunu denetler.
 
+Kilit ekranının ve açılış ekranının logosu ile uygulama simgesi elle çizilmez: `mobile/scripts/sync-brand.mjs` bunları web'in koyu tema
+dosyalarından (`public/pack/brand/ravencia-symbol-dark.svg` ve `ravencia-wordmark-dark.webp`) üretir. Bu iki dosyadan biri değişince `mobile/`
+içinde `npm run sync:brand` çalıştırılır, çıkan görseller ve `mobile/brand.json` commit'lenir. `archive` işi `brand.json`'daki içerik özetlerini
+karşılaştırır; görseller eski kaldıysa durur.
+
 ## Belgeler
 
 - [İşleyiş Kılavuzu](ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural (giriş ve içindekiler;
