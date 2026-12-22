@@ -24,7 +24,8 @@ import {
   type ReportSales
 } from '../report-format'
 import { CountUp, useReveal, type Part } from '../report-visuals'
-import { staleArea } from '../stale'
+import { staleArea, staleLock } from '../../../shared/stale'
+import { StaleSalesContext } from '../stale-sales'
 
 // Whether an active connection (of the chosen platforms) feeds the report's figures: without one every main value is a dash
 // (shared rule, shared/metric-value.ts). Undefined while the connections are not read.
@@ -89,8 +90,11 @@ export function DataTable<T>({ title, description, rows, columns, rowKey, unknow
   const isUnknown = unknown ?? (() => false)
   const column = columns.find(item => item.key === sort.key)
   const sorted = column ? sortRows(rows, column.value, sort.direction, isUnknown) : sortRows(rows, () => 0, 'desc', isUnknown)
+  // The rows are the previous period's while the new one is read: not a file to take away.
+  const stale = useContext(StaleSalesContext)
   const exportCsv = () => downloadCsv(`${csvName}.csv`, toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.header, value: item.csv ?? item.value }))))
-  return <Panel title={title} description={description} actions={<>{tools}<button type="button" className="secondary reports-csv" onClick={exportCsv} disabled={!rows.length}><UiIcon name="download" size={16} />CSV</button></>}>
+  const csv = <button type="button" className="secondary reports-csv" onClick={exportCsv} {...staleLock(stale)} disabled={stale || !rows.length}><UiIcon name="download" size={16} />CSV</button>
+  return <Panel title={title} description={description} actions={<>{tools}{csv}</>}>
     {toolbar}
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <div className="reports-table-wrap"><table className="reports-table">
       <thead>

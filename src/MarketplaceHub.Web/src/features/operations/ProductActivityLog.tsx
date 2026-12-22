@@ -25,6 +25,7 @@ import { ProductThumb } from './ProductThumb'
 import './price-stock-send-log.css'
 import './product-activity-log.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { staleArea, staleLock } from '../../shared/stale'
 
 // İşlem Takibi › Loglar › Ürün Hareketleri: every stock, price, sale status and return change of the products, newest
 // first. The first page is polled every 30 seconds while it is the only one loaded; older pages are read on demand.
@@ -222,7 +223,7 @@ export function ProductActivityLog({ platformOptions, kept }: { platformOptions:
   return <div className="psl pal">
     <ActivityFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} kindCounts={summary} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
     <div className="jobs-reference-toolbar psl-toolbar">
-      <div className="jobs-reference-status-summary" aria-label="Ürün hareketi özeti">
+      <div {...staleArea(counts.isPlaceholderData, 'jobs-reference-status-summary')} aria-label="Ürün hareketi özeti">
         {activityKinds.map(kind => <span key={kind.key} {...kindChipProps(kind.key)}>
           <UiIcon name={kind.icon} size={14} />{kind.label} <strong>{summary ? summary[kind.key].toLocaleString('tr-TR') : '—'}</strong>
         </span>)}
@@ -236,7 +237,7 @@ export function ProductActivityLog({ platformOptions, kept }: { platformOptions:
       list.isLoading ? <Busy text="Ürün hareketleri yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
         className="jobs-reference-state jobs-reference-state-error">Ürün hareketleri alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
       </div> : <>
-      <div className="psl-table-scroll"><table className="psl-table pal-table">
+      <div {...staleArea(list.isPlaceholderData, 'psl-table-scroll')}><table className="psl-table pal-table">
         <thead><tr><th scope="col">Zaman</th><th scope="col">Ürün</th><th scope="col">Değişiklik</th><th scope="col">Kaynak</th><th scope="col">Platform</th><th scope="col">Kullanıcı</th></tr></thead>
         <tbody>
           {rows.map(entry => {
@@ -257,8 +258,9 @@ export function ProductActivityLog({ platformOptions, kept }: { platformOptions:
         </tbody>
       </table></div>
       {/* Only the way to older rows; no count or note under the list (owner, 5 Nov 2026). */}
-      {list.hasNextPage && <div className="jobs-reference-pagination">
-        <div className="jobs-reference-pagination-actions"><Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button></div>
+      {list.hasNextPage && <div {...staleArea(list.isPlaceholderData, 'jobs-reference-pagination')}>
+        <div className="jobs-reference-pagination-actions"><Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage}
+          {...staleLock(list.isPlaceholderData)} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button></div>
       </div>}
     </>}
   </div>

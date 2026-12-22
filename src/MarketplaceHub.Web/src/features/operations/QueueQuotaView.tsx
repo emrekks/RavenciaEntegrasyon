@@ -36,6 +36,7 @@ import { platformDisplayName } from '../../shared/platform-names'
 import './queue-quota.css'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
+import { staleArea } from '../../shared/stale'
 
 // İşlem Takibi › Kuyruk ve Kota: how full the worker's lanes are (running jobs against their slots, what waits for a
 // slot), the jobs of the window by state and by type, and how much of each store's marketplace quota the last hour
@@ -105,14 +106,14 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
       </div>
     </div>
 
-    <div className="qq-cards" aria-label="Kuyruk özeti">
+    <div {...staleArea(lanes.isPlaceholderData, 'qq-cards')} aria-label="Kuyruk özeti">
       <div className="qq-card"><span>Çalışan İş</span><strong>{number(totals?.running)}</strong><small>{totals ? `Slot doluluğu %${usagePercent(totals.running, totals.slots)}` : '—'}</small></div>
       <div className="qq-card"><span>Slot Bekleyen İş</span><strong>{number(totals?.queued)}</strong><small>Slot sırası bekliyor</small></div>
       <div className="qq-card"><span>Deneme</span><strong>{number(totals?.attempts)}</strong><small>{windowLabel}</small></div>
       <div className="qq-card"><span>Toplam Slot</span><strong>{number(totals?.slots)}</strong><small>{lanes.data ? `${lanes.data.length} şeritte toplam` : '—'}</small></div>
     </div>
 
-    <section className="qq-section" aria-labelledby="qq-lanes">
+    <section {...staleArea(lanes.isPlaceholderData, 'qq-section')} aria-labelledby="qq-lanes">
       <h2 id="qq-lanes">Şeritler ve Slot Kullanımı</h2>
       {lanes.isLoading ? <Busy text="Şeritler yükleniyor…" /> : lanes.isError && !lanes.data ? <p role="alert" className="qq-error">Şerit ölçümleri alınamadı.</p> : <>
         {laneTabs.length > 1 && <Tabs className="rv-view-tabs qq-platform-tabs" ariaLabel="Şerit pazaryeri" value={activeLaneTab} onChange={setLaneTab} items={laneTabs.map(tab => ({
@@ -249,14 +250,14 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
         </table></div></>}
     </section>
 
-    <section className="qq-section" aria-labelledby="qq-states">
+    <section {...staleArea(counts.isPlaceholderData, 'qq-section')} aria-labelledby="qq-states">
       <h2 id="qq-states">Duruma Göre İşler</h2>
       {counts.isLoading ? <Busy text="Sayılar yükleniyor…" /> : states.length === 0 ? <EmptyState icon="jobs" title="İş Yok">Bu aralıkta iş yok.</EmptyState> : <ul className="qq-states">
         {states.map(state => <li key={state.status} className={`is-${state.status.toLowerCase()}`}><span>{state.label}</span><strong>{state.count.toLocaleString('tr-TR')}</strong></li>)}
       </ul>}
     </section>
 
-    <section className="qq-section" aria-labelledby="qq-types">
+    <section {...staleArea(metrics.isPlaceholderData, 'qq-section')} aria-labelledby="qq-types">
       <h2 id="qq-types">İş Türüne Göre Kuyruk</h2>
       {
         metrics.isLoading ? <Busy text="İş türleri yükleniyor…" /> : metrics.isError && !metrics.data ? <p role="alert"

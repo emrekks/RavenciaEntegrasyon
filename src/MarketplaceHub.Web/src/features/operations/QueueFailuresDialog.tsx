@@ -10,6 +10,7 @@ import { jobTitle } from './job-presentation'
 import { failureOutcome, failurePageSize, failureReason, failuresPath, queueWindowOptions, type JobTypeFailures, type QueueWindow } from './queue-quota'
 import './monitor-detail.css'
 import './queue-failures.css'
+import { staleArea } from '../../shared/stale'
 
 // İşlem Takibi › Kuyruk ve Kota › İş Türüne Göre Kuyruk › Hata: the failed attempts behind the number, for the same job
 // type and window (GET /jobs/metrics/failures; its total is the cell's number). First the reasons with how often and
@@ -59,7 +60,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
         </section>
         <section className="qf-part" aria-labelledby="qf-attempts">
           <h3 id="qf-attempts">Başarısız Denemeler</h3>
-          <div className="md-wrap">
+          <div {...staleArea(query.isPlaceholderData, 'md-wrap')}>
             <table className="md-tbl qf-tbl qf-attempts">
               <thead><tr><th scope="col">Zaman</th><th scope="col">Mağaza</th><th scope="col" className="qf-num">Deneme</th><th scope="col">Sebep</th><th scope="col">Sonuç</th><th scope="col" /></tr></thead>
               <tbody>
@@ -75,7 +76,8 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
               </tr>
             })}
           </tbody></table></div>
-          <div className="md-foot"><Pager page={data.page} totalPages={pages} onPageChange={setPage} summary={pagerSummary({ page: data.page, pageSize: data.pageSize, shown: data.items.length, total: data.totalCount, noun: 'deneme' })} /></div>
+          <div {...staleArea(query.isPlaceholderData, 'md-foot')}><Pager held={query.isPlaceholderData}
+            page={data.page} totalPages={pages} onPageChange={setPage} summary={pagerSummary({ page: data.page, pageSize: data.pageSize, shown: data.items.length, total: data.totalCount, noun: 'deneme' })} /></div>
         </section>
       </>}
     </>}

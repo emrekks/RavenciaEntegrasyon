@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the question fixture is reshaped freely per test
-const apiState = vi.hoisted(() => ({ customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false }))
+const apiState = vi.hoisted(() => ({ hold: '', customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false }))
 
 vi.mock('../../shared/api', () => ({
   loadAllPages: vi.fn(async () => ({ items: [
@@ -55,6 +55,7 @@ vi.mock('../../shared/api', () => ({
     const detailMatch = path.match(/^\/questions\/(q-product|q-order)$/)
     if (detailMatch) return detailMatch[1] === 'q-order' ? { ...apiState.detail, id: 'q-order', kind: 'ORDER', platformCode: 'HEPSIBURADA', storeName: 'Hepsiburada Mağazası', externalOrderNumber: 'HB-12345' } : apiState.detail
     if (path.startsWith('/questions?')) {
+      if (apiState.hold && path.includes(apiState.hold)) await new Promise(() => undefined)
       const params = new URLSearchParams(path.slice(path.indexOf('?') + 1))
       const kind = params.get('kind')
       const status = params.get('status')
@@ -145,6 +146,7 @@ beforeEach(() => {
   apiState.totalCount = 1
   apiState.freshSync = false
   apiState.emptyList = false
+  apiState.hold = ''
   apiState.customerHistory = []
   container = document.createElement('div')
   document.body.append(container)
@@ -174,6 +176,17 @@ function composer() {
 }
 
 describe('QuestionsPage workspace flows', () => {
+  it('dims the previous list and its count while another status is read', async () => {
+    await renderPage()
+    const list = () => container.querySelector('.qi-list')!
+    expect(list().classList.contains('is-stale-data')).toBe(false)
+    apiState.hold = 'status=ANSWERED'
+    chooseStatus('Cevaplananlar')
+    await settleWhileBusy(null, 2, 15)
+    expect(list().classList.contains('is-stale-data')).toBe(true)
+    expect(container.querySelector('.qi-foot')!.getAttribute('aria-busy')).toBe('true')
+  })
+
   it('shows the customer\'s earlier questions and their answers above the new question, oldest first', async () => {
     apiState.customerHistory = [
       { ...createQuestion(), id: 'q-before', status: 'ANSWERED', productName: 'Viskon elbise', questionText: 'Elbisenin boyu kaç?', createdAt: '2026-10-03T09:00:00Z', conversations: [{ author: 'customer', text: 'Elbisenin boyu kaç?', createdAt: '2026-10-03T09:00:00Z' }, { author: 'merchant', text: 'Boyu 120 cm.', createdAt: '2026-10-03T10:00:00Z' }] },

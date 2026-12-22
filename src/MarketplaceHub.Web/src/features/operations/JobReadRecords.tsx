@@ -9,6 +9,7 @@ import { isReadProblem, readHeadings, readOutcome, readStatusLabel, type JobRead
 import '../catalog/product-editor/publication-job-variants.css'
 import './job-write-detail.css'
 import { SearchInput } from '../../shared/components/SearchInput'
+import { staleArea } from '../../shared/stale'
 
 // "Çekilen Kayıtlar": the read-side counterpart of "Gönderilen Bilgiler". Each order or claim the read pulled, with its
 // number, status and what the panel did with it. A job that did not record it says so plainly.
@@ -44,9 +45,9 @@ function ProductReadRecords({ jobId, sentence }: { jobId: string; sentence: stri
     <SearchInput className="publication-job-search" value={searchText} maxLength={100} placeholder="Model kodu veya barkod ara" aria-label="Çekilen kayıtlarda ara"
       onChange={event => setSearchText(event.target.value)} onSearch={text => { setSearch(text.trim()); setPage(1) }} />
     {query.isPending ? <Busy text="Kayıtlar yükleniyor…" /> : query.isError && !data ? <p role="alert" className="publication-job-note">Kayıtlar alınamadı.</p> : !data?.items.length
-      ? <p className="publication-job-note">{search || problemsOnly ? 'Aramayla ve süzgeçle eşleşen kayıt bulunamadı.' : 'Pazaryerinden bu çalışmada kayıt gelmedi.'}</p>
+      ? <p {...staleArea(query.isPlaceholderData, 'publication-job-note')}>{search || problemsOnly ? 'Aramayla ve süzgeçle eşleşen kayıt bulunamadı.' : 'Pazaryerinden bu çalışmada kayıt gelmedi.'}</p>
       : <>
-        <div className="publication-job-variants-scroll"><table>
+        <div {...staleArea(query.isPlaceholderData, 'publication-job-variants-scroll')}><table>
           <thead><tr><th scope="col">Model Kodu</th><th scope="col">Barkod</th><th scope="col">Varyant</th><th scope="col">Sonuç</th><th scope="col">Neden</th></tr></thead>
           <tbody>{data.items.map((record, index) => { const outcome = readOutcome(record.result); return <tr key={`${record.modelCode}-${index}`}>
             <td>{record.modelCode}</td>
@@ -56,7 +57,7 @@ function ProductReadRecords({ jobId, sentence }: { jobId: string; sentence: stri
             <td className="publication-job-variant-reason">{record.reason ?? '—'}</td>
           </tr> })}</tbody>
         </table></div>
-        <JobListPager page={page} total={data.totalCount} shown={data.items.length} onPage={setPage} />
+        <JobListPager stale={query.isPlaceholderData} page={page} total={data.totalCount} shown={data.items.length} onPage={setPage} />
       </>}
     {data && data.omittedCount > 0 && <p className="publication-job-note">Bu işte {data.receivedCount.toLocaleString('tr-TR')} kayıt okundu; {data.omittedCount.toLocaleString('tr-TR')} kaydın ayrıntısı saklanmadı (eski iş).</p>}
   </section>

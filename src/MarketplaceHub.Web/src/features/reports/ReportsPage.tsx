@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { hubApi } from '../../shared/api'
@@ -12,6 +12,8 @@ import { PlatformFilter } from '../../shared/PlatformFilter'
 import '../../shared/PanelSelect' // keeps its stylesheet's place in this page's CSS order
 import { ViewTabsWithMore } from '../../shared/view-tabs'
 import { TabSlidePanel } from '../../shared/tab-slide'
+import { staleArea } from '../../shared/stale'
+import { StaleSalesContext } from './stale-sales'
 import { bySalesChannel, isSalesChannel, formatPercent, platformName, readReportSales, reportQuery, periodPresets, type ReportSales } from './report-format'
 import './AdReport' // keeps its stylesheet's place in this page's CSS order
 import { OrderProfitability } from './OrderProfitability'
@@ -109,6 +111,9 @@ export function ReportsPage() {
   // The line runs until the new answer is drawn, not only while it is fetched: between the two the tabs still show the
   // previous period's figures.
   const refreshing = Boolean(data) && (report.isFetching || shown !== data)
+  // While another period or platform is read the tabs still hold the previous figures: dimmed, their CSV off. Hakediş and
+  // Sipariş Kârı read their own lists and say so themselves.
+  const salesStale = Boolean(data) && (report.isPlaceholderData || shown !== data) && view !== 'payouts' && view !== 'orders'
   const platformOptions = useMemo(() => [...new Set((data?.channels ?? []).map(channel => channel.platformCode))].filter(isSalesChannel).sort(bySalesChannel).map(code => ({ value: code, label: platformName(code) })), [data?.channels])
   // A tab change slides the body in from the tab's side and starts the page from its top (shared/tab-slide.tsx).
   const go = useCallback((nextView: ViewKey, nextSub: string | null = null) => {
@@ -146,7 +151,7 @@ export function ReportsPage() {
     {shown && <>
       <ViewTabsWithMore className="reports-tabs" ariaLabel="Rapor görünümü" value={view} onChange={value => go(value as ViewKey)}
         items={tabs.map(tab => ({ value: tab.value, label: tabLabel(tab.icon, tab.label), count: tab.count, countTone: tab.warn ? 'warn' : undefined }))} />
-      <ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} />
+      <StaleSalesContext.Provider value={salesStale}><ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} /></StaleSalesContext.Provider>
     </>}
   </section></NoPreviousDataContext.Provider></MetricSourceContext.Provider>
 }
@@ -160,7 +165,9 @@ const ReportBody = memo(function ReportBody({ data, tabs, view, sub, from, to, p
   const openDetail = useCallback((key: DetailKey) => { go(detailHome[key].view, detailHome[key].sub ?? null) }, [go])
   const onProductsSub = useCallback((next: string) => go('products', next), [go])
   const onOpsSub = useCallback((next: string) => go('ops', next), [go])
-  return <TabSlidePanel active={view} order={tabs.map(tab => tab.value)} className="reports-body" role="tabpanel" aria-label={tabs.find(tab => tab.value === view)?.label}>
+  // Stok dims itself: its own list is read too.
+  const stale = useContext(StaleSalesContext) && view !== 'stock'
+  return <TabSlidePanel active={view} order={tabs.map(tab => tab.value)} {...staleArea(stale, 'reports-body')} role="tabpanel" aria-label={tabs.find(tab => tab.value === view)?.label}>
     {view === 'overview' ? <Overview data={data} onMore={openDetail} />
       : view === 'geo' ? <Geography data={data} />
       : view === 'products' ? <ProductsView data={data} sub={sub === 'brands' ? 'brands' : 'products'} onSub={onProductsSub} />

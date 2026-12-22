@@ -17,6 +17,7 @@ import { JobAckControl } from './JobAckControl'
 import { Body, OpenJob, PAGE_SIZE, PagedFoot, openProduct, qs, useClampPage } from './monitor-detail-parts'
 import { OTHER_KIND, PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, type Problem, type ProblemTab, type ProblemsPage } from './problems'
 import './monitor-detail.css'
+import { staleArea } from '../../shared/stale'
 
 // İşlem Takibi › Sorunlar and the Sorun cell's window (one connection): the problem records with their actions. Nothing
 // here sends to a marketplace or retries a job: "Görüldü" takes a problem off the counters (it stays open), "Çözüldü
@@ -160,7 +161,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
       </p>
     }
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap">
+      <div {...staleArea(query.isPlaceholderData, 'md-wrap')}>
         <table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>
         {data.items.map(problem => <ProblemRow key={problem.id} problem={problem} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
           onAck={
@@ -177,7 +178,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
           } />)
           }
       </tbody></table></div>
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
+      <PagedFoot stale={query.isPlaceholderData} page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
     </>}</Body>
   </>
 }

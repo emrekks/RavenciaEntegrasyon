@@ -13,7 +13,7 @@ import { KpiStrip, type Kpi } from './ReportsPage'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { cursorPageParams } from '../../shared/api/paging'
-import { staleArea, staleLock } from './stale'
+import { staleArea, staleLock } from '../../shared/stale'
 
 // Sipariş Kârlılık Analizi (ReportsContracts.cs, ReportOrderProfitView): each order of the period with what it leaves
 // after product cost, commission, cargo, the platform's fees, withholding tax and net VAT, and its items one by one.

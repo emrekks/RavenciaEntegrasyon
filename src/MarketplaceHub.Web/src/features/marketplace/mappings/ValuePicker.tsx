@@ -98,10 +98,14 @@ export function ValuePicker({ value, options, label, onChange, placeholder, valu
   const sorted = useMemo(() => open ? alphabetical(options) : none, [open, options])
   const matches = useMemo(() => folded ? rankPickerMatches(sorted, folded) : first.length ? sorted.filter(option => !first.includes(option)) : sorted, [first, folded, sorted])
   // The chosen value is always in the list: one that the first 300 rows leave out stands on its own at the top.
-  const { shown, pinned } = chosenFirst(open ? [...first, ...matches.slice(0, shownLimit)] : none, first.length + shownLimit, open && !folded ? selected : undefined)
+  const listed = open ? [...first, ...matches.slice(0, shownLimit)] : none
+  const { shown, pinned } = chosenFirst(listed, listed.length, open && !folded ? selected : undefined)
   const lead = pinned ? 1 : 0
   const active = moved ?? Math.max(0, shown.findIndex(option => option.value === value))
   const more = matches.length - shownLimit - lead
+  // What the closed cell reads: the choice (its tooltip in full), else the name given for it, else the ask.
+  const tooltip = selected?.short ? selected.label : selected?.hint ? `${selected.label} (${selected.hint})` : undefined
+  const shownValue = selected?.short ?? selected?.label ?? (value ? valueLabel ?? `Listede olmayan ${noun}` : placeholder ?? `${titled(noun)} Seçin`)
 
   const place = useEffectEvent(() => {
     const rect = trigger.current?.getBoundingClientRect()
@@ -147,7 +151,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder, valu
   return <>
     <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}
       onClick={() => open ? setOpen(false) : openMenu()} onKeyDown={triggerKeyDown}>
-      <span title={selected?.short ? selected.label : selected?.hint ? `${selected.label} (${selected.hint})` : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? `Listede olmayan ${noun}` : placeholder ?? `${titled(noun)} Seçin`)}</span>
+      <span title={tooltip}>{shownValue}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>

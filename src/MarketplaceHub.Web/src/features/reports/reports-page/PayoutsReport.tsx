@@ -21,7 +21,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { Deferred } from './Deferred'
 import { fixed } from './deferred-estimates'
 import { SubTabs, Panel, type Kpi, KpiStrip } from './report-parts'
-import { staleArea, staleLock } from '../stale'
+import { staleArea, staleLock } from '../../../shared/stale'
 
 // Hakediş: what the marketplaces will pay, by payout day, and what they paid; every figure from the stores' accounting
 // records as read. The balance matches Trendyol's own (Toplam Güncel Bakiye); the days to come are estimates.

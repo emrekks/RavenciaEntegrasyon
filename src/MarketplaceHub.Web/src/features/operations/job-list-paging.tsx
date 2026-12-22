@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Button, UiIcon } from '../../shared/components'
 import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { ApiRequestError, hubFile } from '../../shared/api'
+import { staleArea } from '../../shared/stale'
 
 // The paging and the Excel download the job detail's two lists share (Gidenler ve Değişenler, Çekilen Kayıtlar):
 // 25 rows a page, the shared pager with "1–25 / N kayıt", and the file the server writes for the current search and filter.
 export const jobListPageSize = 25
 
-export function JobListPager({ page, total, onPage, shown }: { page: number; total: number; onPage: (page: number) => void; shown: number }) {
-  return <Pager page={page} totalPages={Math.ceil(total / jobListPageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize: jobListPageSize, shown, total })} />
+export function JobListPager({ page, total, onPage, shown, stale }: { page: number; total: number; onPage: (page: number) => void; shown: number; stale: boolean }) {
+  return <div {...staleArea(stale)}><Pager held={stale} page={page} totalPages={Math.ceil(total / jobListPageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize: jobListPageSize, shown, total })} /></div>
 }
 
 function saveBlob(blob: Blob, fileName: string) {

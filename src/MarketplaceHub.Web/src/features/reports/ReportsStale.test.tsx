@@ -163,4 +163,22 @@ describe('Raporlar while another list is read', () => {
       ['Stopaj', '₺5.968,27', '₺0,00', '₺5.968,27']
     ])
   })
+
+  // The tabs of the sales report keep the previous period's figures until the new one is here: dimmed, not downloadable.
+  it('dims the previous sales figures and switches their CSV off while another period is read', async () => {
+    const page = await open('?view=products')
+    const body = () => page.querySelector('.reports-body')!
+    // A table with no rows has its CSV off for its own reason: watched are those that offer a file now.
+    const csv = () => all(page, '.reports-body .reports-csv')
+    const offered = csv().flatMap((button, index) => button.disabled ? [] : [index])
+    expect(offered.length).toBeGreaterThan(0)
+    gate.match = '/reports/sales?'
+    await click(all(page, '.reports-segmented button').find(button => button.textContent === 'Bu Ay')!)
+    await settleWhileBusy(null, 3, 15)
+    expect(dimmed(body())).toBe(true)
+    expect(csv().every(button => button.disabled)).toBe(true)
+    await release()
+    expect(dimmed(body())).toBe(false)
+    expect(offered.every(index => !csv()[index].disabled)).toBe(true)
+  })
 })

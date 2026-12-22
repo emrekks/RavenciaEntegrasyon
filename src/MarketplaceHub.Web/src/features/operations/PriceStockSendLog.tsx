@@ -24,6 +24,7 @@ import {
 import { ProductThumb } from './ProductThumb'
 import './price-stock-send-log.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { staleArea, staleLock } from '../../shared/stale'
 
 // İşlem Takibi › Loglar: every price/stock line sent to a marketplace, newest first, like an API log. The first page is
 // polled every 30 seconds while it is the only one loaded; older pages are read on demand.
@@ -193,7 +194,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
   return <div className="psl">
     <SendLogFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} resultCounts={counts.data} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
     <div className="jobs-reference-toolbar psl-toolbar">
-      <div className="jobs-reference-status-summary" aria-label="Gönderim sonuç özeti">
+      <div {...staleArea(counts.isPlaceholderData, 'jobs-reference-status-summary')} aria-label="Gönderim sonuç özeti">
         {sendLogSummary.map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(sendLogResultLabel).join(', ')}>
           <JobStateGlyph tone={group.glyph} />{group.label} <strong>{summary ? summary[group.key].toLocaleString('tr-TR') : '—'}</strong>
         </span>)}
@@ -207,7 +208,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
       list.isLoading ? <Busy text="Gönderim kayıtları yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
         className="jobs-reference-state jobs-reference-state-error">Gönderim kayıtları alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
       </div> : <>
-      <div className="psl-table-scroll"><table className="psl-table">
+      <div {...staleArea(list.isPlaceholderData, 'psl-table-scroll')}><table className="psl-table">
         <thead>
           <tr>
             <th scope="col"
@@ -258,11 +259,11 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
             }
         </tbody>
       </table></div>
-      {rows.length > 0 && <div className="jobs-reference-pagination">
+      {rows.length > 0 && <div {...staleArea(list.isPlaceholderData, 'jobs-reference-pagination')}>
         <strong>{list.hasNextPage ? `${rows.length.toLocaleString('tr-TR')} kayıt yüklendi, daha eskileri var` : `Toplam ${rows.length.toLocaleString('tr-TR')} kayıt`}</strong>
         {
           list.hasNextPage && <div className="jobs-reference-pagination-actions">
-            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
+            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} {...staleLock(list.isPlaceholderData)} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
           </div>
         }
       </div>}

@@ -185,4 +185,16 @@ describe('one problem count', () => {
     expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-12-05T10:00:00Z', reopenedAt: null, status: 'Open' }, now)).toBe('1 kez, 05.12.2026 tarihinden beri')
     expect(problemSpan({ kind: 'JOB_FAILED', occurrenceCount: 1, firstSeenAt: '2026-11-05T10:00:00Z', reopenedAt: null, status: 'Resolved' }, now)).toBe('1 kez, 05.11.2026 tarihinden beri')
   })
+
+  it('dims the previous tab\'s problems while another tab is read', async () => {
+    hubPoll.mockResolvedValue(page([problem({})]))
+    await mount(<ProblemsView onOpenJob={() => undefined} />, 'OWNER')
+    const wrap = () => document.querySelector('.md-wrap')!
+    expect(wrap().classList.contains('is-stale-data')).toBe(false)
+    hubPoll.mockReturnValue(new Promise(() => undefined))
+    const seen = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes('Görülenler'))!
+    await act(async () => { seen.click() })
+    expect(wrap().classList.contains('is-stale-data')).toBe(true)
+    expect(wrap().getAttribute('aria-busy')).toBe('true')
+  })
 })

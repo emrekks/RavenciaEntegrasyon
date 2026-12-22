@@ -47,6 +47,7 @@ import {
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun
 } from './marketplace-comparison'
 import './marketplace-comparison-result.css'
+import { staleArea } from '../../shared/stale'
 
 // The result screen of a comparison (grouped table, chips, filters). Its own chunk and stylesheet: the run list, the start
 // window and the Ürünler entry load without it.
@@ -206,7 +207,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
         onRetry={
         () => void groups.refetch()
       } /> : <>
-      <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
+      <div {...staleArea(groups.isPlaceholderData && !isOpen(run), 'mpc-table-scroll')}><table className="mpc-table mpc-grouped">
         <colgroup>
           {
             hasStock ? <>

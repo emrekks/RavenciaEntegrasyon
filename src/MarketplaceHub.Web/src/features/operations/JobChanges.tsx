@@ -16,6 +16,7 @@ import type { ValueChange } from './price-stock-send-log'
 import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-paging'
 import './job-changes.css'
 import { SearchInput } from '../../shared/components/SearchInput'
+import { staleArea } from '../../shared/stale'
 
 // İş detayı › Gidenler ve Değişenler: the lines a price/stock job sent (old → new, the marketplace's answer) or the
 // variants a product import changed in the panel. Display only: it sends nothing and changes no setting.
@@ -159,9 +160,9 @@ export function JobChanges({ jobId, jobType, onOpenJob }: { jobId: string; jobTy
     {list.isLoading ? <Busy text="Satırlar yükleniyor…" /> : list.isError && !list.data ? <p role="alert" className="jc-note is-error">Satırlar alınamadı.</p> : <>
       {lines.length > 0 ? <>
         <div className="jc-columns" aria-hidden="true"><span>Ürün</span><span>Tür</span><span>Eski → Yeni</span><span>Neden</span><span>Sonuç</span><span>Zaman</span></div>
-        <ul className="jc-lines">{lines.map(line => <LineRow key={line.id} line={line} orderNumber={head?.sourceOrderNumber} />)}</ul>
-      </> : <p className="jc-empty">{searching || groups.length ? 'Aramayla ve süzgeçle eşleşen satır bulunamadı.' : outcome ? 'Bu işte listelenecek satır yok.' : 'Bu iş için kayıtlı satır bulunamadı.'}</p>}
-      {totalCount > 0 && <JobListPager page={page} total={totalCount} shown={lines.length} onPage={setPage} />}
+        <ul {...staleArea(list.isPlaceholderData, 'jc-lines')}>{lines.map(line => <LineRow key={line.id} line={line} orderNumber={head?.sourceOrderNumber} />)}</ul>
+      </> : <p {...staleArea(list.isPlaceholderData, 'jc-empty')}>{searching || groups.length ? 'Aramayla ve süzgeçle eşleşen satır bulunamadı.' : outcome ? 'Bu işte listelenecek satır yok.' : 'Bu iş için kayıtlı satır bulunamadı.'}</p>}
+      {totalCount > 0 && <JobListPager stale={list.isPlaceholderData} page={page} total={totalCount} shown={lines.length} onPage={setPage} />}
     </>}
   </section>
 }

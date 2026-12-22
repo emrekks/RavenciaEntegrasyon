@@ -21,6 +21,7 @@ import { JobStateGlyph } from './job-state-glyph'
 import { ChoiceField, FilterMenu, OpsFilterCard, SearchField, type FilterMenuGroup } from './filter-fields'
 import './notification-center.css'
 import { queryKeys } from '../../shared/api/query-keys'
+import { staleArea, staleLock } from '../../shared/stale'
 
 // İşlem Takibi › Bildirimler: every notification the bell showed in the last seven days, also the ones cleared from the
 // bell (owner, 13 Nov 2026). Newest first, 50 a page; the first page is polled every 30 seconds and refreshed when this
@@ -200,18 +201,18 @@ export function NotificationCenter() {
         className="jobs-reference-state jobs-reference-state-error">Bildirimler alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}
       </div> : <>
       {rows.length === 0
-        ? <div className="ncl-empty">{filterCount > 0
+        ? <div {...staleArea(list.isPlaceholderData, 'ncl-empty')}>{filterCount > 0
           ? <EmptyState title="Bildirim Bulunamadı">Seçili filtrelerle eşleşen bildirim yok.</EmptyState>
           : <EmptyState title="Henüz Bildirim Yok" icon="bell">Zilde gösterilen her bildirim burada 7 gün saklanır; zilden temizlenen bildirimler de burada kalır.</EmptyState>}</div>
-        : <div className="ncl-list">
+        : <div {...staleArea(list.isPlaceholderData, 'ncl-list')}>
           {rows.map(row => <CenterRow key={row.id} row={row} expanded={expandedId === row.id} onToggle={() => setExpandedId(current => current === row.id ? null : row.id)} onOpen={open(row)} onRead={() => void markRead(row)} />)}
         </div>
         }
-      {rows.length > 0 && <div className="jobs-reference-pagination">
+      {rows.length > 0 && <div {...staleArea(list.isPlaceholderData, 'jobs-reference-pagination')}>
         <strong>{list.hasNextPage ? `${rows.length.toLocaleString('tr-TR')} bildirim yüklendi, daha eskileri var` : `Toplam ${rows.length.toLocaleString('tr-TR')} bildirim`}</strong>
         {
           list.hasNextPage && <div className="jobs-reference-pagination-actions">
-            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
+            <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} {...staleLock(list.isPlaceholderData)} onClick={() => void list.fetchNextPage()}>Daha Fazla Yükle</Button>
           </div>
         }
       </div>}

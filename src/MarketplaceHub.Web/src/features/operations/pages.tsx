@@ -74,6 +74,7 @@ import type { JobAckActions } from './JobModelGroupRows'
 import { useTabSlide } from '../../shared/tab-slide'
 import { useLacksElevatedRole } from '../elevated-role'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
+import { staleArea } from '../../shared/stale'
 
 const jobsMainTabOrder = ['jobs', 'logs', 'problems', 'health', 'queue', 'comparison', 'notifications']
 // CONTINUING is the server's own name, in counts and filters, for a job that continues in windows (isContinuingJob).
@@ -672,7 +673,7 @@ export function JobsPage({ me }: { me: Me }) {
         </div>
       </div>
       {list.isLoading ? <Busy text="İşlemler yükleniyor…" /> : list.isError && !list.data ? <div role="alert" className="jobs-reference-state jobs-reference-state-error">İşlem listesi alınamadı.</div> : <>
-        <div className="jobs-reference-table-scroll"><table className="jobs-reference-table"><thead><tr><th scope="col">İşlem Türü</th><th scope="col">Durum</th><th scope="col">Deneme</th><th scope="col">Zaman</th><th scope="col">Correlation ID</th></tr></thead><tbody>
+        <div {...staleArea(list.isPlaceholderData, 'jobs-reference-table-scroll')}><table className="jobs-reference-table"><thead><tr><th scope="col">İşlem Türü</th><th scope="col">Durum</th><th scope="col">Deneme</th><th scope="col">Zaman</th><th scope="col">Correlation ID</th></tr></thead><tbody>
           {pageJobs.map(row => row.modelGroup
             // Until the model row's code arrives, its newest job shows as a plain row.
             ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} ack={ackActions} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} ack={ackActions} />} /></Suspense>

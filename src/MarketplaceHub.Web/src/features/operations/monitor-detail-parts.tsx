@@ -5,6 +5,7 @@ import { copyText } from '../../shared/copy-text'
 import { formatMoney } from '../../shared/format-money'
 import { RrError, RrLoading } from '../../shared/ui/rr-components'
 import { hasInvoiceFailureReason, invoiceFailureReason } from '../invoicing/invoice-failure-reasons'
+import { staleArea } from '../../shared/stale'
 
 // The pieces the API Sağlık detail windows share (MonitorDetailDialogs and the problem tabs it loads on demand).
 export const PAGE_SIZE = 50
@@ -63,13 +64,13 @@ export function useClampPage(data: { items: unknown[]; pageSize: number } | unde
   useEffect(() => { if (data && total != null && data.items.length === 0 && total > 0 && page > 1) setPage(Math.max(1, Math.ceil(total / data.pageSize))) }, [data, total, page, setPage])
 }
 
-export function PagedFoot({ page, pageSize, total, onPage, shown }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; shown: number }) {
-  return <div className="md-foot"><Pager page={page} totalPages={Math.ceil(total / pageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize, shown, total })} /></div>
+export function PagedFoot({ page, pageSize, total, onPage, shown, stale }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; shown: number; stale: boolean }) {
+  return <div {...staleArea(stale, 'md-foot')}><Pager held={stale} page={page} totalPages={Math.ceil(total / pageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize, shown, total })} /></div>
 }
 
-export function Body({ query, empty, children }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty: boolean; children: ReactNode }) {
+export function Body({ query, empty, children }: { query: { isPending: boolean; isError: boolean; isPlaceholderData: boolean; error: unknown; refetch: () => unknown }; empty: boolean; children: ReactNode }) {
   if (query.isPending) return <RrLoading />
   if (query.isError) return <RrError error={query.error} onRetry={() => void query.refetch()} />
-  if (empty) return <p className="rr-lead md-empty">Bu listede kayıt yok.</p>
+  if (empty) return <p {...staleArea(query.isPlaceholderData, 'rr-lead md-empty')}>Bu listede kayıt yok.</p>
   return <>{children}</>
 }

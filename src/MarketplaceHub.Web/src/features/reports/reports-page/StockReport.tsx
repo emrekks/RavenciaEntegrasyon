@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -26,7 +27,8 @@ import { Deferred } from './Deferred'
 import { barsEstimate, tableEstimate } from './deferred-estimates'
 import { BestSellerTables } from './SalesTables'
 import { useIsReadOnlyRole } from '../../elevated-role'
-import { staleArea } from '../stale'
+import { staleArea } from '../../../shared/stale'
+import { StaleSalesContext } from '../stale-sales'
 
 // The best sellers' stock in the sales period (once Operasyon's Stok sub-tab; owner 7 Nov 2026 moved it to the Stok tab).
 function bestSellerKpis(data: ReportSales): Kpi[] {
@@ -99,12 +101,14 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   // READONLY sees no capital, profit or missing-cost count (CostProfitVisibility): those cards, the Sermaye and Marj columns,
   // the capital panels and the profit-rate request are left out.
   const costHidden = useIsReadOnlyRole()
+  // The best sellers' tables and figures come from the sales report, stale on its own.
+  const salesStale = useContext(StaleSalesContext)
   const rate = useMonthlyProfitRate(platforms, !costHidden)
   const data = result.data
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data) return <StockSkeleton />
   // The figures of another platform or period choice while the new ones are read: nothing in them can be used.
-  const stale = result.isPlaceholderData
+  const stale = result.isPlaceholderData || salesStale
   const summary = data.summary
   if (summary.units <= 0) return <div {...staleArea(stale, 'reports-summary')}>
     <EmptyState icon="chart" title="Veri Yok">{platforms?.length ? 'Seçilen platformlarda satışta olan stoklu ürün yok.' : 'Ana depoda stoğu olan ürün yok.'}</EmptyState>

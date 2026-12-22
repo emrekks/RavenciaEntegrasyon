@@ -11,6 +11,7 @@ import { jobTitle } from './job-presentation'
 import { Body, ErrorCell, Identity, OpenJob, PAGE_SIZE, PagedFoot, Product, money, openProduct, qs, useClampPage, useDebounced } from './monitor-detail-parts'
 import './monitor-detail.css'
 import { SearchInput } from '../../shared/components/SearchInput'
+import { staleArea } from '../../shared/stale'
 
 // Detail lists behind API Sağlık: the offers the automatic send cannot take, with their bulk "Sorun Yok" (opened from the
 // Sorun cell's window; every other problem is listed in ProblemsView), and the Hata Oranı / Hız Sınırı cells of API Sağlığı
@@ -82,7 +83,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
     </div>
     {mark.isError && <p className="rr-lead md-error" role="alert">{mark.error instanceof Error ? mark.error.message : 'İşaretlenemedi.'}</p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap">
+      <div {...staleArea(query.isPlaceholderData, 'md-wrap')}>
         <table className="md-tbl">
           <thead>
             <tr>
@@ -105,7 +106,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
           <td className="md-num">{money(item.offerListPrice, item.currency)} / {money(item.offerSalePrice, item.currency)}</td>
           <td className="md-act">{canMark && <button type="button" className="rr-btn rr-link" disabled={mark.isPending} onClick={() => mark.mutate([item.variantId])}>Sorun Yok</button>}{openProduct(item.productId)}</td></tr>)}
       </tbody></table></div>
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.filteredCount} shown={data.items.length} onPage={setPage} />
+      <PagedFoot stale={query.isPlaceholderData} page={data.page} pageSize={data.pageSize} total={data.filteredCount} shown={data.items.length} onPage={setPage} />
     </>}</Body>
   </>
 }
@@ -141,7 +142,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
   const count = (value: number | undefined) => value == null ? '—' : value.toLocaleString('tr-TR')
   const title = `${kind === 'rateLimit' ? 'Hız Sınırı' : 'Hata Oranı'}: ${displayName} (son 24 saat)`
   return <RrModal crumb="API Sağlığı" title={title} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
-    <dl className="md-totals">
+    <dl {...staleArea(query.isPlaceholderData, 'md-totals')}>
       <div><dt>Toplam deneme</dt><dd className="rr-num">{count(totals?.attempts)}</dd></div>
       <div><dt>Pazaryeri tarafı</dt><dd className="rr-num">{count(totals?.remoteSide)}</dd></div>
       <div><dt>Bizim taraf</dt><dd className="rr-num">{count(totals?.ourSide)}</dd></div>
@@ -153,7 +154,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
     <div className="md-filters"><label className="rr-fld"><small>Taraf</small><PanelSelect ariaLabel="Taraf" value={side} onChange={value => { setSide(value); setPage(1) }} width={260}
       options={[{ value: '', label: 'Tüm Başarısız Denemeler' }, ...(data?.classes ?? ['marketplace', 'ours', 'rateLimited', 'workflowOther']).map(value => ({ value, label: sideText(value) }))]} /></label></div>
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl"><thead><tr><th scope="col">Zaman</th><th scope="col">İş</th><th scope="col">Hata</th><th scope="col">Taraf</th><th scope="col" /></tr></thead><tbody>
+      <div {...staleArea(query.isPlaceholderData, 'md-wrap')}><table className="md-tbl"><thead><tr><th scope="col">Zaman</th><th scope="col">İş</th><th scope="col">Hata</th><th scope="col">Taraf</th><th scope="col" /></tr></thead><tbody>
         {data.items.map(item => <tr key={`${item.jobId}-${item.attemptedAt}`}>
           <td className="md-nowrap">{formatDateTime(item.attemptedAt)}</td>
           <td>{jobTitle(item.jobType)}</td>
@@ -161,7 +162,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
           <td>{sideText(item.class)}</td>
           <td className="md-act"><OpenJob jobId={item.jobId} onOpenJob={openJob} /></td></tr>)}
       </tbody></table></div>
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
+      <PagedFoot stale={query.isPlaceholderData} page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
     </>}</Body>
   </RrModal>
 }
