@@ -113,16 +113,17 @@ public sealed class WorkerReplicasTests
         Assert.True(WorkerLanes.RequiredPoolSize(share.Total, leaseControlPool: true) <= 28);
     }
 
-    // A2: with several copies each copy's background headroom and the Trendyol fallback windows (the shared limiter unreachable)
-    // hold its share; with one copy both are as configured.
+    // A2: with several copies the Trendyol fallback windows (the shared limiter unreachable) hold each copy's share. The
+    // background headroom is not divided: the copies count it together in PostgreSQL (QuotaAwareWorkTests, G4).
     [Fact]
-    public void TheProcessLocalSharesAreDividedByTheCopies()
+    public void TheFallbackWindowsAreDividedByTheCopiesAndTheBackgroundShareIsNot()
     {
         var one = Configuration();
         var two = Configuration((WorkerReplicas.Key, "2"));
         const string key = "hepsiburada:seller:listing";
         Assert.Equal(0.8, QuotaAwareWorkSettings.From(one, 2).BackgroundShareFor(key));
-        Assert.Equal(0.4, QuotaAwareWorkSettings.From(two, 2).BackgroundShareFor(key));
+        Assert.Equal(0.8, QuotaAwareWorkSettings.From(two, 2).BackgroundShareFor(key));
+        Assert.Equal((1, 2), (QuotaAwareWorkSettings.From(one, 2).Replicas, QuotaAwareWorkSettings.From(two, 2).Replicas));
         Assert.Null(QuotaAwareWorkSettings.From(two, 2).BackgroundShareFor("trendyol:orders:seller"));
         var options = Microsoft.Extensions.Options.Options.Create(new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolOptions());
         Assert.Equal(50, new MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolResilienceState(options).ProcessShareOf(50));

@@ -290,7 +290,7 @@ public static partial class CatalogEndpoints
                     : failure!)
                 : Unauthorized(http))
                 .Produces<VariantDefaultPricesView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        MapQuickEditPriceWrites(api); QuickEditCostWriteEndpoints.Map(api); ProductBulkUpdateEndpoints.Map(api);
+        MapQuickEditPriceWrites(api); QuickEditCostWriteEndpoints.Map(api); ProductBulkUpdateEndpoints.Map(api); PublicationReadinessEndpoints.Map(api);
         api.MapDelete("/products/{id:guid}", async (Guid id, HttpContext http, ICatalogService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -308,13 +308,15 @@ public static partial class CatalogEndpoints
             var expected = OptionalIfMatch(http, out var malformed); if (malformed is not null) return malformed;
             return WithEtag(http, await service.UpsertListingProfileAsync(tenant.TenantId, id, connectionId, expected, command, http.RequestAborted), x => x.Version);
         }).Produces<ListingProfileView>().IfMatch(required: false).Idempotent(WriteReasons.Replaces);
-        api.MapPost("/products/{id:guid}/publication-jobs", async (Guid id, PublicationRequest command, HttpContext http, ICatalogService service) =>
+        api.MapPost("/products/{id:guid}/publication-jobs", async (Guid id, PublicationRequest command, HttpContext http, ICatalogService service, IPublicationReadinessService readiness) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
             // skippedVariants: what the send left out of a card already on the marketplace, each with its reason.
             var queued = await service.EnqueuePublicationWithSkippedAsync(tenant.TenantId, id, command.ConnectionId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted);
-            return queued.Succeeded ? Results.Accepted($"/api/v1/jobs/{queued.Value!.JobId:D}", new { jobId = queued.Value.JobId, skippedVariants = queued.Value.SkippedVariants }) : MarketplaceHub.Api.Security.ApiProblems.Of(null, queued.Error!);
+            return queued.Succeeded
+                ? Results.Accepted($"/api/v1/jobs/{queued.Value!.JobId:D}", new { jobId = queued.Value.JobId, skippedVariants = queued.Value.SkippedVariants })
+                : await PublicationReadinessEndpoints.RefusedAsync(http, readiness, tenant.TenantId, id, queued.Error!);
         }).RequireIdempotencyKey().Produces<ProductPublicationQueuedView>(StatusCodes.Status202Accepted);
         api.MapPost("/products/bulk-publication-jobs", async (BulkPublicationCommand command, HttpContext http, ICatalogService service) =>
         {

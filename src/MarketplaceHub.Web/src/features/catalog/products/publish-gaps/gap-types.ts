@@ -57,8 +57,9 @@ export type VariantImageGap = {
   // The record its link opens has no picture at all, not only variants without one.
   noPicture?: boolean
 }
-// The store itself (a Shopify permission), not a product, is in the way.
-export type ConnectionGap = { kind: 'connection'; key: string; connectionId: string; title: string; detail: string }
+// The store itself (a Shopify permission), not a product, is in the way. With `models` it holds back only those: a brand the store has
+// no counterpart for (`brandId`: mapped in a window over this one), or another refusal of the send with no step of its own.
+export type ConnectionGap = { kind: 'connection'; key: string; connectionId: string; title: string; detail: string; brandId?: string; models?: GapModel[] }
 // What could not be read; nothing is known about the gaps behind it until it is. No store: the panel's own data.
 export type FailedCheck = { kind: 'check'; key: string; connectionId: string | null; detail: string; productIds: string[]; categories: Array<{ id: string; name: string }> }
 // A category mapped a moment ago whose fields the store is still being asked for: not a gap, its values may follow.

@@ -19,7 +19,7 @@ export function PlatformUpdatePreview({ targets: given, fields: picked, unsaved 
   const enabled = !tooMany && targets.length > 0 && fields.length > 0
   const preview = useQuery({
     queryKey: queryKeys.productUpdatePreview(targets, fields),
-    queryFn: ({ signal }) => hubApi<ApiAnswer<'postProductsUpdatePreview'>>('/products/update-preview', { method: 'POST', body: JSON.stringify({ targets, fields }), signal }),
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'postProductsUpdatePreview'>>('/products/update-preview', { method: 'POST', read: true, body: JSON.stringify({ targets, fields }), signal }),
     enabled,
     staleTime: 15_000,
     retry: false
