@@ -104,7 +104,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var previousOrderExtras = reads.Run(service => service.OrderExtrasAsync(tenantId, allowedIds, previous, cancellationToken));
         var previousLineExtras = reads.Run(service => service.LineExtrasAsync(tenantId, allowedIds, previous, cancellationToken));
         var previousClaims = reads.Run(service => service.ClaimRowsAsync(tenantId, allowedIds, previous, cancellationToken));
-        // Only the carriers of its packages: its platform cargo is costed at the carrier's tariff, as the period's is.
+        // Only what its packages' costs need: the platform cargo at the carrier's tariff and Trendyol's fee per package.
         var previousCarriers = reads.Run(service => service.PackageCarriersAsync(tenantId, allowedIds, previous, cancellationToken));
         var learnedDesi = reads.Run(service => service.LearnedDesiAsync(tenantId, cancellationToken));
         var questionTimes = reads.Run(service => service.QuestionTimesAsync(tenantId, allowed, current, cancellationToken));
@@ -523,6 +523,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                           {
                               Id = package.Id,
                               OrderId = package.OrderId,
+                              Number = package.ExternalPackageId,
                               CargoProvider = package.CargoProviderExternalId,
                               Status = package.Status,
                               Amount = package.NetAmount > 0 ? package.NetAmount : package.GrossAmount,
@@ -548,14 +549,13 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         return rows;
     }
 
-    // The carrier of each current package of the period's orders and nothing else, in one narrow read: rows holding only
-    // OrderId and CargoProvider, for the platform cargo estimate (ReportCosts), which reads no other field of the
-    // previous period's packages.
+    // The number, state and carrier of each current package of the period's orders and nothing else, in one narrow read: the
+    // platform cargo estimate (ReportCosts) and Trendyol's fee per package (TrendyolPlatformFee.SalePackages) read no other
+    // field of the previous period's packages.
     private async Task<List<ReportPackageRow>> PackageCarriersAsync(Guid tenantId, Guid[] allowedIds, ReportPeriod period, CancellationToken cancellationToken) =>
         await (from row in PeriodOrders(tenantId, allowedIds, period)
                join package in MarketplaceSalesService.CurrentShipmentPackages(db) on new { row.Order.TenantId, OrderId = row.Order.Id } equals new { package.TenantId, package.OrderId }
-               where package.CargoProviderExternalId != null && package.CargoProviderExternalId != ""
-               select new ReportPackageRow { OrderId = package.OrderId, CargoProvider = package.CargoProviderExternalId })
+               select new ReportPackageRow { OrderId = package.OrderId, Number = package.ExternalPackageId, Status = package.Status, CargoProvider = package.CargoProviderExternalId })
             .ToListAsync(cancellationToken);
 
     // City, district and a one-way customer key from the order's JSON snapshots, read in the database. A snapshot that
@@ -567,7 +567,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     private async Task<Dictionary<Guid, ReportOrderExtra>> OrderExtrasAsync(Guid tenantId, Guid[] allowedIds, ReportPeriod period, CancellationToken cancellationToken)
     {
         if (allowedIds.Length == 0) return [];
-        const string sql = """
+        const string sql = $"""
             WITH src AS MATERIALIZED (
                 SELECT o."Id", o."ConnectionId",
                        CASE WHEN pg_input_is_valid(o."ShipmentAddressSnapshotJson", 'jsonb') THEN o."ShipmentAddressSnapshotJson"::jsonb END AS a,
@@ -592,7 +592,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                    END AS "CustomerKey",
                    coalesce(c->>'_ravenciaReadModelSource' = 'RETURN_CLAIM'
                        OR (c->>'claimId' IS NOT NULL AND c->>'claimDate' IS NOT NULL
-                           AND (c->>'orderOutboundPackageId' IS NOT NULL OR c->>'orderShipmentPackageId' IS NOT NULL)), false) AS "ClaimBuilt"
+                           AND (c->>'orderOutboundPackageId' IS NOT NULL OR c->>'orderShipmentPackageId' IS NOT NULL)), false) AS "ClaimBuilt",
+                   CASE WHEN c->>'fastDeliveryType' = 'SameDayShipping' THEN {TrendyolPlatformFee.SnapshotFields} END AS "SameDaySnapshot"
             FROM keys
             """;
         var rows = await db.Database.SqlQueryRaw<ReportOrderExtra>(sql, PeriodParameters(tenantId, allowedIds, period))
@@ -777,6 +778,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                     Category = x.Category,
                     TransactionDate = x.TransactionDate,
                     OrderNumber = x.OrderNumber,
+                    ShipmentPackageId = x.ShipmentPackageId,
                     Barcode = x.Barcode,
                     Debt = x.Debt,
                     Credit = x.Credit,
@@ -852,7 +854,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             .Select(x => new ReportPayoutLine(x.ConnectionId, x.PaymentOrderId!, x.OrderNumber!, x.ShipmentPackageId, x.RequestedType, x.Country, x.Debt, x.Credit))
             .ToListAsync(cancellationToken);
 
-        var split = invoices.Select(invoice => (Invoice: invoice, Shares: ReportFeeAllocation.Split(invoice, payoutLines))).ToList();
+        var feeMarks = await TrendyolPlatformFee.MarksAsync(db, tenantId, [storeId], ReportFeeAllocation.TariffOrders(invoices, payoutLines), cancellationToken);
+        var split = ReportFeeAllocation.SplitAll(invoices, payoutLines, feeMarks);
         // Which of the other orders the panel knows (their shares count in their own period).
         var others = split.Where(x => x.Shares is not null).SelectMany(x => x.Shares!).Select(x => x.OrderNumber!)
             .Where(number => !periodNumbers.Contains(number)).Distinct(StringComparer.Ordinal).ToArray();

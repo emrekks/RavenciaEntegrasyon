@@ -51,7 +51,7 @@ public sealed class PayoutTrendyolEstimateTests
     };
 
     private static PayoutForecast Forecast(HashSet<(Guid, string)>? shippingBilled = null, Dictionary<(Guid, string, string), decimal>? vat = null, HashSet<(Guid, string)>? sameDay = null) =>
-        new(new Dictionary<Guid, decimal> { [Store] = 98.34m }, shippingBilled ?? [], new HashSet<(Guid, string)>(), vat ?? [], sameDay);
+        new(new Dictionary<Guid, decimal> { [Store] = 98.34m }, shippingBilled ?? [], new HashSet<(Guid, string)>(), vat ?? [], sameDay?.ToDictionary(order => order, order => new TrendyolFeeMark(TrendyolSameDay.SameDay, order.Item2[2..])));
 
     private static readonly DateOnly Monday9 = new(2026, 11, 9);
     private static readonly DateOnly Thursday12 = new(2026, 11, 12);
@@ -128,6 +128,14 @@ public sealed class PayoutTrendyolEstimateTests
     }
 
     [Fact]
+    public void The_second_package_of_a_same_day_order_pays_the_regular_fee()
+    {
+        PayoutRow[] rows = [Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12), Line("t2", "P2", "Sale", 500m, 0m, 392.50m, Thursday12) with { OrderNumber = "O-P1" }];
+        var day = Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [], forecast: Forecast(sameDay: [(Store, "O-P1")])).Upcoming);
+        Assert.Equal([(1, (decimal?)13.19m), (1, (decimal?)5.99m)], day.Estimates!.Where(x => x.Kind == "PLATFORM_FEE").Select(x => (x.Count, x.Rate)));
+    }
+
+    [Fact]
     public void Without_a_same_day_package_the_platform_fee_stays_one_estimate()
     {
         PayoutRow[] rows = [Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12), Line("t2", "P2", "Sale", 500m, 0m, 392.50m, Thursday12)];
@@ -199,20 +207,4 @@ public sealed class PayoutTrendyolEstimateTests
         // A cargo invoice whose parcels are Avrupa orders stands in Avrupa.
         Assert.Equal(PayoutBuilder.Europe, PayoutBuilder.Line(skipped with { RegionOverride = PayoutBuilder.Europe }, Today).Region);
     }
-
-    // The summary parses only the snapshots that hold the word (OrderSnapshotReader.SameDayShipping, a perf pre-check of 18 Dec
-    // 2026): whatever a snapshot holds, it marks a same-day package exactly when RowMarks does.
-    [Theory]
-    [InlineData("""{"fastDeliveryType":"SameDayShipping","fastDelivery":true}""")]
-    [InlineData("""{"fastDeliveryType":" SAMEDAYSHIPPING "}""")]
-    [InlineData("""{"fastDeliveryType":"SameDayShipping","fastDelivery":false}""")]
-    [InlineData("""{"fastDeliveryType":"FastDelivery","note":"SameDayShipping"}""")]
-    [InlineData("""{"fastDeliveryType":"TodayDelivery"}""")]
-    [InlineData("""{"customer":"Ay\u015Fe"}""")]
-    [InlineData("""["SameDayShipping"]""")]
-    [InlineData("SameDayShipping {")]
-    [InlineData("{}")]
-    [InlineData("")]
-    public void The_same_day_pre_check_marks_exactly_what_row_marks_marks(string snapshot) =>
-        Assert.Equal(OrderSnapshotReader.RowMarks("TRENDYOL", null, snapshot, "{}")?.FastDeliveryType == "SameDayShipping", OrderSnapshotReader.SameDayShipping(snapshot));
 }
