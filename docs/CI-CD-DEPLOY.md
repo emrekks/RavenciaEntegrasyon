@@ -166,7 +166,8 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
-  beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı).
+  beri değişmediyse `rollback.sh` önceki `manual-*` imajlarıyla otomatik çalışır (yedeksiz; şema aynı). Bir C# veri onarımı değiştiyse yine geri alır,
+  ama onarımın yazdığı verinin kaldığını `::warning::` ile söyler.
   Deploy yine başarısız sayılır, alarm gider, sürüm `.hold`'a girer. Ayrıntı ve koşullar:
   [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md) bölüm 2. Kapatmak: `RAVENCIA_AUTO_ROLLBACK=false`.
 - **Sürüm doğrulaması** (`lib.sh` `verify_stack`: readiness → worker sağlığı → ön yüz; `fast-deploy.sh`, `deploy.sh` ve
@@ -194,9 +195,11 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   göre birkaç dakika); bu yüzden varsayılan `auto` yalnız `migrate` komutunun çalıştırdığı bir şey çalışan sürümden beri
   değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar: migration klasörü **ya da** migration'lardan sonra koşan C# veri
   onarımları. Onarımların dosyaları `src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt` listesindedir; listeyi
-  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun dosyası), eksik ya da fazla
-  satırda düşer ve eklenecek satırı yazar. Başka kod değişiklikleri provayı başlatmaz. Onarımların çoğu hatasını uyarıya çevirir: provada
-  düşen bir onarım deploy'u durdurmaz, deploy günlüğünde uyarı olarak görünür. Seçim:
+  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun ve kullandığı sabitlerin dosyası), eksik ya da fazla
+  satırda düşer ve eklenecek satırı yazar. Görmedikleri: Entity Framework'ün kendi kodu üzerinden çalışan model ayarı (kolon ya da tablo
+  değişikliği zaten migration getirir; yalnız değer dönüşümünü değiştiren bir ayar görülmez), enum üyeleri, yansıma ve SQL'in çağırdığı
+  veritabanı işlevleri. Kayıt kancaları kapsam dışıdır, çünkü hiçbir onarım `SaveChanges` çağırmaz (aynı sınıf bunu da denetler). Başka kod değişiklikleri provayı başlatmaz. Onarımların çoğu hatasını uyarıya çevirir: provada
+  düşen bir onarım deploy'u ne `auto`'da ne `always`'te durdurur, adıyla `::warning::` olarak yazılır (canlıda da büyük olasılıkla atlanır, eski değerler kalır). Seçim:
   `RAVENCIA_MIGRATION_REHEARSAL` (elle) ya da `production.env` içinde
   `MARKETPLACEHUB_MIGRATION_REHEARSAL=auto|always|never`. Kök disk %80'in üstündeyse (ikinci bir veritabanı
   kopyası gerekir) ya da doluluk okunamıyorsa ve bunlardan biri değiştiyse (ya da çalışan sürüm bilinmiyorsa) deploy `auto`'da da

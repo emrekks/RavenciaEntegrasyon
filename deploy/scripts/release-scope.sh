@@ -31,6 +31,12 @@ doc_inputs_hash() {
   git rev-parse "${1:-HEAD}^{tree}"
 }
 
+# The files of the C# data repairs that release <rev>'s migrate command runs after the EF migrations, one per line; fails when the
+# list cannot be read. DeployDataPathsArchitectureTests keeps the list equal to what the compiled command runs.
+data_repair_files() {
+  git show "$1:src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt" 2>/dev/null | tr -d '\r' | grep -E '^src/'
+}
+
 # True when <file> is one of the backend inputs (the web app under src/ excepted).
 backend_input_file() {
   local file="$1" path

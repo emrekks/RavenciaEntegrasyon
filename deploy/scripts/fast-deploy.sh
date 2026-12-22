@@ -202,6 +202,9 @@ fi
 # be read, auto and always both stop the deploy if one of them changed (or the
 # running release is unknown); an "always" rehearsal with nothing changed is only
 # skipped with a warning.
+# A data repair that fails does not fail migrate (DatabaseMigrator logs a warning, the old values stay), so it does not
+# fail the rehearsal either: it is named in a ::warning::, and neither auto nor always stops for it. Production behaves
+# the same as without the rehearsal, and stopping would also hold back the release that fixes the repair.
 migration_rehearsal="${RAVENCIA_MIGRATION_REHEARSAL:-$(read_env_or MARKETPLACEHUB_MIGRATION_REHEARSAL auto)}"
 rehearsal_timeout="${RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS:-1200}"
 [[ "$migration_rehearsal" =~ ^(auto|always|never)$ ]] || { echo "Migration rehearsal must be auto, always or never (got '$migration_rehearsal')." >&2; exit 1; }
@@ -218,7 +221,7 @@ case "$migration_rehearsal" in
     running_revision=""
     [[ "$previous_app_image" != marketplacehub-app:manual-* ]] || running_revision="${previous_app_image##*:manual-}"
     # The data repairs of the release being deployed (a repair added or dropped changes DatabaseMigrator.cs, which is listed).
-    repair_list="$(git show "$full_revision:src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt" 2>/dev/null | tr -d '\r' | grep -E '^src/')" || repair_list=""
+    repair_list="$(data_repair_files "$full_revision")" || repair_list=""
     mapfile -t repair_paths <<<"$repair_list"
     if [[ -z "$running_revision" ]] || ! running_full="$(git rev-parse --verify --quiet "$running_revision^{commit}")"; then
       echo "Migration rehearsal: the running release is unknown (${previous_app_image:-none}); rehearsing."
@@ -255,8 +258,14 @@ if [[ "$rehearse" == true ]]; then
     app_image_id="$(sudo -n docker image inspect --format '{{.Id}}' "$app_image")"
     echo "Migration rehearsal: backup set $verified_backup_set, image $app_image_id, up to ${rehearsal_timeout}s."
     rehearsal_status=0
+    rehearsal_log="$(mktemp)"
     timeout --kill-after=120 "$rehearsal_timeout" "${sudo_cmd[@]}" bash "$repository_root/deploy/backup/restore-drill.sh" --migration-only \
-      "$verified_backup_set" "$app_image_id" "$repository_root/deploy/secrets" marketplacehub_backup_staging || rehearsal_status=$?
+      "$verified_backup_set" "$app_image_id" "$repository_root/deploy/secrets" marketplacehub_backup_staging 2>&1 | tee "$rehearsal_log" || rehearsal_status="${PIPESTATUS[0]}"
+    failed_repairs="$(grep -oE '[A-Z][A-Za-z ]+ were not (recomputed|refreshed|filled)' "$rehearsal_log" | sort -u)" || failed_repairs=""
+    rm -f -- "$rehearsal_log"
+    while IFS= read -r failed_repair; do
+      [[ -z "$failed_repair" ]] || echo "::warning::Migration rehearsal: a data repair failed on the restored copy: $failed_repair. Production will most likely skip it too and keep the old values; see the exception above."
+    done <<<"$failed_repairs"
     if (( rehearsal_status == 124 || rehearsal_status == 137 )); then
       echo "Migration rehearsal did not finish within ${rehearsal_timeout}s; production was not migrated. The migration is likely to run that long in production too: plan a window, then deploy by hand with RAVENCIA_MIGRATION_REHEARSAL=never (or raise the timeout)." >&2
       exit 1
@@ -347,7 +356,7 @@ attempt_automatic_rollback() {
     echo "Automatic rollback skipped: migrations changed between $rollback_target and $revision; follow docs/RUNBOOK-GERI-ALMA.md." >&2
     return 1
   fi
-  echo "Automatic rollback: returning to $rollback_target (code only; the schema is unchanged)." >&2
+  echo "Automatic rollback: returning to $rollback_target (code only; no migration changed)." >&2
   rollback_attempted=true
   bash "$script_dir/rollback.sh" "$rollback_target" --skip-backup
 }
