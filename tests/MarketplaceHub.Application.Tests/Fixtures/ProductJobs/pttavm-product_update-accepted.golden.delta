@@ -236,132 +236,160 @@
 ~          "Id": "id40",
 =13  Tables[InventoryItem].Rows[5].Id
 ~          "Id": "id41",
-=18  Tables[MarketplaceListingState].Rows[0].ConnectionId
+=14  Tables[JobVariantResult].Table
++      "Table": "JobVariantResult",
++      "Rows": [
++        {
++          "Barcode": "869000000011",
++          "Id": "id42",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:02:09",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "Barcode": "869000000111",
++          "Id": "id43",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:02:09",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        }
++      ]
++    },
++    {
+=4  Tables[MarketplaceListingState].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[0].Id
-~          "Id": "id42",
+~          "Id": "id44",
 =8  Tables[MarketplaceListingState].Rows[1].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[1].Id
-~          "Id": "id43",
+~          "Id": "id45",
 =8  Tables[MarketplaceListingState].Rows[2].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[2].Id
-~          "Id": "id44",
+~          "Id": "id46",
 =8  Tables[MarketplaceListingState].Rows[3].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[3].Id
-~          "Id": "id45",
+~          "Id": "id47",
 =8  Tables[MarketplaceListingState].Rows[4].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[4].Id
-~          "Id": "id46",
+~          "Id": "id48",
 ~          "LastRejectionCode": null,
 =7  Tables[MarketplaceListingState].Rows[5].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 =1  Tables[MarketplaceListingState].Rows[5].Id
-~          "Id": "id47",
+~          "Id": "id49",
 ~          "LastRejectionCode": null,
 =284  Tables[PlatformConnection].Rows[0].ExternalStoreId
-~          "ExternalStoreId": "store-id48",
-=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
-~          "ExternalStoreId": "store-id49",
-=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
-=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+=17  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",
+=19  Tables[PlatformConnection].Rows[2].ExternalStoreId
+~          "ExternalStoreId": "store-id52",
+=17  Tables[PlatformConnection].Rows[3].ExternalStoreId
+~          "ExternalStoreId": "store-id53",
 =7  Tables[PlatformConnection].Rows[3].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
 =9  Tables[PlatformConnection].Rows[4].ExternalStoreId
-~          "ExternalStoreId": "store-id52",
+~          "ExternalStoreId": "store-id54",
 =17  Tables[PlatformConnection].Rows[5].ExternalStoreId
-~          "ExternalStoreId": "store-id53",
+~          "ExternalStoreId": "store-id55",
 =7  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },
 =19  Tables[Product].Rows[0].FamilyId
-~          "FamilyId": "id54",
+~          "FamilyId": "id56",
 =23  Tables[Product].Rows[1].FamilyId
-~          "FamilyId": "id54",
+~          "FamilyId": "id56",
 =23  Tables[Product].Rows[2].FamilyId
-~          "FamilyId": "id54",
+~          "FamilyId": "id56",
 =21  Tables[ProductAttributeAssignment].Rows[0].Id
-~          "Id": "id55",
-=12  Tables[ProductAttributeAssignment].Rows[1].Id
-~          "Id": "id56",
-=12  Tables[ProductAttributeAssignment].Rows[2].Id
 ~          "Id": "id57",
-=16  Tables[ProductMedia].Rows[0].FamilyId
-~          "FamilyId": "id54",
-~          "FileAssetId": "id33",
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
 ~          "Id": "id58",
-=9  Tables[ProductMedia].Rows[1].FamilyId
-~          "FamilyId": "id54",
-~          "FileAssetId": "id34",
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
 ~          "Id": "id59",
-=9  Tables[ProductMedia].Rows[2].FamilyId
-~          "FamilyId": "id54",
-~          "FileAssetId": "id35",
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id56",
+~          "FileAssetId": "id33",
 ~          "Id": "id60",
-=21  Tables[ProductModel].Rows[0].Id
-~          "Id": "id54",
-=19  Tables[ProductModelAttribute].Rows[0].Id
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id56",
+~          "FileAssetId": "id34",
 ~          "Id": "id61",
-~          "ModelId": "id54",
-=13  Tables[ProductModelSizeChart].Rows[0].Id
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id56",
+~          "FileAssetId": "id35",
 ~          "Id": "id62",
-=13  Tables[ProductModelSizeChart].Rows[0].ModelId
-~          "ModelId": "id54",
-=10  Tables[ProductSizeChart].Rows[0].Id
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id56",
+=19  Tables[ProductModelAttribute].Rows[0].Id
 ~          "Id": "id63",
-=21  Tables[ProductSizeChart].Rows[1].Id
+~          "ModelId": "id56",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
 ~          "Id": "id64",
-=21  Tables[ProductSizeChart].Rows[2].Id
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id56",
+=10  Tables[ProductSizeChart].Rows[0].Id
 ~          "Id": "id65",
-=173  Tables[ReferenceItem].Rows[0].Id
+=21  Tables[ProductSizeChart].Rows[1].Id
 ~          "Id": "id66",
-=19  Tables[ReferenceItem].Rows[1].Id
+=21  Tables[ProductSizeChart].Rows[2].Id
 ~          "Id": "id67",
-=19  Tables[ReferenceItem].Rows[2].Id
+=173  Tables[ReferenceItem].Rows[0].Id
 ~          "Id": "id68",
-=19  Tables[ReferenceItem].Rows[3].Id
+=19  Tables[ReferenceItem].Rows[1].Id
 ~          "Id": "id69",
-=19  Tables[ReferenceItem].Rows[4].Id
+=19  Tables[ReferenceItem].Rows[2].Id
 ~          "Id": "id70",
-=19  Tables[ReferenceItem].Rows[5].Id
+=19  Tables[ReferenceItem].Rows[3].Id
 ~          "Id": "id71",
-=19  Tables[ReferenceItem].Rows[6].Id
+=19  Tables[ReferenceItem].Rows[4].Id
 ~          "Id": "id72",
-=19  Tables[ReferenceItem].Rows[7].Id
+=19  Tables[ReferenceItem].Rows[5].Id
 ~          "Id": "id73",
-=19  Tables[ReferenceItem].Rows[8].Id
+=19  Tables[ReferenceItem].Rows[6].Id
 ~          "Id": "id74",
-=19  Tables[ReferenceItem].Rows[9].Id
+=19  Tables[ReferenceItem].Rows[7].Id
 ~          "Id": "id75",
-=19  Tables[ReferenceItem].Rows[10].Id
+=19  Tables[ReferenceItem].Rows[8].Id
 ~          "Id": "id76",
-=19  Tables[ReferenceItem].Rows[11].Id
+=19  Tables[ReferenceItem].Rows[9].Id
 ~          "Id": "id77",
-=49  Tables[ReferenceSnapshot].Rows[2].Id
+=19  Tables[ReferenceItem].Rows[10].Id
 ~          "Id": "id78",
-=38  Tables[ReferenceSnapshot].Rows[5].Id
+=19  Tables[ReferenceItem].Rows[11].Id
 ~          "Id": "id79",
-=38  Tables[ReferenceSnapshot].Rows[8].Id
+=49  Tables[ReferenceSnapshot].Rows[2].Id
 ~          "Id": "id80",
-=38  Tables[ReferenceSnapshot].Rows[11].Id
+=38  Tables[ReferenceSnapshot].Rows[5].Id
 ~          "Id": "id81",
-=38  Tables[ReferenceSnapshot].Rows[14].Id
+=38  Tables[ReferenceSnapshot].Rows[8].Id
 ~          "Id": "id82",
-=38  Tables[ReferenceSnapshot].Rows[17].Id
+=38  Tables[ReferenceSnapshot].Rows[11].Id
 ~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id84",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id85",
 =13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",
 ~          "ConsecutiveFailureCount": 0,
 =2  Tables[SyncCursor].Rows[0].Id
-~          "Id": "id84",
+~          "Id": "id86",
 ~          "LastAttemptAt": "T+00:02:06",
 =3  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": null,
@@ -371,5 +399,5 @@
 ~          "LastRetryCount": 0,
 =1  Tables[SyncCursor].Rows[0].LastSliceAt
 ~          "LastSliceAt": "T+00:00:05",
-~          "LastSuccessAt": "T+00:02:09",
+~          "LastSuccessAt": "T+00:02:10",
 =19

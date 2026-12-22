@@ -139,7 +139,7 @@ public sealed partial class ShopifyHttpClient
             ? refundsElement.EnumerateArray().Select(refund => new RemoteOrderRefund(
                 ShortId(refund.GetProperty("id").GetString()),
                 refund.GetProperty("createdAt").GetDateTimeOffset(),
-                DecimalOrNull(refund.GetProperty("totalRefundedSet").GetProperty("shopMoney"), "amount") ?? 0,
+                MoneyAmount(refund, "totalRefundedSet") ?? throw UnreadableAmount("totalRefundedSet"),
                 refund.GetProperty("totalRefundedSet").GetProperty("shopMoney").GetProperty("currencyCode").GetString() ?? currency,
                 refund.GetRawText())).ToList()
             : [];
@@ -210,10 +210,10 @@ public sealed partial class ShopifyHttpClient
     // the line prices were (1 when taxes are included).
     internal static (decimal Gross, decimal Discount, decimal Net) OrderAmounts(JsonElement order, IReadOnlyList<RemoteOrderLine> lines, IReadOnlyList<(RemoteOrderLine Line, decimal Quantity)> returned, decimal discountTaxFactor = 1m)
     {
-        var currentTotal = MoneyAmount(order, "currentTotalPriceSet") ?? 0m;
+        var currentTotal = MoneyAmount(order, "currentTotalPriceSet") ?? throw UnreadableAmount("currentTotalPriceSet");
         var originalDiscount = MoneyAmount(order, "totalDiscountsSet") is { } reportedOriginal ? Math.Round(reportedOriginal * discountTaxFactor, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
         var reportedCurrent = MoneyAmount(order, "currentTotalDiscountsSet");
-        var currentDiscount = (reportedCurrent is { } current ? Math.Round(current * discountTaxFactor, 2, MidpointRounding.AwayFromZero) : (decimal?)null) ?? originalDiscount ?? 0m;
+        var currentDiscount = (reportedCurrent is { } current ? Math.Round(current * discountTaxFactor, 2, MidpointRounding.AwayFromZero) : (decimal?)null) ?? originalDiscount ?? throw UnreadableAmount("currentTotalDiscountsSet");
         var returnedValue = returned.Sum(item => item.Line.UnitPrice * item.Quantity);
         var originalValue = lines.Sum(line => line.UnitPrice * line.Quantity);
         var returnedDiscount = returnedValue > 0 && originalValue > 0
@@ -224,11 +224,14 @@ public sealed partial class ShopifyHttpClient
         return (gross, discount, gross - discount);
     }
 
-    private static decimal? MoneyAmount(JsonElement order, string field) =>
-        order.TryGetProperty(field, out var set) && set.ValueKind == JsonValueKind.Object
-        && set.TryGetProperty("shopMoney", out var money) && money.ValueKind == JsonValueKind.Object
-            ? DecimalOrNull(money, "amount")
-            : null;
+    // The amount of a money field, or null when Shopify did not send the field. A field that came without an amount the panel
+    // can read makes the whole order unreadable (PollAsync refuses it with an issue, GetAsync answers a contract error): it is
+    // never 0. A real "0.00" is 0.
+    private static decimal? MoneyAmount(JsonElement owner, string field) =>
+        !owner.TryGetProperty(field, out var set) || set.ValueKind == JsonValueKind.Null ? null
+            : (set.ValueKind == JsonValueKind.Object && set.TryGetProperty("shopMoney", out var money) ? DecimalOrNull(money, "amount") : null) ?? throw UnreadableAmount(field);
+
+    private static FormatException UnreadableAmount(string field) => new($"Shopify order amount '{field}' is missing or unreadable.");
 
     // A fulfilled unit is never cancelled: an order edit changes only unfulfilled units and a CANCEL restock is
     // for unfulfilled ones (RETURN is for fulfilled ones). Of the removed units, only those no fulfillment holds
@@ -238,20 +241,21 @@ public sealed partial class ShopifyHttpClient
         line.ValueKind == JsonValueKind.Object
         && OrderLineIdOrNull(line) is not null
         && (DecimalOrNull(line, "quantity") ?? DecimalOrNull(line, "currentQuantity")) is not null
-        && line.TryGetProperty("originalUnitPriceSet", out var priceSet) && priceSet.ValueKind == JsonValueKind.Object
-        && priceSet.TryGetProperty("shopMoney", out var shopMoney) && shopMoney.ValueKind == JsonValueKind.Object
-        && DecimalOrNull(shopMoney, "amount") is not null;
+        && ReportedUnitPrice(line) is not null;
 
     private static string? OrderLineIdOrNull(JsonElement line) =>
         line.ValueKind == JsonValueKind.Object && line.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(id.GetString())
             ? ShortId(id.GetString())
             : null;
 
-    private static decimal UnitPriceAsReported(JsonElement line) =>
+    private static decimal? ReportedUnitPrice(JsonElement line) =>
         line.TryGetProperty("originalUnitPriceSet", out var priceSet) && priceSet.ValueKind == JsonValueKind.Object
-        && priceSet.TryGetProperty("shopMoney", out var shopMoney) && shopMoney.ValueKind == JsonValueKind.Object
-            ? DecimalOrNull(shopMoney, "amount") ?? 0m
-            : 0m;
+        && priceSet.TryGetProperty("shopMoney", out var shopMoney)
+            ? DecimalOrNull(shopMoney, "amount")
+            : null;
+
+    // Of a line IsReadableOrderLine let through.
+    private static decimal UnitPriceAsReported(JsonElement line) => ReportedUnitPrice(line) ?? throw UnreadableAmount("originalUnitPriceSet");
 
     /// <summary>
     /// The line's tax rate as a percentage: the sum of the rates of its taxLines (LineItem.taxLines, each rate a

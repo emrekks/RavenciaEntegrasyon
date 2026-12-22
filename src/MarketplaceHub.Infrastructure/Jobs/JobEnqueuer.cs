@@ -39,6 +39,17 @@ public static class JobEnqueuer
                 existing.BumpVersion();
             }
         }
+        else if (policy == JobDedupPolicy.ReuseOpenElseRetire)
+        {
+            var existing = await db.IntegrationJobs
+                .SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.JobType == request.JobType && x.JobDedupKey == request.DedupKey, cancellationToken);
+            if (existing is { Status: JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled }) return new EnqueueResult(existing.Id, false, null);
+            if (existing is not null)
+            {
+                existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(request.DedupKey, existing.Id);
+                existing.BumpVersion();
+            }
+        }
         var job = Add(db, request);
         return new EnqueueResult(job.Id, true, job);
     }

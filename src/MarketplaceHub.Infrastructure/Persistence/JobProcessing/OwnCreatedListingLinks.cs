@@ -16,7 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // This is no matching by likeness, and nothing is sent: the variant goes by the normal price/stock rules from then on.
 // Only when everything is unambiguous:
 // - the listing row is the panel's own create on this connection: CREATE_ACCEPTED, or refused only with Hepsiburada's catalog
-//   process text (HepsiburadaListingPendingPolicy: the product is already in its matched or catalog process);
+//   process text (HepsiburadaListingPendingPolicy: the product is already in its matched or catalog process), or left in review
+//   by an approval check that ended without an answer (its deadline passed, or the send's trackingId was gone);
 // - the variant has no link on the connection, and no link of the connection holds the hbSku;
 // - exactly one such listing row of the connection carries the stock code, and the page names exactly one hbSku for it;
 // - the listing is approved (not on a pending-approval list) and its id looks like a Hepsiburada SKU.
@@ -31,6 +32,8 @@ internal static class OwnCreatedListingLinks
     // Whether a listing row is the panel's own create the marketplace took (or holds in its catalog process).
     public static bool IsOwnCreate(string? actualStatus, string? rejectionCode) =>
         actualStatus == "CREATE_ACCEPTED"
+        // Its approval check ended with no answer: the create is as unread as before, and a listing read may still show it.
+        || actualStatus == "MANUAL_REVIEW" && rejectionCode is "PRODUCT_APPROVAL_DEADLINE_EXPIRED" or "HEPSIBURADA_TRACKING_ID_REQUIRED"
         || actualStatus == "CREATE_REJECTED" && rejectionCode?.ToUpperInvariant().Contains(CatalogProcessText, StringComparison.Ordinal) == true;
 
     // The page's merchantSku → hbSku, only where the page names exactly one hbSku for the stock code.
@@ -69,6 +72,7 @@ internal static class OwnCreatedListingLinks
         var linkedVariants = linked.Select(x => x.VariantId).ToHashSet();
         var takenIds = linked.Select(x => x.ExternalId).ToHashSet(StringComparer.Ordinal);
         var made = new List<Guid>();
+        var created = new List<(Guid ProductId, string PayloadHash, Guid VariantId, string HbSku)>();
         foreach (var group in rows.GroupBy(x => x.Listing.ExternalSku!.Trim(), StringComparer.Ordinal))
         {
             // Exactly one listing row of the connection with that stock code (any status), and it is the panel's own create.
@@ -95,13 +99,20 @@ internal static class OwnCreatedListingLinks
                 state.ActualStatus = "LIVE";
                 state.LastRejectionCode = null;
                 state.BumpVersion();
+                if (state.PayloadHash is { } payloadHash) created.Add((group.Single().ProductId, payloadHash, listing.VariantId, hbSku));
             }
             takenIds.Add(hbSku);
             linkedVariants.Add(listing.VariantId);
             made.Add(listing.VariantId);
         }
         if (made.Count == 0) return [];
-        await db.SaveChangesAsync(cancellationToken);
+        await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            foreach (var send in created.GroupBy(x => (x.ProductId, x.PayloadHash)))
+                await CreatedOfferPrices.RecordAsync(db, tenantId, connectionId, send.Key.ProductId, send.Key.PayloadHash, [.. send.Select(x => CreatedOfferPrices.Listed(x.VariantId, x.HbSku, page))], cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        }
         await CloseSettledApprovalChecksAsync(db, tenantId, connectionId, [.. rows.Where(x => made.Contains(x.Listing.VariantId)).Select(x => x.Listing.ProfileId).Distinct()], now, cancellationToken);
         return made;
     }

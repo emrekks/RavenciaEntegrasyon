@@ -482,7 +482,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
         var seed = NewSeed($"dm-wh{(remoteSucceeds ? "o" : "f")}{externalId[..1].ToLowerInvariant()}");
         try
         {
-            await SeedAsync(seed, db => db.WebhookSubscriptions.Add(new WebhookSubscription
+            await SeedAsync(seed, db => db.AddRange(new WebhookSubscription
             {
                 Id = Guid.CreateVersion7(),
                 TenantId = seed.Tenant.Id,
@@ -493,6 +493,17 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
                 ExternalSubscriptionId = externalId,
                 Status = "ACTIVE",
                 Version = 1
+            }, new OperationalIssue
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.Tenant.Id,
+                DedupeKey = InstantNotificationService.WritesOffPendingKey(seed.Marketplace.Id),
+                Code = "EXTERNAL_WRITES_DISABLED",
+                Summary = "not",
+                Status = IssueStatus.Open,
+                FirstSeenAt = fixture.Now,
+                LastSeenAt = fixture.Now,
+                OccurrenceCount = 1
             }));
             var notifications = new RecordingNotifications(remoteSucceeds);
 
@@ -504,6 +515,8 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
             Assert.Equal(externalId == "MANUAL" ? 0 : 1, notifications.Disabled);
             if (notice is null) Assert.Null(result.Value!.WebhookNotice);
             else Assert.Contains(notice, result.Value!.WebhookNotice);
+            // Whatever the marketplace answered, no webhook note stays open for a connection that is gone.
+            Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id)).Status);
         }
         finally
         {

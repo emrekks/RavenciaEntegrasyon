@@ -392,7 +392,9 @@ internal sealed partial class ProductJobService
         }
         await RecordJobVariantResults(tenantId, job.Id, MarketplaceJobTypes.ProductCreate, listings,
             listings.ToDictionary(x => x.VariantId, ListingReason), cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
+        // Shopify has no approval step: an accepted SKU is live here, so the price it was created with counts as sent here.
+        await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash,
+            [.. listings.Where(x => isShopify && x.ActualStatus == "LIVE").Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
         // Every variant is live, but the marketplace reported something that did not go through (Shopify: pictures); the
         // job ends with it so it shows instead of passing as a plain success.
         if (succeeded == listings.Count && operationStatus.IssueCode is { } issueCode)
@@ -599,21 +601,9 @@ internal sealed partial class ProductJobService
 
     private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash,
         string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null,
-        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null)
-    {
-        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}{keySuffix}";
-        var now = timeProvider.GetUtcNow();
-        var jobId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));
-        // J4 (KUYRUK-8): a check with this key in any state is the check.
-        await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductApprovalReconcile, payload, dedup, correlationId, now + (firstCheckDelay ?? TimeSpan.Zero))
-        {
-            Id = jobId,
-            Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductApprovalReconcile, userInitiated: true),
-            MaxAttempts = ProductApprovalReconcileMaxAttempts,
-            CreatedAt = now
-        }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
-    }
+        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null) =>
+        await ApprovalCheckQueue.EnqueueAsync(db, tenantId, connectionId, ApprovalCheckQueue.NewCheck(productId, profileId, payloadHash, timeProvider.GetUtcNow(), externalOperationId, notSentVariantIds),
+            correlationId, cancellationToken, firstCheckDelay, keySuffix);
 
     // A batch whose result did not come in four hours was most likely processed: unknown stays unknown, so this send's
     // variants become "result unknown" and the approval check reads their state from the marketplace (by barcode or stock
@@ -641,20 +631,13 @@ internal sealed partial class ProductJobService
         return JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Pazaryeri gönderimin sonucunu dört saatte bildirmedi; sonuç bilinmiyor, onay kontrolü ürünlerin durumunu pazaryerinden okuyor.", payload.ExternalOperationId);
     }
 
-    // " Reddedilen: SKU (reason); …" for the refused lines that carry a reason, cut to stay readable; empty without one.
-    internal static string RejectionReasons(IEnumerable<RemoteOperationLine> lines)
-    {
+    // The refused lines that carry a reason, grouped by it (VariantIssueText); empty without one.
+    internal static string RejectionReasons(IEnumerable<RemoteOperationLine> lines) =>
         // Trendyol gives its reasons as failureReasons (Reasons); n11 and Pazarama write theirs as the line's status text.
-        var parts = lines
+        VariantIssueText.Refused(lines
             .Where(line => !line.Succeeded)
-            .Select(line => (line.ExternalKey, Reason: line.Reasons is { Count: > 0 } reasons ? JobVariantResultPolicy.Reason(reasons) : JobVariantResultPolicy.Reason([line.Status])))
-            .Where(item => item.Reason is not null)
-            .Select(item => $"{item.ExternalKey} ({item.Reason})")
-            .ToList();
-        if (parts.Count == 0) return string.Empty;
-        var text = " Reddedilen: " + string.Join("; ", parts);
-        return text.Length <= 900 ? text : text[..897] + "…";
-    }
+            .Select(line => new VariantIssueText.Line(line.ExternalKey, line.Reasons is { Count: > 0 } reasons ? JobVariantResultPolicy.Reason(reasons) : JobVariantResultPolicy.Reason([line.Status])))
+            .Where(line => line.Reason is not null));
 
     // The colour cards of the product's model family (same brand and model code), the product itself included.
     // The family request a PTT AVM publication went out as: the request of this publication's product job (the same
@@ -674,17 +657,5 @@ internal sealed partial class ProductJobService
             PttAvmProductPayloadRules.AcceptedFamilyBarcodes(jobs.Where(x => x.Status == JobStatus.Succeeded).Select(x => x.PayloadJson), publicationHash));
     }
 
-    internal async Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken)
-    {
-        var card = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => new { x.BrandId, x.FamilyId }).SingleOrDefaultAsync(cancellationToken);
-        var brandId = card?.BrandId;
-        var modelCode = await db.ProductVariants.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
-            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => x.ModelCode)
-            .FirstOrDefaultAsync(cancellationToken);
-        var ids = await ProductFamilyScope.ProductIdsAsync(db, tenantId, brandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, card?.FamilyId);
-        if (!ids.Contains(productId)) ids.Add(productId);
-        return ids;
-    }
+    internal Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) => ProductFamilyScope.CardFamilyIdsAsync(db, tenantId, productId, cancellationToken);
 }

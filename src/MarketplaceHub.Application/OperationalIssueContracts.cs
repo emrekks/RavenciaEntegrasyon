@@ -65,7 +65,9 @@ public sealed record OperationalProblemView(
     string? VariantLabel,
     string? Sku,
     string? LinkHealth,
-    bool CanResolve);
+    bool CanResolve,
+    // The row's second line: what to do when it is known, else where the variants' own reasons are (VariantIssueText); null for none.
+    string? NextStep);
 
 // The one problem count every counter reads (OperationalProblems.CountsAsync): Open is the unseen open problems (the Sorun
 // cell, the "N Konu Bekliyor" pill, the menu badge, the Sorunlar window's Açık tab), Seen the open ones marked
@@ -94,8 +96,10 @@ public static class OperationalProblemText
     public static string? Turkish(string? text)
     {
         var trimmed = text?.Trim();
-        return string.IsNullOrEmpty(trimmed) || trimmed.IndexOfAny(TurkishLetters.ToCharArray()) < 0 ? null : trimmed.Length > 300 ? trimmed[..300] : trimmed;
+        return string.IsNullOrEmpty(trimmed) || !IsTurkish(trimmed) ? null : VariantIssueText.Shorten(trimmed, 300);
     }
+
+    public static bool IsTurkish(string text) => text.IndexOfAny(TurkishLetters.ToCharArray()) >= 0;
 
     // A failed job's reason: the code's Turkish text (JobErrorMessages), else the job's own summary when it is Turkish, else
     // the kind's plain sentence. The code itself stays on the row (ErrorCode), never in the sentence.

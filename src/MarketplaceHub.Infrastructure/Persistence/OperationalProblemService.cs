@@ -106,6 +106,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             .Where(x => x.TenantId == tenantId && jobIds.Contains(x.Id))
             .Select(x => new { x.Id, x.LastErrorCode })
             .ToDictionaryAsync(x => x.Id, x => x.LastErrorCode, cancellationToken);
+        var refusals = await RefusedSendRows.ReadAsync(db, tenantId, issues, codes, connections.ToDictionary(x => x.Key, x => x.Value.PlatformCode), cancellationToken);
         var variantIds = issues.Where(x => VariantKind(x.Kind) && Guid.TryParse(x.Subject, out _)).Select(x => Guid.Parse(x.Subject!)).Distinct().ToArray();
         var variants = variantIds.Length == 0 ? [] : await (
                 from variant in db.ProductVariants.AsNoTracking()
@@ -123,15 +124,25 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             var variant = VariantKind(issue.Kind) && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
             var health = variant is null || issue.Kind != OperationalIssueKinds.ListingMissing ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
+            var (headline, nextStep) = Text(issue, code, refusals.GetValueOrDefault(issue.Id));
             return new OperationalProblemView(
-                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, Headline(issue, code), issue.Status.ToString(),
+                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, headline, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
                 issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
-                OperationalIssueResolveRules.UserMayResolve(issue));
+                OperationalIssueResolveRules.UserMayResolve(issue),
+                nextStep);
         }).ToList();
     }
 
     private static bool VariantKind(string? kind) => kind is OperationalIssueKinds.ListingMissing or OperationalIssueKinds.OfferUnsendable;
+
+    // What the row says and what to do next: a refused send's own sentence first, else the record's text; a product waiting
+    // for its Hepsiburada listing says when it is sent again.
+    private static (string Headline, string? NextStep) Text(OperationalIssue issue, string? code, VariantIssueText.Row? refusal)
+    {
+        var waitsForListing = issue.Code == VariantIssueText.ListingPendingCode && issue.Status != IssueStatus.Resolved;
+        return (refusal?.Headline ?? Headline(issue, code), refusal?.NextStep ?? (waitsForListing ? VariantIssueText.ListingPendingNext : null));
+    }
 
     // The record's summary is written Turkish by the issue sync; a row the sync has not rewritten yet still carries a
     // code's text or nothing English (the job kinds read their code again here).
@@ -140,7 +151,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial when code is not null && JobErrorMessages.Messages.ContainsKey(code.Trim().ToUpperInvariant())
             => OperationalProblemText.JobReason(issue.Kind, code, null),
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial => OperationalProblemText.JobReason(issue.Kind, null, issue.Summary),
-        null => OperationalProblemText.Turkish(issue.Summary) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
+        null => OperationalProblemText.Turkish(VariantIssueText.Compact(issue.Summary)) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
         _ => OperationalProblemText.Turkish(issue.Summary) ?? issue.Summary
     };
 }

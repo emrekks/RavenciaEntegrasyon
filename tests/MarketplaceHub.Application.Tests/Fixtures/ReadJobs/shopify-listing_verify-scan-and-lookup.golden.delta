@@ -1,7 +1,9 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: trendyol-listing_verify-scan-and-lookup.golden.json
 =8  Runs[scan].Result.ErrorSummary
 ~        "ErrorSummary": "<message:LISTING_VERIFY_COMPLETED#1>",
-=50  Tables[IntegrationJob].Table
+=28  Runs[lookup].Calls[1]
+-        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":true,\"Barcodes\":null}",
+=22  Tables[IntegrationJob].Table
 -      "Table": "ChannelListingProfile",
 -      "Rows": [
 -        {

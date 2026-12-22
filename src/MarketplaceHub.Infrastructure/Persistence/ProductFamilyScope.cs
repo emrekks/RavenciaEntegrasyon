@@ -17,6 +17,21 @@ public static class ProductFamilyScope
         return familyId is null ? ruleIds : await ProductModelLinks.FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking(), cancellationToken, shared);
     }
 
+    // A card's family, itself included: by its brand, its model code (its first coded variant's) and its model.
+    internal static async Task<List<Guid>> CardFamilyIdsAsync(AppDbContext db, Guid tenantId, Guid productId, CancellationToken cancellationToken)
+    {
+        var card = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => new { x.BrandId, x.FamilyId }).SingleOrDefaultAsync(cancellationToken);
+        var brandId = card?.BrandId;
+        var modelCode = await db.ProductVariants.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => x.ModelCode)
+            .FirstOrDefaultAsync(cancellationToken);
+        var ids = await ProductIdsAsync(db, tenantId, brandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, card?.FamilyId);
+        if (!ids.Contains(productId)) ids.Add(productId);
+        return ids;
+    }
+
     private static async Task<List<Guid>> RuleProductIdsAsync(AppDbContext db, Guid tenantId, Guid? brandId, string? modelCode, IQueryable<ProductVariant> variants, PublicationSharedReads? shared, CancellationToken cancellationToken)
     {
         if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return [];

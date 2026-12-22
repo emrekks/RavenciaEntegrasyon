@@ -80,8 +80,7 @@ public sealed class N11ProductPublicationTests
         Assert.Equal(" Reddedilen: MZ-03 (Barkod başka bir üründe kullanılıyor)", reasons);
         Assert.Equal(string.Empty, ProductJobService.RejectionReasons([new("MZ-01", true, "11", null, false, "SUCCESS")]));
         var crowded = ProductJobService.RejectionReasons(Enumerable.Range(1, 80).Select(i => new MarketplaceHub.Application.RemoteOperationLine($"MZ-{i:00}", false, null, "N11_SKU_REJECTED", false, "Uzun bir ret nedeni metni")));
-        Assert.Equal(898, crowded.Length);
-        Assert.EndsWith("…", crowded, StringComparison.Ordinal);
+        Assert.Equal(" Reddedilen: MZ-01, MZ-02, MZ-03 ve 77 tane daha (Uzun bir ret nedeni metni)", crowded);
     }
 
     [Fact]

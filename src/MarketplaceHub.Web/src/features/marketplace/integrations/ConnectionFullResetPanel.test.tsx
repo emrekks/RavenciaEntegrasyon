@@ -45,6 +45,7 @@ const connection: Connection = {
   disabledAt: null,
   lastErrorAt: null,
   webhookNotice: null,
+  webhookNoticeCode: null,
   version: 7
 }
 

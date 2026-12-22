@@ -44,7 +44,11 @@ public enum JobDedupPolicy
     // PriceInventoryOutboxPolicy.HoldsDedupKey) is the job. A row that failed (blocked, dead, cancelled, manual review)
     // gives up its key ("{key}:retired:{id}") in the caller's save, beside the new job (the panel's price and stock
     // sends, Q-1/K-1). The automatic send retires by its own rule (AutomaticSendMayRetire) and does not use this.
-    ReuseHeldElseRetire
+    ReuseHeldElseRetire,
+    // A row with the same key still queued, running or waiting for a retry is the job. A finished one, succeeded included, gives
+    // up its key ("{key}:retired:{id}") in the caller's save, beside the new job: a read that must follow every send (the
+    // approval check, ApprovalCheckQueue) is never answered by the one an earlier send had.
+    ReuseOpenElseRetire
 }
 
 public static class IntegrationJobFactory
