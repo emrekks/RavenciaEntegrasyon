@@ -150,7 +150,8 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   sürecindeki siparişte çıkmaz (`order-page-helpers.tsx` › `canChangeOrderCargo`).
 - **A4 Etiketi Yazdır / Sticker Etiketi Yazdır**: yalnız NEW, PROCESSING, READY_TO_SHIP ve paket varsa. Mikro ihracat
   siparişinde fatura kesilmeden etiket yazdırılamaz. İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda
-  "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
+  "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
+  yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
 - **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
 - **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da ayrıca "Fatura

@@ -130,6 +130,7 @@ export const queryKeys = {
   publicationAttributeReadiness: queryRoot('publication-attribute-readiness', []),
   publicationJob: queryRoot('publication-job', []),
   publicationJobDetail: queryRoot('publication-job-detail', []),
+  pushSettings: queryRoot('push-settings', []),
   questionTemplates: queryRoot('question-templates', []),
   queueQuota: queryRoot('queue-quota', []),
   referenceAttributeValues: queryRoot('reference-attribute-values', []),

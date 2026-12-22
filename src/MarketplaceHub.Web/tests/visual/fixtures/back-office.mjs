@@ -3,8 +3,8 @@
 // Connection ids and store names are the shell's (fixtures/shell.mjs): c-ty, c-hb, c-sh, c-n11, c-pz, c-ef.
 // Product images are same-origin files only; cargo names avoid carriers whose icon lives on an external CDN.
 
-const productImage = '/pack/brand/ravencia-symbol-256.webp'
-const productImageSmall = '/pack/brand/ravencia-symbol-light-128.webp'
+const productImage = '/pack/brand/ravencia-symbol-light.svg'
+const productImageSmall = '/pack/brand/ravencia-symbol-compact-light.svg'
 
 // ── Faturalar ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -500,6 +500,14 @@ export const backOffice = [
   ['GET /settings/security-policy', { requireMfaForElevatedRoles: false, enforcedByServer: false, version: 0 }],
   ['GET /auth/sessions', securitySessions],
   ['GET /settings/alert-email', alertEmail],
+  // Telefon Bildirimleri: the owner's view with the sending key stored and the default kinds (PushSettingsView).
+  ['GET /notifications/push', { configured: true, deviceCount: 1, apnsKeyId: 'ABC1234567', kinds: [
+    { kind: 'NEW_ORDERS', label: 'Yeni Siparişler', enabled: true },
+    { kind: 'CANCELLED_ORDERS', label: 'İptal Edilen Siparişler', enabled: true },
+    { kind: 'JOB_ERRORS', label: 'İşlem Hataları', enabled: true },
+    { kind: 'INVOICE_ERRORS', label: 'Fatura Hataları', enabled: true },
+    { kind: 'ORDER_QUARANTINE', label: 'Okunamayan Siparişler', enabled: false },
+  ] }],
   ['GET /settings/users', tenantUsers],
   ['GET /settings/factory-reset', factoryReset],
   ['GET /settings/offsite-backup', offsiteBackup],

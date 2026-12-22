@@ -133,6 +133,11 @@ ProductSizeChart|catalog.product_size_charts|tenant|
 ProductTag|catalog.product_tags|tenant|
 ProductVariant|catalog.product_variants|tenant|
 PromotionOfferFile|catalog.promotion_offer_files|tenant|
+PushApnsCredential|ops.push_apns_credentials|tenant|
+PushClaim|ops.push_claims|tenant|
+PushDelivery|ops.push_deliveries|tenant|
+PushDevice|ops.push_devices|tenant|
+PushKindPreference|ops.push_kind_preferences|tenant|
 ReconciliationCatch|integration.reconciliation_catches|tenant|
 RecoveryCode|iam.recovery_codes|global|A recovery code belongs to a user (UserId), whatever workspace the user is in.
 ReferenceItem|integration.reference_items|tenant|

@@ -4,8 +4,8 @@ import { api, ApiRequestError, type Me } from '../shared/api'
 import { queryKeys } from '../shared/api/query-keys'
 import { focusOnMount } from '../shared/focus'
 import { readStoredItem } from '../shared/local-storage'
-import { clearPersonalStorage } from '../shared/storage-scope'
-import { clearQuerySnapshot, leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
+import { signOut } from '../shared/sign-out'
+import { leaveForAnotherAccount, resumeQuerySnapshot } from '../shared/query-snapshot'
 import { RrModal } from '../shared/ui/rr-modal'
 import './session-expired.css'
 
@@ -68,16 +68,16 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
     } finally { setBusy(false) }
   }
 
-  async function signOut() {
+  async function leave() {
     setLeaving(true)
-    try { await api('/logout', { method: 'POST' }) } catch { /* the redirect below leaves anyway */ } finally { clearPersonalStorage(); clearQuerySnapshot(); window.location.replace(`/?signedOut=${Date.now()}`) }
+    await signOut()
   }
 
   return <RrModal title="Oturum Doldu" crumb="Güvenli Erişim" size="sm" locked closeButton={false} role="alertdialog" modalClass="rv-session-expired" describedBy="session-expired-text" onClose={() => undefined}
     foot={
       <>
         <span className="rr-note" />
-        <button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void signOut()}>{leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button>
+        <button type="button" className="rr-btn" disabled={busy || leaving} onClick={() => void leave()}>{leaving ? 'Çıkılıyor…' : 'Çıkış Yap'}</button>
         <button type="submit" form="session-expired-form" className="rr-btn rr-primary" disabled={busy || leaving}>{busy ? 'Doğrulanıyor…' : step === 'password' ? 'Giriş Yap' : 'Doğrula'}</button>
       </>
     }>

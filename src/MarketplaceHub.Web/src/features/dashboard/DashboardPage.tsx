@@ -11,6 +11,7 @@ import { UiIcon } from '../../shared/components/UiIcon'
 import { dashboardOperationalLinks, dayCancellationsLink } from '../../shared/dashboard-operational-links'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { RrIcon, RrLogo } from '../../shared/ui/rr-components'
+import { saveFailedMessage, saveText } from '../../shared/save-file'
 import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import './dashboard-sade.css'
 import { formatIstanbul, istanbulDateKey } from '../../shared/format-date'
@@ -195,7 +196,7 @@ export function DashboardPage() {
   const resentWaiting = resentSummary.isError || resentSummary.data === undefined ? undefined : resentSummary.data.resent ?? 0
   const [metric, setMetric] = useState<0 | 1 | 2>(0)
   const [noticeClosed, setNoticeClosed] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
   // Bekleyen Siparişler reads the menu badge's own query (the Siparişler page's Bekleyen tab), not the worker's snapshot:
   // the badge and the card are one answer and refresh together on every order change.
   const pendingSummary = useQuery(pendingOrdersQuery)
@@ -316,21 +317,18 @@ export function DashboardPage() {
   const ops = noSource ?opsRead.map(row => { const next = [...row] as typeof row; next[2] = null; next[6] = undefined; return next }) : opsRead
   // The file is made from the data on screen only once it belongs to the chosen period and store.
   const reportReady = Boolean(data) && days !== null && !performance.isPlaceholderData && !performance.isFetching && data!.from === days.from && data!.to === days.to
-  function downloadReport() {
+  async function downloadReport() {
     if (!reportReady || !data) return
     const report = revenueReport(data, channel, selectedName)
-    const url = URL.createObjectURL(new Blob([report.content], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = report.name
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
-    setToast(`${report.name} indirildi (${report.columns.join(', ')}).`)
+    try {
+      await saveText(report.content, report.name, 'text/csv;charset=utf-8')
+      setToast({ kind: 'success', message: `${report.name} indirildi (${report.columns.join(', ')}).` })
+    } catch { setToast({ kind: 'error', message: saveFailedMessage }) }
   }
 
   return <section className="content f3 rr rr-dashboard" aria-label="Genel Bakış">
     <div className="rr-ph"><div><div className="rr-crumb">Operasyon Merkezi</div><h1>Genel Bakış</h1></div><div className="rr-acts">
-      <button type="button" className="rr-btn" onClick={downloadReport} disabled={!reportReady} title={reportReady ? undefined : 'Rapor verisi hazırlanıyor'}><RrIcon name="download" />Raporu İndir</button>
+      <button type="button" className="rr-btn" onClick={() => void downloadReport()} disabled={!reportReady} title={reportReady ? undefined : 'Rapor verisi hazırlanıyor'}><RrIcon name="download" />Raporu İndir</button>
     </div></div>
     {errors.length > 0 && !noticeClosed && <div className="rr-callout rr-warn" role="status"><RrIcon name="alert" /><span><b>Bazı rapor verileri alınamadı.</b> Görünen değerler kısmi olabilir; birkaç dakika içinde tekrar denenir.</span><button type="button" className="rr-icon-btn" onClick={() => setNoticeClosed(true)} aria-label="Uyarıyı kapat"><RrIcon name="close" /></button></div>}
     <section className="rr-dsect" aria-label="Operasyon Metrikleri"><div className="rr-opgrid">{ops.map(([kind, label, value, tone, to, byConnection, detail]) => {
@@ -400,7 +398,7 @@ export function DashboardPage() {
       </div>
     </section>
     <IntegrationStatusPanel integration={integration} />
-    {toast && <NoticeToast kind="success" title="Rapor İndirildi" message={toast} onClose={() => setToast(null)} durationMs={6000} />}
+    {toast && <NoticeToast kind={toast.kind} title={toast.kind === 'error' ? 'Rapor İndirilemedi' : 'Rapor İndirildi'} message={toast.message} onClose={() => setToast(null)} durationMs={6000} />}
     {lightboxImage && <Suspense fallback={null}><ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} /></Suspense>}
   </section>
 }
