@@ -1,6 +1,12 @@
 import Capacitor
 import WebKit
 
+/// Without the bar iOS puts above the keyboard for a page's form (previous field, next field, done). WebKit asks the web view for that
+/// bar as for any `inputAccessoryView`. The keyboard's own suggestions, with the saved password, are not part of it and stay.
+private final class PanelWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 /// The bridge view controller with the app's own plugin, and the status bar and the scroll view's background that follow the page.
 final class RavenciaViewController: CAPBridgeViewController {
     private var pageColor: NSKeyValueObservation?
@@ -13,8 +19,14 @@ final class RavenciaViewController: CAPBridgeViewController {
         return configuration
     }
 
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        PanelWebView(frame: frame, configuration: configuration)
+    }
+
     override func capacitorDidLoad() {
         guard let bridge, let webView else { return }
+        // In place of the bar's done button, beside a tap outside the field: dragging the page down over the keyboard closes it.
+        webView.scrollView.keyboardDismissMode = .interactive
         bridge.registerPluginInstance(RavenciaShellPlugin())
         PushTaps.shared.router = bridge.notificationRouter
 
