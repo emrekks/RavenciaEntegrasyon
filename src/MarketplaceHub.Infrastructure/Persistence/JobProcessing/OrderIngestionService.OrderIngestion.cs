@@ -194,7 +194,6 @@ internal sealed partial class OrderIngestionService
         public HashSet<Guid> RepairedFromReview { get; set; } = null!;
         public bool OrderIsFresh { get; set; }
         public string? StatusBefore { get; set; }
-        public ShopifyOrderCsvFallback? CsvFallback { get; set; }
         public bool IsNewOrder { get; set; }
         public (decimal GrossAmount, decimal DiscountAmount, decimal NetAmount) PreviousAmounts { get; set; }
         public List<OrderLine> ExistingLines { get; set; } = null!;
@@ -448,9 +447,10 @@ internal sealed partial class OrderIngestionService
             var netAmount = remote.NetAmount;
             if (isShopify && ShopifyOrderCsvSnapshotPolicy.HasImport(order.CustomerSnapshotJson))
             {
-                var csv = upsert.CsvFallback = await ShopifyOrderCsvFallback.ReadAsync(db, order, remote, cancellationToken);
-                (customerSnapshot, shipmentAddressSnapshot, invoiceAddressSnapshot) = (csv.Customer, csv.ShipmentAddress, csv.InvoiceAddress);
-                (grossAmount, discountAmount, netAmount) = csv.Amounts;
+                // The buyer and address the file gave where Shopify gives none; the amounts are always the read's.
+                customerSnapshot = ShopifyOrderCsvSnapshotPolicy.MergeRemoteSnapshot(customerSnapshot, order.CustomerSnapshotJson);
+                shipmentAddressSnapshot = ShopifyOrderCsvSnapshotPolicy.MergeRemoteSnapshot(shipmentAddressSnapshot, order.ShipmentAddressSnapshotJson);
+                invoiceAddressSnapshot = ShopifyOrderCsvSnapshotPolicy.MergeRemoteSnapshot(invoiceAddressSnapshot, order.InvoiceAddressSnapshotJson);
             }
             else if (isHepsiburada)
             {
@@ -565,7 +565,6 @@ internal sealed partial class OrderIngestionService
             var orderedQuantity = db.Entry(line).State == EntityState.Added
                 ? remoteLine.Quantity
                 : Math.Max(line.OrderedQuantity, remoteLine.Quantity);
-            var unitPrice = upsert.CsvFallback?.LinePrice(remoteLine.UnitPrice, line.SourceSnapshotJson) ?? remoteLine.UnitPrice;
             var sku = isShopify ? ShopifyOrderCsvSnapshotPolicy.PreserveRemoteSku(remoteLine.Sku, line) ?? line.Sku : remoteLine.Sku;
             var title = isShopify ? ShopifyOrderCsvSnapshotPolicy.PreserveRemoteTitle(remoteLine.Title, line) : remoteLine.Title;
             // Hepsiburada order details may omit the image field present in
@@ -580,8 +579,8 @@ internal sealed partial class OrderIngestionService
             if (!string.Equals(previousExternalLineId, remoteLine.ExternalLineId, StringComparison.Ordinal))
                 lines.Remove(previousExternalLineId);
             line.ExternalLineId = remoteLine.ExternalLineId;
-            line.Sku = sku; line.Barcode = remoteLine.Barcode ?? line.Barcode; line.TitleSnapshot = title; line.SourceSnapshotJson = upsert.CsvFallback?.LineSnapshot(sourceSnapshot) ?? sourceSnapshot;
-            line.OrderedQuantity = orderedQuantity; line.UnitPrice = unitPrice;
+            line.Sku = sku; line.Barcode = remoteLine.Barcode ?? line.Barcode; line.TitleSnapshot = title; line.SourceSnapshotJson = sourceSnapshot;
+            line.OrderedQuantity = orderedQuantity; line.UnitPrice = remoteLine.UnitPrice;
             line.PlatformDiscount = remoteLine.PlatformDiscount ?? line.PlatformDiscount; line.VatRate = remoteLine.VatRate ?? line.VatRate;
             line.RawStatus = remoteLine.RawStatus; if (db.Entry(line).State != EntityState.Added) line.BumpVersion();
             lines[remoteLine.ExternalLineId] = line;

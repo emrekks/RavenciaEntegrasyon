@@ -50,7 +50,9 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   iki anahtar da açıkken gider. Kapalıyken düğmeler `EXTERNAL_WRITES_DISABLED` ile reddedilir ("dış yazma kapalı olduğu için
   webhook Trendyol'da / Shopify'da açılmadı / kapatılmadı"; metin kapalı olanın sunucu anahtarı mı bağlantı anahtarı mı olduğunu
   söyler, sunucununki Entegrasyonlar'dan açılamaz); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
-  anahtar açılınca saatte bir yeniden dener; not, webhook pazaryerinde açık görülünce kapanır. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
+  anahtar açılınca saatte bir yeniden dener; not, webhook açılınca ya da pazaryerinde
+  açık görülünce, Trendyol'da kayıt hiç bulunmayınca, webhook kapatılınca, bağlantı pasife alınınca ya da silinince kapanır. Anahtar
+  açıkken pazaryeri açmayı kabul etmezse not pazaryerinin nedenini yazar. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
   **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de pazaryerinden kaldırılır, yoksa pazaryeri sahipsiz
   adrese bildirim göndermeye devam eder. Bildirim almak ve pazaryerindeki listeyi okumak yazma sayılmaz
   (`InstantNotificationService.cs` › `WebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).

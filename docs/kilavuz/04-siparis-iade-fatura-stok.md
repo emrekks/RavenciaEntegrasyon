@@ -45,18 +45,24 @@ sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, s
   basamağından uzun ondalık ("1.234" TRY) reddedilir; para birimi üç harfli kod olmalıdır. Hatalı sipariş satırı ve sütunuyla
   yazılır ve aktarılmaz ("reddedilen"; "eşleşmeyen" panelde bulunmayandır), dosyadaki öteki siparişler aktarılır; hepsi reddedilirse
   yanıt 422'dir. Yalnız o sipariş için yazılacak hücreler denetlenir: faturalanmış siparişte tutar, SKU ve ad adres aktarımını
-  durdurmaz; Subtotal, Shipping ve Taxes okunmaz. SKU en çok 160, ad en çok 512 karakterdir. Reddedilen siparişlerin hepsi
-  numarasıyla yazılır ve denetim kaydına geçer (`ShopifyOrderCsvImportTally.cs`).
+  durdurmaz; Subtotal, Shipping ve Taxes okunmaz. SKU en çok 160, ad en çok 512 karakterdir. Reddedilen siparişlerin
+  ilk 25'i nedeniyle, sonraki 100'ü yalnız numarasıyla yazılır, daha fazlası sayı olarak eklenir. Denetim kaydı en az bir sipariş
+  ya da satır güncellendiğinde veya bir sipariş reddedildiğinde yazılır; reddedilenlerin sayısını ve sığdığı kadar numarasını
+  taşır (metin 512 karakterde kesilir). Hiçbir şey güncellenmez ve reddedilmezse kayıt yazılmaz (`ShopifyOrderCsvImportTally.cs`).
 - **Fazla hücre**: başlıktan fazla hücresi olan satır, fazlası boş olsa da dosyayı reddettirir; tırnaksız "12,50" iki sütuna
-  bölünür ve tek izi budur.
+  bölünür ve tek izi budur. Yalnız son başlığın sağındaki boş sütunlar yüzündense o sütunlar silinip dosya yeniden kaydedilir.
 - **Başlıklar**: "Phone" gibi bir sütun iki kez geçebilir, ilk dolu değer alınır. Sipariş numarası, ürün adı, SKU, adet, para birimi
   ya da tutar sütunu iki kez geçen dosya reddedilir.
 - **Tutarlar birlikte yazılır**: brüt = net + indirim. "Total" ya da "Discount Amount" boşsa siparişin tutarlarına ve birim
-  fiyatlarına dokunulmaz; boş indirim 0 sayılmaz. Dosyanın tutarları ve birim fiyatları faturasız siparişte yedek olarak saklanır; yalnız
-  Shopify'ın sıfır ya da tutarsız geldiği okumada ve aynı para biriminde kullanılır. Sıfırdan farklı tutarlı bir okuma yedeği siler;
-  faturalı siparişte yedek hiç kullanılmaz ve silinir (`ShopifyOrderCsvFallback.cs` › `ReadAsync`).
-- **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez, yedek
-  saklanmaz, faturadan önce saklanmış olan da silinir. Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
+  fiyatlarına dokunulmaz; boş indirim 0 sayılmaz. Dosyanın tutarı ve birim fiyatı yalnız aktarma anında yazılır;
+  siparişin sonraki Shopify okuması ne diyorsa o yazılır, gerçek 0 (iptal ya da bedelsiz) dahil. Alıcı ve adres, Shopify vermediği
+  sürece dosyadan kalır (`ShopifyOrderCsvSnapshotPolicy.cs` › `MergeRemoteSnapshot`). Hangi siparişe tutar yazılacağı tek yerde
+  belirlenir (`ShopifyOrderCsvImportService.cs` › `FileWritesAmounts`): faturasız siparişe her zaman, faturalıya yalnız tutarı 0 ise.
+- **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez.
+  Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
+- **Okunamayan tutar**: Shopify'dan gelen toplam, indirim ya da iade tutarı okunamıyorsa sipariş 0 yazılarak alınmaz; reddedilir,
+  uyarıda adı geçer ve numarasıyla yeniden okunur. Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
+  olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
 
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._

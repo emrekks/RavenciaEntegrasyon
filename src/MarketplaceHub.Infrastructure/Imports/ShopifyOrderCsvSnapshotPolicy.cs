@@ -8,11 +8,9 @@ namespace MarketplaceHub.Infrastructure.Imports;
 internal static class ShopifyOrderCsvSnapshotPolicy
 {
     private const string ImportKey = "shopifyCsvImport";
-    private static readonly string[] AmountKeys = ["grossTotal", "netTotal", "discountAmount", "currency", "unitPrice"];
 
-    // The file's amounts are kept as a fallback for a read without amounts, as one set (gross = net + discount) with their
-    // currency: a complete set replaces the kept one, clearAmounts drops it (a newer file gave only a part, or the order has
-    // an invoice), and otherwise the kept one stays (a file that says nothing about amounts).
+    // The marker holds what the file said about the order's people and state. The file's amounts go into the order's columns
+    // and nowhere else: what a later read says about them is what counts.
     public static string ImportCustomer(
         string currentJson,
         string? customerName,
@@ -21,12 +19,7 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         string? financialStatus,
         string? fulfillmentStatus,
         string? paymentMethod,
-        decimal? grossTotal,
-        decimal? netTotal,
-        decimal? discountAmount,
-        string? currency,
-        DateTimeOffset importedAt,
-        bool clearAmounts = false)
+        DateTimeOffset importedAt)
     {
         var root = ParseObject(currentJson);
         Set(root, "customerName", customerName);
@@ -38,29 +31,8 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         Set(marker, "financialStatus", financialStatus);
         Set(marker, "fulfillmentStatus", fulfillmentStatus);
         Set(marker, "paymentMethod", paymentMethod);
-        var complete = grossTotal is not null && netTotal is not null && discountAmount is not null;
-        if (complete || clearAmounts)
-            foreach (var key in AmountKeys) marker.Remove(key);
-        if (complete)
-        {
-            Set(marker, "grossTotal", grossTotal);
-            Set(marker, "netTotal", netTotal);
-            Set(marker, "discountAmount", discountAmount);
-            Set(marker, "currency", currency);
-        }
         root[ImportKey] = marker;
         return root.ToJsonString();
-    }
-
-    // The snapshot without the amounts a file kept in it (an order's set or a line's unit price); its other marks stay.
-    public static string WithoutAmounts(string snapshotJson)
-    {
-        if (!HasImport(snapshotJson)) return snapshotJson;
-        var root = ParseObject(snapshotJson);
-        var marker = (JsonObject)root[ImportKey]!;
-        var dropped = false;
-        foreach (var key in AmountKeys) dropped |= marker.Remove(key);
-        return dropped ? root.ToJsonString() : snapshotJson;
     }
 
     // Two snapshots that differ only in the import marker's time say the same thing.
@@ -92,8 +64,7 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         return root.ToJsonString();
     }
 
-    // keepStoredPrice: the file says nothing about money, so the unit price an earlier file kept stays.
-    public static string ImportLine(string? currentJson, ShopifyOrderCsvLine imported, DateTimeOffset importedAt, bool keepStoredPrice = false)
+    public static string ImportLine(string? currentJson, ShopifyOrderCsvLine imported, DateTimeOffset importedAt)
     {
         var root = ParseObject(currentJson);
         var marker = new JsonObject
@@ -103,7 +74,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
             ["title"] = imported.Title
         };
         Set(marker, "sku", imported.Sku);
-        Set(marker, "unitPrice", imported.UnitPrice ?? (keepStoredPrice ? ImportedAmount(currentJson, "unitPrice") : null));
         root[ImportKey] = marker;
         return root.ToJsonString();
     }
@@ -142,41 +112,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         }
         catch (JsonException) { }
         return null;
-    }
-
-    public static decimal? ImportedAmount(string? snapshotJson, string property)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(snapshotJson) ? "{}" : snapshotJson);
-            if (document.RootElement.TryGetProperty(ImportKey, out var marker)
-                && marker.ValueKind == JsonValueKind.Object
-                && marker.TryGetProperty(property, out var value)
-                && value.ValueKind == JsonValueKind.Number
-                && value.TryGetDecimal(out var amount))
-                return amount;
-        }
-        catch (JsonException) { }
-        return null;
-    }
-
-    // The kept amounts where they stand in for a read's, else null. They do only for a read without amounts (all 0), or for one
-    // that does not add up and names the same sale. A read that adds up (gross = net + discount) is the marketplace's own
-    // answer and always wins; a kept set that is incomplete, does not add up or is not in the read's currency is never used.
-    public static (decimal Gross, decimal Discount, decimal Net)? StandInAmounts(string? importedSnapshot, string remoteCurrency, decimal remoteGross, decimal remoteDiscount, decimal remoteNet)
-    {
-        if (!HasImport(importedSnapshot)
-            || ImportedAmount(importedSnapshot, "grossTotal") is not { } gross
-            || ImportedAmount(importedSnapshot, "discountAmount") is not { } discount
-            || ImportedAmount(importedSnapshot, "netTotal") is not { } net
-            || gross != net + discount
-            || !string.Equals(ImportedText(importedSnapshot, "currency"), remoteCurrency, StringComparison.OrdinalIgnoreCase))
-            return null;
-        var remoteMissing = remoteGross == 0 && remoteDiscount == 0 && remoteNet == 0;
-        var remoteIncomplete = remoteGross != remoteNet + remoteDiscount
-            && (remoteNet == net || remoteGross == net)
-            && remoteDiscount == discount;
-        return remoteMissing || remoteIncomplete ? (gross, discount, net) : null;
     }
 
     public static string? PreserveRemoteSku(string remoteValue, OrderLine existing) =>
@@ -225,10 +160,5 @@ internal static class ShopifyOrderCsvSnapshotPolicy
     private static void Set(JsonObject target, string key, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value)) target[key] = value.Trim();
-    }
-
-    private static void Set(JsonObject target, string key, decimal? value)
-    {
-        if (value is not null) target[key] = value.Value;
     }
 }

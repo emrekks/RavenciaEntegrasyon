@@ -48,7 +48,10 @@
 =3  Tables[Order].Rows[0].CustomerSnapshotJson.customer
 ~            "customer": "Deneme",
 +            "shopifyCsvImport": {
-+              "source": "SHOPIFY_CSV"
++              "source": "SHOPIFY_CSV",
++              "grossTotal": 210,
++              "netTotal": 190,
++              "discountAmount": 20
 +            }
 =3  Tables[Order].Rows[0].ExternalOrderId
 ~          "ExternalOrderId": "SH1",
@@ -88,7 +91,7 @@
 +          "SourceKey": "shopify:cancellation-status",
 +          "TenantId": "tenant"
 +        },
-@ 207-216 "CANCELLATION_STATUS"→"PAYMENT_STATUS"  Tables[OrderFinancialAllocation].Rows[1]
+@ 210-219 "CANCELLATION_STATUS"→"PAYMENT_STATUS"  Tables[OrderFinancialAllocation].Rows[1]
 =4
 ~          "Id": "id4",
 =2
@@ -112,7 +115,7 @@
 ~          "Id": "line:SH1/S1",
 ~          "OrderId": "order:SH1",
 =6  Tables[OrderLine].Rows[0].SourceSnapshotJson
-~          "SourceSnapshotJson": "<raw 92 chars sha256:1e0d4e3ae817>",
+~          "SourceSnapshotJson": "<raw 107 chars sha256:974ea3fa2ec0>",
 =3  Tables[OrderLine].Rows[0].UnitPrice
 ~          "UnitPrice": 150.0000,
 =2  Tables[OrderLine].Rows[0].Version
@@ -133,7 +136,7 @@
 +          "ReturnedQuantity": 0.0000,
 +          "ShippedQuantity": 0.0000,
 +          "Sku": "SKU-B",
-+          "SourceSnapshotJson": "<raw 92 chars sha256:1e0d4e3ae817>",
++          "SourceSnapshotJson": "<raw 107 chars sha256:974ea3fa2ec0>",
 +          "TenantId": "tenant",
 +          "TitleSnapshot": "Ürün SKU-B",
 +          "UnitCostSnapshot": null,

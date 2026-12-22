@@ -1,3 +1,4 @@
+import { noticeSentences, titleFromSentence } from '../../../shared/notice-copy'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Small pure pieces of the integrations pages, kept here so they can be tested on their own.
@@ -324,7 +325,11 @@ export function connectionActiveFeedback(connection: { status: string; webhookNo
       ? { kind: 'success' as const, title: `${platform} Etkinleştirildi`, message: 'Bağlantı yeniden kullanıma açıldı; veri çekimi düzenli kontrolle devam eder.' }
       : { kind: 'success' as const, title: `${platform} Pasife Alındı`, message: 'Pasifken bu bağlantıdan bildirim işlenmez; dilediğiniz zaman yeniden etkinleştirebilirsiniz.' }
   }
-  if (connection.webhookNoticeCode === 'WEBHOOK_NOT_OPENED' || connection.webhookNoticeCode === 'WEBHOOK_NOT_CLOSED')
-    return { kind: 'warning' as const, title: active ? `${platform} Etkin, Webhook Açılmadı` : `${platform} Pasif, Webhook Kapatılmadı`, message }
+  if (connection.webhookNoticeCode === 'WEBHOOK_NOT_OPENED' || connection.webhookNoticeCode === 'WEBHOOK_NOT_CLOSED') {
+    // A first sentence that is only an outcome ("Shopify webhook'u yeniden açılamadı.") says the title again.
+    const [first, ...rest] = noticeSentences(message)
+    const body = rest.length && titleFromSentence(first) ? rest.join(' ') : message
+    return { kind: 'warning' as const, title: active ? `${platform} Etkin, Webhook Açılmadı` : `${platform} Pasif, Webhook Kapatılmadı`, message: body }
+  }
   return { kind: 'info' as const, title: active ? `${platform} Etkinleştirildi` : `${platform} Pasife Alındı`, message }
 }

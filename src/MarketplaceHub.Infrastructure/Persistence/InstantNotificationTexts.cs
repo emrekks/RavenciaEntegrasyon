@@ -35,6 +35,10 @@ internal static class InstantNotificationTexts
         $"{platform}'da bu bildirim kaydı {(missing ? "bulunamadı" : "eksik ya da durdurulmuş")}; {closedSwitch} dış yazma kapalı olduğu için panel yeniden açmıyor. "
         + (retried ? "Dış yazma açılınca panel saatte bir yeniden dener" : "Dış yazmayı açtıktan sonra webhook'u kapatıp yeniden açın") + $"; {OrdersMeanwhile}.";
 
+    // The writes are on again but the marketplace did not take the opening: the note the closed switch left says why instead.
+    public static string NotRestored(string platform, string? failure) =>
+        $"{platform}'da eksik ya da durdurulmuş bildirim kaydı yeniden açılamadı. Neden: {(failure ?? $"{platform}'a ulaşılamadı").TrimEnd('.')}. Panel saatte bir yeniden dener; {OrdersMeanwhile}.";
+
     // A registration the panel has as open, by its state. removesSubscriptions: the marketplace removes a failing webhook
     // (Shopify) instead of setting it passive (Trendyol), and the hourly upkeep makes a removed one again.
     public static string Registered(string platform, bool removesSubscriptions, string state, bool healthy, int readMinutes, string? closedSwitch) => state switch

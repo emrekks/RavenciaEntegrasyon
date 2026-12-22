@@ -169,7 +169,12 @@ UTC, ISO with Z.
 - Order export CSV (help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders, read 22 Dec 2026): 71
   documented columns, "Phone" listed twice (2nd and 67th); an order's further line items are on rows of their own with most
   columns blank. The decimal format is not stated by Shopify, and no real export file was checked. The panel takes only
-  digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`.
+  digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`. The
+  file's amounts are written once, on import; every later API read writes its own, a real 0 included.
+- Order amounts (`currentTotalPriceSet`, `currentTotalDiscountsSet`, `totalDiscountsSet`, `totalRefundedSet`): one that came without
+  a readable `amount` refuses the order (`ORDER_PACKAGE_INVALID` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
+  never 0; a line without a readable `originalUnitPriceSet` is left out and counted on its package
+  (`ShopifyHttpClient.MoneyAmount`, `IsReadableOrderLine`).
 
 ## Job types
 SHOPIFY_CONNECTION_TEST, _PRODUCT_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORDER_STATUS_SYNC, _ORDER_RECONCILIATION,

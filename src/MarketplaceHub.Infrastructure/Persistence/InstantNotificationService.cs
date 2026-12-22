@@ -573,7 +573,7 @@ public sealed class InstantNotificationService(
         var restored = await marketplace.RestoreMissingWebhooksAsync(Context(tenantId, connectionId, correlationId, "webhook-check"), subscription.ExternalSubscriptionId!, cancellationToken);
         if (restored.IsSuccess)
         {
-            // Closed only now, as Trendyol's: a restore that failed keeps the "not opened again" note until a pass goes through.
+            // Closed only now, as Trendyol's: a restore that failed keeps the note, with the marketplace's reason, until a pass goes through.
             await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
             if (restored.Value is not { } ids) return (ShopifyRegistrationCheck.Unchanged, null);
             subscription.ExternalSubscriptionId = ids;
@@ -583,19 +583,23 @@ public sealed class InstantNotificationService(
             return (ShopifyRegistrationCheck.Restored, null);
         }
         if (restored.Error!.Code != MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.WebhooksRemovedCode)
+        {
+            await notes.NotRestoredAsync(tenantId, connectionId, "Shopify", restored.Error.SafeMessage, cancellationToken);
             return (ShopifyRegistrationCheck.Failed, restored.Error.SafeMessage);
+        }
         var secret = PausedClientSecret(subscription);
         // Closed as PAUSED, not DELETED: should the new opening fail (a quota wait, a refused request), the definition and
         // its secret stay for the hourly retry, which opens it again, instead of the webhook being silently gone.
         await CloseAsync(subscription, PausedStatus, cancellationToken);
         var enabled = await EnableAsync(tenantId, connectionId, correlationId, cancellationToken, secret);
+        // Opened, the note has no subject; not opened, the resume note below says why and the hourly retry works from it.
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         if (!enabled.Succeeded)
         {
             if (await ConnectionAsync(tenantId, connectionId, cancellationToken) is { } connection)
                 await ResumeFailedAsync(connection, enabled.Error!.Message, cancellationToken);
             return (ShopifyRegistrationCheck.Failed, enabled.Error!.Message);
         }
-        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         logger.LogInformation("Shopify had removed every order webhook of connection {ConnectionId}; they were made again", connectionId);
         return (ShopifyRegistrationCheck.Recreated, null);
     }
@@ -871,30 +875,11 @@ public sealed class InstantNotificationService(
         catch (Exception exception) when (exception is CryptographicException or JsonException) { return null; }
     }
 
-    private Task<int> ResolvePendingAsync(Guid tenantId, string key, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        return db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == key && x.Status != IssueStatus.Resolved)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolvedAt, now), cancellationToken);
-    }
+    private readonly WebhookPendingNotes notes = new(db, timeProvider);
 
-    // One record per connection and direction; it is what the hourly retry works from.
-    private async Task NotePendingAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        if (summary.Length > 1000) summary = summary[..1000];
-        var touched = await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == key)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.Status, IssueStatus.Open)
-                .SetProperty(x => x.Summary, summary)
-                .SetProperty(x => x.LastSeenAt, now)
-                .SetProperty(x => x.ResolvedAt, (DateTimeOffset?)null)
-                .SetProperty(x => x.OccurrenceCount, x => x.OccurrenceCount + 1), cancellationToken);
-        if (touched > 0) return;
-        db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = code, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
-        try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation }) { db.ChangeTracker.Clear(); }
-    }
+    private Task<int> ResolvePendingAsync(Guid tenantId, string key, CancellationToken cancellationToken) => notes.ResolveAsync(tenantId, key, cancellationToken);
+
+    private Task NotePendingAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) => notes.NoteAsync(tenantId, key, code, summary, cancellationToken);
 
     public async Task<int> ReactivatePassiveAsync(CancellationToken cancellationToken)
     {
@@ -926,7 +911,11 @@ public sealed class InstantNotificationService(
                     continue;
                 }
                 var remote = await marketplace.ListWebhooksAsync(context, cancellationToken);
-                if (!remote.IsSuccess) continue;
+                if (!remote.IsSuccess)
+                {
+                    if (!WebhookWritesClosed(subscription.Connection)) await notes.NotRestoredAsync(subscription.TenantId, subscription.ConnectionId, "Trendyol", remote.Error?.SafeMessage, cancellationToken);
+                    continue;
+                }
                 var match = remote.Value!.FirstOrDefault(webhook => webhook.Id == subscription.ExternalSubscriptionId);
                 if (match is null || match.Status == "ACTIVE")
                 {
@@ -953,7 +942,11 @@ public sealed class InstantNotificationService(
                     reactivated++;
                     logger.LogInformation("Trendyol order webhook {WebhookId} was passive and has been reactivated", subscription.ExternalSubscriptionId);
                 }
-                else logger.LogWarning("Trendyol order webhook {WebhookId} could not be reactivated: {Code}", subscription.ExternalSubscriptionId, activated.Error?.Code);
+                else
+                {
+                    await notes.NotRestoredAsync(subscription.TenantId, subscription.ConnectionId, "Trendyol", activated.Error?.SafeMessage, cancellationToken);
+                    logger.LogWarning("Trendyol order webhook {WebhookId} could not be reactivated: {Code}", subscription.ExternalSubscriptionId, activated.Error?.Code);
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

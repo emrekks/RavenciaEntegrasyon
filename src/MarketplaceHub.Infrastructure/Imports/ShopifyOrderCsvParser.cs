@@ -114,7 +114,8 @@ public static partial class ShopifyOrderCsvParser
             // 50, and the empty cells it pushes past the header are the only sign of it. So no extra cell is tolerated,
             // empty or not; a file whose rows all end in a comma has that comma in its header too.
             if (record.Length > records[0].Length)
-                throw new FormatException($"CSV {rowIndex + 1}. satırında {record.Length} hücre var, başlıkta {records[0].Length}. Virgül içeren değer tırnak içinde olmalı; tutarda ondalık ayırıcı nokta olmalı (1250.50).");
+                throw new FormatException($"CSV {rowIndex + 1}. satırında {record.Length} hücre var, başlıkta {records[0].Length}. Virgül içeren değer tırnak içinde olmalı; tutarda ondalık ayırıcı nokta olmalı (1250.50). "
+                    + "Değerler doğru sütundaysa ve fazla hücreler boşsa, son başlığın sağındaki boş sütunları silip dosyayı yeniden kaydedin.");
 
             string Get(string name)
             {

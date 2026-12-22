@@ -63,17 +63,13 @@ public sealed class ShopifyOrderCsvParserTests
     {
         var importedAt = DateTimeOffset.Parse("2026-09-23T12:00:00Z", CultureInfo.InvariantCulture);
         var importedCustomer = ShopifyOrderCsvSnapshotPolicy.ImportCustomer(
-            "{}", "Ada Example", "buyer@example.test", null, "paid", "fulfilled", "card", 150m, 140m, 10m, "TRY", importedAt);
+            "{}", "Ada Example", "buyer@example.test", null, "paid", "fulfilled", "card", importedAt);
         var laterRemote = "{\"customerName\":null,\"email\":\"\",\"phone\":null}";
         var merged = ShopifyOrderCsvSnapshotPolicy.MergeRemoteSnapshot(laterRemote, importedCustomer);
 
         Assert.True(ShopifyOrderCsvSnapshotPolicy.HasImport(merged));
-        Assert.Equal(150m, ShopifyOrderCsvSnapshotPolicy.ImportedAmount(merged, "grossTotal"));
-        Assert.Equal(140m, ShopifyOrderCsvSnapshotPolicy.ImportedAmount(merged, "netTotal"));
         Assert.Contains("Ada Example", merged, StringComparison.Ordinal);
         Assert.Contains("buyer@example.test", merged, StringComparison.Ordinal);
-        Assert.Equal((150m, 10m, 140m), ShopifyOrderCsvSnapshotPolicy.StandInAmounts(merged, "TRY", 140m, 10m, 140m));
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.StandInAmounts(merged, "TRY", 900m, 0m, 900m));
 
         var importedLine = new ShopifyOrderCsvLine("SKU-1", "Blue dress", 60m);
         var source = ShopifyOrderCsvSnapshotPolicy.ImportLine("{}", importedLine, importedAt);
@@ -93,7 +89,8 @@ public sealed class ShopifyOrderCsvParserTests
         Assert.Equal("SKU-1", ShopifyOrderCsvSnapshotPolicy.PreserveRemoteSku("SHOPIFY-LINE", line));
         Assert.Equal("Blue dress", ShopifyOrderCsvSnapshotPolicy.PreserveRemoteTitle("", line));
         Assert.Equal("Blue dress", ShopifyOrderCsvSnapshotPolicy.PreserveRemoteTitle("Shopify ürünü", line));
-        Assert.Equal(60m, ShopifyOrderCsvSnapshotPolicy.ImportedAmount(source, "unitPrice"));
+        // The file's price goes into the line's column only.
+        Assert.DoesNotContain("unitPrice", source, StringComparison.Ordinal);
     }
 
     // The amount grammar (review of 22 Dec 2026, B04): digits and a point, no more decimals than the currency has. Anything that
@@ -164,7 +161,7 @@ public sealed class ShopifyOrderCsvParserTests
     [InlineData("Name,Lineitem name,Total,Discount Amount,Notes\r\n#1,Elbise,12,50,,\r\n", "CSV 2. satırında 6 hücre var, başlıkta 5")]
     [InlineData("Name,Lineitem name,Total,Discount Amount,Notes\r\n#1,Elbise,10.00,0.00,\r\n#2,Elbise,12,50,0,00,\r\n", "CSV 3. satırında 7 hücre var, başlıkta 5")]
     public void Parse_RefusesARowLongerThanTheHeader(string csv, string said) =>
-        Assert.Contains(said, Assert.Throws<FormatException>(() => ShopifyOrderCsvParser.Parse(new StringReader(csv))).Message, StringComparison.Ordinal);
+        Assert.Matches($"{said}.*son başlığın sağındaki boş sütunları silip", Assert.Throws<FormatException>(() => ShopifyOrderCsvParser.Parse(new StringReader(csv))).Message);
 
     // A tool that ends every row in a comma ends the header in one too.
     [Fact]
@@ -240,30 +237,6 @@ public sealed class ShopifyOrderCsvParserTests
     {
         var failure = Assert.Throws<FormatException>(() => ShopifyOrderCsvParser.Parse(new StringReader($"Name,Lineitem name,{header},{header}\r\n#1,Elbise,1,1\r\n")));
         Assert.Contains($"'{header}' başlığı birden fazla kez", failure.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    // gross = net + discount, the three together or none (B05), in the kept fallback too.
-    [Fact]
-    public void KeptAmounts_AreACompleteSetOrNothing()
-    {
-        var now = DateTimeOffset.Parse("2026-12-22T09:00:00Z", CultureInfo.InvariantCulture);
-        string Import(string current, decimal? gross, decimal? net, decimal? discount, bool clear = false) =>
-            ShopifyOrderCsvSnapshotPolicy.ImportCustomer(current, null, null, null, null, null, null, gross, net, discount, "TRY", now, clear);
-        var complete = Import("{}", 110m, 100m, 10m);
-
-        // Kept for a read without amounts; a read that adds up always wins, one that only shares the net amount too.
-        Assert.Equal((110m, 10m, 100m), ShopifyOrderCsvSnapshotPolicy.StandInAmounts(complete, "TRY", 0m, 0m, 0m));
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.StandInAmounts(complete, "TRY", 100m, 10m, 90m));
-        // Never in another currency than the read's.
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.StandInAmounts(complete, "USD", 0m, 0m, 0m));
-        // A newer file with a part of the amounts drops the older discount with the rest; one without amounts leaves the set.
-        var cleared = Import(complete, null, null, null, clear: true);
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.ImportedAmount(cleared, "discountAmount"));
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.StandInAmounts(cleared, "TRY", 0m, 0m, 0m));
-        Assert.Equal(complete, Import(complete, null, null, null));
-        // A set an earlier version kept without its discount (100 / unknown / 100) no longer overwrites a right read.
-        const string old = """{"shopifyCsvImport":{"source":"SHOPIFY_CSV","grossTotal":100,"netTotal":100}}""";
-        Assert.Null(ShopifyOrderCsvSnapshotPolicy.StandInAmounts(old, "TRY", 110m, 10m, 100m));
     }
 
     [Fact]

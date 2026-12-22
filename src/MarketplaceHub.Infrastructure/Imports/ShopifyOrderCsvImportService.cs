@@ -71,30 +71,27 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             .ToDictionary(group => group.Key, group => group.ToList());
         // An order already invoiced keeps the amounts its invoice was cut with and its lines as they are (SKU and name
         // are what a line is matched by); the file only brings its buyer and address details. One whose amounts were
-        // never read (all 0, as the orders Shopify gave without prices) has none to keep: it takes the file's amounts
-        // and prices. Neither keeps the file's amounts as a fallback for a later read (ShopifyOrderCsvFallback).
-        var invoicedOrderIds = await ShopifyOrderCsvFallback.InvoicedOrderIdsAsync(db, tenantId, orderIds, cancellationToken);
+        // never read (all 0) has none to keep: it takes the file's amounts and prices (FileWritesAmounts).
+        var invoicedOrderIds = await InvoicedOrderIdsAsync(tenantId, orderIds, cancellationToken);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         foreach (var (imported, order) in orderMatches)
         {
             var hasInvoice = invoicedOrderIds.Contains(order.Id);
-            var keepsAmounts = hasInvoice && (order.GrossAmount != 0m || order.NetAmount != 0m);
+            var writesAmounts = FileWritesAmounts(order, hasInvoice);
             // Only the cells that would be written for this order can refuse it.
-            if (imported.Refusal(money: !keepsAmounts, identity: !hasInvoice) is { } refusal)
+            if (imported.Refusal(money: writesAmounts, identity: !hasInvoice) is { } refusal)
             {
                 tally.Refused.Add((imported.OrderNumber, refusal));
                 continue;
             }
             tally.Matched++;
-            var amounts = keepsAmounts ? null : AmountsOf(imported);
-            var incomplete = !keepsAmounts && amounts is null && GivesMoney(imported);
-            if (keepsAmounts) tally.KeptInvoiced++;
+            var amounts = writesAmounts ? AmountsOf(imported) : null;
+            if (hasInvoice && !writesAmounts) tally.KeptInvoiced++;
             else if (hasInvoice && amounts is { Gross: > 0m }) tally.FilledInvoiced++;
-            if (incomplete) tally.MissingAmounts.Add(imported.OrderNumber);
-            var changed = ApplyOrder(order, imported, now, applyAmounts: !keepsAmounts, keepFallback: !hasInvoice);
-            var (linesUpdated, linesUnmatched) = ApplyLines(linesByOrder.GetValueOrDefault(order.Id, []).ToHashSet(), imported.Lines, identity: !hasInvoice, prices: amounts is not null,
-                keepStoredPrices: !hasInvoice && amounts is null && !incomplete, now);
+            if (writesAmounts && amounts is null && GivesMoney(imported)) tally.MissingAmounts.Add(imported.OrderNumber);
+            var changed = ApplyOrder(order, imported, now, writesAmounts);
+            var (linesUpdated, linesUnmatched) = ApplyLines(linesByOrder.GetValueOrDefault(order.Id, []).ToHashSet(), imported.Lines, identity: !hasInvoice, prices: amounts is not null, now);
             tally.UpdatedLines += linesUpdated;
             tally.UnmatchedLines += linesUnmatched;
             if (!changed) continue;
@@ -201,6 +198,25 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
     private static readonly TimeSpan ImportLockWait = TimeSpan.FromSeconds(10);
     private const int MaximumImportAttempts = 3;
 
+    // Whether the file writes this order's amounts, currency and unit prices: always while the order has no invoice, and on an
+    // invoiced one only when its amounts were never read. To fill only what is empty, invoiced or not: "=> HasNoAmounts(order);".
+    private static bool FileWritesAmounts(Order order, bool hasInvoice) => !hasInvoice || HasNoAmounts(order);
+
+    private static bool HasNoAmounts(Order order) => order.GrossAmount == 0m && order.NetAmount == 0m;
+
+    // The orders that already carry an invoice (a live original invoice or an uploaded manual one).
+    private async Task<HashSet<Guid>> InvoicedOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
+        (await db.Invoices.AsNoTracking()
+                .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.OriginalInvoiceId == null
+                    && invoice.Status != InvoiceStatus.Cancelled && invoice.Status != InvoiceStatus.CancelledLocal)
+                .Select(invoice => invoice.OrderId)
+                .Concat(db.ShipmentPackages.AsNoTracking()
+                    .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.ManualInvoiceStatus == "UPLOADED")
+                    .Select(package => package.OrderId))
+                .Distinct()
+                .ToListAsync(cancellationToken))
+            .ToHashSet();
+
     // The order's money in the file is one set, gross = net + discount: without the total or the discount it is unknown, and
     // a missing discount is never 0 (an empty cell does not say that there was none).
     private static (decimal Gross, decimal Discount, decimal Net)? AmountsOf(ShopifyOrderCsvOrder imported) =>
@@ -209,18 +225,15 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
     private static bool GivesMoney(ShopifyOrderCsvOrder imported) =>
         imported.Total is not null || imported.DiscountAmount is not null || imported.Lines.Any(line => line.UnitPrice is not null);
 
-    internal static bool ApplyOrder(Order order, ShopifyOrderCsvOrder imported, DateTimeOffset now, bool applyAmounts = true, bool keepFallback = true)
+    internal static bool ApplyOrder(Order order, ShopifyOrderCsvOrder imported, DateTimeOffset now, bool writeAmounts = true)
     {
         var changed = false;
         var customerName = imported.BillingAddress.Name ?? imported.ShippingAddress.Name;
         var customerPhone = imported.Phone ?? imported.BillingAddress.Phone ?? imported.ShippingAddress.Phone;
-        var amounts = applyAmounts ? AmountsOf(imported) : null;
-        var kept = keepFallback ? amounts : null;
+        var amounts = writeAmounts ? AmountsOf(imported) : null;
         var customerJson = ShopifyOrderCsvSnapshotPolicy.ImportCustomer(
             order.CustomerSnapshotJson, customerName, imported.Email, customerPhone,
-            imported.FinancialStatus, imported.FulfillmentStatus, imported.PaymentMethod,
-            kept?.Gross, kept?.Net, kept?.Discount, imported.Currency ?? order.Currency, now,
-            clearAmounts: !keepFallback || GivesMoney(imported));
+            imported.FinancialStatus, imported.FulfillmentStatus, imported.PaymentMethod, now);
         // The import marker carries the import time: a file that changes nothing else leaves the
         // order (and its version) as it was.
         if (!ShopifyOrderCsvSnapshotPolicy.SameIgnoringImportTime(customerJson, order.CustomerSnapshotJson)) { OrderSnapshots.Write(order, customer: customerJson, exactText: true); changed = true; }
@@ -238,9 +251,8 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
 
     // The file's lines of one matched order onto its order lines; returns how many lines changed and how many found no line.
     // identity: the SKU and name may change (never on an order with an invoice); prices: the unit prices go with the order's
-    // amounts, all or none. The kept unit price follows the order's kept amounts: written with them, left as it is by a file
-    // that says nothing about money (keepStoredPrices), dropped otherwise.
-    private static (int Updated, int Unmatched) ApplyLines(HashSet<OrderLine> unusedLines, IEnumerable<ShopifyOrderCsvLine> importedLines, bool identity, bool prices, bool keepStoredPrices, DateTimeOffset now)
+    // amounts, all or none.
+    private static (int Updated, int Unmatched) ApplyLines(HashSet<OrderLine> unusedLines, IEnumerable<ShopifyOrderCsvLine> importedLines, bool identity, bool prices, DateTimeOffset now)
     {
         if (!identity && !prices) return (0, 0);
         int updatedLineCount = 0, unmatchedLineCount = 0;
@@ -254,7 +266,7 @@ public sealed class ShopifyOrderCsvImportService(AppDbContext db, TimeProvider t
             if (!string.IsNullOrWhiteSpace(importedLine.Sku) && line.Sku != importedLine.Sku) { line.Sku = importedLine.Sku; lineChanged = true; }
             if (line.TitleSnapshot != importedLine.Title) { line.TitleSnapshot = importedLine.Title; lineChanged = true; }
             if (importedLine.UnitPrice is { } price && line.UnitPrice != price) { line.UnitPrice = price; lineChanged = true; }
-            var snapshot = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, identity ? importedLine : importedLine with { UnitPrice = null }, now, keepStoredPrices);
+            var snapshot = ShopifyOrderCsvSnapshotPolicy.ImportLine(line.SourceSnapshotJson, importedLine, now);
             if (lineChanged || !ShopifyOrderCsvSnapshotPolicy.SameIgnoringImportTime(snapshot, line.SourceSnapshotJson))
             {
                 line.SourceSnapshotJson = snapshot;

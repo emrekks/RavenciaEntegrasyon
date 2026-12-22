@@ -405,7 +405,7 @@ public sealed class UpsertOrderCoreCharacterizationPostgreSqlTests(PostgreSqlTen
                         Tweak(async (db, tenantId) =>
                         {
                             var order = await db.Orders.SingleAsync(x => x.TenantId == tenantId && x.ExternalOrderId == "SH1");
-                            order.CustomerSnapshotJson = "{\"customer\":\"Deneme\",\"shopifyCsvImport\":{\"source\":\"SHOPIFY_CSV\",\"grossTotal\":210,\"netTotal\":190,\"discountAmount\":20,\"currency\":\"TRY\"}}"; order.Derived();
+                            order.CustomerSnapshotJson = "{\"customer\":\"Deneme\",\"shopifyCsvImport\":{\"source\":\"SHOPIFY_CSV\",\"grossTotal\":210,\"netTotal\":190,\"discountAmount\":20}}"; order.Derived();
                             order.ShipmentAddressSnapshotJson = "{\"city\":\"İstanbul\",\"district\":\"Kadıköy\"}"; order.Derived();
                             foreach (var line in await db.OrderLines.Where(x => x.TenantId == tenantId && x.OrderId == order.Id).ToListAsync())
                                 line.SourceSnapshotJson = "{\"shopifyCsvImport\":{\"source\":\"SHOPIFY_CSV\",\"title\":\"CSV Başlık\",\"sku\":\"CSV-SKU\",\"unitPrice\":75}}";

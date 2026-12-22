@@ -73,22 +73,32 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
         finally { await world.DeleteAsync(); }
     }
 
-    // The switch is on again but Shopify refuses the missing topic: the note stays until a pass goes through.
-    [PostgreSqlFact]
-    public async Task TheWritesOffNote_ClosesOnlyWhenTheTopicIsMade()
+    // The switch is on again but Shopify refuses the missing topic: the note stays with Shopify's reason until a pass goes through.
+    // One removed altogether is no longer open here: its resume note carries the reason and the other closes.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheWritesOffNote_TakesTheRealReasonWhenShopifyRefuses(bool all)
     {
         var world = await OpenedAsync();
         try
         {
-            world.Shop.Subscriptions.RemoveAll(x => x.Topic == "ORDERS_CANCELLED");
+            world.Shop.Subscriptions.RemoveAll(x => all || x.Topic == "ORDERS_CANCELLED");
             await world.SwitchAsync(true, false);
             await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
             await world.SwitchAsync(true, true);
             world.Shop.RefusesCreation = true;
             await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
-            Assert.Equal(IssueStatus.Open, (await world.WritesOffNoteAsync())!.Status);
+            var open = Assert.Single(await world.OpenNotesAsync());
+            Assert.Equal("WEBHOOK_RESUME_FAILED", open.Code);
+            Assert.Contains("yeniden açılamadı. Neden: ", open.Summary);
+            Assert.Contains("Access denied", open.Summary);
+            Assert.DoesNotContain("dış yazma kapalı", open.Summary);
+            Assert.Equal(all ? IssueStatus.Resolved : IssueStatus.Open, (await world.WritesOffNoteAsync())!.Status);
             world.Shop.RefusesCreation = false;
             await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            await world.RunAsync(service => service.RetryConnectionWebhooksAsync(CancellationToken.None));
+            Assert.Empty(await world.OpenNotesAsync());
             Assert.Equal(IssueStatus.Resolved, (await world.WritesOffNoteAsync())!.Status);
         }
         finally { await world.DeleteAsync(); }
@@ -303,6 +313,12 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
         {
             await using var db = fixture.CreateContext();
             return await db.WebhookSubscriptions.AsNoTracking().Where(x => x.TenantId == TenantId).ToListAsync();
+        }
+
+        public async Task<List<OperationalIssue>> OpenNotesAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == TenantId && x.DedupeKey.StartsWith("webhook-") && x.Status != IssueStatus.Resolved).ToListAsync();
         }
 
         public async Task<OperationalIssue?> WritesOffNoteAsync()

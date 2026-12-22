@@ -109,6 +109,9 @@ describe('Pasife Al and the webhook', () => {
     expect(connectionActiveFeedback({ status: 'ACTIVE' }, 'Trendyol')).toMatchObject({ kind: 'success', title: 'Trendyol Etkinleştirildi' })
   })
 
+  // The title already says "… açılamadı." / "… kapatılamadı."; a first sentence with its reason in it stays.
+  const withoutTheTitle = (note: string) => note.replace(/^[^.:;]+(?:açılamadı|kapatılamadı|alınamadı)\. (?=.)/u, '')
+
   // Every note the server writes (InstantNotificationTexts, ConnectionWebhookAsync), for both marketplaces and both switches.
   const notOpened = ['Trendyol', 'Shopify'].flatMap(platform => [
     `${platform} webhook'u yeniden açılmadı: bağlantıda dış yazma kapalı. Dış yazma açılınca panel saatte bir yeniden dener; siparişler bu sürede düzenli kontrolle gelir.`,
@@ -116,11 +119,12 @@ describe('Pasife Al and the webhook', () => {
     `${platform} webhook'u yeniden açılamadı. Neden: kota doldu. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener.`,
     `${platform}'da bu bildirim kaydı bulunamadı; bağlantıda dış yazma kapalı olduğu için panel yeniden açmıyor.`,
     `${platform}'da bu bildirim kaydı eksik ya da durdurulmuş; sunucuda dış yazma kapalı olduğu için panel yeniden açmıyor.`,
+    "Webhook yeniden açılamadı. Webhook bölümünden Webhook'u Aç'a basın; panel saatte bir yeniden dener.",
     'Webhook yeniden açılamadı.'
   ].map(note => [platform, note]))
   it.each(notOpened)('%s active, webhook not open: %s', (platform, note) => {
     expect(connectionActiveFeedback({ status: 'ACTIVE', webhookNotice: note, webhookNoticeCode: 'WEBHOOK_NOT_OPENED' }, platform))
-      .toEqual({ kind: 'warning', title: `${platform} Etkin, Webhook Açılmadı`, message: note })
+      .toEqual({ kind: 'warning', title: `${platform} Etkin, Webhook Açılmadı`, message: withoutTheTitle(note) })
   })
 
   const notClosed = [
@@ -132,7 +136,7 @@ describe('Pasife Al and the webhook', () => {
   ]
   it.each(notClosed)('%s passive, webhook not closed: %s', (platform, note) => {
     expect(connectionActiveFeedback({ status: 'DISABLED', webhookNotice: note, webhookNoticeCode: 'WEBHOOK_NOT_CLOSED' }, platform))
-      .toEqual({ kind: 'warning', title: `${platform} Pasif, Webhook Kapatılmadı`, message: note })
+      .toEqual({ kind: 'warning', title: `${platform} Pasif, Webhook Kapatılmadı`, message: withoutTheTitle(note) })
   })
 
   it('shows the note of Hepsiburada, whose webhook is set by hand, as information', () => {
