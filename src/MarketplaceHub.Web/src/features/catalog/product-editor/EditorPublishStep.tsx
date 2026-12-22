@@ -69,8 +69,10 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             </div>
             }
           </div>
+          {/* In the product list's window the bar is the window's own: the phone's dock is off the screen while a window is open. */}
           <StickyActionBar label="Yayınlama"
             className="publish-selection-footer"
+            dock={!publishOnly}
             dockOpen={
             wizardStep === PUBLISH_STEP
           }
