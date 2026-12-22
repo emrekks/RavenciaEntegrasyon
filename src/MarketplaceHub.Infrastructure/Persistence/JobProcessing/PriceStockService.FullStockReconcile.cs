@@ -177,14 +177,8 @@ internal sealed partial class PriceStockService
             run.PaceHalved = true;
         if (job?.Status == JobStatus.Cancelled)
             return StageOutcome.Stop(await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.CancelledBatchReason(job.LastErrorCode, job.LastErrorSummary), now, cancellationToken));
-        // The same rows refused for the same reason as at their last send are no evidence that the marketplace is broken: in a run
-        // that holds such refusals (HoldsRefusals) they count in its figures, not in the share that pauses it. Any other run
-        // sends them all, so there they count and it stops after the refused batch.
-        var repeated = !FullStockReconcileRuns.HoldsRefusals(run, platformCode) ? 0 : (await KnownRefusals.RepeatsAsync(db, tenantId, logged, cancellationToken)).Count;
-        var (judged, refused) = (sent - repeated, rejected - repeated);
-        if (FullStockReconcilePolicy.Paces(judged == 0 ? 0 : (refused + unknown) / (double)judged, judged, FullStockReconcileRuns.PauseShare(configuration)))
-            return StageOutcome.Stop(await FullStockReconcileRuns.PauseAsync(db, run, connection, FullStockReconcilePolicy.RefusalPauseReason(judged, refused, unknown, repeated), now, cancellationToken,
-                FullStockReconcilePolicy.PausedMessage(judged, refused + unknown, repeated)));
+        if (await KnownRefusals.PauseOnRefusalsAsync(db, run, connection, platformCode, logged, rejected, unknown, FullStockReconcileRuns.PauseShare(configuration), now, cancellationToken) is { } paused)
+            return StageOutcome.Stop(paused);
         return StageOutcome.Continue();
     }
 

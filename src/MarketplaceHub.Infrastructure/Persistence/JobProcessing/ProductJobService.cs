@@ -13,6 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // one run of one job (run) on the job's AppDbContext.
 internal sealed partial class ProductJobService(
     AppDbContext db,
+    IssueRecorder issues,
     IProductPort products,
     IReferenceDataPort references,
     IConfiguration configuration,
@@ -27,7 +28,6 @@ internal sealed partial class ProductJobService(
     // The payload deadline is the authoritative approval bound. The worker currently
     // applies exponential backoff, but this ceiling also keeps retry accounting from
     // becoming the earlier bound if the polling schedule is made more frequent later.
-    private const int ProductApprovalReconcileMaxAttempts = (7 * 24 * 12) + 1;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -36,6 +36,10 @@ internal sealed partial class ProductJobService(
     private ProductApprovalReconciler Approvals => approvals ??= new(this, db, products, timeProvider, errorMask);
 
     // What the moved code used from the processor: the same classes and helpers the processor calls.
+    // The notice of a card Trendyol no longer knows, the one the nightly verification leaves (ListingVerificationService).
+    internal Task RecordListingNotFound(Guid tenantId, Guid connectionId, int variants, CancellationToken cancellationToken) =>
+        issues.RecordAsync(tenantId, $"listing-not-found:{connectionId}", "LISTING_NOT_FOUND", ListingVerificationPolicy.NotFoundSummary(PlatformCodes.Trendyol, 1, variants), timeProvider.GetUtcNow(), cancellationToken);
+
     internal AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
 
     internal void TrackRequest() => run.TrackRequest();

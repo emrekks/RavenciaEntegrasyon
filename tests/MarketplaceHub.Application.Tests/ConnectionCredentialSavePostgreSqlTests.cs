@@ -91,6 +91,43 @@ public sealed class ConnectionCredentialSavePostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // B12: another job holds the connection, so the marketplace is never asked: the answer names no marketplace answer and says what
+    // became of the keys.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABusyConnection_SaysTheKeysWereNotChecked_AndWhatWasSaved(bool working)
+    {
+        var seeded = await SeedAsync("PTTAVM", "ACTIVE", working);
+        try
+        {
+            await using var holder = fixture.CreateContext();
+            await using var held = await MarketplaceSyncExecutionLock.TryAcquireAsync(holder, seeded.Connection.Id, "PTTAVM_CONNECTION_TEST", CancellationToken.None);
+            Assert.NotNull(held);
+            var port = new FakeMarketplace(Outcome.Pass);
+            var result = await SaveAsync(seeded, port);
+
+            Assert.Null(port.CheckedCredentialId);
+            Assert.Equal(working ? ConnectionCredentialSave.CheckUnknownCode : ConnectionCredentialSave.SavedUnverifiedCode, result.Error!.Code);
+            Assert.DoesNotContain("Pazaryerinin yanıtı", result.Error.Message, StringComparison.Ordinal);
+            Assert.Contains("tarafına sorulmadı", result.Error.Message, StringComparison.Ordinal);
+            if (working)
+            {
+                Assert.StartsWith("Yeni kimlik bilgileri kaydedilmedi", result.Error.Message, StringComparison.Ordinal);
+                await AssertUntouchedAsync(seeded);
+                return;
+            }
+            Assert.StartsWith("Kimlik bilgileri kaydedildi", result.Error.Message, StringComparison.Ordinal);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal("DRAFT", (await verify.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seeded.Connection.Id)).Status);
+            Assert.NotEqual(seeded.Credential.Id, (await verify.PlatformCredentials.AsNoTracking().SingleAsync(x => x.ConnectionId == seeded.Connection.Id)).Id);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seeded.Tenant.Id);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task PassiveConnection_ValidNewKeys_StaysPassive()
     {

@@ -33,6 +33,20 @@ internal static class KnownRefusals
             .Where(x => x.JobId != row.JobId && x.CreatedAt <= row.CreatedAt && x.CreatedAt >= row.CreatedAt - RefusedSendPolicy.RepeatLookback).MaxBy(x => x.CreatedAt)?.Row)).ToList();
     }
 
+    // Pauses a run whose batch the marketplace refused or left unclear beyond the share; null: the run goes on.
+    // The same rows refused for the same reason as at their last send are no evidence that the marketplace is broken: in a run
+    // that holds such refusals (HoldsRefusals) they count in its figures, not in the share that pauses it. Any other run
+    // sends them all, so there they count and it stops after the refused batch.
+    internal static async Task<JobExecutionResult?> PauseOnRefusalsAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string platformCode,
+        IReadOnlyCollection<Sent> logged, int rejected, int unknown, double pauseShare, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var repeated = !FullStockReconcileRuns.HoldsRefusals(run, platformCode) ? 0 : (await RepeatsAsync(db, run.TenantId, logged, cancellationToken)).Count;
+        var (judged, refused) = (logged.Count - repeated, rejected - repeated);
+        if (!FullStockReconcilePolicy.Paces(judged == 0 ? 0 : (refused + unknown) / (double)judged, judged, pauseShare)) return null;
+        return await FullStockReconcileRuns.PauseAsync(db, run, connection, FullStockReconcilePolicy.RefusalPauseReason(judged, refused, unknown, repeated), now, cancellationToken,
+            FullStockReconcilePolicy.PausedMessage(judged, refused + unknown, repeated));
+    }
+
     // Whether every one of these variants was left out by known refusals alone: a variant without a row, or with one row that
     // says anything else, is news. The first send of a run that sends a line twice is judged too.
     internal static async Task<bool> OnlyRepeatsAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlySet<Guid> variants, CancellationToken cancellationToken)

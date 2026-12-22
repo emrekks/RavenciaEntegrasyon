@@ -182,6 +182,23 @@ public sealed class BackupChainEndToEndTests(BackupChainFixture chain) : IClassF
     }
 }
 
+// B20: the fixture's clean-up, without a server or the backup tools (so these run in every unit run).
+public sealed class BackupChainFixtureCleanupTests
+{
+    [Fact]
+    public async Task CleaningUpAfterSkippedTestsDeletesNothingAndDoesNotFail() => await new BackupChainFixture().DisposeAsync();
+
+    [Fact]
+    public async Task TheFolderWithTheKeysGoesEvenWhenTheRolesCannotBeDropped()
+    {
+        var folder = Directory.CreateTempSubdirectory("backup-chain-cleanup-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "owner-key.txt"), "key");
+        // No server was ever set: opening the connection fails before PostgreSQL is reached.
+        await Assert.ThrowsAnyAsync<Exception>(() => new BackupChainFixture { WorkDirectory = folder, RolesScenario = true }.DisposeAsync());
+        Assert.False(Directory.Exists(folder));
+    }
+}
+
 public sealed class BackupChainFactAttribute : FactAttribute
 {
     public BackupChainFactAttribute()
@@ -201,14 +218,14 @@ public sealed class BackupChainFixture : IAsyncLifetime
 
     public static bool Required => string.Equals(Environment.GetEnvironmentVariable("RAVENCIA_BACKUP_CHAIN_REQUIRED"), "true", StringComparison.Ordinal);
 
-    public string WorkDirectory { get; private set; } = string.Empty;
+    public string WorkDirectory { get; internal set; } = string.Empty;
     public string BackupRoot { get; private set; } = string.Empty;
     public string SetName { get; private set; } = string.Empty;
     public string BackupOutput { get; private set; } = string.Empty;
     public string SourceDatabase { get; private set; } = string.Empty;
     // True when the source database carries GRANTs for the production roles and those roles are gone from the cluster
     // before every restore, as in a new cluster.
-    public bool RolesScenario { get; private set; }
+    public bool RolesScenario { get; internal set; }
     private static readonly string[] DumpRoles = ["marketplacehub_owner", "marketplacehub_app", "ravencia_ro"];
     public string AgeExecutable { get; private set; } = "age";
     public string Identity { get; private set; } = string.Empty;
@@ -298,19 +315,27 @@ public sealed class BackupChainFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var database in databases)
+        try
         {
-            try
+            foreach (var database in databases)
             {
-                await using var connection = new NpgsqlConnection(admin.ConnectionString);
-                await connection.OpenAsync();
-                await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", connection);
-                await command.ExecuteNonQueryAsync();
+                try
+                {
+                    await using var connection = new NpgsqlConnection(admin.ConnectionString);
+                    await connection.OpenAsync();
+                    await using var command = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)", connection);
+                    await command.ExecuteNonQueryAsync();
+                }
+                catch (NpgsqlException) { }
             }
-            catch (NpgsqlException) { }
+            if (RolesScenario) await DropRolesAsync();
         }
-        if (RolesScenario) await DropRolesAsync();
-        try { Directory.Delete(WorkDirectory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        finally
+        {
+            // The folder holds this run's private keys: it goes whatever the database clean-up did. Skipped tests made none.
+            if (WorkDirectory.Length > 0)
+                try { Directory.Delete(WorkDirectory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     // ---- processes -------------------------------------------------------------------------------------------------

@@ -42,7 +42,7 @@ const page = (items: unknown[]) => ({ items, page: 1, pageSize: 50, totalCount: 
 describe('İşlem Takibi › Sorunlar', () => {
   it('lists every kind with its Turkish name, what it is, how often and since when, and the actions each kind allows', async () => {
     hubPoll.mockResolvedValue(page([
-      problem({}),
+      problem({ nextStep: 'Varyant varyant nedenler İşi Aç\'ta.' }),
       problem({ id: 'i2', kind: 'JOB_PARTIAL', canResolve: true, errorCode: null }),
       problem({
         id: 'i3',
@@ -68,6 +68,9 @@ describe('İşlem Takibi › Sorunlar', () => {
     const rows = Array.from(document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
     expect(rows.map(row => row.cells[1].textContent)).toEqual(['Tamamlanamayan İş', 'İnceleme Bekleyen İş', 'Bulunamayan İlan', 'Gönderilemeyen Teklif', 'Okuma Hatası'])
     expect(rows[0].cells[0].textContent).toBe('Hepsiburada Mağaza')
+    // What happened, then what to do, each on its own line; a row without a next step has the one line.
+    expect(Array.from(rows[0].querySelectorAll('.pb-what > span')).map(line => line.textContent)).toEqual(['İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç\'ta.', 'Varyant varyant nedenler İşi Aç\'ta.'])
+    expect(rows[1].querySelectorAll('.pb-what > span')).toHaveLength(1)
     expect(rows[0].cells[2].textContent).toMatch(/4 kez, 01\.12\.2026 tarihinden beri, (\d+ gündür açık, )?PRICE_INVENTORY_REJECTED/)
     const buttons = (row: HTMLTableRowElement) => Array.from(row.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent || item.getAttribute('aria-label'))
     expect(buttons(rows[0])).toEqual(['Görüldü Olarak İşaretle', 'İşi Aç'])

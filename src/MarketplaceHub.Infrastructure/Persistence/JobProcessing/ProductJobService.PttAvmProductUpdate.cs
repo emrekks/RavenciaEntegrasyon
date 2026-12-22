@@ -123,6 +123,9 @@ internal sealed partial class ProductJobService
         profile.ActualStatus = rejected == 0 ? PttAvmProductUpdateRules.CompletedProfileStatus(listings.Select(x => x.ActualStatus).ToList()) : rejected == listings.Count ? "UPDATE_REJECTED" : "UPDATE_PARTIAL_FAILURE";
         profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
         profile.BumpVersion();
+        // Every variant's own answer, as the other marketplaces' updates keep it: the summary names the reasons only.
+        await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings,
+            listings.ToDictionary(x => x.VariantId, x => LineReason(byListing[x.ExternalBarcode!])), cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         var reasons = RejectionReasons(listings.Select(listing => byListing[listing.ExternalBarcode!]));
         return rejected == 0 ? JobExecutionResult.Success()

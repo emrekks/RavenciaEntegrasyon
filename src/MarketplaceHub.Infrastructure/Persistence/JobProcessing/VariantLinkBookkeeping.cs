@@ -65,7 +65,9 @@ internal sealed class VariantLinkBookkeeping(
     // towards "seen", never towards a false break.
     // heal: false (an observing verification run) records only when the code was seen and leaves its health alone.
     // fetchedAt: when the page was asked for (the sale state's read time); now when the caller does not say.
-    internal async Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null)
+    // recordsCreated: this read also records the price of the panel's own creates that have none recorded yet (CreatedOfferPrices). Only
+    // the Hepsiburada listing verification asks for it; an import of existing products records no sent price and reads nothing for it.
+    internal async Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null, bool recordsCreated = false)
     {
         if (LinksNamedOn(db, tenantId, connectionId, page) is not { } seen) return;
         var now = timeProvider.GetUtcNow();
@@ -76,6 +78,17 @@ internal sealed class VariantLinkBookkeeping(
             await seen.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAt, now), cancellationToken);
             return;
         }
+        // A verification read that shows a Hepsiburada product the panel created shows the price it really has: the price the create carried
+        // is recorded as sent with it, or not at all (CreatedOfferPrices). Asked for every linked variant with no price recorded, not only
+        // one still waiting for its listing: its trackingId, an import, a single-code lookup or the five-minute pass (ApprovalCheckQueue)
+        // may have ended the wait without a price, and a read that showed another price may be followed by one that shows this one.
+        var awaited = recordsCreated
+            ? await seen.AsNoTracking()
+                .Where(x => x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked
+                    && db.ChannelOffers.Any(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.VariantId == x.VariantId && offer.LastSentSalePrice == null && offer.LastPriceHash == null))
+                .Select(x => new { x.VariantId, x.ExternalId }).ToListAsync(cancellationToken)
+            : [];
+        await using var transaction = awaited.Count > 0 && db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         await seen
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.LastSeenAt, now)
@@ -83,6 +96,9 @@ internal sealed class VariantLinkBookkeeping(
                 .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? now : x.HealthChangedAt)
                 .SetProperty(x => x.HealthReason, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? null : x.HealthReason)
                 .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked ? MarketplaceVariantLinkHealth.Unlinked : null), cancellationToken);
+        if (awaited.Count > 0)
+            await CreatedOfferPrices.RecordSeenAsync(db, tenantId, connectionId, [.. awaited.Select(x => CreatedOfferPrices.Listed(x.VariantId, x.ExternalId, page))], cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 
     // The links whose code (their id, or the marketplace stock code or barcode beside it) is on the page; null when the page names none.

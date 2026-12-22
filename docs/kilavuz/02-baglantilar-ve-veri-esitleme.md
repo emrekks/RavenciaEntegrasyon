@@ -44,14 +44,18 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve karşı tarafa
   çağrı gitmez (`IntegrationRuntimePolicy.cs` › `AllowsManualWrite`). Anahtarlar açıkken test ortamına özgü davranış değişmez
   (test adresleri, ithal edilmiş tekliflerden fiyat-stok yükleme, test siparişi, sertifikasyon akışı).
-- **Trendyol webhook kaydı da dış yazmaya bağlıdır** (sahip kararı, 11 Aralık 2026). Webhook'u Aç / Kapat, Pasife Al ve
-  aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi ve eski kayıt temizliği Trendyol'a ancak
+- **Trendyol ve Shopify webhook kaydı da dış yazmaya bağlıdır** (Trendyol için sahip kararı, 11 Aralık 2026; Shopify'da genel
+  dış yazma kuralı): dış yazma kapalıyken webhook kaydı açılmaz, değiştirilmez, kaldırılmaz. Webhook'u Aç / Kapat, Pasife Al ve
+  aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi (Shopify'da eksik aboneliği yeniden kurması) ve eski kayıt temizliği pazaryerine ancak
   iki anahtar da açıkken gider. Kapalıyken düğmeler `EXTERNAL_WRITES_DISABLED` ile reddedilir ("dış yazma kapalı olduğu için
-  webhook Trendyol'da açılmadı / kapatılmadı"); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
-  anahtar açılınca saatte bir yeniden dener. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
-  **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de Trendyol'dan kaldırılır, yoksa Trendyol sahipsiz
-  adrese bildirim göndermeye devam eder. Bildirim almak ve Trendyol'daki listeyi okumak yazma sayılmaz
-  (`InstantNotificationService.cs` › `TrendyolWebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
+  webhook Trendyol'da / Shopify'da açılmadı / kapatılmadı"; metin kapalı olanın sunucu anahtarı mı bağlantı anahtarı mı olduğunu
+  söyler, sunucununki Entegrasyonlar'dan açılamaz); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
+  anahtar açılınca saatte bir yeniden dener; not, webhook açılınca ya da pazaryerinde
+  açık görülünce, Trendyol'da kayıt hiç bulunmayınca, webhook kapatılınca, bağlantı pasife alınınca ya da silinince kapanır. Anahtar
+  açıkken pazaryeri açmayı kabul etmezse not pazaryerinin nedenini yazar. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
+  **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de pazaryerinden kaldırılır, yoksa pazaryeri sahipsiz
+  adrese bildirim göndermeye devam eder. Bildirim almak ve pazaryerindeki listeyi okumak yazma sayılmaz
+  (`InstantNotificationService.cs` › `WebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
 
 **Bağlantı durumları** (iç ad → ekranda):
 
@@ -60,7 +64,7 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 | `DRAFT` | **Test Edilmedi** | Yeni oluşturuldu ya da kimlik/User-Agent değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `UpdateAsync`, `RotateCredentialAsync`). Okuma yapmaz. |
 | `VERIFIED` | **Bağlı, Aktifleştirilmedi** | Bağlantı testi geçti. Okur, ama canlı ortamda pazaryerine yazmaz; canlı ortamda menüde **Bağlantıyı Aktifleştir** çıkar (`IntegrationPages.tsx` › `ReferenceConnectionCard`). |
 | `ACTIVE` | **Bağlı ve Aktif** | Etkinleştirildi. Şart: başarılı test **ve** pasife alındıktan sonra yeni bir test (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
-| `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
+| `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa dış yazma açıkken yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
 | `HIDDEN` | Veriler Gizli | Ayarlar'daki veri görünürlüğü; doğrudan etkinleştirilemez (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
 | `DELETED` | listede yok | **Bağlantıyı Sil** sonrası; ayarları ve satırı hemen ardından kaldırılır (2.7). |
 
@@ -105,7 +109,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   görünür; arkasından kendiliğinden ikinci bir deneme çalışmaz (kendiliğinden yeniden test yalnız yukarıdaki 15 dk / 1 sa / 6 sa merdiveniyle gelir).
   Worker'ın okuma amaçlı ikinci çağrısı yalnız istek testi bitiremezse olur: sunucu kapanır, süre sınırı dolar ya da işlemci beklenmedik bir istisna atarsa.
 - **Aynı bağlantıda iki test:** art arda iki tık iki ayrı testtir (her istek kendi işini açar). Biri sürerken gelen ikinci istek "Bu bağlantıda aynı
-  türde başka bir işlem sürüyor" cevabını alır, pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
+  türde başka bir işlem sürüyor; test çalıştırılmadı" cevabını alır (ekranda **Bağlantı Testi Yapılmadı** uyarısı, "erişilemedi" denmez), pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
 - **Worker ile çift çalışma yok:** iş hiçbir an sırada çalıştırılabilir durmaz (satır baştan istek tarafından kiralıdır; sıraya düşen iş Worker'ı hemen
   uyandırır, o yüzden böyle açılmaz). Worker testi kapıp sonucu ekrandan saklayamaz. Kimlik reddinden doğan 5 dakikalık kota beklemesi
   kullanıcının tıkını engellemez ve bu testler böyle bir bekleme bırakmaz.
@@ -115,7 +119,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
 - **Kimlik bilgisi kaydı da aynı testi bir iş olarak çalıştırır** (`ConnectionCredentialSave.cs` › `SaveAsync`): yeni anahtarlar bir işlemde saklanıp aynı işlemde test edilir (eskisi gibi:
-  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
+  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır; bağlantıda başka bir işlem sürdüğü için test yapılamadıysa cevap pazaryerine sorulmadığını ve neyin kaydedilip kaydedilmediğini söyler), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
   İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
   gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
   - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)
@@ -389,6 +393,7 @@ Ortak kurallar:
 - **Soru, finans, referans akışı ve etiket API'si yok.**
 - Webhook konuları: orders/create, updated, cancelled, fulfilled, partially_fulfilled, refunds/create, products/delete
   (`ShopifyHttpClient.Webhooks.cs` › `WebhookTopics`); 8 ardışık hata aboneliği siler.
+- Sipariş CSV'si (Siparişler › Shopify Siparişlerini Aktar): 4.1.
 
 **Trendyol E-Faturam** (fatura sağlayıcı; `.claude/skills/marketplace-docs/efaturam.md`): pazaryeri değildir; okuma akışı, Veri Eşitleme ve Tam
 Sıfırlama yok. Kalan kontör okunamaz; yetersiz bakiye yalnız fatura oluştururken hata olarak görünür (`.claude/skills/marketplace-docs/efaturam.md` › "Remaining credit").
@@ -435,7 +440,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Hiçbir şey yazılmaz: sonraki katalog okuması ilanı görüp satışta okuyunca bir sonraki gönderim onu yine taşır (sahibin kaldırdığı bağ
   yalnız onun işlemiyle döner). İstisna: Satışa Aç, arşivdeki ilanın borçlu olduğu fiyat ve stoğu arşivden çıkarmadan önce gönderir
   (`PriceInventoryJobPayload.SaleOpening`). "Ürün bulunamadı" reddi varyant başına salt okunur tekil sorgu kuyruğa koyar (yayını süren
-  varyant sorulmaz); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
+  varyant bu sorguya girmez, onu kendi onay kontrolü sorar: 3.13); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
   gönderdi, hepsi "ürün bulunamadı" ile döndü (24'ü sahibin Trendyol'dan kaldırdığı MZ048, 7'si arşivde); bu satırların hiçbiri artık gitmez.
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
@@ -509,10 +514,21 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `FullStockReconcileRuns.cs` › `FirstEverPrice`; yalnız fiyat taşıyacak satıra uygulanır, Pazarama'da elindeki fiyattan farklıysa).
   **İstisna PttAVM** (sahip, 3 Ara 2026): PttAVM fiyatsız stok almadığı ve stok güvenliği önce geldiği için Bekleyenler gönderimi
   PttAVM'de fiyat tutmaz; ürün bütünüyle, fiyatıyla gider (gece çalışmasının PttAVM kuralı değişmedi). Tutulan fiyatlar
-  zilde bağlantı başına tek bildirimle görünür ("N teklifin fiyatı ilk gönderim için onayınızı bekliyor"; aynı küme bir
-  daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
+  zilde bağlantı başına tek bildirimle görünür ("N teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden
+  gönderilmez, …"; bildirim nasıl gideceğini de yazar: ürünün panelde fiyatı değişince ya da mağazanın hepsini gönderen Tam Gönderim'le; aynı küme bir daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
   bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
   (`PriceStockService.cs` › `ReconcileStock`; `TrendyolWriteComposers.cs` › `PriceInventoryComposer`).
+  **Panelden yayınlanan ürünün fiyatı ilk kez gidecek fiyat sayılmaz** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
+  içinde alır; pazaryeri varyantı kabul edip yayına alınca o istekteki satış ve liste fiyatı (PttAVM'de stok hariç, ötekilerde
+  stok da) gönderilmiş sayılır, stok yine bir kez olağan yolla gider (`JobProcessing/CreatedOfferPrices.cs`,
+  `OfferWriteCreated.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
+  zaten bulunan barkod, yayından sonra fiyatı panelde değişen varyant, yayından sonra fiyatı gönderilmiş teklif. Pazarama toplu
+  sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır. Hepsiburada aralık dışı ya
+  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ürün doğrulama taraması ilanı aynı fiyatla
+  gösterince yazılır; varyant o taramadan önce yayında sayılmış olsa da (takip numarasıyla ya da beş dakikalık bakım geçişiyle) böyledir. Taramada
+  fiyat 0, başka ya da boşsa yazılmaz, sonraki tarama yeniden bakar. Ürün aktarımı hiçbir fiyatı gönderilmiş saymaz (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
+  ailesinin yanıtıdır: tek satırlık sonuç bütün renk ve bedenler için sayılır. Teklifin kaydı ile yazma modelinin satırı birlikte
+  yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat tutulmaya devam eder.
 - **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
   tekliflerinin stoğunu, imlerine bakmadan, geçerli fiyatla birlikte gönderir; turlar hâlinde (her tur bir
   `STOCK_RECONCILIATION` işi, İşlem Takibi'nde "Stok ve Fiyat Kontrolü Turu") normal fiyat-stok gönderim hattından
@@ -626,15 +642,17 @@ _Son doğrulama: 9 Aralık 2026._
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
   webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
-- **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
+- **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
-  (**Webhook'u Aç**'ın çağrısıyla; Shopify'da aynı imza anahtarıyla) yeniden açar ve etkinleştirme açılışı aradaki siparişleri
-  okur. **Hepsiburada**'da kayıt elle yapıldığı için panelden kapatılmaz: pasifken gelen bildirimler işlenmez, bağlantı
+  (**Webhook'u Aç**'ın çağrısıyla; Shopify'da aynı imza anahtarıyla) yeniden açar. Dış yazma
+  kapalıysa ikisi de pazaryerine gitmez: kayıt orada olduğu gibi kalır, pasifken gelen bildirimler işlenmez, ekran notla uyarır.
+  Etkinleştirme açılışı her durumda aradaki siparişleri okur. **Hepsiburada**'da kayıt elle yapıldığı için panelden kapatılmaz: pasifken gelen bildirimler işlenmez, bağlantı
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`;
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
   saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`;
-  `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
+  `MarketplaceConnectionContracts.cs` › `WebhookNotice`). Bildirimin başlığı bağlantının gerçek durumundan ve `WebhookNoticeCode`'dan
+  gelir (`integration-helpers.ts` › `connectionActiveFeedback`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
   elle yapıldığı için panelden kaldırılamaz, notu aynı şekilde söyler (`OperationalDataMaintenanceService.cs` ›

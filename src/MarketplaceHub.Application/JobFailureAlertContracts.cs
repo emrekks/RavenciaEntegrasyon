@@ -116,8 +116,8 @@ public static class JobFailureAlertPolicy
     public static string Reason(string? errorCode, string? errorSummary)
     {
         if (errorCode is not null && JobErrorMessages.Messages.TryGetValue(errorCode.Trim(), out var known)) return known;
-        var summary = errorSummary?.Trim();
-        if (!string.IsNullOrEmpty(summary)) return summary.Length > 300 ? summary[..300] : summary;
+        var summary = VariantIssueText.Compact(errorSummary?.Trim());
+        if (!string.IsNullOrEmpty(summary)) return VariantIssueText.Shorten(summary, 300);
         return string.IsNullOrWhiteSpace(errorCode) ? "Neden kaydedilmedi" : errorCode.Trim();
     }
 

@@ -20,13 +20,21 @@ public sealed class InstantOrderReadRunner(AppDbContext db, IJobLeaseService lea
     // The dedup key's prefix of these jobs (InlineJobKeys: the health readers leave jobs with it out).
     internal const string KeyPrefix = InlineJobKeys.InstantOrderRead;
 
+    // What a busy store answers this click. The processor's own sentence says the read waits its turn, which is true of a queued job;
+    // this one is cancelled (InlineJobRunner) and nothing runs it again.
+    internal const string BusySummary = "Bu mağazada başka bir sipariş işlemi sürüyor; sipariş yenilenmedi ve işleme alınmadı. Süren işlem bitince yeniden deneyin.";
+
     public async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
         await new InlineJobRunner(db, leases, timeProvider).RunAsync(
             new IntegrationJobRequest(tenantId, connectionId, jobType, payloadJson, $"{KeyPrefix}{connectionId:N}:{Guid.NewGuid():N}", correlationId, timeProvider.GetUtcNow())
             {
                 Priority = JobPriorityPolicy.ForUser(jobType)
             },
-            leased => processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken),
+            async leased =>
+            {
+                var result = await processor.ProcessAsync(leased.TenantId, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
+                return result is { ErrorCode: "TARGETED_ORDER_SYNC_BUSY", RefundAttempt: true } ? result with { ErrorSummary = BusySummary } : result;
+            },
             cancellationToken,
             // The keys saved for the store are masked in the error text the job keeps (InlineRunSecrets).
             await InlineRunSecrets.ForRunAsync(db, protection, logger, tenantId, connectionId, null, cancellationToken));

@@ -664,12 +664,12 @@ internal sealed partial class PriceStockService(
     // Variants a send left out because Hepsiburada has not shown their listing yet: one open issue per connection names
     // them ("onay bekliyor"), resolved once a send leaves none out.
     internal static string ListingPendingNote(IReadOnlyList<string> skus) =>
-        $"Hepsiburada: {skus.Count:N0} varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: {string.Join(", ", skus.Distinct(StringComparer.Ordinal).Take(20))}.";
+        VariantIssueText.ListingPending(skus.Count, skus);
 
     private async Task RecordListingPendingAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> skus, bool wholeConnection, CancellationToken cancellationToken)
     {
         var key = $"hepsiburada-listing-pending:{connectionId:N}";
-        if (skus.Count > 0) await RecordIssue(tenantId, key, "HEPSIBURADA_LISTING_PENDING", ListingPendingNote(skus), cancellationToken);
+        if (skus.Count > 0) await RecordIssue(tenantId, key, VariantIssueText.ListingPendingCode, ListingPendingNote(skus), cancellationToken);
         else if (wholeConnection && await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == key && x.Status == IssueStatus.Open, cancellationToken))
             await ResolveIssue(tenantId, key, cancellationToken);
     }

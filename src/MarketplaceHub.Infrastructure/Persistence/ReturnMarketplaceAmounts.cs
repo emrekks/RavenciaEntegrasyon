@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -169,12 +169,8 @@ public static class ReturnMarketplaceAmounts
     }
 
 
-    private static decimal? Number(JsonElement element, string name)
-    {
-        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return null;
-        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)) return number;
-        return value.ValueKind == JsonValueKind.String && decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
-    }
+    // RemoteJson's rule: text with a comma is unknown ("129,90" is never 12990).
+    private static decimal? Number(JsonElement element, string name) => RemoteJson.Decimal(element, name);
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String or JsonValueKind.Number

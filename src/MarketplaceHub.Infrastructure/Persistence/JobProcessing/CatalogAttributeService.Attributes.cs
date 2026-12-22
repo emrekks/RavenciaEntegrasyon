@@ -429,7 +429,7 @@ internal sealed partial class CatalogAttributeService
             }
             else if (mapped.Remote.AllowsCustomValue == true)
             {
-                if (mapped.Definition.DataType == AttributeDataType.Number && decimal.TryParse(pair.Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var number)) numberValue = number;
+                if (mapped.Definition.DataType == AttributeDataType.Number && RemoteNumberText.DotDecimal(pair.Value) is { } number) numberValue = number;
                 else if (mapped.Definition.DataType == AttributeDataType.Boolean && bool.TryParse(pair.Value, out var boolean)) booleanValue = boolean;
                 else textValue = Short(pair.Value, 320);
             }

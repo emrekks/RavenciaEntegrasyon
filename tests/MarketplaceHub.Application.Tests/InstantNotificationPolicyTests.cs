@@ -87,6 +87,21 @@ public sealed class InstantNotificationPolicyTests
         Assert.Equal(expected, InstantNotificationService.RegisteredState(remote, lastReceivedAt, healthy));
     }
 
+    // The screen titles a note by its code: only Hepsiburada's, registered by hand, is no warning.
+    [Fact]
+    public void AWebhookNoteCarriesWhatHappened()
+    {
+        Assert.Null(InstantNotificationTexts.NoticeCode(true, null));
+        Assert.Equal(WebhookNoticeCodes.ByHand, InstantNotificationTexts.NoticeCode(false, InstantNotificationService.HepsiburadaPauseNote));
+        foreach (var platform in new[] { "Trendyol", "Shopify" })
+            foreach (var closed in new[] { InstantNotificationTexts.ServerSwitch, InstantNotificationTexts.ConnectionSwitch })
+            {
+                Assert.Equal(WebhookNoticeCodes.NotClosed, InstantNotificationTexts.NoticeCode(false, InstantNotificationTexts.NotPaused(platform, platform == "Trendyol", closed)));
+                Assert.Equal(WebhookNoticeCodes.NotOpened, InstantNotificationTexts.NoticeCode(true, InstantNotificationTexts.NotResumed(platform, null, closed)));
+                Assert.Equal(WebhookNoticeCodes.NotOpened, InstantNotificationTexts.NoticeCode(true, InstantNotificationTexts.NotReopened(platform, missing: true, retried: true, closed)));
+            }
+    }
+
     [Fact]
     public void RegisteredWebhookMessagesNameTheirOwnMarketplace()
     {
@@ -97,6 +112,15 @@ public sealed class InstantNotificationPolicyTests
         Assert.Contains("3 dakikada", InstantNotificationService.RegisteredMessage("TRENDYOL", "QUIET", healthy: false, 3));
         Assert.DoesNotContain("düzenli geliyor", InstantNotificationService.RegisteredMessage("TRENDYOL", "WAITING", healthy: true, 8));
         Assert.Contains("düzenli geliyor", InstantNotificationService.RegisteredMessage("TRENDYOL", "ACTIVE", healthy: true, 8));
+        // With the external writes off nothing is promised that the panel will not do.
+        foreach (var platform in new[] { "TRENDYOL", "SHOPIFY" })
+            foreach (var state in new[] { "MISSING", "PASSIVE" })
+            {
+                var message = InstantNotificationService.RegisteredMessage(platform, state, healthy: true, 8, InstantNotificationTexts.ConnectionSwitch);
+                Assert.Contains("dış yazma kapalı olduğu için panel yeniden açmıyor", message);
+                Assert.DoesNotContain("bir saat içinde", message);
+            }
+        Assert.Contains("bir saat içinde", InstantNotificationService.RegisteredMessage("SHOPIFY", "PASSIVE", healthy: true, 8));
     }
 
     [Theory]

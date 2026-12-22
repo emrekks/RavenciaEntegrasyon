@@ -169,7 +169,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <li><strong>Adres:</strong> {data.endpoint}</li>
         <li><strong>Olaylar:</strong> sipariş oluşturuldu, güncellendi, iptal edildi, gönderildi, kısmen gönderildi ve para iadesi</li>
         <li>Bildirim yalnız hangi siparişin değiştiğini söyler; panel o siparişi mevcut Shopify bağlantısıyla yeniden okur.</li>
-        <li>Shopify başarısız gönderimlerden sonra bir aboneliği kaldırırsa panel bir saat içinde yeniden oluşturur.</li>
+        <li>Shopify başarısız gönderimlerden sonra bir aboneliği kaldırırsa panel dış yazma açıkken bir saat içinde yeniden oluşturur.</li>
       </ul>
       <label className="instant-notifications-secret">
         <FieldLabel text="Uygulama Gizli Anahtarı (İsteğe Bağlı)"
@@ -199,7 +199,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <li><strong>Adres:</strong> {data.endpoint}</li>
         <li><strong>Olaylar:</strong> tüm sipariş durumları (oluşturuldu, hazırlanıyor, faturalandı, kargoda, teslim edildi, teslim edilemedi, iptal, iade ve diğerleri)</li>
         <li><strong>Ülkeler:</strong> tüm vitrinler (Türkiye ve yurt dışı)</li>
-        <li>Trendyol bildirimleri durdurursa (örneğin sunucu kapalıyken) panel bir saat içinde yeniden açar; aradaki değişiklikler düzenli kontrolle alınır.</li>
+        <li>Trendyol bildirimleri durdurursa (örneğin sunucu kapalıyken) panel dış yazma açıkken bir saat içinde yeniden açar; aradaki değişiklikler düzenli kontrolle alınır.</li>
       </ul>
     </RrModal>}
     {

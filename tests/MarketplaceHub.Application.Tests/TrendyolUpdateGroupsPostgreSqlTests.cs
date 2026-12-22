@@ -208,7 +208,7 @@ public sealed class TrendyolUpdateGroupsPostgreSqlTests(PostgreSqlTenantIsolatio
             await db.IntegrationJobs.Where(x => x.Id == own.JobIds[0] || x.Id == foreign.JobIds[0]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, later));
 
         await using (var db = fixture.CreateContext())
-            await new ProductJobService(db, null!, null!, null!, fixture.TimeProvider, null!, null!, null!, null!, null, null!)
+            await new ProductJobService(db, null!, null!, null!, null!, fixture.TimeProvider, null!, null!, null!, null!, null, null!)
                 .WakeJobsAsync(own.TenantId, [own.JobIds[0], foreign.JobIds[0]], CancellationToken.None);
 
         await using var check = fixture.CreateContext();

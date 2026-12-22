@@ -294,12 +294,7 @@ public sealed class PttAvmRestReadProbe(
         _ => null
     };
 
-    private static decimal? Number(JsonElement element, string name) => Property(element, name) switch
-    {
-        { ValueKind: JsonValueKind.Number } value when value.TryGetDecimal(out var number) => number,
-        { ValueKind: JsonValueKind.String } value when decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) => number,
-        _ => null
-    };
+    private static decimal? Number(JsonElement element, string name) => Property(element, name) is { } value ? RemoteJson.Decimal(value) : null;
 
     private static bool? Bool(JsonElement element, string name) => Property(element, name) switch
     {

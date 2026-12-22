@@ -48,6 +48,28 @@ internal static class ImportedApprovalStates
         return OwnStatuses.Contains(current) ? ImportedListingProfiles.UnknownState : current;
     }
 
+    // The nightly verification reads the same lists as an import, and no product import is scheduled: an imported card left waiting
+    // for approval would wait until someone starts one. Only products with such a waiting variant are read here, so a scan moves
+    // no other card; a card the panel sent something for, and whose send or check is still open, is that job's to settle.
+    public static async Task SettleWaitingAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
+    {
+        var waiting = await (from listing in db.ChannelListingVariants.AsNoTracking()
+                             join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
+                             join link in db.MarketplaceVariantLinks.AsNoTracking() on new { listing.TenantId, profile.ConnectionId, listing.VariantId } equals new { link.TenantId, link.ConnectionId, link.VariantId }
+                             where listing.TenantId == tenantId && profile.ConnectionId == connectionId && listing.ActualStatus == Pending
+                                 && profile.Source == ChannelListingProfileSource.MarketplaceImport && (profile.ActualStatus == Pending || profile.ActualStatus == PartialPending)
+                             select new { ProfileId = profile.Id, link.ExternalId, link.ExternalBarcode }).ToListAsync(cancellationToken);
+        if (waiting.Count == 0) return;
+        var openJobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)
+                && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate || x.JobType == MarketplaceJobTypes.ProductApprovalReconcile))
+            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
+        var held = openJobs.Select(PublicationJobSupersession.ProfileIdOf).ToHashSet();
+        var codes = waiting.Where(x => !held.Contains(x.ProfileId)).SelectMany(x => new[] { x.ExternalId, x.ExternalBarcode }).Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!).ToHashSet(StringComparer.Ordinal);
+        var named = snapshots.Where(snapshot => snapshot.Variants.Any(variant => codes.Contains(variant.ExternalVariantId.Trim()) || variant.Barcode is { } barcode && codes.Contains(barcode.Trim()))).ToList();
+        if (named.Count > 0) await ApplyAsync(db, tenantId, connectionId, named, cancellationToken);
+    }
+
     public static async Task ApplyAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken)
     {
         // code (variant id or barcode) -> (listing status or null for approved, reason)

@@ -220,6 +220,7 @@ function ProblemRow({
       <span className="md-err pb-what">
         <b>{problemSubject(problem)}</b>
         <span>{problem.headline}</span>
+        {problem.nextStep && <span>{problem.nextStep}</span>}
         <small><span className="pb-kind">{problemKindName(problem.kind)}: </span>{problemSpan(problem, Date.now())}{problem.errorCode ? `, ${problem.errorCode}` : ''}</small>
       </span>
     </td>
