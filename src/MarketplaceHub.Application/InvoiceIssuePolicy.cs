@@ -133,34 +133,34 @@ public static class InvoiceIssuePolicy
 
     // Where each marketplace reports a line's VAT rate inside the raw line JSON the order line keeps (alternatives,
     // each a property path). A step that meets a list (Shopify's taxLines) needs every item of a non-empty list to
-    // report the rest of the path.
-    private static string[][]? VatRatePaths(string? platformCode) => platformCode switch
+    // report the rest of the path. Read: how the platform's mapper reads a rate written as text.
+    private static (string[][] Paths, Func<string?, decimal?> Read)? VatRateSource(string? platformCode) => platformCode switch
     {
-        PlatformCodes.Trendyol or PlatformCodes.N11 => [["vatRate"]],
-        PlatformCodes.Hepsiburada => [["vatRate"], ["VatRate"]],
-        PlatformCodes.Pazarama => [["product", "vatRate"]],
-        PlatformCodes.PttAvm => [["KdvOrani"]],
-        PlatformCodes.Shopify => [["taxLines", "rate"]],
+        PlatformCodes.Trendyol or PlatformCodes.N11 => ([["vatRate"]], RemoteNumberText.DotDecimal),
+        PlatformCodes.Hepsiburada => ([["vatRate"], ["VatRate"]], text => RemoteNumberText.DotDecimal(text) ?? RemoteNumberText.TurkishMoney(text)),
+        PlatformCodes.Pazarama => ([["product", "vatRate"]], RemoteNumberText.DotDecimal),
+        PlatformCodes.PttAvm => ([["KdvOrani"]], RemoteNumberText.DotDecimal),
+        PlatformCodes.Shopify => ([["taxLines", "rate"]], RemoteNumberText.PlainDecimal),
         _ => null
     };
 
     /// <summary>
     /// True when the marketplace did not report the line's VAT rate. Order lines keep their raw JSON; a line whose
-    /// JSON has no numeric rate was kept with an inferred rate (Trendyol, G30), with 0, or with the rate an earlier
+    /// JSON has no rate its mapper can read (RemoteNumberText: "20,00" as text is none) was kept with an inferred rate (Trendyol, G30), with 0, or with the rate an earlier
     /// read reported (T-2), none of which may reach a fiscal invoice. A line without a raw snapshot, with an empty one
     /// or with one that cannot be read says nothing about its rate either: unknown too. A Shopify line reports its rate
     /// in the taxLines list: an empty list or a tax line without a numeric rate is unknown as well.
     /// </summary>
     public static bool IsLineVatRateUnknown(string? platformCode, string? lineSourceSnapshotJson)
     {
-        if (VatRatePaths(platformCode) is not { } paths) return false;
+        if (VatRateSource(platformCode) is not { } source) return false;
         if (string.IsNullOrWhiteSpace(lineSourceSnapshotJson)) return true;
         try
         {
             using var document = JsonDocument.Parse(lineSourceSnapshotJson);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return true;
-            return !paths.Any(path => IsReportedRate(root, path));
+            return !source.Paths.Any(path => IsReportedRate(source.Read, root, path));
         }
         catch (JsonException)
         {
@@ -168,7 +168,7 @@ public static class InvoiceIssuePolicy
         }
     }
 
-    private static bool IsReportedRate(JsonElement element, string[] path, int step = 0)
+    private static bool IsReportedRate(Func<string?, decimal?> read, JsonElement element, string[] path, int step = 0)
     {
         var vatRate = element;
         for (var index = step; index < path.Length; index++)
@@ -176,14 +176,14 @@ public static class InvoiceIssuePolicy
             if (vatRate.ValueKind == JsonValueKind.Array)
             {
                 var next = index;
-                return vatRate.GetArrayLength() > 0 && vatRate.EnumerateArray().All(item => IsReportedRate(item, path, next));
+                return vatRate.GetArrayLength() > 0 && vatRate.EnumerateArray().All(item => IsReportedRate(read, item, path, next));
             }
             if (vatRate.ValueKind != JsonValueKind.Object || !vatRate.TryGetProperty(path[index], out vatRate)) return false;
         }
         return vatRate.ValueKind switch
         {
-            JsonValueKind.Number => true,
-            JsonValueKind.String => decimal.TryParse(vatRate.GetString(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _),
+            JsonValueKind.Number => vatRate.TryGetDecimal(out _),
+            JsonValueKind.String => read(vatRate.GetString()) is not null,
             _ => false
         };
     }

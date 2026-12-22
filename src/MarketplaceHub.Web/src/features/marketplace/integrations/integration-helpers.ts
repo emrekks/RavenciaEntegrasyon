@@ -211,6 +211,10 @@ export function connectionTestFeedback(platformName: string, result: { succeeded
     }
   }
   const reason = result.errorSummary?.trim()
+  // The store was not asked: another job holds the connection and this test was cancelled, so nothing is known about its access.
+  if (result.errorCode === 'CONNECTION_OPERATION_BUSY') {
+    return { kind: 'warning' as const, title: 'Bağlantı Testi Yapılmadı', message: reason || 'Bu bağlantıda başka bir işlem sürüyor. Süren işlem bitince yeniden deneyin.', context }
+  }
   return { kind: 'error' as const, title: 'Bağlantı Testi Başarısız', message: reason ? `${platformName} mağazasına erişilemedi: ${reason}` : `${platformName} mağazasına erişilemedi. Kimlik bilgilerini ve mağaza kimliğini kontrol edin.`, context }
 }
 

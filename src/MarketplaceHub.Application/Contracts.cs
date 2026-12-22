@@ -20,7 +20,8 @@ public interface IPrivateFileStorage
     Task<StagedSweepResult> SweepStagedAsync(DateTimeOffset olderThan, Func<string, CancellationToken, Task<bool>> isReferenced, CancellationToken cancellationToken) =>
         Task.FromResult(new StagedSweepResult(0, 0, 0));
     Task<Stream> OpenReadAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken);
-    // Removes a stored file of the tenant; false when it was already gone.
+    // Removes a stored file of the tenant; false when it was already gone. Returning at all means the file is not there any more: a
+    // file that cannot be deleted, or a folder that cannot be looked into or is not there (another, empty volume), throws.
     Task<bool> DeleteAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken);
 }
 

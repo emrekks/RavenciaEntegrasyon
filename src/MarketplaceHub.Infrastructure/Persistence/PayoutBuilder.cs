@@ -625,9 +625,8 @@ internal static class PayoutBuilder
     // 209.08 to the kuruş): per payout,
     // - cargo: every shipped package and every returned one at the parcel's tariff (98.34 TL for 0-2 desi; a heavier
     //   parcel or another carrier is dearer, 106.76-128.64 TL), unless the order's cargo is billed already;
-    // - platform service fee: 13.19 TL a package, 5.99 TL a same-day ("Bugün Kargoda", fastDeliveryType SameDayShipping)
-    //   package on Türkiye-Körfez (live payouts of Nov-Dec 2026, ReportCosts.SameDayPlatformServiceFeePerOrder); 10.99 TL
-    //   every package on Azerbaycan;
+    // - platform service fee: 13.19 TL a package, 5.99 TL a "Bugün Kargoda" package of the Türkiye storefront handed
+    //   over on its order day (TrendyolPlatformFee, the rule the reports use too); 10.99 TL every package on Azerbaycan;
     // - international service fee: 6 % of the micro-export storefronts' sales net of discounts (Gulf, Azerbaycan);
     // - withholding tax (Law 7524): 1 % of the domestic sales net of discounts and returns without their VAT, 1 % of the
     //   Gulf sales (no VAT); none on Azerbaycan.
@@ -646,6 +645,13 @@ internal static class PayoutBuilder
         var sales = settlements.Where(row => row.Category == MarketplaceFinanceCategories.Sale).GroupBy(Package).Select(group => group.First()).ToList();
         var returns = settlements.Where(row => row.Category == MarketplaceFinanceCategories.Return).GroupBy(Package).Select(group => group.First()).ToList();
         var result = new List<PayoutEstimateView>();
+        // The packages by their platform fee, the dearer first (TrendyolPlatformFee).
+        void AddPlatformFees(IEnumerable<PayoutRow> packages)
+        {
+            TrendyolSameDay SameDay(PayoutRow row) => row.OrderNumber is not null && forecast.FeeMarks?.GetValueOrDefault((connection, row.OrderNumber)) is { } mark ? mark.Of(row.ShipmentPackageId) : TrendyolSameDay.Unmarked;
+            foreach (var tariff in packages.GroupBy(row => TrendyolPlatformFee.PerPackage(SameDay(row), azerbaijan)).OrderByDescending(group => group.Key))
+                result.Add(new("PLATFORM_FEE", tariff.Count(), tariff.Count() * tariff.Key, tariff.Key));
+        }
 
         // Avrupa (live payouts of 28 Sep and 26 Oct 2026): its parcels' cargo and platform fee are billed through the month,
         // with the Türkiye payouts' deductions, a parcel's both on the same evening; the international fee (6 %) and
@@ -653,12 +659,13 @@ internal static class PayoutBuilder
         // micro-export return is billed as "Yurtdışı Operasyon Iade Bedeli").
         if (region == Europe)
         {
-            var unbilled = sales.Count(row => row.OrderNumber is null || !forecast.ShippingBilled.Contains((connection, row.OrderNumber)));
+            var open = sales.Where(row => row.OrderNumber is null || !forecast.ShippingBilled.Contains((connection, row.OrderNumber))).ToList();
+            var unbilled = open.Count;
             decimal? europeTariff = forecast.CargoTariff.TryGetValue(connection, out var europeKnown) ? europeKnown : null;
             if (unbilled > 0)
             {
                 result.Add(new("CARGO", unbilled, europeTariff is { } rate ? MoneyRounding.Round(unbilled * rate) : 0m, europeTariff));
-                result.Add(new("PLATFORM_FEE", unbilled, unbilled * ReportCosts.PlatformServiceFeePerOrder, ReportCosts.PlatformServiceFeePerOrder));
+                AddPlatformFees(open);
             }
             var europeNet = settlements.Sum(row => row.Credit - row.Debt);
             if (!invoices.Any(International))
@@ -676,16 +683,7 @@ internal static class PayoutBuilder
             if (shipped > 0) result.Add(new("CARGO", shipped, tariff is { } rate ? MoneyRounding.Round(shipped * rate) : 0m, tariff));
             if (returned > 0) result.Add(new("RETURN_CARGO", returned, tariff is { } rate2 ? MoneyRounding.Round(returned * rate2) : 0m, tariff));
         }
-        if (sales.Count > 0 && !invoices.Any(row => row.Category == MarketplaceFinanceCategories.ServiceFee && !International(row)))
-        {
-            var fee = azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder : ReportCosts.PlatformServiceFeePerOrder;
-            var sameDay = azerbaijan || forecast.SameDay is not { Count: > 0 } marked ? 0
-                : sales.Count(row => row.OrderNumber is not null && marked.Contains((connection, row.OrderNumber)));
-            var regular = sales.Count - sameDay;
-            if (regular > 0) result.Add(new("PLATFORM_FEE", regular, regular * fee, fee));
-            if (sameDay > 0)
-                result.Add(new("PLATFORM_FEE", sameDay, sameDay * ReportCosts.SameDayPlatformServiceFeePerOrder, ReportCosts.SameDayPlatformServiceFeePerOrder));
-        }
+        if (!invoices.Any(row => row.Category == MarketplaceFinanceCategories.ServiceFee && !International(row))) AddPlatformFees(sales);
         var abroad = settlements.Where(row => !Domestic(row)).ToList();
         var abroadNet = abroad.Sum(row => row.Credit - row.Debt);
         if (abroad.Count > 0 && !invoices.Any(International))

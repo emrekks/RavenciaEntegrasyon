@@ -56,6 +56,32 @@ public sealed class OrderLineVatRateTests
         Assert.Null(Assert.Single(Assert.Single(N11OrderMapper.Packages(page).Items).Lines).VatRate);
     }
 
+    // The mapper and the invoice gate judge the same text alike: a rate the mapper could not read is never invoiced as 0 (n11) or as the
+    // rate of the package's other line (Trendyol), but at the product card's, else not at all.
+    [Theory]
+    [InlineData("20,00", null)]
+    [InlineData("20.00", 20.0)]
+    public void ARateWrittenAsTextIsInvoicedOnlyWhenTheMapperReadIt(string text, double? expected)
+    {
+        var n11 = Assert.Single(Assert.Single(N11OrderMapper.Packages($$"""
+            {"page":0,"totalPages":1,"content":[{
+              "orderNumber":"203872347999","id":"112999455244999",
+              "lines":[{"orderLineId":"L1","quantity":1,"productName":"Bluz","stockCode":"BLZ-1","price":100,"vatRate":"{{text}}","sellerInvoiceAmount":100,"totalSellerDiscountPrice":0}],
+              "packageHistories":[{"createdDate":1724274054460,"status":"Created"}],"lastModifiedDate":1724323386203,"shipmentPackageStatus":"Created"}]}
+            """).Items).Lines);
+        var trendyol = Assert.Single(MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping.TrendyolJsonMapper.Orders($$"""
+            {"content":[{"id":"pkg-1","orderNumber":"ord-1","orderDate":1760000000000,"currencyCode":"TRY","status":"Created","lastModifiedDate":1760000000000,"lines":[
+              {"lineId":"line-1","stockCode":"SKU-1","productName":"Ürün","quantity":1,"lineItemPrice":120,"vatRate":"{{text}}"},
+              {"lineId":"line-2","stockCode":"SKU-2","productName":"Ürün 2","quantity":1,"lineItemPrice":120,"vatRate":10}]}]}
+            """).Items).Lines[0];
+
+        foreach (var (platform, line) in new[] { ("N11", n11), ("TRENDYOL", trendyol) })
+        {
+            Assert.Equal((decimal?)expected, InvoiceIssuePolicy.ResolveLineVatRate(platform, line.SourceSnapshotJson, line.VatRate ?? 0m, null));
+            Assert.Equal((decimal?)expected ?? 1m, InvoiceIssuePolicy.ResolveLineVatRate(platform, line.SourceSnapshotJson, line.VatRate ?? 0m, 1m));
+        }
+    }
+
     [Fact]
     public void APazaramaItemWithoutVatRateLeavesTheRateUnknown()
     {
@@ -80,6 +106,16 @@ public sealed class OrderLineVatRateTests
     // n11: the package line.
     [InlineData("N11", """{"orderLineId":"1","price":100}""", true)]
     [InlineData("N11", """{"orderLineId":"1","vatRate":20}""", false)]
+    // A rate written as text counts only when the platform's mapper reads it (RemoteNumberText); "20,00" was stored as 0.
+    [InlineData("N11", """{"orderLineId":"1","vatRate":"20.00"}""", false)]
+    [InlineData("N11", """{"orderLineId":"1","vatRate":"20,00"}""", true)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":"20,00"}""", true)]
+    [InlineData("PAZARAMA", """{"orderItemId":"a1","product":{"vatRate":"20,00"}}""", true)]
+    [InlineData("PTTAVM", """{"LineItemId":"1","KdvOrani":"20,00"}""", true)]
+    [InlineData("SHOPIFY", """{"id":"1","taxLines":[{"rate":"0,2"}]}""", true)]
+    [InlineData("SHOPIFY", """{"id":"1","taxLines":[{"rate":"2e-1"}]}""", true)]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":"20,00"}""", false)]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":"2,000"}""", true)]
     // Pazarama: the item's product carries the rate.
     [InlineData("PAZARAMA", """{"orderItemId":"a1","product":{"name":"x"}}""", true)]
     [InlineData("PAZARAMA", """{"orderItemId":"a1","vatRate":10}""", true)]

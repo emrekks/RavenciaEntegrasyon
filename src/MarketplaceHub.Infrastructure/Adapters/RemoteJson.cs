@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Adapters;
 
@@ -13,16 +14,14 @@ namespace MarketplaceHub.Infrastructure.Adapters;
 // marketplace documents in the Turkish format (Hepsiburada's tr-TR listing prices) keep their own parser.
 internal static class RemoteJson
 {
-    private const NumberStyles DotDecimal = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite
-        | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
-
     internal static bool TryParseDecimal(string? text, out decimal value)
     {
-        value = 0;
-        return !string.IsNullOrWhiteSpace(text) && decimal.TryParse(text, DotDecimal, CultureInfo.InvariantCulture, out value);
+        var number = RemoteNumberText.DotDecimal(text);
+        value = number ?? 0;
+        return number is not null;
     }
 
-    internal static decimal? ParseDecimal(string? text) => TryParseDecimal(text, out var value) ? value : null;
+    internal static decimal? ParseDecimal(string? text) => RemoteNumberText.DotDecimal(text);
 
     // A JSON number, or a dot-decimal number written as text.
     internal static decimal? Decimal(JsonElement value) => value.ValueKind switch

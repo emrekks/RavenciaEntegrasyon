@@ -11,11 +11,20 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // housekeeping on purpose (no tenant filter, as the sweeps they call). A step on its own never needs the others.
 public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, ProductMediaArchiveStore archive, ProductMediaRenditions? renditions = null)
 {
+    internal static readonly TimeSpan StuckFileAge = TimeSpan.FromDays(3);
+
     public Task<int> MarkOrphanFilesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         FileAssetReferences.MarkOrphansAsync(db, now, cancellationToken);
 
-    public Task<int> PurgeFilesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        PurgedFileRetention.SweepAsync(db, storage, now, cancellationToken, renditions);
+    public async Task<int> PurgeFilesAsync(DateTimeOffset now, ILogger logger, CancellationToken cancellationToken)
+    {
+        var result = await PurgedFileRetention.SweepAsync(db, storage, logger, now, cancellationToken, renditions);
+        // A file that stays for days does not go by itself (a permission, a damaged disk): that is an error, not a passing fault.
+        if (result.Failed > 0)
+            logger.Log(result.FailedSince < now - StuckFileAge ? LogLevel.Error : LogLevel.Warning,
+                "Leftover sweep: {Failed} purged files could not be deleted and keep their rows; the longest waiting one was marked at {Since:u}. They are tried again on the next pass.", result.Failed, result.FailedSince);
+        return result.Purged;
+    }
 
     public Task<int> RemoveReplacedKeysAsync(CancellationToken cancellationToken) =>
         ConnectionLeftovers.RemoveRevokedCredentialsAsync(db, cancellationToken);
