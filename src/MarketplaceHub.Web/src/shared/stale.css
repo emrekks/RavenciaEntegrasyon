@@ -1,8 +1,8 @@
-/* A stale area (.is-stale-data, design-system.css) dims once: a button its lock (stale.ts) or its held pager switched off
+/* A stale area (.is-stale-data, design-system.css) dims once: a button its lock (stale.ts) or its pager switched off
    inside it is not dimmed a second time, and a held control does not offer the pointer. The pager's own rules
    (rr-components.css) are unlayered, so they read these two through variables. */
 @layer utilities {
-  .is-stale-data { --rr-pager-disabled-opacity: 1; }
-  .is-stale-data :is(button[data-stale-lock], .rr-pager button):disabled { opacity: 1; }
+  .is-stale-data .rr-pager { --rr-disabled-opacity: 1; }
+  .is-stale-data button[data-stale-lock]:disabled { opacity: 1; }
   .is-stale-data [aria-disabled="true"] { cursor: default; --rr-pager-cursor: default; }
 }

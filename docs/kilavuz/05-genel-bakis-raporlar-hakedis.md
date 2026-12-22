@@ -112,6 +112,9 @@ Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipari�
 Dönem, süzgeç ya da sayfa değişince Sipariş Kârlılığı, Hakediş ve Stok'ta yeni yanıt gelene kadar önceki rakamlar soluk
 durur, ayrıntı ve sayfa düğmeleri iş görmez; açık bir sipariş penceresi kendiliğinden kapanmaz ve listedeki güncel
 rakamları gösterir (`stale.ts` › `staleArea`).
+Satış raporundan çizilen sekmeler (Genel Bakış, Kârlılık, Ürünler, Operasyon, Müşteriler, Coğrafya) de dönem ya da
+platform değişince öyle soluk durur; CSV düğmeleri yeni rapor gelene kadar kapalıdır. Hakediş'te Pazaryeri "Hiçbiri"
+seçiliyken hiçbir tutar gösterilmez.
 
 **5.3.1 Raporlar › Genel Bakış (6 kart)**
 

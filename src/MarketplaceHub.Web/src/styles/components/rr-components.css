@@ -67,7 +67,7 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-btn.rr-solid { color: #fff; background: var(--rr-bad); border-color: var(--rr-bad); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-btn.rr-link { height: auto; padding: 0; color: var(--rr-violet); background: none; border: 0; font-size: 13px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-btn.rr-link:hover { text-decoration: underline; background: none; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-btn:disabled { opacity: .5; cursor: not-allowed; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-btn:disabled { opacity: var(--rr-disabled-opacity, .5); cursor: not-allowed; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-icon-btn { display: grid; width: 28px; height: 28px; place-items: center; color: var(--rr-muted); background: none; border: 0; border-radius: 7px; cursor: pointer; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-icon-btn:hover { color: var(--rr-ink); background: var(--rv-hover, var(--rr-raised)); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-count { display: inline-grid; min-width: 20px; height: 18px; place-items: center; padding: 0 5px; color: var(--rr-ink); background: var(--rr-line-strong); border-radius: 7px; font-size: 11px;
@@ -345,7 +345,7 @@ main .rr, .rr-layer {
 :is(main, .rr-layer) .rr.rr-pager .rr-pages > button.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent);
   border-color: color-mix(in srgb, var(--rr-primary) var(--rv-select-line), transparent); }
 :is(main, .rr-layer) .rr.rr-pager .rr-pages > button:hover:not(.rr-on, :disabled) { color: var(--rr-ink); }
-:is(main, .rr-layer) .rr.rr-pager .rr-pages > button:disabled:not(.rr-on) { background: none; opacity: var(--rr-pager-disabled-opacity, .4); cursor: default; }
+:is(main, .rr-layer) .rr.rr-pager .rr-pages > button:disabled:not(.rr-on) { background: none; opacity: var(--rr-disabled-opacity, .4); cursor: default; }
 :is(main, .rr-layer) .rr.rr-pager :is(.rr-pages > button, .rr-jump .rr-btn):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 @layer legacy { :is(main, .rr-layer) .rr.rr-pager .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rr-subtle); user-select: none; }
 :is(main, .rr-layer) .rr.rr-pager .rr-jump { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--rr-line); color: var(--rr-muted); white-space: nowrap; } }

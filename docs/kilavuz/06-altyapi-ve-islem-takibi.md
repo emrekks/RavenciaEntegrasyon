@@ -563,6 +563,9 @@ _Son doğrulama: 9 Aralık 2026._
 ## 6.10 İşlem Takibi sayfası
 _Son doğrulama: 9 Aralık 2026._
 
+Süzgeç, sekme ya da sayfa değişince yeni yanıt gelene kadar listelerde (ve pencerelerinde) önceki satırlar soluk durur
+(`stale.ts` › `staleArea`).
+
 - Ana sekmeler: **İşler**, **Loglar**, **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız Sahip ve Yönetici görür),
   **Bildirimler** (`operations/pages.tsx` › `mainTab`).
 - **İşler kategori sekmeleri** (`job-categories.ts` › `jobCategoryTabs`): Tüm İşlemler; Sipariş/Kargo (sipariş, paket, kargo, etiket,

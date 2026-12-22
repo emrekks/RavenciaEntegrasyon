@@ -176,17 +176,6 @@ function composer() {
 }
 
 describe('QuestionsPage workspace flows', () => {
-  it('dims the previous list and its count while another status is read', async () => {
-    await renderPage()
-    const list = () => container.querySelector('.qi-list')!
-    expect(list().classList.contains('is-stale-data')).toBe(false)
-    apiState.hold = 'status=ANSWERED'
-    chooseStatus('Cevaplananlar')
-    await settleWhileBusy(null, 2, 15)
-    expect(list().classList.contains('is-stale-data')).toBe(true)
-    expect(container.querySelector('.qi-foot')!.getAttribute('aria-busy')).toBe('true')
-  })
-
   it('shows the customer\'s earlier questions and their answers above the new question, oldest first', async () => {
     apiState.customerHistory = [
       { ...createQuestion(), id: 'q-before', status: 'ANSWERED', productName: 'Viskon elbise', questionText: 'Elbisenin boyu kaç?', createdAt: '2026-10-03T09:00:00Z', conversations: [{ author: 'customer', text: 'Elbisenin boyu kaç?', createdAt: '2026-10-03T09:00:00Z' }, { author: 'merchant', text: 'Boyu 120 cm.', createdAt: '2026-10-03T10:00:00Z' }] },
@@ -613,5 +602,18 @@ describe('QuestionsPage sync strip time', () => {
     expect(formatShortDate('2026-10-29T11:05:00Z', new Date('2026-10-29T12:00:00Z'))).toBe('29.10 14:05')
     // 31 December 22:30 UTC is already 1 January in Istanbul: a date of this year, shown without the year.
     expect(formatShortDate('2026-12-31T22:30:00Z', new Date('2027-01-02T09:00:00Z'))).toBe('01.01 01:30')
+  })
+})
+
+describe('QuestionsPage while another list is read', () => {
+  it('dims the previous list and its count while another status is read', async () => {
+    await renderPage()
+    const list = () => container.querySelector('.qi-list')!
+    expect(list().classList.contains('is-stale-data')).toBe(false)
+    apiState.hold = 'status=ANSWERED'
+    chooseStatus('Cevaplananlar')
+    await settleWhileBusy(null, 2, 15)
+    expect(list().classList.contains('is-stale-data')).toBe(true)
+    expect(container.querySelector('.qi-foot')!.getAttribute('aria-busy')).toBe('true')
   })
 })
