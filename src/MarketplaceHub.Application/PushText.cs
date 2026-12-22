@@ -59,11 +59,11 @@ public static class PushText
     // The error kinds and an unreadable order are fixed words: their notice names no number of its own.
     private static string Subject(string kind, PushCount count) => kind switch
     {
-        "NEW_ORDERS" => Numbered(count, "Yeni Sipariş"),
-        "CANCELLED_ORDERS" => Numbered(count, "Sipariş İptal Edildi"),
-        "JOB_ERRORS" => "İşlem Hatası",
-        "INVOICE_ERRORS" => "Fatura Hatası",
-        "ORDER_QUARANTINE" => "Okunamayan Sipariş",
+        PushKinds.NewOrders => Numbered(count, "Yeni Sipariş"),
+        PushKinds.CancelledOrders => Numbered(count, "Sipariş İptal Edildi"),
+        PushKinds.JobErrors => "İşlem Hatası",
+        PushKinds.InvoiceErrors => "Fatura Hatası",
+        PushKinds.OrderQuarantine => "Okunamayan Sipariş",
         _ => "Yeni Bildirim"
     };
 
