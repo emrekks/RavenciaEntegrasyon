@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the app for the booted iPhone simulator, starts it fresh and saves screenshots (.github/workflows/ios.yml, macOS only):
+# Builds the app, boots the iPhone simulator, starts the app fresh and saves screenshots (.github/workflows/ios.yml, macOS only):
 #   RAVENCIA_PANEL_URL=<address> bash scripts/simulator-screenshots.sh <simulator udid> <output folder> <page name> [<log line to wait for>]
 # Saves <page name>-launch.png right after the start and <page name>.png once a page has loaded after the given log line, with the
 # build output and the app's log beside them.
@@ -23,6 +23,9 @@ xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO \
   > "$build_log" 2>&1 || fail "The build failed:" "$build_log"
 
+# Booted after the build: a freshly booted simulator indexes for minutes and starves the compiler.
+echo "Booting"
+xcrun simctl bootstatus "$device" -b
 echo "Installing"
 xcrun simctl uninstall "$device" com.ravencia.panel || true
 xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimulator/App.app

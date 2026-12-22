@@ -30,7 +30,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,30 +46,30 @@ jobs:
         working-directory: mobile
         run: npm ci --ignore-scripts
 
-      - name: Boot an iPhone simulator
+      - name: Choose an iPhone simulator
         id: device
-        timeout-minutes: 10
+        timeout-minutes: 2
         run: |
           set -Eeuo pipefail
           xcodebuild -version
           udid="$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name == "iPhone 17")] | last | .udid // empty')"
           [[ -n "$udid" ]] || { echo "No iPhone 17 simulator on this image." >&2; xcrun simctl list devices available >&2; exit 1; }
-          xcrun simctl bootstatus "$udid" -b
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-
-      - name: Open the panel
-        timeout-minutes: 30
-        env:
-          UDID: ${{ steps.device.outputs.udid }}
-        run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
 
       # .invalid never resolves (RFC 2606), so the app shows its own page.
       - name: Open the app without a connection
-        timeout-minutes: 10
+        timeout-minutes: 12
         env:
           UDID: ${{ steps.device.outputs.udid }}
           RAVENCIA_PANEL_URL: https://panel.invalid
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" offline "failed provisional navigation"
+
+      # Last: the animated sign-in page is heavy for the simulator on a hosted runner.
+      - name: Open the panel
+        timeout-minutes: 7
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
 
       - name: Upload the screenshots
         if: always()
