@@ -1,17 +1,52 @@
 import Capacitor
 import WebKit
 
-/// The bridge view controller with the app's own plugin.
+/// The bridge view controller with the app's own plugin and the status bar that follows the page.
 final class RavenciaViewController: CAPBridgeViewController {
+    private var pageColor: NSKeyValueObservation?
+
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
         let configuration = super.webViewConfiguration(for: instanceConfiguration)
         // The panel opens some links with window.open() after an awaited request, when the tap no longer counts; iOS would drop
-        // those silently. Acceptable because only the panel's own origin is ever loaded in this web view.
+        // those silently. Acceptable because this web view only ever loads the panel's own origin and the app's own offline page.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         return configuration
     }
 
     override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(RavenciaShellPlugin())
+        guard let bridge, let webView else { return }
+        bridge.registerPluginInstance(RavenciaShellPlugin())
+        PushTaps.shared.router = bridge.notificationRouter
+
+        // WebKit blends this colour from the backgrounds of <html> and <body>, which the panel sets per theme (it has no theme-color).
+        pageColor = webView.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.matchStatusBar() }
+        }
+
+        let scripts = webView.configuration.userContentController
+        scripts.addUserScript(WKUserScript(source: Self.signInInset, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #if DEBUG
+        // For the simulator job (mobile/scripts/simulator-screenshots.sh): a script to run on the loaded page.
+        if let script = ProcessInfo.processInfo.environment["PANEL_SCRIPT"] {
+            scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        #endif
+    }
+
+    /// The panel's pages keep their content below the clock themselves (env(safe-area-inset-top)); only the sign-in page does not.
+    /// A constructed style sheet, because the panel's CSP refuses an added <style>.
+    private static let signInInset = """
+        (() => {
+          const sheet = new CSSStyleSheet()
+          sheet.replaceSync('html body .rv-auth-page { box-sizing: border-box; padding-top: env(safe-area-inset-top); }')
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+        })()
+        """
+
+    /// Dark text over a light page, light text over a dark one.
+    private func matchStatusBar() {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        guard let color = webView?.underPageBackgroundColor, color.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return }
+        setStatusBarStyle(0.299 * red + 0.587 * green + 0.114 * blue > 0.5 ? .darkContent : .lightContent)
     }
 }

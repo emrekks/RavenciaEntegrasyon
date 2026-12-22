@@ -9,9 +9,11 @@
     "capacitor:copy:after": "node scripts/write-panel-address.mjs"
   },
   "dependencies": {
+    "@capacitor/barcode-scanner": "4.0.1",
     "@capacitor/core": "9.2.0",
     "@capacitor/filesystem": "9.0.0",
     "@capacitor/ios": "9.2.0",
+    "@capacitor/push-notifications": "9.0.3",
     "@capacitor/share": "9.0.3"
   },
   "devDependencies": {

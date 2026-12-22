@@ -55,7 +55,10 @@ npm run check:bundle
 ## iOS uygulaması (`mobile/`)
 
 Canlı paneli açan Capacitor kabuğu; web kodu içermez. Yapılandırma `mobile/capacitor.config.ts`, Xcode projesi `mobile/ios/App`,
-yazdırma eklentisi `mobile/ios/App/App/RavenciaShellPlugin.swift` (web'den `RavenciaShell` adıyla `print()` ve `printHtml({ html })`).
+web'in `RavenciaShell` adıyla çağırdığı eklenti `mobile/ios/App/App/RavenciaShellPlugin.swift` (yazdırma, uygulama kilidi, simge sayısı,
+uygulamayı açan bildirim). Kilit ekranı `AppLock.swift`, bildirim dokunuşları `PushTaps.swift`, sayfaya uyan saat yazısı
+`RavenciaViewController.swift`. Barkod ve bildirim, resmî Capacitor eklentileridir. Yeni Swift dosyası `App.xcodeproj/project.pbxproj`'a da eklenir.
+Bildirim yetkisi `App.entitlements`'tadır: Debug `development`, Release `production`.
 
 ```bash
 cd mobile
@@ -65,7 +68,8 @@ npm run sync   # yapılandırmayı, bağlantı yok sayfasını ve eklentileri Xc
 
 Derleme macOS ve Xcode 27 ister; Mac yoksa `codex/ios-*` dalına push edilir, GitHub derler ve ekran görüntülerini saklar
 ([CI/CD ve Deploy](CI-CD-DEPLOY.md) "iOS Uygulaması"). Panel adresi `RAVENCIA_PANEL_URL` ile derleme anında değişir. Windows'ta `npm run sync`
-sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package.swift` elle değiştirilmez, `npm run sync` yazar.
+sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package.swift` elle değiştirilmez, `npm run sync` yazar; `Package.resolved` ile birlikte commit'lenir ve
+`iOS` iş akışının `archive` işi ikisinin güncel olduğunu denetler.
 
 ## Belgeler
 

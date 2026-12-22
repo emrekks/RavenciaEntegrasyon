@@ -1,15 +1,22 @@
 import Capacitor
 import UIKit
+import UserNotifications
 import WebKit
 
-/// Printing for the panel: `window.print()` does nothing in a WKWebView.
+/// What the panel asks of the app itself: printing (`window.print()` does nothing in a WKWebView), the app lock, and the parts of the
+/// phone notifications @capacitor/push-notifications does not have.
 @objc(RavenciaShellPlugin)
 final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "RavenciaShellPlugin"
     let jsName = "RavenciaShell"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "print", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "printHtml", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "lockStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setLock", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeLaunchPush", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pushEnvironment", returnType: CAPPluginReturnPromise)
     ]
 
     /// The document `printHtml` prints; kept until its print sheet closes, because the sheet draws its pages from it.
@@ -81,6 +88,58 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
             closed()
             call.reject("The print sheet could not be opened.")
         }
+    }
+
+    // MARK: The app lock
+
+    @objc func lockStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(AppLock.shared.status) }
+    }
+
+    /// Answers the state after the change; a cancelled prompt is no error.
+    @objc func setLock(_ call: CAPPluginCall) {
+        guard let enabled = call.getBool("enabled") else {
+            call.reject("enabled is required.")
+            return
+        }
+        DispatchQueue.main.async {
+            AppLock.shared.set(enabled) { call.resolve(AppLock.shared.status) }
+        }
+    }
+
+    // MARK: Notifications
+
+    @objc func setBadge(_ call: CAPPluginCall) {
+        guard let count = call.getInt("count"), count >= 0 else {
+            call.reject("count is required.")
+            return
+        }
+        UNUserNotificationCenter.current().setBadgeCount(count) { error in
+            if let error {
+                call.reject("The badge could not be set.", nil, error)
+            } else {
+                call.resolve()
+            }
+        }
+    }
+
+    @objc func takeLaunchPush(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let path = PushTaps.shared.takeLaunchPath() {
+                call.resolve(["href": path])
+            } else {
+                call.resolve(["href": NSNull()])
+            }
+        }
+    }
+
+    /// The APNs environment this build is signed for (APS_ENVIRONMENT in the project, App.entitlements).
+    @objc func pushEnvironment(_ call: CAPPluginCall) {
+        #if DEBUG
+        call.resolve(["value": "SANDBOX"])
+        #else
+        call.resolve(["value": "PRODUCTION"])
+        #endif
     }
 }
 

@@ -25,7 +25,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Ürün, iade ve belge alanlarına fotoğraf çekip ekleyebilmeniz için kamera kullanılır.</string>
+	<string>Ürün barkodunu okumak ve ürün, iade ve belge alanlarına fotoğraf eklemek için kamera kullanılır.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Uygulama kilidini açmak için Face ID kullanılır.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Görseli Fotoğraflar'a kaydetmek için izin gerekir.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ürün, iade ve belge alanlarına fotoğraf ekleyebilmeniz için fotoğraf arşivinize erişilir.</string>
 	<key>UIApplicationSceneManifest</key>
