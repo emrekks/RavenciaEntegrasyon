@@ -397,7 +397,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionStateView"
+                  "$ref": "#/components/schemas/SignInView"
                 }
               }
             }
@@ -56888,6 +56888,21 @@
             "format": "date-time"
           },
           "current": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SignInView": {
+        "required": [
+          "state",
+          "mustChangePassword"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "mustChangePassword": {
             "type": "boolean"
           }
         }

@@ -5760,6 +5760,11 @@ export type SignInSessionView = {
   current: boolean
 }
 
+export type SignInView = {
+  state: string
+  mustChangePassword: boolean
+}
+
 export type SizeChartGenerated = {
   url: string
   fileAssetId: string
@@ -9834,7 +9839,7 @@ export interface ApiOperations {
     }
     body: LoginRequest
     status: 200
-    response: SessionStateView
+    response: SignInView
     errorStatus: 400 | 422 | 429 | 500
   }
   postAuthLogout: {

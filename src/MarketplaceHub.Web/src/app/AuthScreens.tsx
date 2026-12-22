@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiRequestError, type Me, type TenantOption } from '../shared/api'
+import type { ApiAnswer } from '../shared/api/api-answer'
 import { queryKeys } from '../shared/api/query-keys'
 import { BrandSymbol } from '../shared/components/BrandSymbol'
 import { BrandWordmark } from '../shared/components/BrandWordmark'
@@ -14,7 +15,7 @@ import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
-import { offerPasswordToPhone, offerToSavePassword } from '../shared/save-password'
+import { offerPasswordToPhone, offerSignInPassword, offerToSavePassword } from '../shared/save-password'
 import { touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 
@@ -146,11 +147,9 @@ export function Login({ notice }: { notice?: string }) {
     const form = event.currentTarget
     const data = new FormData(form)
     try {
-      const { state } = await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
+      const answer = await api<ApiAnswer<'postAuthLogin'>>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
       offerToSavePassword(form)
-      // Also before the second factor: the server has accepted the password, and keeping it until the code is typed would hold it longer.
-      // Not a one-time password: the page that replaces it offers the new one.
-      if (state !== 'PASSWORD_CHANGE_REQUIRED') offerPasswordToPhone(email.trim(), String(data.get('password')))
+      offerSignInPassword(answer, email.trim(), String(data.get('password')))
       const currentUser = await api<Me>('/me')
       if (rememberMe) { writeStoredItem('ravencia.rememberedEmail', email.trim()); removeStoredItem('ravencia.rememberMe') }
       else { removeStoredItem('ravencia.rememberedEmail'); writeStoredItem('ravencia.rememberMe', '0') }

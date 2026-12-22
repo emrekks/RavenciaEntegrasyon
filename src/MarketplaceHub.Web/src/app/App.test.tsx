@@ -142,7 +142,7 @@ describe('signing in', () => {
     it.each(['ACTIVE', 'MFA_CHALLENGE'])('hands the accepted password over once (%s) and keeps it nowhere', async state => {
       // A refusal of the shell stays unseen.
       savePassword.mockRejectedValueOnce(new Error('no'))
-      const host = await signIn({ status: 200, body: { state } }, { status: 200, body: { ...active, state } })
+      const host = await signIn({ status: 200, body: { state, mustChangePassword: false } }, { status: 200, body: { ...active, state } })
       await waitFor(() => state === 'ACTIVE' ? shell(host) : host.querySelector('#mfa-code'))
       expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'gizli-parola', changed: false }]])
       expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) + document.documentElement.outerHTML).not.toContain('gizli-parola')
@@ -152,8 +152,16 @@ describe('signing in', () => {
       await waitFor(() => host.querySelector('.rv-auth-error'))
       expect(savePassword).not.toHaveBeenCalled()
     })
+    it('leaves a one-time password out when the second factor comes first, and an answer that does not say', async () => {
+      for (const body of [{ state: 'MFA_CHALLENGE', mustChangePassword: true }, { state: 'MFA_CHALLENGE' }]) {
+        const host = await signIn({ status: 200, body }, { status: 200, body: { ...active, state: 'MFA_CHALLENGE' } })
+        await waitFor(() => host.querySelector('#mfa-code'))
+        expect(savePassword).not.toHaveBeenCalled()
+        cleanup()
+      }
+    })
     it('leaves a one-time password out and hands over the one that replaces it', async () => {
-      const host = await signIn({ status: 200, body: { state: 'PASSWORD_CHANGE_REQUIRED' } }, { status: 200, body: { ...active, state: 'PASSWORD_CHANGE_REQUIRED' } })
+      const host = await signIn({ status: 200, body: { state: 'PASSWORD_CHANGE_REQUIRED', mustChangePassword: true } }, { status: 200, body: { ...active, state: 'PASSWORD_CHANGE_REQUIRED' } })
       const field = await waitFor(() => host.querySelector<HTMLInputElement>('#new-password'))
       expect(savePassword).not.toHaveBeenCalled()
       for (const id of ['current-password', 'new-password', 'confirm-password']) host.querySelector<HTMLInputElement>('#' + id)!.value = 'Yeni-Parola-1234'

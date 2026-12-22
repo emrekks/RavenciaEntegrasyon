@@ -13,7 +13,11 @@ public sealed record JobAccepted(Guid JobId);
 /// <summary>GET /auth/csrf: { token }.</summary>
 public sealed record CsrfTokenView(string Token);
 
-/// <summary>POST /auth/login and /auth/change-password: { state } (ACTIVE, MFA_CHALLENGE, PASSWORD_CHANGE_REQUIRED, REVOKED).</summary>
+/// <summary>POST /auth/login: { state, mustChangePassword }, answered only after the right password. MustChangePassword: the
+/// password is a one-time one; State names that step only after the second factor, which is asked first.</summary>
+public sealed record SignInView(string State, bool MustChangePassword);
+
+/// <summary>POST /auth/change-password and /auth/mfa/challenge: { state } (ACTIVE, MFA_CHALLENGE, PASSWORD_CHANGE_REQUIRED, REVOKED).</summary>
 public sealed record SessionStateView(string State);
 
 /// <summary>GET /auth/me. TwoFactorEnabled: the account's authenticator is on; MfaRequired: an owner or administrator of

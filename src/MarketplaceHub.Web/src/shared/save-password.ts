@@ -1,3 +1,4 @@
+import type { ApiAnswer } from './api/api-answer'
 import { nativeCall, nativeHas } from './native-app'
 
 /**
@@ -20,4 +21,13 @@ export function offerPasswordToPhone(user: string, password: string, changed = f
   if (!user || !password || !nativeHas('savePassword')) return
   // Whether it was offered or saved changes nothing here, and iOS does not tell.
   nativeCall('RavenciaShell', 'savePassword', { user, password, changed }).catch(() => undefined)
+}
+
+/**
+ * The offer after a sign-in, with the server's own answer to it. Also before the second factor: the password is accepted by then, and
+ * keeping it until the code is typed would hold it longer. Not a one-time password (the one that replaces it is offered), nor when the
+ * answer does not say (an older server).
+ */
+export function offerSignInPassword(answer: Partial<ApiAnswer<'postAuthLogin'>>, user: string, password: string) {
+  if (answer.mustChangePassword === false) offerPasswordToPhone(user, password)
 }
