@@ -188,13 +188,17 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   `roles=superuser`. Geçen satırda `roles=owner+app` görünür (`Migration rehearsal passed: … roles=owner+app …`).
   Başarısız olursa ya da süre (`RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS`, varsayılan 1200 sn) dolarsa
   deploy üretime dokunmadan durur. Bedeli tam bir `pg_restore` + migration süresidir (veritabanı boyutuna
-  göre birkaç dakika); bu yüzden varsayılan `auto` yalnız migration klasörü çalışan sürümden beri
-  değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar; kod-yalnız deploy'lar etkilenmez. Seçim:
+  göre birkaç dakika); bu yüzden varsayılan `auto` yalnız `migrate` komutunun çalıştırdığı bir şey çalışan sürümden beri
+  değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar: migration klasörü **ya da** migration'lardan sonra koşan C# veri
+  onarımları. Onarımların dosyaları `src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt` listesindedir; listeyi
+  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun dosyası), eksik ya da fazla
+  satırda düşer ve eklenecek satırı yazar. Başka kod değişiklikleri provayı başlatmaz. Onarımların çoğu hatasını uyarıya çevirir: provada
+  düşen bir onarım deploy'u durdurmaz, deploy günlüğünde uyarı olarak görünür. Seçim:
   `RAVENCIA_MIGRATION_REHEARSAL` (elle) ya da `production.env` içinde
   `MARKETPLACEHUB_MIGRATION_REHEARSAL=auto|always|never`. Kök disk %80'in üstündeyse (ikinci bir veritabanı
-  kopyası gerekir) ve migration'lar değiştiyse deploy üretime dokunmadan durur (yer açılır ya da migration
-  kontrol edilip elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile deploy edilir); migration değişmemişken
-  (`always`) prova yalnız uyarıyla atlanır. Süre dolması üretimde de uzun sürecek bir migration demektir:
+  kopyası gerekir) ya da doluluk okunamıyorsa ve bunlardan biri değiştiyse (ya da çalışan sürüm bilinmiyorsa) deploy `auto`'da da
+  `always`'te de üretime dokunmadan durur (yer açılır ya da migration kontrol edilip elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile
+  deploy edilir); hiçbiri değişmemişken (`always`) prova yalnız uyarıyla atlanır. Karar tablosunun testi: `tests/ops/test-migration-rehearsal-choice.sh`. Süre dolması üretimde de uzun sürecek bir migration demektir:
   bir pencere planlanıp elle `RAVENCIA_MIGRATION_REHEARSAL=never` ile deploy edilir.
 - **Prova migration'dan önce düşerse** ("Migration rehearsal failed … production was not migrated"): canlı
   veritabanı ve çalışan api/worker/caddy değişmez, sürüm `.hold`'a girmez. Neden migration'ın kendisiyse düzeltme

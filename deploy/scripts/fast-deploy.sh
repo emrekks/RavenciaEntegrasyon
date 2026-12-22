@@ -189,42 +189,55 @@ fi
 # taken above (deploy/backup/restore-drill.sh --migration-only, isolated network
 # and volumes). It costs a full pg_restore plus the migration (minutes), so it
 # stays off the common path:
-#   auto (default)  only when the migrations folder changed since the running
-#                   release (or that release is unknown);
+#   auto (default)  only when what migrate runs changed since the running release
+#                   (or that release is unknown): the migrations folder, or one of
+#                   the C# data repairs that run after it. Their files are listed in
+#                   Persistence/DatabaseMigrator.paths.txt, which a test keeps equal
+#                   to what the compiled command calls (DeployDataPathsArchitectureTests);
 #   always / never  regardless. RAVENCIA_MIGRATION_REHEARSAL, else production.env's
 #                   MARKETPLACEHUB_MIGRATION_REHEARSAL, else auto.
 # A failed or timed-out rehearsal (RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS,
 # default 1200) stops the deploy before production is touched. When the root disk
-# is above 80% (the restore needs a second copy of the database) the deploy stops
-# if the migrations changed (or the running release is unknown); an "always"
-# rehearsal of unchanged migrations is only skipped with a warning.
+# is above 80% (the restore needs a second copy of the database) or its use cannot
+# be read, auto and always both stop the deploy if one of them changed (or the
+# running release is unknown); an "always" rehearsal with nothing changed is only
+# skipped with a warning.
 migration_rehearsal="${RAVENCIA_MIGRATION_REHEARSAL:-$(read_env_or MARKETPLACEHUB_MIGRATION_REHEARSAL auto)}"
 rehearsal_timeout="${RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS:-1200}"
 [[ "$migration_rehearsal" =~ ^(auto|always|never)$ ]] || { echo "Migration rehearsal must be auto, always or never (got '$migration_rehearsal')." >&2; exit 1; }
 [[ "$rehearsal_timeout" =~ ^[1-9][0-9]*$ ]] || { echo "RAVENCIA_MIGRATION_REHEARSAL_TIMEOUT_SECONDS must be a positive integer." >&2; exit 1; }
 rehearse=false
-# true when the migrations changed since the running release, or that release is unknown
+# true when a migration or a data repair changed since the running release, or that release is unknown
 migrations_changed=false
 # A web-only release keeps the serving app image, so there is no migration to rehearse.
 [[ "$web_only" == false ]] || migration_rehearsal=web-only
 case "$migration_rehearsal" in
-  always) rehearse=true ;;
   never) echo "Migration rehearsal skipped (never)." ;;
   web-only) echo "Migration rehearsal skipped: web-only release." ;;
-  auto)
+  auto|always)
     running_revision=""
     [[ "$previous_app_image" != marketplacehub-app:manual-* ]] || running_revision="${previous_app_image##*:manual-}"
+    # The data repairs of the release being deployed (a repair added or dropped changes DatabaseMigrator.cs, which is listed).
+    repair_list="$(git show "$full_revision:src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt" 2>/dev/null | tr -d '\r' | grep -E '^src/')" || repair_list=""
+    mapfile -t repair_paths <<<"$repair_list"
     if [[ -z "$running_revision" ]] || ! running_full="$(git rev-parse --verify --quiet "$running_revision^{commit}")"; then
       echo "Migration rehearsal: the running release is unknown (${previous_app_image:-none}); rehearsing."
       migrations_changed=true
-      rehearse=true
     elif ! git diff --quiet "$running_full" "$full_revision" -- src/MarketplaceHub.Infrastructure/Persistence/Migrations; then
       echo "Migration rehearsal: migrations changed since $running_revision; rehearsing."
       migrations_changed=true
-      rehearse=true
+    elif [[ -z "$repair_list" ]]; then
+      echo "Migration rehearsal: the list of data repairs (DatabaseMigrator.paths.txt) could not be read; rehearsing."
+      migrations_changed=true
+    elif ! git diff --quiet "$running_full" "$full_revision" -- "${repair_paths[@]}"; then
+      echo "Migration rehearsal: the data repairs that run with the migrations changed since $running_revision; rehearsing."
+      migrations_changed=true
+    elif [[ "$migration_rehearsal" == always ]]; then
+      echo "Migration rehearsal: no migration or data repair changed since $running_revision; rehearsing anyway (always)."
     else
-      echo "Migration rehearsal skipped: no migration changed since $running_revision."
+      echo "Migration rehearsal skipped: no migration or data repair changed since $running_revision."
     fi
+    [[ "$migrations_changed" == false && "$migration_rehearsal" == auto ]] || rehearse=true
     ;;
 esac
 # verified_backup_set is assigned by run_verified_backup (lib.sh).
@@ -233,8 +246,8 @@ if [[ "$rehearse" == true ]]; then
   root_disk_percent="$(df --output=pcent / | tail -n 1 | tr -dc '0-9')"
   if (( ${root_disk_percent:-100} > 80 )); then
     if [[ "$migrations_changed" == true ]]; then
-      # Changed migrations would meet real rows for the first time in production: stop instead.
-      echo "Migration rehearsal is needed (the migrations changed) but the root disk is ${root_disk_percent:-?}% full and the restore needs a second database copy; production was not migrated. Free disk space, or deploy by hand with RAVENCIA_MIGRATION_REHEARSAL=never after checking the migration." >&2
+      # Changed migrations or repairs would meet real rows for the first time in production: stop instead.
+      echo "Migration rehearsal is needed (a migration or data repair changed, or the running release is unknown) but the root disk is ${root_disk_percent:-?}% full and the restore needs a second database copy; production was not migrated. Free disk space, or deploy by hand with RAVENCIA_MIGRATION_REHEARSAL=never after checking the migration." >&2
       exit 1
     fi
     echo "::warning::Migration rehearsal skipped: the root disk is ${root_disk_percent:-?}% full and the restore needs a second database copy."
