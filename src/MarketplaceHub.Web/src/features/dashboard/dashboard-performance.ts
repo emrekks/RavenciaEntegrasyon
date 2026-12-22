@@ -174,6 +174,21 @@ function whenIdle() {
   })
 }
 
+/** How long nobody has to touch the open page before the other ready periods are read. */
+export const quietBeforePrefetchMs = 5_000
+
+/** Calls `run` once, when nobody has touched, typed or scrolled for `quietBeforePrefetchMs`. Returns the stop. */
+export function whenPageQuiet(run: () => void) {
+  const signs = ['pointerdown', 'keydown', 'scroll'] as const
+  const options = { capture: true, passive: true }
+  let timer = 0
+  const stop = () => { window.clearTimeout(timer); signs.forEach(sign => window.removeEventListener(sign, wait, options)) }
+  function wait() { window.clearTimeout(timer); timer = window.setTimeout(() => { stop(); run() }, quietBeforePrefetchMs) }
+  signs.forEach(sign => window.addEventListener(sign, wait, options))
+  wait()
+  return stop
+}
+
 /**
  * Reads the other ready periods one after another, each when the browser is idle, instead of all at once: seven
  * parallel /dashboard/performance reads right after the first one held the server and the connection busy (Nov 2026).

@@ -16,7 +16,7 @@ import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import './dashboard-sade.css'
 import { formatIstanbul, istanbulDateKey } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
-import { periodTrend as trend, channelTotals, dataStartsOn, daySeries, hourSeries, istanbulHour, otherCurrencies, periodDays, periodFigures, prefetchInTurn, presetLabels, presetOrder, primaryCurrency, revenueReport, type DayPoint, type Range } from './dashboard-performance'
+import { periodTrend as trend, channelTotals, dataStartsOn, daySeries, hourSeries, istanbulHour, otherCurrencies, periodDays, periodFigures, prefetchInTurn, presetLabels, presetOrder, primaryCurrency, revenueReport, whenPageQuiet, type DayPoint, type Range } from './dashboard-performance'
 import { smoothPath } from './smooth-path'
 import { ChangePill, previousHasData, trendChange } from '../../shared/components/ChangePill'
 import { useMetricSource } from '../marketplace/use-metric-source'
@@ -41,6 +41,13 @@ const platformColor = (code: string, index: number) => PLATFORMS.find(([value]) 
 // Refreshed while the page is on screen only; the polls say they are automatic so they do not keep an idle session alive.
 const refresh = { refetchInterval: 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, staleTime: 30_000 } as const
 const poll = { headers: backgroundPollHeaders }
+
+const openingRange: Range = 'today'
+// notForNextLoad: a period the page does not open with is not asked for ahead on the next load (shared/boot.ts).
+const performanceQuery = (days: { from: string; to: string } | null, notForNextLoad: boolean) => ({
+  queryKey: queryKeys.dashboard('performance', days?.from, days?.to),
+  queryFn: ({ signal }: { signal: AbortSignal }) => hubApi<ApiAnswer<'getDashboardPerformance'>>(`/dashboard/performance?dateFrom=${days!.from}&dateTo=${days!.to}`, { ...poll, signal, notForNextLoad }),
+})
 
 
 const money = (amount: number, currency = 'TRY') => formatMoney(amount, currency || 'TRY', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
@@ -172,7 +179,7 @@ export function DashboardPage() {
   // Periods are Istanbul calendar days, whatever the browser's clock says.
   const today = istanbulDateKey()
   // The panel opens on today (owner's call, 1 Nov 2026): hour by hour, against yesterday up to the same hour.
-  const [range, setRange] = useState<Range>('today')
+  const [range, setRange] = useState<Range>(openingRange)
   const [custom, setCustom] = useState({ from: today, to: today })
   // The store picked in the channel list filters the whole performance card; the metric picks what the chart draws.
   const [channel, setChannel] = useState('ALL')
@@ -212,20 +219,21 @@ export function DashboardPage() {
   const days = periodDays(range, custom, today)
   // Today's cancellations, each counted on the day the marketplace says it happened.
   const cancellations = useQuery({ queryKey: queryKeys.dashboard('cancellations', today), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardCancellations'>>(`/dashboard/cancellations?day=${today}`, { ...poll, signal }), ...refresh })
-  const performance = useQuery({ placeholderData: keepPreviousData, queryKey: queryKeys.dashboard('performance', days?.from, days?.to), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardPerformance'>>(`/dashboard/performance?dateFrom=${days!.from}&dateTo=${days!.to}`, { ...poll, signal }), enabled: days !== null, ...refresh })
-  // Once a period has loaded, the other ready-made periods are read in the background, one at a time when the browser
-  // is idle, so switching to them is instant without a burst of parallel reads.
+  const performance = useQuery({ placeholderData: keepPreviousData, ...performanceQuery(days, range !== openingRange), enabled: days !== null, ...refresh })
+  // The other ready-made periods are not part of the page's start: one is read as soon as its button is pressed or focused,
+  // and all of them, one at a time, once the page has been left alone for 5 s after the first period came.
   const queryClient = useQueryClient()
+  const readAhead = async (other: Range) => {
+    const span = other === 'custom' ? null : periodDays(other, custom, today)
+    if (span) await queryClient.prefetchQuery({ ...performanceQuery(span, true), staleTime: 60_000 })
+  }
+  const readAheadOnTouch = (other: Range) => { if (other !== range) void readAhead(other) }
   const performanceReady = performance.isSuccess
   useEffect(() => {
     if (!performanceReady) return
     let cancelled = false
-    const reads = presetOrder.flatMap(other => {
-      const span = periodDays(other, custom, today)
-      return span ? [() => queryClient.prefetchQuery({ queryKey: queryKeys.dashboard('performance', span.from, span.to), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardPerformance'>>(`/dashboard/performance?dateFrom=${span.from}&dateTo=${span.to}`, { ...poll, signal }), staleTime: 60_000 })] : []
-    })
-    void prefetchInTurn(reads, () => cancelled)
-    return () => { cancelled = true }
+    const stop = whenPageQuiet(() => void prefetchInTurn(presetOrder.map(other => () => readAhead(other)), () => cancelled))
+    return () => { cancelled = true; stop() }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once per day, after the first period has loaded
   }, [performanceReady, today])
 
@@ -368,7 +376,7 @@ export function DashboardPage() {
     <section className="rr-panel rr-pf" style={selected ? { ['--pf-accent' as string]: platformColor(selected.platformCode, 0) } : undefined}>
       <div className="rr-pf-h"><div><h2>Performans</h2><p>{periodText}, {channel === 'ALL' ? 'Tüm Platformlar' : selectedName}</p></div><div className="rr-pf-tools">
         {range === 'custom' && <DateRangePicker className="rr-date" from={custom.from} to={custom.to} onChange={value => setCustom({ from: value.from, to: value.to })} label="Rapor Tarihi" placeholder="Başlangıç – Bitiş" chevron={<RrIcon name="chev" />} />}
-        <div className="rr-seg" role="radiogroup" aria-label="Dönem">{PERIODS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={range === value} className={range === value ? 'rr-on' : undefined} onClick={() => setRange(value)}><span>{value === 'custom' ? 'Özel' : label}</span></button>)}</div>
+        <div className="rr-seg" role="radiogroup" aria-label="Dönem">{PERIODS.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={range === value} className={range === value ? 'rr-on' : undefined} onPointerDown={() => readAheadOnTouch(value)} onFocus={() => readAheadOnTouch(value)} onClick={() => setRange(value)}><span>{value === 'custom' ? 'Özel' : label}</span></button>)}</div>
       </div></div>
       {days === null && <p className="rr-pf-note" role="status">Raporu görmek için bitiş tarihini de seçin.</p>}
       <div className="rr-kgrid" role="tablist" aria-label="Grafikte gösterilecek metrik">
