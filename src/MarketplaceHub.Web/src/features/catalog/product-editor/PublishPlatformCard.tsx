@@ -96,6 +96,30 @@ function useShopifyWriteCapabilities({ mode, connection }: { mode: 'PUBLISH' | '
   return { capabilities, pending: enabled && capabilities.isPending }
 }
 
+// The other colour cards' statuses are read only where the card's state rests on them: this card is live but no variant of the model
+// is linked (then their count says "3/8 renk yayında"), or it has no PttAVM record of its own (pttAvmFamilySent). Everywhere else the
+// variants' links, which the product carries, say it: a model of 17 colours on 6 stores was 96 reads as the window opened.
+function restsOnFamilyStatuses(own: { ownLive: boolean; ownRecorded: boolean; isPttAvm: boolean; allLinked: boolean; someLinked: boolean; noneFound: boolean }) {
+  return (own.ownLive && !own.allLinked && !own.someLinked && !own.noneFound) || (own.isPttAvm && !own.ownRecorded)
+}
+
+function useFamilyStatuses(ids: string[], connectionId: string, { decides, refreshing }: { decides: boolean; refreshing: boolean }) {
+  const statuses = useQueries({
+    queries: ids.map(id => ({
+      queryKey: queryKeys.publicationStatus(id, connectionId),
+      queryFn: ({ signal }) => hubPoll<PublicationStatus>(`/products/${id}/publication-status/${connectionId}`, { cache: 'no-store', signal }),
+      // A refresh started here checks every card: they are followed until the last one ends (familyChecksRunning).
+      enabled: decides || refreshing,
+      // A sibling's own send or status check is followed until it ends, like this card's.
+      refetchInterval: (query: { state: { data?: PublicationStatus } }) => isPublicationStatusJobRunning(query.state.data?.lastJobStatus) ? 3000 : false,
+      refetchIntervalInBackground: true,
+      retry: false,
+      staleTime: 0
+    }))
+  })
+  return { familyDecides: decides, familyStatuses: statuses }
+}
+
 export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, unsaved = false, brandId = '', familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onFeedback: emitFeedback, fixGap }: {
   /** Where a gap of the product's own data is fixed (usePublishGapFixes); without it the gap links to its field on the product's page. */
   fixGap?: (issue: PublishGapIssue, platformName: string) => PublishGapFix
@@ -192,23 +216,9 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const ownLive = isPublicationLive(publication.data?.actualStatus)
   const ownRecorded = Boolean(publication.data?.profileId && publication.data.actualStatus && publication.data.actualStatus !== 'UNKNOWN')
   const isPttAvm = card.connection.platformCode.trim().toUpperCase() === 'PTTAVM'
-  // The other colour cards' statuses are read only where the card's state rests on them: this card is live but no variant of the model
-  // is linked (then their count says "3/8 renk yayında"), or it has no PttAVM record of its own (pttAvmFamilySent). Everywhere else the
-  // variants' links, which the product carries, say it: a model of 17 colours on 6 stores was 96 reads as the window opened.
-  const familyDecides = card.mode === 'PUBLISH' && !pageSettling && publication.isFetchedAfterMount
-    && ((ownLive && !allLinked && !someLinked && !noneFound) || (isPttAvm && !ownRecorded))
-  const familyStatuses = useQueries({
-    queries: otherFamilyIds.map(id => ({
-      queryKey: queryKeys.publicationStatus(id, card.connection.id),
-      queryFn: ({ signal }) => hubPoll<PublicationStatus>(`/products/${id}/publication-status/${card.connection.id}`, { cache: 'no-store', signal }),
-      // A refresh started here checks every card: they are followed until the last one ends (familyChecksRunning).
-      enabled: familyDecides || (card.mode === 'PUBLISH' && Boolean(refreshJobId)),
-      // A sibling's own send or status check is followed until it ends, like this card's.
-      refetchInterval: (query: { state: { data?: PublicationStatus } }) => isPublicationStatusJobRunning(query.state.data?.lastJobStatus) ? 3000 : false,
-      refetchIntervalInBackground: true,
-      retry: false,
-      staleTime: 0
-    }))
+  const { familyDecides, familyStatuses } = useFamilyStatuses(otherFamilyIds, card.connection.id, {
+    decides: card.mode === 'PUBLISH' && !pageSettling && publication.isFetchedAfterMount && restsOnFamilyStatuses({ ownLive, ownRecorded, isPttAvm, allLinked, someLinked, noneFound }),
+    refreshing: card.mode === 'PUBLISH' && Boolean(refreshJobId)
   })
   const refreshJob = useCardRefreshJob(refreshJobId, async job => {
     await Promise.all([statusKey, ...otherFamilyIds.map(id => queryKeys.publicationStatus(id, card.connection.id)), queryKeys.product(productId)]
