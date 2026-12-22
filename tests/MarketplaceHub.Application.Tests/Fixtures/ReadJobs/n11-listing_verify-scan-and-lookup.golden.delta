@@ -5,7 +5,9 @@
 =17  Runs[lookup].Result.ErrorCode
 ~        "ErrorCode": "LISTING_LOOKUP_OBSERVED",
 ~        "ErrorSummary": "<message:LISTING_LOOKUP_OBSERVED>",
-=17  Runs[lookup-again].Result.ErrorCode
+=9  Runs[lookup].Calls[1]
+-        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":true,\"Barcodes\":null}",
+=8  Runs[lookup-again].Result.ErrorCode
 ~        "ErrorCode": "LISTING_LOOKUP_OBSERVED",
 ~        "ErrorSummary": "<message:LISTING_LOOKUP_OBSERVED>",
 =59  Tables[IntegrationJob].Rows[0].AvailableAt

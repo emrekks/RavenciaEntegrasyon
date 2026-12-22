@@ -1,7 +1,7 @@
 namespace MarketplaceHub.Application;
 
 // How a publication job's per-variant outcome is named. A create or update job sends variants (SENT) or has them
-// refused (REJECTED); an approval check finds them APPROVED, still PENDING or REJECTED. A variant of the product the
+// refused (REJECTED); an approval check finds them APPROVED, still PENDING, REJECTED or NOT_FOUND. A variant of the product the
 // job did not carry is NOT_SENT.
 public static class JobVariantResultPolicy
 {
@@ -10,6 +10,8 @@ public static class JobVariantResultPolicy
     public const string Rejected = "REJECTED";
     public const string Pending = "PENDING";
     public const string NotSent = "NOT_SENT";
+    // An approval check found the variant on none of the marketplace's lists (ApprovedListingAnswers).
+    public const string NotFound = "NOT_FOUND";
 
     public const int ReasonMaxLength = 2000;
 

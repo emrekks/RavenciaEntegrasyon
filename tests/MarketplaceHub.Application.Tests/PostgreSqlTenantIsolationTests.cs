@@ -5328,7 +5328,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         connection.PlatformCode = "SHOPIFY";
         var port = new RecordingWebhookPort();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+        // The server's external write switch on too: opening a Shopify webhook obeys both, as Trendyol's does.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var dataProtection = new EphemeralDataProtectionProvider();
         var hasher = new TokenHasher(new byte[32]);
 
@@ -5415,7 +5416,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var connection = NewQuestionConnection(tenant);
         connection.PlatformCode = "SHOPIFY";
         var port = new RecordingWebhookPort();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+        // The server's external write switch on too: opening a Shopify webhook obeys both, as Trendyol's does.
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com", ["FeatureFlags:ExternalWrites"] = "true" }).Build();
         var dataProtection = new EphemeralDataProtectionProvider();
         var hasher = new TokenHasher(new byte[32]);
 

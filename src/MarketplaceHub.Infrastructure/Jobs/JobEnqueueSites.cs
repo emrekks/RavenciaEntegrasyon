@@ -28,6 +28,7 @@ public static class JobEnqueueSites
     public const string CallerChecked = "CallerChecked";
     public const string ReuseAnyWithKey = "ReuseAnyWithKey";
     public const string ReuseHeldElseRetire = "ReuseHeldElseRetire";
+    public const string ReuseOpenElseRetire = "ReuseOpenElseRetire";
     public const string OnConflict = "OnConflictDoNothing";
 
     public static readonly IReadOnlyList<JobEnqueueSite> All =
@@ -89,7 +90,9 @@ public static class JobEnqueueSites
         new("ListingVerificationService.AddListingLookupJobAsync", "LISTING_LOOKUP", 6, false, true, null, ReuseAnyWithKey),
         new("MarketplaceComparisonService.StartAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
             "An open run of the connection refuses the start (409); the key carries the new run id, so it is unique by construction."),
-        new("ProductJobService.EnsureApprovalReconciliationJob", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseAnyWithKey),
+        new("ProductJobService.EnsureApprovalReconciliationJob", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseOpenElseRetire),
+        // A card left waiting for approval without a send or a check of its own (22 Dec 2026), at most once a day per card.
+        new("ApprovalCheckQueue.QueueMissingAsync", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseOpenElseRetire),
         // The late re-read of a refused Hepsiburada product update (13 Dec 2026), keyed by the update job.
         new("ProductJobService.ScheduleHepsiburadaLateReadAsync", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseAnyWithKey),
         new("PriceStockService.QueueAutomaticPushAsync", "PRICE_INVENTORY_SYNC", 2, true, true, null, CallerChecked,
@@ -169,7 +172,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceRejectedReplacementWatch.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs"] = 1,
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ApprovalCheckQueue.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.HepsiburadaLateRead.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportRetry.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs"] = 1,

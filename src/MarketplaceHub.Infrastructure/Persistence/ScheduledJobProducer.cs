@@ -29,10 +29,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         db.ChangeTracker.Clear();
         // Old failures of scheduled reads that a later run of the same read has replaced stop counting as errors. Display
         // housekeeping only: a failure here never stops the pass.
-        try
-        {
-            await ScheduledReadSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken);
-        }
+        try { await ScheduledReadSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken); }
         catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { LogMaintenanceFailure(exception); }
         // Reads asked for by hand that wait in review on refused credentials run again once a later run of the same read got through.
         try
@@ -48,7 +45,9 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
                  {
                      () => PublicationJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
                      () => ProductWriteSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
-                     () => PriceInventoryJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken)
+                     () => PriceInventoryJobSupersession.CloseAsync(db, timeProvider.GetUtcNow(), cancellationToken),
+                     // Not a closing: a card left waiting for approval with nothing to settle it gets its check (a read only).
+                     () => ApprovalCheckQueue.QueueMissingAsync(db, timeProvider.GetUtcNow(), cancellationToken)
                  })
         {
             try { await close(); }

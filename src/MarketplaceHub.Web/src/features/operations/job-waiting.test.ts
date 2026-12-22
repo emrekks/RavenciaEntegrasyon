@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isWaitingJob, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobLabel, isContinuingJob, queuedWait } from './job-waiting'
+import { isWaitingJob, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobDescription, waitingJobLabel, isContinuingJob, queuedWait } from './job-waiting'
 
 const attempt = (patch: Partial<{ completedAt: string | null; succeeded: boolean; errorCode: string | null; outcome: string }>) => ({ completedAt: '2026-10-29T11:17:02Z', succeeded: false, errorCode: null, ...patch })
 
@@ -7,6 +7,12 @@ describe('waiting checks', () => {
   it('shows a batch still running as a check, not a failure', () => {
     expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_BATCH_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi, İşleniyor')
     expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_APPROVAL_PENDING', outcome: 'WAITING' }))).toBe('Kontrol Edildi, Onay Bekleniyor')
+  })
+
+  it('says a product not found once is asked again, not that it is being processed', () => {
+    expect(jobAttemptResultLabel(attempt({ errorCode: 'PRODUCT_NOT_FOUND_RECHECK', outcome: 'WAITING' }))).toBe('Kontrol Edildi, Yeniden Sorulacak')
+    expect(waitingJobLabel({ lastErrorCode: 'PRODUCT_NOT_FOUND_RECHECK' })).toBe('Yeniden Sorulacak')
+    expect(waitingJobDescription({ lastErrorCode: 'PRODUCT_NOT_FOUND_RECHECK' })).toContain('bir kez daha sorulacak')
   })
 
   it('keeps real failures, successes and runs as they are', () => {

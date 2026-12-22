@@ -240,7 +240,7 @@ public static class FullStockReconcilePolicy
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
     public static string RetryFirstPriceMessage(int count) =>
-        $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; Bekleyen Stok ve Fiyat Gönderimi bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir ve fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
+        $"{Tr(count)} teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderilir. Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise yalnız bunları değil, mağazanın bütün stok ve fiyatlarını gönderir.";
     public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
     public static string PriceGuardMessage(int changes, double largestShare) =>
         $"Bu gecenin planında {Tr(changes)} teklifin fiyatı beklenenden fazla değiştiği için (en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}) onayınız gerekiyor; zamanlanmış çalışma yalnız stokları gönderiyor, fiyatlar için özeti görüp elle başlatabilirsiniz.";

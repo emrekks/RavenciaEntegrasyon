@@ -117,6 +117,12 @@ public sealed record PlatformProfile
     public bool ReadsCardAttributes { get; init; }
 
     /// <summary>
+    /// Whether the catalog list names, per imported product, that the marketplace still reviews or refused it (Trendyol v2
+    /// /products/unapproved): the nightly verification then ends the wait of an imported card (ImportedApprovalStates.SettleWaitingAsync).
+    /// </summary>
+    public bool ListsImportedApprovalState { get; init; }
+
+    /// <summary>
     /// Whether a listing read links a listing the panel created itself whose approval was never read, when the merchant's listing
     /// shows exactly the stock code it was created with (OwnCreatedListingLinks). Hepsiburada (owner, 21 Dec 2026): its create status
     /// can name the hbSku with an empty productStatus, so the approval check never links it (live 1 Dec 2026, RYP003T 2XL sizes).
@@ -164,7 +170,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Trendyol, DisplayName = "Trendyol", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 30,
             ReconcileMaxBatchesPerHour = 120, ReconcileStartHour = 1, ReconcileStartMinute = 10, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
-            SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true,
+            SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
             SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
             SendsOnlyConfirmedLinks = true,
             Questions = new()

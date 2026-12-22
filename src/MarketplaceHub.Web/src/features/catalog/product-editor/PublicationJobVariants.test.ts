@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rejectedBarcodes, variantResultReason, variantResultSummary, type JobVariantResult } from './PublicationJobVariants'
+import { isProblemVariant, rejectedBarcodes, variantResultLabel, variantResultReason, variantResultSummary, type JobVariantResult } from './PublicationJobVariants'
 
 const row = (barcode: string, status: string, reason: string | null = null): JobVariantResult => ({ barcode, stockCode: barcode, options: null, status, reason })
 
@@ -11,6 +11,13 @@ describe('publication job variant results', () => {
 
   it('names a send by what went out and what was refused', () => {
     expect(variantResultSummary([row('A', 'SENT'), row('B', 'REJECTED')], false)).toBe('2 varyant gönderildi, 1 reddedildi')
+  })
+
+  it('names the variants an approval check found on none of the marketplace lists', () => {
+    const missing = row('B', 'NOT_FOUND', "Trendyol'da bulunamadı (onaylı, onaysız ve arşiv listelerinde yok).")
+    expect(variantResultSummary([row('A', 'APPROVED'), missing], true)).toBe('2 varyant gönderildi, 1 onaylandı, 0 reddedildi, 0 bekliyor, 1 bulunamadı')
+    expect(variantResultLabel('NOT_FOUND')).toBe('Bulunamadı')
+    expect(isProblemVariant(missing)).toBe(true)
   })
 
   it('says a reason is unknown instead of inventing one', () => {

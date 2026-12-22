@@ -718,7 +718,7 @@ internal sealed partial class OfferWriteModel
     private static readonly Lazy<string> SelectSql = new(() =>
         $"""SELECT {string.Join(", ", Columns.Value.Select(column => $"\"{column.Name}\""))} FROM inventory.offer_write_states WHERE "TenantId" = @t AND "OfferId" = ANY(@ids)""");
 
-    private static async Task<Dictionary<Guid, OfferWriteState>> ReadStatesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid[] offerIds, CancellationToken token)
+    internal static async Task<Dictionary<Guid, OfferWriteState>> ReadStatesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, Guid[] offerIds, CancellationToken token)
     {
         var rows = new Dictionary<Guid, OfferWriteState>();
         if (offerIds.Length == 0) return rows;
@@ -750,7 +750,7 @@ internal sealed partial class OfferWriteModel
     }
 
     // Returns the offers whose row another writer moved since it was read (the WHERE "Version" = expected left it as it is).
-    private static async Task<HashSet<Guid>> UpsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<(OfferWriteState Row, long Expected)> writes, DateTimeOffset now, CancellationToken token)
+    internal static async Task<HashSet<Guid>> UpsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<(OfferWriteState Row, long Expected)> writes, DateTimeOffset now, CancellationToken token)
     {
         if (writes.Count == 0) return [];
         // Row locks are taken in one order (by offer), so two writers of the same offers (the mirror in the pipeline's
@@ -812,7 +812,7 @@ internal sealed partial class OfferWriteModel
         return written;
     }
 
-    private static OfferWriteState Copy(OfferWriteState row)
+    internal static OfferWriteState Copy(OfferWriteState row)
     {
         var copy = NewRow(row.TenantId, row.ConnectionId, row.PlatformCode ?? "", row.OfferId, row.VariantId, row.CreatedAt);
         foreach (var column in Columns.Value) column.Property.SetValue(copy, column.Property.GetValue(row));
@@ -820,7 +820,7 @@ internal sealed partial class OfferWriteModel
     }
 
     // Whether a fold changed anything worth a write (the stamps of when it was written aside).
-    private static bool SameState(OfferWriteState left, OfferWriteState right) =>
+    internal static bool SameState(OfferWriteState left, OfferWriteState right) =>
         Columns.Value.Where(column => column.Name is not ("UpdatedAt" or "Version" or "CreatedAt"))
             .All(column => Equals(Normalize(column.Property.GetValue(left)), Normalize(column.Property.GetValue(right))));
 
