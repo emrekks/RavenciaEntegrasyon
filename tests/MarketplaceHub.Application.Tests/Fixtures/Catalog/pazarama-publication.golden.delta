@@ -207,7 +207,7 @@
 =5
 @ 904-911 "category not a leaf"→"no brand mapping"  [no brand mapping]
 =2
-~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin. brandId=[Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.]",
+~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin. brandId=[Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.]",
 =5
 @ 912-919 "no brand mapping"→"brand id not a GUID"  [brand id not a GUID]
 =2

@@ -150,6 +150,20 @@ public sealed partial class PublicationGapCatalogTests
         Assert.Single(PublicationGapCatalog.AllOf(new("REQUIRED_ATTRIBUTE_MISSING", "x", 422), null, null));
     }
 
+    // A typed value the store does not list has no panel value to map: the product's form chooses a listed one; a value beside it is mapped.
+    [Fact]
+    public void ATypedValueIsFixedOnTheProduct()
+    {
+        var value = Guid.NewGuid();
+        var refusal = new ServiceError("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "x", 422, new Dictionary<string, string[]>
+        {
+            [PublicationRefusalFields.ExternalAttribute] = ["12", "34"],
+            [PublicationRefusalFields.AttributeName] = ["Kumaş", "Yaka"],
+            [PublicationRefusalFields.LocalValue] = ["", value.ToString()]
+        });
+        Assert.Equal([("12", PublicationGapFixes.ProductField), ("34", PublicationGapFixes.ValueMapping)], PublicationGapCatalog.AllOf(refusal, null, null).Select(gap => (gap.ExternalAttributeId, gap.Fix)));
+    }
+
     // The store checks and the shared build of CatalogPublicationService.
     private static string PublishMethods()
     {

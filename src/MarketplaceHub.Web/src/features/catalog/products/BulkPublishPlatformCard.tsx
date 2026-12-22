@@ -100,7 +100,8 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const state = settling ? 'settling' : noneReady && blocked.length ? 'error' : bulkPublishCardState(summary)
   const format = (value: number) => value.toLocaleString('tr-TR')
   const readinessDetail = blocked.length + unread.length ? [
-    `${format(readiness?.readyCount ?? 0)} hazır`, ...(blocked.length ? [`${format(blocked.length)} eksik`] : []), ...(unread.length ? [`${format(unread.length)} okunamadı`] : []), ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])
+    `${format(readiness?.readyCount ?? 0)} hazır`, ...(blocked.length ? [`${format(blocked.length)} eksik`] : []),
+    ...(unread.length ? [`${format(unread.length)} okunamadı`] : []), ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])
   ].join(', ') : null
   const detail = readinessDetail ?? summary?.detail
   const gapLabel = `${format(blocked.length)}/${format(checkedCount)} Üründe Zorunlu Eksik`
@@ -129,7 +130,9 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
       <div><dt>Bağlantı</dt><dd><span className="publish-platform-status active"><i aria-hidden="true" />Aktif Bağlantı</span></dd></div>
       <div className="publish-platform-fact-publication"><dt>Yayın Durumu</dt><dd id={statusId}>{settling
         ? <span className="publish-platform-status status-neutral"><i aria-hidden="true" />Kontrol ediliyor</span>
-        : <>{settledStatus}{warningBadge}</>}</dd>{!settling && detail && <small className={unread.length > 0 ? `publish-unread-line${blocked.length ? '' : ' is-only'}` : undefined}>{detail}{unread.length > 0 && <button type="button" className="publish-unread-retry" aria-label={`${storeName}: okunamayan ${format(unread.length)} kaydı yeniden dene`} disabled={locked}
+        : <>{settledStatus}{warningBadge}</>}</dd>{!settling && detail && <small
+        className={unread.length > 0 ? `publish-unread-line${blocked.length ? '' : ' is-only'}` : undefined}>{detail}{unread.length > 0 && <button
+        type="button" className="publish-unread-retry" aria-label={`${storeName}: okunamayan ${format(unread.length)} kaydı yeniden dene`} disabled={locked}
         onClick={() => onRetryUnread(unread.map(entry => entry.productId))}>Yeniden Dene</button>}</small>}</div>
     </dl>
     {warningFix && <BulkWarningFix connection={connection} storeName={storeName} attribute={warningFix.attribute} places={warningFix.places} onChecked={onMappingsSaved} onClose={() => setWarningFix(null)}

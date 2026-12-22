@@ -116,31 +116,27 @@ public static class PublicationGapCatalog
     public static bool Knows(string code) => Entries.ContainsKey(code) || StateCodes.ContainsKey(code) || SendOnlyCodes.ContainsKey(code);
     public static IReadOnlyCollection<string> Codes => Entries.Keys;
 
-    public static PublicationGap Of(ServiceError refusal, Guid? brandId, Guid? categoryId)
+    public static PublicationGap Of(ServiceError refusal, Guid? brandId, Guid? categoryId) => Of(refusal, brandId, categoryId, 0);
+
+    // `index`: which of the fields, or values, the refusal names.
+    private static PublicationGap Of(ServiceError refusal, Guid? brandId, Guid? categoryId, int index)
     {
         var entry = Entries.GetValueOrDefault(refusal.Code) ?? new Entry(PublicationGapScopes.Product, "", "Yayın Kontrolü", PublicationGapFixes.None);
         // Without a brand or a category there is nothing to map: the product's own field is what is missing.
         if (entry.Fix == PublicationGapFixes.BrandMapping && brandId is null) entry = Entries["BRAND_REQUIRED"];
         if (entry.Fix == PublicationGapFixes.CategoryMapping && categoryId is null) entry = new(PublicationGapScopes.Product, "category", "Kategori", PublicationGapFixes.ProductField);
         // A field that takes only listed values, holding a typed one: no panel value to map, the product's own form chooses one.
-        if (entry.Fix == PublicationGapFixes.ValueMapping && Said(refusal, PublicationRefusalFields.ExternalAttribute, 0) is not null && LocalValueOf(refusal, 0) is null)
+        if (entry.Fix == PublicationGapFixes.ValueMapping && Said(refusal, PublicationRefusalFields.ExternalAttribute, index) is not null && LocalValueOf(refusal, index) is null)
             entry = Entries["ATTRIBUTE_VALUE_INVALID"];
         return new(refusal.Code, PublicationGapSeverities.Block, entry.Scope, entry.Field, entry.Title, refusal.Message, entry.Fix, brandId, categoryId,
-            Said(refusal, PublicationRefusalFields.ExternalAttribute, 0), Said(refusal, PublicationRefusalFields.AttributeName, 0), LocalValueOf(refusal, 0), Said(refusal, PublicationRefusalFields.ValueName, 0));
+            Said(refusal, PublicationRefusalFields.ExternalAttribute, index), Said(refusal, PublicationRefusalFields.AttributeName, index), LocalValueOf(refusal, index), Said(refusal, PublicationRefusalFields.ValueName, index));
     }
 
     // A refusal over several fields (every required one the card leaves empty) or values is a gap each: each opens on its own.
     public static IEnumerable<PublicationGap> AllOf(ServiceError refusal, Guid? brandId, Guid? categoryId)
     {
-        var gap = Of(refusal, brandId, categoryId);
         var about = refusal.FieldErrors?.GetValueOrDefault(PublicationRefusalFields.ExternalAttribute)?.Length ?? 0;
-        return about < 2 ? [gap] : Enumerable.Range(0, about).Select(index => gap with
-        {
-            ExternalAttributeId = Said(refusal, PublicationRefusalFields.ExternalAttribute, index),
-            AttributeName = Said(refusal, PublicationRefusalFields.AttributeName, index),
-            LocalValueId = LocalValueOf(refusal, index),
-            ValueName = Said(refusal, PublicationRefusalFields.ValueName, index)
-        });
+        return Enumerable.Range(0, Math.Max(1, about)).Select(index => Of(refusal, brandId, categoryId, index));
     }
 
     private static string? Said(ServiceError refusal, string name, int index) => refusal.FieldErrors?.GetValueOrDefault(name)?.ElementAtOrDefault(index);

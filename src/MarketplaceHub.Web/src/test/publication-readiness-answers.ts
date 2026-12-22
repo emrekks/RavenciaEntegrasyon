@@ -15,7 +15,7 @@ export const readyRun = (connectionIds: readonly string[]) => ({
   product: Object.assign(async (productId: string) => (await import('../shared/api')).hubApi<Product>(`/products/${productId}`), noBatch),
   server: Object.assign(async (productId: string) => connectionIds.map(connectionId => ({ productId, connectionId, state: 'READY', gaps: [] })), noBatch)
 })
-const noBatch = { prefetch: () => undefined, stop: () => undefined, stopped: () => false }
+const noBatch = { prefetch: () => undefined, stop: () => undefined }
 
 /** POST /products/views out of a test world's GET /products/{id}: each asked card with its own variants, its siblings' apart. */
 export async function productViews(init: { body?: unknown } | undefined, card: (productId: string) => unknown) {

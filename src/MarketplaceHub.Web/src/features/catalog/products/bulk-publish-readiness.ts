@@ -34,7 +34,6 @@ import { publicationReadinessFailureDetail } from '../publication-readiness-erro
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
 import { modelCodeOf, productFamilyKey } from './product-family-key'
 import type { ProductReader } from '../product-views'
-import { ReadStopped } from '../record-batcher'
 import { isAnswered, unreadDetail, unreadTitle, unsaidGaps, withServerGaps, type PublicationGap, type ServerReadiness } from '../publication-server-readiness'
 
 // The bulk publish popup runs the editor's publish checks on every selected record, a few at a time, so a card says
@@ -46,6 +45,8 @@ export type BulkReadinessIssue = { attribute: string; detail: string }
 export type BulkProductReadiness = {
   productId: string
   title: string
+  // Its picture as the check read it, for a record the list page does not hold.
+  picture?: string | null
   // Already on the marketplace (live, matched or in progress): the server skips it, so it is not checked.
   skipped: boolean
   // The list had no status for it here and the publication status says it is not out there (the editor's "Henüz
@@ -233,6 +234,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   return {
     productId: product.id,
     title: product.title,
+    picture: pictureOf(product),
     skipped: false,
     notPublished,
     addsToListing,
@@ -269,6 +271,8 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   }
 }
 
+const pictureOf = (product: Product) => product.familyImageUrl || product.primaryImageUrl || product.mediaUrls?.[0] || null
+
 // One record on every connection: its product checks once, then each marketplace's mapping check. `onRecord` keeps what was read for
 // a later scoped recheck.
 export async function checkProductReadiness(
@@ -278,9 +282,8 @@ export async function checkProductReadiness(
   const results = new Map<string, BulkProductReadiness>()
   let product: Product
   try {
-    const read = () => client.query({ queryKey: queryKeys.product(productId), queryFn: () => run.product(productId), staleTime: 15_000, retry: false })
-    // The cached read may be one an earlier run started and dropped when it ended (another selection, another store list): then this run's own.
-    product = await read().catch(reason => { if (reason instanceof ReadStopped && !run.product.stopped()) return read(); throw reason })
+    // The run's own read, never a cached query's: a run that ends drops its reads, and must not take another's with it.
+    product = await run.product(productId)
   } catch {
     const unread = 'Ürün okunamadı; listeyi yenileyip yeniden deneyin.'
     for (const connection of connections)
@@ -292,7 +295,7 @@ export async function checkProductReadiness(
   for (const connection of connections) {
     const standing = await marketplaceStanding(client, listRecord, productId, connection)
     results.set(connection.id, standing === 'skip'
-      ? { productId, title: product.title, skipped: true, issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
+      ? { productId, title: product.title, picture: pictureOf(product), skipped: true, issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
       : await checkRecordOnConnection(client, record, connection, run, standing === 'notPublished', (listRecord ? productConnectionStatus(listRecord, connection)?.matchedVariantCount ?? 0 : 0) > 0))
   }
   return results

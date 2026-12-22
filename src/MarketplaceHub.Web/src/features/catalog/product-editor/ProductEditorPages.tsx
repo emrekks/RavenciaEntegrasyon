@@ -1,7 +1,7 @@
 // Ürün ekleme ve düzenleme (/products/new, /products/:id).
 import './product-editor-design-system.css'
 import './product-editor-hydration.css'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -356,20 +356,26 @@ export function NewProductPage({ editProductId, publishOnly = false, editorWindo
     <EditorWindows editor={editor} />
   </form></EditorShell>
 }
-// The publish step as a popup over the product list. It is placed in the page's <main> (not in <body>) because the
-// publish cards' styles are scoped to the panel's main area, and outside the list's own styling root.
-export function ProductPublishPopup({ productId, onClose }: { productId: string; onClose: () => void }) {
+// The editor in a window over a page. It is placed in the page's <main> (not in <body>) because the editor's and the publish
+// cards' styles are scoped to the panel's main area, and outside the page's own styling root.
+export function EditorPopup({ className, titleId, title, closeLabel, locked = false, onClose, children }: { className: string; titleId: string; title: ReactNode; closeLabel: string; locked?: boolean; onClose: () => void; children: ReactNode }) {
   return createPortal(
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <DialogSurface as="section" onClose={onClose} className="workspace-modal product-publish-popup-modal" aria-labelledby="product-publish-popup-title" onMouseDown={event => event.stopPropagation()}>
+      <DialogSurface as="section" onClose={onClose} className={`workspace-modal ${className}`} aria-labelledby={titleId} onMouseDown={event => event.stopPropagation()}>
         <header>
-          <div><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
+          <div>{title}</div>
+          <button type="button" className="modal-close" onClick={onClose} disabled={locked} aria-label={closeLabel}><UiIcon name="close" /></button>
         </header>
-        <div className="product-publish-popup-body"><NewProductPage key={productId} editProductId={productId} publishOnly /></div>
+        <div className="product-publish-popup-body">{children}</div>
       </DialogSurface>
     </div>,
     document.querySelector('main') ?? document.body)
+}
+
+// The publish step as a popup over the product list.
+export function ProductPublishPopup({ productId, onClose }: { productId: string; onClose: () => void }) {
+  return <EditorPopup className="product-publish-popup-modal" titleId="product-publish-popup-title" title={<><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></>}
+    closeLabel="Yayın penceresini kapat" onClose={onClose}><NewProductPage key={productId} editProductId={productId} publishOnly /></EditorPopup>
 }
 
 export function ProductDetailPage() {

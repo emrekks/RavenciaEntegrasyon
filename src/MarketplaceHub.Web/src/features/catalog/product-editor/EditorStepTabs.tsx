@@ -4,7 +4,10 @@
 import type { KeyboardEvent } from 'react'
 import { EDITOR_STEPS, type EditorWizardStep } from './editor-steps'
 
-export function EditorStepTabs({ step, onStep, errors, ariaLabel, steps = EDITOR_STEPS }: { steps?: typeof EDITOR_STEPS; step: EditorWizardStep; onStep: (step: EditorWizardStep) => void; errors: Record<EditorWizardStep, number>; ariaLabel: string }) {
+export function EditorStepTabs({ step, onStep, errors, ariaLabel, steps = EDITOR_STEPS }: {
+  // The steps shown: the form's window over a publish window has no publish step.
+  steps?: typeof EDITOR_STEPS
+  step: EditorWizardStep; onStep: (step: EditorWizardStep) => void; errors: Record<EditorWizardStep, number>; ariaLabel: string }) {
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, from: EditorWizardStep) {
     const count = steps.length
     const target = event.key === 'ArrowRight' ? from % count + 1 : event.key === 'ArrowLeft' ? (from + count - 2) % count + 1 : event.key === 'Home' ? 1 : event.key === 'End' ? count : 0

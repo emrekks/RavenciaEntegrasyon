@@ -1,9 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { writesEnded } from '../../../shared/api/writes'
-import { DialogSurface, UiIcon } from '../../../shared/components'
 import { DraftLeaveDialog } from '../../../shared/draft-edits'
-import { NewProductPage, type EditorWindowHost } from './ProductEditorPages'
+import { EditorPopup, NewProductPage, type EditorWindowHost } from './ProductEditorPages'
 
 // The product's own form over a publish window (a product's popup, the bulk window), on the field a gap waits for (owner, 21 Dec 2026: a
 // gap fixed from the bulk window must not send him to another tab). The window under it keeps its selection and choices; `onClose` says
@@ -15,16 +13,11 @@ export default function ProductEditorWindow({ productId, field, onClose }: { pro
   const onState = useCallback((next: typeof state) => setState(next), [])
   const leave = () => onClose(writesEnded() !== opened.current)
   const close = () => { if (state.saving) return; if (state.dirty) setLeaving(true); else leave() }
-  return createPortal(
-    <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
-      <DialogSurface as="section" onClose={close} className="workspace-modal product-editor-window" aria-labelledby="product-editor-window-title" onMouseDown={event => event.stopPropagation()}>
-        <header>
-          <div><h2 id="product-editor-window-title">{state.title || 'Ürün Düzenle'}</h2>{state.modelCode && <small>Model Kodu: {state.modelCode}</small>}</div>
-          <button type="button" className="modal-close" onClick={close} disabled={state.saving} aria-label="Ürün penceresini kapat"><UiIcon name="close" /></button>
-        </header>
-        <div className="product-publish-popup-body"><NewProductPage editProductId={productId} editorWindow={{ field, onState }} /></div>
-      </DialogSurface>
-      {leaving && <DraftLeaveDialog onStay={() => setLeaving(false)} onLeave={leave} />}
-    </div>,
-    document.querySelector('main') ?? document.body)
+  return <>
+    <EditorPopup className="product-editor-window" titleId="product-editor-window-title" closeLabel="Ürün penceresini kapat" locked={state.saving} onClose={close}
+      title={<><h2 id="product-editor-window-title">{state.title || 'Ürün Düzenle'}</h2>{state.modelCode && <small>Model Kodu: {state.modelCode}</small>}</>}>
+      <NewProductPage editProductId={productId} editorWindow={{ field, onState }} />
+    </EditorPopup>
+    {leaving && <DraftLeaveDialog onStay={() => setLeaving(false)} onLeave={leave} />}
+  </>
 }

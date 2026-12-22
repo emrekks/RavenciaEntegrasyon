@@ -162,19 +162,18 @@ function gapStores(connections: readonly Pick<MarketplaceConnection, 'id' | 'pla
 // A model's picture and title as the product list has them (the family gallery's first picture, as its row shows), else as the check read
 // the record; read again when the check is.
 function useModelPictures(products: readonly Product[], byConnection: BulkReadiness['byConnection'], open: (image: LightboxImage) => void): ModelPictures {
-  const client = useQueryClient()
   return useMemo(() => {
     const listed = new Map(products.map(product => [product.id, product]))
     const known = new Map<string, { url: string | null; title: string }>()
-    for (const { entries } of byConnection.values()) for (const { productId } of entries) {
+    for (const { entries } of byConnection.values()) for (const { productId, title, picture } of entries) {
       if (known.has(productId)) continue
-      const record = listed.get(productId) ?? client.getQueryData<Product>(queryKeys.product(productId))
-      known.set(productId, { url: record?.familyImageUrl || record?.primaryImageUrl || record?.mediaUrls?.[0] || null, title: record?.title?.trim() ?? '' })
+      const record = listed.get(productId)
+      known.set(productId, { url: record?.familyImageUrl || record?.primaryImageUrl || record?.mediaUrls?.[0] || picture || null, title: (record?.title ?? title).trim() })
     }
     const first = <T,>(ids: readonly string[], read: (item: { url: string | null; title: string }) => T | null) => {
       for (const id of ids) { const item = known.get(id); const value = item ? read(item) : null; if (value) return value }
       return null
     }
     return { of: model => first(model.productIds, item => item.url), title: model => first(model.productIds, item => item.title || null) ?? '', open }
-  }, [byConnection, client, open, products])
+  }, [byConnection, open, products])
 }

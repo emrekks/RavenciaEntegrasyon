@@ -17,7 +17,7 @@ export function wholeProducts({ items, siblings }: ApiAnswer<'postProductsViews'
   } as Product]))
 }
 
-export type ProductReader = ((productId: string) => Promise<Product>) & { prefetch: (productIds: readonly string[]) => void; stop: () => void; stopped: () => boolean }
+export type ProductReader = ((productId: string) => Promise<Product>) & { prefetch: (productIds: readonly string[]) => void; stop: () => void }
 
 /** One run's reads: each record once, whoever asks for it. */
 export function productViewsReader(): ProductReader {
@@ -26,11 +26,10 @@ export function productViewsReader(): ProductReader {
     return productId => products.get(productId) ?? null
   }, productViewsBatchSize, productViewsRequestsAtOnce)
   const known = new Map<string, Promise<Product>>()
-  let stopped = false
   const read = (productId: string) => {
     const reading = known.get(productId) ?? batcher.ask(productId).then(product => { if (!product) throw new Error('Ürün bulunamadı.'); return product })
     known.set(productId, reading)
     return reading
   }
-  return Object.assign(read, { prefetch: (productIds: readonly string[]) => { for (const id of productIds) void read(id).catch(() => undefined) }, stop: () => { stopped = true; batcher.stop() }, stopped: () => stopped })
+  return Object.assign(read, { prefetch: (productIds: readonly string[]) => { for (const id of productIds) void read(id).catch(() => undefined) }, stop: batcher.stop })
 }

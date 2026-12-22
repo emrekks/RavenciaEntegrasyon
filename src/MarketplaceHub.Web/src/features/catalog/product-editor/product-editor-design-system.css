@@ -1010,6 +1010,13 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   .product-publish-popup-body { --popup-gap: 16px; --popup-pad-x: 16px; padding-inline: 16px; }
 }
 
+/* The bulk window's card with unread records: "Yeniden Dene" is a text button on the line of the counts. */
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry { display: inline; height: auto; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-primary); background: none; border: 0; border-radius: 4px; box-shadow: none; font-size: 12px; font-weight: 600; line-height: 1.45; cursor: pointer; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:hover:not(:disabled) { text-decoration: underline; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:disabled { cursor: not-allowed; opacity: .5; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.app-shell.stitch-shell main .publish-platform-fact-publication > .publish-unread-line.is-only { color: var(--rv-color-muted); }
+
 /* The product's form over a publish window (ProductEditorWindow): the page's width, its step tabs at the window's top and its save bar
    as the window's bottom edge, like the publish popup's. */
 .product-editor-window { width: min(1320px, 100%); }

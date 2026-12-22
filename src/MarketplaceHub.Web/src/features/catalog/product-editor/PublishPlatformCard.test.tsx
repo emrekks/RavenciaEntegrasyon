@@ -37,7 +37,7 @@ const card = { code: 'trendyol', name: 'Trendyol', initial: 'T', tone: 'trendyol
 
 async function render(props: {
   onSelect?: () => void;
-  variantLinks?: { linked: number; total: number; missing?: number };
+  variantLinks?: { linked: number; total: number; missing?: number; offSale?: number; offSaleStockZero?: number; offSaleReasons?: Record<string, number> };
   familyProductIds?: string[];
   settling?: boolean;
   selected?: boolean;
@@ -337,11 +337,24 @@ describe('PublishPlatformCard status steps', () => {
     expect(counts()).toEqual([])
     expect(chips()).toEqual(['red 2 Bulunamadı'])
   })
+
+  // SG5001 on Hepsiburada, 22 Dec 2026: the frame was yellow and the card did not say why.
+  it('says in its head that a published card is yellow for its closed variants', async () => {
+    await render({ productChecks: ok, variantLinks: { linked: 3, total: 3, missing: 0, offSale: 1, offSaleReasons: { BY_SELLER: 1 } } })
+    await answer('p1', { actualStatus: 'LIVE', profileId: 'pr1' })
+    expect(subtitle()).toBe('Zaten yayında, 1/3 varyant satışa kapalı')
+  })
+
+  it('keeps the plain line on a published card with nothing closed but stock', async () => {
+    await render({ productChecks: ok, variantLinks: { linked: 3, total: 3, missing: 0, offSale: 1, offSaleStockZero: 1 } })
+    await answer('p1', { actualStatus: 'LIVE', profileId: 'pr1' })
+    expect(subtitle()).toBe('Zaten yayında, yeniden seçilemez')
+  })
 })
 
 // Owner, 22 Dec 2026: Pazarama could be chosen and then refused the send for its brand. The card asks what the send itself would answer.
 describe('PublishPlatformCard and the send\'s own answer', () => {
-  const brand = { code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', message: "Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de eşleyin.", fix: 'BRAND_MAPPING', brandId: 'b1', categoryId: null, externalAttributeId: null }
+  const brand = { code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', message: "Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.", fix: 'BRAND_MAPPING', brandId: 'b1', categoryId: null, externalAttributeId: null }
   const barcode = { ...brand, code: 'BARCODE_DUPLICATE', scope: 'VARIANT', field: 'barcode', title: 'Barkod', message: 'Barkod başka bir üründe kullanılıyor.', fix: 'PRODUCT_FIELD' }
   const item = (productId: string, gaps: unknown[]) => ({ productId, connectionId: 'c1', state: gaps.length ? 'BLOCKED' : 'READY', gaps })
   const head = () => container.querySelector<HTMLButtonElement>('.publish-platform-card-head')!
@@ -359,6 +372,10 @@ describe('PublishPlatformCard and the send\'s own answer', () => {
     expect(chipOf('Marka Eşlemesi').getAttribute('aria-label')).toContain(brand.message)
     expect(chipOf('Barkod').getAttribute('aria-label')).toContain(barcode.message)
     expect(chipOf('Barkod').getAttribute('href')).toBe('/products/p1?alan=barcode')
+    // What a screen reader hears: the sentences keep their own full stop, never two.
+    const spoken = container.querySelector('.sr-only[id$="-required"]')!.textContent!
+    expect(spoken).toContain(`${brand.message} Barkod: `)
+    expect(spoken).not.toContain('..')
   })
 
   it('opens the brand mapping over the window, never a page', async () => {
