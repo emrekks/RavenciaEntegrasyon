@@ -121,9 +121,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var keys = chunk.Select(row => row.Key).ToArray();
-        var replays = (await db.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == tenantId && keys.Contains(x.IdempotencyKey))
-            .Select(x => new { x.IdempotencyKey, x.MovementType, x.InventoryItemId }).ToListAsync(cancellationToken))
-            .ToDictionary(x => x.IdempotencyKey, StringComparer.Ordinal);
+        var replays = await db.StockLedgerEntries.AsNoTracking().Where(x => x.TenantId == tenantId && keys.Contains(x.IdempotencyKey)).ToDictionaryAsync(x => x.IdempotencyKey, StringComparer.Ordinal, cancellationToken);
         var variantIds = chunk.Select(row => row.VariantId).Distinct().ToArray();
         var items = await db.InventoryItems.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToListAsync(cancellationToken);
         var byVariant = items.ToDictionary(x => x.VariantId);
@@ -140,10 +138,11 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         {
             if (replays.TryGetValue(row.Key, out var replay))
             {
-                var prior = items.FirstOrDefault(x => x.Id == replay.InventoryItemId)
-                    ?? await db.InventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == replay.InventoryItemId, cancellationToken);
-                written[row.Index] = replay.MovementType != InventoryService.ManualMovementType ? VariantBulkWriteResult.Of(row.VariantId, ManualStockSets.KeyReused().Error!)
-                    : prior is null ? NotFound(row.VariantId) : VariantBulkWriteResult.Ok(row.VariantId, prior.Version);
+                // The row's own earlier write answers it; a key that wrote another variant or count is refused (ManualStockSets.SameRequest).
+                var prior = byVariant.GetValueOrDefault(row.VariantId);
+                written[row.Index] = prior is not null && ManualStockSets.SameRequest(replay, prior.Id, userId, ManualStockSets.ChangeOf(row.Command), row.Command.Reason, row.Command.SourceEventId)
+                    ? VariantBulkWriteResult.Ok(row.VariantId, prior.Version)
+                    : VariantBulkWriteResult.Of(row.VariantId, ManualStockSets.KeyReused().Error!);
                 continue;
             }
             if (!byVariant.TryGetValue(row.VariantId, out var item)) { written[row.Index] = NotFound(row.VariantId); continue; }

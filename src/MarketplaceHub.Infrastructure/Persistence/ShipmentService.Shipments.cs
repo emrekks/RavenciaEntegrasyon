@@ -186,6 +186,8 @@ internal sealed partial class ShipmentService
         var existing = await db.ExternalEffectRecords.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey && x.EffectType.StartsWith(effectPrefix), cancellationToken);
         if (existing is not null)
         {
+            // The lines the key packed (kept once Hepsiburada accepted them): other lines under it are another package.
+            if (!RequestKeyMatches.PackageLines(existing.ExpectedValue, command.LineItems)) return KeyConflict<CreateOrderPackageResult>("paket isteği");
             if (existing.CompletedAt is null) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki paket oluşturma isteğinin sonucu kesinleşmedi; sipariş eşitlemesini bekleyin.", 409);
             var packageNumber = existing.EffectType[(effectPrefix.Length + 1)..];
             return packageNumber.Length > 0
@@ -269,6 +271,8 @@ internal sealed partial class ShipmentService
         // order through the queued order read, which takes the "orders" lock itself.
         effect.EffectType = $"{effectPrefix}:{Uri.EscapeDataString(sent.Value.PackageNumber)}";
         effect.IdempotencyKey = normalizedKey;
+        // The package count it held only served the check of an unclear send; the packed lines tell a repeat of this key from another request.
+        effect.ExpectedValue = RequestKeyMatches.PackageLinesOf(command.LineItems);
         await db.SaveChangesAsync(cancellationToken);
         _ = await EnqueueOrderSyncAsync(tenantId, connection.Id, order.OrderNumber, false, correlationId, cancellationToken);
         return ServiceResult<CreateOrderPackageResult>.Ok(sent.Value);
@@ -298,7 +302,7 @@ internal sealed partial class ShipmentService
         // The same request again (same key): it was applied; answer with the order as it is.
         var replay = await db.OrderStatusHistory.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId && x.SourceEventId.EndsWith(ShopifyManualStatusPolicy.KeySuffix(idempotencyKey)))
             .Select(x => x.CanonicalStatus).FirstOrDefaultAsync(cancellationToken);
-        if (replay is not null) return ServiceResult<ShopifyOrderStatusResult>.Ok(new(order.Id, order.DerivedStatus, order.Version));
+        if (replay is not null) return replay == normalizedStatus ? ServiceResult<ShopifyOrderStatusResult>.Ok(new(order.Id, order.DerivedStatus, order.Version)) : KeyConflict<ShopifyOrderStatusResult>("sipariş durumu");
         if (order.Version != expectedVersion) return Precondition<ShopifyOrderStatusResult>(order.Version);
 
         var now = timeProvider.GetUtcNow();

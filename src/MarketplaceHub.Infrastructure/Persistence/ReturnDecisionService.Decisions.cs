@@ -47,7 +47,7 @@ internal sealed partial class ReturnDecisionService
         long expectedVersion, ReturnDecisionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var normalizedKey = idempotencyKey.Trim();
-        if (await PriorInstantDecisionAnswerAsync(tenantId, claimId, normalizedKey, cancellationToken) is { } priorAnswer) return priorAnswer;
+        if (await PriorInstantDecisionAnswerAsync(tenantId, claimId, command, normalizedKey, cancellationToken) is { } priorAnswer) return priorAnswer;
         var checkedDecision = await CheckInstantDecisionAsync(tenantId, claimId, expectedVersion, command, correlationId, cancellationToken);
         if (checkedDecision.Stops) return checkedDecision.Answer;
         var facts = checkedDecision.Value;
@@ -102,18 +102,40 @@ internal sealed partial class ReturnDecisionService
     private sealed record InstantReturnFacts(ReturnClaim Claim, string PlatformCode, bool IsHepsiburada, bool IsN11, string EffectType, string Action, bool PreApprovalConfirm,
         List<ReturnLineState> ClaimLines, List<Guid> ActionableLineIds, Guid[] ReturnLineIds, bool PartialLineDecision, string? FinalizedWith);
 
-    // The same Idempotency-Key again: the earlier decision answers. Null when the key is new.
-    private async Task<ServiceResult<ReturnDetailView>?> PriorInstantDecisionAnswerAsync(Guid tenantId, Guid claimId, string normalizedKey, CancellationToken cancellationToken)
+    // The same Idempotency-Key again: the earlier decision answers, when it is this very decision. Null when the key is new.
+    private async Task<ServiceResult<ReturnDetailView>?> PriorInstantDecisionAnswerAsync(Guid tenantId, Guid claimId, ReturnDecisionCommand command, string normalizedKey, CancellationToken cancellationToken)
     {
         var prior = await db.ReturnDecisions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey, cancellationToken);
         if (prior is not null)
         {
-            if (prior.ClaimId != claimId) return ServiceResult<ReturnDetailView>.Fail("IDEMPOTENCY_KEY_CONFLICT", "Bu istek anahtarı başka bir iade için kullanılmış; sayfayı yenileyip yeniden deneyin.", 409);
+            if (!SameDecision(prior, claimId, command)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
             if (prior.Status is "SUCCEEDED" or "SUBMITTED") return await ReturnAsync(tenantId, claimId, cancellationToken);
             if (prior.Status is "PENDING" or "MANUAL_REVIEW") return ServiceResult<ReturnDetailView>.Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararının sonucu henüz kesinleşmedi.", 409);
             return ServiceResult<ReturnDetailView>.Fail(prior.ErrorCode ?? "RETURN_ACTION_FAILED", "Bu Idempotency-Key ile başlatılan iade kararı başarısız oldu; yeni bir anahtar ile tekrar deneyin.", 409);
         }
         return null;
+    }
+
+    // Whether the decision a key holds is the one asked for: the same return, choice, reason, explanation, stock and, when the
+    // request names lines, no line outside them (a line the marketplace had settled was left out of the kept ones).
+    private static bool SameDecision(ReturnDecision held, Guid claimId, ReturnDecisionCommand command)
+    {
+        static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        var stock = RequestedStock(command, held.ReturnLineIds ?? []);
+        return held.ClaimId == claimId && held.Action == command.Action.Trim().ToUpperInvariant() && held.ReasonCode == (Text(command.FinalizedWith) ?? Text(command.ReasonCode))
+            && held.Explanation == Text(command.Explanation)
+            && (command.ReturnLineIds is null || held.ReturnLineIds is null || !held.ReturnLineIds.Except(command.ReturnLineIds).Any())
+            && ReturnPendingStock.Read(held.StockLinesJson).ToDictionary(line => line.ReturnLineId, line => line.Quantity) is var kept
+            && kept.Count == stock.Count && kept.All(line => stock.TryGetValue(line.Key, out var quantity) && quantity == line.Value);
+    }
+
+    // Stock is chosen per product (null: the whole line); the older all-or-nothing flag still means every approved line.
+    private static Dictionary<Guid, decimal?> RequestedStock(ReturnDecisionCommand command, Guid[] returnLineIds)
+    {
+        var plan = new Dictionary<Guid, decimal?>();
+        foreach (var requested in command.StockLines ?? []) plan[requested.ReturnLineId] = requested.Quantity;
+        foreach (var wholeLineId in command.StockLineIds ?? (command.AddToStock ? returnLineIds : [])) plan.TryAdd(wholeLineId, null);
+        return plan;
     }
 
     // The claim, the command, the lines it covers and the write gates, in the order the panel answers them.
@@ -207,15 +229,8 @@ internal sealed partial class ReturnDecisionService
         ReturnDecisionCommand command, string action, Guid[] returnLineIds, CancellationToken cancellationToken)
     {
         var stockTargets = new List<(ReturnLine Line, InventoryItem Item)>();
-        // Stock is chosen per product; the older all-or-nothing flag still means every approved line.
-        var stockPlan = new Dictionary<Guid, decimal?>();
-        foreach (var requested in command.StockLines ?? [])
-        {
-            if (requested.Quantity <= 0) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet sıfırdan büyük olmalıdır."));
-            stockPlan[requested.ReturnLineId] = requested.Quantity;
-        }
-        foreach (var wholeLineId in command.StockLineIds ?? (command.AddToStock ? returnLineIds : []))
-            stockPlan.TryAdd(wholeLineId, null);
+        if ((command.StockLines ?? []).Any(requested => requested.Quantity <= 0)) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet sıfırdan büyük olmalıdır."));
+        var stockPlan = RequestedStock(command, returnLineIds);
         var stockLineIds = stockPlan.Keys.ToArray();
         if (stockLineIds.Length > 0)
         {
@@ -286,7 +301,7 @@ internal sealed partial class ReturnDecisionService
         var effects = new ExternalEffectGuard(db, timeProvider);
         var effect = effects.New(tenantId, effectType, normalizedKey, claim.ConnectionId, claim.Id, $"RETURN_{action}", createdAt: now);
         db.ExternalEffectRecords.Add(effect);
-        if (await ReserveReturnDecisionAsync(tenantId, claimId, decision, isHepsiburada, cancellationToken) is { } reservationError) return Stop(reservationError);
+        if (await ReserveReturnDecisionAsync(tenantId, claimId, command, decision, isHepsiburada, cancellationToken) is { } reservationError) return Stop(reservationError);
 
         var context = new AdapterContext(tenantId, claim.ConnectionId, correlationId, normalizedKey, now.AddSeconds(30));
         ExternalEffectSend<ReturnActionResult> sent;
@@ -464,7 +479,7 @@ internal sealed partial class ReturnDecisionService
     // the UPDATE is conditional and holds the row), the open decisions are read again under that lock, and the PENDING
     // decision commits with its effect record. Of two requests that read the same claim only one is reserved; the other
     // calls nothing and gets a conflict. Null when reserved.
-    private async Task<ServiceResult<ReturnDetailView>?> ReserveReturnDecisionAsync(Guid tenantId, Guid claimId, ReturnDecision decision, bool sentDecisionHoldsClaim, CancellationToken cancellationToken)
+    private async Task<ServiceResult<ReturnDetailView>?> ReserveReturnDecisionAsync(Guid tenantId, Guid claimId, ReturnDecisionCommand command, ReturnDecision decision, bool sentDecisionHoldsClaim, CancellationToken cancellationToken)
     {
         var claim = db.ReturnClaims.Local.Single(x => x.TenantId == tenantId && x.Id == claimId);
         var lineIds = decision.ReturnLineIds ?? [];
@@ -490,7 +505,8 @@ internal sealed partial class ReturnDecisionService
         }
         db.ChangeTracker.Clear();
         var prior = await db.ReturnDecisions.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == decision.IdempotencyKey, cancellationToken);
-        if (prior is not null && prior.ClaimId == claimId && prior.Status is "SUCCEEDED" or "SUBMITTED") return await ReturnAsync(tenantId, claimId, cancellationToken);
+        if (prior is not null && !SameDecision(prior, claimId, command)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
+        if (prior?.Status is "SUCCEEDED" or "SUBMITTED") return await ReturnAsync(tenantId, claimId, cancellationToken);
         var stillOpen = await OpenReturnDecisions(tenantId, claimId, sentDecisionHoldsClaim).Select(x => x.ReturnLineIds).ToListAsync(cancellationToken);
         if (prior is not null || stillOpen.Any(open => ReturnDecisionLinePolicy.Overlaps(open, lineIds)))
             return ServiceResult<ReturnDetailView>.Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade için başka bir karar az önce pazaryerine gönderildi; sonuç kesinleşene kadar yeni bir karar gönderilemez.", 409);

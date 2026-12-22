@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The tenant's stored settings documents (identity.tenant_settings, one row per tenant and key) for the API's settings pages
-// (ARC-004): read one, or change one on the request's own context (the idempotency record of the same request is saved with it).
+// (ARC-004): read one, or change one on the request's own context.
 // Every read and every write is filtered by the tenant id it is given. The pages decide the If-Match rule and the answer;
 // this holds the row.
 public sealed class TenantSettingStore(AppDbContext db, TimeProvider timeProvider)
@@ -45,7 +45,7 @@ public sealed class TenantSettingStore(AppDbContext db, TimeProvider timeProvide
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || IsUniqueViolation(exception))
         {
-            // The refused row must not be saved again with the idempotency record.
+            // The refused row must not be saved again at the end of the request.
             foreach (var entry in db.ChangeTracker.Entries<TenantSetting>().ToList()) entry.State = EntityState.Detached;
             return false;
         }

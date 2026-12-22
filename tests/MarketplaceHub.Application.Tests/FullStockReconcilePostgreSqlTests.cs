@@ -260,7 +260,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         var port = new Scripted().Port("TRENDYOL");
         await using (var db = fixture.CreateContext())
         {
-            Assert.True((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Succeeded);
+            var key = $"k-{Guid.NewGuid():N}";
+            var first = await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), key, "test", CancellationToken.None);
+            Assert.True(first.Succeeded, first.Error?.Message);
+            // The same press answers with its run; another way under its key is another request, refused.
+            Assert.True((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), key, "test", CancellationToken.None)).Value!.Replayed);
+            var other = await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id], FullStockReconcileModes.Shadow), key, "test", CancellationToken.None);
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
             var overlapping = await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None);
             Assert.Equal(FullStockReconcilePolicy.AlreadyRunningCode, overlapping.Error?.Code);
         }

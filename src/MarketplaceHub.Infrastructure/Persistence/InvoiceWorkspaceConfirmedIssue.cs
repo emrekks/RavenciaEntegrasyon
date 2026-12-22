@@ -18,12 +18,21 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // queues the jobs that do (InvoiceJobCommands).
 internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvider timeProvider, IDataProtector partyProtector, InvoiceJobCommands jobCommands, InvoiceDraftService drafts)
 {
+    // The confirmation's own draft key, one per order (InvoiceDraftService.CreateDraftAsync refuses it for any other order).
+    internal const string OrderDraftKeyPrefix = "invoice-workspace-order:";
+
     public async Task<InvoiceWorkspaceConfirmItemResult> IssueAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation, InvoiceWorkspacePreviewItem preview,
         IDbContextTransaction transaction, string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken)
     {
         var invoice = preview.ExistingInvoiceId is { } existingId
             ? await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == existingId, cancellationToken)
             : null;
+        // The preview read the order's own invoice; whatever it names, only the confirmed order's is ever acted on.
+        if (invoice is not null && invoice.OrderId != confirmation.OrderId)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return new(confirmation.PackageId, null, null, "BLOCKED", "REVIEW", "Bulunan fatura bu siparişe ait değil; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin.");
+        }
         if (invoice?.Status == InvoiceStatus.Completed)
         {
             await transaction.CommitAsync(cancellationToken);
@@ -135,13 +144,13 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         InvoiceWorkspacePreviewItem preview, IDbContextTransaction transaction, Guid? redraftedInvoiceId, CancellationToken cancellationToken)
     {
         // An invoice that was replaced earlier still carries this order's draft key; free it so a new draft can be created.
-        var orderDraftKey = $"invoice-workspace-order:{confirmation.OrderId:N}";
+        var orderDraftKey = $"{OrderDraftKeyPrefix}{confirmation.OrderId:N}";
         var replacedWithKey = await db.Invoices.Where(item => item.TenantId == tenantId && item.IdempotencyKey == orderDraftKey && item.SequencePurpose == "REPLACED").ToListAsync(cancellationToken);
         foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
         if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
         var created = await drafts.CreateDraftAsync(tenantId,
             new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
-            $"invoice-workspace-order:{confirmation.OrderId:N}", cancellationToken);
+            orderDraftKey, cancellationToken);
         if (!created.Succeeded)
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -149,13 +158,15 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
             return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "CREATE", created.Error!.Message));
         }
         var invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == created.Value!.Id, cancellationToken);
-        // The fiscal document must carry exactly the amounts the user just reviewed.
-        if (invoice.TaxExclusiveTotal != preview.TaxExclusiveTotal || invoice.DiscountTotal != preview.DiscountTotal || invoice.TaxTotal != preview.TaxTotal || invoice.PayableTotal != preview.PayableTotal)
+        // The fiscal document must be the confirmed order's own (B28; a sale's invoice is the whole order's and names no package) and
+        // carry exactly the amounts the user just reviewed.
+        if (invoice.OrderId != confirmation.OrderId || invoice.PackageId is { } package && package != confirmation.PackageId
+            || invoice.TaxExclusiveTotal != preview.TaxExclusiveTotal || invoice.DiscountTotal != preview.DiscountTotal || invoice.TaxTotal != preview.TaxTotal || invoice.PayableTotal != preview.PayableTotal)
         {
             await transaction.RollbackAsync(cancellationToken);
             if (redraftedInvoiceId is not null) db.ChangeTracker.Clear();
             return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "REFRESH_PREVIEW",
-                "Oluşturulan fatura tutarları önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."));
+                "Oluşturulan fatura önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."));
         }
         return StageOutcome.Continue(invoice);
     }

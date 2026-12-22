@@ -7,8 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The invoice workspace's hand-set statuses and its hidden packages (ARC-004): Shopify's invoice status, the workspace's
 // manual status for Shopify, n11, PTT AVM and Pazarama packages, and the list of hidden packages. It runs on the request's
-// own context (the idempotency record of the same request is saved with the rows) and keeps what the endpoints did, in the
-// same order: the checks and their queries first, the rows after them, one save at the end. Every query and write is
+// own context and keeps what the endpoints did, in the same order: the checks and their queries first, the rows after them, one save at the end. Every query and write is
 // filtered by the tenant id it is given. The endpoints keep the authorization, the idempotency key and the request's own
 // validation, and the answer.
 public sealed class InvoiceWorkspaceWriteService(AppDbContext db, TimeProvider timeProvider)

@@ -8,7 +8,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The owner's manual invoice document of an order (Faturalar › Manuel Belge Ekle) and its delivery to the marketplace
 // (ARC-004). The endpoints read the form, check what needs no database and answer; this service reads and writes the rows.
-// It runs on the request's own context (the idempotency record of the same request is saved with the rows) and keeps what
+// It runs on the request's own context and keeps what
 // the endpoints did, in the same order: the order checks first, the prior request of the same key, the transaction and the
 // order's mutation lock, the stored PDF before its file row, the rows and the audit line in one save, and the stored file
 // committed only after the transaction. Every query and write is filtered by the tenant id it is given.

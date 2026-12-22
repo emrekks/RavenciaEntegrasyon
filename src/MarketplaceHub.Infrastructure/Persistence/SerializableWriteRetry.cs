@@ -33,7 +33,7 @@ internal static class SerializableWriteRetry
     }
 
     // attempt opens, commits and disposes its own transaction. What a failed attempt loaded or added is forgotten before
-    // the next one; what the request tracked before (the idempotency record) is kept.
+    // the next one; what the request tracked before is kept.
     public static async Task<T> RunAsync<T>(AppDbContext db, Func<CancellationToken, Task<T>> attempt, Func<T> exhausted, CancellationToken cancellationToken)
     {
         for (var number = 1; ; number++)

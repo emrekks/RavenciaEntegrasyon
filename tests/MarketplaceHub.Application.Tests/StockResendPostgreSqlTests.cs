@@ -359,6 +359,9 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(2, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
 
         await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        // The key belongs to this model's resend: another model under it is refused, never answered with these jobs.
+        var other = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.OtherCard]), key, "test", CancellationToken.None);
+        Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
         var later = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
         Assert.True(later.Succeeded, later.Error?.Message);
         Assert.False(later.Value!.Replayed);

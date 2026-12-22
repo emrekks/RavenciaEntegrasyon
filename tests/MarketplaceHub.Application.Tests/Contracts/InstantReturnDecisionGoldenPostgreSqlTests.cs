@@ -166,7 +166,7 @@ public sealed class InstantReturnDecisionGoldenPostgreSqlTests(PostgreSqlTenantI
                 Accepts(world);
                 world.Port.Answers["returns.Get"] = _ => Claim("Accepted", "Accepted", "Accepted", "ARAS");
                 await StepAsync(world, "approve", Approve(stock: [new(world.LineIds[0], 1m)]), " golden-approve ");
-                await StepAsync(world, "same-key-again", Approve(), "golden-approve");
+                await StepAsync(world, "same-key-again", Approve(stock: [new(world.LineIds[0], 1m)]), "golden-approve");
                 await StepAsync(world, "same-key-on-another-claim", Approve(), "golden-approve", claimId: world.Run.NewId());
                 break;
             case "trendyol-approve-one-line-then-the-other":
@@ -189,7 +189,7 @@ public sealed class InstantReturnDecisionGoldenPostgreSqlTests(PostgreSqlTenantI
                 world = await SeedAsync(new("TRENDYOL"));
                 world.Port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "REMOTE_VALIDATION", 400));
                 await StepAsync(world, "approve", Approve(addToStock: false, stockLineIds: [world.LineIds[0]]), "golden-refused");
-                await StepAsync(world, "same-key-again", Approve(), "golden-refused");
+                await StepAsync(world, "same-key-again", Approve(addToStock: false, stockLineIds: [world.LineIds[0]]), "golden-refused");
                 world.Port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "REMOTE_VALIDATION"));
                 await StepAsync(world, "new-key-no-status", Approve(), "golden-refused-2");
                 break;
@@ -202,7 +202,7 @@ public sealed class InstantReturnDecisionGoldenPostgreSqlTests(PostgreSqlTenantI
                 world = await SeedAsync(new("TRENDYOL"));
                 world.Port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Failure(GoldenMarketplace.Error(AdapterErrorClass.TransientNetwork, "NETWORK_TIMEOUT"));
                 await StepAsync(world, "approve", Approve(stock: [new(world.LineIds[0], 2m)]), "golden-uncertain");
-                await StepAsync(world, "same-key-again", Approve(), "golden-uncertain");
+                await StepAsync(world, "same-key-again", Approve(stock: [new(world.LineIds[0], 2m)]), "golden-uncertain");
                 await StepAsync(world, "new-key-same-lines", Approve(), "golden-uncertain-2");
                 break;
             case "trendyol-call-throws":

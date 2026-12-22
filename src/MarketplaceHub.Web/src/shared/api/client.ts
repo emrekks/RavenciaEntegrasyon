@@ -175,13 +175,20 @@ const restartStatuses = new Set([502, 503, 504])
 export function isProxyRestartResponse(response: Response) {
   return restartStatuses.has(response.status) && !(response.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/problem+json')
 }
+// The first send of this key is still being handled, though its answer was lost on the way.
+async function isStillHandled(response: Response) {
+  if (response.status !== 409) return false
+  const problem = await response.clone().json().catch(() => null) as ApiProblem | null
+  return problem?.code === 'IDEMPOTENCY_IN_PROGRESS'
+}
 async function fetchThroughRestart(url: string, init?: RequestInit): Promise<Response> {
   const repeatable = new Headers(init?.headers).has('Idempotency-Key')
   for (let attempt = 0; ; attempt++) {
     const last = !repeatable || attempt >= restartRetryDelaysMs.length
     try {
       const response = await fetchWithCsrf(url, init)
-      if (last || !isProxyRestartResponse(response)) return response
+      // A repeat waits for the first send's outcome too, so the person sees what became of it rather than "still running".
+      if (last || !(isProxyRestartResponse(response) || (attempt > 0 && await isStillHandled(response)))) return response
     } catch (error) {
       if (last || !(error instanceof TypeError)) throw error
     }

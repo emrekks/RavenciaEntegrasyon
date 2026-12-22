@@ -470,8 +470,25 @@ _Son doğrulama: 9 Aralık 2026._
 | **Outbox** (değişiklik olayı) | Veri değişince aynı işlemde bir "değişti" olayı yazılır; API saniyede bir okuyup açık panelleri yeniler. Yayınlanan olay 3 gün tutulur. Pazaryerine mesaj göndermez. |
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
-| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
+| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). Ayrıntı: aşağıdaki "Anahtarın kuralları". |
 | **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
+
+**Anahtarın kuralları** (22 Ara 2026):
+
+- **Anahtar verildiği isteğe aittir**: yol, yöntem, sorgu, `If-Match` ve gövdenin özeti kayıtta durur. Aynı anahtar başka bir yolda ya da başka
+  bir gövdeyle gelirse istek hiç çalışmaz, 409 `IDEMPOTENCY_KEY_REUSED` döner; başka bir kaydın sonucu başarı diye dönmez
+  (`IdempotencyMiddleware.cs` › `AnswerKeyOfAnotherPathAsync`).
+- **Kendi satırında anahtar saklayan servisler hedefi de karşılaştırır**, çünkü o satırlar 24 saatten uzun yaşar: elle stok yazma ürünü, farkı ve
+  nedeni (`ManualStockSets.cs` › `SameRequest`); iade kararı ve iade stok kabulü talebi, satırı, adedi ve kararı; fatura taslağı siparişi ve
+  sağlayıcıyı (`InvoiceDraftService.cs` › `ReplayAsync`); paket, etiket, satış durumu, stok yeniden gönderim, uzlaştırma ve karşılaştırma işleri
+  hedeflerini. Uyuşmazsa 409 (`IDEMPOTENCY_KEY_REUSED` ya da `IDEMPOTENCY_KEY_CONFLICT`); aynı anda gelen iki istekten biri yazar, öteki bu cevabı ya da
+  yazılanın sonucunu alır.
+- **Biten iş biten olarak kaydedilir**, cevabı tarayıcıya ulaşmasa da: anahtarlı istek, tarayıcı ayrılsa da sonuna kadar çalışır ve cevabı saklanır
+  (`IdempotencyMiddleware.cs` › `RunAndCaptureAsync`). Tek istisna beden tablosu çizimidir: Vazgeç çizimi keser (`AiEndpoints.cs` › `ClientAborted`).
+  Dosya dönen ya da 1 MB'ı aşan cevap saklanmaz; tekrarı 409 `IDEMPOTENCY_RESPONSE_NOT_KEPT` ile "tamamlandı, yanıtı saklanmadı" der.
+- **Hata ile (5xx) biten ya da yarıda kesilen iş belirsiz kalır**: 409 `IDEMPOTENCY_RESULT_UNKNOWN`.
+- **Panel** bağlantı koparsa aynı anahtarla 2, 4 ve 6 sn arayla yeniden sorar; ilk istek hâlâ çalışıyorsa da bekler ve biten işin sonucunu gösterir
+  (`client.ts` › `fetchThroughRestart`).
 
 ## 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._

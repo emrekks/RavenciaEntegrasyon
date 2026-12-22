@@ -240,6 +240,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // One start at a time per tenant: the open-run check and the insert cannot interleave.
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
         var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.RequestKey == requestKey).ToListAsync(cancellationToken);
+        // Its runs answer the press again; a start of another store or way under the key is refused.
+        if (replay.Any(run => run.Mode != mode || !request.ConnectionIds.Contains(run.ConnectionId))) return SalesResults.KeyConflict<FullStockReconcileStarted>("stok ve fiyat kontrolü");
         if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcilePolicy.AssumedBatchMinutes)).ToList(), [], true));
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
         // PTT AVM runs FULL or SHADOW only (FullStockReconcileModes.Allowed): a DIFF start for it is refused, nothing starts.

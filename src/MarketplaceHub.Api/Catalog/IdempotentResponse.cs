@@ -22,14 +22,18 @@ public static class IdempotentResponse
             || mediaType.StartsWith("application/", StringComparison.OrdinalIgnoreCase) && mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static void Capture(ApiIdempotencyRecord record, HttpResponse response, string? body)
+    public static void Capture(ApiIdempotencyRecord record, HttpResponse response, string? body, bool bodyLeftOut = false)
     {
         record.ResponseStatus = response.StatusCode;
         record.ResponseBody = body;
-        record.ResponseContentType = body is null ? null : Bounded(response.ContentType, MaximumContentTypeLength);
+        // Kept without a body it says that the answer had one that is not stored (BodyNotKept).
+        record.ResponseContentType = body is null && !bodyLeftOut ? null : Bounded(response.ContentType, MaximumContentTypeLength);
         record.ResponseETag = Bounded(response.Headers.ETag.ToString(), MaximumETagLength);
         record.ResponseLocation = Bounded(response.Headers.Location.ToString(), MaximumLocationLength);
     }
+
+    // The first answer carried a file or a body too large to store: the work is done, but there is nothing to replay.
+    public static bool BodyNotKept(ApiIdempotencyRecord record) => record.ResponseBody is null && record.ResponseContentType is not null;
 
     public static async Task ReplayAsync(ApiIdempotencyRecord record, HttpResponse response, CancellationToken cancellationToken)
     {

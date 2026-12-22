@@ -50,7 +50,8 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var selected = await scope.SelectAsync(tenantId, command.ProductIds, cancellationToken);
         if (!selected.Succeeded) return ServiceResult<Guid>.Fail(selected.Error!.Code, selected.Error.Message, selected.Error.Status);
         var selection = selected.Value!;
-        if (await ReplayAsync(tenantId, connection, command.Close, idempotencyKey, cancellationToken) is { } replay) return ServiceResult<Guid>.Ok(replay);
+        var request = RequestOf((command.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().Order().Select(id => id.ToString("N")));
+        if (await ReplayAsync(tenantId, connection, command.Close, request, idempotencyKey, cancellationToken) is { } replay) return replay;
         var read = await scope.ReadAsync(tenantId, connection.Id, platform, selection, cancellationToken);
         var waiting = await scope.WaitingAsync(tenantId, connection.Id, timeProvider.GetUtcNow(), cancellationToken);
         var plan = Plan(platform, selection, read, waiting, command.Close);
@@ -65,7 +66,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var units = plan.Changes.Select(target => target.Unit).ToList();
         if (units.Sum(unit => unit.Codes.Count) > MaxCodes)
             return ServiceResult<Guid>.Fail("SALE_STATUS_TOO_MANY", $"{connection.DisplayName}: seçimde {units.Sum(unit => unit.Codes.Count)} barkod var; panel bir istekte en fazla {MaxCodes} barkod gönderir. Seçimi küçültün.", 422);
-        return await QueueAsync(tenantId, actorUserId, connection, units, command.Close, plan.View, idempotencyKey, correlationId, cancellationToken);
+        return await QueueAsync(tenantId, actorUserId, connection, units, command.Close, plan.View, request, idempotencyKey, correlationId, cancellationToken);
     }
 
     // The barcode panel on a connection's page (Pazarama): the barcodes as typed, whatever their state, one unit per card. Only a
@@ -89,7 +90,8 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         if (unknown.Count > 0)
             return ServiceResult<Guid>.Fail($"{platform.Code}_BARCODE_NOT_LINKED",
                 $"Şu barkodlar panelde bir varyanta bağlı değil: {string.Join(", ", unknown.Take(5))}{(unknown.Count > 5 ? " …" : "")}. Önce {connection.DisplayName} ürün eşleştirmesini çalıştırın.", 404);
-        if (await ReplayAsync(tenantId, connection, close, idempotencyKey, cancellationToken) is { } replay) return ServiceResult<Guid>.Ok(replay);
+        var request = RequestOf(upperBarcodes);
+        if (await ReplayAsync(tenantId, connection, close, request, idempotencyKey, cancellationToken) is { } replay) return replay;
         // K1: the same barcodes asked again while a job for them waits get that job back.
         var waiting = (await new SaleStatusScope(db).WaitingAsync(tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken)).Where(x => x.Close == close).ToList();
         if (waiting.GroupBy(x => x.JobId).FirstOrDefault(job => normalized.All(code => job.Any(x => string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase)))) is { } open)
@@ -97,11 +99,11 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
         var units = normalized.GroupBy(code => cardOf[code].ProductId)
             .Select(group => new SaleStatusUnit($"{group.Key:N}", cardOf[group.First()].ModelCode?.Trim() is { Length: > 0 } model ? model : group.First(), [.. group], group.First(), [group.Key]))
             .OrderBy(unit => unit.Codes[0], StringComparer.Ordinal).ToList();
-        return await QueueAsync(tenantId, actorUserId, connection, units, close, new(units.Select(unit => unit.Label).Distinct().Count(), units.Count, normalized.Count, 0, 0, 0, 0, null), idempotencyKey, correlationId, cancellationToken);
+        return await QueueAsync(tenantId, actorUserId, connection, units, close, new(units.Select(unit => unit.Label).Distinct().Count(), units.Count, normalized.Count, 0, 0, 0, 0, null), request, idempotencyKey, correlationId, cancellationToken);
     }
 
     private async Task<ServiceResult<Guid>> QueueAsync(Guid tenantId, Guid? actorUserId, PlatformConnection connection, IReadOnlyList<SaleStatusUnit> units, bool close, SaleStatusDirection counts,
-        string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+        string request, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var jobId = Guid.CreateVersion7();
         var now = timeProvider.GetUtcNow();
@@ -112,7 +114,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
             JsonSerializer.Serialize(new SaleStatusJobPayload(jobId, shown, close, now, units)), $"{dedup}:{jobId:N}", correlationId, now)
         {
             Id = jobId,
-            EffectIdempotencyKey = $"{dedup}:{Hash(idempotencyKey.Trim())}",
+            EffectIdempotencyKey = $"{dedup}{request}:{Hash(idempotencyKey.Trim())}",
             Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductArchive, userInitiated: true),
             TriggerType = "user",
             MaxAttempts = 3,
@@ -135,14 +137,23 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
 
     private static string Prefix(PlatformConnection connection, bool close) => $"{connection.PlatformCode.ToLowerInvariant()}-sale:{connection.Id:N}:{close}:";
 
-    // The same press again (its Idempotency-Key) answers with the job it queued, whatever became of it.
-    private async Task<Guid?> ReplayAsync(Guid tenantId, PlatformConnection connection, bool close, string idempotencyKey, CancellationToken cancellationToken)
+    // What the owner asked for (the selected cards, or the typed barcodes) as a mark in the job's key. The codes that go differ from
+    // it: a card already on or off sale is left out, so they cannot tell a repeat of the press from another request.
+    private const string RequestMark = ":r";
+    private static string RequestOf(IEnumerable<string> asked) => $"{RequestMark}{Hash(string.Join('|', asked))[..16]}";
+
+    // The same press again (its Idempotency-Key) answers with the job it queued, whatever became of it; the key of another
+    // selection is refused. A job queued before 22 Dec 2026 carries no mark and answers as it did.
+    private async Task<ServiceResult<Guid>?> ReplayAsync(Guid tenantId, PlatformConnection connection, bool close, string request, string idempotencyKey, CancellationToken cancellationToken)
     {
         var prefix = Prefix(connection, close);
         var suffix = $":{Hash(idempotencyKey.Trim())}";
-        return await db.IntegrationJobs.AsNoTracking()
+        var held = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductArchive && x.EffectIdempotencyKey.StartsWith(prefix) && x.EffectIdempotencyKey.EndsWith(suffix))
-            .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+            .Select(x => new { x.Id, x.EffectIdempotencyKey }).FirstOrDefaultAsync(cancellationToken);
+        if (held is null) return null;
+        return held.EffectIdempotencyKey.Contains(RequestMark, StringComparison.Ordinal) && !held.EffectIdempotencyKey.EndsWith(request + suffix, StringComparison.Ordinal)
+            ? SalesResults.KeyConflict<Guid>("satış durumu isteği") : ServiceResult<Guid>.Ok(held.Id);
     }
 
     internal sealed record Decided(SaleStatusDirection View, IReadOnlyList<SaleStatusScope.Target> Changes, Guid? WaitingJobId);

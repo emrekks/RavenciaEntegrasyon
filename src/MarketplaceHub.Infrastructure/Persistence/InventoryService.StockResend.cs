@@ -140,6 +140,7 @@ public sealed partial class InventoryService
                             join connection in db.PlatformConnections.AsNoTracking() on new { job.TenantId, Id = job.ConnectionId } equals new { connection.TenantId, Id = (Guid?)connection.Id }
                             where job.TenantId == tenantId && job.JobType == MarketplaceJobTypes.PriceInventorySync && job.JobDedupKey.StartsWith(requestPrefix)
                             select new { job.Id, job.ConnectionId, connection.PlatformCode, connection.DisplayName, job.PayloadJson }).ToListAsync(cancellationToken);
+        if (replay.Any(job => !RequestKeyMatches.StockResend(job.PayloadJson, models.VariantIds, request.AcknowledgeRideAlong))) return SalesResults.KeyConflict<StockResendQueued>("yeniden gönderim");
         if (replay.Count > 0)
             return ServiceResult<StockResendQueued>.Ok(new(models.ModelCount, replay.Select(job => new StockResendQueuedJob(job.ConnectionId!.Value, job.PlatformCode, job.DisplayName, job.Id, LineCount(job.PayloadJson))).ToList(), [], true));
         // Another request's resend still on its way: a second click does not queue a second set.

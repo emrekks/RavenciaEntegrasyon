@@ -8,8 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The product picture writes of the catalogue endpoints (ARC-004): upload, link by URL, clear, delete one or many, the
-// family reorder and Kaydet's reconcile. It runs on the request's own context (the idempotency record of the same request
-// is saved with the rows) and keeps what the endpoints did, in the same order: checks first, the stored file before its
+// family reorder and Kaydet's reconcile. It runs on the request's own context and keeps what the endpoints did, in the same order: checks first, the stored file before its
 // file row, the file row before the picture rows, the picture rows with the card's version in one save, and where an
 // endpoint opened a transaction, the same transaction around the same saves. Every query and write is filtered by the tenant
 // id it is given. The endpoints keep the request itself (the form, the headers) and the answer.

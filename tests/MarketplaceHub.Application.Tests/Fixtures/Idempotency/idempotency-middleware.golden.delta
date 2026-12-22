@@ -54,11 +54,7 @@
 +    "TrackedTenantsSaved": 0
 +  },
 @ 82-101 "no-key-passes-through"→"same-key-both-headers"  [same-key-both-headers]
-=14
-~        "StillTracked": [
-+          "ApiIdempotencyRecord:Unchanged"
-+        ]
-=2
+=17
 ~    "Records": [
 +      {
 +        "RouteTemplate": "/api/v1/catalog/products",
@@ -84,16 +80,16 @@
 =1
 ~          "code": "IDEMPOTENCY_KEY_INVALID",
 =10
-@ 127-164 "same-key-both-headers"→"key-at-limit"  [key-at-limit]
-=22
+@ 127-162 "same-key-both-headers"→"key-at-limit"  [key-at-limit]
+=20
 ~        "Key": "other",
 =15
-@ 127-164 "same-key-both-headers"→"body-too-large"  [body-too-large]
-=23
+@ 127-162 "same-key-both-headers"→"body-too-large"  [body-too-large]
+=21
 ~        "RequestHash": "C24D58D67C60",
 =14
-@ 127-164 "same-key-both-headers"→"created-then-replayed"  [created-then-replayed]
-=17
+@ 127-162 "same-key-both-headers"→"created-then-replayed"  [created-then-replayed]
+=15
 +      },
 +      {
 +        "EndpointRuns": 0,
@@ -110,8 +106,8 @@
 +          "ApiIdempotencyRecord:Unchanged"
 +        ]
 =21
-@ 266-318 "replayed"→"other-body"  [created-then-other-body]
-=21
+@ 260-310 "replayed"→"other-body"  [created-then-other-body]
+=19
 ~        "StatusCode": 409,
 ~        "ContentType": "application/problem+json",
 ~        "ETag": "",
@@ -128,14 +124,14 @@
 +          "resourceId": null,
 +          "jobId": null
 =25
-@ 319-379 "body"→"if-match"  [created-then-other-if-match]
-=61
-@ 380-440 "other-if-match"→"path-in-other-case"  [created-then-path-in-other-case]
-=61
-@ 266-318 "replayed"→"same-path-with-slashes"  [created-then-same-path-with-slashes]
-=53
-@ 441-501 "created-then-path-in-other-case"→"secret-route-withheld"  [secret-route-withheld]
-=26
+@ 311-369 "body"→"if-match"  [created-then-other-if-match]
+=59
+@ 370-428 "other-if-match"→"path-in-other-case"  [created-then-path-in-other-case]
+=59
+@ 260-310 "replayed"→"same-path-with-slashes"  [created-then-same-path-with-slashes]
+=51
+@ 429-487 "created-then-path-in-other-case"→"secret-route-withheld"  [secret-route-withheld]
+=24
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-response-withheld",
 ~          "title": "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez.",
 =1
@@ -146,9 +142,8 @@
 ~        "RequestHash": "15CC82EEEED8",
 =2
 ~        "ResponseBody": null,
-~        "ResponseContentType": null,
-=10
-@ 502-554 "created-then-same-path-with-slashes"→"secret-route-refusal-replayed"  [secret-route-refusal-replayed]
+=11
+@ 488-538 "created-then-same-path-with-slashes"→"secret-route-refusal-replayed"  [secret-route-refusal-replayed]
 =6
 ~        "StatusCode": 422,
 ~        "ContentType": "application/problem+json",
@@ -157,7 +152,7 @@
 =1
 ~          "code": "VALIDATION"
 -          "title": "golden"
-=8
+=6
 ~        "StatusCode": 422,
 ~        "ContentType": "application/problem+json",
 ~        "ETag": "",
@@ -176,31 +171,31 @@
 ~        "ResponseETag": null,
 ~        "ResponseLocation": null,
 =8
-@ 616-666 "secret-route-refusal-replayed"→"not-json-body-not-stored"  [not-json-body-not-stored]
+@ 429-487 "created-then-path-in-other-case"→"not-json-body-not-stored"  [not-json-body-not-stored]
 =6
 ~        "StatusCode": 200,
 ~        "ContentType": "application/pdf",
-=2
+~        "ETag": "",
+~        "Location": "",
 ~        "ResponseBody": "%PDF-1.7",
--          "code": "VALIDATION"
+-          "id": 42,
+-          "title": "golden"
 -        },
-=7
-~        "StatusCode": 200,
-~        "ContentType": null,
-=2
-~        "ResponseBody": null,
--          "code": "VALIDATION"
--        },
-=7
-~        "RouteTemplate": "/api/v1/catalog/products",
+=10
+~          "type": "https://marketplacehub.invalid/problems/idempotency-response-not-kept",
+~          "title": "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu kontrol edin, gerekirse yeniden deneyin.",
 =1
-~        "RequestHash": "62877BCC7CD6",
-=1
+~          "code": "IDEMPOTENCY_RESPONSE_NOT_KEPT",
+=3
+~          "responseStatus": 200,
+=14
 ~        "ResponseStatus": 200,
 ~        "ResponseBody": null,
-~        "ResponseContentType": null,
-=10
-@ 127-164 "same-key-both-headers"→"refused-saves-only-the-record"  [refused-saves-only-the-record]
+~        "ResponseContentType": "application/pdf",
+~        "ResponseETag": null,
+~        "ResponseLocation": null,
+=8
+@ 127-162 "same-key-both-headers"→"refused-saves-only-the-record"  [refused-saves-only-the-record]
 =6
 ~        "StatusCode": 409,
 =1
@@ -209,23 +204,22 @@
 =1
 ~          "code": "CONFLICT"
 -          "title": "golden"
-=12
+=10
 ~        "ResponseStatus": 409,
 ~        "ResponseBody": "{\"code\":\"CONFLICT\"}",
 =1
 ~        "ResponseETag": null,
 ~        "ResponseLocation": null,
 =8
-@ 441-501 "created-then-path-in-other-case"→"server-error-unknown"  [server-error-unknown]
+@ 647-702 "not-json-body-not-stored"→"server-error-unknown"  [server-error-unknown]
 =6
 ~        "StatusCode": 503,
-=1
-~        "ETag": "",
-~        "Location": "",
-=1
-~          "code": "DOWN"
--          "title": "golden"
-=13
+~        "ContentType": "application/json; charset=utf-8",
+=2
+~        "ResponseBody": {
++          "code": "DOWN"
++        },
+=10
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-result-unknown",
 ~          "title": "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.",
 =1
@@ -235,14 +229,12 @@
 =13
 ~        "State": "UNKNOWN",
 ~        "ResponseStatus": null,
-~        "ResponseBody": null,
+=1
 ~        "ResponseContentType": null,
-~        "ResponseETag": null,
-~        "ResponseLocation": null,
-=3
+=5
 ~        "ExpiresAt": "7.00:00:00"
 =4
-@ 751-810 "server-error"→"endpoint-throws"  [endpoint-throws-unknown]
+@ 738-795 "server-error"→"endpoint-throws"  [endpoint-throws-unknown]
 =5
 ~        "Thrown": "InvalidOperationException",
 ~        "StatusCode": 200,
@@ -251,8 +243,8 @@
 ~        "ResponseBody": null,
 -          "code": "DOWN"
 -        },
-=47
-@ 127-164 "same-key-both-headers"→"bad-request-forgets-the-key"  [bad-request-forgets-the-key]
+=45
+@ 127-162 "same-key-both-headers"→"bad-request-forgets-the-key"  [bad-request-forgets-the-key]
 =5
 +        "Thrown": "BadHttpRequestException",
 +        "StatusCode": 200,
@@ -264,10 +256,63 @@
 +      },
 +      {
 +        "EndpointRuns": 1,
-=33
-@ 127-164 "same-key-both-headers"→"expired-completed-runs-again"  [expired-completed-runs-again]
-=38
-@ 811-868 "endpoint-throws"→"expired-in-progress-becomes"  [expired-in-progress-becomes-unknown]
+=31
+@ 429-487 "created-then-path-in-other-case"→"key-of-another-path-refused"  [key-of-another-path-refused]
+=30
+~          "fieldErrors": null
+-          "responseStatus": 201,
+-          "resourceId": null,
+-          "jobId": null
+=1
+~        "StillTracked": []
+-          "ApiIdempotencyRecord:Unchanged"
+-        ]
+=21
+@ 703-737 "refused-saves-only-the-record"→"key-running-on-another-path-refused"  [key-running-on-another-path-refused]
+=4
+~        "EndpointRuns": 0,
+=2
+~        "ContentType": "application/problem+json",
+=3
+~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
++          "title": "Aynı Idempotency-Key farklı bir istek için kullanılamaz.",
++          "status": 409,
++          "code": "IDEMPOTENCY_KEY_REUSED",
++          "correlationId": "golden-trace",
++          "retryable": false,
++          "fieldErrors": null
+=6
+~        "RouteTemplate": "/api/v1/catalog/brands",
+=2
+~        "State": "IN_PROGRESS",
+~        "ResponseStatus": null,
+~        "ResponseBody": null,
+~        "ResponseContentType": null,
+=4
+~        "CreatedAt": "-1.06:00:00",
+~        "ExpiresAt": "00:05:00"
+=4
+@ 127-162 "same-key-both-headers"→"key-of-another-path-expired"  [key-of-another-path-expired]
+=19
++        "RouteTemplate": "/api/v1/catalog/brands",
++        "Key": "user-scoped",
++        "RequestHash": "62877BCC7CD6",
++        "State": "COMPLETED",
++        "ResponseStatus": 201,
++        "ResponseBody": "{}",
++        "ResponseContentType": "application/json",
++        "ResponseETag": null,
++        "ResponseLocation": null,
++        "ResourceId": null,
++        "JobId": null,
++        "CreatedAt": "-1.06:00:00",
++        "ExpiresAt": "-00:01:00"
++      },
++      {
+=17
+@ 127-162 "same-key-both-headers"→"expired-completed-runs-again"  [expired-completed-runs-again]
+=36
+@ 796-851 "endpoint-throws"→"expired-in-progress-becomes"  [expired-in-progress-becomes-unknown]
 =4
 -        "EndpointRuns": 1,
 -        "Thrown": "InvalidOperationException",
@@ -276,9 +321,7 @@
 -        "ETag": "",
 -        "Location": "",
 -        "ResponseBody": null,
--        "StillTracked": [
--          "ApiIdempotencyRecord:Unchanged"
--        ]
+-        "StillTracked": []
 -      },
 -      {
 =19
@@ -286,7 +329,7 @@
 =16
 ~        "CreatedAt": "-1.06:00:00",
 =5
-@ 955-1000 "expired-in-progress-becomes-unknown"→"running-in-progress"  [running-in-progress]
+@ 1080-1125 "expired-in-progress-becomes-unknown"→"running-in-progress"  [running-in-progress]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-in-progress",
 ~          "title": "Aynı idempotent istek eşzamanlı olarak işleniyor.",
@@ -299,7 +342,7 @@
 =8
 ~        "ExpiresAt": "00:05:00"
 =4
-@ 955-1000 "expired-in-progress-becomes-unknown"→"unknown-record"  [unknown-record]
+@ 1080-1125 "expired-in-progress-becomes-unknown"→"unknown-record"  [unknown-record]
 =18
 ~          "responseStatus": 500,
 =4
@@ -309,7 +352,7 @@
 =7
 ~        "ExpiresAt": "3.00:00:00"
 =4
-@ 1047-1092 "unknown-record"→"raw-route-other-case-reused"  [raw-route-other-case-reused]
+@ 1172-1217 "unknown-record"→"raw-route-other-case-reused"  [raw-route-other-case-reused]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
 ~          "title": "Aynı Idempotency-Key farklı bir istek için kullanılamaz.",
@@ -327,7 +370,7 @@
 =5
 ~        "ExpiresAt": "05:00:00"
 =4
-@ 1093-1138 "other-case-reused"→"completed-replayed"  [raw-route-completed-replayed]
+@ 1218-1263 "other-case-reused"→"completed-replayed"  [raw-route-completed-replayed]
 =6
 ~        "StatusCode": 200,
 ~        "ContentType": "application/json",
@@ -345,7 +388,7 @@
 =8
 ~        "RouteTemplate": "/api/v1/catalog/products/",
 =16
-@ 1001-1046 "running-in-progress"→"legacy-raw-key-running"  [legacy-raw-key-running]
+@ 1126-1171 "running-in-progress"→"legacy-raw-key-running"  [legacy-raw-key-running]
 =22
 ~        "StillTracked": []
 -          "ApiIdempotencyRecord:Unchanged"
@@ -354,7 +397,7 @@
 ~        "Key": "raw",
 ~        "RequestHash": "209E74031C39",
 =14
-@ 1176-1219 "running"→"lease-over"  [legacy-raw-key-lease-over]
+@ 1301-1344 "running"→"lease-over"  [legacy-raw-key-lease-over]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-result-unknown",
 ~          "title": "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz.",
@@ -365,7 +408,7 @@
 =9
 ~        "ExpiresAt": "-00:05:00"
 =4
-@ 1220-1263 "lease-over"→"unknown"  [legacy-raw-key-unknown]
+@ 1345-1388 "lease-over"→"unknown"  [legacy-raw-key-unknown]
 =18
 ~          "responseStatus": 502,
 =11
@@ -374,24 +417,15 @@
 =7
 ~        "ExpiresAt": "2.00:00:00"
 =4
-@ 917-954 "expired-completed-runs-again"→"legacy-raw-key-completed-ignored"  [legacy-raw-key-completed-ignored]
-=22
-+        "Key": "raw",
-+        "RequestHash": "62877BCC7CD6",
-+        "State": "COMPLETED",
-+        "ResponseStatus": 200,
-+        "ResponseBody": "{}",
-+        "ResponseContentType": "application/json",
-+        "ResponseETag": null,
-+        "ResponseLocation": null,
-+        "ResourceId": null,
-+        "JobId": null,
-+        "CreatedAt": "-1.06:00:00",
-+        "ExpiresAt": "02:00:00"
-+      },
-+      {
-+        "RouteTemplate": "/api/v1/catalog/products",
-=15
+@ 993-1043 "key-of-another-path-expired"→"legacy-raw-key-completed-ignored"  [legacy-raw-key-completed-ignored]
+=19
+~        "RouteTemplate": "/api/v1/catalog/products",
+~        "Key": "raw",
+=2
+~        "ResponseStatus": 200,
+=7
+~        "ExpiresAt": "02:00:00"
+=18
 ~  }
 +]
 +

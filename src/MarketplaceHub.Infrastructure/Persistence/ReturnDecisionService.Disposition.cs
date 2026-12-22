@@ -27,11 +27,10 @@ internal sealed partial class ReturnDecisionService
             try
             {
                 await ReturnPendingStock.LockLinesAsync(db, tenantId, [command.ReturnLineId], token);
-                var existing = await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, token);
-                if (existing)
+                if (await db.ReturnStockDispositions.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, token) is { } existing)
                 {
                     await transaction.CommitAsync(token);
-                    return null;
+                    return SameDisposition(existing) ? null : KeyConflict<ReturnDetailView>("iade stok kararı");
                 }
 
                 var claim = await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == claimId, token);
@@ -92,12 +91,20 @@ internal sealed partial class ReturnDecisionService
             catch (DbUpdateException exception) when (!SerializableWriteRetry.IsRetryable(exception))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                // A replay that committed meanwhile (the same key) is the same disposition.
-                if (await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, token)) return null;
-                throw;
+                // A request that took the same key meanwhile: this one wrote nothing and is answered from the disposition that won.
+                var winner = await db.ReturnStockDispositions.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, token);
+                if (winner is null && !ManualStockSets.IsKeyTaken(exception)) throw;
+                db.ChangeTracker.Clear();
+                return winner is not null && SameDisposition(winner) ? null : KeyConflict<ReturnDetailView>("iade stok kararı");
             }
             return null;
         }, () => ServiceResult<ReturnDetailView>.Fail("STOCK_CHANGED", "Stok aynı anda başka bir işlemle (ör. yeni sipariş) değiştiği için kaydedilemedi. Sayfayı yenileyip tekrar deneyin.", 409), cancellationToken);
         return outcome ?? await ReturnAsync(tenantId, claimId, cancellationToken);
+
+        // The key's disposition answers a repeat only when it is this very decision: the same return, line, choice, quantity, reason and
+        // user. Before, any row under the key was answered as done: another return's goods never reached stock, and Karantina after
+        // Stoğa Ekle was dropped without a word (B25). The quantity is compared as the column rounds it.
+        bool SameDisposition(ReturnStockDisposition held) => held.ClaimId == claimId && held.ReturnLineId == command.ReturnLineId && held.Disposition == disposition
+            && held.Quantity == decimal.Round(command.Quantity, 4, MidpointRounding.AwayFromZero) && held.Reason == command.Reason.Trim() && held.ActorUserId == userId;
     }
 }

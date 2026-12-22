@@ -219,6 +219,22 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
     }
 
     [PostgreSqlFact]
+    public async Task One_key_answers_only_for_the_comparison_it_started()
+    {
+        var seed = await Seed();
+        async Task<ServiceResult<MarketplaceComparisonStarted>> Start(params string[] fields)
+        {
+            await using var db = fixture.CreateContext();
+            return await new MarketplaceComparisonService(db, new MovableClock(MarketplaceComparisonPostgreSqlTests.Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], fields), "one-key", "test", CancellationToken.None);
+        }
+        var first = await Start(MarketplaceComparisonFields.Stock);
+        Assert.True(first.Succeeded, first.Error?.Message);
+        Assert.Equal(first.Value!.Runs[0].Id, (await Start(MarketplaceComparisonFields.Stock)).Value?.Runs[0].Id);
+        var other = await Start(MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice);
+        Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
+    }
+
+    [PostgreSqlFact]
     public async Task The_change_figures_compare_only_with_a_previous_run_of_the_same_scope_and_fields()
     {
         var seed = await Seed();

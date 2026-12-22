@@ -41,8 +41,11 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // IADE flow (IADE type, original number/date, accepted original) exists.
         if (command.OriginalInvoiceId is not null)
             return InvoicingResults.Refuse<InvoiceDetailView>(InvoiceIssuePolicy.AdjustmentFlowUnavailable);
-        var existing = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
-        if (existing is not null) return await GetAsync(tenantId, existing.Id, cancellationToken);
+        // The confirmation keeps one key per order; another order's draft under it would stand in that order's way.
+        if (idempotencyKey.StartsWith(InvoiceWorkspaceConfirmedIssue.OrderDraftKeyPrefix, StringComparison.OrdinalIgnoreCase)
+            && !idempotencyKey.Equals($"{InvoiceWorkspaceConfirmedIssue.OrderDraftKeyPrefix}{command.OrderId:N}", StringComparison.OrdinalIgnoreCase))
+            return KeyReused();
+        if (await ReplayAsync(tenantId, command, idempotencyKey, cancellationToken) is { } earlier) return earlier;
         await using var mutationTransaction = command.OriginalInvoiceId is null && db.Database.CurrentTransaction is null
             ? await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken)
             : null;
@@ -50,11 +53,10 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         {
             if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, command.OrderId, cancellationToken))
                 return ServiceResult<InvoiceDetailView>.Fail("ORDER_NOT_FOUND", "Sipariş bulunamadı.", 404);
-            existing = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
-            if (existing is not null)
+            if (await ReplayAsync(tenantId, command, idempotencyKey, cancellationToken) is { } drafted)
             {
                 if (mutationTransaction is not null) await mutationTransaction.CommitAsync(cancellationToken);
-                return await GetAsync(tenantId, existing.Id, cancellationToken);
+                return drafted;
             }
             if (await db.ManualOrderInvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.OrderId == command.OrderId && x.Status == "ACTIVE", cancellationToken))
                 return ServiceResult<InvoiceDetailView>.Fail("MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS", "Bu sipariş için manuel fatura belgesi zaten kayıtlı. İkinci mali fatura oluşturulamaz; mevcut belgeyi platforma iletin.", 409);
@@ -154,9 +156,33 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             return ServiceResult<InvoiceDetailView>.Fail("INVOICE_ALREADY_EXISTS",
                 "Bu sipariş için eşzamanlı bir mali fatura işlemi oluştu. Kayıt korunuyor; güncel durumu yenileyin ve yeni fatura oluşturmayın.", 409);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException postgres
+            && postgres.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation
+            && postgres.ConstraintName == "IX_invoices_TenantId_IdempotencyKey")
+        {
+            // Two requests of one order wait for each other at the order lock, so the draft that took the key meanwhile is another order's.
+            db.ChangeTracker.Clear();
+            return KeyReused();
+        }
         if (mutationTransaction is not null) await mutationTransaction.CommitAsync(cancellationToken);
         return await GetAsync(tenantId, invoice.Id, cancellationToken);
     }
+
+    // The draft a key already made answers its repeat only when it is this very invoice: the same order, provider, original invoice and
+    // package (a sale's invoice is the whole order's and names no package). Before, any invoice under the key was the answer, another
+    // order's too (B28). Null when the key is new.
+    private async Task<ServiceResult<InvoiceDetailView>?> ReplayAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken)
+    {
+        var existing = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
+        if (existing is null) return null;
+        return existing.OrderId == command.OrderId && existing.ProviderConnectionId == command.ProviderConnectionId && existing.OriginalInvoiceId == command.OriginalInvoiceId
+            && (command.OriginalInvoiceId is null || existing.PackageId == command.PackageId)
+            ? await GetAsync(tenantId, existing.Id, cancellationToken)
+            : KeyReused();
+    }
+
+    private static ServiceResult<InvoiceDetailView> KeyReused() =>
+        ServiceResult<InvoiceDetailView>.Fail("IDEMPOTENCY_KEY_REUSED", "Bu istek anahtarı başka bir fatura için kullanılmış; fatura taslağı oluşturulmadı. Sayfayı yenileyip yeniden deneyin.", 409);
 
     // A stage's refusal as the draft's answer: the same error, unchanged.
     private static ServiceResult<InvoiceDetailView> Relay<T>(ServiceResult<T> refused) => new(null, refused.Error);
