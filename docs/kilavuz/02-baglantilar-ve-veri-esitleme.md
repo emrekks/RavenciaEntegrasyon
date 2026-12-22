@@ -115,7 +115,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   görünür; iş İşlem Takibi'nde durur ama Entegrasyon Durumu'nun Sorun sütununa, Sorun Kayıtları'na ve zile **düşmez** (`OpenJobFailures.cs` › `Open`:
   tetikleyicisi Kullanıcı olan `*_CONNECTION_TEST` dışarıda tutulur). Worker'ın otomatik yeniden testleri bugünkü gibi sayılır.
 - **Kimlik bilgisi kaydı da aynı testi bir iş olarak çalıştırır** (`ConnectionCredentialSave.cs` › `SaveAsync`): yeni anahtarlar bir işlemde saklanıp aynı işlemde test edilir (eskisi gibi:
-  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
+  geçerse kalır; çalışan bağlantıda reddedilirse ya da doğrulanamazsa tümü geri alınır; bağlantıda başka bir işlem sürdüğü için test yapılamadıysa cevap pazaryerine sorulmadığını ve neyin kaydedilip kaydedilmediğini söyler), testin işi ise kimlik işleminin **dışında**, kendi bağlantısıyla yazılır; böylece geri alma işin kaydını silmez ve
   İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
   gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
   - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)

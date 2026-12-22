@@ -111,6 +111,7 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
   (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
   baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap eskisi gibi okumanın kendi sonucudur.
+  Mağazada başka bir sipariş işlemi sürüyorsa okuma yapılmaz, iş iptal kapanır ve cevap siparişin işleme alınmadığını söyler (`InstantOrderReadRunner.cs` › `BusySummary`).
   Tek deneme: Worker aynı okumayı ikinci kez yalnız sunucu testin ortasında kapanırsa, süre sınırı dolarsa ya da beklenmedik bir istisna olursa çalıştırır; okuma aynı siparişi
   ikinci kez okuyunca satır, stok hareketi, bildirim ya da "oluştu" olayı eklemez (yalnız siparişin ve paketin güncelleme zamanı yenilenir). Mağazada sipariş kilidini tutan bir iş varsa
   (zamanlanmış okuma, webhook) tık "sipariş okuması meşgul" (503) cevabı alır ve iş iptal edilir; tık sürerken o mağazanın zamanlanmış okumaları sırasını bekler. Elle başlatılan bu okumanın
@@ -310,6 +311,7 @@ _Son doğrulama: 9 Aralık 2026._
 **KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
 `product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
+Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş sayılır (`RemoteNumberText.cs`): "20" ve "20.00" evet, "20,00" yalnız Hepsiburada'da.
 
 **Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer
 (sahip kararı, 17 Kas 2026):
