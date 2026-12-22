@@ -15,9 +15,6 @@ public sealed partial class GuideStructureTests
     [GeneratedRegex("`[^`]*`")]
     private static partial Regex InlineCodeRegex();
 
-    [GeneratedRegex(@"^(?<number>\d+)\. ")]
-    private static partial Regex ChapterTitleRegex();
-
     [GeneratedRegex(@"^\s*- \[(?<text>[^\]]+)\]\((?<target>[^)]+)\)$")]
     private static partial Regex ContentsLineRegex();
 

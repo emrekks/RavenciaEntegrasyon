@@ -1,6 +1,3 @@
-using MarketplaceHub.Application;
-using MarketplaceHub.Infrastructure.Persistence;
-
 namespace MarketplaceHub.Worker;
 
 internal sealed partial class Worker

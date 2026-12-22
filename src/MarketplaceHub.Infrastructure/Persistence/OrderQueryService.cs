@@ -1,6 +1,5 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -11,9 +10,7 @@ internal sealed partial class OrderQueryService(SalesContext sales)
 {
     private readonly AppDbContext db = sales.Db;
     private readonly CursorCodec cursors = sales.Cursors;
-    private readonly IConfiguration configuration = sales.Configuration;
     private readonly IProductVisualLookupPort productVisuals = sales.ProductVisuals;
-    private readonly IOrderPort orders = sales.Orders;
     private readonly TimeProvider timeProvider = sales.TimeProvider;
 
     private IQueryable<ShipmentPackage> CurrentShipmentPackages() => sales.CurrentShipmentPackages();

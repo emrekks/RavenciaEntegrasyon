@@ -47,7 +47,6 @@ public static class ProductModelValues
     public const string DeliveryDays = "teslimat süresi";
     public const string Attributes = "özellikler";
     public const string Desi = "desi";
-    public const string SizeChart = "beden tablosu";
 
     public sealed record Card(Guid Id, DateTimeOffset CreatedAt, string? Color, string Title, string Description, Guid? BrandId, Guid? CategoryId,
         decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays, string? TitleOverride = null,

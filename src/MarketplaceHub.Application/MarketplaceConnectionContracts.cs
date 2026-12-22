@@ -1,5 +1,3 @@
-using MarketplaceHub.Domain;
-
 namespace MarketplaceHub.Application;
 
 // LastErrorCode is the last refused test or sync read (cleared by the next successful test); LastErrorAt is when the

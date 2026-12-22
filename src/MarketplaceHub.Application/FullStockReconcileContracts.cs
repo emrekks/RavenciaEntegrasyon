@@ -217,7 +217,6 @@ public static class FullStockReconcilePolicy
     // share, sends nothing for that connection and asks the owner (a manual start shows the summary).
     public const int DefaultScheduledPriceChangeLimit = 50;
     public const double DefaultScheduledPriceChangeMaxShare = 0.30;
-    public const string PriceGuardReason = "Fiyat değişikliği beklenenden fazla, onayınız gerekiyor.";
     // A run keeps the mode it was started with (2 Dec 2026): runs before that day are stock only to their end.
     public const string StockOnlyMode = "STOCK";
     public const string StockPriceMode = "STOCK_PRICE";
@@ -242,9 +241,7 @@ public static class FullStockReconcilePolicy
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
     public static string RetryFirstPriceMessage(int count) =>
         $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; Bekleyen Stok ve Fiyat Gönderimi bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir ve fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
-    public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
     public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
-    public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";
     public static string PriceGuardMessage(int changes, double largestShare) =>
         $"Bu gecenin planında {Tr(changes)} teklifin fiyatı beklenenden fazla değiştiği için (en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}) onayınız gerekiyor; zamanlanmış çalışma yalnız stokları gönderiyor, fiyatlar için özeti görüp elle başlatabilirsiniz.";
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;

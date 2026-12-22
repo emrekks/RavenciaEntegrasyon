@@ -22,7 +22,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   new version with the same value is the same desired price.
 internal readonly record struct OfferDesired(string StockMode, decimal Quantity, decimal ListPrice, decimal SalePrice, bool PriceKnown, decimal? VatRate, string StockStamp, string PriceStamp)
 {
-    public OfferLaneValue? StockValue => StockMode == OfferLaneModes.Send ? OfferLaneValue.Stock(Quantity) : null;
     public OfferLaneValue? PriceValue => PriceKnown ? OfferLaneValue.Price(SalePrice, ListPrice) : null;
     public string StockHash => Quantity.ToString("0.####", CultureInfo.InvariantCulture);
     public string? PriceHash => PriceKnown ? OfferDesiredValues.PriceValueHash(SalePrice, ListPrice, VatRate) : null;

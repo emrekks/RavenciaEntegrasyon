@@ -5,6 +5,7 @@ import { READINESS_WAIT_LIMIT_MS, READINESS_WAIT_POLL_MS } from '../publication-
 import type { Product } from '../shared'
 import { bulkReadinessConcurrency, checkProductReadiness, runLimited, summarizeConnectionReadiness, type BulkConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
 import type { ReadinessResults, RecheckTarget } from './bulk-publish-recheck'
+import { serverReadinessBatcher } from '../publication-server-readiness'
 
 export type BulkReadiness = ReturnType<typeof useBulkPublicationReadiness>
 const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
@@ -28,9 +29,13 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   const waits = useRef(new Map<string, number>())
   const listById = useRef(new Map<string, Product>())
   listById.current = useMemo(() => new Map((listRecords ?? []).filter((record): record is Product => record !== null).map(record => [record.id, record])), [listRecords])
-  const newRun = useCallback((): ReadinessRun => ({ missingLists: new Map(), fresh: (connectionId, categoryId) => (waits.current.get(recheckPlace(connectionId, categoryId)) ?? 0) > Date.now() }), [])
-
   const connectionKey = connections.map(connection => connection.id).join(',')
+  const newRun = useCallback((): ReadinessRun => ({
+    missingLists: new Map(),
+    server: serverReadinessBatcher(connectionKey ? connectionKey.split(',') : []),
+    fresh: (connectionId, categoryId) => (waits.current.get(recheckPlace(connectionId, categoryId)) ?? 0) > Date.now()
+  }), [connectionKey])
+
   const productKey = productIds.join(',')
   useEffect(() => {
     let stopped = false

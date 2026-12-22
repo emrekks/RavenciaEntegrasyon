@@ -22,6 +22,8 @@ internal static class ReportOrderProfit
         var settled = new HashSet<Guid>();
         var fees = new Dictionary<(Guid Order, string Category), decimal>();
         var domesticFee = new Dictionary<Guid, decimal>();
+        // The fees that are the order's share of a payout's invoice: the total is Trendyol's, the share is worked out here.
+        var shared = new HashSet<(Guid Order, string Category)>();
         var cargo = new Dictionary<Guid, decimal>();
         var shipped = new HashSet<Guid>();
         var returnBilled = new HashSet<Guid>();
@@ -46,6 +48,7 @@ internal static class ReportOrderProfit
                 var amount = TrendyolFinanceCategorizer.NetCost(row.Debt, row.Credit);
                 if (category == MarketplaceFinanceCategories.Cargo) { cargo[orderId] = cargo.GetValueOrDefault(orderId) + amount; shipped.Add(orderId); continue; }
                 fees[(orderId, category)] = fees.GetValueOrDefault((orderId, category)) + amount;
+                if (row.AllocatedFrom is not null) shared.Add((orderId, category));
                 if (category == MarketplaceFinanceCategories.ServiceFee && ReportCosts.CarriesVat(row)) domesticFee[orderId] = domesticFee.GetValueOrDefault(orderId) + amount;
             }
             foreach (var item in finance.CargoItems)
@@ -124,8 +127,10 @@ internal static class ReportOrderProfit
                 stoppage = MoneyRounding.Round(realTax ? fees[(id, MarketplaceFinanceCategories.Stoppage)] : ReportCosts.TrendyolStoppageBase(order) * ReportCosts.StoppageRate);
                 vatFees = realFee ? domesticFee.GetValueOrDefault(id) : ReportCosts.TrendyolVatFee(order);
                 costs.Add(new("serviceFee", abroad ? "Hizmet Bedeli (Uluslararası Dahil)" : "Hizmet Bedeli", serviceFee, !realFee,
-                    realFee ? "Trendyol cari hesabından" : azerbaijan ? "10,99 ₺ (KDV'siz) ve satışın %6'sı" : abroad ? "10,99 ₺ + KDV ve satışın %6'sı" : "Sipariş başına 10,99 ₺ + KDV"));
-                costs.Add(new("stoppage", "Stopaj", stoppage, !realTax, realTax ? "Trendyol cari hesabından"
+                    !realFee ? EstimatedFeeSource(order.PackageFees, azerbaijan, abroad)
+                    : shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)) && order.PackageFees.Contains(TrendyolSameDay.ShippingUnknown) ? UnknownDayShare
+                    : RecordSource(shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)))));
+                costs.Add(new("stoppage", "Stopaj", stoppage, !realTax, realTax ? RecordSource(shared.Contains((id, MarketplaceFinanceCategories.Stoppage)))
                     : azerbaijan ? "Azerbaycan vitrininde stopaj kesilmez" : "KDV hariç satışın %1'i"));
             }
             else
@@ -180,6 +185,32 @@ internal static class ReportOrderProfit
                     line.Row.CostPrice, line.Row.VatRate)).ToList(), unreadableLines));
         }
         return views;
+    }
+
+    // Trendyol's service fee and withholding tax invoices name no order: only their total is Trendyol's own figure.
+    private static string RecordSource(bool share) => share ? "Trendyol faturasının bu siparişe hesaplanan payı" : "Trendyol cari hesabından";
+
+    // A share weighed at the regular fee because the package's hand-over was not known.
+    private const string UnknownDayShare = "Trendyol faturasının bu siparişe hesaplanan payı; kargo günü bilinmediği için 10,99 ₺ + KDV üzerinden paylaştırıldı";
+
+    // What the estimate counted (ReportCosts.TrendyolServiceFee), package by package as TrendyolPlatformFee priced it.
+    private static string EstimatedFeeSource(IReadOnlyList<TrendyolSameDay> packages, bool azerbaijan, bool abroad)
+    {
+        if (!abroad && packages.Count == 1)
+            return packages[0] switch
+            {
+                TrendyolSameDay.SameDay => "Bugün Kargoda, aynı gün kargolandı: 4,99 ₺ + KDV",
+                TrendyolSameDay.Late => "Bugün Kargoda ama aynı gün kargolanmadı: 10,99 ₺ + KDV",
+                TrendyolSameDay.ShippingUnknown => "Kargo günü belli değil, 10,99 ₺ + KDV sayıldı; yalnız sipariş günü kargolanan paket 4,99 ₺ + KDV öder",
+                _ => "Sipariş başına 10,99 ₺ + KDV"
+            };
+        var lower = azerbaijan ? 0 : packages.Count(package => package == TrendyolSameDay.SameDay);
+        var regular = azerbaijan ? "10,99 ₺ (KDV'siz)" : "10,99 ₺ + KDV";
+        var fee = packages.Count == 1 ? lower == 1 ? "4,99 ₺ + KDV" : regular
+            : lower == 0 ? $"{packages.Count} paket, paket başına {regular}"
+            : lower == packages.Count ? $"{packages.Count} paket, paket başına 4,99 ₺ + KDV"
+            : $"{lower} paket 4,99 ₺ + KDV, {packages.Count - lower} paket {regular}";
+        return fee + (packages.Contains(TrendyolSameDay.ShippingUnknown) ? "; kargo günü belli olmayan paket 10,99 ₺ + KDV sayıldı" : "") + (abroad ? " ve satışın %6'sı" : "");
     }
 
     // The page's totals: the amount of every order, but the profit and the margin only of the orders whose profit is

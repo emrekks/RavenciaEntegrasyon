@@ -46,5 +46,4 @@ public sealed partial class MarketplaceSalesService
     internal static bool AmountMayBeIncomplete(string? platformCode, int unreadableLines) => OrderQueryService.AmountMayBeIncomplete(platformCode, unreadableLines);
     internal static int UnreadableLineCount(IEnumerable<ShipmentPackage> packages) => OrderQueryService.UnreadableLineCount(packages);
     internal static bool HasLiveImageLookup(string? platformCode) => OrderQueryService.HasLiveImageLookup(platformCode);
-    private const string LikeEscape = OrderQueryService.LikeEscape;
 }

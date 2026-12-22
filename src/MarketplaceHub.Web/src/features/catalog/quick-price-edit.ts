@@ -136,10 +136,6 @@ export function quickPriceColumns(connections: ReadonlyArray<{ id: string; displ
 // on screen is the price that goes. A variant with no offer on a marketplace follows the panel. offerFollowsPanel is that
 // rule; every screen reads it from here.
 type FollowItem = { variant: QuickPriceVariant & VariantOfferPriceSource; product: PanelPriceSource }
-// Whether the variant (or its card) has a panel sale price of its own saved, not the first offer's shown in its place.
-export function panelPriceSaved(variant: PanelPriceSource, product: PanelPriceSource): boolean {
-  return (variant.defaultSalePrice ?? 0) > 0 || (product.defaultSalePrice ?? 0) > 0
-}
 export function offerMatchesPanel(offer: Pick<QuickPriceOffer, 'listPrice' | 'salePrice'>, panel: { listPrice: number | null; salePrice: number | null }, takesListPrice: boolean) {
   if (panel.salePrice == null || offer.salePrice == null || !samePrice(offer.salePrice, panel.salePrice)) return false
   if (!takesListPrice) return true
@@ -325,18 +321,6 @@ export function quickInlinePrices(choice: string, variant: QuickPriceVariant & V
   if (choice === PANEL_PRICE_CHOICE) return panelPrices(variant, product)
   const offer = choice ? channelOffer(variant, choice) : null
   return { listPrice: offer?.listPrice ?? null, salePrice: offer?.salePrice ?? null }
-}
-
-// What the choice changes, said under the select so it is never a guess.
-export function quickPriceChoiceHelp(choice: string, channelName?: string | null, followerNames: ReadonlyArray<string> = []): string {
-  if (
-    choice === PANEL_PRICE_CHOICE && followerNames.length
-  ) return `Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir. Özel Fiyat işaretli olmayan pazaryerleri (${followerNames.join(', ')}) ana fiyatla satılır: seçili varyantların oradaki fiyatı da aynı değere güncellenir. Özel Fiyat işaretli pazaryerlerinin fiyatı değişmez.`
-  if (
-    choice === PANEL_PRICE_CHOICE
-  ) return "Ürün kartındaki ana fiyat (Liste/Satış Fiyatı) değişir; pazaryerlerindeki fiyatlar değişmez ve pazaryerine hiçbir şey gönderilmez. Ana fiyat, ürün bir kanalda ilk kez yayınlanırken (Platformlarda Yayınla) ve ürün düzenleyicide 'Ana fiyatla satılır' kanallar kaydedilirken kullanılır."
-  if (choice) return `Yalnız ${channelName || 'seçilen kanalın'} fiyatı değişir; panel ana fiyatı ve diğer kanalların fiyatı değişmez. Bu kanalda fiyatı olmayan varyantın ilk fiyatı oluşturulur.`
-  return 'Fiyatın nereye yazılacağını seçin: Panel Ana Fiyatı ya da tek bir pazaryeri kanalı.'
 }
 
 // Where a panel price change goes: the variant, at the version the list loaded.

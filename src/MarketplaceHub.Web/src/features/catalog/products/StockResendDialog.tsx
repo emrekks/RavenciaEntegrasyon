@@ -62,7 +62,7 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
   const preview = useQuery({
     queryKey: queryKeys.stockResendPreview(`${[...productIds].sort().join(',')}|${mode}`),
-    queryFn: ({ signal }) => hubApi<StockResendPreview>('/products/stock-resend/preview', { method: 'POST', body: JSON.stringify({ productIds, kind: stockResendKind(mode), includePrice: mode !== 'stock' }), signal }),
+    queryFn: ({ signal }) => hubApi<StockResendPreview>('/products/stock-resend/preview', { method: 'POST', read: true, body: JSON.stringify({ productIds, kind: stockResendKind(mode), includePrice: mode !== 'stock' }), signal }),
     placeholderData: previous => previous,
     staleTime: 0,
     gcTime: 0,

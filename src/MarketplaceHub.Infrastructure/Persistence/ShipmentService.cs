@@ -1,6 +1,5 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -12,7 +11,6 @@ internal sealed partial class ShipmentService(SalesContext sales, MarketplaceSal
 {
     private readonly AppDbContext db = sales.Db;
     private readonly CursorCodec cursors = sales.Cursors;
-    private readonly IConfiguration configuration = sales.Configuration;
     private readonly IOrderPort orders = sales.Orders;
     private readonly TimeProvider timeProvider = sales.TimeProvider;
 
@@ -25,7 +23,6 @@ internal sealed partial class ShipmentService(SalesContext sales, MarketplaceSal
         CancellationToken cancellationToken) =>
         sales.ExternalWritePolicyAsync(tenantId, connectionId, resourceType, cancellationToken);
     private Task<IReadOnlyList<string>> CapabilityValues(Guid tenantId, Guid connectionId, string code, string property, CancellationToken cancellationToken) => sales.CapabilityValues(tenantId, connectionId, code, property, cancellationToken);
-    private Task<bool> Supported(Guid tenantId, Guid connectionId, string code, CancellationToken cancellationToken) => sales.Supported(tenantId, connectionId, code, cancellationToken);
     private Task<ServiceResult<T>> VerifyLaterAsync<T>(ExternalEffectRecord effect, CancellationToken cancellationToken) => sales.VerifyLaterAsync<T>(effect, cancellationToken);
     private static IQueryable<ShipmentPackage> CurrentShipmentPackages(AppDbContext db) => MarketplaceSalesService.CurrentShipmentPackages(db);
     private IntegrationJob NewJob(Guid tenantId, Guid connectionId, string type, string dedup, string payload, string correlationId) => jobs.NewJob(tenantId, connectionId, type, dedup, payload, correlationId);

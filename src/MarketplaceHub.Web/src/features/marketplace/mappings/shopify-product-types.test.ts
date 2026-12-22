@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { exactMatchConfirmMessage, exactMatchResultMessage, productTypeKey, typedProductTypeOption, type ShopifyExactMatchView } from './shopify-product-types'
 
-const view = (matchCount: number, withoutTypeCount: number, ambiguousCount = 0): ShopifyExactMatchView => ({
+const view = (matchCount: number, withoutTypeCount: number): ShopifyExactMatchView => ({
   matchCount,
   withoutTypeCount,
-  ambiguousCount,
   applied: false,
   matches: Array.from({ length: matchCount }, (_, index) => ({ categoryId: `c${index}`, categoryName: index ? `Kategori ${index}` : 'Bluz', productType: index ? `Tür ${index}` : 'Bluz' }))
 })
@@ -38,7 +37,7 @@ describe('Shopify product types on the category mappings', () => {
 
   it('reports the result in one line', () => {
     expect(exactMatchResultMessage(view(12, 3))).toBe("12 kategori eşlendi, 3 kategorinin Shopify'da aynı adlı türü yok.")
-    expect(exactMatchResultMessage(view(2, 0, 1))).toBe('2 kategori eşlendi, 1 kategori için birden fazla aynı adlı tür var.')
+    expect(exactMatchResultMessage(view(2, 0))).toBe('2 kategori eşlendi.')
     expect(exactMatchResultMessage(view(0, 2))).toBe("Eşlenecek aynı adlı kategori bulunamadı, 2 kategorinin Shopify'da aynı adlı türü yok.")
   })
 })

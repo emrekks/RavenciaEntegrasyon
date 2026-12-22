@@ -5,7 +5,7 @@
 //   GAP     a vertical gap between rows of a grid other than 20px;
 //   SCROLL  a page wider than the window (horizontal scroll);
 //   EMPTY   a tab that rendered no report body;
-//   CLIP    a metric value, its second line or a strip figure cut off (wider than its box or past its row's edge);
+//   CLIP    a strip, overview or period figure cut off (wider than its box or past its row's edge);
 //   KPIHEIGHT  KPI boxes of more than one height on a tab (Genel Bakış apart);
 //   KPIBAND  a row of KPI boxes whose fullest box has a dead band under its content; LABEL  a KPI box's label on two lines or cut.
 // Pass widths as window.__reportsAuditWidths (e.g. [1000, 1100, 1200, 1280, 1366, 1440, 375]) to check others.
@@ -53,11 +53,11 @@ window.__reportsAudit = { done: false, findings: [] };
         if (gap !== (width <= 760 ? 12 : 20)) findings.push(`GAP ${where} .${grid.className.split(' ').join('.')}: ${gap}px`)
       }
     }
-    // A figure must never be cut: a value or its second line wider than its box, or running past its row's right edge.
-    for (const element of body.querySelectorAll('.reports-metric-value, .reports-metric-main, .reports-metric-value strong, .reports-metric-sub, .reports-kpis strong, .reports-hero-value strong, .reports-hero-row strong:not(.is-text), .reports-period-facts strong')) {
-      const row = element.closest('.reports-metric, .reports-kpis > div, .reports-hero-row, .reports-hero, .reports-period-facts > div')
+    // A figure must never be cut: wider than its box, or running past its row's right edge.
+    for (const element of body.querySelectorAll('.reports-kpis strong, .reports-hero-value strong, .reports-hero-row strong:not(.is-text), .reports-period-facts strong')) {
+      const row = element.closest('.reports-kpis > div, .reports-hero-row, .reports-hero, .reports-period-facts > div')
       const clipped = element.scrollWidth > element.clientWidth + 1 || (row && element.getBoundingClientRect().right > row.getBoundingClientRect().right + 1)
-      if (clipped) findings.push(`CLIP ${where} ${row?.querySelector('.reports-metric-name, .reports-kpi-label, .reports-hero-row-label, .reports-hero-aside, dt')?.textContent ?? element.className}: "${element.textContent}"`)
+      if (clipped) findings.push(`CLIP ${where} ${row?.querySelector('.reports-kpi-label, .reports-hero-row-label, .reports-hero-aside, dt')?.textContent ?? element.className}: "${element.textContent}"`)
     }
     // A KPI box takes its content's height (owner, 1 Dec 2026): in every row of a strip the fullest box has about its
     // padding (16px) under its content; a row where even the fullest box has more than 24px of empty band is a dead gap.

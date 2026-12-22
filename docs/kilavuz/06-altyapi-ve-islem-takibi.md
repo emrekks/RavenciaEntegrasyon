@@ -121,14 +121,20 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   da tek dağıtıcıdaki gibi tutar (`MultiWorkerWriteSafetyPostgreSqlTests` › `S5b_*`). Tek kopyada kilit alınmaz. Adalet: mağaza ve
   kiracı başına çalışan iş sayıları zaten veritabanından okunur (ortak); "en uzun süredir hizmet görmeyen" eşitlik bozucusu
   (`ConnectionLeaseClock`) kopya başınadır (kabul edildi: sırayı etkiler, tavanı ve kotayı etkilemez).
-- **Süreç içi paylar kopyaya bölünür** (A2): yakın sınırdaki kovalarda arka plan işinin kullanabileceği pay (`QuotaAwareWork.cs` ›
-  `QuotaAwareWorkSettings.BackgroundShareFor`, varsayılan 0,8) her süreçte kovanın önünde duran bir süreç içi kovadır; iki kopyada iki
-  kopyanın arka plan istekleri birlikte kovanın tamamını alır, yeni sipariş okumasına pay kalmazdı. Birden çok kopyada pay kopya sayısına
-  bölünür (iki kopyada 0,4 + 0,4): toplam pay aynı kalır, tek başına çalışan kopyanın arka planı biraz yavaşlar (verim, kota değil).
-  Trendyol'un ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullandığı süreç içi pencereler de kopyanın payını tutar
-  (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek). Kotanın kendisi zaten PostgreSQL'de tek
-  kovada sayılır; tek kopyada iki pay da ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç
-  önbellekleri. Kovanın dolu olduğu bilgisi artık paylaşılır (aşağıda G3).
+- **Arka plan payı kopyalar arası tek hesap** (A2; 22 Aralık 2026'dan beri): yakın sınırdaki kovalarda (Pazarama `reads`, Hepsiburada
+  `listing`, Trendyol `finance`) arka plan işi kovanın en çok 0,8'ini kullanır (`QuotaAwareWork.cs` ›
+  `QuotaAwareWorkSettings.BackgroundShareFor`); bu pay kovanın önünde duran ikinci bir kovadır. Tek kopyada süreç belleğindedir. Birden çok
+  kopyada PostgreSQL'dedir: aynı `integration.take_rate_token` işlevi, kovanın anahtarı + `:background-share` (`BackgroundKey`,
+  `BackgroundShape`). Hangi kopya sorarsa sorsun kopyaların arka plan istekleri birlikte payı bir kez kullanır: boştaki kopya pay
+  ayırmaz, iki kopya da meşgulken toplam yine 0,8'dir ve kalan 0,2 yeni sipariş okumasına ve kullanıcı işlemine kalır. Kota bundan
+  bağımsızdır: her istek, payı alsa da, kovanın kendi jetonunu yine PostgreSQL'deki tek kovadan alır; pay yalnız daraltır. Kota kartı
+  yalnız kovanın kendi anahtarını okur, pay satırları orada görünmez. 21-22 Aralık arasında pay kopya sayısına bölünüyordu (0,4 + 0,4,
+  süreç içi); bir okuma tek kopyada koştuğu için öbür kopyanın yarısı boşa gidiyordu: saatlik Hepsiburada okuması 342 sn'den 610 sn'ye,
+  Pazarama okuması 94 sn'den 190 sn'ye çıkmış, 10 dakikalık Pazarama soru okuması her seferinde 12,3 sn beklemişti.
+- **Trendyol yedek pencereleri kopyaya bölünür** (A2): ortak sınırlayıcıya (PostgreSQL) ulaşılamadığında kullanılan süreç içi pencereler
+  kopyanın payını tutar (`TrendyolResilienceHandler.cs` › `TrendyolResilienceState.ProcessShareOf`, en az 1 istek): o anda kopyaların ortak
+  sayacı yoktur. Tek kopyada ayarlandığı gibidir. Bilerek süreç içinde kalanlar: `JobWaitLedger` (ölçüm), belirteç önbellekleri. Kovanın
+  dolu olduğu bilgisi paylaşılır (aşağıda G3).
 - **Dolu kova bilgisi kopyalar arası** (G3, 21 Aralık 2026, göç `20261221180000_AddQuotaFullBuckets`): kotaya duyarlı kiralama dolu bir
   kovanın arka plan işlerini kuyrukta tutar (`QuotaPressure`, `JobQuotaHold`); kovanın dolu olduğunu ise jetonunu bekleyen istek
   öğrenir, yani öbür kopya bilmez ve o işleri yuvasına alıp orada bekletirdi. Birden çok kopyada her kopya 2 sn'de bir
@@ -499,7 +505,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik
 | Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; 6 ay aylık (`deploy/backup/backup.sh` › `retention_cutoffs`) |
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
-| Sunucu dışı kopya | `deploy/backup/offsite-copy.sh`: en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
+| Sunucu dışı kopya | İkincil rclone yolu (asıl kopya yukarıdaki panel Google Drive yedeğidir): `deploy/backup/offsite-copy.sh` en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
 | WAL arşivi ve sır emaneti | WAL arşivi 10 Aralık 2026 paketinden beri açıktır (`archive_mode=on` compose'ta; sunucuda kurtarma noktası en çok ~5 dk geride; sunucu tümüyle kaybolursa son Drive kopyası). Sır emaneti sahibin açtığı bir adımdır, açılmadıkça kurulu değildir. WAL arşivi: günlük fiziksel temel yedek (02:30 UTC) ve WAL yayını (08:45, sabah setinden önce; 20:45, akşam setinden sonra ve gece yarısı Drive kopyasından önce) (`deploy/systemd/ravencia-wal-ship.timer`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 9a). **15 dakikalık WAL artıkları 21 Aralık 2026'dan beri Drive'a gider** (OPS-004; compose `MARKETPLACEHUB_WAL_DELTA_DRIVE` varsayılanı `true`): sunucu `ravencia-wal-delta.timer` ile :07/:22/:37/:52'de yeni WAL'ı age ile şifreler, worker :10/:25/:40/:55'te Drive yedek klasörünün `wal-delta` alt klasörüne yükler (`OffsiteWalDeltaCopier`). Bir artık ancak Drive'da gece tam kopyasının payı (son kopya + %10) boş kalıyorsa gider; yer yetmezse artıklar bekler ve zilde "Drive Alanı Yetmiyor" çıkar, gece kopyası yine gider. 90 dk tam tur olmazsa "WAL Artıkları Drive'a Gitmiyor" bildirimi ve healthwatch alarmı çıkar. Sır emaneti: `deploy/secrets/secrets_escrow.enabled` konunca günlük 08:40 UTC'de dört gizli dosyanın age'li emaneti Drive kopyasına eklenir (`deploy/backup/secrets-escrow.sh`; `docs/RUNBOOK-GERI-ALMA.md` bölüm 5). Gece setinin WAL ek paketi 21 Aralık 2026'dan beri yalnız en yeni tabanı ve tabanın kendi WAL'ını taşır (tabandan sonrası 15 dakikalık artıklarda; PITR için set + `wal-delta` klasörü birlikte gerekir) ve Drive saklaması 7 gündür. Setin her parçasının boyu kopya satırında ve durumda tutulur; son setlerin büyümesiyle Drive 2 geceden kısa sürede dolacaksa aynı bildirim çıkar (RUNBOOK-GERI-ALMA bölüm 9a). Healthwatch ikisini de izler |
 | Başarısızlık | Yedek ya da tatbikat düşerse alarm gider |
 
@@ -794,7 +800,7 @@ kaydın bulduğunu çalardı. Fatura yolunda 105 kayıt çağrısını değişti
 
 **Fatura durumu tek kapıdan yazılır.** Faturanın durumu (`Status`, `LastErrorCode`, `ExternalReference`) ve teslim yeniden deneme sayaçları
 (`DeliveryRetryAttempts`, `DeliveryRetryNextAt`) yalnız `InvoiceStatusTransition` (`InvoiceStatusTransition.cs`) üzerinden yazılır: tek alanlı
-yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `SetDeliveryRetryAttempts`, `CountDeliveryAttempt`,
+yöntemler (`SetStatus`, `SetErrorCode`, `ClearError`, `SetExternalReference`, `CountDeliveryAttempt`,
 `SetDeliveryRetryNextAt`) ve eski kodun iki alanı art arda yazdığı yerlerde bileşik yöntemler (`Move`: durum sonra hata kodu,
 `SetDeliveryRetry`: sayaç sonra zaman). Yöntemler eski atamanın aynısını koşulsuz ve aynı sırayla yapar; eski durumu yakalamaz, bildirim
 çağırmaz: bildirim hâlâ `SaveChanges`'teki `InvoiceProblemCapture`/`InvoiceProblemRecord` adımlarından gelir (davranış değişmedi).

@@ -21,7 +21,6 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 {
     private const string Model = "MZ040RCY";
     private const string OtherModel = "OTH001X";
-    private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
 
     private sealed record ConnectionSpec(string Platform, string Status = "ACTIVE", bool Writes = true, bool AutomaticOpen = true);
 

@@ -1,4 +1,3 @@
-using MarketplaceHub.Api.Common;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using static MarketplaceHub.Api.Common.EndpointHelpers;

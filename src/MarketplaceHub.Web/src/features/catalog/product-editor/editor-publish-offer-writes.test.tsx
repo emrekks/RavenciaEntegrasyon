@@ -110,6 +110,7 @@ const fixture = vi.hoisted(() => {
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     const method = init?.method ?? 'GET'
     let body: unknown = init?.body
     if (typeof body === 'string') { try { body = JSON.parse(body) } catch { /* keep */ } }

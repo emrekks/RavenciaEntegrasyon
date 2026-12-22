@@ -8,9 +8,6 @@ public sealed partial class MarketplaceSalesService
     private ReturnDecisionService? returnDecisions;
     internal ReturnDecisionService ReturnDecisions => returnDecisions ??= new(Sales, ReturnQueries);
 
-    private static readonly IReadOnlyList<string> ReturnActions = ReturnDecisionService.ReturnActions;
-    private IQueryable<MarketplaceHub.Domain.ReturnDecision> OpenReturnDecisions(Guid tenantId, Guid claimId, bool sentDecisionHoldsClaim) => ReturnDecisions.OpenReturnDecisions(tenantId, claimId, sentDecisionHoldsClaim);
-
     public Task<ServiceResult<ReturnDetailView>> MarkReturnReceivedAsync(Guid tenantId, Guid userId, Guid claimId, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         ReturnDecisions.MarkReturnReceivedAsync(tenantId, userId, claimId, expectedVersion, idempotencyKey, correlationId, cancellationToken);
     public Task<ServiceResult<ReturnDetailView>> MarkExchangeApprovedAsync(Guid tenantId, Guid userId, Guid claimId, long expectedVersion, bool marked, string correlationId, CancellationToken cancellationToken) =>

@@ -65,7 +65,8 @@ const fixture = vi.hoisted(() => {
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const respond = async (path: string) => {
+  const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     if (path === '/products/p1') return fixture.product
     if (path.startsWith('/catalog/categories/c1/attribute-requirements')) return []
     if (path.startsWith('/products/p1/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
@@ -87,6 +88,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { NewProductPage } from './ProductEditorPages'
 import { checkProductReadiness } from '../products/bulk-publish-readiness'
 import { settleWhileBusy } from '../../../test/render'
+import { readyRun } from '../../../test/publication-readiness-answers'
 
 let busyClient: QueryClient | null = null
 
@@ -122,7 +124,7 @@ describe('publish readiness parity', () => {
 
     const bulkClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = bulkClient
-    const bulk = await checkProductReadiness(bulkClient, 'p1', null, [fixture.connection])
+    const bulk = await checkProductReadiness(bulkClient, 'p1', null, [fixture.connection], readyRun(['ty']))
     const bulkIssues = bulk.get('ty')!.issues.map(issue => `${issue.attribute}. ${issue.detail}`.replace(/\s+/g, ' ').trim())
 
     expect(bulkIssues).toEqual(editorIssues)

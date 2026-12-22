@@ -100,9 +100,6 @@ internal sealed partial class CatalogImportService(
     private Task<LocalCategoryAttribute> EnsureMappedAttribute(Guid tenantId, Guid connectionId, Category category, ReferenceItem remoteCategory, ReferenceSnapshot attributeSnapshot, ReferenceItem remoteAttribute, IReadOnlyList<ReferenceItem> values, IDictionary<string, AttributeDefinition> importedAttributeLibrary, CancellationToken cancellationToken, string codePrefix = "TRD") =>
         catalogAttributes.EnsureMappedAttribute(tenantId, connectionId, category, remoteCategory, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken, codePrefix);
 
-    private Task EnsureExactWebColorValueMappings(Guid tenantId, Guid connectionId, string categoryExternalId, AttributeDefinition localAttribute, ReferenceItem remoteAttribute, IReadOnlyList<ReferenceItem> remoteValues, CategoryAttributeContext categoryContext, CancellationToken cancellationToken) =>
-        catalogAttributes.EnsureExactWebColorValueMappings(tenantId, connectionId, categoryExternalId, localAttribute, remoteAttribute, remoteValues, categoryContext, cancellationToken);
-
     private Task EnsureExactWebColorValueMappings(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, CancellationToken cancellationToken) =>
         catalogAttributes.EnsureExactWebColorValueMappings(tenantId, connectionId, categoryContext, cancellationToken);
 
@@ -123,8 +120,6 @@ internal sealed partial class CatalogImportService(
 
     private Task MarkMissingVariantLinks(Guid tenantId, Guid connectionId, string platformCode, DateTimeOffset scanStartedAt, CancellationToken cancellationToken) =>
         variantLinks.MarkMissingVariantLinks(tenantId, connectionId, platformCode, scanStartedAt, cancellationToken);
-
-    private static string MarketplacePlatformName(string? platformCode) => VariantLinkBookkeeping.MarketplacePlatformName(platformCode);
 
     private static (string? State, string? Reason) PttAvmModelSaleState(RemoteCatalogProduct product) => ListingVerificationService.PttAvmModelSaleState(product);
 

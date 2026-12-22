@@ -7,7 +7,7 @@ import { ApiRequestError, hubApi, loadAllPages } from '../../../../shared/api'
 import { Busy, ErrorBox, Modal, TitleHint, UiIcon, useConfirmDialog, DialogSurface, SearchInput } from '../../../../shared/components'
 import { RrModal } from '../../../../shared/ui/rr-components'
 import { mappingSaveErrorMessage, refreshMappingConflicts } from '../mapping-refresh'
-import { mappedLocalIds, valueListQuery, valueMappingProgressQuery, valueMappingsQuery } from '../value-field-queries'
+import { mappedLocalIds, readUsedValueIds, valueListQuery, valueMappingProgressQuery, valueMappingsQuery } from '../value-field-queries'
 import { draftsKeptAfterSave, groupSavedSelections, rebaseSelections, runInBatches, selectionsDiffer, valueDraftOperations, type ValueDraft, type ValueDraftOperation } from '../value-drafts'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { dative } from '../../../../shared/job-outcome'
@@ -19,7 +19,8 @@ import { AttributeDefaultsPanel, type AttributeDefault } from '../../AttributeDe
 import { offersProductFields, productFieldLabel } from '../../product-field-sources'
 import { MappingConflictsPanel } from '../../MappingConflictsPanel'
 import { canonicalKey } from '../../../../shared/value-matching'
-import { attributeValueMappingNeedsSave, planDirectReferenceValues } from '../../attribute-value-mapping'
+import { attributeValueMappingNeedsSave, planWithStoreUsage, targetsByPanelValue } from '../../attribute-value-mapping'
+import { pickSameNamed } from '../../same-named-value'
 import { waitForReferenceSyncJobs } from '../../reference-value-sync'
 import { mappingPlatformLabel, type MappingPlatformCode } from '../../mapping-platforms'
 import { focusOnMount } from '../../../../shared/focus'
@@ -416,9 +417,8 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
       }
       for (const option of optionAttributes.filter(item => !sizeOptionAttributeIds.has(item.id))) {
         if (optionMappings.some(mapping => mapping.localId === option.id && optionRemoteItems.some(remote => remote.externalId === mapping.externalId))) continue
-        const remotes = optionRemoteItems.filter(remote => normalizedAttributeKey(remote.name) === normalizedAttributeKey(option.name))
-        if (remotes.length > 1) { ambiguous++; continue }
-        if (remotes.length === 1) await put(option, remotes[0], 'OPTION')
+        const sameNamed = pickSameNamed(option.name, optionRemoteItems.filter(remote => normalizedAttributeKey(remote.name) === normalizedAttributeKey(option.name))).value
+        if (sameNamed) await put(option, sameNamed, 'OPTION')
       }
       await client.invalidateQueries({ queryKey: queryKeys.attributeMappings(connectionId, categoryScope) })
       await client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() })
@@ -474,7 +474,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
         if (!valueReferences) { if (remote.allowsCustomValue !== true) unavailable++; continue }
         try {
           const existing = await hubApi<CatalogMapping[]>(`/mappings/attribute-values?connectionId=${encodeURIComponent(connectionId)}&scopeExternalId=${encodeURIComponent(valueScope)}`)
-          const plan = planDirectReferenceValues(localValues, valueReferences.items.filter(item => item.isActive))
+          const plan = await planWithStoreUsage(localValues, valueReferences.items.filter(item => item.isActive), targetsByPanelValue(existing), () => readUsedValueIds(client, connectionId, externalId))
           ambiguous += plan.ambiguousCount
           const mappedLocalIds = new Set(existing.map(item => item.localId))
           let touched = false
@@ -504,7 +504,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
       const byCount = [...leftovers].sort((left, right) => right.values.length - left.values.length)
       const openList = byCount.slice(0, 6).map(item => `${item.heading} ${item.values.length}`).join(', ') + (byCount.length > 6 ? ` ve ${byCount.length - 6} başlık daha` : '')
       const openText = openCount ? `${leftovers.length} başlıkta ${openCount} değerin aynı adlı ${platformLabel} karşılığı yok (${openList}). Bunları alanlarının tablosundan elle eşleyin.` : ''
-      const extra = `${refreshed ? ` ${refreshed} eşleme güncel ${platformLabel} listesine taşındı.` : ''}${ambiguous ? ` Aynı adı taşıyan birden fazla değer olduğu için ${ambiguous} değer atlandı.` : ''}${skipped ? ` ${skipped} değer başka bir karşılığa bağlı olduğu için atlandı.` : ''}${unavailable ? ` ${unavailable} başlığın değer listesi okunamadı; önce alanları yenileyin.` : ''}${failed ? ` ${failed} değer kaydedilemedi.` : ''}`
+      const extra = `${refreshed ? ` ${refreshed} eşleme güncel ${platformLabel} listesine taşındı.` : ''}${ambiguous ? ` Aynı adı taşıyan birden fazla panel değeri olduğu için ${ambiguous} değer atlandı.` : ''}${skipped ? ` ${skipped} değer başka bir karşılığa bağlı olduğu için atlandı.` : ''}${unavailable ? ` ${unavailable} başlığın değer listesi okunamadı; önce alanları yenileyin.` : ''}${failed ? ` ${failed} değer kaydedilemedi.` : ''}`
       onNotice(pairs
         ? `${headings} başlıkta ${pairs} değer aynı adlı karşılığıyla eşlendi ve kaydedildi.${openText ? ` ${openText}` : ''}${extra}`
         : `0 değer eşlendi (değişiklik yok): ${openText || (targets.length ? 'eşlenmiş başlıkların bütün değerleri zaten eşli.' : 'değer listesi olan eşlenmiş başlık yok.')}${extra}`, pairs ? 'success' : 'info')

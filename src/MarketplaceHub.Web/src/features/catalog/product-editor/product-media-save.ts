@@ -59,10 +59,6 @@ function unpicturedColours(rows: ReadonlyArray<ColourRow>, savedVariantIds: Read
   return [...colours.values()].filter(colour => !colour.saved && !colour.pictured)
 }
 
-export function newColoursWithoutPictures(rows: ReadonlyArray<ColourRow>, savedVariantIds: ReadonlySet<string>, isColourOption: (name: string) => boolean): string[] {
-  return unpicturedColours(rows, savedVariantIds, isColourOption).map(colour => colour.label)
-}
-
 // What the save says about those colours (a hint: the product was saved, nothing failed). The facts are the picture icon's
 // (variantMediaHint): `outgoing` gives, for a colour's first row, the pictures its icon's hint counts and whether its card's
 // gallery is shared by several colours (and "trimmed" by pictures assigned to other colours). A colour on a shared gallery
