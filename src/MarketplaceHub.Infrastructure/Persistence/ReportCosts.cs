@@ -88,9 +88,8 @@ internal static class ReportCosts
     // Avrupa and Türkiye-Körfez payout of Oct-Nov 2026 carried 0.855-0.886 % of all its sales, Bulgarian, Greek, Romanian
     // and Gulf ones included; the Azerbaijan payouts carried none.
     internal const decimal PlatformServiceFeePerOrder = 13.19m;
-    // A "Bugün Kargoda" package (Trendyol fastDeliveryType SameDayShipping) pays 4.99 TL + VAT instead: live Türkiye-Körfez
-    // payouts 79184295, 79332591 and 79390131 (Nov-Dec 2026) match to the kuruş only with it (86 x 13.19 - 7 x 7.20 =
-    // 1083.94, 56 x 13.19 - 7.20 = 731.44, 57 x 13.19 - 4 x 7.20 = 723.03). Used by the payout estimate only.
+    // A "Bugün Kargoda" package handed to the carrier on its order day pays 4.99 TL + VAT instead. Which package pays which
+    // fee is decided in one place, TrendyolPlatformFee.
     internal const decimal SameDayPlatformServiceFeePerOrder = 5.99m;
     internal const decimal AzerbaijanServiceFeePerOrder = 10.99m;
     internal const decimal InternationalServiceFeeRate = 0.06m;
@@ -100,9 +99,9 @@ internal static class ReportCosts
     // A Trendyol order's estimated platform service fee, the part of it that carries VAT, and the base of its withholding
     // tax (its kept sale without VAT; none on the Azerbaijan storefront).
     internal static decimal TrendyolServiceFee(ReportBuilder.OrderFact order) =>
-        (order.Country == Azerbaijan ? AzerbaijanServiceFeePerOrder : PlatformServiceFeePerOrder)
+        TrendyolPlatformFee.PerPackage(order.SameDay, order.Country == Azerbaijan)
         + (ReportBuckets.Abroad(order.Country) ? order.Kept * InternationalServiceFeeRate : 0m);
-    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : PlatformServiceFeePerOrder;
+    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerPackage(order.SameDay);
     internal static decimal TrendyolStoppageBase(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : order.Lines.Sum(VatFree);
 
     // A service fee record that carries Turkish VAT: not the international fee, not one of Trendyol's Azerbaijan company.

@@ -122,7 +122,7 @@ Barem geçmişi (B/D):
   - %25: Sürat.
   - %100: lojistik firmaları.
 - Çok paketli siparişte her paket ayrı satır olarak faturalanır.
-- Platform hizmet bedeli ayrı bir kalemdir. Faturalarımızda sipariş başına 13,19 TL (KDV dahil) görünüyor.
+- Platform hizmet bedeli ayrı bir kalemdir. Faturalarımızda paket başına 13,19 TL (KDV dahil), aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL çıkıyor.
 
 ## 2. Hepsiburada
 
@@ -314,7 +314,7 @@ Bu bölüm, komisyon ve kargo tarifesi dışında sipariş ya da satış başın
 | Bedel | Tutar | KDV dahil | Neye uygulanır | Geçerlilik | Güven |
 |---|---|---|---|---|---|
 | Platform Hizmet Bedeli | 10,99 + KDV | **13,19** | Taşıma statüsüne geçen her paket. Bölünen siparişte her paket için ayrı alınır. İade gönderisinde alınmaz. | 30 Ocak 2026'dan beri; öncesinde 8,49 + KDV | R + B, ekstrelerimizle doğrulandı |
-| Platform Hizmet Bedeli, "Bugün Kargoda" | 4,99 + KDV | 5,99 | Bugün Kargoda etiketli ve aynı gün taşımaya geçen paket; yalnızca hafta içi | 15 Haziran 2026'dan beri; 30 Ocak'ta 6,99 + KDV idi | R + B |
+| Platform Hizmet Bedeli, "Bugün Kargoda" | 4,99 + KDV | 5,99 | Bugün Kargoda etiketli ve aynı gün taşımaya geçen paket; yalnızca hafta içi | 15 Haziran 2026'dan beri; 30 Ocak'ta 6,99 + KDV idi | R + B, ekstrelerimizle doğrulandı (işaretli paketi olan 9 ödeme, 58 paket; ertesi gün kargoya verilen 2'si 13,19) |
 | Uluslararası Hizmet Bedeli | Satış fiyatının **%6'sı** | KDV dahil | Mikro ihracat siparişleri, ürün başına. Trendyol'un karşıladığı indirimler hariç tutulur. İptal ve iadede alınmaz. | 30 Ocak 2026'dan beri; öncesinde %5 | B, ekstrelerimizle doğrulandı (34,22 / 570,34 = %6) |
 | AZ-Platform Hizmet Bedeli | 10,99 | KDV yok | Azerbaycan vitrini siparişleri | ekstrelerimizde | Kendi verimiz |
 | AZ-Uluslararası Hizmet Bedeli | %6 | — | Azerbaycan vitrini siparişleri | ekstrelerimizde | Kendi verimiz |

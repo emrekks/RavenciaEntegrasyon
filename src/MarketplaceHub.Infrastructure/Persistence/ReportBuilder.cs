@@ -75,6 +75,8 @@ internal sealed class ReportOrderExtra
     // The order was built from a return claim and no full order read has completed it yet (the RETURN_CLAIM mark,
     // TrendyolJsonMapper.IsReturnClaimReadModelSnapshot).
     public bool ClaimBuilt { get; init; }
+    // Of an order whose package is marked SameDayShipping: the fields its platform service fee is told by (TrendyolPlatformFee.Of).
+    public string? SameDaySnapshot { get; init; }
 }
 
 internal sealed class ReportLineRow
@@ -485,7 +487,8 @@ internal static class ReportBuilder
             var city = extras is null || !domestic ? null : ReportBuckets.Province(extras.CityName, extras.City, extras.ShippingCity, extras.Province);
             var district = extras is null || city is null ? null : ReportBuckets.District(extras.DistrictName, extras.District, extras.ShippingDistrict, extras.Town, extras.ShippingTown);
             orders.Add(new(order, platform, currency, day, city, district, extras?.CustomerKey, isTry ? order.Amount : 0m, isTry ? back : 0m, isTry ? kept : 0m, lines,
-                claimsByOrder.GetValueOrDefault(order.Id), country, isTry ? backList : 0m, real, estimate));
+                claimsByOrder.GetValueOrDefault(order.Id), country, isTry ? backList : 0m, real, estimate,
+                TrendyolPlatformFee.Of(extras?.SameDaySnapshot, order.OrderedAt)));
         }
         return (orders, cancelled);
     }
@@ -894,7 +897,7 @@ internal static class ReportBuilder
     // Pazarama; ReportMarketplaceCommissions), and EstimatedCommission is what the estimate said for them (null: none).
     internal sealed record OrderFact(ReportOrderRow Order, string PlatformCode, string Currency, DateOnly Day, string? City, string? District, string? CustomerKey,
         decimal Amount, decimal Back, decimal Kept, List<LineFact> Lines, int Claims, string Country = ReportBuckets.Turkey, decimal BackList = 0m,
-        bool RealCommission = false, decimal? EstimatedCommission = null);
+        bool RealCommission = false, decimal? EstimatedCommission = null, TrendyolSameDay SameDay = TrendyolSameDay.Unmarked);
 
     internal sealed record CancelledFact(ReportOrderRow Order, string PlatformCode, DateOnly Day, decimal Quantity, string? Reason, decimal Amount = 0m);
 }

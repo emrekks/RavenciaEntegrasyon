@@ -625,9 +625,8 @@ internal static class PayoutBuilder
     // 209.08 to the kuruş): per payout,
     // - cargo: every shipped package and every returned one at the parcel's tariff (98.34 TL for 0-2 desi; a heavier
     //   parcel or another carrier is dearer, 106.76-128.64 TL), unless the order's cargo is billed already;
-    // - platform service fee: 13.19 TL a package, 5.99 TL a same-day ("Bugün Kargoda", fastDeliveryType SameDayShipping)
-    //   package on Türkiye-Körfez (live payouts of Nov-Dec 2026, ReportCosts.SameDayPlatformServiceFeePerOrder); 10.99 TL
-    //   every package on Azerbaycan;
+    // - platform service fee: 13.19 TL a package, 5.99 TL a "Bugün Kargoda" package handed over on its order day on
+    //   Türkiye-Körfez (TrendyolPlatformFee, the rule the reports use too); 10.99 TL every package on Azerbaycan;
     // - international service fee: 6 % of the micro-export storefronts' sales net of discounts (Gulf, Azerbaycan);
     // - withholding tax (Law 7524): 1 % of the domestic sales net of discounts and returns without their VAT, 1 % of the
     //   Gulf sales (no VAT); none on Azerbaycan.
@@ -678,13 +677,16 @@ internal static class PayoutBuilder
         }
         if (sales.Count > 0 && !invoices.Any(row => row.Category == MarketplaceFinanceCategories.ServiceFee && !International(row)))
         {
-            var fee = azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder : ReportCosts.PlatformServiceFeePerOrder;
+            var fee = azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder : TrendyolPlatformFee.PerPackage(TrendyolSameDay.Unmarked);
             var sameDay = azerbaijan || forecast.SameDay is not { Count: > 0 } marked ? 0
                 : sales.Count(row => row.OrderNumber is not null && marked.Contains((connection, row.OrderNumber)));
             var regular = sales.Count - sameDay;
             if (regular > 0) result.Add(new("PLATFORM_FEE", regular, regular * fee, fee));
             if (sameDay > 0)
-                result.Add(new("PLATFORM_FEE", sameDay, sameDay * ReportCosts.SameDayPlatformServiceFeePerOrder, ReportCosts.SameDayPlatformServiceFeePerOrder));
+            {
+                var lower = TrendyolPlatformFee.PerPackage(TrendyolSameDay.SameDay);
+                result.Add(new("PLATFORM_FEE", sameDay, sameDay * lower, lower));
+            }
         }
         var abroad = settlements.Where(row => !Domestic(row)).ToList();
         var abroadNet = abroad.Sum(row => row.Credit - row.Debt);

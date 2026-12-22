@@ -164,15 +164,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Join(db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && connections.Contains(order.ConnectionId) && orderNumbers.Contains(order.OrderNumber)),
                 line => line.OrderId, order => order.Id, (line, order) => new { order.ConnectionId, order.OrderNumber, Barcode = line.Barcode!, line.VatRate })
             .ToListAsync(cancellationToken);
-        // Only the package fields' snapshot is read, to tell a same-day ("Bugün Kargoda") package (OrderSnapshotReader.RowMarks).
-        var snapshots = await db.Orders.AsNoTracking()
-            .Where(order => order.TenantId == tenantId && connections.Contains(order.ConnectionId) && orderNumbers.Contains(order.OrderNumber))
-            .Select(order => new { order.ConnectionId, order.OrderNumber, order.CustomerSnapshotJson })
-            .ToListAsync(cancellationToken);
-        var sameDay = snapshots
-            .Where(x => OrderSnapshotReader.SameDayShipping(x.CustomerSnapshotJson))
-            .Select(x => (x.ConnectionId, x.OrderNumber))
-            .ToHashSet();
+        var sameDay = await TrendyolPlatformFee.SameDayOrdersAsync(db, tenantId, connections, orderNumbers, cancellationToken);
         return new(tariffs,
             billed.Where(x => !x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             billed.Where(x => x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
@@ -340,7 +332,7 @@ internal sealed record PayoutRow
 
 // What a Trendyol payout day's estimate needs beyond its records: the store's cargo tariff per parcel, the orders whose
 // shipment and return cargo is billed already, the VAT rate of each sold product (order, barcode) and the orders whose
-// package Trendyol marked same-day shipping ("Bugün Kargoda"), which pay the lower platform service fee.
+// package pays the lower "Bugün Kargoda" platform service fee (TrendyolPlatformFee: marked and handed over the same day).
 internal sealed record PayoutForecast(
     IReadOnlyDictionary<Guid, decimal> CargoTariff,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ShippingBilled,

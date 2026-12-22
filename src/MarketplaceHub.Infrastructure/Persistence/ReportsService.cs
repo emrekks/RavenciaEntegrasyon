@@ -592,7 +592,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                    END AS "CustomerKey",
                    coalesce(c->>'_ravenciaReadModelSource' = 'RETURN_CLAIM'
                        OR (c->>'claimId' IS NOT NULL AND c->>'claimDate' IS NOT NULL
-                           AND (c->>'orderOutboundPackageId' IS NOT NULL OR c->>'orderShipmentPackageId' IS NOT NULL)), false) AS "ClaimBuilt"
+                           AND (c->>'orderOutboundPackageId' IS NOT NULL OR c->>'orderShipmentPackageId' IS NOT NULL)), false) AS "ClaimBuilt",
+                   CASE WHEN lower(trim(c->>'fastDeliveryType')) = 'samedayshipping' THEN jsonb_build_object('fastDeliveryType', c->'fastDeliveryType',
+                       'fastDelivery', c->'fastDelivery', 'packageHistories', c->'packageHistories')::text END AS "SameDaySnapshot"
             FROM keys
             """;
         var rows = await db.Database.SqlQueryRaw<ReportOrderExtra>(sql, PeriodParameters(tenantId, allowedIds, period))
@@ -852,7 +854,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             .Select(x => new ReportPayoutLine(x.ConnectionId, x.PaymentOrderId!, x.OrderNumber!, x.ShipmentPackageId, x.RequestedType, x.Country, x.Debt, x.Credit))
             .ToListAsync(cancellationToken);
 
-        var split = invoices.Select(invoice => (Invoice: invoice, Shares: ReportFeeAllocation.Split(invoice, payoutLines))).ToList();
+        var sameDay = await TrendyolPlatformFee.SameDayOrdersAsync(db, tenantId, [storeId], payoutLines.Select(line => line.OrderNumber).Distinct(StringComparer.Ordinal).ToArray(), cancellationToken);
+        var split = ReportFeeAllocation.SplitAll(invoices, payoutLines, sameDay);
         // Which of the other orders the panel knows (their shares count in their own period).
         var others = split.Where(x => x.Shares is not null).SelectMany(x => x.Shares!).Select(x => x.OrderNumber!)
             .Where(number => !periodNumbers.Contains(number)).Distinct(StringComparer.Ordinal).ToArray();
