@@ -128,6 +128,19 @@ public sealed class PttAvmProductCodePostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Empty(settled.InvalidOffers);
     }
 
+    // The price and stock request carries the model's VAT rate, not the one the offer was opened with (scan of 22 Dec 2026, L19-1).
+    [PostgreSqlFact]
+    public async Task ThePriceStockRequest_CarriesTheModelsVatRate()
+    {
+        var seeded = await SeedAsync("PTTAVM", linked: true, heldCode: Model);
+        await using var db = fixture.CreateContext();
+        await db.ChannelOffers.Where(x => x.TenantId == seeded.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 0m));
+
+        var build = await new PriceInventoryComposer(db).BuildAsync(seeded.TenantId, seeded.ConnectionId, new() { Automatic = true }, CancellationToken.None);
+
+        Assert.Equal(10m, Assert.Single(PttAvmPriceInventoryRules.Items(build.Value!.PayloadJson)!).VatRate);
+    }
+
     private async Task AssertWholeFamilyQueuedAsync(Seeded seeded)
     {
         await using var db = fixture.CreateContext();

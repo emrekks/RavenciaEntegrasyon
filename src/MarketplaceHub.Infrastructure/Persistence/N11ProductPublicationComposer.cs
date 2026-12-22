@@ -129,9 +129,10 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             var listPrice = N11PriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
             if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
-            var vatRate = VatRate(offer.VatRate);
+            var modelRate = PublicationOfferPlan.SentVatRate(product.VatRate, offer);
+            var vatRate = VatRate(modelRate);
             if (vatRate is null)
-                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder."), variant.Sku) is { } refusal) return refusal;
+                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {modelRate.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder."), variant.Sku) is { } refusal) return refusal;
 
             // Explicit variant media replaces the product gallery for that variant.
             var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);

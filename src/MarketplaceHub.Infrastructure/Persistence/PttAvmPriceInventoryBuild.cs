@@ -45,7 +45,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             .ToHashSet();
         var model = await OfferWriteModelDecider.ForBuildAsync(db, observations, tenantId, connectionId, PlatformCodes.PttAvm, rows.Select(row => (row.Offer, row.Inventory)),
             (offer, inventory) => offer.LastPriceHash == PttAvmPriceHash(offer) && offer.LastStockProjectionVersion == inventory.ProjectionVersion, composer, cancellationToken);
-        var context = new PttAvmContext(automatic, invalid, resend, resendRideAlong, partialOnly, partial, cards, resendDrafts, model, items, lines, sentBarcodes);
+        var context = new PttAvmContext(automatic, invalid, resend, resendRideAlong, partialOnly, partial, cards, codes.ModelVatRates, resendDrafts, model, items, lines, sentBarcodes);
         foreach (var group in rows.Where(row => row.Inventory is not null).GroupBy(row => codes.Of(row.Variant.ProductId, row.Variant.ModelCode) ?? $"panel:{row.Variant.ProductId:N}"))
         {
             var product = PttAvmProduct(context, group);
@@ -88,13 +88,13 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
 
     // What every product of a PTT AVM build is judged with, and the items, lines and codes it gathers.
     private sealed record PttAvmContext(bool Automatic, List<InvalidPriceInventoryOffer> Invalid, Guid[]? Resend, bool ResendRideAlong,
-        IReadOnlyCollection<string>? PartialOnly, PttAvmPartialSend Partial, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards, HashSet<Guid> ResendDrafts,
+        IReadOnlyCollection<string>? PartialOnly, PttAvmPartialSend Partial, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards, IReadOnlyDictionary<Guid, decimal?> ModelVatRates, HashSet<Guid> ResendDrafts,
         OfferWriteModelDecider Model, List<PttAvmPriceInventoryRules.Item> Items, List<PriceInventoryPushLine> Lines, HashSet<string> SentBarcodes);
 
     // The PTT AVM product code each panel product goes by: its own product link, else its model's link (Model Kaydı Faz 2),
     // else the model code of a linked product.
     private sealed record PttAvmProductCodes(Dictionary<Guid, string> ProductCodes, Dictionary<Guid, Guid> FamilyOf, Dictionary<Guid, string> CodeByFamily,
-        HashSet<string> CodesByModel)
+        HashSet<string> CodesByModel, Dictionary<Guid, decimal?> ModelVatRates)
     {
         public string? Of(Guid productId, string? modelCode) =>
             ProductCodes.TryGetValue(productId, out var code) ? code
@@ -192,16 +192,16 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             .ToHashSet(StringComparer.Ordinal);
         // Model Kaydı Faz 2: a product without a link of its own reaches its model's PTT AVM product through the model link
         // an import recorded from that product's own variants (MarketplaceModelLinks.ForCardAsync), before the model-code rule.
-        var familyOf = (await EffectiveCatalog.Products(db)
+        var models = await EffectiveCatalog.Products(db)
                 .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.FamilyId != null)
-                .Select(x => new { x.Id, x.FamilyId }).ToListAsync(cancellationToken))
-            .Where(x => !productCodes.ContainsKey(x.Id))
+                .Select(x => new { x.Id, x.FamilyId, x.VatRate }).ToListAsync(cancellationToken);
+        var familyOf = models.Where(x => !productCodes.ContainsKey(x.Id))
             .ToDictionary(x => x.Id, x => x.FamilyId!.Value);
         var codeByFamily = new Dictionary<Guid, string>();
         foreach (var familyId in familyOf.Values.Distinct())
             if (await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, familyId, cancellationToken) is { ExternalCode: { } familyCode } && !string.IsNullOrWhiteSpace(familyCode))
                 codeByFamily[familyId] = familyCode.Trim();
-        return new(productCodes, familyOf, codeByFamily, codesByModel);
+        return new(productCodes, familyOf, codeByFamily, codesByModel, models.ToDictionary(x => x.Id, x => x.VatRate));
     }
 
     // One PTT AVM product (the rows of one product code): left out (Skip: not the resend's, a sibling it may not carry, a
@@ -301,7 +301,8 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                 refusedSkus.Add(row.Variant.Sku);
                 continue;
             }
-            var vatRate = desired.VatRate;
+            // The request's VAT rate is the model's, as in the product sends; the marks stay the offer's, so a KDV change alone sends nothing.
+            var vatRate = PttAvmPriceInventoryRules.VatRate(PublicationOfferPlan.SentVatRate(context.ModelVatRates.GetValueOrDefault(row.Variant.ProductId), row.Offer));
             var quantity = desired.Quantity;
             var priceHash = PttAvmPriceHash(row.Offer);
             observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);

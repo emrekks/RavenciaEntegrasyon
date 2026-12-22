@@ -326,7 +326,7 @@ internal sealed partial class CatalogImportService
         var currency = NormalizeCurrency(remote.Currency);
         var offer = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id)
             ?? await db.ChannelOffers.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id, cancellationToken);
-        var cardVatRate = offer is null && remote.VatRate is null ? await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken) : null;
+        var cardVatRate = await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken);
         var (vatRate, vatUnknown) = CatalogOfferVatRate(remote.VatRate, offer?.VatRate, cardVatRate);
         var importPlatformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         var status = await SaleStatusScope.PulledOfferStatusAsync(db, tenantId, connectionId, variant.Id, importPlatformCode, offer?.Status, remote.Archived, cancellationToken);
@@ -423,15 +423,15 @@ internal sealed partial class CatalogImportService
     internal static string CatalogImportSource(string? platformCode, bool observeOnly) =>
         string.IsNullOrWhiteSpace(platformCode) ? observeOnly ? PlatformCodes.Shopify : PlatformCodes.Trendyol : platformCode.Trim().ToUpperInvariant();
 
-    // The VAT a catalog import gives an offer (ISLEYICI-2, 15 Nov 2026). A marketplace that does not report it (Shopify
-    // never does; a Hepsiburada listing without vatRate) leaves an existing offer's VAT as it was, and a new offer takes the
-    // card's VAT; 0 only when neither is known, and Unknown says so. Before, a missing VAT was written as 0.
+    // The VAT a catalog import gives an offer: the model's (one of its eight fields), whatever the listing or the offer says, the
+    // rule every send follows (PublicationOfferPlan.SentVatRate). Only for a model that holds none (ISLEYICI-2, 15 Nov 2026): the
+    // marketplace's, else the offer stays as it was, else 0, and Unknown says so. Before 23 Dec 2026 the listing's rate won: live 24
+    // offers were opened at 0 under a 10 % model.
     internal static (decimal Rate, bool Unknown) CatalogOfferVatRate(decimal? remote, decimal? offer, decimal? card)
     {
-        if (remote is { } remoteRate) return (decimal.Round(Math.Max(0m, remoteRate), 4, MidpointRounding.ToEven), false);
-        if (offer is { } offerRate) return (offerRate, false);
         if (card is { } cardRate) return (decimal.Round(Math.Max(0m, cardRate), 4, MidpointRounding.ToEven), false);
-        return (0m, true);
+        if (remote is { } remoteRate) return (decimal.Round(Math.Max(0m, remoteRate), 4, MidpointRounding.ToEven), false);
+        return offer is { } offerRate ? (offerRate, false) : (0m, true);
     }
 
     private Task RecordOfferVatUnknownAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
@@ -467,7 +467,18 @@ internal sealed partial class CatalogImportService
         return PanelPriceOfferPolicy.PanelPrices(platformCode, variant.DefaultSalePrice, card.Item1, variant.DefaultListPrice, card.Item2);
     }
 
+    // The rate is asked once per card and run: an import never changes a model that holds one.
+    private readonly Dictionary<Guid, decimal> cardVatRates = [];
+
     private async Task<decimal?> CardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
+    {
+        if (cardVatRates.TryGetValue(productId, out var known)) return known;
+        var rate = await ReadCardOrModelVatRateAsync(tenantId, productId, modelCode, cancellationToken);
+        if (rate is { } value) cardVatRates[productId] = value;
+        return rate;
+    }
+
+    private async Task<decimal?> ReadCardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
     {
         var local = db.Products.Local.FirstOrDefault(x => x.Id == productId);
         // KATALOG-14 phase D5 B2: only a card this import is adding has a VAT of its own yet (the listing's); a stored card's
@@ -482,18 +493,14 @@ internal sealed partial class CatalogImportService
     }
 
     // The VAT of an offer the raw import / mapping path opens (SeedChannelOfferAsync): the same rule as the catalog import
-    // (CatalogOfferVatRate) — the marketplace's value, else the product card's VAT, else 0 with the single
+    // (CatalogOfferVatRate) — the model's VAT, else the marketplace's value, else 0 with the single
     // OFFER_VAT_UNKNOWN issue of the connection (ISLEYICI-2).
     internal async Task<decimal> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken)
     {
-        decimal? cardVatRate = null;
-        if (remoteVatRate is null)
-        {
-            var local = db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
-            var card = local is not null ? new { local.ProductId, local.ModelCode }
-                : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
-            if (card is not null) cardVatRate = await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
-        }
+        var local = db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
+        var card = local is not null ? new { local.ProductId, local.ModelCode }
+            : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
+        var cardVatRate = card is null ? null : await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
         var (vatRate, vatUnknown) = CatalogOfferVatRate(remoteVatRate, null, cardVatRate);
         if (vatUnknown) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
         return vatRate;

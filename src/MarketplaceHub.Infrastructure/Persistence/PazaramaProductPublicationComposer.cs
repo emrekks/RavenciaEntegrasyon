@@ -295,8 +295,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             var listPrice = PazaramaPriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
             if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
-            if (offer.VatRate != decimal.Truncate(offer.VatRate) || !VatRates.Contains((int)offer.VatRate))
-                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır."), variant.Sku) is { } refusal) return refusal;
+            var vatRate = PublicationOfferPlan.SentVatRate(state.Product.VatRate, offer);
+            if (vatRate != decimal.Truncate(vatRate) || !VatRates.Contains((int)vatRate))
+                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır."), variant.Sku) is { } refusal) return refusal;
             if (variant.Desi is not > 0)
                 if (run.StopsVariant(Fail("DESI_REQUIRED", $"'{variant.Sku}' için Pazarama'nın zorunlu desi değeri girilmemiş."), variant.Sku) is { } refusal) return refusal;
             var desi = (int)Math.Ceiling(variant.Desi ?? 0);
@@ -316,7 +317,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             if (await AddAttributesAsync(state, variant, cancellationToken) is { } unfilled && run.StopsVariant(unfilled, variant.Sku) is { } attributeRefusal) return attributeRefusal;
 
             var quantity = PazaramaPriceInventoryRules.Quantity(inventories[variant.Id].Available - offer.SafetyStock);
-            drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)offer.VatRate, listPrice, salePrice, imageUrls, state.Attributes));
+            drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)vatRate, listPrice, salePrice, imageUrls, state.Attributes));
             draftVariants.Add(new(variant.Id, variant.Sku.Trim(), barcode));
         }
 

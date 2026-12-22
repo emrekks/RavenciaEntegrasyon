@@ -115,8 +115,9 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
             if (picks.VatRate)
             {
                 if (!offers.TryGetValue(variant.Id, out var offer)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{variant.Sku}' için N11 teklifi yok; KDV oranı gönderilemedi.");
-                if (N11ProductPublicationComposer.VatRate(offer.VatRate) is not int rate)
-                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
+                var modelRate = PublicationOfferPlan.SentVatRate(product.VatRate, offer);
+                if (N11ProductPublicationComposer.VatRate(modelRate) is not int rate)
+                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {modelRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
                 vatRate = rate;
             }
             IReadOnlyList<N11SkuAttribute>? attributes = null;

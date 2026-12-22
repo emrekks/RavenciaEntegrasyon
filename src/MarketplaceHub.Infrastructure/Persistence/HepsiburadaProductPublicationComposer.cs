@@ -292,7 +292,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         // The outbound price carries VAT for an offer kept without it and is rounded to the two
         // decimals Hepsiburada accepts, so a four-decimal panel price no longer blocks the import.
         var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
-        if (offer.VatRate < 0 || offer.VatRate > 100 || decimal.Truncate(offer.VatRate) != offer.VatRate)
+        var vatRate = PublicationOfferPlan.SentVatRate(product.VatRate, offer);
+        if (vatRate < 0 || vatRate > 100 || decimal.Truncate(vatRate) != vatRate)
             if (state.Run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır."), variant.Sku) is { } refusal) return Stop(refusal);
 
         var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken, makeCopies: state.Run is null);
@@ -307,7 +308,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             ["UrunAdi"] = title,
             ["UrunAciklamasi"] = description,
             ["Marka"] = brandName,
-            ["tax_vat_rate"] = ((int)offer.VatRate).ToString(CultureInfo.InvariantCulture),
+            ["tax_vat_rate"] = ((int)vatRate).ToString(CultureInfo.InvariantCulture),
             ["price"] = salePrice.ToString("0.00", CultureInfo.GetCultureInfo("tr-TR")),
             ["stock"] = checked((int)Math.Min(int.MaxValue, Math.Floor(Math.Max(0, inventory.Available - offer.SafetyStock)))).ToString(CultureInfo.InvariantCulture)
         };

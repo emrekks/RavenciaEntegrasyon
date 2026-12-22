@@ -48,6 +48,11 @@ internal static class PublicationOfferPlan
         return (planned, null);
     }
 
+    // The KDV rate a product send carries, create and update alike: the model's (CLAUDE.md, one of its eight fields). An offer row
+    // keeps the rate it was opened or imported with and a KDV change on the model never reaches it, so that rate is read only for
+    // a model that holds none. Prices keep the row's own rate: it says how the stored price was entered.
+    public static decimal SentVatRate(decimal? modelVatRate, ChannelOffer offer) => modelVatRate ?? offer.VatRate;
+
     // The editor and its publish popup write the store's rows from the form before they send: the card's KDV, and the panel's
     // price on a row that follows it (submit-offer-writes.ts). The check reads the row they leave, not the one they replace.
     public static ChannelOffer FromCard(ChannelOffer stored, CatalogCard product, ProductVariant variant)
@@ -63,7 +68,7 @@ internal static class PublicationOfferPlan
             ListPrice = listPrice,
             SalePrice = salePrice,
             Currency = stored.Currency,
-            VatRate = product.VatRate ?? stored.VatRate,
+            VatRate = SentVatRate(product.VatRate, stored),
             VatInclusion = product.VatRate is not null ? product.VatInclusion ?? stored.VatInclusion : stored.VatInclusion,
             RoundingMode = stored.RoundingMode,
             SafetyStock = stored.SafetyStock,

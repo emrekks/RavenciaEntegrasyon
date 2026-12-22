@@ -745,7 +745,8 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
 
         Assert.Equal(0, focusedRun.AttributeReads);
         // 28 Nov 2026 (no timing assertion outside the Load lane): the budget is the commands sent; the time is only reported.
-        Assert.True(focusedRun.Commands <= 30 + Colours.Length * Sizes.Length * 9, $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
+        // One more per colour card since 23 Dec 2026: the model's VAT rate, read once per card (CatalogOfferVatRate).
+        Assert.True(focusedRun.Commands <= 30 + Colours.Length * (Sizes.Length * 9 + 1), $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
         Assert.True(focusedRun.Commands * 3 < fullRun.Commands * 2, $"focused {focusedRun.Commands} commands, full {fullRun.Commands}");
     }
 

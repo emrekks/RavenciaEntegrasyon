@@ -116,7 +116,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
         if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1))
             if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
-        var vatRate = PttAvmPriceInventoryRules.VatRate(offer?.VatRate);
+        var vatRate = PttAvmPriceInventoryRules.VatRate(offer is null ? null : PublicationOfferPlan.SentVatRate(product.VatRate, offer));
         if (offer is not null && vatRate is null)
             if (run.Stops(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.")) is { } refusal) return refusal;
         if (variant.Desi is not > 0)
@@ -204,7 +204,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             var attributes = PriceInventoryComposer.PttAvmVariantAttributes(variant.OptionSignature);
             return new FamilyVariantRow(variant.Id, titles[variant.ProductId], variant.Sku, variant.Barcode, variant.ModelCode,
                 attributes.FirstOrDefault(x => x.Definition == "Renk")?.Value, attributes.FirstOrDefault(x => x.Definition == "Beden")?.Value, variant.Desi,
-                offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, offer?.VatRate,
+                offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency,
+                offer is null ? null : PublicationOfferPlan.SentVatRate(product.VatRate, offer),
                 offer is null || inventory is null ? null : PttAvmPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock), inventory is not null);
         }).ToList();
         var planned = PlanFamily(rows, externalCodes);

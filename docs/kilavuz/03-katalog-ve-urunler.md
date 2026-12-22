@@ -31,7 +31,9 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   `EffectiveCatalog.Variants`). **Ad kartta kalır**: her renk kartı kendi adını taşır (pazaryerlerindeki adlar bunlardır);
   hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Modelinde desi yoksa varyant kendi
   desisini gösterir; modele bağlı olmayan kart (B1 ile canlıda yok) kendi sütunlarını okur. Fatura modelin KDV'siyle kesilir; modelin KDV'si
-  bilinmiyorsa fatura durur.
+  bilinmiyorsa fatura durur. Ürün açma ve güncelleme istekleri (altı pazaryeri) ile PttAVM'nin fiyat-stok isteği de modelin KDV
+  oranını taşır (`PublicationOfferPlan.cs` › `SentVatRate`); tekliflerde duran oran yalnız teklifin fiyatının nasıl girildiğini
+  anlatır ve modelin KDV'si yoksa kullanılır.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer
   Ata ve Excel sonucu "Model İçindeki N Renge Uygulandı" diye kaç renge ulaştığını söyler. Aynı kayıtta bir modelin renklerine
