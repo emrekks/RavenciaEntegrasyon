@@ -218,6 +218,7 @@ Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Exc
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
+iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kodu alana yazıp arar (`ProductSearchField.tsx` › `ProductSearchField`).
 
 - **Satır = model**: liste satırları modele göre gruplanır. Satırın küçük resmi aile galerisinin ilk görselidir (asla beden
   tablosu değil) (`product-group-image.ts` › `productGroupImage`).
@@ -816,6 +817,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   `publication-value-rule.cases.json`). Ret metni alanı ve değeri adlandırır: "'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol
   değer eşlemesi yok. …". Toplu yayın sonucunda her satır "MZ067 Kadın Roba Büzgülü… (Hepsiburada)" ve nedendir
   (`bulk-publish-run.ts` › `bulkPublishFailureDetails`).
+- **Yayınla** düğmesi telefonda düzenleyicinin yayın adımında alt çubuktadır; Ürünler listesinden açılan **Platformlarda Yayınla**
+  penceresinde ise pencerenin kendi altında, seçim durumunun yanında durur (`EditorPublishStep.tsx`).
 - **Eksikler alan adıyla yazılır** (17 Ara 2026): her eksik alan bir çiptir (Materyal, Desi, Marka); panelin ve mağazanın birlikte
   istediği alan tek çiptir (`publish-gap-issues.ts` › `publishGapIssues`). Toplu yayın satırları da aynı adları kullanır.
   Çipe basınca (`use-publish-gap-fixes.tsx` › `usePublishGapFixes`):

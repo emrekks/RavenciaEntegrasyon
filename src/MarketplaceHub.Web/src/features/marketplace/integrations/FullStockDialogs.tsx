@@ -7,6 +7,7 @@ import { ApiRequestError, hubApi, hubFile } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
+import { saveFile } from '../../../shared/save-file'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import {
@@ -14,14 +15,6 @@ import {
   type FullStockGate, type FullStockOverview, type FullStockPreview, type FullStockSummary
 } from './full-stock-reconcile'
 import { GateNote } from './FullStockNightly'
-
-function saveBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = fileName
-  document.body.append(anchor); anchor.click(); anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
   const sentence = priceSentence(summary)
@@ -153,7 +146,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
     setExporting(true); setError('')
     try {
       const file = await hubFile(`/connections/full-stock-reconcile/preview.xlsx?connectionIds=${connectionId}`)
-      saveBlob(file.blob, file.fileName ?? 'tam-stok-fiyat-uzlastirma.xlsx')
+      await saveFile(file.blob, file.fileName ?? 'tam-stok-fiyat-uzlastirma.xlsx')
     } catch (reason) {
       setError(reason instanceof ApiRequestError || reason instanceof Error ? reason.message : 'Liste indirilemedi.')
     } finally { setExporting(false) }

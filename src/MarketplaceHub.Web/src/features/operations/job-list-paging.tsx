@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button, UiIcon } from '../../shared/components'
 import { Pager, pagerSummary } from '../../shared/components/Pager'
 import { ApiRequestError, hubFile } from '../../shared/api'
+import { saveFile } from '../../shared/save-file'
 
 // The paging and the Excel download the job detail's two lists share (Gidenler ve Değişenler, Çekilen Kayıtlar):
 // 25 rows a page, the shared pager with "1–25 / N kayıt", and the file the server writes for the current search and filter.
@@ -9,14 +10,6 @@ export const jobListPageSize = 25
 
 export function JobListPager({ page, total, onPage, shown }: { page: number; total: number; onPage: (page: number) => void; shown: number }) {
   return <Pager page={page} totalPages={Math.ceil(total / jobListPageSize)} onPageChange={onPage} summary={pagerSummary({ page, pageSize: jobListPageSize, shown, total })} />
-}
-
-function saveBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = fileName
-  document.body.append(anchor); anchor.click(); anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 const tooLarge = 'Bu işte 100.000’den fazla satır var; arama ya da filtreyle daraltıp yeniden deneyin.'
@@ -30,7 +23,7 @@ export function ExcelExportButton({ path, query, fallbackName, disabled }: { pat
     try {
       const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== ''))
       const file = await hubFile(`${path}${params.size ? `?${params}` : ''}`)
-      saveBlob(file.blob, file.fileName ?? fallbackName)
+      await saveFile(file.blob, file.fileName ?? fallbackName)
     } catch (reason) {
       setError(reason instanceof ApiRequestError && reason.code === 'JOB_EXPORT_TOO_LARGE' ? tooLarge : reason instanceof Error ? reason.message : 'Dosya indirilemedi.')
     } finally { setBusy(false) }

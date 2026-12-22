@@ -77,6 +77,9 @@ export default defineConfig(({ mode }) => {
             // rich text: each in its own chunk, neither on the first load.
             if (id.includes('/node_modules/@microsoft/signalr/')) return 'vendor-integration'
             if (id.includes('/node_modules/dompurify/')) return 'vendor-sanitize'
+            // Small modules the shell and many screens share. Left alone they become chunks under 1 KiB, which are not
+            // precompressed (scripts/precompress-assets.mjs); together they are.
+            if (/\/src\/shared\/(?:native-app|storage-scope)\.ts$/.test(id)) return 'browser-shell'
             return undefined
           },
         },

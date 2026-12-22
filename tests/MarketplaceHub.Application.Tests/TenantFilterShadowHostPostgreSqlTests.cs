@@ -107,6 +107,7 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
             await sweep.SweepStagedAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
             await sweep.RemoveArchiveOrphansAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
         },
+        ["ApnsKeyCheck"] = null,
         ["DatabaseRoleCheck"] = null,
         ["CategoryRequirementsChangeListener"] = null,
         ["TenantFilterShadowStartup"] = null,

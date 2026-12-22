@@ -26,8 +26,8 @@ Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `f
 
 ### Yalnız-web sürüm (15 Kasım 2026)
 
-Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` ya da kökteki
-`*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
+Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`,
+`.github/workflows/ios.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
 yeniden oluşturur (`--no-deps caddy`). api ve worker yeniden başlamaz; taze yedek, `install-backup-timer.sh`, migration
 provası ve migrate atlanır. Çalışan app imajı ek olarak `manual-<yeni sha>` etiketini alır, böylece app+edge yine tek
 `manual-<rev>` çifti olur: `rollback.sh` ve otomatik geri alma aynı kurallarla çalışır. Çalışan sürüm,
@@ -502,6 +502,10 @@ MaxRetentionSec=30day
   **Canlıda 3 Kasım 2026'dan beri `"userland-proxy": false`** (AAAA kaydı yok, ufw IPv6'da yalnız 22'yi açıyor):
   80/443 IPv6'da hiç dinlenmez; IPv4 istemcilerin adresi Caddy'de olduğu gibi görünür, sunucudaki loopback
   kontrolleri (`--resolve …:127.0.0.1`) köprü ağ geçidi adresiyle gelir ve `/health/ready` onlara 200 döner.
+- `/.well-known/apple-app-site-association`: iPhone uygulamasının (`com.ravencia.panel`) panelin kayıtlı parolasını kullanabilmesi için
+  Apple'ın okuduğu dosya; `application/json`, bir saat önbellek, içinde yalnız `webcredentials`. Team ID `production.env`'deki
+  `MARKETPLACEHUB_APNS_TEAM_ID`'den gelir; değer yoksa ya da biçimi bozuksa adres 404 döner, panelin sayfası dönmez.
+  `tests/ops/test-caddy-app-association.sh` metni, Validate'in `image-edge` işi derlenmiş imajın yanıtını sınar.
 - `/.well-known/security.txt` (RFC 9116): `Contact: mailto:destek@ravencia.com`, `Preferred-Languages: tr, en`,
   `Canonical`, `Expires` bir yıl ileri. Süre dolmadan 30 gün önce CI `ops` işi kırmızıya döner; o zaman
   `Caddyfile.production`'daki `Expires` satırı bir yıl ileri alınır.
@@ -1105,6 +1109,32 @@ yoksa, boşsa ya da 64 KB'tan büyükse uygulama açılmaz. Ortamın öteki `*_F
 `NIX_SSL_CERT_FILE`, `FONTCONFIG_FILE` gibi) gizli değer sayılmaz, okunmaz. `deploy/`'a yeni bir gizli dosya eklenirse liste de
 aynı committe güncellenir: `tests/MarketplaceHub.Application.Tests/FileBackedSecretsTests.cs` ikisinin aynı olduğunu denetler.
 
+### Telefon bildirimlerinin APNs anahtarı
+
+Anahtar iOS uygulamasınındır (`com.ravencia.panel`): kurulumda bir tanedir, bütün çalışma alanlarının bildirimleri onunla imzalanır;
+panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış ve sağlık denetimleri aynıdır, yalnız telefon bildirimi gitmez.
+
+- **Nerede durur:** özel anahtar `deploy/secrets/apns_key.txt` (root:1654 0640; API ve Worker'ın `apns_key` Compose secret'ı), Key ID ile
+  Team ID `production.env`'de (`MARKETPLACEHUB_APNS_KEY_ID`, `MARKETPLACEHUB_APNS_TEAM_ID`; gizli değildir, Team ID'yi Caddy de
+  uygulamanın kayıtlı parola dosyasında yayımlar), yanlarında anahtarın parmak
+  izi (`MARKETPLACEHUB_APNS_KEY_FINGERPRINT`: açık anahtarın SHA-256'sı, o da gizli değildir; uygulama okumaz). Ortamda yalnız dosyanın yolu
+  görünür (`Push__Apns__PrivateKeyPath`). Bu bir `*_FILE` ayarı değildir: dosyayı uygulama kendisi okur, okuyamazsa kapanmaz
+  (`src/MarketplaceHub.Infrastructure/Push/ApnsKey.cs` › `ApnsKey`). Anahtarsız sunucuda dosyada `not-configured` yazar; yoksa
+  `lib.sh` `ensure_apns_key_file` deploy'da oluşturur.
+- **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
+  `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
+  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
+  çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
+  dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
+- **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
+  kayıtlı parolasını önermez.
+- **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
+  sonraki deploy'da geçerli olur: Compose gizli dosyanın içeriğine bakmaz, ama parmak izi bir ayar olduğu için API ve Worker yeniden
+  oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
+- **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
+  en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
+- Test: `tests/ops/test-install-apns-key.sh`.
+
 ## Bulut oturumları
 
 Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Çalışan bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar) ve canlı sunucuya erişmez; dalı inceletip `ship.yml` ile yayınlayan ve `live-check.yml` ile doğrulayan yönetici oturumudur (ortak bulut yönetici oturumu ya da yereldeki). GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
@@ -1248,6 +1278,92 @@ denetler.
 
 Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
 eylem) ile çalıştırır.
+
+## iOS Uygulaması
+
+`mobile/` panelin iOS uygulamasıdır: Capacitor 9 kabuğu (`mobile/capacitor.config.ts`) canlı paneli kendi adresinden
+(`https://panel.ravencia.com`) açar. Panel aynı kökende kaldığı için çerez, CSRF, Origin ve CSP kuralları değişmez.
+**Web yayını uygulama sürümü gerektirmez:** panelin yeni sürümü uygulamada bir sonraki açılışta görünür. TestFlight'a yeni derleme
+yalnız `mobile/` değişince (yerel eklenti, ikon, izin metni, Capacitor sürümü) gerekir. Başka adreslere giden bağlantıları iOS sistem
+tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.html` görünür.
+
+Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
+açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+
+**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
+da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
+`/.well-known/apple-app-site-association` (yukarıda "Kenar"). Telefon dosyayı Apple'ın sunucusundan, uygulama kurulurken ve sonra haftada
+yaklaşık bir okur; Apple değişikliği 24 saat içinde alır. Bu yüzden önce panel yayınlanır,
+`https://app-site-association.cdn-apple.com/a/v1/panel.ravencia.com` dosyayı gösterince yeni derleme yüklenir. Apple Developer'da
+Identifiers → `com.ravencia.panel` → **Associated Domains** işaretli olmalıdır.
+
+Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: açık olsalar sayfadaki betik CSP'nin dışına çıkıp HttpOnly
+çerezleri okuyabilirdi.
+
+`.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
+
+- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
+- `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
+  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
+  denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
+  çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
+
+**İmza neden denetleniyor:** Apple hesabının adında ASCII dışı harf vardır. Xcode'un imzası bu adı kendi koşuluna ayrışık (NFD) yazar,
+sertifika ise bileşik (NFC) tutar; baytlar tutmadığı için App Store Connect paketi 90035 ("Invalid Signature") ile reddeder. macOS'taki
+`codesign --verify` bu farkı görmez, bu yüzden `mobile/scripts/check-distribution-signature.sh` baytları da karşılaştırır; ayrıca her parçanın
+Apple Distribution sertifikası ve ekiple imzalandığına, profilin `com.ravencia.panel` App Store profili olduğuna, bildirim iznini ve imzalayan
+sertifikayı içerdiğine bakar. `mobile/scripts/check-entitlements.sh` bildirim ve kayıtlı parola yetkilerini imzada, Associated Domains'i
+profilde de arar. App ID'de Associated Domains kapalıysa iş, imzadan ve geçici sertifikadan önce nereden açılacağını söyleyip durur. Uygulama eklentisi (`PlugIns/*.appex`) varsa iş durur: betik eklenti imzalamaz.
+
+**Geçici sertifika:** Xcode'un sertifikasının anahtarı Apple'da durduğu için o imza düzeltilemez. `temporary_certificate` işaretliyse ve
+Xcode'un imzası denetimden geçmezse iş, Apple hesabında o çalışmaya özel bir dağıtım sertifikası ve profil oluşturur
+(`mobile/scripts/temporary-certificate.mjs`), paketi adı değil ekibi anan bir koşulla yeniden imzalar, sonunda sertifikayı iptal edip profili
+siler. **Her yükleme iki kutu da işaretli başlatılır** (`upload` ve `temporary_certificate`); sahip bunu 22 Aralık 2026'da kalıcı yol olarak
+onayladı, her yüklemede yeniden sorulmaz. İkinci kutu boşsa iş kırmızı biter, işaretlenecek kutuyu söyler ve hiçbir şey yüklenmez. Apple hesap
+adını ASCII harflerle yazarsa Xcode'un kendi imzası geçer ve geçici sertifika gerekmez.
+
+**Elle temizlik:** İptal ya da silme başarısızsa "Revoke the certificate of this run" adımı kırmızı biter ve neyin kaldığını yazar.
+Çalıştırıcı bu adımdan önce kapandıysa sonraki yükleme, hesapta bulduğu dağıtım sertifikalarının kimliklerini uyarı olarak gösterir. Kalanlar
+developer.apple.com → Certificates, IDs & Profiles'ta silinir:
+
+- Certificates: "Distribution" türünde, o çalışmanın saatinde oluşturulmuş sertifika → Revoke.
+- Profiles: `Ravencia iOS <çalışma>-<deneme>` adlı profil → Delete.
+
+Hesapta üç dağıtım sertifikası varsa iş yenisini oluşturmaz, kimliklerini listeleyip durur; başkasının sertifikasını iptal etmez. Kullanılmayanı
+sahip aynı sayfada iptal eder ve yeni çalışma başlatılır.
+
+**Günlük herkese açıktır:** `codesign`, `xcodebuild`, `security` ve `altool` çıktısı yalnız `mobile/scripts/apple-log.mjs` üzerinden yazılır; o, sertifika ve
+ekip adlarını gizler. Validate'in `ops` işinde `tests/ops/test-ios-signing.sh` sahte Apple araçları, uydurma adlar ve kendi ürettiği
+sertifikalarla şunları sınar: günlükte ad kalmadığını, imza denetiminin (`check-distribution-signature.sh`) ve yetki denetiminin neyi geri çevirdiğini, hangi
+paketin yüklendiğini, ara sertifikanın imzalayanı gerçekten verdiğini ve sertifikanın iptalini. App Store'a dışa aktarma ve App Store Connect'in kendisi yalnız
+`testflight` işinde koşar.
+
+GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
+
+**TestFlight'a yükleme:** Actions → iOS → Run workflow, dal `main`, `upload` ve `temporary_certificate` işaretli. Derleme numarası çalışma numarasıdır ve App Store
+Connect her numarayı bir kez alır: yeni yükleme için **yeni çalışma başlatılır, yüklemesi bitmiş çalışma yeniden koşulmaz**. Sürüm
+numarası (`1.0.0`) `App.xcodeproj` içindeki `MARKETING_VERSION`'dır.
+
+Yüklemeden sonra sahip, App Store Connect → Apps → Ravencia → TestFlight'ta derlemenin işlenmesini bekler, Internal Testing altında bir
+grup açıp kendini ve derlemeyi ekler, telefona Apple'ın TestFlight uygulamasını kurup daveti kabul eder.
+
+| Secret | Değer |
+| --- | --- |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect API anahtarının kimliği (Users and Access → Integrations) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Aynı sayfadaki Issuer ID |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | İndirilen `.p8` dosyasının tüm içeriği; dağıtım sertifikasını Apple yönettiği için anahtarın rolü Admin olmalıdır |
+| `APPLE_TEAM_ID` | Apple Developer üyeliğinin Team ID'si |
+
+Dört değer depo secret'ıdır (Settings → Secrets and variables → Actions) ve sahibi kendisi girer. İş `testflight` environment'ını kullanır,
+ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi korumaz. Koruma, sahip şu üç adımı yapınca başlar; kod değişmez:
+
+1. Settings → Environments → `testflight` (yoksa New environment) → Deployment branches and tags → Selected branches: yalnız `main`.
+2. Aynı sayfada Environment secrets altına dört değeri girer.
+3. Settings → Secrets and variables → Actions'taki dört depo secret'ını siler.
 
 ## Hız
 

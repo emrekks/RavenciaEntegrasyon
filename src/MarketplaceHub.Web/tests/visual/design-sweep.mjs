@@ -22,7 +22,7 @@ import { auditConfig, auditLayout, ruleNames } from './layout-rules.mjs'
 import { auditDesign, designConfig, designRuleNames, designSeverity, PHONE_MAX_WIDTH } from './design-sweep-rules.mjs'
 import { designSelfTestHtml, designLayerSelfTestHtml, designChromeSelfTestHtml, judgeDesignSelfTest } from './design-selftest.mjs'
 import { collect, wins, workingTree } from './cascade.mjs'
-import { settle } from './settle.mjs'
+import { readWaitingPanels, settle } from './settle.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -197,6 +197,7 @@ async function load(page, path) {
   await page.goto(server.origin + path)
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
+  await readWaitingPanels(page)
   await page.waitForFunction(() => !document.querySelector('[data-deferred], [aria-busy="true"]'), null, { timeout: 10000 }).catch(() => undefined)
   await page.waitForTimeout(300)
   await settle(page)

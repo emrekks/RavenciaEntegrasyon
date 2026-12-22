@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
-function scrollParent(element: HTMLElement): HTMLElement | null {
+/** The element whose scrolling moves this one (the content area's own scroller on a desktop); null for the window (a phone). */
+export function scrollParent(element: HTMLElement): HTMLElement | null {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const overflowY = window.getComputedStyle(node).overflowY
     if (overflowY === 'auto' || overflowY === 'scroll') return node

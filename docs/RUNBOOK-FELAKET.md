@@ -152,7 +152,11 @@ scp -r secrets ubuntu@<yeni-ip>:~/escrow-secrets                           # sun
 
 Sunucuda, repo kökünde, **her iki durumda**: veritabanı parolası ve bağlantısı emanette yoktur, yeni sunucuda yeniden
 üretilir (`restore-drill.sh --escrow` aynısını yapar); alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
-biçimindedir:
+biçimindedir. Telefon bildirimlerinin APNs anahtarı da emanette yoktur: emanetteki `production.env`
+yalnız kimliklerini ve parmak izini getirir, anahtar geri yüklemeden sonra `.p8` dosyasıyla `deploy/scripts/install-apns-key.sh`
+ile yeniden kurulur (`docs/CI-CD-DEPLOY.md`) ve sonraki deploy'da geçerli olur; 5a'daki `--remove` eski parmak izini sildiği için Compose bu
+kurulumu değişiklik olarak görür. O zamana kadar panel normal çalışır, yalnız telefon bildirimi gitmez ve API ile Worker
+bunu günlüğe bir uyarıyla yazar:
 
 ```bash
 cd ~/RavenciaEntegrasyon && install -d -m 0700 deploy/secrets
@@ -169,6 +173,7 @@ od -An -N32 -tx1 /dev/urandom | tr -d ' \n' | sudo install -o root -g 1654 -m 06
 ```bash
 sudo install -o root -g root -m 0600 ~/escrow-secrets/production.env deploy/secrets/production.env
 sudo install -o root -g 1654 -m 0640 ~/escrow-secrets/credential_key.txt ~/escrow-secrets/dp_certificate.pfx ~/escrow-secrets/dp_certificate_password.txt deploy/secrets/
+bash deploy/scripts/install-apns-key.sh --remove     # anahtarı gelmeyen APNs kimlikleri ve parmak izi
 shred -u ~/escrow-secrets/* && rmdir ~/escrow-secrets
 ```
 

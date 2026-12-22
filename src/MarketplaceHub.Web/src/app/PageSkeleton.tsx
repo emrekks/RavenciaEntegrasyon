@@ -1,7 +1,8 @@
 import { BrandSymbol } from '../shared/components/BrandSymbol'
-import { readStoredItem } from '../shared/local-storage'
-import { lastPageLayout } from '../shared/boot'
+import { lastPageLayout, sidebarPinnedSetting } from '../shared/boot'
 import './page-skeleton.css'
+
+export { sidebarPinnedSetting }
 
 export type PageSkeletonKind = 'orders' | 'list' | 'products' | 'dashboard' | 'reports' | 'plain'
 
@@ -17,9 +18,6 @@ const blocks: Record<PageSkeletonKind, string[]> = {
   reports: ['head-tall', 'bar', 'tabs', 'panel'],
   plain: ['head', 'panel'],
 }
-
-/** The menu column's state the shell opens with (App.tsx Shell): the content area is narrower beside a pinned menu. */
-export const sidebarPinnedSetting = () => readStoredItem('ravencia.sidebarPinned') !== 'false'
 
 export function PageSkeleton({ kind }: { kind: PageSkeletonKind }) {
   const kept = lastPageLayout(window.location.pathname + window.location.search, sidebarPinnedSetting())

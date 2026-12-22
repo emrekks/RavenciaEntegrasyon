@@ -21,13 +21,22 @@ vi.mock('@microsoft/signalr', () => {
 
 import { HttpError } from '@microsoft/signalr'
 import { setUnauthorizedHandler } from '../../shared/api/client'
-import { newOrderNoticeDelayMs, realtimeBackedPollKeys, realtimeRetryDelayMs, useOperationsRealtime } from './useOperationsRealtime'
+import { newOrderNoticeDelayMs, realtimeRetryDelayMs, useOperationsRealtime } from './useOperationsRealtime'
+import { catchUpWaitMs, realtimeBackedPollKeys, shortAbsenceMs } from '../realtime-catch-up'
 import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { realtimeReconnectQueryKeys } from '../realtime-query-keys'
 
 function Probe({ enabled }: { enabled: boolean }) { useOperationsRealtime(enabled); return null }
 const view = (enabled: boolean, client = new QueryClient()) => <QueryClientProvider client={client}><Probe enabled={enabled} /></QueryClientProvider>
+
+/** A query on screen that counts its reads; `answer` can hold a read back. */
+function watch(client: QueryClient, queryKey: readonly unknown[], options: Record<string, unknown> = {}, answer: () => Promise<unknown> = async () => ({})) {
+  const seen = { count: 0, data: undefined as unknown }
+  const observer = new QueryObserver(client, { queryKey: [...queryKey], staleTime: 60_000, ...options, queryFn: async () => { seen.count++; return await answer() } })
+  observer.subscribe(result => { seen.data = result.data })
+  return seen
+}
 
 beforeEach(() => { hub.connections = []; hub.startResult = null; vi.useFakeTimers() })
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -102,16 +111,17 @@ describe('operations realtime connection', () => {
 
   it('refreshes every realtime root after it starts again following a closed connection, but not on the first start', async () => {
     const client = new QueryClient()
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const reads = realtimeReconnectQueryKeys.map(queryKey => watch(client, queryKey))
     render(view(true, client))
     await flush()
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(reads.map(read => read.count)).toEqual(reads.map(() => 1))
     const connection = hub.connections[0] as unknown as { onclose: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> }
     ;(connection.onclose.mock.calls[0][0] as () => void)()
     await vi.advanceTimersByTimeAsync(3000)
     expect(connection.start).toHaveBeenCalledTimes(2)
-    const refreshed = new Set(invalidate.mock.calls.map(([filters]) => (filters?.queryKey as string[]).join('/')))
-    for (const key of realtimeReconnectQueryKeys) expect(refreshed).toContain(key.join('/'))
+    // The counts whose drop was noticed 3 s before were read then too; everything else exactly once more.
+    const backed = new Set(realtimeBackedPollKeys.map(key => key.join('/')))
+    realtimeReconnectQueryKeys.forEach((key, index) => expect(reads[index].count, key.join('/')).toBe(backed.has(key.join('/')) ? 3 : 2))
   })
 
   // WEB-ALTYAPI-2 step 3: back on a visible tab with the connection down, it tries at once instead of waiting out the
@@ -162,20 +172,22 @@ describe('operations realtime connection', () => {
 describe('the backup polls follow the connection', () => {
   afterEach(() => setRealtimeConnected(false))
 
-  it('says the connection is up once it started, and reads the counts again at once when it drops', async () => {
+  it('says the connection is up once it started, and reads the counts again when it drops and does not come back at once', async () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
     const client = new QueryClient()
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const counts = realtimeBackedPollKeys.map(queryKey => watch(client, queryKey))
+    const other = watch(client, ['jobs', 'page'])
     render(view(true, client))
     await flush()
     expect(isRealtimeConnected()).toBe(true)
-    expect(invalidate).not.toHaveBeenCalled()
     const connection = hub.connections[0] as unknown as { onreconnecting: ReturnType<typeof vi.fn>; onreconnected: ReturnType<typeof vi.fn> }
     ;(connection.onreconnecting.mock.calls[0][0] as () => void)()
     expect(isRealtimeConnected()).toBe(false)
-    const refreshed = invalidate.mock.calls.map(([filters]) => (filters?.queryKey as string[]).join('/'))
-    expect(refreshed).toEqual(realtimeBackedPollKeys.map(key => key.join('/')))
-    for (const [filters] of invalidate.mock.calls) expect(filters?.refetchType).toBe('active')
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs - 10)
+    expect(counts.map(read => read.count)).toEqual(counts.map(() => 1))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(counts.map(read => read.count)).toEqual(counts.map(() => 2))
+    expect(other.count).toBe(1)
     ;(connection.onreconnected.mock.calls[0][0] as () => void)()
     expect(isRealtimeConnected()).toBe(true)
   })
@@ -195,10 +207,10 @@ describe('the backup polls follow the connection', () => {
     expect(reads).toBe(connectedReads)
     await vi.advanceTimersByTimeAsync(20_000)
     expect(reads).toBe(connectedReads + 1)
-    // The connection drops: read at once, then every 15 s.
+    // The connection drops and stays away: read after the short wait, then every 15 s.
     const connection = hub.connections[0] as unknown as { onreconnecting: ReturnType<typeof vi.fn> }
     ;(connection.onreconnecting.mock.calls[0][0] as () => void)()
-    await flush()
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs)
     expect(reads).toBe(connectedReads + 2)
     await vi.advanceTimersByTimeAsync(15_100)
     expect(reads).toBe(connectedReads + 3)
@@ -206,5 +218,203 @@ describe('the backup polls follow the connection', () => {
     const card = new QueryObserver(client, { ...pendingOrdersQuery, queryFn: async () => ({ new: -1, processing: 0 }) })
     expect(card.getCurrentResult().data).toEqual(observer.getCurrentResult().data)
     stop()
+  })
+})
+
+// realtime-catch-up.ts: one wave of reads after the background or a dropped connection, and nothing missed.
+describe('coming back from the background', () => {
+  let visibility: DocumentVisibilityState = 'visible'
+  const show = (state: DocumentVisibilityState) => { visibility = state; document.dispatchEvent(new Event('visibilitychange', { bubbles: true })) }
+  type Handlers = Record<'onreconnecting' | 'onreconnected' | 'onclose', ReturnType<typeof vi.fn>>
+  const connection = (event: keyof Handlers) => {
+    hub.connections[0].state = { onreconnecting: 'Reconnecting', onreconnected: 'Connected', onclose: 'Disconnected' }[event]
+    ;((hub.connections[0] as unknown as Handlers)[event].mock.calls[0][0] as () => void)()
+  }
+  const connect = async (client: QueryClient) => { render(view(true, client)); await flush(); hub.connections[0].state = 'Connected' }
+  const focusRead = { staleTime: 30_000, refetchOnWindowFocus: true }
+  // The overview as it stands: the queries of the live roots that read on focus, the counts, and one with no announcements.
+  const overview = (client: QueryClient) => ({
+    live: [['dashboard', 'performance'], ['dashboard', 'integration-matrix'], ['dashboard', 'cancellations'], ['products', 'summary'], ['jobs', 'attention'], ...realtimeBackedPollKeys].map(key => watch(client, key, focusRead)),
+    payouts: watch(client, ['reports-payouts', ''], focusRead),
+  })
+  const start = async () => {
+    const client = new QueryClient()
+    const page = overview(client)
+    await connect(client)
+    return { client, ...page }
+  }
+  const counts = (reads: Array<{ count: number }>) => reads.map(read => read.count)
+  const each = (reads: unknown[], count: number) => reads.map(() => count)
+
+  beforeEach(() => { visibility = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility }) })
+  afterEach(() => setRealtimeConnected(false))
+
+  it('makes each focus read once after 10 s away with the connection up, and only for answers over 30 s old', async () => {
+    const { client, live, payouts } = await start()
+    await vi.advanceTimersByTimeAsync(25_000)
+    const fresh = watch(client, ['orders', 'page'], focusRead)
+    await flush()
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(10_000)
+    show('visible')
+    await flush()
+    // At once, the revenue panel with the counts beside it: none of these is announced in full.
+    expect(counts([...live, payouts])).toEqual(each([...live, payouts], 2))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(counts([...live, payouts])).toEqual(each([...live, payouts], 2))
+    expect(fresh.count).toBe(1)
+  })
+
+  it('has the order list read once when the connection turns out dead just after a short absence and stays away', async () => {
+    const client = new QueryClient()
+    const orders = watch(client, ['orders', 'page'], focusRead)
+    await connect(client)
+    await vi.advanceTimersByTimeAsync(40_000)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(10_000)
+    hub.startResult = () => Promise.reject(new Error('Failed to fetch'))
+    show('visible')
+    await vi.advanceTimersByTimeAsync(2_000)
+    connection('onreconnecting')
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs + 10)
+    expect(orders.count).toBe(2)
+    connection('onclose')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(orders.count).toBe(2)
+  })
+
+  it.each([['the events come first', false], ['the tick wakes first', true]])('takes "hidden" and "visible" delivered together after hours for a long absence (%s)', async (_name, tickFirst) => {
+    const { live } = await start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    // Suspended: the clock goes on, no timer runs and no event came.
+    vi.setSystemTime(Date.now() + 3 * 3_600_000)
+    if (tickFirst) await vi.advanceTimersByTimeAsync(5_000)
+    show('hidden')
+    show('visible')
+    await vi.advanceTimersByTimeAsync(300)
+    // Held for the connection instead of read now and again when it is back.
+    expect(counts(live)).toEqual(each(live, 1))
+    connection('onreconnecting')
+    connection('onreconnected')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(counts(live)).toEqual(each(live, 2))
+    // The next short absence is short again.
+    await vi.advanceTimersByTimeAsync(40_000)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(2_000)
+    show('visible')
+    await flush()
+    expect(counts(live)).toEqual(each(live, 3))
+  })
+
+  it('reads a count that was marked old while hidden, also after a short absence', async () => {
+    const { client, live } = await start()
+    show('hidden')
+    void client.invalidateQueries({ queryKey: [...realtimeBackedPollKeys[0]], refetchType: 'none' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    show('visible')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(counts(live).reduce((sum, count) => sum + count, 0)).toBe(live.length + 1)
+  })
+
+  it('reads everything exactly once when the connection dropped in the background and a change was missed', async () => {
+    const client = new QueryClient()
+    let stored = 1
+    const orders = watch(client, ['orders', 'page'], focusRead, async () => stored)
+    const { live } = overview(client)
+    await connect(client)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(300_000)
+    stored = 2
+    show('visible')
+    await vi.advanceTimersByTimeAsync(300)
+    connection('onreconnecting')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(orders.count).toBe(1)
+    connection('onreconnected')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(orders).toMatchObject({ count: 2, data: 2 })
+    expect(counts(live)).toEqual(each(live, 2))
+  })
+
+  it('does not let polls that ran out in the background read ahead of that one wave', async () => {
+    const client = new QueryClient()
+    const matrix = watch(client, ['dashboard', 'integration-matrix'], { ...focusRead, refetchInterval: 60_000 })
+    await connect(client)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(119_500)
+    show('visible')
+    connection('onreconnecting')
+    // The poll's own turn comes 500 ms after the return, the connection after 1 s.
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(matrix.count).toBe(1)
+    connection('onreconnected')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(matrix.count).toBe(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(matrix.count).toBe(3)
+  })
+
+  it('reads a query again that was read during the gap', async () => {
+    const client = new QueryClient()
+    let stored = 1
+    const orders = watch(client, ['orders', 'page'], {}, async () => stored)
+    await connect(client)
+    connection('onreconnecting')
+    await vi.advanceTimersByTimeAsync(200)
+    void client.refetchQueries({ queryKey: ['orders', 'page'] })
+    await flush()
+    expect(orders.count).toBe(2)
+    stored = 2
+    connection('onreconnected')
+    await flush()
+    expect(orders).toMatchObject({ count: 3, data: 2 })
+  })
+
+  it('lets a read under way finish, shows it, and reads that query once more', async () => {
+    const client = new QueryClient()
+    const answers: Array<(value: string) => void> = []
+    const orders = watch(client, ['orders', 'page'], {}, () => new Promise(resolve => { answers.push(resolve as (value: string) => void) }))
+    await connect(client)
+    connection('onreconnecting')
+    connection('onreconnected')
+    await flush()
+    expect(orders.count).toBe(1)
+    answers[0]('gap')
+    await flush()
+    expect(orders).toMatchObject({ count: 2, data: 'gap' })
+    answers[1]('now')
+    await flush()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(orders).toMatchObject({ count: 2, data: 'now' })
+  })
+
+  it('does not wait for a connection that stays away: read after 1.5 s, and once more when it is back', async () => {
+    const { live } = await start()
+    hub.startResult = () => Promise.reject(new Error('Failed to fetch'))
+    show('hidden')
+    connection('onclose')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(counts(live)).toEqual(each(live, 1))
+    show('visible')
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs + 10)
+    expect(counts(live)).toEqual(each(live, 2))
+    hub.startResult = null
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(counts(live)).toEqual(each(live, 3))
+  })
+
+  it('reads the old answers once after a long absence with the connection still up', async () => {
+    const { live } = await start()
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(shortAbsenceMs + 5_000)
+    show('visible')
+    await flush()
+    // Away again before the reads were made, and back a second later: they are still owed.
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(1_000)
+    show('visible')
+    await vi.advanceTimersByTimeAsync(catchUpWaitMs + 1_000)
+    expect(counts(live)).toEqual(each(live, 2))
   })
 })

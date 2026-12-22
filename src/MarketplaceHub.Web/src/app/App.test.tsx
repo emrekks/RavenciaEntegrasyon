@@ -105,6 +105,20 @@ describe('signing in', () => {
     expect(JSON.parse(login!.body!)).toMatchObject({ rememberMe: true })
   })
 
+  it.each([
+    ['a browser', false, false],
+    ['the iOS app, where a session cookie does not survive the app closing', true, true]
+  ])('after "Beni Hatırla" was switched off on this device, starts with it as expected in %s', async (_where, native, ticked) => {
+    if (native) vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
+    localStorage.setItem('ravencia.rememberMe', '0')
+    try {
+      server.me = [{ status: 401 }]
+      const { host } = mount()
+      const box = await waitFor(() => host.querySelector<HTMLInputElement>('.rv-auth-remember input'))
+      expect(box.checked).toBe(ticked)
+    } finally { localStorage.removeItem('ravencia.rememberMe') }
+  })
+
   it('asks for the second step and opens the workspace once the code is accepted', async () => {
     server.me = [{ status: 200, body: { ...active, state: 'MFA_CHALLENGE' } }, { status: 200, body: active }]
     const { host } = mount()

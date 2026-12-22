@@ -8,7 +8,7 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
-| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`) | Authenticator ve Oturumlar: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici |
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
@@ -35,9 +35,35 @@ Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemp
 zorunluluğu ayarı varsayılan **kapalı** (`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). (canlı: tek kullanıcı, Sahip; TOTP kurulumu
 tamamlanmamış.)
 
+**Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
+arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
+panel oturumunun kuralları değişmez.
+
+**Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
+Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
+paroladan farklıdır; yaygın, ardışık ya da adı veya e-postayı içeren parola kabul edilmez (`PasswordPolicy.cs` › `IsAcceptable`). Yanlış
+geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`):
+
+- Kişinin diğer bütün oturumları kapanır, bu cihazdaki oturum sürer. Doğrulama açıksa ve bu oturumda henüz kod girilmediyse panel
+  önce iki adımlı doğrulama ekranını gösterir.
+- Bütün telefonlarının bildirim kaydı silinir. Değişiklik iPhone uygulamasında yapıldıysa ve bildirimler açıksa o telefon sorulmadan
+  yeniden kaydolur; diğer telefonlar yeniden giriş ister.
+
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
 onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
+
+**Telefon bildirim kaydı** (`PushEndpoints.cs` › `MapPushEndpoints`; `PushDeviceStore.cs` › `PushDeviceStore`): sunucu, iOS uygulamasının
+bildirim alacağı telefonları kişi ve çalışma alanı başına tutar (`ops.push_devices`), en çok **10** telefon; on birincide en uzun süredir
+görülmeyen gider. Bir telefonun tek sahibi vardır: başka kullanıcı ya da çalışma alanıyla kaydolunca öncekinin kaydı ve bekleyen
+gönderimleri silinir. Telefonun anahtarı gizlidir; hiçbir yanıtta ve logda yer almaz. Kişi beş türü tek tek açıp kapatır: Yeni Siparişler, İptal Edilen
+Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip ile Yönetici'ye sunulan Okunamayan Siparişler (kapalı gelir).
+
+- Kaydı silenler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
+  telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
+- Silmeyenler: oturumun süresinin dolması, **Diğer Tüm Oturumları Kapat** ve iki adımlı doğrulama değişiklikleri.
+- Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
+  olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
 **Alarm Bildirimleri** (`AlertEmailSection.tsx`): sunucunun **sağlık izleme, yedek, deploy ve geri alma**
 alarmları bir Gmail hesabından e-postayla gönderilir.
@@ -192,7 +218,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Bildirimler**: Başarılı, Bekliyor, Başarısız örnekleri; bu örnekler geçmişe yazılmaz.
 - Font, boyut, renkler ve kayıtlı temalar **hesap düzeyindedir**; açık/koyu tema seçimi **tarayıcı başınadır**.
 
-**Üç ayrı bildirim türü vardır, karıştırılmamalı:**
+**Dört ayrı bildirim türü vardır, karıştırılmamalı:**
 
 1. **Zil (Bildirim geçmişi)** — görünen liste tarayıcıda tutulur (`notifications.ts` › `capNotificationHistory`); zilin gösterdiği her bildirimin, okundu ve temizlendi bilgisinin bir kopyası ayrıca sunucuya gider ve **7 gün** **İşlem Takibi › Bildirimler**'de durur (6.10); zilden Temizle yalnız zilden kaldırır:
    - Hesap ve kullanıcı başına ayrı; başka cihazda görünmez; her türde en çok **20** kayıt (kendi bildirimleriniz ve sunucudan gelen her bildirim türü ayrı sayılır); 5 dakika içinde tekrarlanan aynı bildirim
@@ -221,6 +247,20 @@ _Son doğrulama: 9 Aralık 2026._
    çalışır; kayıt silinmez, özetine "Otomatik kapatıldı (sistem, …): konu artık yok / koşul artık geçerli değil" eklenir,
    aynı anahtarla yeniden görülürse yeniden açılır (`OrphanedOperationalIssues.cs` › `OrphanedOperationalIssues`, tarama 23 Kas).
 3. **Alarm** — sunucunun e-postayla (ya da Telegram/Slack ile) gönderdiği operatör uyarısı (7.1). Zil ile bağlantısı yoktur.
+4. **Telefon bildirimleri** — iPhone uygulamasına, uygulama kapalıyken de gelen bildirimler; **Güvenlik ve Oturumlar › Telefon
+   Bildirimleri**'nden yönetilir (`PushNotificationsSection.tsx` › `PushNotificationsSection`):
+   - **Bildirimleri Aç** yalnız uygulamada görünür; iPhone izni ancak bu düğmeye basılınca sorulur. İzin reddedildiyse ekran iPhone
+     Ayarları'ndaki yeri gösterir. Tarayıcıda yalnız bildirim türleri seçilir.
+   - **Bildirim Türleri** kullanıcıya aittir, bütün telefonlarında geçerlidir; her anahtar tek başına ve hemen kaydedilir.
+   - Bildirime dokununca ilgili sayfa açılır; yalnız panelin kendi sayfaları açılır (`native-push.ts` › `pushHref`). Uygulama
+     simgesindeki sayı, zilde okunmamış ve kaldırılmamış bildirimlerdir (gelen bildirimdeki sayıyla aynı hesap); uygulama açılınca
+     ve uygulamaya dönülünce yenilenir.
+   - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
+     ona geçer (`native-push-device.ts` › `pushTurnedOn`).
+   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
+     bildirimleri kapatmaz.
+   - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
+     Aç** sunulmaz.
 
 ## 7.5 Kullanıcılar, roller, izinler
 _Son doğrulama: 9 Aralık 2026._
@@ -230,7 +270,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Kullanıcı yönetimi: Ayarlar › Kullanıcılar** (sahip kararı, 13 Kas 2026; **yalnız Sahip ve Yönetici**, okuma dahil;
   `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
   ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
-  **davet edilir**, aşağıda; e-posta gönderilmez), rol değiştirme, parola sıfırlama (yeni tek kullanımlık parola, oturumlar kapanır),
+  **davet edilir**, aşağıda; e-posta gönderilmez), rol değiştirme, parola sıfırlama (yeni tek kullanımlık parola, oturumlar kapanır, telefon bildirim kayıtları silinir),
   iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Her değişiklik çağıranın parolasını (ve
   doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
   Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz
@@ -255,6 +295,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Pazaryerini canlı sorgulayan okumalar | Salt Okunur hariç hepsi | `RoleAuthorizationMiddleware.cs` › `IsLiveMarketplaceRead` |
 | Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
+| Telefon bildirimleri: kendi türlerini açıp kapatma, kendi telefonunu kaydetme ve kaldırma | Bütün roller, Salt Okunur dahil (yalnız kendi kayıtları). Okunamayan Siparişler türü yalnız Sahip ve Yönetici'ye sunulur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `PushEndpoints.cs` |
 | Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
 | Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |

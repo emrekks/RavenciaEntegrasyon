@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
@@ -167,7 +167,8 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
-import { NewProductPage } from './ProductEditorPages'
+import { NewProductPage, ProductPublishPopup } from './ProductEditorPages'
+import { PhoneDock, taskBarButtons } from '../../../test/phone-dock'
 import { settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -192,6 +193,76 @@ async function waitFor(check: () => boolean) {
 }
 
 const cardHead = () => document.querySelector<HTMLButtonElement>('button.publish-platform-card-head')
+
+// The dock is off the screen while a window is open: a window's Yayınla put there could not be seen or pressed.
+describe('Yayınla on a phone', () => {
+  const show = async (content: ReactNode, entry: object | string = '/products') => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><PhoneDock><main>{content}</main></PhoneDock></MemoryRouter></QueryClientProvider>) })
+    await waitFor(() => Boolean(cardHead()) && !cardHead()!.disabled)
+    return client
+  }
+  const windowPublish = () => document.querySelector<HTMLButtonElement>('[role="dialog"] .publish-selection-footer button[type="submit"]')
+
+  it('is in the publish window itself, before and after a store is chosen, and sends', async () => {
+    const client = await show(<ProductPublishPopup productId="p1" onClose={() => undefined} />)
+    expect(windowPublish()?.textContent).toBe('Yayınla')
+    expect(document.querySelector('.publish-selection-footer')?.textContent).toContain('Yayın platformu seçilmedi')
+    expect(taskBarButtons(document)).toEqual([])
+    await act(async () => { cardHead()!.click() })
+    await waitFor(() => cardHead()?.getAttribute('aria-pressed') === 'true')
+    await settleWhileBusy(client, 20, 20)
+    expect(document.querySelector('.publish-selection-footer')?.textContent).toContain('1 platform seçildi')
+    expect(windowPublish()?.disabled).toBe(false)
+    await act(async () => { windowPublish()!.click() })
+    await waitFor(() => fixture.calls.some(call => call.path.includes('/publication-jobs')))
+  })
+
+  it('stays in the dock on the editor page’s own step', async () => {
+    await show(<NewProductPage editProductId="p1" />, { pathname: '/products/p1', state: { wizardStep: 'publish' } })
+    expect(taskBarButtons(document)[0]).toBe('Yayınla')
+    expect(document.querySelector('.publish-selection-footer')).toBeNull()
+  })
+})
+
+// In the dock the button stands outside the form, so it names its form; in the page it is inside and must still submit once only.
+describe.each([['in the phone’s dock', true], ['in the page', false]] as const)('the publish step’s button %s', (_, phone) => {
+  const show = async (page: ReactNode, path: string) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const content = <main>{page}</main>
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[{ pathname: path, state: { wizardStep: 'publish' } }]}>{phone ? <PhoneDock>{content}</PhoneDock> : content}</MemoryRouter></QueryClientProvider>) })
+    await waitFor(() => Boolean(cardHead()))
+    await settleWhileBusy(client, 20, 20)
+    return client
+  }
+  const button = () => document.querySelector<HTMLButtonElement>(`${phone ? '.rv-taskbar-actions' : '.publish-selection-footer'} button[type="submit"]`)!
+  const pressed = async () => {
+    const form = document.querySelector('#product-creation-form')!
+    expect(form.contains(button())).toBe(!phone)
+    let submits = 0
+    form.addEventListener('submit', () => { submits += 1 })
+    await act(async () => { button().click() })
+    return submits
+  }
+
+  it('publishes an existing card once', async () => {
+    const client = await show(<NewProductPage editProductId="p1" />, '/products/p1')
+    await act(async () => { cardHead()!.click() })
+    await waitFor(() => cardHead()?.getAttribute('aria-pressed') === 'true')
+    await settleWhileBusy(client, 20, 20)
+    expect(button().textContent).toBe('Yayınla')
+    expect(await pressed()).toBe(1)
+    await waitFor(() => fixture.calls.some(call => call.path.includes('/publication-jobs')))
+    await settleWhileBusy(client, 30, 20)
+    expect(fixture.calls.filter(call => call.method === 'POST' && call.path.includes('/publication-jobs'))).toHaveLength(1)
+  })
+
+  it('submits a new product’s Ürünü Oluştur once', async () => {
+    await show(<NewProductPage />, '/products/new')
+    expect(button().textContent).toContain('Ürünü Oluştur')
+    expect(await pressed()).toBe(1)
+  })
+})
 
 describe('Yayınla from the editor on an existing card', () => {
   it('writes each variant its own panel price at the loaded offer version and keeps the listing profile overrides', async () => {

@@ -16,14 +16,14 @@ public sealed class SchedulerLeadershipLoopListTests
     private static readonly string[] LeaderLoops =
     [
         "RunSchedulerAsync", "RunPolicyMaintenanceAsync", "RunLeaseReaperAsync", "RunJobRetentionAsync", "RunIssueRetentionAsync", "RunIssueSyncAsync", "RunWebhookUpkeepAsync",
-        "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
+        "RunLaneWaitAlertsAsync", "RunExternalEffectSweepAsync", "RunJobFailureAlertsAsync", "RunPushNotificationsAsync", "RunProductModelScanAsync", "RunReturnCardColumnsRepairAsync", "RunProductWarrantyRepairAsync"
     ];
 
     private static WorkerService NewWorker(params (string Key, string Value)[] values) =>
         QuotaAwareWorkTests.NewWorker(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(item => item.Key, item => (string?)item.Value)).Build());
 
     [Fact]
-    public void TheLeaderRunsEveryOneOfTheThirteenLoops()
+    public void TheLeaderRunsEveryOneOfTheFourteenLoops()
     {
         var names = NewWorker().SchedulerLoops().Select(loop => loop.Name).ToArray();
         Assert.Equal(LeaderLoops, names);
@@ -63,9 +63,9 @@ public sealed class SchedulerLeadershipLoopListTests
     [Fact]
     public void SwitchedOffLoopsAreLeftOut_AndAWorkerWithoutTheSchedulerHasNone()
     {
-        var reduced = NewWorker(("Worker:JobRetention:Enabled", "false"), ("Worker:IssueSync:Enabled", "false"), ("Worker:ProductModelScan:Enabled", "false"))
+        var reduced = NewWorker(("Worker:JobRetention:Enabled", "false"), ("Worker:IssueSync:Enabled", "false"), ("Worker:ProductModelScan:Enabled", "false"), ("Worker:Push:Enabled", "false"))
             .SchedulerLoops().Select(loop => loop.Name).ToArray();
-        Assert.Equal(LeaderLoops.Except(["RunJobRetentionAsync", "RunIssueSyncAsync", "RunProductModelScanAsync"]), reduced);
+        Assert.Equal(LeaderLoops.Except(["RunJobRetentionAsync", "RunIssueSyncAsync", "RunProductModelScanAsync", "RunPushNotificationsAsync"]), reduced);
         Assert.Empty(NewWorker(("Worker:EnableScheduler", "false")).SchedulerLoops());
     }
 
