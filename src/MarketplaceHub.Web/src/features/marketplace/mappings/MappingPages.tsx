@@ -14,6 +14,7 @@ import './ValuePicker' // keeps its stylesheet's place in this page's CSS order
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { categoryDeactivationBody } from './category-deactivation'
 import { MessageToast } from '../../../shared/components/NoticeToast'
+import { saveText } from '../../../shared/save-file'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { MappingPlatformTab } from './MappingPlatformTab'
 import { MobileActionMenu } from '../../../shared/MobileActionMenu'
@@ -240,14 +241,7 @@ function CategoryMappingWorkspace() {
       const allAttributes = localAttributes.data?.items ?? []
       const selectedAttributes = allAttributes.filter(attribute => exportSelection.options && isOptionAttribute(attribute) || exportSelection.attributes && !isOptionAttribute(attribute))
       const bundle: MappingTransferBundle = { format: 'RAVENCIA_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), categories: exportSelection.categories ? activeCategories : [], attributes: selectedAttributes, categoryMappings: exportSelection.mappings ? savedMappings : [], attributeMappings, attributeValueMappings }
-      const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' }))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = 'ravencia-eslestirme-yedegi.json'
-      anchor.rel = 'noopener'
-      document.body.appendChild(anchor)
-      anchor.click()
-      window.setTimeout(() => { anchor.remove(); URL.revokeObjectURL(url) }, 1000)
+      await saveText(JSON.stringify(bundle, null, 2), 'ravencia-eslestirme-yedegi.json', 'application/json;charset=utf-8')
       setExportOpen(false)
       setNotice(`${bundle.categories.length} kategori, ${bundle.attributes.length} özellik ve ${bundle.categoryMappings.length + bundle.attributeMappings.length + bundle.attributeValueMappings.length} eşleşme dışa aktarıldı.`, 'success')
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setTransferBusy(false) }

@@ -94,7 +94,7 @@ vi.mock('./offsite-backup-crypto', async importOriginal => ({
   downloadText: vi.fn()
 }))
 
-import { generateBackupKeyPair } from './offsite-backup-crypto'
+import { downloadText, generateBackupKeyPair } from './offsite-backup-crypto'
 import { SystemSettingsPage } from './SystemSettingsPage'
 import { shippingLabelTemplatesQueryKey } from '../shipping'
 import { busyExcept, settleWhileBusy } from '../../test/render'
@@ -136,25 +136,25 @@ async function renderPage(path = '/settings', role?: string) {
 
 const paneTitle = () => container.querySelector('.ss-head h2')?.textContent
 
-describe('SystemSettingsPage', () => {
-  beforeEach(() => {
-    apiState.calls = []
-    apiState.failShippingSave = null
-    apiState.alertVersion = 2
-    apiState.aiForbidden = false
-    apiState.resetForbidden = false
-    apiState.resetRunning = false
-    apiState.refuseCodeOnce = null
-    apiState.aiVersion = 1
-    localStorage.clear()
-    container = document.createElement('div')
-    document.body.appendChild(container)
-  })
-  afterEach(() => {
-    act(() => root.unmount())
-    container.remove()
-  })
+beforeEach(() => {
+  apiState.calls = []
+  apiState.failShippingSave = null
+  apiState.alertVersion = 2
+  apiState.aiForbidden = false
+  apiState.resetForbidden = false
+  apiState.resetRunning = false
+  apiState.refuseCodeOnce = null
+  apiState.aiVersion = 1
+  localStorage.clear()
+  container = document.createElement('div')
+  document.body.appendChild(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
 
+describe('SystemSettingsPage', () => {
   it('keeps the picked dark theme highlighted when the theme event arrives late from a View Transition', async () => {
     const pending: Array<() => Promise<void> | void> = []
     const doc = document as unknown as { startViewTransition?: (callback: () => Promise<void> | void) => unknown }
@@ -730,5 +730,20 @@ describe('SystemSettingsPage', () => {
     await renderPage('/settings?tab=ai')
     expect(container.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('yalnız hesap sahibi ve yöneticiler')
     expect(container.textContent).not.toContain('Ayarları Kaydet')
+  })
+})
+
+describe('the key file of the Google Drive setup', () => {
+  it('stops the setup and says so when the key file could not be saved', async () => {
+    const saved = { ...offsiteView }
+    Object.assign(offsiteView, { connected: false, ageRecipient: null as string | null, enabled: false })
+    vi.mocked(downloadText).mockRejectedValueOnce(new Error('Dosya kaydedilemedi.'))
+    try {
+      await renderPage('/settings?tab=offsite')
+      click(button('Google Drive’a Bağlan'))
+      await settle()
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('Dosya kaydedilemedi.')
+      expect(document.querySelector('#ss-offsite-confirm')).toBeNull()
+    } finally { Object.assign(offsiteView, saved) }
   })
 })

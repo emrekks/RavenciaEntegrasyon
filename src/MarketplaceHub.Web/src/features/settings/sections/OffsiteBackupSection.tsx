@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll, settingsIfMatch } from '../../../shared/api'
 import { FieldHelp, LoadingState, Modal } from '../../../shared/components'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
+import { saveFailedMessage } from '../../../shared/save-file'
 import { copyText } from '../../../shared/copy-text'
 import { formatBackupSize, googleCloudSteps, offsiteBackupDefaultFolder, offsiteBackupDirty, offsiteBackupDraft, offsiteBackupDraftError, offsiteBackupSaveBody, offsiteBackupState, offsiteCopyPending, offsiteSetupDone, offsiteSetupPlan, shortAgeKey, firstRunStartedAt, markFirstRun, clearFirstRun, type OffsiteBackupDraft, type OffsiteBackupView } from '../offsite-backup'
 import { backupKeyFileName, decryptBackup, decryptedFileName, downloadText, generateBackupKeyPair, identityFromKeyFile, saveStream, type BackupKeyPair } from '../offsite-backup-crypto'
@@ -63,6 +64,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
   const [keyPair, setKeyPair] = useState<BackupKeyPair | null>(null)
   const [keyOpen, setKeyOpen] = useState(false)
   const [keyError, setKeyError] = useState('')
+  const [keySaveError, setKeySaveError] = useState('')
   const [keyDownloaded, setKeyDownloaded] = useState(false)
   const [keyStored, setKeyStored] = useState(false)
   const [setupKey, setSetupKey] = useState<BackupKeyPair | null>(null)
@@ -81,6 +83,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
   function openConfirm(kind: OffsiteConfirm) {
     setPassword(''); setFactor(''); setConfirmError(''); setActionResult(null); setConfirm(kind)
   }
+  async function saveKeyFile(pair: BackupKeyPair, onError: (message: string) => void) {
+    onError('')
+    try { await downloadText(pair.file, backupKeyFileName); return true } catch { onError(saveFailedMessage); return false }
+  }
   // The one button: key (made here, file downloaded) -> one password -> save with the defaults -> Google's consent page.
   async function startSetup() {
     if (!saved || !draft) return
@@ -88,11 +94,13 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     setSetupError('')
     if (plan.error) { setSetupError(plan.error); return }
     if (plan.needsKey) {
+      let pair: BackupKeyPair
       try {
-        const pair = await generateBackupKeyPair()
-        downloadText(pair.file, backupKeyFileName)
-        setSetupKey(pair)
+        pair = await generateBackupKeyPair()
       } catch { setSetupError('Bu tarayıcı anahtar üretemedi; güncel bir Chrome, Edge, Firefox ya da Safari deneyin.'); return }
+      // Without the file in the person's hands the setup does not go on: the private key is nowhere else.
+      if (!await saveKeyFile(pair, setSetupError)) return
+      setSetupKey(pair)
     } else setSetupKey(null)
     setKeyStored(false)
     openConfirm('setup')
@@ -164,7 +172,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     }
   }
   async function openKeyMaker() {
-    setKeyOpen(true); setKeyPair(null); setKeyError(''); setKeyDownloaded(false); setKeyStored(false)
+    setKeyOpen(true); setKeyPair(null); setKeyError(''); setKeySaveError(''); setKeyDownloaded(false); setKeyStored(false)
     try { setKeyPair(await generateBackupKeyPair()) } catch { setKeyError('Bu tarayıcı anahtar üretemedi; güncel bir Chrome, Edge, Firefox ya da Safari deneyin.') }
   }
   function closeKeyMaker() {
@@ -294,7 +302,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
       <form id="ss-offsite-confirm" className="ss-stack" onSubmit={submitConfirm}>
         {confirm === 'setup' && setupKey && <>
           <div className="ss-callout is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Özel anahtar dosyası indirildi ({backupKeyFileName}).</b> Güvenli bir yerde saklayın; kaybolursa Drive’daki yedekler açılamaz, panel ve sunucu bir kopyasını tutmaz.</span></div>
-          <div className="ss-alert-row"><button type="button" className="ss-btn" onClick={() => downloadText(setupKey.file, backupKeyFileName)}><SettingsIcon name="save" />Dosyayı Yeniden İndir</button></div>
+          <div className="ss-alert-row"><button type="button" className="ss-btn" onClick={() => void saveKeyFile(setupKey, setConfirmError)}><SettingsIcon name="save" />Dosyayı Yeniden İndir</button></div>
           <label className="ss-ob-check"><input type="checkbox" checked={keyStored} onChange={event => setKeyStored(event.target.checked)} /><span>Dosyayı indirdim ve sakladım.</span></label>
         </>}
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
@@ -306,7 +314,8 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
         {keyError ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{keyError}</span> : !keyPair ? <LoadingState>Anahtar üretiliyor…</LoadingState> : <>
           <div className="ss-callout is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Özel anahtar dosyasını indirip güvenli bir yerde saklayın.</b> Kaybolursa Drive’daki yedekler hiçbir şekilde açılamaz; panel ve sunucu bu dosyanın kopyasını tutmaz. Parola yöneticinize ve ayrıca çevrimdışı bir yere (USB) koyun, kimseyle paylaşmayın.</span></div>
           <label className="ss-fld"><small>Açık Anahtar</small><input className="ss-in" readOnly value={keyPair.recipient} onFocus={event => event.currentTarget.select()} /></label>
-          <div className="ss-alert-row"><button type="button" className={`ss-btn${keyDownloaded ? '' : ' is-primary'}`} onClick={() => { downloadText(keyPair.file, backupKeyFileName); setKeyDownloaded(true) }}><SettingsIcon name="save" />{keyDownloaded ? 'Yeniden İndir' : 'Özel Anahtarı İndir'}</button><span className="ss-help">{keyDownloaded ? <><SettingsGlyph state="done" />{backupKeyFileName} indirildi.</> : backupKeyFileName}</span></div>
+          <div className="ss-alert-row"><button type="button" className={`ss-btn${keyDownloaded ? '' : ' is-primary'}`} onClick={() => void saveKeyFile(keyPair, setKeySaveError).then(saved => { if (saved) setKeyDownloaded(true) })}><SettingsIcon name="save" />{keyDownloaded ? 'Yeniden İndir' : 'Özel Anahtarı İndir'}</button><span className="ss-help">{keyDownloaded ? <><SettingsGlyph state="done" />{backupKeyFileName} indirildi.</> : backupKeyFileName}</span></div>
+          {keySaveError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{keySaveError}</span>}
           <label className="ss-ob-check"><input type="checkbox" checked={keyStored} disabled={!keyDownloaded} onChange={event => setKeyStored(event.target.checked)} /><span>Özel anahtar dosyasını indirdim ve güvenli bir yere kaydettim.</span></label>
         </>}
       </div>
@@ -333,7 +342,7 @@ function OffsiteRestoreModal({ onClose }: { onClose: () => void }) {
       setResult({ kind: 'done', message: `${decryptedFileName(backup.name)} kaydedildi. İçinden database.dump, private-volumes.tar.gz ve SHA256SUMS çıkar.` })
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === 'AbortError') return
-      setResult({ kind: 'bad', message: 'Yedek açılamadı: dosya eksik ya da bozuk olabilir.' })
+      setResult({ kind: 'bad', message: reason instanceof Error && reason.message === saveFailedMessage ? saveFailedMessage : 'Yedek açılamadı: dosya eksik ya da bozuk olabilir.' })
     } finally { setBusy(false) }
   }
   return <Modal open title="Yedeği Aç" hint="Seçtiğiniz dosyalar yalnız bu tarayıcıda okunur; sunucuya hiçbir şey gönderilmez." className="ss-modal is-lg" onClose={() => { if (!busy) onClose() }} footer={<><button type="button" className="ss-btn" disabled={busy} onClick={onClose}>Kapat</button><button type="button" className="ss-btn is-primary" disabled={busy || !backup || !keyFile} onClick={() => void open()}>{busy ? 'Açılıyor…' : 'Çöz ve Kaydet'}</button></>}>

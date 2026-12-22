@@ -9,6 +9,7 @@ import { StickyActionBar, cargoFilterOptions, cargoLabel, SearchInput } from '..
 import { sendWithVersionedIdempotencyKey } from '../../../shared/idempotency'
 import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { NoticeToast } from '../../../shared/components/NoticeToast'
+import { saveText } from '../../../shared/save-file'
 import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import { statusLabel } from '../../../shared/status-labels'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
@@ -284,14 +285,7 @@ export function OrdersPage() {
       ])
     ]
     const csv = `\uFEFF${rows.map(row => row.map(escapeCsv).join(';')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `ravencia-siparisler-${istanbulDateKey()}.csv`
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    URL.revokeObjectURL(url)
+    await saveText(csv, `ravencia-siparisler-${istanbulDateKey()}.csv`, 'text/csv;charset=utf-8')
     // Stopped at the cap: said plainly, never a silent partial file.
     const notice = orderExportNotice(rows.length - 1, { truncated: cut?.truncated ?? false, totalCount: cut?.serverTotal ?? rows.length - 1 })
     showBulkNotice(notice.message, notice.kind)

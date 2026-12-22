@@ -7,7 +7,8 @@ import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../../shared/components/CardBackgroundIcon'
 import { EmptyState } from '../../../shared/components/EmptyState'
-import { ErrorToast } from '../../../shared/components/NoticeToast'
+import { ErrorToast, MessageToast } from '../../../shared/components/NoticeToast'
+import { saveFailedMessage, saveText } from '../../../shared/save-file'
 import { statusLabel } from '../../../shared/status-labels'
 import { Page, Tag, Versioned } from '../shared'
 import { importSessionPollInterval } from './import-status'
@@ -27,6 +28,9 @@ function candidateWarnings(safeSummary: string): string[] {
     return []
   }
 }
+
+// "Şablon İndir" was a link: the page's button rules would shrink its text and padding (measured at 390, 900 and 1440 px).
+const templateButtonLook = { minHeight: 36, padding: '0 16px', fontSize: 'inherit', fontWeight: 600, lineHeight: 'inherit' }
 
 function useImportTask() {
   const [error, setError] = useState<unknown>()
@@ -67,6 +71,7 @@ export function ImportDetailPage() {
   const { id } = useParams()
   const client = useQueryClient()
   const { error, pending } = useImportTask()
+  const [templateFailed, setTemplateFailed] = useState(false)
   // Re-read only while the worker moves the import on; a finished import is not polled.
   const session = useQuery({
     queryKey: queryKeys.import(id),
@@ -103,6 +108,10 @@ export function ImportDetailPage() {
       await client.invalidateQueries({ queryKey: queryKeys.import(id) })
     })
   }
+  function saveTemplate() {
+    setTemplateFailed(false)
+    saveText(importTemplateCsv(), 'urun-iceri-aktarma-sablonu.csv', 'text/csv;charset=utf-8').catch(() => setTemplateFailed(true))
+  }
   function job(kind: 'preview' | 'apply') {
     if (pending.isPending) return
     // The same key for a double click or a resend after a lost answer; a fresh one after any HTTP error (G4).
@@ -138,6 +147,7 @@ export function ImportDetailPage() {
   return <Page title={`İçe Aktarım ${session.data.id.slice(0, 8)}`} eyebrow="Katalog" className="catalog-list-page">
     <div className="metrics">{metrics.map(([label, value, icon, tone]) => <article key={label}><CardBackgroundIcon name={icon} tone={tone} /><small>{label}</small><strong>{value}</strong></article>)}</div>
     <ErrorToast title="İçe Aktarım İşlemi Başarısız" error={error} />
+    {templateFailed && <MessageToast kind="error" message={saveFailedMessage} onClose={() => setTemplateFailed(false)} />}
     {session.data.status === 'CREATED' && <div className="detail-grid">
       <form className="panel" onSubmit={upload}><h2>1. Dosya</h2><input name="file" type="file" accept=".csv,.xlsx" required /><button disabled={pending.isPending}>Yükle</button></form>
       <form className="panel"
@@ -150,7 +160,7 @@ export function ImportDetailPage() {
         <p className="rv-field-hint">Şablonun sütunları hazır eşlenmiştir. Garanti Süresi (Ay): 0-240 (0 = garanti yok), Teslimat Süresi (Gün): 1-30; boş bırakılırsa garanti yok ve 1 gün kalır.</p>
         <div className="actions">
           <button disabled={pending.isPending}>Kaydet</button>
-          <a className="button-link secondary" download="urun-iceri-aktarma-sablonu.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(importTemplateCsv())}`}>Şablon İndir</a>
+          <button type="button" className="secondary" style={templateButtonLook} onClick={saveTemplate}>Şablon İndir</button>
         </div>
       </form>
     </div>}

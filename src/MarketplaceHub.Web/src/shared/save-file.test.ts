@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { safeFileName, saveFailedMessage, saveFile, saveText } from './save-file'
+
+// Node's file system and Buffer without @types/node, as no-middle-dot.test.ts reads files.
+const node = globalThis as unknown as { process: { getBuiltinModule(name: string): unknown }; Buffer: { from(bytes: Uint8Array): { toString(encoding: 'base64'): string } } }
+const fs = node.process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string; readdirSync(path: URL, options: { recursive: true }): string[] }
+
+const createObjectURL = vi.fn((_blob: Blob) => 'blob:x')
+const revokeObjectURL = vi.fn()
+let clicked: Array<{ download: string; href: string; attached: boolean }>
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  clicked = []
+  createObjectURL.mockClear(); revokeObjectURL.mockClear()
+  Object.assign(URL, { createObjectURL, revokeObjectURL })
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    clicked.push({ download: this.download, href: this.href, attached: this.isConnected })
+  })
+})
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+describe('in a browser', () => {
+  it('clicks one download link, removes it and frees the address after 10 s', async () => {
+    const saved = saveFile(new Blob(['a']), 'x.csv')
+    // Before any await: a browser only allows the download while the person's click is being handled.
+    expect(clicked).toEqual([{ download: 'x.csv', href: 'blob:x', attached: true }])
+    await saved
+    expect(document.querySelector('a')).toBeNull()
+    vi.advanceTimersByTime(9_999)
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:x')
+  })
+  it('saves text as a blob of the given type', async () => {
+    await saveText('a;b', 'x.csv', 'text/csv;charset=utf-8')
+    const blob = createObjectURL.mock.calls[0][0]
+    expect(blob.type).toBe('text/csv;charset=utf-8')
+    expect(blob.size).toBe(3)
+    expect(clicked[0].download).toBe('x.csv')
+  })
+})
+
+describe('in the app', () => {
+  const uri = 'file:///var/mobile/Library/Caches/x.xlsx'
+  const writeFile = vi.fn(async (_options: { path: string; data: string; directory: string }) => ({ uri }))
+  const share = vi.fn(async (_options: { files: string[] }) => ({ activityType: '' }))
+  beforeEach(() => {
+    writeFile.mockClear(); share.mockClear()
+    const plugins = { Filesystem: { writeFile }, Share: { share } }
+    vi.stubGlobal('Capacitor', { Plugins: plugins, isNativePlatform: () => true, isPluginAvailable: (name: string) => name in plugins })
+  })
+
+  it.each([0, 1, 2, 3, 3 * 1024 * 1024 + 1])('writes %i bytes as base64 to the cache and shares the written file', async size => {
+    const bytes = Uint8Array.from({ length: size }, (_, index) => (index * 31 + (index >> 8)) & 255)
+    await saveFile(new Blob([bytes]), 'rapor/ek.xlsx')
+    const written = writeFile.mock.calls[0][0]
+    // Compared as a boolean: a failed comparison of megabytes would print them.
+    expect(written.data === node.Buffer.from(bytes).toString('base64')).toBe(true)
+    expect(written).toMatchObject({ path: 'rapor-ek.xlsx', directory: 'CACHE' })
+    expect(written).not.toHaveProperty('encoding')
+    expect(share).toHaveBeenCalledExactlyOnceWith({ files: [uri] })
+    expect(clicked).toEqual([])
+  })
+  it('rejects in Turkish when the file cannot be written, and shares nothing', async () => {
+    writeFile.mockRejectedValueOnce(new Error('disk full'))
+    await expect(saveFile(new Blob(['a']), 'x.csv')).rejects.toThrow(saveFailedMessage)
+    expect(share).not.toHaveBeenCalled()
+  })
+  it('rejects in Turkish when the share sheet is dismissed', async () => {
+    share.mockRejectedValueOnce(new Error('Share canceled'))
+    await expect(saveFile(new Blob(['a']), 'x.csv')).rejects.toThrow(saveFailedMessage)
+  })
+  it('downloads as a browser does in an app build without the plugins', async () => {
+    vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true, isPluginAvailable: () => false })
+    await saveFile(new Blob(['a']), 'x.csv')
+    expect(clicked).toHaveLength(1)
+  })
+})
+
+describe('safeFileName', () => {
+  it('replaces path separators and control characters, and keeps Turkish letters and spaces', () => {
+    expect(safeFileName('rapor/ek: ğüş.xlsx')).toBe('rapor-ek- ğüş.xlsx')
+    expect(safeFileName('a\\b\n\u007fc.csv')).toBe('a-b--c.csv')
+  })
+  it('cuts a long name to 120 characters and keeps the extension', () => {
+    const name = safeFileName(`${'ş'.repeat(300)}.xlsx`)
+    expect(name).toHaveLength(120)
+    expect(name.endsWith('ş.xlsx')).toBe(true)
+    expect(safeFileName('a'.repeat(300))).toHaveLength(120)
+  })
+  it('never cuts a two-part character in half', () => expect(safeFileName(`a${'😀'.repeat(100)}.csv`)).toBe(`a${'😀'.repeat(57)}.csv`))
+  it('gives a name to what would be a folder or nothing', () => {
+    for (const name of ['', '  ', '.', '..']) expect(safeFileName(name)).toBe('dosya')
+  })
+})
+
+describe('every download goes through saveFile', () => {
+  const parent = '../'
+  const srcRoot = new URL(parent, import.meta.url)
+  const sources = fs.readdirSync(srcRoot, { recursive: true }).map(path => path.replaceAll('\\', '/'))
+    .filter(path => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.startsWith('test/'))
+
+  it('no other source file makes a download link', () => {
+    expect(sources.length).toBeGreaterThan(300)
+    const found = sources.filter(path => {
+      const text = fs.readFileSync(new URL(path, srcRoot), 'utf8')
+      return /\.download\s*=(?!=)/.test(text) || /\bdownload=/.test(text) && /href=\{?["'`]data:/.test(text)
+    })
+    expect(found).toEqual(['shared/save-file.ts'])
+  })
+})
