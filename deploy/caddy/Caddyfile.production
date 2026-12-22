@@ -129,6 +129,17 @@ http://127.0.0.1:8081 {
 			SECURITYTXT 200
 	}
 
+	# iOS offers the panel's saved password in the iOS app (com.ravencia.panel) only when this file names the app; Apple's servers
+	# fetch it and follow no redirect. The Team ID is no secret; it is kept once, in production.env. The SPA shell must never
+	# answer here: without a Team ID it is a 404.
+	handle /.well-known/apple-app-site-association {
+		@app_team vars_regexp {env.MARKETPLACEHUB_APNS_TEAM_ID} ^[A-Z0-9]{10}$
+		header @app_team Content-Type "application/json"
+		header @app_team Cache-Control "public, max-age=3600"
+		respond @app_team `{"webcredentials":{"apps":["{env.MARKETPLACEHUB_APNS_TEAM_ID}.com.ravencia.panel"]}}` 200
+		respond 404
+	}
+
 	# The panel is a private application: nothing here is for search engines.
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"

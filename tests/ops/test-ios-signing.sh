@@ -115,13 +115,16 @@ mkdir -p "$work/scripts"
 cp "$scripts/sign-for-app-store.sh" "$scripts/apple-log.mjs" "$scripts/delete-signing-keys.sh" "$work/scripts/"
 cat > "$work/scripts/check-distribution-signature.sh" <<'STUB'
 if [[ -n "${STUB_PLAIN_PASSES:-}" || ( -e "$STUB_SIGNED" && -z "${STUB_AGAIN_FAILS:-}" ) ]]; then exit 0; fi
-echo "FAILED: App.app: the name differs."; exit 1
+[[ -n "${STUB_CHECK_DIES:-}" ]] || echo "FAILED: App.app: the name differs."
+exit 1
 STUB
-echo 'exit 0' > "$work/scripts/check-push-entitlement.sh"
+# shellcheck disable=SC2016
+echo 'if [[ -n "${STUB_NO_ENTITLEMENT:-}" ]]; then echo "FAILED: No entitlement."; exit 1; fi' > "$work/scripts/check-entitlements.sh"
 cat > "$work/scripts/temporary-certificate.mjs" <<'STUB'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 const [action, folder] = process.argv.slice(2)
 appendFileSync(process.env.STUB_CALLS, `certificate ${action}\n`)
+if (action === 'capability') { console.log(process.env.STUB_NO_CAPABILITY ? 'off' : 'on'); process.exit(process.env.STUB_NO_ANSWER ? 1 : 0) }
 if (action === 'issuer') process.exit(process.env.STUB_NO_ISSUER ? 1 : 0)
 mkdirSync(folder, { recursive: true })
 for (const name of ['key.pem', 'certificate.cer', 'profile.mobileprovision']) writeFileSync(`${folder}/${name}`, name)
@@ -163,10 +166,128 @@ for failure in STUB_NO_ISSUER STUB_RAND_FAILS STUB_CODESIGN_FAILS STUB_AGAIN_FAI
   assert_eq "1 none 1" "$code $package $(errors)" "$failure: red, no package, one error"
 done
 assert_contains "$output" "does not have permission to create" "a failed export says why"
+sign STUB_CHECK_DIES STUB_CHECK_DIES=1
+assert_contains "$output" "(The check itself stopped.)" "a check that dies without a finding still gives a reason"
+sign STUB_NO_ENTITLEMENT TEMPORARY_CERTIFICATE=true STUB_NO_ENTITLEMENT=1
+assert_eq "1 none 1" "$code $package $(errors)" "an app without the entitlements is not uploaded"
+assert_contains "$output" "did not pass the checks (No entitlement.)" "and the error says so"
+for failure in STUB_NO_ANSWER STUB_NO_CAPABILITY; do
+  sign "$failure" STUB_PLAIN_PASSES=1 TEMPORARY_CERTIFICATE=true "$failure=1"
+  assert_eq "1 none 1" "$code $package $(errors)" "$failure: red, no package, one error"
+  assert_eq "certificate capability" "$calls" "$failure: nothing is signed or made at Apple"
+done
+assert_contains "$output" "Associated Domains is off for com.ravencia.panel" "the error names the capability"
 mkdir -p "$work/extension/archive/Products/Applications/App.app/PlugIns/Share.appex"
 sign extension STUB_PLAIN_PASSES=1
 assert_eq "1 none" "$code $package" "an app extension stops the job"
 assert_contains "$output" "extensions are not signed by this script yet" "and the error says so"
+
+# --- check-distribution-signature.sh itself, on real certificates; codesign, security and plutil answer from files.
+authority="$work/authority"
+mkdir -p "$authority"
+# issue <name of the issuer> <file> <subject>: a certificate of that issuer; an issuer is made on first use.
+issue() {
+  (
+    cd "$authority"
+    export MSYS_NO_PATHCONV=1
+    if [[ ! -e "$1.pem" ]]; then
+      openssl req -x509 -newkey rsa:2048 -nodes -keyout "$1.key" -out "$1.pem" -days 30 -subj "/CN=Issuer $1" 2> /dev/null
+    fi
+    openssl req -new -newkey rsa:2048 -nodes -keyout "$2.key" -out "$2.csr" -subj "$3" 2> /dev/null
+    openssl x509 -req -in "$2.csr" -CA "$1.pem" -CAkey "$1.key" -CAcreateserial -days 30 -outform DER -out "$2.cer" 2> /dev/null
+  )
+}
+issue first signer "/CN=Apple Distribution: Zelda Quux (AB12CD34EF)/OU=AB12CD34EF"
+issue second stranger "/CN=Apple Distribution: Zelda Quux (AB12CD34EF)/OU=AB12CD34EF"
+export STUB_TEXTS="$work/texts"
+mkdir -p "$STUB_TEXTS" "$work/checked/App.app/Frameworks/Lib.framework" "$work/tools"
+touch "$work/checked/App.app/embedded.mobileprovision"
+cat > "$work/tools/codesign" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "-dvvv "*) cat "$STUB_TEXTS/signature" >&2 ;;
+  "-d -r- "*) cat "$STUB_TEXTS/requirement" ;;
+  "-d --extract-certificates "*) cp "$STUB_TEXTS/signer.cer" codesign0 ;;
+  "--verify "*) if [[ -e "$STUB_TEXTS/invalid" ]]; then cat "$STUB_TEXTS/invalid" >&2; exit 1; fi ;;
+  *) echo "unexpected: codesign $*" >&2; exit 64 ;;
+esac
+STUB
+cat > "$work/tools/security" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1 $2 $3 $5" == "cms -D -i -o" ]] || exit 64
+cp "$STUB_TEXTS/profile" "$6"
+STUB
+# The profile as "key=value" lines.
+cat > "$work/tools/plutil" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1 $3 $4 $5" == "-extract raw -o -" ]] || exit 64
+while IFS= read -r line; do if [[ "$line" == "$2="* ]]; then printf '%s\n' "${line#*=}"; exit 0; fi; done < "$6"
+exit 1
+STUB
+chmod +x "$work/tools/"*
+# good: an app App Store Connect takes.
+good() {
+  rm -f "$STUB_TEXTS/invalid"
+  cp "$authority/signer.cer" "$STUB_TEXTS/signer.cer"
+  printf '%s\n' 'Authority=Apple Distribution: Zelda Quux (AB12CD34EF)' 'Authority=Apple Root CA' 'TeamIdentifier=AB12CD34EF' > "$STUB_TEXTS/signature"
+  echo 'designated => anchor apple generic and certificate leaf[subject.CN] = "Apple Distribution: Zelda Quux (AB12CD34EF)"' > "$STUB_TEXTS/requirement"
+  printf '%s\n' 'Name=Zelda Quux App Store' Entitlements.get-task-allow=false Entitlements.aps-environment=production \
+    Entitlements.application-identifier=AB12CD34EF.com.ravencia.panel "DeveloperCertificates.0=$(base64 < "$authority/stranger.cer" | tr -d '\r\n')" \
+    "DeveloperCertificates.1=$(base64 < "$authority/signer.cer" | tr -d '\r\n')" > "$STUB_TEXTS/profile"
+}
+# check <what it is> [expected finding]: without a finding the app has to pass.
+check() {
+  code=0
+  output="$(PATH="$work/tools:$PATH" TEAM_ID=AB12CD34EF bash "$scripts/check-distribution-signature.sh" "$work/checked/App.app" 2>&1)" || code=$?
+  if (($# == 1)); then assert_eq "0 0" "$code $(grep -c '^FAILED' <<< "$output" || true)" "$1 passes"; else
+    assert_eq 1 "$code" "$1 is refused"
+    assert_contains "$output" "FAILED: $2" "$1: the finding names it"
+  fi
+  assert_no_name "$output" "$1: no name in the log"
+}
+# change <file> <from> <to>
+change() { sed -i "s/$2/$3/" "$STUB_TEXTS/$1"; }
+good; check "a good signature"
+assert_contains "$output" "Name in the requirement: ASCII only; same bytes: true" "the requirement was compared with the certificate"
+good; sed -i '/^DeveloperCertificates.1=/d' "$STUB_TEXTS/profile"; check "a profile without the signer" "The profile does not hold the certificate that signed the app."
+good; change requirement Quux Quuz; check "a requirement with another name" "App.app: the name in the requirement is not"
+good; change signature 'Apple Distribution' 'Apple Development'; check "a development certificate" "App.app is not signed with an Apple Distribution certificate."
+good; change signature '=AB12CD34EF' '=ZZ12CD34EF'; check "another team" "App.app is not signed by the team."
+good; echo "App.app: signer Apple Distribution: Zelda Quux (AB12CD34EF) is not trusted" > "$STUB_TEXTS/invalid"; check "a signature codesign refuses" "App.app: codesign --verify says"
+good; echo ProvisionedDevices=1 >> "$STUB_TEXTS/profile"; check "a profile with devices" "The profile is not an App Store profile."
+good; change profile com.ravencia.panel com.ravencia.other; check "a profile of another app" "The profile is not for com.ravencia.panel."
+good; change profile aps-environment=production aps-environment=development; check "a profile for development push" "The profile does not allow production push"
+
+# --- check-entitlements.sh, with what codesign and security print about an app.
+entitled="$work/entitled/App.app"
+mkdir -p "$entitled" "$work/entitled/bin"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ncat "$STUB_TEXTS/signature"\n' > "$work/entitled/bin/codesign"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ncat "$STUB_TEXTS/profile"\n' > "$work/entitled/bin/security"
+chmod +x "$work/entitled/bin/"*
+push='<key>aps-environment</key><string>production</string>'
+domains='<key>com.apple.developer.associated-domains</key>'
+panel="$domains<array><string>webcredentials:panel.ravencia.com</string></array>"
+# entitlements <signature> [profile]
+entitlements() {
+  rm -f "$entitled/embedded.mobileprovision"
+  printf '%s' "$1" > "$STUB_TEXTS/signature"
+  if (($# > 1)); then touch "$entitled/embedded.mobileprovision"; printf '%s' "$2" > "$STUB_TEXTS/profile"; fi
+  code=0
+  output="$(PATH="$work/entitled/bin:$PATH" bash "$scripts/check-entitlements.sh" "$entitled" 2>&1)" || code=$?
+}
+entitlements "$push$panel"
+assert_eq 0 "$code" "an archive with both entitlements passes"
+entitlements "$push"$'\n\t'"$panel" "$domains"$'\n\t<string>*</string>'
+assert_eq 0 "$code" "an exported app whose profile allows them passes"
+entitlements "$push$panel" "$push"
+assert_eq "1 FAILED: The provisioning profile does not allow Associated Domains." "$code $output" "a profile without the capability is refused"
+entitlements "$push"
+assert_eq "1 FAILED: The app's signature does not name webcredentials:panel.ravencia.com." "$code $output" "a signature without the domain is refused"
+entitlements "${push/production/development}$panel"
+assert_eq "1 FAILED: The app's signature has no production push entitlement." "$code $output" "a development push entitlement is refused"
+assert_contains "$(tr -d '[:space:]' < "$repository_root/mobile/ios/App/App/App.entitlements")" "$panel" "the app asks for the panel's saved passwords"
 
 # --- temporary-certificate.mjs against a stub of App Store Connect: the answers are "METHOD path-start status body" lines, each used
 # once; the last one of a kind stays.
@@ -174,17 +295,17 @@ cat > "$work/fetch.mjs" <<'STUB'
 import { appendFileSync, readFileSync } from 'node:fs'
 const answers = readFileSync(process.env.STUB_ANSWERS, 'utf8').split('\n').filter(Boolean).map(line => /^(\S+) (\S+) (\d+) ?(.*)$/.exec(line).slice(1))
 globalThis.setTimeout = run => { queueMicrotask(run); return 0 }
-globalThis.fetch = async (url, { method }) => {
+globalThis.fetch = async (url, { method = 'GET' }) => {
   const path = url.replace(/^.*\/v1\//, '')
   appendFileSync(process.env.STUB_ANSWERS + '.calls', `${method} ${path}\n`)
   const fits = answers.filter(([verb, start]) => verb === method && path.startsWith(start))
   if (fits.length === 0) throw new Error(`no answer for ${method} ${path}`)
   if (fits.length > 1) answers.splice(answers.indexOf(fits[0]), 1)
-  return new Response(fits[0][3] || null, { status: Number(fits[0][2]) })
+  return new Response(process.env.STUB_FILE ? readFileSync(process.env.STUB_FILE) : fits[0][3] || null, { status: Number(fits[0][2]) })
 }
 STUB
 node -e "process.stdout.write(require('node:crypto').generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }))" > "$work/api.p8"
-# account <create|revoke> <folder>, with the answers on stdin.
+# account <capability|create|issuer|revoke> <folder>, with the answers on stdin.
 account() {
   local folder="$work/$2" stub="$work/fetch.mjs"
   cat > "$folder.answers"
@@ -207,6 +328,13 @@ POST profiles 201 {"data":{"id":"P9","attributes":{"name":"Ravencia iOS 5-2","pr
 ANSWERS
 assert_eq 0 "$code" "a certificate and a profile are made"
 assert_contains "$output" "::warning::Distribution certificates already in the account, perhaps left by an earlier run: C1." "a leftover certificate is shown"
+for answer in 'on ASSOCIATED_DOMAINS' 'off PUSH_NOTIFICATIONS'; do
+  account capability "asked-${answer%% *}" <<ANSWERS
+GET bundleIds/B1/bundleIdCapabilities 200 {"data":[{"id":"X","attributes":{"capabilityType":"${answer#* }"}}]}
+GET bundleIds? 200 {"data":[{"id":"B1","attributes":{"identifier":"com.ravencia.panel"}}]}
+ANSWERS
+  assert_eq "0 ${answer%% *}" "$code $output" "Associated Domains is ${answer%% *} with ${answer#* }"
+done
 cp -R "$work/made" "$work/stuck"
 account revoke made <<ANSWERS
 DELETE certificates/C9 500
@@ -224,6 +352,23 @@ assert_eq 1 "$code" "a failed revoke is red"
 assert_contains "$output" "revoke the Distribution certificate created at" "and says what to revoke by hand"
 assert_contains "$output" 'Profiles > delete "Ravencia iOS 5-2"' "and which profile to delete"
 assert_no_name "$output" "Apple's answer is shown without names"
+# issuer <folder> <certificates on the runner> <what Apple sends>
+issuer() {
+  mkdir -p "$work/$1"
+  cp "$authority/signer.cer" "$work/$1/certificate.cer"
+  cat "$2" > "$work/$1/present.pem"
+  openssl x509 -in "$3" -outform DER -out "$work/$1.der"
+  STUB_FILE="$work/$1.der" account issuer "$1" <<< "GET https://www.apple.com/certificateauthority/ 200"
+}
+issuer present "$authority/first.pem" "$authority/second.pem"
+assert_eq "0 " "$code $calls" "the intermediate certificate on the runner is taken, Apple is not asked"
+issuer sent "$authority/second.pem" "$authority/first.pem"
+assert_eq 0 "$code" "one that did not issue the certificate is passed over for Apple's"
+assert_eq "$(openssl x509 -in "$authority/first.pem" -noout -fingerprint)" "$(openssl x509 -inform DER -in "$work/sent/intermediate.cer" -noout -fingerprint)" "and it is the issuer that is kept"
+issuer wrong "$authority/second.pem" "$authority/second.pem"
+assert_eq 1 "$code" "an intermediate certificate that did not issue it is refused"
+assert_contains "$output" "did not issue the certificate of this run" "and the error says so"
+assert_no_dir "$work/wrong/intermediate.cer" "and nothing is kept"
 account revoke nothing <<< ""
 assert_eq "0 No certificate was made." "$code $output" "a run without a certificate has nothing to revoke"
 

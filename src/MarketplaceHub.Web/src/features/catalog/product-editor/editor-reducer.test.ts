@@ -53,6 +53,19 @@ describe('editorReducer', () => {
     expect(editorReducer(state, { type: 'setField', field: 'variantRows', update: rows => rows })).toBe(state)
   })
 
+  it('calls the card opened only once no baseline is asked for any more, and for good', () => {
+    const request = (state: EditorState) => editorReducer(state, { type: 'requestBaseline' })
+    const done = (state: EditorState) => editorReducer(state, { type: 'openingDone' })
+    const take = (state: EditorState, request: number) => editorReducer(state, { type: 'takeBaseline', baseline: editorDirtyFields(state.fields), request })
+    expect(done(initialEditorState()).opened).toBe(false)
+    // The options are filled (a second request) before the baseline of the first fill is taken.
+    const behind = take(request(request(initialEditorState())), 1)
+    expect(done(behind).opened).toBe(false)
+    const opened = done(take(behind, 2))
+    expect(opened.opened).toBe(true)
+    expect(request(opened).opened).toBe(true)
+  })
+
   it('counts the baseline requests and moves a baseline only once there is one', () => {
     const state = editorReducer(editorReducer(initialEditorState(), { type: 'requestBaseline' }), { type: 'requestWebColorBaseline' })
     expect([state.baselineRequest, state.webColorBaselineRequest]).toEqual([1, 1])

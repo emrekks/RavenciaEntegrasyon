@@ -33,7 +33,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     productChecks,
     publicationAttributeSelections,
     updateChannel,
-    editorDirty
+    editorDirty,
+    editorOpened
   } = editor
   const gapFixes = usePublishGapFixes(editor)
   return <>
@@ -54,7 +55,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               categoryId={form.categoryId}
               categoryName={leafCategories.find(item => item.id === form.categoryId)?.name ?? ''}
               selected={selectedChannelIds.includes(card.connection.id)}
-              settling={editorHydrating || (Boolean(form.categoryId) && requirements.isLoading)}
+              settling={editorHydrating || (Boolean(form.categoryId) && requirements.isLoading) || (Boolean(editProductId && productToEdit.data) && !editorOpened)}
               productChecks={productChecks}
               selectedAttributes={publicationAttributeSelections}
               onSelect={() => updateChannel(card.connection.id)}

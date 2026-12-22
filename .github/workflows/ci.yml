@@ -1075,6 +1075,9 @@ jobs:
           set -Eeuo pipefail
           docker run --rm --entrypoint sh marketplacehub-edge:ci-build -c 'ls -A /srv; if find /srv -name "*.map" -o -name "*.ts" -o -name "*.tsx" -o -name "*.mjs" -o -name "*.md" | grep -q .; then find /srv -name "*.map" -o -name "*.ts" -o -name "*.tsx" -o -name "*.mjs" -o -name "*.md" >&2; exit 1; fi'
 
+      - name: The edge image names the iOS app for its saved passwords
+        run: bash tests/ops/edge-app-association.sh marketplacehub-edge:ci-build
+
       - name: Scan edge image (CRITICAL, fixable)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
