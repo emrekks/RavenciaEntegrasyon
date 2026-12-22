@@ -56,7 +56,7 @@ npm run check:bundle
 
 Canlı paneli açan Capacitor kabuğu; web kodu içermez. Yapılandırma `mobile/capacitor.config.ts`, Xcode projesi `mobile/ios/App`,
 web'in `RavenciaShell` adıyla çağırdığı eklenti `mobile/ios/App/App/RavenciaShellPlugin.swift` (yazdırma, uygulama kilidi, simge sayısı,
-uygulamayı açan bildirim). Kilit ekranı `AppLock.swift`, bildirim dokunuşları `PushTaps.swift`, sayfaya uyan saat yazısı
+uygulamayı açan bildirim). Kilidin kuralları `AppLock.swift`, ekranı `LockCover.swift`, bildirim dokunuşları `PushTaps.swift`, sayfaya uyan saat yazısı
 `RavenciaViewController.swift`. Barkod ve bildirim, resmî Capacitor eklentileridir. Yeni Swift dosyası `App.xcodeproj/project.pbxproj`'a da eklenir.
 Bildirim yetkisi `App.entitlements`'tadır: Debug `development`, Release `production`.
 

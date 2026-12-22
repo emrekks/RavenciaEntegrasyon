@@ -82,7 +82,8 @@ jobs:
             exit 1
           fi
 
-      # A printed document, the lock cover and the status bar over a light page (the app argument stands for the saved setting).
+      # A printed document, the lock cover (switcher: as the app switcher shows it) and the status bar over a light page. The app
+      # arguments stand for the saved setting.
       - name: Print sheet, lock cover and light theme
         timeout-minutes: 5
         env:
@@ -92,6 +93,7 @@ jobs:
           relaunch() { bash mobile/scripts/simulator-relaunch.sh "$UDID" "$RUNNER_TEMP/screenshots" "$@"; }
           SIMCTL_CHILD_PANEL_SCRIPT="Capacitor.Plugins.RavenciaShell.printHtml({ html: '<h1>Etiket</h1><svg width=\"200\" height=\"80\"><rect width=\"200\" height=\"80\"/></svg><img src=\"https://panel.ravencia.com/favicon-32.png\" alt=\"Uzak görsel\">' })" relaunch print
           relaunch lock -AppLockEnabled YES
+          relaunch switcher -ShowSwitcherCover YES
           SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== 'light') { localStorage.setItem('ravencia.visualTheme', 'light'); location.reload() }" relaunch light
 
       - name: Upload the screenshots
