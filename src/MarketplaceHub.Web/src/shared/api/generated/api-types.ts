@@ -773,6 +773,7 @@ export type ConnectionView = {
   disabledAt?: null | string
   lastErrorAt?: null | string
   webhookNotice?: null | string
+  webhookNoticeCode?: null | string
 }
 
 export type CreateAttributeCommand = {
@@ -2808,6 +2809,7 @@ export type OperationalProblemView = {
   sku?: null | string
   linkHealth?: null | string
   canResolve: boolean
+  nextStep?: null | string
 }
 
 export type OrderAddressView = {
@@ -5728,6 +5730,7 @@ export type ShopifyOrderCsvImportResult = {
   unmatchedLines: number
   unmatchedOrderNumbers: string[]
   issues: string[]
+  refusedOrders: number
 }
 
 export type ShopifyOrderStatusCommand = {

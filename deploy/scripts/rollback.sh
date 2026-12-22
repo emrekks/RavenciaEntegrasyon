@@ -43,6 +43,8 @@ migrations_path="src/MarketplaceHub.Infrastructure/Persistence/Migrations"
 sudo_cmd=(sudo -n)
 # shellcheck source=/dev/null
 source "$script_dir/lib.sh"
+# shellcheck source=/dev/null
+source "$script_dir/release-scope.sh"
 require_secret_files
 
 cd "$repository_root"
@@ -63,6 +65,17 @@ if ! git diff --quiet "$full_target" "$current_head" -- "$migrations_path"; then
     exit 1
   fi
   echo "Proceeding with --allow-schema-drift: the old code will run against the newer schema." >&2
+fi
+
+# The C# data repairs run at every full deploy, without a migration: what a changed one wrote stays when only the code goes back.
+repair_list="$(data_repair_files "$current_head")" || repair_list=""
+mapfile -t repair_paths <<<"$repair_list"
+if [[ -z "$repair_list" ]]; then
+  echo "::warning::Rollback: the list of data repairs could not be read; if ${current_head:0:12} changed one, what it wrote stays in the database. See docs/RUNBOOK-GERI-ALMA.md." >&2
+elif ! git diff --quiet "$full_target" "$current_head" -- "${repair_paths[@]}"; then
+  echo "::warning::Rollback: the data repairs changed between $short_target and ${current_head:0:12}; only the code goes back, what they wrote stays in the database. Changed files:" >&2
+  git diff --stat "$full_target" "$current_head" -- "${repair_paths[@]}" >&2
+  echo "See docs/RUNBOOK-GERI-ALMA.md." >&2
 fi
 
 image_exists() { "${sudo_cmd[@]}" docker image inspect "$1" >/dev/null 2>&1; }

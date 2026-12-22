@@ -10,8 +10,10 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    otomatiktir ama mükellef sorgusu başarısızsa fatura durur; son kontrolde sipariş değiştiyse yeniden onay istenir. Kendiliğinden
    olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoiceJobCommands.cs` › `RetryDeliveryAction`).
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
-   gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Bekleyen Stok ve
-   Fiyat Gönderimi, gece Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı göndermez (PttAVM hariç: stoğu fiyatsız almaz) (2.5;
+   gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Zamanlanmış iki akış (Bekleyen Stok ve
+   Fiyat Gönderimi ile Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı tutar, stok tek başına gider. PttAVM stoğu fiyatsız almadığı
+   için orada iki akış ayrılır: Bekleyen Stok ve Fiyat Gönderimi fiyatı tutmaz, ürün fiyatıyla birlikte gider; zamanlanmış gece turu ise ilk
+   fiyatı bekleyen ürünü bütün varyantlarıyla dışarıda bırakır, stoğu da gitmez (2.5;
    `FullStockReconcileContracts.cs` › `FirstPriceHeld`; `PriceStockService.cs` › `NotifyFirstPricesHeldAsync`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri,
    fatura kuralları ve Excel kolon profilleri **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
@@ -32,7 +34,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 8. **13 Kasım 2026 kararları** (sahibin 14 soruya yanıtı):
    - **İade Edildi / İadede / Ödeme Bekleniyor / Doğrulanmadı sekmeleri gelmeyecek**; bu siparişler ve sayıları Tümü'dedir
      (4.2; `order-status-tabs.ts` › `orderStatusTabs`).
-   - **Pasife Al** Trendyol ve Shopify webhook'unu pazaryerinde kapatır, **Aktifleştir** yeniden açar ve aradaki siparişleri okur;
+   - **Pasife Al** dış yazma açıksa Trendyol ve Shopify webhook'unu pazaryerinde kapatır, **Aktifleştir** yeniden açar; dış yazma
+     kapalıysa kayıt olduğu gibi kalır. Aktifleştir aradaki siparişleri her durumda okur;
      Hepsiburada webhook'u elle kalır (2.6; `InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`).
    - **Net Kâr**: maliyet kapsamı ≥ %95 ise gösterilir, eksik maliyet satış payına göre tahmin edilir ve "Tahmini" yazar; altında
      "Maliyet Eksik" (5.3.2; `ReportProfitRate.cs` › `MinimumCoverage`).

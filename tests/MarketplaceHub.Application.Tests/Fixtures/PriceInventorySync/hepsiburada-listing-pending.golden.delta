@@ -4,7 +4,7 @@
 =1  Runs[1. listing-pending].Result.Kind
 +        "Kind": "Succeeded",
 +        "ErrorCode": "HEPSIBURADA_LISTING_PENDING",
-+        "ErrorSummary": "Hepsiburada: 2 varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: PS-1, PS-2.",
++        "ErrorSummary": "Hepsiburada'da 2 varyant onay bekliyor, satış listesinde henüz yok; fiyat ve stok gönderilmedi: PS-1, PS-2.",
 +        "RetryAfter": null,
 +        "RemoteRequestId": null,
 +        "RefundAttempt": false,
@@ -93,7 +93,7 @@
 +          "ResolvedAt": "T+00:00:05",
 +          "Status": "Resolved",
 +          "Subject": null,
-+          "Summary": "Hepsiburada: 2 varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: PS-1, PS-2.",
++          "Summary": "Hepsiburada'da 2 varyant onay bekliyor, satış listesinde henüz yok; fiyat ve stok gönderilmedi: PS-1, PS-2.",
 +          "TenantId": "tenant"
 +        }
 +      ]

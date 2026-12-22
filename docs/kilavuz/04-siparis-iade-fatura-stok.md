@@ -39,6 +39,31 @@ _Son doğrulama: 9 Aralık 2026._
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
 
+**Shopify Siparişlerini Aktar** (Shopify'dan indirilen sipariş CSV'si; `ShopifyOrderCsvParser.cs`, `ShopifyOrderCsvImportService.cs`):
+sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, satırlarının SKU, ad ve birim fiyatını günceller; yeni sipariş açmaz.
+- **Tutar biçimi**: yalnız rakam ve ondalık nokta (1250.50). Virgül, binlik ayırıcı, para simgesi, eksi işareti ve para biriminin
+  basamağından uzun ondalık ("1.234" TRY) reddedilir; para birimi üç harfli kod olmalıdır. Hatalı sipariş satırı ve sütunuyla
+  yazılır ve aktarılmaz ("reddedilen"; "eşleşmeyen" panelde bulunmayandır), dosyadaki öteki siparişler aktarılır; hepsi reddedilirse
+  yanıt 422'dir. Yalnız o sipariş için yazılacak hücreler denetlenir: faturalanmış siparişte tutar, SKU ve ad adres aktarımını
+  durdurmaz; Subtotal, Shipping ve Taxes okunmaz. SKU en çok 160, ad en çok 512 karakterdir. Reddedilen siparişlerin
+  ilk 25'i nedeniyle, sonraki 100'ü yalnız numarasıyla yazılır, daha fazlası sayı olarak eklenir. Denetim kaydı en az bir sipariş
+  ya da satır güncellendiğinde veya bir sipariş reddedildiğinde yazılır; reddedilenlerin sayısını ve sığdığı kadar numarasını
+  taşır (metin 512 karakterde kesilir). Hiçbir şey güncellenmez ve reddedilmezse kayıt yazılmaz (`ShopifyOrderCsvImportTally.cs`).
+- **Fazla hücre**: başlıktan fazla hücresi olan satır, fazlası boş olsa da dosyayı reddettirir; tırnaksız "12,50" iki sütuna
+  bölünür ve tek izi budur. Yalnız son başlığın sağındaki boş sütunlar yüzündense o sütunlar silinip dosya yeniden kaydedilir.
+- **Başlıklar**: "Phone" gibi bir sütun iki kez geçebilir, ilk dolu değer alınır. Sipariş numarası, ürün adı, SKU, adet, para birimi
+  ya da tutar sütunu iki kez geçen dosya reddedilir.
+- **Tutarlar birlikte yazılır**: brüt = net + indirim. "Total" ya da "Discount Amount" boşsa siparişin tutarlarına ve birim
+  fiyatlarına dokunulmaz; boş indirim 0 sayılmaz. Dosyanın tutarı ve birim fiyatı yalnız aktarma anında yazılır;
+  siparişin sonraki Shopify okuması ne diyorsa o yazılır, gerçek 0 (iptal ya da bedelsiz) dahil. Alıcı ve adres, Shopify vermediği
+  sürece dosyadan kalır (`ShopifyOrderCsvSnapshotPolicy.cs` › `MergeRemoteSnapshot`). Hangi siparişe tutar yazılacağı tek yerde
+  belirlenir (`ShopifyOrderCsvImportService.cs` › `FileWritesAmounts`): faturasız siparişe her zaman, faturalıya yalnız tutarı 0 ise.
+- **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez.
+  Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
+- **Okunamayan tutar**: Shopify'dan gelen toplam, indirim ya da iade tutarı okunamıyorsa sipariş 0 yazılarak alınmaz; reddedilir,
+  uyarıda adı geçer ve numarasıyla yeniden okunur. Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
+  olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
+
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._
 
@@ -111,6 +136,7 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
   (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
   baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap eskisi gibi okumanın kendi sonucudur.
+  Mağazada başka bir sipariş işlemi sürüyorsa okuma yapılmaz, iş iptal kapanır ve cevap siparişin işleme alınmadığını söyler (`InstantOrderReadRunner.cs` › `BusySummary`).
   Tek deneme: Worker aynı okumayı ikinci kez yalnız sunucu testin ortasında kapanırsa, süre sınırı dolarsa ya da beklenmedik bir istisna olursa çalıştırır; okuma aynı siparişi
   ikinci kez okuyunca satır, stok hareketi, bildirim ya da "oluştu" olayı eklemez (yalnız siparişin ve paketin güncelleme zamanı yenilenir). Mağazada sipariş kilidini tutan bir iş varsa
   (zamanlanmış okuma, webhook) tık "sipariş okuması meşgul" (503) cevabı alır ve iş iptal edilir; tık sürerken o mağazanın zamanlanmış okumaları sırasını bekler. Elle başlatılan bu okumanın
@@ -310,6 +336,7 @@ _Son doğrulama: 9 Aralık 2026._
 **KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
 `product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
+Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş sayılır (`RemoteNumberText.cs`): "20" ve "20.00" evet, "20,00" yalnız Hepsiburada'da.
 
 **Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer
 (sahip kararı, 17 Kas 2026):

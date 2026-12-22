@@ -217,7 +217,7 @@ describe('full stock flow row state', () => {
       waiting: false,
       issue: true,
       ownerWaits: true,
-      detail: '209 teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.'
+      detail: '209 teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, stoklar gönderildi.'
     })
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', issue: true, ownerWaits: true })
     // PttAVM takes no stock without its price: a held product was not sent at all.
@@ -226,7 +226,7 @@ describe('full stock flow row state', () => {
       now
     )).toMatchObject({
       label: 'Fiyat Onayı Bekliyor',
-      detail: '12 teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.'
+      detail: '12 teklifin fiyatı onayınızı bekliyor: ilk kez gidecek fiyat kendiliğinden gönderilmez, bu ürünler gönderilmedi.'
     })
   })
 
@@ -237,7 +237,7 @@ describe('full stock flow row state', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
     const flow = fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)
     expect(owner(flow)).toEqual({ issue: true, waiting: false, ownerWaits: true, glyph: { state: 'partial', label: 'Kararınızı bekliyor' } })
-    expect(flow.ownerAction).toBe('Başlat ile elle çalıştırırsanız fiyatlar da gider.')
+    expect(flow.ownerAction).toBe('Fiyat, ürünün panelde fiyatı değişince gider; Tam Gönderim ise mağazanın bütün stok ve fiyatlarını gönderir.')
   })
   it('lists prices held by the price guard as waiting for the owner', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }

@@ -34,6 +34,16 @@ public sealed class PttAvmRestReadProbeTests
 
     private const string WithoutVariants = """[{"urunId":1523,"barkod":"MDL-1","miktar":14,"kdVli":249.9,"aktif":true,"variantListesi":[]}]""";
 
+    // A price written as text with a comma is unknown (RemoteJson's rule), not a hundred times itself.
+    [Fact]
+    public async Task APriceWrittenAsTextWithACommaIsUnknown()
+    {
+        var handler = new FakeHandler(_ => Json(HttpStatusCode.OK, """[{"barkod":"MDL-1","miktar":"14","kdVli":"249,90","kdVsiz":"208.25","aktif":true,"variantListesi":[]}]"""));
+        var model = (await Probe(handler).RunAsync(Account(), Model, Variant, CancellationToken.None)).Samples.Single(x => x.Kind == "MODEL");
+
+        Assert.Equal((14m, null, 208.25m), (model.Quantity, model.PriceWithVat, model.PriceWithoutVat));
+    }
+
     [Fact]
     public async Task AnAnswerWithVariantCodesAndStockIsOkWithVariantsAfterOneDocumentedRead()
     {

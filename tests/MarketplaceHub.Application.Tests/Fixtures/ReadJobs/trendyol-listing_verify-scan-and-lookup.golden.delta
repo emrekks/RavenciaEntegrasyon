@@ -28,12 +28,14 @@
 ~        "ErrorSummary": "<message:LISTING_LOOKUP_COMPLETED>",
 =8
 ~        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
-~        "products.ListCatalog key=listing-lookup:link-LV-BROKEN {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000003\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+~        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":true,\"Barcodes\":null}",
++        "products.ListCatalog key=listing-lookup:link-LV-BROKEN {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000003\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
 =2
-@ 22-40 "lookup"→"lookup-again"  Runs[lookup-again]
+@ 22-41 "lookup"→"lookup-again"  Runs[lookup-again]
 =14
 ~      "Calls": []
 ~    }
+-        "products.ListCatalog key=listing-lookup-again:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":true,\"Barcodes\":null}",
 -        "products.ListCatalog key=listing-lookup-again:link-LV-BROKEN {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000003\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
 -      ]
 -    },
@@ -182,7 +184,7 @@
 +          "VariantId": "variant-LV-SEEN",
 +          "Version": 1
 +        },
-@ 180-201 "869100000001"→"869100000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 181-202 "869100000001"→"869100000002"  Tables[MarketplaceVariantLink].Rows[1]
 =6
 ~          "HealthChangedAt": "T+00:01:16",
 ~          "HealthReason": "Pazaryeri tekil sorguda bu kodu bulamadı.",
@@ -195,7 +197,7 @@
 ~          "VariantId": "variant-LV-MISSED",
 ~          "Version": 2
 =1
-@ 180-201 "869100000001"→"869100000003"  Tables[MarketplaceVariantLink].Rows[2]
+@ 181-202 "869100000001"→"869100000003"  Tables[MarketplaceVariantLink].Rows[2]
 =6
 ~          "HealthChangedAt": "T+00:01:18",
 =2
@@ -289,13 +291,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 304-327 "id5"→"id6"  Tables[Product].Rows[1]
+@ 305-328 "id5"→"id6"  Tables[Product].Rows[1]
 =11
 ~          "Id": "product-LV-MISSED",
 =3
 ~          "Title": "Ürün LV-MISSED",
 =8
-@ 328-351 "id6"→"id7"  Tables[Product].Rows[2]
+@ 329-352 "id6"→"id7"  Tables[Product].Rows[2]
 =11
 ~          "Id": "product-LV-SEEN",
 =3
@@ -304,7 +306,7 @@
 ~        }
 +      ]
 +    },
-@ 301-377 "Product"→"ProductModel"  Tables[ProductModel]
+@ 302-378 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -376,7 +378,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 449-471 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
+@ 450-472 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-LV-MISSED",
 =2
@@ -385,7 +387,7 @@
 ~          "Sku": "LV-MISSED",
 ~          "SkuNormalized": "LV-MISSED",
 =8
-@ 472-494 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
+@ 473-495 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-LV-BROKEN",
 =2
@@ -428,7 +430,7 @@
 +          "TenantId": "tenant",
 +          "Version": 3
 +        },
-@ 523-550 "id8"→"id9"  Tables[SyncCursor].Rows[1]
+@ 524-551 "id8"→"id9"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+00:01:22",
 =9
@@ -443,7 +445,7 @@
 =1
 ~          "Version": 5
 =1
-@ 551-578 "id9"→"id10"  Tables[SyncCursor].Rows[2]
+@ 552-579 "id9"→"id10"  Tables[SyncCursor].Rows[2]
 =6
 ~          "LastAttemptAt": null,
 =1

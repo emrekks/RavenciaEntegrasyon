@@ -26,6 +26,8 @@ public sealed class OwnCreatedListingLinksTests
     [InlineData("LIVE", null, false)]
     [InlineData("APPROVAL_PENDING", null, false)]
     [InlineData("QUEUED", null, false)]
+    [InlineData("MANUAL_REVIEW", "PRODUCT_APPROVAL_DEADLINE_EXPIRED", true)]
+    [InlineData("MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_IDENTITY_CONFLICT", false)]
     public void Only_the_panels_own_create_the_marketplace_took_counts(string status, string? rejection, bool own) =>
         Assert.Equal(own, OwnCreatedListingLinks.IsOwnCreate(status, rejection));
 

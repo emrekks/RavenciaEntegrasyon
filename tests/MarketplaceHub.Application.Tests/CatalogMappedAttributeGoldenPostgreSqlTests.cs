@@ -117,6 +117,27 @@ public sealed class CatalogMappedAttributeGoldenPostgreSqlTests(PostgreSqlTenant
         Assert.Equal(expected, actual);
     }
 
+    // A number attribute's text value is read by RemoteNumberText: "1,5" was stored as 15.
+    [PostgreSqlTheory]
+    [InlineData("1.5", 1.5, null)]
+    [InlineData("1,5", null, "1,5")]
+    public async Task A_custom_number_with_a_comma_is_never_read_as_thousands(string text, double? number, string? kept)
+    {
+        await using var db = fixture.CreateContext();
+        var tenantId = Guid.CreateVersion7();
+        var definition = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "BOY", Name = "Boy", DataType = AttributeDataType.Number, IsActive = true, Version = 1 };
+        var mapped = new CatalogAttributeService.LocalCategoryAttribute(definition, Item(tenantId, Guid.NewGuid(), Guid.NewGuid(), "CATEGORY_ATTRIBUTES", "9", "Boy", custom: true), [], "ATTRIBUTE");
+        var context = new CatalogAttributeService.CategoryAttributeContext(new Category { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = "Elbise", NormalizedName = "ELBISE", Path = "Elbise" }, "500",
+            new Dictionary<string, CatalogAttributeService.LocalCategoryAttribute> { [CatalogAttributeService.NormalizeCatalogKey("Boy", 320)] = mapped });
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = "x", Description = "x" };
+
+        await new CatalogAttributeService(db, TimeProvider.System, null!, null!).UpsertProductAttributeAssignments(tenantId, Guid.NewGuid(), product,
+            new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, Sku = "x", SkuNormalized = "X", OptionSignature = "x" }, new Dictionary<string, string> { ["Boy"] = text }, context, CancellationToken.None);
+
+        var assignment = Assert.Single(db.ProductAttributeAssignments.Local);
+        Assert.Equal(((decimal?)number, kept), (assignment.NumberValue, assignment.TextValue));
+    }
+
     private static ReferenceSnapshot Snapshot(Guid tenantId, Guid connectionId, string resourceType, string scope, DateTimeOffset at) =>
         new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = resourceType, ScopeExternalId = scope, SourceVersion = "test", ContentHash = "test", FetchedAt = at, IsCurrent = true };
 

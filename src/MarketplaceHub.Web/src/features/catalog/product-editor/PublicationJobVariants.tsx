@@ -8,11 +8,11 @@ export type JobVariantResult = { barcode: string | null; stockCode: string | nul
 export const variantResultTime = (item: JobVariantResult) => item.at ? new Date(item.at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : undefined
 export type JobVariantResults = { source: 'RECORDED' | 'CARD_STATE' | 'NONE' | string; items: JobVariantResult[] }
 
-const statusLabels: Record<string, string> = { SENT: 'Gönderildi', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi', NOT_SENT: 'Gönderilmedi', PENDING: 'Bekliyor' }
-const statusTones: Record<string, string> = { SENT: 'info', APPROVED: 'success', REJECTED: 'danger', NOT_SENT: 'neutral', PENDING: 'warning' }
+const statusLabels: Record<string, string> = { SENT: 'Gönderildi', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi', NOT_SENT: 'Gönderilmedi', PENDING: 'Bekliyor', NOT_FOUND: 'Bulunamadı' }
+const statusTones: Record<string, string> = { SENT: 'info', APPROVED: 'success', REJECTED: 'danger', NOT_SENT: 'neutral', PENDING: 'warning', NOT_FOUND: 'danger' }
 
 export const variantResultLabel = (status: string) => statusLabels[status] ?? status
-export const isProblemVariant = (item: JobVariantResult) => item.status === 'REJECTED' || item.status === 'NOT_SENT'
+export const isProblemVariant = (item: JobVariantResult) => item.status === 'REJECTED' || item.status === 'NOT_SENT' || item.status === 'NOT_FOUND'
 
 // The reason column: the marketplace's (or our) reason, and for a refused or unsent variant without one, that it is unknown.
 export function variantResultReason(item: JobVariantResult) {
@@ -30,6 +30,8 @@ export function variantResultSummary(items: JobVariantResult[], approvalCheck: b
   if (approvalCheck || approved) parts.push(`${approved} onaylandı`)
   parts.push(`${rejected} reddedildi`)
   if (approvalCheck || pending) parts.push(`${pending} bekliyor`)
+  const notFound = count('NOT_FOUND')
+  if (notFound) parts.push(`${notFound} bulunamadı`)
   if (notSent) parts.push(`${notSent} gönderilmedi`)
   return parts.join(', ')
 }

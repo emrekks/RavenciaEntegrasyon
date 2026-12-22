@@ -9,6 +9,8 @@ internal static class ShopifyOrderCsvSnapshotPolicy
 {
     private const string ImportKey = "shopifyCsvImport";
 
+    // The marker holds what the file said about the order's people and state. The file's amounts go into the order's columns
+    // and nowhere else: what a later read says about them is what counts.
     public static string ImportCustomer(
         string currentJson,
         string? customerName,
@@ -17,10 +19,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         string? financialStatus,
         string? fulfillmentStatus,
         string? paymentMethod,
-        decimal? grossTotal,
-        decimal? netTotal,
-        decimal? discountAmount,
-        string? currency,
         DateTimeOffset importedAt)
     {
         var root = ParseObject(currentJson);
@@ -33,10 +31,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         Set(marker, "financialStatus", financialStatus);
         Set(marker, "fulfillmentStatus", fulfillmentStatus);
         Set(marker, "paymentMethod", paymentMethod);
-        Set(marker, "grossTotal", grossTotal);
-        Set(marker, "netTotal", netTotal);
-        Set(marker, "discountAmount", discountAmount);
-        Set(marker, "currency", currency);
         root[ImportKey] = marker;
         return root.ToJsonString();
     }
@@ -80,7 +74,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
             ["title"] = imported.Title
         };
         Set(marker, "sku", imported.Sku);
-        Set(marker, "unitPrice", imported.UnitPrice);
         root[ImportKey] = marker;
         return root.ToJsonString();
     }
@@ -119,44 +112,6 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         }
         catch (JsonException) { }
         return null;
-    }
-
-    public static decimal? ImportedAmount(string? snapshotJson, string property)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(snapshotJson) ? "{}" : snapshotJson);
-            if (document.RootElement.TryGetProperty(ImportKey, out var marker)
-                && marker.ValueKind == JsonValueKind.Object
-                && marker.TryGetProperty(property, out var value)
-                && value.ValueKind == JsonValueKind.Number
-                && value.TryGetDecimal(out var amount))
-                return amount;
-        }
-        catch (JsonException) { }
-        return null;
-    }
-
-    public static (decimal GrossAmount, decimal DiscountAmount, decimal NetAmount) MergeRemoteAmounts(
-        string? importedSnapshot,
-        decimal remoteGrossAmount,
-        decimal remoteDiscountAmount,
-        decimal remoteNetAmount)
-    {
-        if (!HasImport(importedSnapshot)) return (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
-        var importedGross = ImportedAmount(importedSnapshot, "grossTotal");
-        var importedDiscount = ImportedAmount(importedSnapshot, "discountAmount");
-        var importedNet = ImportedAmount(importedSnapshot, "netTotal");
-        var remoteMissing = remoteGrossAmount == 0 && remoteDiscountAmount == 0 && remoteNetAmount == 0;
-        var remoteMatchesCsv = importedNet is { } expectedNet
-            && (remoteNetAmount == expectedNet || remoteGrossAmount == expectedNet)
-            && (importedDiscount is null || remoteDiscountAmount == importedDiscount.Value);
-        if (!remoteMissing && !remoteMatchesCsv)
-            return (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
-        return (
-            importedGross ?? remoteGrossAmount,
-            importedDiscount ?? remoteDiscountAmount,
-            importedNet ?? remoteNetAmount);
     }
 
     public static string? PreserveRemoteSku(string remoteValue, OrderLine existing) =>
@@ -205,10 +160,5 @@ internal static class ShopifyOrderCsvSnapshotPolicy
     private static void Set(JsonObject target, string key, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value)) target[key] = value.Trim();
-    }
-
-    private static void Set(JsonObject target, string key, decimal? value)
-    {
-        if (value is not null) target[key] = value.Value;
     }
 }

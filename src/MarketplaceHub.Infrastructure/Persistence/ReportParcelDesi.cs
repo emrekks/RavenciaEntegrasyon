@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
+using MarketplaceHub.Infrastructure.Adapters;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -59,12 +59,14 @@ internal static class ReportParcelDesi
         var overall = new List<decimal>();
         foreach (var parcel in parcels)
         {
-            var units = parcel.Lines.Sum(line => Math.Max(0m, line.Units));
+            // A line with no unit left (cancelled in full) is not in the parcel, so it learns nothing from it (as in ForOrder).
+            var shipped = parcel.Lines.Where(line => line.Units > 0m).ToList();
+            var units = shipped.Sum(line => line.Units);
             if (units <= 0m || parcel.Desi < 0m) continue;
             var perUnit = parcel.Desi / units;
             overall.Add(perUnit);
-            foreach (var product in parcel.Lines.Select(line => line.ProductId).OfType<Guid>().Distinct()) Add(byProduct, product, perUnit);
-            foreach (var category in parcel.Lines.Select(line => line.CategoryId).OfType<Guid>().Distinct()) Add(byCategory, category, perUnit);
+            foreach (var product in shipped.Select(line => line.ProductId).OfType<Guid>().Distinct()) Add(byProduct, product, perUnit);
+            foreach (var category in shipped.Select(line => line.CategoryId).OfType<Guid>().Distinct()) Add(byCategory, category, perUnit);
         }
         return new Learned(Means(byProduct, ProductSamples), Means(byCategory, CategorySamples), overall.Count >= OverallSamples ? Mean(overall) : null, overall.Count);
 
@@ -104,8 +106,17 @@ internal static class ReportParcelDesi
         }
     }
 
+    // The desi Hepsiburada put on an order's lines, added up. A line with no unit left (cancelled in full) is not in the parcel, as in
+    // Learn; null when no line is left or one that is left carries none.
+    public static decimal? Declared(IEnumerable<(string? Snapshot, decimal Units)> lines)
+    {
+        var desi = lines.Where(line => line.Units > 0m).Select(line => HepsiburadaLineDesi(line.Snapshot)).ToList();
+        return desi.Count > 0 && desi.All(value => value is not null) ? desi.Sum() : null;
+    }
+
     // Hepsiburada's desi of one order line, from the line as it was read: totalDeci (the line's units together), else
-    // deci times the quantity. Null when the line carries neither.
+    // deci times the quantity. Null when the line carries neither. A number written as text is read by RemoteJson's rule: with a
+    // comma it is unknown, never 15 for "1,5".
     public static decimal? HepsiburadaLineDesi(string? snapshot)
     {
         if (string.IsNullOrWhiteSpace(snapshot) || snapshot[0] != '{') return null;
@@ -114,19 +125,13 @@ internal static class ReportParcelDesi
             using var document = JsonDocument.Parse(snapshot);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            if (Number(root, "totalDeci") is decimal total && total > 0m) return total;
-            if (Number(root, "deci") is decimal deci && deci > 0m) return deci * (Number(root, "quantity") is decimal quantity && quantity > 0m ? quantity : 1m);
+            if (RemoteJson.Decimal(root, "totalDeci") is decimal total && total > 0m) return total;
+            if (RemoteJson.Decimal(root, "deci") is decimal deci && deci > 0m) return deci * (RemoteJson.Decimal(root, "quantity") is decimal quantity && quantity > 0m ? quantity : 1m);
             return null;
         }
         catch (JsonException)
         {
             return null;
         }
-
-        static decimal? Number(JsonElement root, string name) =>
-            !root.TryGetProperty(name, out var value) ? null
-            : value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number) ? number
-            : value.ValueKind == JsonValueKind.String && decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var text) ? text
-            : null;
     }
 }

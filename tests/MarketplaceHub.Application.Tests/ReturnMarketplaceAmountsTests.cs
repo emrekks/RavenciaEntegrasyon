@@ -49,6 +49,15 @@ public sealed class ReturnMarketplaceAmountsTests
         Assert.Equal(new ReturnAmountsView(699.00m, 41.66m, 657.34m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", units, 1, "c"));
     }
 
+    // An amount written as text with a comma stays unknown (RemoteJson's rule); before, "799,00" was shown as 79.900.
+    [Fact]
+    public void An_amount_written_as_text_is_read_with_a_dot_only()
+    {
+        Assert.Equal(new ReturnAmountsView(null, null, 758.51m, null),
+            ReturnMarketplaceAmounts.Line("TRENDYOL", """{"quantity":1,"amount":"799,00","discount":"40,49","price":"758.51"}""", 1, "c"));
+        Assert.Equal(new ReturnAmountsView(129.90m, null, null, null), ReturnMarketplaceAmounts.Line("N11", """{"quantity":1,"price":"129.90","sellerInvoiceAmount":"119,90"}""", 1, "c"));
+    }
+
     [Fact]
     public void Trendyol_line_built_from_a_claim_knows_only_the_invoiced_price()
     {

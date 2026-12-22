@@ -3,8 +3,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
-// Owner, 11 Dec 2026: a Trendyol webhook write obeys the external write switches, and the gate for it is in
-// InstantNotificationService (TrendyolWebhookWritesClosed). These scans keep it the only way in: the four port methods that
+// Owner, 11 Dec 2026 (Shopify too since 22 Dec 2026): a webhook write obeys the external write switches, and the gate for it is in
+// InstantNotificationService (WebhookWritesClosed). These scans keep it the only way in: the four port methods that
 // change a registration at a marketplace are called only there (and forwarded by the port router to the adapters), and the
 // exception that removes a webhook with the switches off, RemoveForDeletedConnectionAsync, is called only by Bağlantıyı Sil.
 public sealed partial class WebhookWriteCallerArchitectureTests

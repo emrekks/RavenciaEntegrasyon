@@ -103,7 +103,8 @@ public sealed record ShopifyOrderCsvImportResult(
     int AmbiguousOrders,
     int UnmatchedLines,
     IReadOnlyList<string> UnmatchedOrderNumbers,
-    IReadOnlyList<string> Issues);
+    IReadOnlyList<string> Issues,
+    int RefusedOrders);
 
 public interface IShopifyOrderCsvImportService
 {
