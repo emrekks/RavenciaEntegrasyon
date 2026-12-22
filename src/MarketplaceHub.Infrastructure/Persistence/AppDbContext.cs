@@ -62,6 +62,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<PanelNotificationUserState> PanelNotificationUserStates => Set<PanelNotificationUserState>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<PushKindPreference> PushKindPreferences => Set<PushKindPreference>();
+    public DbSet<PushClaim> PushClaims => Set<PushClaim>();
+    public DbSet<PushDelivery> PushDeliveries => Set<PushDelivery>();
+    public DbSet<PushApnsCredential> PushApnsCredentials => Set<PushApnsCredential>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
     public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
     public DbSet<ApiIdempotencyRecord> ApiIdempotencyRecords => Set<ApiIdempotencyRecord>();
@@ -194,6 +199,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.ConfigureIdentityModels();
         builder.ConfigureIntegrationModels();
         builder.ConfigureOperationsModels();
+        builder.ConfigurePushModels();
         builder.ConfigureDashboardModels();
         builder.ConfigureCatalogModels();
         // ARC-010 D4: the readers' reference entries (the shared list where it holds the connection's list), read only.
