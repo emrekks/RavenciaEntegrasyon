@@ -1,0 +1,21 @@
+{
+  "name": "ravencia-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ravencia iOS shell: opens the live panel in a Capacitor web view",
+  "type": "module",
+  "scripts": {
+    "sync": "cap sync ios",
+    "capacitor:copy:after": "node scripts/write-panel-address.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "9.2.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/ios": "9.2.0",
+    "@capacitor/share": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "typescript": "7.1.2"
+  }
+}

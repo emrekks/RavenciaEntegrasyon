@@ -1,0 +1,166 @@
+name: iOS
+
+# The iOS app (mobile/, docs/CI-CD-DEPLOY.md "iOS Uygulaması"): a Capacitor shell that opens the live panel. Its own workflow, not
+# a job of Validate: Deploy follows Validate only, and a web release needs no app release.
+#   - simulator: builds the app without signing, opens it in an iPhone simulator and keeps screenshots as an artifact. Nobody
+#     signs in: it sees what any visitor of the sign-in page sees.
+#   - testflight: by hand on main with "upload" ticked; signs with the App Store Connect API key and uploads to TestFlight.
+on:
+  push:
+    branches: ["codex/ios-*"]
+    paths:
+      - mobile/**
+      - .github/workflows/ios.yml
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Build a release and upload it to TestFlight (main only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+# Actions are pinned by commit SHA (the comment names the release); Dependabot (.github/dependabot.yml) proposes updates.
+# Runner: Capacitor 9 needs Xcode 27, which only the xcode-27 image has (macos-26 stops at Xcode 26).
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci --ignore-scripts
+
+      - name: Boot an iPhone simulator
+        id: device
+        run: |
+          set -Eeuo pipefail
+          xcodebuild -version
+          udid="$(xcrun simctl list devices available --json | jq -r '[.devices[][] | select(.name == "iPhone 17")] | last | .udid // empty')"
+          [[ -n "$udid" ]] || { echo "No iPhone 17 simulator on this image." >&2; xcrun simctl list devices available >&2; exit 1; }
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Open the panel
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
+
+      # .invalid never resolves (RFC 2606), so the app shows its own page.
+      - name: Open the app without a connection
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+          RAVENCIA_PANEL_URL: https://panel.invalid
+        run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" offline "failed provisional navigation"
+
+      # TEMPORARY: proves the plugin calls and the external-link default in the simulator.
+      - name: Probe the plugins
+        if: always()
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: |
+          set -Eeuo pipefail
+          out="$RUNNER_TEMP/screenshots"; cd mobile
+          mkdir -p "$out/generated"
+          cp ios/App/CapApp-SPM/Package.swift "$out/generated/"
+          find ios build/simulator -name Package.resolved -not -path '*/checkouts/*' -exec sh -c 'echo "$1"; cp "$1" "$2/$(echo "$1" | tr / _)"' _ {} "$out/generated" \; || true
+          git status --short; git diff
+          probe() {
+            printf '<!doctype html><meta name=viewport content="width=device-width"><body style="background:#fff;padding:80px 16px;font:14px monospace"><pre id=o style="white-space:pre-wrap"></pre><script>const o=document.getElementById("o"),C=window.Capacitor;const say=t=>{o.textContent+=t+"\\n";console.log("PROBE "+t)};say("native "+C.isNativePlatform()+" "+C.getPlatform()+" "+Object.keys(C.Plugins).join(","));setTimeout(async()=>{try{%s;say("resolved")}catch(e){say("rejected "+e.message)}},1500)</script>' "$2" > ios/App/App/public/offline.html
+            xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO
+            xcrun simctl terminate "$UDID" com.ravencia.panel || true
+            xcrun simctl install "$UDID" build/simulator/Build/Products/Debug-iphonesimulator/App.app
+            xcrun simctl launch --console-pty "$UDID" com.ravencia.panel > "$out/probe-$1.log" 2>&1 &
+            sleep 25
+            xcrun simctl io "$UDID" screenshot "$out/probe-$1.png"
+            grep PROBE "$out/probe-$1.log" || true
+          }
+          probe printHtml 'await C.Plugins.RavenciaShell.printHtml({html:"<h1>Deneme Etiketi</h1><p>printHtml</p>"})'
+          probe print 'await C.Plugins.RavenciaShell.print()'
+          probe empty 'await C.Plugins.RavenciaShell.printHtml({})'
+          probe link 'location.href="https://example.com/"'
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 14
+          if-no-files-found: ignore
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: xcode-27
+    # The four secrets live in this environment, which admits main only.
+    environment: testflight
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci --ignore-scripts
+
+      # Unsigned here, signed at the export: signing the archive too would ask for a development certificate and a registered
+      # device on every new runner.
+      - name: Archive
+        working-directory: mobile
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -Eeuo pipefail
+          npx cap sync ios
+          xcodebuild archive -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO
+
+      - name: Sign and upload to TestFlight
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -Eeuo pipefail
+          for name in KEY_ID ISSUER_ID PRIVATE_KEY TEAM_ID; do
+            [[ -n "${!name}" ]] || { echo "The secret behind $name is not set in the testflight environment." >&2; exit 1; }
+          done
+          (umask 077 && printf '%s\n' "$PRIVATE_KEY" > "$RUNNER_TEMP/app-store-connect.p8")
+          options="$RUNNER_TEMP/export-options.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/app-store-connect.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Delete the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app-store-connect.p8"

@@ -1249,6 +1249,33 @@ denetler.
 Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
 eylem) ile çalıştırır.
 
+## iOS Uygulaması
+
+`mobile/` panelin iOS uygulamasıdır: Capacitor 9 kabuğu (`mobile/capacitor.config.ts`) canlı paneli kendi adresinden
+(`https://panel.ravencia.com`) açar. Panel aynı kökende kaldığı için çerez, CSRF, Origin ve CSP kuralları değişmez.
+**Web yayını uygulama sürümü gerektirmez:** panelin yeni sürümü uygulamada bir sonraki açılışta görünür. TestFlight'a yeni derleme
+yalnız `mobile/` değişince (yerel eklenti, ikon, izin metni, Capacitor sürümü) gerekir. Başka adreslere giden bağlantıları iOS sistem
+tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.html` görünür.
+
+`.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında iki işi vardır:
+
+- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası) `ios-screenshots` artefaktı olarak 14 gün saklar. Gizli
+  değer kullanmaz, oturum açmaz.
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken (Actions → iOS → Run workflow). İmzasız arşivi dışa aktarırken
+  App Store Connect API anahtarıyla imzalar ve TestFlight'a yükler; derleme numarası çalışma numarasıdır. Anahtar dosyası her
+  durumda silinir.
+
+Gizli değerler `testflight` environment'ındadır. Environment ilk çalışmadan önce yalnız `main`'e açık kurulur (Settings →
+Environments → New environment → Deployment branches and tags: `main`); değerleri sahip kendisi girer.
+
+| Secret (`testflight` environment) | Değer |
+| --- | --- |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect API anahtarının kimliği (Users and Access → Integrations) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Aynı sayfadaki Issuer ID |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | İndirilen `.p8` dosyasının tüm içeriği; dağıtım sertifikasını Apple yönettiği için anahtarın rolü Admin olmalıdır |
+| `APPLE_TEAM_ID` | Apple Developer üyeliğinin Team ID'si |
+
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`

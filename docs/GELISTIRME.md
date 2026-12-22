@@ -52,6 +52,21 @@ npm run build
 npm run check:bundle
 ```
 
+## iOS uygulaması (`mobile/`)
+
+Canlı paneli açan Capacitor kabuğu; web kodu içermez. Yapılandırma `mobile/capacitor.config.ts`, Xcode projesi `mobile/ios/App`,
+yazdırma eklentisi `mobile/ios/App/App/RavenciaShellPlugin.swift` (web'den `RavenciaShell` adıyla `print()` ve `printHtml({ html })`).
+
+```bash
+cd mobile
+npm ci
+npm run sync   # yapılandırmayı, bağlantı yok sayfasını ve eklentileri Xcode projesine kopyalar
+```
+
+Derleme macOS ve Xcode 27 ister; Mac yoksa `codex/ios-*` dalına push edilir, GitHub derler ve ekran görüntülerini saklar
+([CI/CD ve Deploy](CI-CD-DEPLOY.md) "iOS Uygulaması"). Panel adresi `RAVENCIA_PANEL_URL` ile derleme anında değişir. Windows'ta `npm run sync`
+sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package.swift` elle değiştirilmez, `npm run sync` yazar.
+
 ## Belgeler
 
 - [İşleyiş Kılavuzu](ISLEYIS-KILAVUZU.md): panelin bugün nasıl çalıştığı, ekran ekran ve kural kural (giriş ve içindekiler;
