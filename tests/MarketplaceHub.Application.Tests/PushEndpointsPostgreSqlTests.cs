@@ -270,6 +270,27 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.False(await Registered(there));
     }
 
+    // The session has no workspace yet and its user no longer belongs to one: the password is changed, the answer is the refusal.
+    [PostgreSqlFact]
+    public async Task APasswordChangeWithoutAnAvailableWorkspaceStillRemovesThePhones()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        using var _ = client;
+        await InScope(async db =>
+        {
+            await db.UserSessions.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TenantId, (Guid?)null));
+            await db.TenantMemberships.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, RecordStatus.Disabled));
+        });
+        using (var refused = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword })))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("TENANT_NOT_AVAILABLE", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
+        }
+        Assert.False(await Registered(here));
+        Assert.False(await Registered(there));
+    }
+
     // The client goes away while the other sessions are being ended (held here by a lock): the rest still happens, so the lost phone
     // neither keeps its registration nor a session to make a new one with.
     [PostgreSqlFact]
@@ -288,7 +309,7 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
             await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_sessions WHERE "UserId" = {user.Id} AND "Id" <> {kept} FOR UPDATE""");
             using var gone = new CancellationTokenSource();
             var change = client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword }), gone.Token);
-            await UntilARequestWaits();
+            await UntilARequestWaitsFor(db);
             await gone.CancelAsync();
             await Task.Delay(300);
             // The test server returns the abandoned call only when the request is over, so the row is released first.
@@ -317,7 +338,7 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         await using var revoking = await db.Database.BeginTransactionAsync();
         await db.UserSessions.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.State, SessionState.Revoked));
         var registration = Send(client, HttpMethod.Put, "/device", csrf, Device(token));
-        await UntilARequestWaits();
+        await UntilARequestWaitsFor(db);
         await revoking.CommitAsync();
         using var refused = await registration;
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
@@ -397,13 +418,14 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
     }
 
-    // Until a statement of the application waits for a row this test holds.
-    private async Task UntilARequestWaits()
+    // Until a statement waits for a row the holder's open transaction has locked (its own backend, not any lock in the cluster).
+    private async Task UntilARequestWaitsFor(AppDbContext holder)
     {
+        var pid = (await holder.Database.SqlQuery<int>($"""SELECT pg_backend_pid() AS "Value" """).ToListAsync())[0];
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         for (var until = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < until; await Task.Delay(25))
-            if ((await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_locks WHERE NOT granted""").ToListAsync())[0] > 0) return;
+            if ((await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid))""").ToListAsync())[0] > 0) return;
         Assert.Fail("No request waited for the held row.");
     }
 
