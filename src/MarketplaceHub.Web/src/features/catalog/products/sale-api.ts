@@ -7,7 +7,7 @@ import type { SalePreview, SaleStore } from './sale-request'
 export type QueuedSale = { jobId: string; store: SaleStore; label: string }
 
 export const readSalePreview = (productIds: readonly string[], signal?: AbortSignal) =>
-  hubApi<SalePreview>('/products/sale-status/preview', { method: 'POST', body: JSON.stringify({ productIds }), signal })
+  hubApi<SalePreview>('/products/sale-status/preview', { method: 'POST', read: true, body: JSON.stringify({ productIds }), signal })
 
 /**
  * One store's request, with the counts the owner said yes to: the server refuses it when it would now change anything else.

@@ -9,6 +9,8 @@ import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { PublishIssueBadge } from '../PublishIssueBadge'
 import { publishPopoverBounds } from '../publish-popover-placement'
 import type { PublicationValueMappingFix } from '../publication-attribute-readiness'
+import { BulkWarningFix } from './BulkWarningFix'
+import { warningPlaces, type WarningPlace } from './bulk-warning-places'
 
 // The card's frame and place, as on a product's own publish popup: not yet published first, then refused, in
 // progress, and live (all selected records on it) last.
@@ -49,6 +51,9 @@ function warningRows(readiness: BulkConnectionReadiness | null) {
   return [...rows.entries()].map(([key, row]) => ({ key, title: row.attribute, detail: several ? `${row.detail} (${row.products} ürün)` : row.detail, fixable: row.fixable, scope: row.scope }))
 }
 
+// Only a store with neither a field window nor value lists is sent to the mappings page.
+const mappingsPage = '/mappings/categories'
+
 function cardSubtitle({ settling, allLive, allBlocked, someBlocked, selected }: Record<'settling' | 'allLive' | 'allBlocked' | 'someBlocked' | 'selected', boolean>) {
   if (settling) return 'Yayın hazırlığı kontrol ediliyor'
   if (allLive) return 'Seçili kayıtların tümü zaten yayında'
@@ -82,6 +87,12 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const statusId = `bulk-publish-status-${connection.id}`
   const [fixScope, setFixScope] = useState<string | null>(null)
   const warnings = warningRows(readiness)
+  // The pressed warning and its categories as they were then: the window over this one keeps its list while the store is checked again.
+  const [warningFix, setWarningFix] = useState<{ attribute: string; places: WarningPlace[] } | null>(null)
+  const openWarning = (attribute: string) => {
+    const places = warningPlaces(readiness, connection.platformCode, attribute)
+    return places.length ? { onRun: () => setWarningFix({ attribute, places }) } : null
+  }
   const openGroup = fixGroups(readiness).find(group => group.categoryScope === fixScope)
   const state = settling ? 'settling' : allBlocked ? 'error' : bulkPublishCardState(summary)
   const format = (value: number) => value.toLocaleString('tr-TR')
@@ -95,10 +106,10 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
       <i aria-hidden="true" /><span>{gapLabel}</span><UiIcon name="chevronRight" size={12} />
     </button>
     : summary ? <BulkPublishStatusPill summary={summary} modelTip={modelTip} platformName={storeName} tipId={`${statusId}-models`} /> : '—'
-  // A warning opens its value mappings, or the attribute mappings page.
+  // A warning is fixed over this window: the store category's fields on that field (BulkWarningFix), else its value mappings.
   const warningBadge = warnings.length > 0 && !allLive && <PublishIssueBadge id={`${statusId}-warnings`} label={`${format(warnings.length)} uyarı`} heading="" rows={[]}
     optionalHeading={warnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${warnings.length} isteğe bağlı özellik uyarısı`}
-    optionalRows={warnings.map(({ fixable, scope, ...row }) => ({ ...row, ...(fixable && scope ? { onRun: () => setFixScope(scope) } : { href: '/mappings/categories' }) }))} />
+    optionalRows={warnings.map(({ fixable, scope, ...row }) => ({ ...row, ...(openWarning(row.title) ?? (fixable && scope ? { onRun: () => setFixScope(scope) } : { href: mappingsPage })) }))} />
   return <article className={`publish-platform-card is-state-${state}${selected && !settling ? ' selected' : ''}${settling ? ' is-settling' : ''}`} aria-busy={settling || undefined}>
     <button type="button" className="publish-platform-card-head" onClick={onToggle} aria-pressed={selected} aria-describedby={statusId} disabled={locked || settling || allLive || allBlocked}
       title={allLive ? 'Seçili kayıtlar bu platformda zaten yayında.' : allBlocked ? 'Seçili ürünlerin hepsinde zorunlu eksik var.' : undefined}>
@@ -116,6 +127,8 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
         ? <span className="publish-platform-status status-neutral"><i aria-hidden="true" />Kontrol ediliyor</span>
         : <>{settledStatus}{warningBadge}</>}</dd>{!settling && detail && <small>{detail}</small>}</div>
     </dl>
+    {warningFix && <BulkWarningFix connection={connection} storeName={storeName} attribute={warningFix.attribute} places={warningFix.places} onChecked={onMappingsSaved} onClose={() => setWarningFix(null)}
+      left={readiness && new Set(warningPlaces(readiness, connection.platformCode, warningFix.attribute).map(place => place.categoryId))} />}
     {openGroup && <MissingValueMappingDialog connectionId={connection.id} platformName={storeName} categoryScope={openGroup.categoryScope} fixes={openGroup.fixes} onClose={() => setFixScope(null)} onSaved={() => onMappingsSaved()} />}
   </article>
 }

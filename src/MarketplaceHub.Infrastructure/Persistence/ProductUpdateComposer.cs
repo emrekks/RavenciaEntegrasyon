@@ -34,7 +34,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
     // delivery); null is all of them.
     // A product Trendyol has not approved yet takes one full update whatever was picked; a Hepsiburada product takes its
     // whole product package when one of its fields was picked, and the dispatch time apart when DELIVERY was.
-    public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null)
+    // run: the publish window's check of a Trendyol card that goes as an update (PublicationDryRun); null for a send.
+    public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null, PublicationDryRun? run = null)
     {
         sections ??= ProductUpdateSections.All;
         if (!sections.Any) return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_FIELDS_REQUIRED", "Gönderilecek en az bir ürün bilgisi alanı seçin.", 422);
@@ -57,7 +58,7 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // stopped on a missing desi although the owner had not picked Desi).
         // The price offers and stock rows are checked the same way: only the whole card of an unapproved product and a VAT
         // pick send them (live 10.11.2026: MZ052BOD, Görseller alone, refused two colours for variants without a price).
-        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true);
+        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var productLink = await db.MarketplaceProductLinks.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
