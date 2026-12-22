@@ -6,7 +6,7 @@
 export const ist = value => new Date(`${value.replace(' ', 'T')}:00+03:00`).toISOString()
 
 // A same-origin picture that exists under public/: product photos are not part of the fixture set.
-const photo = '/pack/brand/ravencia-symbol-256.webp'
+const photo = '/pack/brand/ravencia-symbol-light.svg'
 
 // Cargo names the panel shows as text: the carriers with a logo (Yurtiçi, Aras, Trendyol Express, hepsiJET…) load it
 // from an outside CDN, which would make the captures depend on the network.

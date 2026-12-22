@@ -20,7 +20,7 @@ export GIT_CONFIG_NOSYSTEM=1
 repo="$work/repo"
 git init --quiet --initial-branch=main "$repo"
 mkdir -p -- "$repo/deploy/scripts" "$repo/deploy/compose" "$repo/deploy/caddy" "$repo/src/MarketplaceHub.Web/src" \
-  "$repo/src/MarketplaceHub.Api" "$repo/docs"
+  "$repo/src/MarketplaceHub.Api" "$repo/docs" "$repo/mobile/ios" "$repo/.github/workflows"
 cp -- "$repository_root"/deploy/scripts/{fast-deploy.sh,lib.sh,release-scope.sh,api-rollover.sh} "$repo/deploy/scripts/"
 : > "$repo/deploy/compose/compose.yaml"
 : > "$repo/deploy/compose/compose.production.yaml"
@@ -54,8 +54,13 @@ scope_is web-only "$rev_base" "$caddy_rev" "web, root *.md, docs and edge files 
 api_rev="$(change src/MarketplaceHub.Api/Program.cs 1)"
 scope_is full "$caddy_rev" "$api_rev" "an API change is not web-only"
 scope_is full "$rev_base" "$api_rev" "a range with one API change is not web-only"
+change mobile/ios/App.swift x >/dev/null
+ios_rev="$(change .github/workflows/ios.yml x)"
+scope_is web-only "$api_rev" "$ios_rev" "the iOS app and its workflow are web-only"
+ci_rev="$(change .github/workflows/other.yml x)"
+scope_is full "$ios_rev" "$ci_rev" "another workflow is not web-only"
 script_rev="$(change deploy/scripts/lib.sh '# x')"
-scope_is full "$api_rev" "$script_rev" "a deploy script change is not web-only"
+scope_is full "$ci_rev" "$script_rev" "a deploy script change is not web-only"
 nested_md_rev="$(change src/MarketplaceHub.Api/README.md x)"
 scope_is full "$script_rev" "$nested_md_rev" "a *.md outside the web paths is not web-only"
 git mv src/MarketplaceHub.Api/Program.cs src/MarketplaceHub.Web/src/Program.cs
@@ -81,7 +86,7 @@ assert_eq true "$([[ "$(frontend_inputs_hash "$skills_rev")" != "$(frontend_inpu
 for input in "${backend_input_paths[@]}"; do
   assert_eq true "$(backend_input_file "$input" && echo true || echo false)" "$input is a backend input"
   case "$input" in
-    src/MarketplaceHub.Web|src/MarketplaceHub.Web/*|deploy/caddy|deploy/caddy/*|.claude|.claude/*|docs|docs/*) fail "$input is also a web-only path" ;;
+    src/MarketplaceHub.Web|src/MarketplaceHub.Web/*|deploy/caddy|deploy/caddy/*|.claude|.claude/*|docs|docs/*|mobile|mobile/*|.github/workflows/ios.yml) fail "$input is also a web-only path" ;;
     */*) ;;
     *.md) fail "$input is also a web-only path" ;;
   esac

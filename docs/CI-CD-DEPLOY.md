@@ -26,8 +26,8 @@ Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `f
 
 ### Yalnız-web sürüm (15 Kasım 2026)
 
-Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/` ya da kökteki
-`*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
+Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`,
+`.github/workflows/ios.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
 yeniden oluşturur (`--no-deps caddy`). api ve worker yeniden başlamaz; taze yedek, `install-backup-timer.sh`, migration
 provası ve migrate atlanır. Çalışan app imajı ek olarak `manual-<yeni sha>` etiketini alır, böylece app+edge yine tek
 `manual-<rev>` çifti olur: `rollback.sh` ve otomatik geri alma aynı kurallarla çalışır. Çalışan sürüm,
@@ -1272,6 +1272,54 @@ denetler.
 
 Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
 eylem) ile çalıştırır.
+
+## iOS Uygulaması
+
+`mobile/` panelin iOS uygulamasıdır: Capacitor 9 kabuğu (`mobile/capacitor.config.ts`) canlı paneli kendi adresinden
+(`https://panel.ravencia.com`) açar. Panel aynı kökende kaldığı için çerez, CSRF, Origin ve CSP kuralları değişmez.
+**Web yayını uygulama sürümü gerektirmez:** panelin yeni sürümü uygulamada bir sonraki açılışta görünür. TestFlight'a yeni derleme
+yalnız `mobile/` değişince (yerel eklenti, ikon, izin metni, Capacitor sürümü) gerekir. Başka adreslere giden bağlantıları iOS sistem
+tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.html` görünür.
+
+Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
+açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: açık olsalar sayfadaki betik CSP'nin dışına çıkıp HttpOnly
+çerezleri okuyabilirdi.
+
+`.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
+
+- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
+- `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
+  çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi App Store Connect API anahtarıyla imzalar (sertifikayı
+  ve profili Apple'da kendisi oluşturur), imzada `aps-environment` = `production` yoksa durur, sonra TestFlight'a yükler. Öteki iki işi
+  beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyası her durumda silinir.
+
+GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
+
+**TestFlight'a yükleme:** Actions → iOS → Run workflow, dal `main`, `upload` işaretli. Derleme numarası çalışma numarasıdır ve App Store
+Connect her numarayı bir kez alır: yeni yükleme için **yeni çalışma başlatılır, yüklemesi bitmiş çalışma yeniden koşulmaz**. Sürüm
+numarası (`1.0.0`) `App.xcodeproj` içindeki `MARKETING_VERSION`'dır.
+
+Yüklemeden sonra sahip, App Store Connect → Apps → Ravencia → TestFlight'ta derlemenin işlenmesini bekler, Internal Testing altında bir
+grup açıp kendini ve derlemeyi ekler, telefona Apple'ın TestFlight uygulamasını kurup daveti kabul eder.
+
+| Secret | Değer |
+| --- | --- |
+| `APP_STORE_CONNECT_KEY_ID` | App Store Connect API anahtarının kimliği (Users and Access → Integrations) |
+| `APP_STORE_CONNECT_ISSUER_ID` | Aynı sayfadaki Issuer ID |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | İndirilen `.p8` dosyasının tüm içeriği; dağıtım sertifikasını Apple yönettiği için anahtarın rolü Admin olmalıdır |
+| `APPLE_TEAM_ID` | Apple Developer üyeliğinin Team ID'si |
+
+Dört değer depo secret'ıdır (Settings → Secrets and variables → Actions) ve sahibi kendisi girer. İş `testflight` environment'ını kullanır,
+ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi korumaz. Koruma, sahip şu üç adımı yapınca başlar; kod değişmez:
+
+1. Settings → Environments → `testflight` (yoksa New environment) → Deployment branches and tags → Selected branches: yalnız `main`.
+2. Aynı sayfada Environment secrets altına dört değeri girer.
+3. Settings → Secrets and variables → Actions'taki dört depo secret'ını siler.
 
 ## Hız
 

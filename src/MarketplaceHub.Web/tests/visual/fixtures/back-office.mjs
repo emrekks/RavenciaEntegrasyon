@@ -3,8 +3,8 @@
 // Connection ids and store names are the shell's (fixtures/shell.mjs): c-ty, c-hb, c-sh, c-n11, c-pz, c-ef.
 // Product images are same-origin files only; cargo names avoid carriers whose icon lives on an external CDN.
 
-const productImage = '/pack/brand/ravencia-symbol-256.webp'
-const productImageSmall = '/pack/brand/ravencia-symbol-light-128.webp'
+const productImage = '/pack/brand/ravencia-symbol-light.svg'
+const productImageSmall = '/pack/brand/ravencia-symbol-compact-light.svg'
 
 // ── Faturalar ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
