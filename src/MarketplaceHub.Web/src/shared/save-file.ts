@@ -14,14 +14,17 @@ export async function saveFile(blob: Blob, fileName: string): Promise<void> {
     const data = toBase64(new Uint8Array(await blob.arrayBuffer()))
     // No encoding: the Filesystem plugin then reads the data as base64 and writes the bytes.
     // A folder per save: a second tap on the same export must not delete the file the first one is still sharing.
-    const file = { path: `${crypto.randomUUID()}/${safeFileName(fileName)}`, directory: 'CACHE' }
-    const { uri } = await nativeCall<{ uri: string }>('Filesystem', 'writeFile', { ...file, data, recursive: true })
+    const folder = { path: crypto.randomUUID(), directory: 'CACHE' }
+    const file = { ...folder, path: `${folder.path}/${safeFileName(fileName)}` }
     try {
+      const { uri } = await nativeCall<{ uri: string }>('Filesystem', 'writeFile', { ...file, data, recursive: true })
       // Rejects too when the person closes the sheet without choosing anything.
       await nativeCall('Share', 'share', { files: [uri] })
     } finally {
-      // Exports hold customer data and the backup key: none stays behind. A failed delete changes nothing about the save.
+      // Exports hold customer data and the backup key: none stays behind, nor the part of one that a failed write left.
+      // A failed delete changes nothing about the save.
       await nativeCall('Filesystem', 'deleteFile', file).catch(() => undefined)
+      await nativeCall('Filesystem', 'rmdir', { ...folder, recursive: true }).catch(() => undefined)
     }
   } catch (cause) {
     // The plugins' own messages are English.

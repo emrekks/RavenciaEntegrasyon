@@ -17,7 +17,7 @@ const barcodePlugin = ''
 // The plugin methods each feature calls. By method, not by plugin: an older app build may hold the plugin without a method
 // added to it later. An empty list: the web does not use the feature, so nativeHas is false.
 const featureMethods: Record<NativeFeature, Readonly<Record<string, readonly string[]>>> = {
-  saveFile: { Filesystem: ['writeFile', 'deleteFile'], Share: ['share'] },
+  saveFile: { Filesystem: ['writeFile', 'deleteFile', 'rmdir'], Share: ['share'] },
   print: { RavenciaShell: ['print', 'printHtml'] },
   push: { PushNotifications: [] },
   biometric: { RavenciaShell: ['authenticate'] },

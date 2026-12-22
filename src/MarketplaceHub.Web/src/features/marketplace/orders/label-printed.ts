@@ -10,7 +10,7 @@ export const labelBlockedByInvoiceCode = 'LABEL_BLOCKED_BY_INVOICE'
 // The most orders one record call carries (LabelsPrintedCommand.Maximum); a larger print is sent in parts.
 export const labelPrintedBatchSize = 500
 
-// After the print dialog closed (window.print blocks until then): the local mark, and the server keeps
+// After the print dialog closed (window.print blocks until then; in the iOS app once the print sheet is open): the local mark, and the server keeps
 // the first print per order so every computer sees it, for a single label too (audit 2026-10-20 S8). The whole print is
 // recorded in one call (POST /orders/label-printed), whose invoice check reads all its orders at once.
 // Once the server answered, the order lists and counters are read again: they carry `labelPrintedAt` and the

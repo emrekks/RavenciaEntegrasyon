@@ -14,6 +14,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsSwitch, mfaErrorMessage, ReauthFields } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
+import { isNativeApp } from '../../../shared/native-app'
 
 // Sistem Ayarları › Google Drive Yedeği (offsite-backup.ts, OffsiteBackupEndpoints): the worker sends the newest verified
 // backup set, encrypted to the owner's age PUBLIC key, to the owner's Google Drive once a night. The owner's own Google OAuth
@@ -28,6 +29,10 @@ const offsiteConfirmCopy: Record<OffsiteConfirm, { title: string; hint: string; 
   connect: { title: 'Google ile Bağlan', hint: 'Parolanızı onaylayınca Google’ın izin sayfası açılır; yedeğin gideceği Google hesabıyla giriş yapıp izin verin.', action: 'Google’a Git', busy: 'Hazırlanıyor…' },
   disconnect: { title: 'Bağlantıyı Kes', hint: 'Google yetkisi Google’da iptal edilir ve panelden silinir; yedek, yeniden bağlanana kadar gönderilmez. Drive’daki kopyalar silinmez.', action: 'Bağlantıyı Kes', busy: 'Kesiliyor…', danger: true }
 }
+
+// Google refuses its consent page inside an app's web view (error disallowed_useragent,
+// developers.google.com/identity/protocols/oauth2/web-server): in the iOS app this note stands in for the connect buttons.
+const consentInAppNote = 'Bu adım bilgisayardaki tarayıcıdan yapılır.'
 
 export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
   const client = useQueryClient()
@@ -258,9 +263,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
               <button type="button" className={`ss-btn${saved.authorizationInvalid ? '' : ' is-primary'}`} disabled={busy !== null || dirty || !ready || !saved.enabled} title={!saved.enabled ? 'Önce otomatik gönderimi açıp kaydedin.' : undefined} onClick={() => void sendNow()}><SettingsIcon name="cloud" />{busy === 'run' ? 'İsteniyor…' : 'Şimdi Gönder'}</button>
               <button type="button" className="ss-btn" disabled={busy !== null} onClick={() => void testConnection()}><SettingsIcon name="info" />{busy === 'test' ? 'Deneniyor…' : 'Bağlantıyı Test Et'}</button>
               <button type="button" className="ss-btn" onClick={() => setRestoreOpen(true)}><SettingsIcon name="lock" />Yedeği Aç</button>
-              <button type="button" className={`ss-btn${saved.authorizationInvalid ? ' is-primary' : ''}`} disabled={busy !== null || dirty} onClick={() => openConfirm('connect')}><SettingsIcon name="reset" />{saved.authorizationInvalid ? 'Google ile Yeniden Bağlan' : 'Yeniden Bağlan'}</button>
+              {!isNativeApp() && <button type="button" className={`ss-btn${saved.authorizationInvalid ? ' is-primary' : ''}`} disabled={busy !== null || dirty} onClick={() => openConfirm('connect')}><SettingsIcon name="reset" />{saved.authorizationInvalid ? 'Google ile Yeniden Bağlan' : 'Yeniden Bağlan'}</button>}
               <button type="button" className="ss-btn is-danger" disabled={busy !== null} onClick={() => openConfirm('disconnect')}><SettingsIcon name="logout" />Bağlantıyı Kes</button>
             </div>
+            {isNativeApp() && <span className="ss-help">Yeniden Bağlan: {consentInAppNote}</span>}
             {actionResult ? <span role="status" className="ss-help ss-ob-result"><SettingsGlyph state={actionResult.kind} />{actionResult.message}</span>
               : dirty ? <span className="ss-help">Göndermek için önce değişiklikleri kaydedin.</span> : null}
           </section>
@@ -277,8 +283,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
               <div className="ss-ob-step-head"><span className="ss-tile is-sm"><SettingsIcon name="cloud" /></span><h3>Google Drive’a Bağlan</h3></div>
               <div className="ss-ob-step-body">
                 {clientDone ? summaryRow('client', 'Google İstemcisi', <span className="ss-tag is-ink"><SettingsGlyph state="done" />Kayıtlı</span>, clientFields) : clientFields}
-                <div className="ss-alert-row"><button type="button" className="ss-btn is-primary" disabled={busy !== null} onClick={() => void startSetup()}><SettingsIcon name="cloud" />Google Drive’a Bağlan</button></div>
-                <span className="ss-help">{keyDone || draft.ageRecipient.trim() ? 'Parolanızı onaylayınca ayarlar kaydedilir ve Google’ın izin sayfası açılır.' : 'Şifreleme anahtarı bu tarayıcıda üretilir ve özel anahtar dosyası inerken parolanız bir kez sorulur; ardından Google izin sayfası açılır.'}</span>
+                {isNativeApp() ? <span className="ss-help">{consentInAppNote}</span> : <>
+                  <div className="ss-alert-row"><button type="button" className="ss-btn is-primary" disabled={busy !== null} onClick={() => void startSetup()}><SettingsIcon name="cloud" />Google Drive’a Bağlan</button></div>
+                  <span className="ss-help">{keyDone || draft.ageRecipient.trim() ? 'Parolanızı onaylayınca ayarlar kaydedilir ve Google’ın izin sayfası açılır.' : 'Şifreleme anahtarı bu tarayıcıda üretilir ve özel anahtar dosyası inerken parolanız bir kez sorulur; ardından Google izin sayfası açılır.'}</span>
+                </>}
                 {setupError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{setupError}</span>}
               </div>
             </section>

@@ -14,6 +14,8 @@ import { formatMoney } from '../../../../shared/format-money'
 import { orderDetailQueryKey } from '../order-query-keys'
 import { Connection, Order, displayOrderNumber, orderDisplayShipment } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
+import { printPage } from '../../../../shared/native-windows'
+import { usePrint } from '../../use-print'
 import { type ProductImagePreview, type IntegrationFeedbackHandler, addressDataText } from './order-page-helpers'
 
 
@@ -38,6 +40,7 @@ export const invoiceInfoUploadHint = 'Faturayı başka bir yerde kestiyseniz Fat
 
 export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () => void }) {
   const detail = useQuery({ queryKey: orderDetailQueryKey(item.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${item.id}`, { signal }) })
+  const { print, printNotice } = usePrint()
   const order = detail.data
   const missing = (value: string | null | undefined) => value ? value : 'Bilgi gelmedi'
   return <RrModal crumb={
@@ -52,8 +55,9 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
     onClose
   }
     foot={
-    <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button></>
+    <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => void print(printPage)}><RrIcon name="print" />Yazdır</button></>
   }>
+    {printNotice}
     {detail.isLoading ? <RrLoading text="Fatura ve adres bilgileri yükleniyor…" /> : detail.isError || !order ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : <>
       <div className="rr-two-cards">
         <section className="rr-dsec">
@@ -127,6 +131,7 @@ export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { it
 export function InvoiceViewerModal({ item, onClose }: { item: Order; onClose: () => void }) {
   const invoiceId = item.invoiceId
   const detail = useQuery({ queryKey: queryKeys.invoiceViewer(invoiceId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getInvoicesById'>>(`/invoices/${invoiceId}`, { signal }), enabled: !!invoiceId })
+  const { print, printNotice } = usePrint()
   const invoice = detail.data
   const money = (value: number) => formatMoney(value, invoice?.currency ?? item.currency)
   return <RrModal crumb="Fatura"
@@ -144,9 +149,10 @@ export function InvoiceViewerModal({ item, onClose }: { item: Order; onClose: ()
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose}>Kapat</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!invoice} onClick={() => window.print()}><RrIcon name="print" />Yazdır</button>
+      <button type="button" className="rr-btn rr-primary" disabled={!invoice} onClick={() => void print(printPage)}><RrIcon name="print" />Yazdır</button>
     </>
   }>
+    {printNotice}
     {detail.isLoading ? <RrLoading text="Fatura yükleniyor…" /> : detail.isError || !invoice ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : <>
       <div className="rr-facts">
         <div><small>Durum</small><RrBadge label={titleTr(statusLabel(invoice.status))} /></div>

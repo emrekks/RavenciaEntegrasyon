@@ -23,7 +23,7 @@ describe('isNativeApp', () => {
 
 describe('nativeHas', () => {
   it('needs every method of every plugin of the feature', () => {
-    const files = { writeFile: method, deleteFile: method }
+    const files = { writeFile: method, deleteFile: method, rmdir: method }
     stubShell({ Filesystem: files })
     expect(nativeHas('saveFile')).toBe(false)
     stubShell({ Filesystem: { writeFile: method }, Share: { share: method } })

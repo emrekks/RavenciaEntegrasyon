@@ -47,10 +47,11 @@ describe('in the app', () => {
   const writeFile = vi.fn(async (_options: { path: string; data: string; directory: string }) => { steps.push('write'); return { uri } })
   const share = vi.fn(async (_options: { files: string[] }) => { steps.push('share'); return { activityType: '' } })
   const deleteFile = vi.fn(async (_options: { path: string; directory: string }) => { steps.push('delete') })
+  const rmdir = vi.fn(async (_options: { path: string; directory: string; recursive: boolean }) => { steps.push('rmdir') })
   beforeEach(() => {
     steps.length = 0
-    writeFile.mockClear(); share.mockClear(); deleteFile.mockClear()
-    const plugins = { Filesystem: { writeFile, deleteFile }, Share: { share } }
+    writeFile.mockClear(); share.mockClear(); deleteFile.mockClear(); rmdir.mockClear()
+    const plugins = { Filesystem: { writeFile, deleteFile, rmdir }, Share: { share } }
     vi.stubGlobal('Capacitor', { Plugins: plugins, isNativePlatform: () => true })
   })
 
@@ -70,9 +71,21 @@ describe('in the app', () => {
     await expect(saveFile(new Blob(['a']), 'x.csv')).rejects.toThrow(saveFailedMessage)
     expect(share).not.toHaveBeenCalled()
   })
+  it('leaves no part of the file behind when the write fails half-way', async () => {
+    writeFile.mockRejectedValueOnce(new Error('disk full'))
+    await saveFile(new Blob(['a']), 'x.csv').catch(() => undefined)
+    const { path } = writeFile.mock.calls[0][0]
+    expect(deleteFile).toHaveBeenCalledExactlyOnceWith({ path, directory: 'CACHE' })
+    expect(rmdir).toHaveBeenCalledExactlyOnceWith({ path: path.split('/')[0], directory: 'CACHE', recursive: true })
+  })
+  it('removes the folder of the save, also when the file was already gone', async () => {
+    deleteFile.mockRejectedValueOnce(new Error('no such file'))
+    await saveFile(new Blob(['a']), 'x.csv')
+    expect(rmdir).toHaveBeenCalledExactlyOnceWith({ path: writeFile.mock.calls[0][0].path.split('/')[0], directory: 'CACHE', recursive: true })
+  })
   it('deletes the written file only once the share is over', async () => {
     await saveFile(new Blob(['a']), 'x.csv')
-    expect(steps).toEqual(['write', 'share', 'delete'])
+    expect(steps).toEqual(['write', 'share', 'delete', 'rmdir'])
     expect(deleteFile).toHaveBeenCalledExactlyOnceWith({ path: writeFile.mock.calls[0][0].path, directory: 'CACHE' })
   })
   it('rejects in Turkish with the error of the share when the sheet is dismissed, and still deletes the file', async () => {
@@ -129,5 +142,17 @@ describe('every download goes through saveFile', () => {
       return /\.download\s*=(?!=)/.test(text) || /\bdownload=/.test(text) && /href=\{?["'`]data:/.test(text)
     })
     expect(found).toEqual(['shared/save-file.ts'])
+  })
+
+  // The browser downloads these by itself; in the app installNativeLinkHandling saves every link under /api/. A new one is
+  // added here only when its address starts with /api/.
+  it('the only download links are the known ones to server files', () => {
+    const found = sources.flatMap(path => (fs.readFileSync(new URL(path, srcRoot), 'utf8')
+      .match(/<a\s(?:=>|[^>])*?\sdownload(?=[\s=/>])/g) ?? []).map(() => path))
+    expect(found.sort()).toEqual([
+      'features/catalog/products/ProductTransferDialog.tsx',
+      'features/marketplace/orders/ShipmentPages.tsx',
+      'features/marketplace/orders/orders-page/OrderReferenceRow.tsx'
+    ])
   })
 })
