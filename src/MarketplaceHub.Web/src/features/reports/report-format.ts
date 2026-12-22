@@ -108,7 +108,7 @@ export type ReportCosts = {
     // Trendyol's "Yurtdışı Operasyon İade Bedeli" records dated in the period (they name no order).
     returnBilled?: number; returnBilledOrders?: number; returnOperationFees?: number; returnOperationRecords?: number } | null
   // The costs of the period's orders only: amount = orderLinked (their own records) + estimated (orders without one).
-  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number }>
+  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number; otherPlatforms?: number }>
   // The records of the period's dates tied to no order of the period (the previous payment day's service fee and
   // withholding tax, advertising): shown apart and taken off the net profit in a line of their own (never off an order's
   // profit); unlinkedTotal adds up the deductions (isCost).

@@ -109,6 +109,8 @@ Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipari�
 "İptal %"), Müşteriler, Coğrafya. Dönem ve Platform süzgeci tüm sekmelere uygulanır; **Hakediş dönemden bağımsızdır**.
 Önbellek: bugüne değen dönem 60 sn, kapanmış dönem 1 saate kadar (o günlerin kaydı değişirse hemen düşer)
 (`ReportCache.cs` › `OpenLifetime`; `ReportCache.cs` › `ClosedLifetime`).
+Dönem, süzgeç ya da sayfa değişince Sipariş Kârlılığı, Hakediş ve Stok'ta yeni yanıt gelene kadar önceki rakamlar soluk
+durur, ayrıntı ve sayfa düğmeleri kapalıdır; açık bir sipariş penceresi kendiliğinden kapanmaz (`stale.ts` › `staleArea`).
 
 **5.3.1 Raporlar › Genel Bakış (6 kart)**
 
@@ -160,6 +162,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
   ödemenin bütün paketlerine dağılır (`ReportFeeAllocation.cs` › `SplitAll`).
 - Trendyol cari hesabı hiç okunamadıysa hesap daraltılır: yalnız İade + "Tahmini Komisyon" düşülür; kargo, hizmet bedeli,
   stopaj, reklam, ceza düşülmez ve açıklamada yazılır.
+- **Trendyol Cari Hesap Kalemleri** tablosu yalnız Trendyol'un tutarlarını gösterir: öteki pazaryerlerinin tarifeden tahmin
+  edilen hizmet bedeli, stopaj ve ödeme komisyonu bu tabloya girmez, Masraf Kalemleri'nde durur (`SalesTables.tsx` › `statementRows`).
 - Masraf Kalemleri (halka) ile Kâr Köprüsü aynı rakamları kullanır; her kategori bir kez sayılır.
 - İki dönemden biri Trendyol cari hesabını okumuş, diğeri okumamışsa kârlar karşılaştırılmaz ("—").
 - **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026; önceki "tek adet bile eksikse gizli" kural kalktı):

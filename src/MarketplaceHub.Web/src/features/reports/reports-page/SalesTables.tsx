@@ -662,17 +662,21 @@ function StatementLines({ data }: { data: ReportSales }) {
 // One row per category of the statement: the period's orders' records and estimates beside what was charged in the
 // period but belongs to no order of it (taken off the profit in a line of its own).
 type CostLine = { category: string; label: string; isCost: boolean; amount: number; orderLinked: number; estimated: number; unlinked: number; records: number }
+// Trendyol's own part of each line: the other platforms' tariff estimates (otherPlatforms) are not on its statement.
 function statementRows(costs: ReportCosts): CostLine[] {
+  const own = (amount: number, other: number) => Math.round((amount - other) * 100) / 100
   const rows = new Map<string,
   CostLine>(costs.lines.map(line => [
     line.category,
-    { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: line.amount, orderLinked: line.orderLinked, estimated: line.estimated ?? 0, unlinked: 0, records: line.records }
+    { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: own(line.amount, line.otherPlatforms ?? 0),
+      orderLinked: line.orderLinked, estimated: own(line.estimated ?? 0, line.otherPlatforms ?? 0), unlinked: 0, records: line.records }
   ]))
   for (const line of costs.unlinked ?? []) {
     const row = rows.get(line.category) ?? { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: 0, orderLinked: 0, estimated: 0, unlinked: 0, records: 0 }
     rows.set(line.category, { ...row, unlinked: row.unlinked + line.amount, records: row.records + line.records })
   }
-  return [...rows.values()]
+  // A line only the other platforms have (their payment fee) is not Trendyol's.
+  return [...rows.values()].filter(row => row.amount || row.orderLinked || row.estimated || row.unlinked || row.records)
 }
 
 // The returned bucket's short name: "İade – Fatura Gerekmez" did not fit a strip cell or a table header (14 Nov 2026).

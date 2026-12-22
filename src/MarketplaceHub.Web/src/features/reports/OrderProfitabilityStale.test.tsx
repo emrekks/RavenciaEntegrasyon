@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // While another period, platform, search, order or page is read, the rows on screen are the previous list's: they read as
 // loading and none of them opens (review B13, 22 Dec 2026).
-const api = vi.hoisted(() => ({ hold: false, held: [] as Array<() => void>, empty: false }))
+const api = vi.hoisted(() => ({ hold: false, held: [] as Array<{ path: string; resolve: () => void; reject: (error: Error) => void }>, empty: false }))
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const order = (no: string) => ({ orderId: no, orderNumber: no, orderedAt: '2026-11-05T10:00:00Z', platformCode: 'TRENDYOL', storeName: 'Mağaza', microExport: false, storeFront: null,
@@ -13,7 +13,7 @@ vi.mock('../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(async (path: string) => {
     const december = path.includes('dateFrom=2026-12-01')
     const held = api.hold
-    if (held) await new Promise<void>(resolve => api.held.push(resolve))
+    if (held) await new Promise<void>((resolve, reject) => api.held.push({ path, resolve, reject }))
     const items = api.empty ? [] : [order(december ? 'ARALIK-1' : 'KASIM-1'), ...(path.includes('platforms=N11') ? [order('N11-1')] : [])]
     return { items, totalCount: items.length ? 120 : 0, page: 0, pageSize: 50, amount: 1000, profit: 300, missingCost: 0, profitAmount: 1000, profitOrders: 1, margin: 30, missingCargo: 0 }
   }) }
@@ -32,7 +32,7 @@ async function draw(from = '2026-11-01', platforms: string[] | null = null) {
   await act(async () => { root.render(<QueryClientProvider client={client}><OrderProfitability from={from} to="2026-12-31" platforms={platforms} /></QueryClientProvider>) })
   await settle()
 }
-const release = async () => { api.hold = false; await act(async () => { api.held.splice(0).forEach(resolve => resolve()) }); await settle() }
+const release = async () => { api.hold = false; await act(async () => { api.held.splice(0).forEach(request => request.resolve()) }); await settle() }
 const detail = () => host.querySelector<HTMLButtonElement>('.reports-order-detail')!
 const wrap = () => host.querySelector('.reports-table-wrap')!
 const summary = () => host.querySelector('.reports-order-summary')!
@@ -86,41 +86,72 @@ describe('OrderProfitability while another list is read', () => {
     expect(detail().disabled).toBe(false)
   })
 
-  it('does not say there are no orders about the previous period', async () => {
+  // The empty state stays where it is, dimmed: swapped for the loading mark the block jumped from 150 to 420 px and back.
+  it('keeps the empty state of the previous list in place, dimmed, while another is read', async () => {
     api.empty = true
     await draw()
-    expect(host.textContent).toContain('Sipariş Yok')
+    const empty = () => host.querySelector('.rv-empty-state')!
+    const first = empty()
+    expect(busy(first)).toBe(false)
     api.hold = true
     await draw('2026-12-01')
-    expect(host.textContent).not.toContain('Sipariş Yok')
+    expect(empty()).toBe(first)
+    expect(busy(empty())).toBe(true)
+    expect(host.querySelector('.reports-order-profit .rv-loading, .reports-order-profit [role="progressbar"]')).toBeNull()
     await release()
-    expect(host.textContent).toContain('Sipariş Yok')
+    expect(busy(empty())).toBe(false)
   })
 
-  it('closes a window whose order the new list does not hold', async () => {
+  it('switches the pager off while the rows are the previous list\'s', async () => {
+    await draw()
+    const pages = () => [...host.querySelectorAll<HTMLButtonElement>('.reports-order-pager button')]
+    expect(pages().some(item => !item.disabled)).toBe(true)
+    api.hold = true
+    await draw('2026-12-01')
+    expect(pages().length).toBeGreaterThan(0)
+    expect(pages().every(item => item.disabled)).toBe(true)
+    await release()
+    expect(pages().some(item => !item.disabled)).toBe(true)
+  })
+
+  it('shows the error, not the previous rows dimmed for ever, when the new list cannot be read', async () => {
+    await draw()
+    api.hold = true
+    await draw('2026-12-01')
+    api.hold = false
+    await act(async () => { api.held.splice(0).forEach(request => request.reject(new Error('Sunucuya ulaşılamadı.'))) })
+    await settle()
+    expect(host.textContent).not.toContain('KASIM-1')
+    expect(host.querySelector('.is-stale-data')).toBeNull()
+    expect(host.textContent).toContain('Sunucuya ulaşılamadı.')
+    await act(async () => { button('Şimdi Dene').click() })
+    await settle()
+    expect(host.querySelector('tbody')!.textContent).toContain('ARALIK-1')
+  })
+
+  it('shows only the last answer after quick filter changes, whatever order the answers come in', async () => {
+    await draw()
+    api.hold = true
+    await draw('2026-12-01')
+    await draw('2026-10-01', ['N11'])
+    expect(api.held).toHaveLength(2)
+    api.hold = false
+    await act(async () => { api.held[1].resolve() })
+    await settle()
+    expect(host.querySelector('tbody')!.textContent).toContain('N11-1')
+    await act(async () => { api.held[0].resolve() })
+    await settle()
+    expect(host.querySelector('tbody')!.textContent).toContain('N11-1')
+    expect(host.querySelector('tbody')!.textContent).not.toContain('ARALIK-1')
+    expect(busy(wrap())).toBe(false)
+  })
+
+  // A search applies 350 ms after typing: a row opened in between must not be taken away by the answer.
+  it('never closes a window the owner opened, even when the new list does not hold its order', async () => {
     await draw()
     await act(async () => { detail().click() })
-    expect(modal()!.textContent).toContain('KASIM-1')
     await draw('2026-12-01')
     expect(host.querySelector('tbody')!.textContent).toContain('ARALIK-1')
-    expect(modal()).toBeNull()
-  })
-
-  it('keeps a window whose order the new list still holds', async () => {
-    await draw()
-    await act(async () => { detail().click() })
-    await draw('2026-11-01', ['N11'])
-    expect(host.querySelector('tbody')!.textContent).toContain('N11-1')
-    expect(modal()!.textContent).toContain('KASIM-1')
-  })
-
-  it('keeps a window open when its own list is only read again and no longer holds the order', async () => {
-    await draw()
-    await act(async () => { detail().click() })
-    api.empty = true
-    await act(async () => { await client.invalidateQueries() })
-    await settle()
-    expect(host.textContent).toContain('Sipariş Yok')
     expect(modal()!.textContent).toContain('KASIM-1')
   })
 })

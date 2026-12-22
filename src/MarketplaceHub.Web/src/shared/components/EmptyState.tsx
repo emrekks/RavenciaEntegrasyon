@@ -4,8 +4,10 @@ import { UiIcon, type UiIconName } from './UiIcon'
 // The one empty state of the whole panel (lists, tables, charts, cards): an icon tile, a Title Case title, one muted
 // line and an optional action. Pages pass only the icon, title, text and action; size, spacing, colours and type live
 // in design-step2.css (.rv-empty-state). onClearFilters is the "Temizle" action.
-export function EmptyState({ title = 'Kayıt Bulunamadı', children, icon = 'box', action, onClearFilters, className }: { title?: string; children?: ReactNode; icon?: UiIconName; action?: ReactNode; onClearFilters?: () => void; className?: string }) {
-  return <div className={['rv-empty-state', className].filter(Boolean).join(' ')}>
+type EmptyStateProps = { title?: string; children?: ReactNode; icon?: UiIconName; action?: ReactNode; onClearFilters?: () => void; className?: string; 'aria-busy'?: boolean }
+
+export function EmptyState({ title = 'Kayıt Bulunamadı', children, icon = 'box', action, onClearFilters, className, 'aria-busy': busy }: EmptyStateProps) {
+  return <div className={['rv-empty-state', className].filter(Boolean).join(' ')} aria-busy={busy}>
     <span className="rv-empty-state-icon" aria-hidden="true"><UiIcon name={icon} /></span>
     <b>{title}</b>
     {children ? <span className="rv-empty-state-lead">{children}</span> : null}

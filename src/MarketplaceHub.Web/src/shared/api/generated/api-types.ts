@@ -4768,6 +4768,7 @@ export type ReportCostLineView = {
   records: number
   orderLinked: number
   estimated: number
+  otherPlatforms: number
 }
 
 export type ReportCostProductView = {

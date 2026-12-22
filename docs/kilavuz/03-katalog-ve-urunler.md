@@ -218,6 +218,7 @@ Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Exc
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
+Süzgeç ya da sayfa değişince yeni liste gelene kadar önceki satırlar soluk durur.
 
 - **Satır = model**: liste satırları modele göre gruplanır. Satırın küçük resmi aile galerisinin ilk görselidir (asla beden
   tablosu değil) (`product-group-image.ts` › `productGroupImage`).
@@ -555,6 +556,9 @@ Alan grupları "Zorunlu" / "İsteğe Bağlı"; durum Tamam / Değerleri Eksik / 
 **Panel Özelliği** seçicisinin grupları: "Ürün Bilgileri" (Model Kodu, Stok Kodu, Barkod, Ürün Adı), "Panel Seçenekleri",
 "Panel Özellikleri". Değer editöründe: **Yalnızca Eksikler**, **Birebir Eşle**, **Önerileri Getir**, **Hızlı Değer**, **Boş
 Değerleri Oluştur**, **Listeyi Yenile**, **Diğer Kategorilerde de Kullan**, **Onay Bekleyen Öneriler › Tümünü Onayla**.
+
+**Değer seçici** seçili değerde açılır; uzun listede seçili değer gösterilen ilk 300 satırın dışındaysa en üstte "Seçili
+Değer" başlığıyla durur, arama her değeri bulur (`ValuePicker.tsx` › `ValuePicker`).
 
 **Listede birden çok kez geçen ad** (N11 "Uzun Kol" ve "Uzun kol", Pazarama "MINT" ve "Mint", Hepsiburada "Pembe" ve sonu boşluklu
 "Pembe"): bu yüzden hiçbir değer boş bırakılmaz. **Tüm Değerleri Eşle**, **Aynı Adlıları Seç** (Eksikleri Gider'de de) ve **Birebir

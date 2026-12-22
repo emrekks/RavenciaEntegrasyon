@@ -191,7 +191,7 @@ internal static class ReportOrderProfit
     private static string RecordSource(bool share) => share ? "Trendyol faturasının bu siparişe hesaplanan payı" : "Trendyol cari hesabından";
 
     // A share weighed at the regular fee because the package's hand-over was not known.
-    private const string UnknownDayShare = "Trendyol faturasının bu siparişe hesaplanan payı; kargo günü bilinmediği için 10,99 ₺ + KDV üzerinden paylaştırıldı";
+    private const string UnknownDayShare = "Fatura payı; kargo günü bilinmeyen paket 10,99 ₺ + KDV";
 
     // What the estimate counted (ReportCosts.TrendyolServiceFee), package by package as TrendyolPlatformFee priced it.
     private static string EstimatedFeeSource(IReadOnlyList<TrendyolSameDay> packages, bool azerbaijan, bool abroad)
@@ -201,7 +201,7 @@ internal static class ReportOrderProfit
             {
                 TrendyolSameDay.SameDay => "Bugün Kargoda, aynı gün kargolandı: 4,99 ₺ + KDV",
                 TrendyolSameDay.Late => "Bugün Kargoda ama aynı gün kargolanmadı: 10,99 ₺ + KDV",
-                TrendyolSameDay.ShippingUnknown => "Kargo günü belli değil, 10,99 ₺ + KDV sayıldı; yalnız sipariş günü kargolanan paket 4,99 ₺ + KDV öder",
+                TrendyolSameDay.ShippingUnknown => "Kargo günü belli değil, 10,99 ₺ + KDV sayıldı",
                 _ => "Sipariş başına 10,99 ₺ + KDV"
             };
         var lower = azerbaijan ? 0 : packages.Count(package => package == TrendyolSameDay.SameDay);

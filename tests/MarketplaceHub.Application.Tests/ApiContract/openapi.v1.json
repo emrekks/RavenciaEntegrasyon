@@ -52052,7 +52052,8 @@
           "amount",
           "records",
           "orderLinked",
-          "estimated"
+          "estimated",
+          "otherPlatforms"
         ],
         "type": "object",
         "properties": {
@@ -52078,6 +52079,11 @@
             "format": "double"
           },
           "estimated": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "otherPlatforms": {
             "type": "number",
             "format": "double",
             "default": 0

@@ -302,8 +302,9 @@ public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, 
 // bills that same commission and is not added again); CARGO the lines of the cargo invoices. Amount = OrderLinked +
 // Estimated. OrderLinked: the records tied to an order of the period (Records counts them); Estimated: what was
 // estimated for the period's orders that have no record of the category (Trendyol's service fee and withholding tax,
-// which its statement never ties to an order; the other platforms' tariffs).
-public sealed record ReportCostLineView(string Category, string Label, bool IsCost, decimal Amount, int Records, decimal OrderLinked, decimal Estimated = 0m);
+// which its statement never ties to an order; the other platforms' tariffs). OtherPlatforms: the part of Amount, and so
+// of Estimated, that comes from those tariffs; the rest is Trendyol's own, the figure its statement table shows.
+public sealed record ReportCostLineView(string Category, string Label, bool IsCost, decimal Amount, int Records, decimal OrderLinked, decimal Estimated = 0m, decimal OtherPlatforms = 0m);
 
 // The commission of the period's orders, real where Trendyol settled it: Real over the orders with settlement records
 // (RealOrders), what the estimate said for those same orders, the estimate for every other order (all platforms), and

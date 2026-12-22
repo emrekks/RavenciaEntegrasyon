@@ -22,7 +22,7 @@ public sealed class TrendyolPlatformFeePostgreSqlTests(PostgreSqlTenantIsolation
     [
         ("SAME", TrendyolPlatformFeeTests.Snapshot(Ordered.AddHours(14), package: "PK-SAME"), 5.99m, "Bugün Kargoda, aynı gün kargolandı: 4,99 ₺ + KDV"),
         ("LATE", TrendyolPlatformFeeTests.Snapshot(Ordered.AddHours(38), package: "PK-LATE"), 13.19m, "Bugün Kargoda ama aynı gün kargolanmadı: 10,99 ₺ + KDV"),
-        ("UNKNOWN", TrendyolPlatformFeeTests.Snapshot(null, package: "PK-UNKNOWN"), 13.19m, "Kargo günü belli değil, 10,99 ₺ + KDV sayıldı; yalnız sipariş günü kargolanan paket 4,99 ₺ + KDV öder"),
+        ("UNKNOWN", TrendyolPlatformFeeTests.Snapshot(null, package: "PK-UNKNOWN"), 13.19m, "Kargo günü belli değil, 10,99 ₺ + KDV sayıldı"),
         ("PLAIN", "{}", 13.19m, "Sipariş başına 10,99 ₺ + KDV"),
         ("SPLIT", TrendyolPlatformFeeTests.Snapshot(Ordered.AddHours(14), package: "PK-SPLIT"), 19.18m, "1 paket 4,99 ₺ + KDV, 1 paket 10,99 ₺ + KDV; kargo günü belli olmayan paket 10,99 ₺ + KDV sayıldı")
     ];
@@ -73,7 +73,7 @@ public sealed class TrendyolPlatformFeePostgreSqlTests(PostgreSqlTenantIsolation
             }
             var after = await FeesAsync(tenant.Id);
             // The share of an order whose hand-over is not known says so.
-            Assert.All(Orders, order => Assert.Equal((order.Fee, false, order.Number is "UNKNOWN" or "SPLIT" ? $"{Share}; kargo günü bilinmediği için 10,99 ₺ + KDV üzerinden paylaştırıldı" : Share), after[order.Number]));
+            Assert.All(Orders, order => Assert.Equal((order.Fee, false, order.Number is "UNKNOWN" or "SPLIT" ? "Fatura payı; kargo günü bilinmeyen paket 10,99 ₺ + KDV" : Share), after[order.Number]));
             Assert.Equal((64.74m, 64.74m), await ReportTotalsAsync(tenant.Id, trendyol.Id));
             Assert.Equal(before["HB-1"], after["HB-1"]);
         }

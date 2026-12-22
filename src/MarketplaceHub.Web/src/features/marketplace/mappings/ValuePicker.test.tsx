@@ -72,4 +72,34 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
       expect(scrolled).toEqual(['Kadın Bluz', 'Kadın Bluz'])
     } finally { Element.prototype.scrollIntoView = before }
   })
+
+  // Hepsiburada Renk holds 17,254 values and the list draws 300 rows: the chosen one must not fall outside them.
+  it('has the chosen value in the list and scrolls to it on the first open, however far down the alphabet it is', () => {
+    const scrolled: Array<string | null> = []
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.textContent) }
+    try {
+      const many = pickerOptions(Array.from({ length: 20000 }, (_, index) => ({ externalId: String(index), name: 'Renk ' + String(index).padStart(5, '0') })))
+      const onChange = vi.fn()
+      for (const suggest of [undefined, () => [many[10]]]) {
+        scrolled.length = 0
+        const { host } = render(<ValuePicker value="15000" options={many} label="Renk" onChange={onChange} suggest={suggest} />)
+        click(host.querySelector<HTMLElement>('.vp-trigger')!)
+        const chosen = document.querySelector('[aria-selected="true"]')!
+        expect(chosen.textContent).toBe('Renk 15000')
+        expect(chosen.getAttribute('data-active')).toBe('true')
+        expect(scrolled).toEqual(['Renk 15000'])
+        expect(items()).toHaveLength(suggest ? 302 : 301)
+        expect(new Set(items().map(item => item.textContent)).size).toBe(items().length)
+        expect(document.querySelector('.vp-group')!.textContent).toBe('Seçili Değer')
+        expect(document.querySelector('.vp-list')!.textContent).toContain((suggest ? '19.698' : '19.699') + ' değer daha var')
+        const search = document.querySelector<HTMLInputElement>('.vp-menu input')!
+        act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '19999'); search.dispatchEvent(new Event('input', { bubbles: true })) })
+        expect(items().map(item => item.textContent)).toEqual(['Renk 19999'])
+        act(() => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+        expect(onChange).toHaveBeenLastCalledWith('19999')
+        cleanup()
+      }
+    } finally { Element.prototype.scrollIntoView = before }
+  })
 })

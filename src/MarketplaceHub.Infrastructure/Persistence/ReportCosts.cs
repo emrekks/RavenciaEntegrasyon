@@ -329,9 +329,9 @@ internal static class ReportCosts
                 var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
                 var cost = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, order.Back > 0 && order.Kept == 0m, desi, carriers.GetValueOrDefault(order.Order.Id));
                 var store = order.Order.ConnectionId;
-                Line(MarketplaceFinanceCategories.ServiceFee).Estimate(cost.ServiceFee);
-                Line(MarketplaceFinanceCategories.Stoppage).Estimate(cost.Stoppage);
-                Line(MarketplaceFinanceCategories.PaymentFee).Estimate(cost.PaymentFee);
+                Line(MarketplaceFinanceCategories.ServiceFee).EstimateFromTariff(cost.ServiceFee);
+                Line(MarketplaceFinanceCategories.Stoppage).EstimateFromTariff(cost.Stoppage);
+                Line(MarketplaceFinanceCategories.PaymentFee).EstimateFromTariff(cost.PaymentFee);
                 foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
                     if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
                 estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
@@ -397,7 +397,9 @@ internal static class ReportCosts
 
             var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
                 .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
-                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated)))
+                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated),
+                    // Rounded so that Amount - OtherPlatforms is Trendyol's figure to the kuruş.
+                    MoneyRounding.Round(lines[category].Amount) - MoneyRounding.Round(lines[category].Amount - lines[category].Tariff)))
                 .ToList();
             var unlinkedViews = MarketplaceFinanceCategories.All.Where(category => unlinked.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
                 .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(unlinked[category].Amount), unlinked[category].Records))
@@ -638,12 +640,20 @@ internal static class ReportCosts
         public decimal Amount;
         public decimal Linked;
         public decimal Estimated;
+        public decimal Tariff;
         public int Records;
 
         public void Estimate(decimal amount)
         {
             Amount += amount;
             Estimated += amount;
+        }
+
+        // An estimate from another platform's tariff (not Trendyol's).
+        public void EstimateFromTariff(decimal amount)
+        {
+            Estimate(amount);
+            Tariff += amount;
         }
 
         public void Add(decimal amount)

@@ -39,6 +39,7 @@ vi.mock('../../shared/api', () => {
       return { marked, unchanged: 0, skipped: 0 }
     }
     if (path === '/jobs/acknowledgements/clear') {
+      await server.hold
       let cleared = 0
       for (const item of server.jobs) if (ids().includes(item.id as string) && item.acknowledgedAt) { item.acknowledgedAt = null; item.acknowledgedBy = null; cleared++ }
       return { cleared }
@@ -85,6 +86,8 @@ const errorChip = () => container.querySelector('.jobs-reference-status-summary 
 const toast = () => document.querySelector('.app-toast')
 // The mark is put in the cache before the server answers, but the page draws it a timer turn after the click: waited for.
 const drawn = (check: () => void) => waitFor(() => { check(); return true })
+// Keeps the server from answering until release() is called: what the page shows meanwhile can only be the optimistic state.
+const holdServer = () => { let release = () => {}; server.hold = new Promise<void>(resolve => { release = resolve }); return release }
 const button = (scope: ParentNode, label: string) => [...scope.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === label)
 
 async function open(entry = '/jobs') {
@@ -118,8 +121,7 @@ describe('İşlem Takibi › Görüldü', () => {
     expect(rowOf('seen')!.querySelector('.jobs-ack-undo')!.getAttribute('aria-label')).toBe('Görüldü işaretini geri al')
     expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(false)
 
-    let answer = () => {}
-    server.hold = new Promise<void>(resolve => { answer = resolve })
+    const answer = holdServer()
     await act(async () => { rowOf('blocked')!.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
     // Before the server answers: the row and the count already changed.
     await drawn(() => expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(true))
@@ -145,9 +147,11 @@ describe('İşlem Takibi › Görüldü', () => {
 
   it('undoes from the row as well', async () => {
     await open()
+    const answer = holdServer()
     await act(async () => { rowOf('seen')!.querySelector<HTMLButtonElement>('.jobs-ack-undo')!.click() })
     await drawn(() => expect(rowOf('seen')!.classList.contains('is-seen')).toBe(false))
     expect(errorChip()).toContain('Hata 2')
+    await act(async () => { answer() })
     await settle()
     expect(server.calls).toContain('/jobs/acknowledgements/clear {"jobIds":["seen"]}')
     expect(errorChip()).not.toContain('görüldü')
@@ -193,9 +197,11 @@ describe('İşlem Takibi › Görüldü', () => {
     expect(errorChip()).toContain('Hata 1')
     expect(container.querySelector('.rr-pager-sum')!.textContent).toBe('1–2 / 2 kayıt')
 
-    // A mark made while the switch is on takes its row away at once.
+    // A mark made while the switch is on takes its row away at once, before the server answers.
+    const answer = holdServer()
     await act(async () => { rowOf('blocked')!.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
-    expect(rowOf('blocked')).toBeUndefined()
+    await drawn(() => expect(rowOf('blocked')).toBeUndefined())
+    await act(async () => { answer() })
     await settle()
   })
 

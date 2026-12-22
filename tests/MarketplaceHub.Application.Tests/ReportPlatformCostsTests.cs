@@ -280,6 +280,8 @@ public sealed class ReportPlatformCostsTests
         Assert.Equal(63.15m, costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.PaymentFee).Amount);
         // 1 % of Hepsiburada's VAT-free sale (500); none on Shopify.
         Assert.Equal(5m, costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.Stoppage).Amount);
+        // All of it from the other platforms' tariffs: none of it is on Trendyol's statement.
+        Assert.All(costs.Lines, line => Assert.Equal(line.Amount, line.OtherPlatforms));
         Assert.NotNull(costs.NetVat);
         Assert.Contains(ReportCosts.Notes(costs, input), note => note.Contains("Shopify", StringComparison.Ordinal));
     }
