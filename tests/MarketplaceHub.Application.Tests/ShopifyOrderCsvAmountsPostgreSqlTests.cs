@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Imports;
@@ -39,7 +40,7 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
                 Assert.Equal("TRY", stored.Currency);
                 Assert.Contains("Ankara", stored.InvoiceAddressSnapshotJson, StringComparison.Ordinal);
                 Assert.Contains("Ada Kaya", stored.CustomerSnapshotJson, StringComparison.Ordinal);
-                Assert.DoesNotContain("180", stored.CustomerSnapshotJson, StringComparison.Ordinal);
+                Assert.DoesNotContain("180", WithoutImportTime(stored.CustomerSnapshotJson), StringComparison.Ordinal);
                 Assert.DoesNotContain("USD", stored.CustomerSnapshotJson, StringComparison.Ordinal);
                 var storedLine = await db.OrderLines.AsNoTracking().SingleAsync(x => x.OrderId == order.Id);
                 Assert.Equal(("SKU-1", "Elbise"), (storedLine.Sku, storedLine.TitleSnapshot));
@@ -99,7 +100,7 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
             {
                 var stored = await db.Orders.SingleAsync(x => x.Id == order.Id);
                 var storedLine = await db.OrderLines.SingleAsync(x => x.OrderId == order.Id);
-                Assert.DoesNotContain("180", stored.CustomerSnapshotJson + storedLine.SourceSnapshotJson, StringComparison.Ordinal);
+                Assert.DoesNotContain("180", WithoutImportTime(stored.CustomerSnapshotJson) + WithoutImportTime(storedLine.SourceSnapshotJson), StringComparison.Ordinal);
                 if (leftover)
                 {
                     stored.CustomerSnapshotJson = """{"customerName":"Ada Kaya","shopifyCsvImport":{"source":"SHOPIFY_CSV","grossTotal":180,"netTotal":180,"discountAmount":0,"currency":"TRY"}}""";
@@ -186,6 +187,14 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
             Assert.Equal((110m, 10m, 100m, 110m), await AmountsAsync(order));
         }
         finally { await DeleteAsync(order.TenantId); }
+    }
+
+    // The import marker's time has seven digits of a second, so by chance it can hold the digits of an amount looked for.
+    private static string WithoutImportTime(string? json)
+    {
+        var root = JsonNode.Parse(json ?? "{}")!.AsObject();
+        if (root["shopifyCsvImport"] is JsonObject marker) Assert.True(marker.Remove("importedAt"));
+        return root.ToJsonString();
     }
 
     private async Task<(Order Order, OrderLine Line)> SeedAsync(bool invoiced, bool amounts = true)

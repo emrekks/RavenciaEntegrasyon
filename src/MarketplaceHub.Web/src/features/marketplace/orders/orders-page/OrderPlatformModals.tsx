@@ -247,7 +247,8 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
 
   return <RrModal crumb="Shopify"
     title="Shopify Siparişlerini Aktar"
-    hint="Shopify’dan indirdiğiniz sipariş CSV dosyasını (en fazla 10 MiB) seçin; satırlar sipariş numarasıyla mevcut siparişlere eşlenir. Tutar, alıcı/adres ve ürün satırı bilgileri aktarılır, faturalanmış siparişte yalnız alıcı ve adres; durum, miktar ve kargo bilgisi korunur, yeni sipariş açılmaz."
+    hint={'Shopify’dan indirdiğiniz sipariş CSV dosyasını (en fazla 10 MiB) seçin; satırlar sipariş numarasıyla mevcut siparişlere eşlenir. '
+      + 'Tutar, alıcı/adres ve ürün satırı bilgileri aktarılır, faturalanmış siparişte yalnız alıcı ve adres; durum, miktar ve kargo bilgisi korunur, yeni sipariş açılmaz.'}
     size="md"
     locked={
     upload.isPending

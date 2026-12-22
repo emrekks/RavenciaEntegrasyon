@@ -305,13 +305,17 @@ export function connectionStatusLabel(status: string | null | undefined): string
 // set up by hand at Hepsiburada and stays as it is.
 export function disconnectDialogDescription(platformCode: string): string {
   const platform = platformCode.trim().toUpperCase()
+  const stops = 'Bağlantı pasife alınır ve veri akışı durur.'
+  const catchesUp = 'Bağlantı aktifleşince panel aradaki siparişleri okur.'
   if (platform === 'TRENDYOL')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Dış yazma açıksa açık webhook Trendyol’da da pasife alınır ve bağlantı yeniden aktifleşince kendiliğinden açılır; kapalıysa Trendyol’da açık kalır, gelen bildirimler işlenmez. Bağlantı aktifleşince panel aradaki siparişleri okur.'
+    return `${stops} Dış yazma açıksa açık webhook Trendyol’da da pasife alınır ve bağlantı yeniden aktifleşince kendiliğinden açılır; `
+      + `kapalıysa Trendyol’da açık kalır, gelen bildirimler işlenmez. ${catchesUp}`
   if (platform === 'SHOPIFY')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Dış yazma açıksa webhook abonelikleri Shopify’dan silinir (Shopify’da pasif durum yok) ve bağlantı yeniden aktifleşince kendiliğinden kurulur; kapalıysa Shopify’da kalır, gelen bildirimler işlenmez. Bağlantı aktifleşince panel aradaki siparişleri okur.'
+    return `${stops} Dış yazma açıksa webhook abonelikleri Shopify’dan silinir (Shopify’da pasif durum yok) ve bağlantı yeniden aktifleşince `
+      + `kendiliğinden kurulur; kapalıysa Shopify’da kalır, gelen bildirimler işlenmez. ${catchesUp}`
   if (platform === 'HEPSIBURADA')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Hepsiburada webhook’u elle tanımlandığı için kapatılmaz; gelen bildirimler bağlantı yeniden aktifleşene dek işlenmez.'
-  return 'Bağlantı pasife alınır ve veri akışı durur.'
+    return `${stops} Hepsiburada webhook’u elle tanımlandığı için kapatılmaz; gelen bildirimler bağlantı yeniden aktifleşene dek işlenmez.`
+  return stops
 }
 
 // The message after Pasife Al or activation. The title follows what the server answers: the connection's own state, and in
