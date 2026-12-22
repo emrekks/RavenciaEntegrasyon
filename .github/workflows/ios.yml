@@ -87,9 +87,10 @@ jobs:
             exit 1
           fi
 
-      # A printed document, the lock cover and the status bar over a light page (the app argument stands for the saved setting).
-      - name: Print sheet, lock cover and light theme
-        timeout-minutes: 5
+      # A printed document, the lock cover and the status bar over a light page (the app argument stands for the saved setting), then the
+      # top of a scrolled page in both themes, the light one also on a phone set to dark: iOS fades it into the scroll view's background.
+      - name: Print sheet, lock cover, light theme and scrolled pages
+        timeout-minutes: 10
         env:
           UDID: ${{ steps.device.outputs.udid }}
         run: |
@@ -98,6 +99,13 @@ jobs:
           SIMCTL_CHILD_PANEL_SCRIPT="Capacitor.Plugins.RavenciaShell.printHtml({ html: '<h1>Etiket</h1><svg width=\"200\" height=\"80\"><rect width=\"200\" height=\"80\"/></svg><img src=\"https://panel.ravencia.com/favicon-32.png\" alt=\"Uzak görsel\">' })" relaunch print
           relaunch lock -AppLockEnabled YES
           SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== 'light') { localStorage.setItem('ravencia.visualTheme', 'light'); location.reload() }" relaunch light
+          scrolled() {
+            SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== '$1') { localStorage.setItem('ravencia.visualTheme', '$1'); location.reload() } else setTimeout(() => { document.activeElement?.blur(); document.body.style.paddingBottom = '150vh'; scrollTo(0, 330); console.log('Scrolled to ' + scrollY) }, 9000)" relaunch "$2"
+          }
+          scrolled light scrolled-light
+          xcrun simctl ui "$UDID" appearance dark
+          scrolled light scrolled-light-dark-phone
+          scrolled dark scrolled-dark
 
       - name: Upload the screenshots
         if: always()
