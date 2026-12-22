@@ -1,41 +1,52 @@
 #!/usr/bin/env bash
 # Builds the app for the booted iPhone simulator, starts it fresh and saves screenshots (.github/workflows/ios.yml, macOS only):
 #   RAVENCIA_PANEL_URL=<address> bash scripts/simulator-screenshots.sh <simulator udid> <output folder> <page name> [<log line to wait for>]
-# Saves <page name>-launch.png right after the start and <page name>.png once a page has loaded after the given log line.
+# Saves <page name>-launch.png right after the start and <page name>.png once a page has loaded after the given log line, with the
+# build output and the app's log beside them.
 set -Eeuo pipefail
 
 device="$1" out="$2" name="$3" expected="${4:-}"
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 mkdir -p "$out"
+log="$out/$name.log" build_log="$out/$name-build.log"
+
+fail() {
+  echo "$1" >&2
+  tail -n 80 "$2" >&2
+  xcrun simctl io "$device" screenshot "$out/$name-failed.png" || true
+  exit 1
+}
 
 npx cap sync ios
-xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO
+echo "Building; the output is in $build_log"
+xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO \
+  > "$build_log" 2>&1 || fail "The build failed:" "$build_log"
 
+echo "Installing"
 xcrun simctl uninstall "$device" com.ravencia.panel || true
 xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimulator/App.app
 
 # Debug builds print Capacitor's log to the console; "WebView loaded" is written when a page has finished loading.
-log="$out/$name.log"
+echo "Starting"
 : > "$log"
-xcrun simctl launch --console-pty "$device" com.ravencia.panel > "$log" 2>&1 &
-console=$!
-trap 'kill "$console" 2>/dev/null || true' EXIT
-until grep -q "Loading app at" "$log"; do
-  kill -0 "$console" 2>/dev/null || { echo "The app did not start:" >&2; cat "$log" >&2; exit 1; }
-  sleep 0.2
-done
-xcrun simctl io "$device" screenshot "$out/$name-launch.png"
+xcrun simctl launch --console-pty "$device" com.ravencia.panel < /dev/null > "$log" 2>&1 &
+trap 'kill %1 2>/dev/null || true' EXIT
 
-for _ in $(seq 1 60); do
-  if awk -v expected="$expected" 'index($0, expected) { seen = 1 } seen && /WebView loaded/ { found = 1 } END { exit !found }' "$log"; then
-    sleep 8 # the page draws itself after its load event
-    xcrun simctl io "$device" screenshot "$out/$name.png"
-    exit 0
-  fi
-  sleep 1
-done
-xcrun simctl io "$device" screenshot "$out/$name-timeout.png"
-echo "No page loaded within a minute:" >&2
-cat "$log" >&2
-exit 1
+# True once the log has a line with $1 and, after it, one with $2.
+logged() {
+  awk -v first="$1" -v then="$2" 'index($0, first) { seen = 1 } seen && index($0, then) { found = 1 } END { exit !found }' "$log"
+}
+wait_for() {
+  for _ in $(seq 1 "$3"); do
+    if logged "$1" "$2"; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+
+wait_for "" "Loading app at" 240 || fail "The app did not start within two minutes:" "$log"
+xcrun simctl io "$device" screenshot "$out/$name-launch.png"
+wait_for "$expected" "WebView loaded" 180 || fail "No page loaded within a minute and a half:" "$log"
+sleep 8 # the page draws itself after its load event
+xcrun simctl io "$device" screenshot "$out/$name.png"

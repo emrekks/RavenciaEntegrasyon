@@ -48,6 +48,7 @@ jobs:
 
       - name: Boot an iPhone simulator
         id: device
+        timeout-minutes: 10
         run: |
           set -Eeuo pipefail
           xcodebuild -version
@@ -57,12 +58,14 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Open the panel
+        timeout-minutes: 20
         env:
           UDID: ${{ steps.device.outputs.udid }}
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
 
       # .invalid never resolves (RFC 2606), so the app shows its own page.
       - name: Open the app without a connection
+        timeout-minutes: 10
         env:
           UDID: ${{ steps.device.outputs.udid }}
           RAVENCIA_PANEL_URL: https://panel.invalid
@@ -70,7 +73,8 @@ jobs:
 
       # TEMPORARY: proves the plugin calls and the external-link default in the simulator.
       - name: Probe the plugins
-        if: always()
+        timeout-minutes: 15
+        if: ${{ !cancelled() }}
         env:
           UDID: ${{ steps.device.outputs.udid }}
         run: |
