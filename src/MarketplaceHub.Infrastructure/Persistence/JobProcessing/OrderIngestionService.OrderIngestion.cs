@@ -17,6 +17,7 @@ internal sealed partial class OrderIngestionService
         public Dictionary<Guid, HashSet<string>> EventIdsByOrder { get; } = [];
         public Dictionary<string, PackageLineAllocation> AllocationsByKey { get; } = new(StringComparer.Ordinal);
         public OrderLineVariantCandidates VariantCandidates { get; set; } = OrderLineVariantCandidates.Empty;
+        public IReadOnlyDictionary<string, OperationalIssue>? OpenPageRefusals { get; set; }
         public List<(OrderLine Line, DateTimeOffset ModifiedAt)> ReservationSources { get; } = [];
         // Lines read before that found their variant only now (OrderLineLateMatchStockPolicy).
         public List<OrderLine> LateMatchedLines { get; } = [];
@@ -128,6 +129,7 @@ internal sealed partial class OrderIngestionService
         }
 
         batch.VariantCandidates = await LoadOrderLineVariantCandidates(tenantId, connectionId, OrderLineCodesOf(platformCode, remotes.SelectMany(x => x.Lines)), cancellationToken);
+        batch.OpenPageRefusals = await refusalNotes.OpenPageRefusalsAsync(tenantId, connectionId, platformCode, mergedRemotes, cancellationToken);
         foreach (var remote in mergedRemotes) await UpsertOrder(tenantId, connectionId, remote, cancellationToken, batch, saveChanges: false, persistFinancialObservations: isShopify);
         await AdoptLateMatchedLineStock(tenantId, connectionId, batch.LateMatchedLines, cancellationToken);
         await OrderLineCostSnapshot.TakeAsync(db, tenantId, batch.CostSnapshotLines, cancellationToken);
@@ -218,6 +220,7 @@ internal sealed partial class OrderIngestionService
             if (saveChanges) await droppedLinks.SaveOrderReadAsync(cancellationToken);
             return outcome;
         }
+        await refusalNotes.ClosePageRefusalsAsync(tenantId, connectionId, upsert.PlatformCode, remote, batch?.OpenPageRefusals, cancellationToken);
         await RepairReviewedPackages(upsert, cancellationToken);
         await ProjectOrderHeader(upsert, persistFinancialObservations, cancellationToken);
         await LoadOrderProjection(upsert, cancellationToken);
@@ -435,7 +438,7 @@ internal sealed partial class OrderIngestionService
         if (order.StoreFrontCode is null && !string.IsNullOrWhiteSpace(remote.StoreFrontCode)) order.StoreFrontCode = remote.StoreFrontCode;
         var isNewOrder = db.Entry(order).State == EntityState.Added;
         upsert.IsNewOrder = isNewOrder;
-        if (isNewOrder) await ResolveOrderRefusalsAsync(tenantId, connectionId, remote, cancellationToken);
+        if (isNewOrder) await refusalNotes.ResolveForNewOrderAsync(tenantId, connectionId, remote, cancellationToken);
         upsert.PreviousAmounts = (order.GrossAmount, order.DiscountAmount, order.NetAmount);
         if (orderIsFresh)
         {

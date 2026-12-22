@@ -61,8 +61,12 @@ sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, s
 - **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez.
   Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
 - **Okunamayan tutar**: Shopify'dan gelen toplam, indirim ya da iade tutarı okunamıyorsa sipariş 0 yazılarak alınmaz; reddedilir,
-  uyarıda adı geçer ve numarasıyla yeniden okunur. Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
+  uyarıda adı geçer ve numarasıyla yeniden okunur. Uyarı ve Okunamayan Siparişler hangi tutarın okunamadığını yazar
+  (`OrderQuarantineContracts.cs` › `Reason`). Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
   olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
+- **Okuma sayfasında reddedilen sipariş** (her pazaryeri): sorun kaydı, siparişi ya da paketi yeniden alan ilk okumayla kendiliğinden
+  kapanır; panelde zaten olan sipariş için de. İade talebinden kurulan sipariş ve Hepsiburada'nın satırsız paket durumu bu
+  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`).
 
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._
