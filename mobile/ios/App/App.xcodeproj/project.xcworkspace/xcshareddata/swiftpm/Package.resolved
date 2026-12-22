@@ -1,0 +1,24 @@
+{
+  "originHash" : "7e15ca694733bbfeb8d84bf718e818943d9da224dbb478439c824df68005d225",
+  "pins" : [
+    {
+      "identity" : "ion-ios-filesystem",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ionic-team/ion-ios-filesystem.git",
+      "state" : {
+        "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
+        "version" : "2.0.1"
+      }
+    },
+    {
+      "identity" : "osbarcodelib-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/OutSystems/OSBarcodeLib-iOS.git",
+      "state" : {
+        "revision" : "e842717f8dc0080c47e95f0558c9b3c699f1086b",
+        "version" : "3.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

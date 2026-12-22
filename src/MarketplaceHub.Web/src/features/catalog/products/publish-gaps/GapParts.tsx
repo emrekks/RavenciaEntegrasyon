@@ -18,13 +18,14 @@ export function GapNote({ store, tone, children }: { store?: string; tone: 'erro
 export type ModelPictures = { of: (model: GapModel) => string | null; title: (model: GapModel) => string; open: (image: LightboxImage) => void }
 
 // A link to the picture (a new tab with the middle button), which opens the preview when pressed. Not a <button>: inside the window
-// the shell's plain-button rule (design-system.css, unlayered) would pad it into a 36 px control.
+// the shell's plain-button rule (design-system.css, unlayered) would pad it into a 36 px control. data-opens-in-page keeps the iOS
+// app's link handler (shared/native-windows.ts) off it.
 export function ModelThumb({ model, pictures }: { model: GapModel; pictures: ModelPictures }) {
   const url = pictures.of(model)
   const title = pictures.title(model)
   const alt = `${model.code} ${title}`.trim()
   if (!url) return <span className="pg-thumb"><RrThumb src={null} frame={28} alt={alt} /></span>
-  return <a className="pg-thumb" href={url} target="_blank" rel="noreferrer" aria-label={`${alt} görselini büyüt`} title="Görseli büyüt"
+  return <a className="pg-thumb" href={url} data-opens-in-page target="_blank" rel="noreferrer" aria-label={`${alt} görselini büyüt`} title="Görseli büyüt"
     onClick={event => { event.preventDefault(); pictures.open({ url, title: title || model.code, modelCode: model.code }) }}><RrThumb src={url} frame={28} alt={alt} /></a>
 }
 

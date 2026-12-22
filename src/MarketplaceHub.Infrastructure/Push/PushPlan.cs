@@ -1,0 +1,58 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+
+namespace MarketplaceHub.Infrastructure.Push;
+
+// A phone that may be told, with what decides which notices it gets.
+internal sealed record PushRecipient(Guid DeviceId, Guid UserId, string DeviceToken, string Environment, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, MembershipRole Role, IReadOnlyDictionary<string, bool> Switches)
+{
+    // The bell shows the notices of unreadable orders to these roles only (PanelNotificationService.NewOrdersAsync).
+    public bool Elevated => Role is MembershipRole.Owner or MembershipRole.Administrator;
+
+    public bool Wants(string kind, Guid? noticeUserId) =>
+        (noticeUserId is null || noticeUserId == UserId)
+        && PushKinds.All.FirstOrDefault(entry => entry.Code == kind) is { } known
+        && (Elevated || !known.ElevatedOnly)
+        && Switches.GetValueOrDefault(kind, known.DefaultOn);
+}
+
+internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? PlatformCode, string? StoreName, string? Href, PushCount Count, DateTimeOffset CreatedAt);
+
+internal sealed record PlannedPush(Guid NotificationId, string Kind, string Body, string Href);
+
+// Which pushes one phone gets for the notices of one pass. A burst rings once: more than three notices of one kind and store are told
+// as one with their total, and what is left over ten pushes as one more.
+internal static class PushPlan
+{
+    internal const int SameKindLimit = 3;
+    internal const int DeviceLimit = 10;
+    internal const string ManyHref = "/jobs?sekme=bildirimler";
+
+    internal static IReadOnlyList<PlannedPush> For(PushRecipient recipient, IEnumerable<PushNotice> notices)
+    {
+        var planned = new List<(PlannedPush Push, DateTimeOffset At, int Notices)>();
+        foreach (var group in notices.Where(notice => notice.CreatedAt > recipient.CreatedAt && recipient.Wants(notice.Kind, notice.UserId))
+            .GroupBy(notice => (notice.Kind, notice.PlatformCode, notice.StoreName)))
+        {
+            var rows = group.OrderByDescending(notice => notice.CreatedAt).ThenByDescending(notice => notice.Id).ToList();
+            if (rows.Count > SameKindLimit) planned.Add((One(rows[0], PushCount.Sum([.. rows.Select(row => row.Count)]), ListHref(group.Key.Kind)), rows[0].CreatedAt, rows.Count));
+            else planned.AddRange(rows.Select(row => (One(row, row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind)), row.CreatedAt, 1)));
+        }
+        var ordered = planned.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
+        if (ordered.Count <= DeviceLimit) return [.. ordered.Select(entry => entry.Push)];
+        var rest = ordered.Skip(DeviceLimit).ToList();
+        return [.. ordered.Take(DeviceLimit).Select(entry => entry.Push), rest[0].Push with { Body = PushText.ManyBody(rest.Sum(entry => entry.Notices)), Href = ManyHref }];
+    }
+
+    private static PlannedPush One(PushNotice notice, PushCount count, string href) => new(notice.Id, notice.Kind, PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, count), href);
+
+    // The page that lists a kind's records.
+    private static string ListHref(string kind) => kind switch
+    {
+        PushKinds.NewOrders => NewOrderNoticePolicy.NewTabHref,
+        PushKinds.CancelledOrders => CancelledOrderNoticePolicy.CancelledTabHref,
+        PushKinds.InvoiceErrors => "/invoices",
+        PushKinds.OrderQuarantine => OrderQuarantinePolicy.Href,
+        _ => JobFailureAlertPolicy.SummaryHref
+    };
+}

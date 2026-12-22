@@ -9,6 +9,7 @@ import { isStaleMappingError, mappingSaveErrorMessage, refreshLocalBrands, refre
 import { brandMappingImportMessage, importBrandMappingItems, type BrandImportFailure } from '../brand-mapping-import'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { MessageToast } from '../../../../shared/components/NoticeToast'
+import { saveText } from '../../../../shared/save-file'
 import { mappingStatusLabel } from '../../../../shared/status-labels'
 import { platformLogoClass, platformLogoSource } from '../../../../shared/platform-logos'
 import { MappingPlatformTab } from '../MappingPlatformTab'
@@ -175,14 +176,7 @@ export function BrandMappingPage() {
     setBrandTransferBusy(true)
     try {
       const bundle: BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), brands: activeLocalBrands, mappings: savedBrandMappings }
-      const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' }))
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = 'ravencia-marka-eslestirme-yedegi.json'
-      anchor.rel = 'noopener'
-      document.body.appendChild(anchor)
-      anchor.click()
-      window.setTimeout(() => { anchor.remove(); URL.revokeObjectURL(url) }, 1000)
+      await saveText(JSON.stringify(bundle, null, 2), 'ravencia-marka-eslestirme-yedegi.json', 'application/json;charset=utf-8')
       setNotice(`${bundle.brands.length} marka ve ${bundle.mappings.length} marka eşleştirmesi dışa aktarıldı.`, 'success')
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setBrandTransferBusy(false) }
   }

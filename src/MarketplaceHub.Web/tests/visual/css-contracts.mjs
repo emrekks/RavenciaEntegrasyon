@@ -15,7 +15,7 @@ import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
-import { settle } from './settle.mjs'
+import { readWaitingPanels, settle } from './settle.mjs'
 import { moreContracts } from './css-contracts-more.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
@@ -221,6 +221,7 @@ const contracts = [
         if (band && right > 4.5) found.push(`1025-1279 px arasında hücre sağ boşluğu ${right} px (sıkı 4 px kuralı kazanmıyor)`)
         if (!band && right < 11.5) found.push(`geniş ekranda hücre sağ boşluğu ${right} px (tablonun kendi 12 px kuralı)`)
         const value = document.querySelector('.rr-mxt .rr-mx')
+        if (!value) found.push('tabloda mağaza satırı yok (yükleniyor ya da boş hali ölçülüyor)')
         if (band && value && getComputedStyle(value).whiteSpace !== 'normal') found.push('1025-1279 px arasında değerler ikinci satıra geçemiyor')
         return { found, data: { width } }
       }, state)
@@ -587,6 +588,7 @@ async function open(state) {
   await page.locator(`html[data-theme="${theme}"]`).waitFor({ timeout: 5000 }).catch(() => undefined)
   await page.locator(state.ready).first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
+  await readWaitingPanels(page)
   await settle(page)
   return { context, page }
 }

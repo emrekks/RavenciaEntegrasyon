@@ -345,6 +345,9 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // The phones that receive push notifications: gone when the app did not register for PushDeviceStore.Retention.
+    public Task<int> PurgePushDevicesAsync(CancellationToken cancellationToken) => PushDeviceStore.PurgeAsync(db, timeProvider.GetUtcNow(), cancellationToken);
+
     // The notification center keeps a notification for a week after it was raised (PanelNotificationPolicy.Retention),
     // dismissed from the bell or not; then it is removed for good.
     public async Task<int> PurgePanelNotificationsAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)

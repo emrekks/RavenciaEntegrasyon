@@ -51,3 +51,6 @@ src/MarketplaceHub.Web/tests
 # Mutation testing (Stryker.NET): a local tool, its config and reports; the build stage copies tests/ only to restore.
 tests/mutation
 **/StrykerOutput
+
+# The iOS app is built on GitHub's macOS runner (.github/workflows/ios.yml), never in an image.
+mobile/

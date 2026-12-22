@@ -71,7 +71,7 @@ export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorM
   const restoreAfterSnapshot = useRef<PendingCreateMedia<PendingProductMediaFile> | null>(null)
   const captureBaseline = useEffectEvent(() => {
     // A copy, as the text snapshot it replaced was: a later change to the form's objects never moves the baseline.
-    takeBaseline(JSON.parse(JSON.stringify(currentDirtyFields)) as DirtyFields)
+    takeBaseline(JSON.parse(JSON.stringify(currentDirtyFields)) as DirtyFields, baselineRequest)
     const restore = restoreAfterSnapshot.current
     if (!restore) return
     restoreAfterSnapshot.current = null

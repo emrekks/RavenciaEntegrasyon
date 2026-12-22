@@ -7,7 +7,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
-import { appFontFaces, appFontProblem } from './settle.mjs'
+import { appFontFaces, appFontProblem, readWaitingPanels } from './settle.mjs'
 import { missingFixtureReporter } from './fixture-coverage.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
@@ -40,6 +40,7 @@ async function worker() {
       await page.goto(server.origin + path)
       await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
       await page.waitForLoadState('networkidle').catch(() => undefined)
+      await readWaitingPanels(page)
       await page.waitForTimeout(600)
       await page.evaluate(() => document.fonts.ready)
       const fontProblem = appFontProblem(await page.evaluate(appFontFaces))
