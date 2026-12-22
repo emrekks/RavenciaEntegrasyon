@@ -43,6 +43,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   its ancestor, waits for Deploy, then runs the live image check.
 - Ship runs that wait together go to `main` as one train automatically (one Validate, one push, one Deploy;
   `.github/ship/train.sh`, up to `SHIP_TRAIN_MAX`, default 10), so never hand-build a train branch; `SHIP_TRAIN=0` ships alone.
+  While it validates, the train pauses (cancels) the still-running branch Validates of the ships it carries, and starts them
+  again if it turns red or starts a late round. A `cancelled` branch Validate of a waiting ship is therefore normal: do not
+  rerun it and do not ship again. `SHIP_TRAIN_PAUSE=0` (repository variable) switches it off.
 - `SHIP_LOCAL=1` (also the automatic fallback when `gh` cannot dispatch) ships from this computer, still taking the same
   GitHub queue before `main`. Use it only when a Ship run stopped on a conflict only in generated files.
 - Commit messages in English, no attribution lines.
