@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // read as "price never sent", so the retry pass and the nightly run held its price as a first-ever one and asked the owner to
 // approve a price he had approved by publishing (live: Pazarama 105, Hepsiburada 253, Trendyol 77 offers).
 // When the marketplace answers such a variant live, the values of that very create job are written where every send writes them:
-// channel_offers.LastSent* with the price mark, and the offer's model row (OfferWriteModel.RecordCreatedAsync).
+// channel_offers.LastSent* with the price mark, and the offer's model row (OfferWriteCreated.RecordAsync).
 // Recorded only when all of it is known, else nothing is and the price stays held as before:
 // - the create job of exactly this publication (its payload hash) carried a price for the variant, and the marketplace accepted it:
 //   the job's answer named the variant accepted, or (Pazarama: a finished batch names no accepted code) the approval read itself
@@ -106,7 +106,7 @@ internal static class CreatedOfferPrices
         // would leave a price that reads as sent and is held all the same, with nothing left to complete it.
         var transaction = db.Database.CurrentTransaction ?? throw new InvalidOperationException("CreatedOfferPrices records inside the approval's transaction.");
         await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
-        var recorded = new List<OfferWriteModel.CreatedSend>();
+        var recorded = new List<OfferWriteCreated.CreatedSend>();
         foreach (var offer in offers)
         {
             if (pricedSince.Contains(offer.Id) || !PriceInventoryComposer.IsTry(offer) || !variants.TryGetValue(offer.VariantId, out var variant)
@@ -141,7 +141,7 @@ internal static class CreatedOfferPrices
                     .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
             if (written == 1) recorded.Add(new(offer.Id, code, values.Sale, recordedList, first ? values.Quantity : null));
         }
-        if (recorded.Count > 0 && !await OfferWriteModel.Of(db).RecordCreatedAsync(db, tenantId, job.Id, recorded, submittedAt, cancellationToken))
+        if (recorded.Count > 0 && !await OfferWriteCreated.RecordAsync(OfferWriteModel.Of(db), db, tenantId, job.Id, recorded, submittedAt, cancellationToken))
         {
             await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None);
             return 0;
@@ -170,9 +170,10 @@ internal static class CreatedOfferPrices
     // was never sent. Which of them went is not kept, so all must agree on a variant's price. Only the jobs of the family's cards are
     // looked up, by their key's prefix (IX_jobs_TenantId_JobType_JobDedupKey_prefix; a retired key keeps it), not every
     // create of the connection. Shopify needs none of it: a job follows only a send of its own payload hash, prices included.
-    private static async Task<List<Dictionary<string, Carried>>> SharedSendsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid cardId, Guid jobId, DateTimeOffset createdAt, string operationId, Shape shape, CancellationToken cancellationToken)
+    private static async Task<List<Dictionary<string, Carried>>> SharedSendsAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid cardId, Guid jobId,
+        DateTimeOffset createdAt, string operationId, Shape shape, CancellationToken cancellationToken)
     {
-        var productIds = await ProductJobService.FamilyProductIdsAsync(db, tenantId, cardId, cancellationToken);
+        var productIds = await ProductFamilyScope.CardFamilyIdsAsync(db, tenantId, cardId, cancellationToken);
         var (from, to) = (createdAt.AddDays(-1), createdAt.AddDays(1));
         var sends = new List<Dictionary<string, Carried>>();
         foreach (var productId in productIds)

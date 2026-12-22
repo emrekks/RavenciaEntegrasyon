@@ -316,7 +316,9 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     [InlineData(0, false)]
     [InlineData(480, false)]
     [InlineData(null, false)]
-    public async Task AHepsiburadaCreate_IsRecordedOnlyByTheListingReadThatShowsItsPrice(int? shown, bool recorded)
+    // A product import that reads the listing first ends its wait as before and records no price.
+    [InlineData(500, false, true)]
+    public async Task AHepsiburadaCreate_IsRecordedOnlyByTheListingReadThatShowsItsPrice(int? shown, bool recorded, bool import = false)
     {
         var seed = await SeedAsync("HEPSIBURADA");
         await PublishCardAAsync(seed, "HEPSIBURADA");
@@ -333,7 +335,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var page = links.Select(link => new RemoteCatalogProduct(link.Value, null, "Kazak", "", null, null, null, null, [],
             [new(link.Value, $"sku-{link.Key}", null, null, new Dictionary<string, string>(), false, shown, shown, 10m, 3m, "TRY", "{}")], "{}")).ToList();
         await using (var db = fixture.CreateContext())
-            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(tenantId, seed.Run.Connection.Id, page, CancellationToken.None, fetchedAt: Start);
+            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(tenantId, seed.Run.Connection.Id, page, CancellationToken.None, fetchedAt: Start, recordsCreated: !import);
 
         await using var after = fixture.CreateContext();
         Assert.Null((await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.VariantId == seed.Variants["A-M"])).HealthStatus);

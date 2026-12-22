@@ -1,4 +1,3 @@
-using System.Globalization;
 using MarketplaceHub.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -32,7 +31,6 @@ internal sealed partial class OfferWriteModel
     public const string MirrorBudgetKey = "MarketplaceSync:OfferWriteModel:MirrorBudgetMs";
     public static readonly TimeSpan DefaultMirrorBudget = TimeSpan.FromSeconds(2);
     private const string Savepoint = "offer_write_mirror";
-    private static readonly TimeSpan MirrorLockTimeout = TimeSpan.FromMilliseconds(500);
 
     private bool mirrorNow;
     private long mirrorReadAt = long.MinValue / 2;
@@ -101,7 +99,7 @@ internal sealed partial class OfferWriteModel
                 await transaction.ReleaseAsync(Savepoint, cancellationToken);
                 return 0;
             }
-            before = await SetLocalTimeoutsAsync(connection, transaction, budget.Token);
+            before = await OfferWriteTimeouts.SetLocalAsync(connection, transaction, Timeout, budget.Token);
             if (MirrorStep is { } step) await step(connection, transaction, budget.Token);
             var options = new FoldOptions(verdicts, InPipelineTransaction: true);
             var now = DateTimeOffset.UtcNow;
@@ -139,41 +137,18 @@ internal sealed partial class OfferWriteModel
             }
             return 0;
         }
-        if (before is { } timeouts) await RestoreTimeoutsAsync(connection, transaction, timeouts, cancellationToken);
+        if (before is { } timeouts) await OfferWriteTimeouts.RestoreAsync(connection, transaction, timeouts, cancellationToken);
         Interlocked.Add(ref mirrored, folded);
         Interlocked.Add(ref mirrorLeft, left);
         return folded;
     }
 
+    // The writer of an accepted create's prices (OfferWriteCreated) runs in its caller's transaction as the mirror does and is counted with it.
+    internal void CountMirrorSkipped() => Interlocked.Increment(ref mirrorSkipped);
 
-    private async Task<(string Lock, string Statement)> SetLocalTimeoutsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken token)
+    internal void CountCreatedFailure(Exception exception)
     {
-        var statement = Math.Max(200, (int)Timeout.TotalMilliseconds);
-        await using var batch = new NpgsqlBatch(connection, transaction)
-        {
-            BatchCommands =
-            {
-                new NpgsqlBatchCommand("SELECT current_setting('lock_timeout'), current_setting('statement_timeout')"),
-                new NpgsqlBatchCommand("SELECT set_config('lock_timeout', @l, true), set_config('statement_timeout', @s, true)")
-                {
-                    Parameters =
-                    {
-                        new NpgsqlParameter("l", string.Create(CultureInfo.InvariantCulture, $"{Math.Min((int)MirrorLockTimeout.TotalMilliseconds, statement)}ms")),
-                        new NpgsqlParameter("s", string.Create(CultureInfo.InvariantCulture, $"{statement}ms"))
-                    }
-                }
-            }
-        };
-        await using var reader = await batch.ExecuteReaderAsync(token);
-        await reader.ReadAsync(token);
-        return (reader.GetString(0), reader.GetString(1));
-    }
-
-    private static async Task RestoreTimeoutsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, (string Lock, string Statement) before, CancellationToken token)
-    {
-        await using var restore = new NpgsqlCommand("SELECT set_config('lock_timeout', @l, true), set_config('statement_timeout', @s, true)", connection, transaction);
-        restore.Parameters.AddWithValue("l", before.Lock);
-        restore.Parameters.AddWithValue("s", before.Statement);
-        await restore.ExecuteNonQueryAsync(token);
+        Interlocked.Increment(ref mirrorFailures);
+        logger?.LogWarning(exception, "Offer write model: the prices of an accepted product create could not be confirmed on the model rows; nothing of them is recorded and they stay held as first prices");
     }
 }

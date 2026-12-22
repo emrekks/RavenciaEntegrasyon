@@ -47,8 +47,8 @@ internal sealed class ListingVerificationService(
     private Task<string?> ConnectionPlatformCode(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         orderIngestion.ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
 
-    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null) =>
-        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal, fetchedAt);
+    private Task MarkVariantLinksSeen(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken, bool heal = true, DateTimeOffset? fetchedAt = null, bool recordsCreated = false) =>
+        variantLinks.MarkVariantLinksSeen(tenantId, connectionId, page, cancellationToken, heal, fetchedAt, recordsCreated);
 
     private Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken) =>
         catalogImport.CompleteImportedListingProfiles(tenantId, connectionId, snapshots, cancellationToken);
@@ -120,7 +120,7 @@ internal sealed class ListingVerificationService(
             // (OwnCreatedListingLinks), before the page's links are marked seen so it is marked with them.
             if (!observe) await OwnCreatedListingLinks.LinkAsync(db, tenantId, connectionId, connection.PlatformCode, page.Items, fetchedAt, cancellationToken);
             // An observing run records only when a code was seen; it heals nothing.
-            await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt);
+            await MarkVariantLinksSeen(tenantId, connectionId, page.Items, cancellationToken, heal: !observe, fetchedAt, recordsCreated: OwnCreatedListingLinks.Supports(connection.PlatformCode));
             if (connection.PlatformCode == PlatformCodes.PttAvm) await MarkPttAvmModelLinksSeen(tenantId, connectionId, page.Items, heal: !observe, fetchedAt, cancellationToken);
             // The scan reads every listing, so the products it matched get their listing profile as a product sync gives
             // it (ImportedListingProfiles: local rows only, states UNKNOWN). Without this only the products a sync happened

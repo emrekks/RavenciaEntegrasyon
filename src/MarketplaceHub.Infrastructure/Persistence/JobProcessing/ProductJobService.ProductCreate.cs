@@ -676,19 +676,5 @@ internal sealed partial class ProductJobService
             PttAvmProductPayloadRules.AcceptedFamilyBarcodes(jobs.Where(x => x.Status == JobStatus.Succeeded).Select(x => x.PayloadJson), publicationHash));
     }
 
-    internal Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) => FamilyProductIdsAsync(db, tenantId, productId, cancellationToken);
-
-    internal static async Task<List<Guid>> FamilyProductIdsAsync(AppDbContext db, Guid tenantId, Guid productId, CancellationToken cancellationToken)
-    {
-        var card = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => new { x.BrandId, x.FamilyId }).SingleOrDefaultAsync(cancellationToken);
-        var brandId = card?.BrandId;
-        var modelCode = await db.ProductVariants.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
-            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => x.ModelCode)
-            .FirstOrDefaultAsync(cancellationToken);
-        var ids = await ProductFamilyScope.ProductIdsAsync(db, tenantId, brandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, card?.FamilyId);
-        if (!ids.Contains(productId)) ids.Add(productId);
-        return ids;
-    }
+    internal Task<List<Guid>> FamilyProductIdsAsync(Guid tenantId, Guid productId, CancellationToken cancellationToken) => ProductFamilyScope.CardFamilyIdsAsync(db, tenantId, productId, cancellationToken);
 }

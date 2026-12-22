@@ -87,7 +87,7 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
             Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), offer => Assert.Null(offer.LastSentSalePrice));
             var listing = new RemoteCatalogProduct("HBCV-NEW-P", null, "Kazak", "", null, null, null, null, [],
                 [new("HBCV-NEW-P", seed.NewSku, null, null, new Dictionary<string, string>(), false, 975.5m, 975.5m, 10m, 4m, "TRY", "{}")], "{}");
-            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(seed.TenantId, seed.ConnectionId, [listing], CancellationToken.None);
+            await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(seed.TenantId, seed.ConnectionId, [listing], CancellationToken.None, recordsCreated: true);
         }
 
         await using var after = fixture.CreateContext();

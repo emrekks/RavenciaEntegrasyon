@@ -516,11 +516,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   **Panelden yayınlanan ürünün fiyatı ilk kez gidecek fiyat sayılmaz** (22 Ara 2026): altı pazaryeri de fiyatı yayın isteğinin
   içinde alır; pazaryeri varyantı kabul edip yayına alınca o istekteki satış ve liste fiyatı (PttAVM'de stok hariç, ötekilerde
   stok da) gönderilmiş sayılır, stok yine bir kez olağan yolla gider (`JobProcessing/CreatedOfferPrices.cs`,
-  `OfferWriteModel.Created.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
+  `OfferWriteCreated.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
   zaten bulunan barkod, yayından sonra fiyatı panelde değişen varyant, yayından sonra fiyatı gönderilmiş teklif. Pazarama toplu
   sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır. Hepsiburada aralık dışı ya
-  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ilanı ilk gösteren satış listesi okumasında aynı
-  görünürse yazılır (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
+  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ilan ilk kez ürün doğrulama taramasında görülür ve
+  taramadaki fiyat aynı olursa yazılır; ürün aktarımı hiçbir fiyatı gönderilmiş saymaz (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
   ailesinin yanıtıdır: tek satırlık sonuç bütün renk ve bedenler için sayılır. Teklifin kaydı ile yazma modelinin satırı birlikte
   yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat tutulmaya devam eder.
 - **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
