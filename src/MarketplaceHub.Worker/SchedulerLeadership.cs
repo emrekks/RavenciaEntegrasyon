@@ -351,7 +351,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
             command.Parameters.AddWithValue("silent", LeaderSilentAfter);
             return await command.ExecuteScalarAsync(cancellationToken) is true;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (NpgsqlException exception)
         {
             logger.LogDebug(exception, "The holder of the scheduler lock could not be read");
             return false;

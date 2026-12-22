@@ -27,20 +27,8 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
 
     // One API copy sweeps at a time: during a rollover the old and the new copy run side by side, and two sweeps would pick the
     // same files. The copy that finds the other one sweeping leaves this pass to it. False: it did.
-    internal async Task<bool> RunPassAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            await using var scope = scopes.CreateAsyncScope();
-            return await SingleCopyWork.TryRunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), SingleCopyWork.LeftoverSweep, SweepAsync, stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-        catch (Exception exception)
-        {
-            logger.LogWarning(exception, "Leftover sweep could not start; it is retried on the next tick.");
-            return false;
-        }
-    }
+    internal async Task<bool> RunPassAsync(CancellationToken stoppingToken) =>
+        await StepAsync("start", async (sweep, _) => await sweep.TryAloneAsync(SweepAsync, stoppingToken) ? 1 : 0, stoppingToken) == 1;
 
     private async Task SweepAsync(CancellationToken stoppingToken)
     {

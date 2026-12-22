@@ -156,13 +156,13 @@ internal sealed partial class OrderReadService
         {
             TrackRequest();
             var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-lifecycle:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
+            // An answer closes the record of a failed read, also the answer that the order is not there.
+            if (result.IsSuccess || result.Error?.Class == AdapterErrorClass.NotFound) await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
             if (!result.IsSuccess)
             {
                 if (result.Error?.Class == AdapterErrorClass.NotFound)
                 {
                     tally.Answered();
-                    // The marketplace answered: the read no longer fails, whatever it says about the order.
-                    await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
                     // ISLEYICI-5: the owner sees an open order the marketplace no longer finds; its state is left as it
                     // is (a missing answer says nothing about the order). Hepsiburada keeps its own checks for this.
                     if (!isHepsiburada)
@@ -188,7 +188,6 @@ internal sealed partial class OrderReadService
             TrackReceived();
             tally.Answered();
             recoveredOrders.Add(WithHepsiburadaListedCancelTimes(result.Value!, hepsiburadaListedCancellations));
-            await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
             if (!isHepsiburada) await ResolveIssue(tenantId, OpenOrderMissingIssueKey(connectionId, externalOrderId), cancellationToken);
         }
         await FailWhenNothingRead(tally, cursor, startPosition, cancellationToken);
@@ -328,20 +327,15 @@ internal sealed partial class OrderReadService
                     TrackRequest();
                     var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-lifecycle:{order.ExternalOrderId}"), order.ExternalOrderId,
                         new OrderLookupHint(order.OrderedAt, order.LastRemoteModifiedAt, order.StoreFrontCode), cancellationToken);
+                    if (result.IsSuccess || result.Error?.Class == AdapterErrorClass.NotFound) await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
                     if (result.IsSuccess)
                     {
                         TrackReceived();
                         tally.Answered();
                         received.Add(result.Value!);
-                        await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
                         continue;
                     }
-                    if (result.Error?.Class == AdapterErrorClass.NotFound)
-                    {
-                        tally.Answered();
-                        await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
-                        continue;
-                    }
+                    if (result.Error?.Class == AdapterErrorClass.NotFound) { tally.Answered(); continue; }
                     if (result.Error?.Class == AdapterErrorClass.RateLimit) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error); }
                     TrackResultFailure(result.Error);
                     tally.Failed(result.Error);

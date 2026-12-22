@@ -29,6 +29,12 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             "column names read from the EF model of OfferWriteState, values @pN parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/OfferWriteModel.cs|settings"] =
             "SET LOCAL takes no parameters; the two holes are integers (milliseconds) computed from a TimeSpan setting",
+        ["src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|ReadableIssueCauses.CloseSql(cause)"] =
+            "each entry's text is built from the class's own constant patterns; the times are @now and @cutoff, braces doubled for ExecuteSqlRaw",
+        ["src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|ReadableIssueCauses.KeepSql(cause)"] =
+            "each entry's text is built from the class's own constant patterns; the times are @now and @cutoff, braces doubled for ExecuteSqlRaw",
+        ["src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|ReadableIssueCauses.StaleSql"] =
+            "each entry's text is built from the class's own constant patterns; the times are @now and @cutoff, braces doubled for ExecuteSqlRaw",
         ["src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs|rule.UpdateSql"] =
             "each rule's text is built from the class's own constant patterns; the tenant is @tenant, braces doubled for SqlQueryRaw",
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs|used"] =

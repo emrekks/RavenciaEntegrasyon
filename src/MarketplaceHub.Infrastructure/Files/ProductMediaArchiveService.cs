@@ -475,7 +475,7 @@ public sealed class ProductMediaArchiveService(
                 // A path outside the tenant's archive folder is never deleted; its record still goes, so the path is logged.
                 logger.LogWarning(exception, "Archived picture {ArchiveId} of tenant {TenantId} names a path outside its folder ({Path}); nothing was deleted and its record is removed.", orphan.Id, orphan.TenantId, orphan.ArchivePath);
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (IOException exception)
             {
                 if (refusals++ < PurgedFileRetention.LoggedFailures)
                     logger.LogWarning(exception, "Archived picture {ArchiveId} of tenant {TenantId} ({Path}) could not be deleted; its record stays for the next pass.", orphan.Id, orphan.TenantId, orphan.ArchivePath);

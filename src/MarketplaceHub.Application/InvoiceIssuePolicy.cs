@@ -100,7 +100,8 @@ public static class InvoiceIssuePolicy
     public static readonly InvoiceIssueRefusal LineVatRateConflict = LineVatRateConflictFor(null);
 
     public static InvoiceIssueRefusal LineVatRateConflictFor(string? platformCode) => new(LineVatRateConflictCode,
-        $"{PlatformName(platformCode)} siparişin en az bir ürün satırında bildirdiği KDV oranı, panelde kayıtlı oranla aynı değil (KDV Oranı Uyuşmuyor). Hangisinin doğru olduğu tahmin edilmedi ve fatura kesilmedi; faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.");
+        $"{PlatformName(platformCode)} siparişin en az bir ürün satırında bildirdiği KDV oranı, panelde kayıtlı oranla aynı değil (KDV Oranı Uyuşmuyor). "
+            + "Hangisinin doğru olduğu tahmin edilmedi ve fatura kesilmedi; faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.");
 
     // A package of the order holds a product line the marketplace listed but the panel could not read
     // (ShipmentPackage.UnreadableLineCount): its lines and amounts are incomplete, so no invoice is drafted, approved or
@@ -146,13 +147,15 @@ public static class InvoiceIssuePolicy
     // Where each marketplace reports a line's VAT rate inside the raw line JSON the order line keeps (alternatives,
     // each a property path). A step that meets a list (Shopify's taxLines) needs every item of a non-empty list to
     // report the rest of the path. Read: how the platform's mapper reads a rate written as text.
-    private static (string[][] Paths, Func<string?, decimal?> Read)? VatRateSource(string? platformCode) => platformCode switch
+    // Scale: what turns the reported number into a percentage.
+    private static (string[][] Paths, Func<string?, decimal?> Read, decimal Scale)? VatRateSource(string? platformCode) => platformCode switch
     {
-        PlatformCodes.Trendyol or PlatformCodes.N11 => ([["vatRate"]], RemoteNumberText.DotDecimal),
-        PlatformCodes.Hepsiburada => ([["vatRate"], ["VatRate"]], text => RemoteNumberText.DotDecimal(text) ?? RemoteNumberText.TurkishMoney(text)),
-        PlatformCodes.Pazarama => ([["product", "vatRate"]], RemoteNumberText.DotDecimal),
-        PlatformCodes.PttAvm => ([["KdvOrani"]], RemoteNumberText.DotDecimal),
-        PlatformCodes.Shopify => ([["taxLines", "rate"]], RemoteNumberText.PlainDecimal),
+        PlatformCodes.Trendyol or PlatformCodes.N11 => ([["vatRate"]], RemoteNumberText.DotDecimal, 1m),
+        PlatformCodes.Hepsiburada => ([["vatRate"], ["VatRate"]], text => RemoteNumberText.DotDecimal(text) ?? RemoteNumberText.TurkishMoney(text), 1m),
+        PlatformCodes.Pazarama => ([["product", "vatRate"]], RemoteNumberText.DotDecimal, 1m),
+        PlatformCodes.PttAvm => ([["KdvOrani"]], RemoteNumberText.DotDecimal, 1m),
+        // Shopify reports fractions (0.2), one per tax line; the others percentages.
+        PlatformCodes.Shopify => ([["taxLines", "rate"]], RemoteNumberText.PlainDecimal, 100m),
         _ => null
     };
 
@@ -180,8 +183,7 @@ public static class InvoiceIssuePolicy
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
             if (source.Paths.Select(path => ReportedRate(source.Read, root, path)).FirstOrDefault(rate => rate is not null) is not { } reported) return null;
-            // Shopify reports fractions (0.2), one per tax line; the others percentages.
-            return Math.Round(platformCode == PlatformCodes.Shopify ? reported * 100m : reported, 4, MidpointRounding.AwayFromZero);
+            return PercentRounding.Rate(reported * source.Scale);
         }
         catch (JsonException)
         {

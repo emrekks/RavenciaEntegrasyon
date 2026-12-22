@@ -11,6 +11,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // housekeeping on purpose (no tenant filter, as the sweeps they call). A step on its own never needs the others.
 public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, ProductMediaArchiveStore archive, ProductMediaRenditions? renditions = null)
 {
+    // Runs the steps unless another API copy is sweeping now (SingleCopyWork.LeftoverSweep). False: it is.
+    public Task<bool> TryAloneAsync(Func<CancellationToken, Task> steps, CancellationToken cancellationToken) =>
+        SingleCopyWork.TryRunAsync(db, SingleCopyWork.LeftoverSweep, steps, cancellationToken);
+
     public Task<int> MarkOrphanFilesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         FileAssetReferences.MarkOrphansAsync(db, now, cancellationToken);
 

@@ -127,12 +127,13 @@ public sealed class ProductMediaArchiveStore(string root, string? backupRoot = n
     }
 
     // Returns once the file is gone. File.Exists also says "not there" for a file this process may not see, so it only gives the
-    // answer; a refusal, or an archive folder that is not there, throws (as PrivateFileStorage.DeleteAsync).
+    // answer; a refusal, or an archive folder that is not there, throws IOException (a path outside the folder: Resolve's).
     public bool Delete(Guid tenantId, string relativePath)
     {
         var path = Resolve(tenantId, relativePath);
         var seen = File.Exists(path);
-        File.Delete(path);
+        try { File.Delete(path); }
+        catch (UnauthorizedAccessException refused) { throw new IOException(refused.Message, refused); }
         return seen;
     }
 

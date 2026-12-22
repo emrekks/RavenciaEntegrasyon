@@ -37,12 +37,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     public Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var derived = string.Join(", ", OperationalIssueKinds.StateDerived.Select(kind => $"'{kind}'"));
-        return db.Database.ExecuteSqlRawAsync(ReadableIssueCauses.Raw($"""
-            UPDATE ops.operational_issues i SET "Status" = 'Resolved', "ResolutionKind" = '{OperationalIssueKinds.ResolvedStale}', "ResolvedAt" = @now
-            WHERE i."Status" = 'Open' AND i."LastSeenAt" < @cutoff AND (i."Kind" IS NULL OR i."Kind" NOT IN ({derived}))
-              AND NOT ({ReadableIssueCauses.Covered})
-            """), ReadableIssueCauses.Times(now, now - staleAfter), cancellationToken);
+        return db.Database.ExecuteSqlRawAsync(ReadableIssueCauses.StaleSql, ReadableIssueCauses.Times(now, now - staleAfter), cancellationToken);
     }
 
     public const string PackageQuantityRejectedCode = "PACKAGE_QUANTITY_INVARIANT_REJECTED";

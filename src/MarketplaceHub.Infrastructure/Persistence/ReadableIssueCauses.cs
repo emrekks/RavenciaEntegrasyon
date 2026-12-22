@@ -125,8 +125,13 @@ internal static class ReadableIssueCauses
         new("trendyol-price-refused", Code(TrendyolPriceRefusal.Code), null, null)
     ];
 
-    // The records age may not close, for the stale pass.
-    public static readonly string Covered = string.Join(" OR ", All.Select(cause => $"({cause.Applies})"));
+    // What age still closes: a record no entry covers and whose state the issue sync does not derive.
+    public static readonly string StaleSql = Raw($"""
+        UPDATE ops.operational_issues i SET "Status" = 'Resolved', "ResolutionKind" = '{OperationalIssueKinds.ResolvedStale}', "ResolvedAt" = @now
+        WHERE i."Status" = 'Open' AND i."LastSeenAt" < @cutoff
+          AND (i."Kind" IS NULL OR i."Kind" NOT IN ({string.Join(", ", OperationalIssueKinds.StateDerived.Select(kind => $"'{kind}'"))}))
+          AND NOT ({string.Join(" OR ", All.Select(cause => $"({cause.Applies})"))})
+        """);
 
     public static string CloseSql(Cause cause) => Raw($"""
         UPDATE ops.operational_issues i SET "Status" = 'Resolved', "ResolutionKind" = '{OperationalIssueKinds.ResolvedAuto}', "ResolvedAt" = @now
@@ -139,7 +144,7 @@ internal static class ReadableIssueCauses
         """);
 
     // EF reads raw SQL as a composite format string; the uuid pattern's braces are text.
-    public static string Raw(string sql) => sql.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
+    private static string Raw(string sql) => sql.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
 
     public static object[] Times(DateTimeOffset now, DateTimeOffset cutoff) =>
         [new NpgsqlParameter<DateTimeOffset>("now", now.ToUniversalTime()), new NpgsqlParameter<DateTimeOffset>("cutoff", cutoff.ToUniversalTime())];
