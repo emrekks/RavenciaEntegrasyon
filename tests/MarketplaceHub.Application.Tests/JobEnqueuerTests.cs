@@ -140,6 +140,40 @@ public sealed class JobEnqueuerPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
     }
 
+    // ReuseOpenElseRetire (the approval check): only a job still queued, running or waiting for its retry is the answer; a finished
+    // one, succeeded included, gives up its key in the save of the new job.
+    [PostgreSqlFact]
+    public async Task ReuseOpenElseRetireReusesAnOpenJobOnly()
+    {
+        var tenantId = await NewTenantAsync();
+        try
+        {
+            foreach (var status in Enum.GetValues<JobStatus>())
+            {
+                var key = $"open-{status}-{Guid.NewGuid():N}";
+                var request = new IntegrationJobRequest(tenantId, null, "TEST_OPEN", "{}", key, "corr", DateTimeOffset.UtcNow);
+                await using var db = fixture.CreateContext();
+                var first = await JobEnqueuer.EnqueueAsync(db, request, JobDedupPolicy.ReuseOpenElseRetire, CancellationToken.None);
+                first.Job!.Status = status;
+                await db.SaveChangesAsync();
+
+                var again = await JobEnqueuer.EnqueueAsync(db, request with { Id = Guid.CreateVersion7() }, JobDedupPolicy.ReuseOpenElseRetire, CancellationToken.None);
+                await db.SaveChangesAsync();
+
+                var open = status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled;
+                Assert.Equal(!open, again.Created);
+                Assert.Equal(open, again.JobId == first.JobId);
+                Assert.Equal(open ? key : $"{key}:retired:{first.JobId:N}", first.Job.JobDedupKey);
+            }
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanup.Tenants.Where(x => x.Id == tenantId).ExecuteDeleteAsync();
+        }
+    }
+
     // ReuseHeldElseRetire, the rule the panel's price and stock sends kept in InventoryService.StandingPriceInventoryJobAsync
     // (Q-1/K-1): a job that still holds its key (queued, running, retry waiting, succeeded) is the answer, nothing is added
     // and nothing changes; a failed one gives up its key ("{key}:retired:{id}", one version up) in the same save as the

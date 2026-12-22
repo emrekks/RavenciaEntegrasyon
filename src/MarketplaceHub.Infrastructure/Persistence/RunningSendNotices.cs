@@ -85,8 +85,7 @@ public static class RunningSendNotices
             var refused = group.Where(x => x.Status == JobVariantResultPolicy.Rejected).ToList();
             var sent = group.Count(x => x.Status is JobVariantResultPolicy.Sent or JobVariantResultPolicy.Approved or JobVariantResultPolicy.Pending);
             var reason = refused.Count == 0 ? null
-                : string.Join("; ", refused.Take(3).Select(x => $"{(string.IsNullOrWhiteSpace(x.StockCode) ? x.Barcode : x.StockCode).Trim()}: {(string.IsNullOrWhiteSpace(x.Reason) ? "neden bildirilmedi" : x.Reason.Trim().TrimEnd('.'))}"))
-                  + (refused.Count > 3 ? $" ve {refused.Count - 3} varyant daha" : "");
+                : VariantIssueText.Listed(refused.Select(x => new VariantIssueText.Line((string.IsNullOrWhiteSpace(x.StockCode) ? x.Barcode : x.StockCode).Trim(), x.Reason)));
             return (refused.Count, sent, reason);
         });
     }

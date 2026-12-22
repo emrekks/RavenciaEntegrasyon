@@ -10,6 +10,7 @@
 ~        "Succeeded": false,
 =3  Runs[lookup].Calls[0]
 ~        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+-        "products.ListCatalog key=listing-lookup:link-LV-MISSED {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000002\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":true,\"Barcodes\":null}",
 -        "products.ListCatalog key=listing-lookup:link-LV-BROKEN {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869100000003\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
 =6  Runs[lookup-again].Result.Kind
 ~        "Kind": "Retry",

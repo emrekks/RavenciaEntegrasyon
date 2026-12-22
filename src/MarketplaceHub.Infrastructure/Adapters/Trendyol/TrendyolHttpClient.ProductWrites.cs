@@ -62,23 +62,24 @@ public sealed partial class TrendyolHttpClient
         if (string.IsNullOrWhiteSpace(barcode)) return AdapterResult<RemotePublicationStatus>.Failure(TrendyolErrorMapper.Contract());
         var authorized = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken); if (authorized is null) return AdapterResult<RemotePublicationStatus>.Failure(TrendyolErrorMapper.Configuration());
         var encodedBarcode = Uri.EscapeDataString(barcode.Trim());
-        var approved = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.ApprovedProducts(authorized.Connection.ExternalStoreId) + $"?barcode={encodedBarcode}&size=100", null, cancellationToken);
-        if (!approved.IsSuccess) return AdapterResult<RemotePublicationStatus>.Failure(approved.Error!, approved.RateLimit);
-        try
+        // Not found only when no list names the barcode: the approved one, the unapproved one, and the archived ones asked by their own
+        // filter (whether the plain barcode read lists an archived product is not documented).
+        (string Url, Func<string, string, RemotePublicationStatus?> Read)[] lists =
+        [
+            (TrendyolEndpoints.ApprovedProducts(authorized.Connection.ExternalStoreId) + $"?barcode={encodedBarcode}&size=100", TrendyolJsonMapper.ApprovedPublicationStatus),
+            (TrendyolEndpoints.UnapprovedProducts(authorized.Connection.ExternalStoreId) + $"?barcode={encodedBarcode}&size=1000", TrendyolJsonMapper.UnapprovedPublicationStatus),
+            (TrendyolEndpoints.ApprovedProducts(authorized.Connection.ExternalStoreId) + $"?status=archived&barcode={encodedBarcode}&size=100", TrendyolJsonMapper.ApprovedPublicationStatus)
+        ];
+        RateLimitMetadata? rateLimit = null;
+        foreach (var (url, read) in lists)
         {
-            var approvedStatus = TrendyolJsonMapper.ApprovedPublicationStatus(approved.Value!, barcode.Trim());
-            if (approvedStatus is not null) return AdapterResult<RemotePublicationStatus>.Success(approvedStatus, approved.RateLimit);
+            var response = await SendAsync(authorized, HttpMethod.Get, url, null, cancellationToken);
+            if (!response.IsSuccess) return AdapterResult<RemotePublicationStatus>.Failure(response.Error!, response.RateLimit);
+            rateLimit = response.RateLimit;
+            try { if (read(response.Value!, barcode.Trim()) is { } status) return AdapterResult<RemotePublicationStatus>.Success(status, rateLimit); }
+            catch (JsonException) { return AdapterResult<RemotePublicationStatus>.Failure(TrendyolErrorMapper.Contract()); }
         }
-        catch (JsonException) { return AdapterResult<RemotePublicationStatus>.Failure(TrendyolErrorMapper.Contract()); }
-
-        var unapproved = await SendAsync(authorized, HttpMethod.Get, TrendyolEndpoints.UnapprovedProducts(authorized.Connection.ExternalStoreId) + $"?barcode={encodedBarcode}&size=1000", null, cancellationToken);
-        if (!unapproved.IsSuccess) return AdapterResult<RemotePublicationStatus>.Failure(unapproved.Error!, unapproved.RateLimit);
-        try
-        {
-            var unapprovedStatus = TrendyolJsonMapper.UnapprovedPublicationStatus(unapproved.Value!, barcode.Trim());
-            return AdapterResult<RemotePublicationStatus>.Success(unapprovedStatus ?? new(barcode.Trim(), "NOT_FOUND", null, null, null, "{}"), unapproved.RateLimit);
-        }
-        catch (JsonException) { return AdapterResult<RemotePublicationStatus>.Failure(TrendyolErrorMapper.Contract()); }
+        return AdapterResult<RemotePublicationStatus>.Success(new(barcode.Trim(), "NOT_FOUND", null, null, null, "{}"), rateLimit);
     }
 
     public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>

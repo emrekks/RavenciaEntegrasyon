@@ -1,6 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Adapters.Shopify;
-using MarketplaceHub.Infrastructure.Imports;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -44,19 +45,48 @@ public sealed class ShopifyMoneyStringTests
         Assert.Equal("PARTIALLY_REFUNDED", order.RefundStatus);
     }
 
-    // The CSV-completed orders: an API read that now parses the same totals keeps the CSV values, so the next sync
-    // changes nothing on them.
+    // An amount the panel cannot read makes the order unreadable, never 0: PollAsync skips it with an issue and GetAsync
+    // answers a contract error, as for an order without its total.
+    [Theory]
+    [InlineData("currentTotalPriceSet", "{\"shopMoney\":{\"currencyCode\":\"TRY\"}}")]
+    [InlineData("currentTotalPriceSet", "{\"shopMoney\":{\"amount\":null,\"currencyCode\":\"TRY\"}}")]
+    [InlineData("currentTotalPriceSet", "{\"shopMoney\":{\"amount\":\"1.282,50\",\"currencyCode\":\"TRY\"}}")]
+    [InlineData("totalDiscountsSet", "{\"shopMoney\":{\"amount\":\"abc\",\"currencyCode\":\"TRY\"}}")]
+    [InlineData("currentTotalDiscountsSet", "{\"shopMoney\":{\"currencyCode\":\"TRY\"}}")]
+    [InlineData("currentTotalDiscountsSet", "{}")]
+    [InlineData("totalRefundedSet", "{\"shopMoney\":{\"currencyCode\":\"TRY\"}}")]
+    public void AnOrderWithAnAmountThatCannotBeReadIsUnreadable(string field, string set) =>
+        Assert.Throws<FormatException>(() => MapWith(field, set));
+
     [Fact]
-    public void ACsvImportedOrderKeepsItsTotalsWhenTheApiReadAgrees()
+    public void ARealZeroStaysZero()
     {
-        using var json = JsonDocument.Parse(Order);
-        var order = ShopifyHttpClient.MapOrder(json.RootElement);
-        var snapshot = ShopifyOrderCsvSnapshotPolicy.ImportCustomer("{}", null, null, null, "paid", "fulfilled", null,
-            grossTotal: 1350m, netTotal: 1282.5m, discountAmount: 67.5m, "TRY", DateTimeOffset.UnixEpoch);
+        const string zero = """{"shopMoney":{"amount":"0.00","currencyCode":"TRY"}}""";
+        Assert.Equal((0m, 67.5m, 67.5m), MapWith("currentTotalPriceSet", zero) is var free ? (free.NetAmount, free.DiscountAmount, free.GrossAmount) : default);
+        Assert.Equal((1282.5m, 0m), MapWith("currentTotalDiscountsSet", zero) is var full ? (full.GrossAmount, full.DiscountAmount) : default);
+        Assert.Equal([0m, 675m], MapWith("originalUnitPriceSet", zero).Lines.Select(line => line.UnitPrice));
+    }
 
-        var merged = ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(snapshot, order.GrossAmount, order.DiscountAmount, order.NetAmount);
+    // A line price that cannot be read: the line is left out and counted on its package, never priced 0.
+    [Theory]
+    [InlineData("{\"shopMoney\":{\"currencyCode\":\"TRY\"}}")]
+    [InlineData("{\"shopMoney\":{\"amount\":\"675,0\",\"currencyCode\":\"TRY\"}}")]
+    [InlineData("{}")]
+    public void ALineWhosePriceCannotBeReadIsCountedAndNotPricedZero(string set)
+    {
+        var order = MapWith("originalUnitPriceSet", set);
+        Assert.Equal(675m, Assert.Single(order.Lines).UnitPrice);
+        Assert.Equal(1, order.Packages.Sum(package => package.UnreadableLineCount));
+    }
 
-        Assert.Equal((1350m, 67.5m, 1282.5m), merged);
+    // The order with the first occurrence of a money field replaced.
+    private static RemoteOrder MapWith(string field, string set)
+    {
+        var node = JsonNode.Parse(Order)!;
+        var owner = field == "originalUnitPriceSet" ? node["lineItems"]!["nodes"]![0]! : field == "totalRefundedSet" ? node["refunds"]![0]! : node;
+        owner[field] = JsonNode.Parse(set);
+        using var json = JsonDocument.Parse(node.ToJsonString());
+        return ShopifyHttpClient.MapOrder(json.RootElement);
     }
 
     [Theory]

@@ -1,4 +1,4 @@
-import { noticeSentences } from '../../../shared/notice-copy'
+import { noticeSentences, titleFromSentence } from '../../../shared/notice-copy'
 import { queryKeys } from '../../../shared/api/query-keys'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 // Small pure pieces of the integrations pages, kept here so they can be tested on their own.
@@ -309,31 +309,35 @@ export function connectionStatusLabel(status: string | null | undefined): string
 // set up by hand at Hepsiburada and stays as it is.
 export function disconnectDialogDescription(platformCode: string): string {
   const platform = platformCode.trim().toUpperCase()
+  const stops = 'Bağlantı pasife alınır ve veri akışı durur.'
+  const catchesUp = 'Bağlantı aktifleşince panel aradaki siparişleri okur.'
   if (platform === 'TRENDYOL')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Açık webhook Trendyol’da da pasife alınır; bağlantı yeniden aktifleşince panel aynı webhook’u kendiliğinden açar ve aradaki siparişleri okur.'
+    return `${stops} Dış yazma açıksa açık webhook Trendyol’da da pasife alınır ve bağlantı yeniden aktifleşince kendiliğinden açılır; `
+      + `kapalıysa Trendyol’da açık kalır, gelen bildirimler işlenmez. ${catchesUp}`
   if (platform === 'SHOPIFY')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Shopify’da pasif durum olmadığı için açık webhook abonelikleri silinir; bağlantı yeniden aktifleşince panel webhook’u kendiliğinden açar ve aradaki siparişleri okur.'
+    return `${stops} Dış yazma açıksa webhook abonelikleri Shopify’dan silinir (Shopify’da pasif durum yok) ve bağlantı yeniden aktifleşince `
+      + `kendiliğinden kurulur; kapalıysa Shopify’da kalır, gelen bildirimler işlenmez. ${catchesUp}`
   if (platform === 'HEPSIBURADA')
-    return 'Bağlantı pasife alınır ve veri akışı durur. Hepsiburada webhook’u elle tanımlandığı için kapatılmaz; gelen bildirimler bağlantı yeniden aktifleşene dek işlenmez.'
-  return 'Bağlantı pasife alınır ve veri akışı durur.'
+    return `${stops} Hepsiburada webhook’u elle tanımlandığı için kapatılmaz; gelen bildirimler bağlantı yeniden aktifleşene dek işlenmez.`
+  return stops
 }
 
-// The message after Pasife Al or activation: a webhook that could not follow (or Hepsiburada's note) is shown with it.
-// A webhook that could not follow is a warning: the connection itself did change, so the title says both.
-export function connectionActiveFeedback(active: boolean, webhookNotice: string | null | undefined, platformName?: string | null) {
+// The message after Pasife Al or activation. The title follows what the server answers: the connection's own state, and in
+// webhookNoticeCode whether its webhook followed (a warning when it did not); the note itself is only shown, never read.
+export function connectionActiveFeedback(connection: { status: string; webhookNotice?: string | null; webhookNoticeCode?: string | null }, platformName?: string | null) {
   const platform = platformName?.trim() || 'Bağlantı'
-  const note = webhookNotice?.trim()
-  if (!note) {
+  const active = connection.status !== 'DISABLED'
+  const message = connection.webhookNotice?.trim()
+  if (!message) {
     return active
       ? { kind: 'success' as const, title: `${platform} Etkinleştirildi`, message: 'Bağlantı yeniden kullanıma açıldı; veri çekimi düzenli kontrolle devam eder.' }
       : { kind: 'success' as const, title: `${platform} Pasife Alındı`, message: 'Pasifken bu bağlantıdan bildirim işlenmez; dilediğiniz zaman yeniden etkinleştirebilirsiniz.' }
   }
-  const failed = /(açılamadı|kapatılamadı|pasife alınamadı)/u.test(note)
-  if (!failed) return { kind: 'info' as const, title: `${platform} Pasife Alındı`, message: note }
-  // The first sentence only repeats what the title says ("Trendyol webhook'u yeniden açılamadı."); the rest is why and what to do.
-  const [first, ...rest] = noticeSentences(note)
-  const reason = rest.length && /(açılamadı|kapatılamadı|pasife alınamadı)/u.test(first) ? rest.join(' ') : note
-  return active
-    ? { kind: 'warning' as const, title: `${platform} Etkin, Webhook Açılamadı`, message: reason }
-    : { kind: 'warning' as const, title: `${platform} Pasif, Webhook Kapatılamadı`, message: reason }
+  if (connection.webhookNoticeCode === 'WEBHOOK_NOT_OPENED' || connection.webhookNoticeCode === 'WEBHOOK_NOT_CLOSED') {
+    // A first sentence that is only an outcome ("Shopify webhook'u yeniden açılamadı.") says the title again.
+    const [first, ...rest] = noticeSentences(message)
+    const body = rest.length && titleFromSentence(first) ? rest.join(' ') : message
+    return { kind: 'warning' as const, title: active ? `${platform} Etkin, Webhook Açılmadı` : `${platform} Pasif, Webhook Kapatılmadı`, message: body }
+  }
+  return { kind: 'info' as const, title: active ? `${platform} Etkinleştirildi` : `${platform} Pasife Alındı`, message }
 }

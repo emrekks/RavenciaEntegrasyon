@@ -159,7 +159,25 @@
 ~          "DesiredStatus": "LIVE",
 =4  Tables[ChannelListingVariant].Rows[35].RejectionCode
 ~          "RejectionCode": null,
-=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+=733  Tables[ChannelOffer].Rows[30].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869000000111",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[30].Version
+~          "Version": 2
+=6  Tables[ChannelOffer].Rows[31].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869000000011",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[31].Version
+~          "Version": 2
+=107  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>",

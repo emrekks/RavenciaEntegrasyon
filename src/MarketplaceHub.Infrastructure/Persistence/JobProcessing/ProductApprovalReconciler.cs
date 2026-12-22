@@ -187,9 +187,11 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         bool isTrendyol, Func<string?, bool> isPlaceholder, string marketplaceName, string keyLabel, CancellationToken cancellationToken)
     {
         var localVariantIds = candidates.Select(x => x.VariantId).ToArray();
+        // The variants Trendyol had approved before: one it no longer names is judged by its link, never reset to unpublished.
+        var approvedBefore = isTrendyol ? await ApprovedListingAnswers.LinksAsync(db, tenantId, connectionId, localVariantIds, cancellationToken) : [];
         // A just-created n11 product can be missing from the product query for a while, so a
         // missing n11 stock code stays pending instead of resetting the publication.
-        if (!isN11 && !isPazarama && !isPttAvm && candidates.Count == listings.Count
+        if (!isN11 && !isPazarama && !isPttAvm && approvedBefore.Count == 0 && candidates.Count == listings.Count
             && ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(listings.Count, remoteByBarcode.Values.ToArray(), await jobs.CreateConfirmedAsync(tenantId, connectionId, payload, cancellationToken)))
             return await jobs.ResetMissingPublication(tenantId, connectionId, profile, listings, states, payload.PayloadHash, payload.JobId, cancellationToken);
 
@@ -262,22 +264,25 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                     $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."),
                 cancellationToken, payload.NotSentVariantIds);
 
-        return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol,
-            marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, placeholderProductLink, cancellationToken);
+        return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol, isPazarama,
+            marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, placeholderProductLink, approvedBefore, cancellationToken);
     }
 
     // The candidates' statuses and links written in one transaction, the card's roll-up, and the job's outcome.
     private async Task<JobExecutionResult> ApplyApprovalStatuses(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
         ChannelListingProfile profile, List<ChannelListingVariant> listings, List<ChannelListingVariant> candidates, Dictionary<Guid, MarketplaceListingState> states,
-        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, string marketplaceName,
+        Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, bool isPazarama, string marketplaceName,
         List<string> approvedContentIds, bool hasSplitApprovedContents, bool contentHeldByFamily, MarketplaceProductLink? placeholderProductLink,
-        CancellationToken cancellationToken)
+        Dictionary<Guid, MarketplaceVariantLink> approvedBefore, CancellationToken cancellationToken)
     {
         var live = 0;
         var rejected = listings.Count - candidates.Count;
         var pending = 0;
         var exceptional = 0;
         var unconfirmedNotFound = 0;
+        // Of the approved-before variants: those not found once (asked again) and those not found twice (gone).
+        var askedAgain = 0;
+        var missing = new HashSet<Guid>();
         string? firstCode = listings.Where(x => string.Equals(x.ActualStatus, "CREATE_REJECTED", StringComparison.Ordinal)
             || string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal))
             .Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
@@ -290,9 +295,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         foreach (var listing in candidates)
         {
             var remote = remoteByBarcode[approvalKey(listing)!];
+            var settled = approvedBefore.TryGetValue(listing.VariantId, out var approvedLink) ? ApprovedListingAnswers.Settle(approvedLink, remote, timeProvider.GetUtcNow()) : null;
             // The adapters answer only these shared words: a state they do not recognise is UNKNOWN and a closed listing
             // ARCHIVED, both of which go to review here (never read as waiting or live).
-            var localStatus = remote.Status switch
+            var localStatus = settled ?? remote.Status switch
             {
                 "APPROVED" => "LIVE",
                 "PENDING_APPROVAL" => "APPROVAL_PENDING",
@@ -320,13 +326,17 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             if (states.TryGetValue(listing.VariantId, out var state))
             {
                 state.DesiredStatus = "LIVE";
-                state.ActualStatus = localStatus;
+                // A variant that was live keeps its sale state while it is not found: its link holds the sends (ListingSendHold), and
+                // lets them go again when a read sees the listing.
+                state.ActualStatus = settled is null ? localStatus : ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, localStatus);
                 state.LastRejectionCode = code;
                 state.BumpVersion();
             }
 
             switch (localStatus)
             {
+                case ApprovedListingAnswers.Missing when settled is not null: missing.Add(listing.VariantId); break;
+                case ApprovedListingAnswers.Pending when settled is not null: pending++; askedAgain++; break;
                 case "LIVE":
                     await jobs.UpsertMarketplaceVariantLink(tenantId, connectionId, listing.VariantId, remote.ExternalVariantId!, cancellationToken, replacePlaceholder: isTrendyol);
                     live++;
@@ -363,6 +373,12 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             profile.ActualStatus = "PARTIAL_LIVE";
             profile.LastRejectionCode = ProductApprovalReconciliationPolicy.SplitApprovedContentsCode;
         }
+        else if (missing.Count > 0 && rejected == 0)
+        {
+            // What is left is live; with nothing left the card's state is unknown and its links say "Bulunamadı" (ProductListingHealth).
+            profile.ActualStatus = live > 0 ? "LIVE" : ApprovedListingAnswers.Missing;
+            profile.LastRejectionCode = null;
+        }
         else if (rejected == listings.Count)
         {
             profile.ActualStatus = "REJECTED";
@@ -376,10 +392,14 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             candidates.ToDictionary(x => x.VariantId, x => remoteByBarcode[approvalKey(x)!].RejectionCode), cancellationToken, payload.PayloadHash, states);
+        ApprovedListingAnswers.MarkResults(db, payload.JobId, missing);
+        if (missing.Count > 0) await jobs.RecordListingNotFound(tenantId, connectionId, missing.Count, cancellationToken);
         // ARC-002 F5a: a Trendyol placeholder link that took the approved variant id (UpsertMarketplaceVariantLink) is a new address
         // (K-3); its offers are unsent right before the save.
         await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await CreatedOfferPrices.RecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash,
+            [.. candidates.Where(x => x.ActualStatus == "LIVE").Select(x => CreatedOfferPrices.Read(x.VariantId, remoteByBarcode[approvalKey(x)!].RawJson, namesPrices: isPazarama))], cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         if (ProductApprovalReconciliationPolicy.KeepsCheckingSiblings(exceptional, unconfirmedNotFound, pending))
@@ -387,9 +407,11 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                 $"{marketplaceName} ürün onayı kartın diğer varyantları için sürüyor; bulunamayan varyant incelemede.",
                 ProductApprovalReconciliationPolicy.PendingRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()));
         if (exceptional > 0) return JobExecutionResult.ManualReview(firstCode ?? "PRODUCT_APPROVAL_REVIEW_REQUIRED", $"{marketplaceName} ürün onayında operatör incelemesi gerektiren terminal durum oluştu.");
+        if (pending > 0 && askedAgain == pending) return ApprovedListingAnswers.AskAgain(askedAgain);
         if (pending > 0) return JobExecutionResult.Retry("PRODUCT_APPROVAL_PENDING", $"{marketplaceName} ürün onayı henüz tamamlanmadı.",
             ProductApprovalReconciliationPolicy.PendingRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()));
         if (live == listings.Count) return JobExecutionResult.Success();
+        if (missing.Count > 0 && rejected == 0) return ApprovedListingAnswers.Ended(missing.Count);
         return rejected == listings.Count
             ? JobExecutionResult.Blocked("PRODUCT_APPROVAL_REJECTED", $"{marketplaceName} ürün onayı tüm varyantlar için reddedildi.")
             : JobExecutionResult.Blocked("PRODUCT_APPROVAL_PARTIAL_REJECTION", $"{marketplaceName} ürün onayı bazı varyantlar için reddedildi.");
@@ -573,7 +595,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             || lines.Count != listings.Count
             || lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
-                $"Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor (beklenen: {string.Join(", ", expectedSkus.Take(10))}; gelen: {string.Join(", ", lines.Select(x => x.ExternalKey).Take(10))}).",
+                $"Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor (beklenen: {VariantIssueText.CodeList(expectedSkus)}; gelen: {VariantIssueText.CodeList(lines.Select(x => x.ExternalKey))}).",
                 payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
         var byMerchantSku = lines.ToDictionary(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase);
         if (expectedSkus.Any(sku => !byMerchantSku.ContainsKey(sku)) || byMerchantSku.Keys.Any(sku => !expectedSkus.Contains(sku, StringComparer.OrdinalIgnoreCase)))
@@ -683,6 +705,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
             listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
+        // Settled by the trackingId alone, no listing read: the price its create carried is not recorded here. The next listing verification
+        // that shows the variant at that price records it, LIVE by then or not (VariantLinkBookkeeping.MarkVariantLinksSeen, CreatedOfferPrices).
         await db.SaveChangesAsync(cancellationToken);
         if (manualReview > 0) return JobExecutionResult.ManualReview(firstCode ?? "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN", "Hepsiburada ürün durum eşlemesi veya HB SKU kimliği belirsiz; manuel inceleme gerekir.", payload.ExternalOperationId);
         // A product waiting in Hepsiburada's catalog process from an earlier upload: the trackingId answers the same until a
@@ -747,10 +771,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                 ProductApprovalReconciliationPolicy.PendingRecheckDelay(payload.StartedAt, payload.DeadlineAt, timeProvider.GetUtcNow()));
         if (remote.Count != candidates.Count || remote.Any(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)))
         {
-            var missing = remote.Where(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)).Select(status => $"{status.Barcode} ({status.Status})");
+            var missing = remote.Where(status => !string.Equals(status.Status, "APPROVED", StringComparison.Ordinal)).Select(status => new VariantIssueText.Line(status.Barcode, status.Status));
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "SHOPIFY_PUBLICATION_PARTIAL",
                 JobExecutionResult.ManualReview("SHOPIFY_PUBLICATION_PARTIAL",
-                    $"Shopify'da bu kartın varyantlarının hepsi etkin bir üründe değil: {string.Join(", ", missing)}."),
+                    $"Shopify'da bu kartın varyantlarının hepsi etkin bir üründe değil: {VariantIssueText.Listed(missing)}."),
                 cancellationToken);
         }
 
@@ -771,7 +795,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.LastRejectionCode = null;
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings, null, cancellationToken, payload.PayloadHash, states);
-        await db.SaveChangesAsync(cancellationToken);
+        await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash, [.. candidates.Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
         return JobExecutionResult.Success();
     }
 }

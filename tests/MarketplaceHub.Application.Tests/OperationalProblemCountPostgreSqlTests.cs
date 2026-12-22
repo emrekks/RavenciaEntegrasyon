@@ -23,7 +23,48 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         await using var db = fixture.CreateContext();
         await db.PanelNotifications.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.OperationalIssues.Where(x => x.TenantId != null && ids.Contains(x.TenantId.Value)).ExecuteDeleteAsync();
+        await db.JobVariantResults.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
         await db.IntegrationJobs.Where(x => ids.Contains(x.TenantId)).ExecuteDeleteAsync();
+    }
+
+    // Owner, 22 Dec 2026: a row opened before (its stored text lists the variants and is cut) reads from the job's recorded answers.
+    [PostgreSqlFact]
+    public async Task A_refused_product_send_reads_as_one_sentence_whatever_its_row_stored()
+    {
+        var tenant = NewTenant();
+        var n11 = Connection(tenant, "N11");
+        var now = DateTimeOffset.UtcNow;
+        var recorded = Job(tenant, n11, JobStatus.Blocked, now, MarketplaceJobTypes.ProductCreate, "PRODUCT_BATCH_REJECTED");
+        var unrecorded = Job(tenant, n11, JobStatus.Blocked, now, MarketplaceJobTypes.ProductUpdate, "PRODUCT_UPDATE_REJECTED");
+        var old = Issue(tenant, n11, OperationalIssueKinds.JobFailed, MarketplaceJobTypes.ProductCreate, now);
+        (old.LastJobId, old.Summary) = (recorded.Id, "N11 ürün yayınındaki tüm varyantlar reddedildi. Reddedilen: MZ066-02 (Girdiğiniz 1 nolu kat");
+        var fallback = Issue(tenant, n11, OperationalIssueKinds.JobFailed, MarketplaceJobTypes.ProductUpdate, now);
+        (fallback.LastJobId, fallback.Summary) = (unrecorded.Id, "N11 ürün güncellemesindeki tüm varyantlar reddedildi. Reddedilen: A-1 (Marka kısıtlı.); A-2 (Marka kısıtlı.); A-3 (Mar");
+        var pending = Issue(tenant, n11, null, "pending", now);
+        (pending.Code, pending.Summary) = (VariantIssueText.ListingPendingCode, "Hepsiburada: 5 varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: A, B, C, D, E.");
+        await SeedAsync([tenant], [n11], [old, fallback, pending], [recorded, unrecorded]);
+        await using var db = fixture.CreateContext();
+        db.JobVariantResults.AddRange(Enumerable.Range(1, 16).Select(i => new JobVariantResult
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            JobId = recorded.Id,
+            Barcode = $"MZ066-{i:00}",
+            StockCode = $"MZ066-{i:00}",
+            Status = JobVariantResultPolicy.Rejected,
+            Reason = $"Girdiğiniz {i} nolu katalog id MZ067-{i:00} mağaza ürün kodu ve MZ067-{i:00} seller stock kodu ile ürün listenizde mevcuttur.; N11_SKU_REJECTED",
+            RecordedAt = now
+        }));
+        await db.SaveChangesAsync();
+
+        var service = new OperationalProblemService(db);
+        var rows = (await service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, null, null, 1, 50), CancellationToken.None)).Items.ToDictionary(x => x.Id);
+        Assert.Equal(("N11, 16 varyantın tamamını reddetti: aynı ürünler mağazada MZ067 stok kodlarıyla zaten kayıtlı.", VariantIssueText.AlreadyInCatalogAdvice), (rows[old.Id].Headline, rows[old.Id].NextStep));
+        Assert.Equal("N11 ürün güncellemesindeki tüm varyantlar reddedildi. Reddedilen: A-1, A-2 (Marka kısıtlı.); kalan varyantların nedeni İşi Aç'ta", rows[fallback.Id].Headline);
+        var other = Assert.Single((await service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, OperationalProblems.OtherKind, null, 1, 50), CancellationToken.None)).Items);
+        Assert.Equal(("Hepsiburada'da 5 varyant onay bekliyor, satış listesinde henüz yok; fiyat ve stok gönderilmedi: A, B, C ve 2 tane daha.", VariantIssueText.ListingPendingNext), (other.Headline, other.NextStep));
+        // Nothing stored was rewritten.
+        Assert.Equal(old.Summary, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == old.Id)).Summary);
     }
 
     [PostgreSqlFact]

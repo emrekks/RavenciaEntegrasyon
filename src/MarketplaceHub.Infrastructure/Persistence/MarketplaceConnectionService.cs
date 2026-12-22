@@ -363,7 +363,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         }
         await db.SaveChangesAsync(cancellationToken);
         var webhookNotice = await ConnectionWebhookAsync(connection, active, cancellationToken);
-        return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)) with { WebhookNotice = webhookNotice });
+        return ServiceResult<ConnectionView>.Ok(views.Map(connection, await HasCredential(tenantId, id, cancellationToken)) with { WebhookNotice = webhookNotice, WebhookNoticeCode = InstantNotificationTexts.NoticeCode(active, webhookNotice) });
     }
 
     // Pasife Al closes the connection's webhook at the marketplace and activation opens it again (the activation

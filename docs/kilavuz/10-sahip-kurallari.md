@@ -34,7 +34,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 8. **13 Kasım 2026 kararları** (sahibin 14 soruya yanıtı):
    - **İade Edildi / İadede / Ödeme Bekleniyor / Doğrulanmadı sekmeleri gelmeyecek**; bu siparişler ve sayıları Tümü'dedir
      (4.2; `order-status-tabs.ts` › `orderStatusTabs`).
-   - **Pasife Al** Trendyol ve Shopify webhook'unu pazaryerinde kapatır, **Aktifleştir** yeniden açar ve aradaki siparişleri okur;
+   - **Pasife Al** dış yazma açıksa Trendyol ve Shopify webhook'unu pazaryerinde kapatır, **Aktifleştir** yeniden açar; dış yazma
+     kapalıysa kayıt olduğu gibi kalır. Aktifleştir aradaki siparişleri her durumda okur;
      Hepsiburada webhook'u elle kalır (2.6; `InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`).
    - **Net Kâr**: maliyet kapsamı ≥ %95 ise gösterilir, eksik maliyet satış payına göre tahmin edilir ve "Tahmini" yazar; altında
      "Maliyet Eksik" (5.3.2; `ReportProfitRate.cs` › `MinimumCoverage`).

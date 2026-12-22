@@ -646,7 +646,18 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
             }
             Assert.Empty(context.Port.Activated);
 
+            // On again, but Trendyol's list cannot be read: the note says that now, not the switch.
             await SetConnectionWritesAsync(context, open: true);
+            context.Port.FailList = true;
+            await using (var db = fixture.CreateContext())
+            {
+                await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None);
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == key);
+                Assert.Equal((IssueStatus.Open, "WEBHOOK_RESUME_FAILED"), (issue.Status, issue.Code));
+                Assert.Contains("Trendyol'da eksik ya da durdurulmuş bildirim kaydı yeniden açılamadı. Neden: Pazaryeri ya", issue.Summary);
+                Assert.DoesNotContain("dış yazma kapalı", issue.Summary);
+            }
+            context.Port.FailList = false;
             await using (var db = fixture.CreateContext())
             {
                 await context.Notifications(db).ReactivatePassiveAsync(CancellationToken.None);
@@ -772,6 +783,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         public List<string> Deleted { get; } = [];
         public bool FailDelete { get; set; }
         public bool FailCreate { get; set; }
+        public bool FailList { get; set; }
         private static AdapterError Refused => new(AdapterErrorClass.TransientNetwork, "TEST_REFUSED", "Pazaryeri yanıt vermedi.", 503, null, null);
 
         // What the marketplace lists (empty by default); the address of the last registration made.
@@ -781,7 +793,7 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         public bool CancelDeactivate { get; set; }
 
         public Task<AdapterResult<IReadOnlyList<RemoteWebhook>>> ListWebhooksAsync(AdapterContext context, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(Listed.ToList()));
+            Task.FromResult(FailList ? AdapterResult<IReadOnlyList<RemoteWebhook>>.Failure(Refused) : AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(Listed.ToList()));
 
         public Task<AdapterResult<string>> CreateWebhookAsync(AdapterContext context, string url, string username, string password, CancellationToken cancellationToken)
         {

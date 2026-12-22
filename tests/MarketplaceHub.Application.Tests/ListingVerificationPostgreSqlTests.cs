@@ -267,6 +267,34 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(MarketplaceListingLookupOutcome.Found, healed.LastLookupOutcome);
     }
 
+    // 22 Dec 2026: a link the approval check made holds only Trendyol's variantId. The lookup asks by the barcode the listing was
+    // published with, never by that number (Trendyol would answer "not held" for a listing that is there), and an archived listing is
+    // asked for among the archived ones before it is called missing.
+    [PostgreSqlFact]
+    public async Task A_Trendyol_link_without_a_barcode_is_asked_by_its_listings_barcode_and_among_the_archived()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "1791753305").SetProperty(x => x.ExternalBarcode, (string?)null).SetProperty(x => x.ExternalSku, (string?)null));
+            var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, ProductId = seed.Missed.ProductId, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE" };
+            db.ChannelListingProfiles.Add(profile);
+            db.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ProfileId = profile.Id, VariantId = seed.Missed.Id, ExternalSku = "869100000002", ExternalBarcode = "869100000002", DesiredStatus = "LIVE", ActualStatus = "LIVE" });
+            await db.SaveChangesAsync();
+        }
+        var port = new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")], ArchivedAnswer = [Remote("Ürün", "869100000002")] };
+
+        Assert.True((await Verify(seed, port)).Succeeded);
+        Assert.True((await RunLookupJob(seed, port)).Succeeded);
+
+        Assert.Equal([("869100000002", false), ("869100000002", true)], port.LookupFilters.Select(filter => (filter.Barcode!, filter.ArchivedOnly)).ToArray());
+        await using var check = fixture.CreateContext();
+        var link = await Link(check, seed.Connection.Id, seed.Missed.Id);
+        Assert.Equal((null, MarketplaceListingLookupOutcome.Found), (link.HealthStatus, link.LastLookupOutcome));
+        Assert.Null(link.ExternalBarcode);
+    }
+
     [PostgreSqlFact]
     public async Task A_suspect_code_missed_again_after_an_undecided_lookup_breaks_on_the_second_scan()
     {
@@ -907,6 +935,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
 
         public IReadOnlyList<RemoteCatalogProduct> Catalog { get; init; } = [];
         public IReadOnlyList<RemoteCatalogProduct> LookupAnswer { get; init; } = [];
+        // What the archived list answers a filtered lookup (Trendyol status=archived).
+        public IReadOnlyList<RemoteCatalogProduct> ArchivedAnswer { get; init; } = [];
         public AdapterError? LookupError { get; init; }
         public RemoteOperationStatus? Operation { get; init; }
         // The approval check's answer per barcode (GetPublicationStatusAsync).
@@ -920,7 +950,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
             lock (LookupFilters) LookupFilters.Add(filter);
             return Task.FromResult(LookupError is { } error
                 ? AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error)
-                : AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(LookupAnswer, null, false, LookupAnswer.Count)));
+                : AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(filter.ArchivedOnly ? ArchivedAnswer : LookupAnswer, null, false, (filter.ArchivedOnly ? ArchivedAnswer : LookupAnswer).Count)));
         }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) =>
