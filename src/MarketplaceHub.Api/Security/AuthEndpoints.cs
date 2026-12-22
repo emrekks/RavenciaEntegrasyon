@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using MarketplaceHub.Api.Common;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -115,14 +116,19 @@ public static class AuthEndpoints
         return Results.Ok(new { state = SessionStateWire(state) });
     }
 
-    private static async Task<IResult> LogoutAsync(HttpContext context, AppDbContext db, TimeProvider time)
+    // The app names its phone, whose push registration goes in the same save. It also signs out without a live session (an expired
+    // one, a refused sign-in), so the phone is found by its token: whoever holds it is the phone. An unreadable token is ignored.
+    private static async Task<IResult> LogoutAsync(LogoutRequest? request, HttpContext context, AppDbContext db, TimeProvider time)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
+        if (PushDeviceTokens.Normalize(request?.DeviceToken) is { } deviceToken) await PushDeviceStore.RemoveByTokenAsync(db, deviceToken, context.RequestAborted);
         if (CurrentSession(context) is { } session)
         {
             session.State = SessionState.Revoked; session.RevokedAt = time.GetUtcNow();
             AuthAudit.Record(db, context, AuthAudit.SessionRevoked, session.UserId, session.TenantId, "logout", session.RevokedAt.Value, session.Id);
             await db.SaveChangesAsync(context.RequestAborted);
         }
+        await transaction.CommitAsync(context.RequestAborted);
         context.Response.Cookies.Delete(SessionAuthMiddleware.CookieName(context), new CookieOptions { Secure = SecureCookie(context), Path = "/" });
         return Results.NoContent();
     }
@@ -150,7 +156,14 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(context.RequestAborted);
             return Problem("PASSWORD_POLICY_FAILED", "Yeni parola 15-64 karakter olmalı; yaygın bir parola, tekrar eden ya da ardışık karakterler, adınız veya e-postanız ve mevcut parolanız olmamalıdır.", 400);
         }
-        var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        IdentityResult result;
+        await using (var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted))
+        {
+            result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+            // A changed password is the answer to a lost phone: the user's phones stop with it, in every workspace.
+            if (result.Succeeded) await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, context.RequestAborted);
+            await transaction.CommitAsync(context.RequestAborted);
+        }
         if (!result.Succeeded)
         {
             AuthAudit.Record(db, context, AuthAudit.PasswordChangeFailed, user.Id, session.TenantId, string.Join(',', result.Errors.Select(x => x.Code)), time.GetUtcNow(), session.Id);

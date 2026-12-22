@@ -2287,6 +2287,10 @@ export type LoginRequest = {
   rememberMe?: boolean
 }
 
+export type LogoutRequest = {
+  deviceToken?: null | string
+}
+
 export type ManualInvoiceDeliveryConfirmedView = {
   documentId: string
   jobIds: string[]
@@ -4467,6 +4471,34 @@ export type PublicationStatusView = {
   attributeHistory?: null | PublicationAttributeHistoryView
 }
 
+export type PushApnsRequest = {
+  keyId: string
+  teamId: string
+  privateKey: string
+}
+
+export type PushDeviceRequest = {
+  token: string
+  environment: string
+}
+
+export type PushKindsRequest = {
+  kinds: Record<string, boolean>
+}
+
+export type PushKindView = {
+  kind: string
+  label: string
+  enabled: boolean
+}
+
+export type PushSettingsView = {
+  configured: boolean
+  deviceCount: number
+  kinds: PushKindView[]
+  apnsKeyId?: null | string
+}
+
 export type QuestionReportCapability = {
   platformCode: string
   supported: boolean
@@ -6606,6 +6638,22 @@ export interface ApiOperations {
     response: boolean
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  deleteNotificationsPushApns: {
+    method: "DELETE"
+    path: "/api/v1/notifications/push/apns"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
   deleteProductsById: {
     method: "DELETE"
     path: "/api/v1/products/{id}"
@@ -8180,6 +8228,17 @@ export interface ApiOperations {
     body: never
     status: 200
     response: PanelNotificationView[]
+    errorStatus: 400 | 401 | 429 | 500
+  }
+  getNotificationsPush: {
+    method: "GET"
+    path: "/api/v1/notifications/push"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PushSettingsView
     errorStatus: 400 | 401 | 429 | 500
   }
   getNotificationsRunningSends: {
@@ -9795,7 +9854,7 @@ export interface ApiOperations {
       /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
       "X-CSRF-TOKEN": string
     }
-    body: never
+    body: null | LogoutRequest
     status: 204
     response: void
     errorStatus: 400 | 401 | 403 | 422 | 429 | 500
@@ -11341,6 +11400,22 @@ export interface ApiOperations {
     status: 200
     response: NotificationsUpdatedView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postNotificationsPushDeviceRemove: {
+    method: "POST"
+    path: "/api/v1/notifications/push/device/remove"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PushDeviceRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 409 | 422 | 429 | 500
   }
   postNotificationsRead: {
     method: "POST"
@@ -13075,6 +13150,54 @@ export interface ApiOperations {
     status: 200
     response: CatalogMappingView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  putNotificationsPushApns: {
+    method: "PUT"
+    path: "/api/v1/notifications/push/apns"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PushApnsRequest
+    status: 200
+    response: PushSettingsView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  putNotificationsPushDevice: {
+    method: "PUT"
+    path: "/api/v1/notifications/push/device"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PushDeviceRequest
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 409 | 422 | 429 | 500
+  }
+  putNotificationsPushKinds: {
+    method: "PUT"
+    path: "/api/v1/notifications/push/kinds"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PushKindsRequest
+    status: 200
+    response: PushSettingsView
+    errorStatus: 400 | 401 | 409 | 422 | 429 | 500
   }
   putOrdersByIdShopifyStatus: {
     method: "PUT"

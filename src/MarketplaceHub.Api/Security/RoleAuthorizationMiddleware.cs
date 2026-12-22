@@ -138,8 +138,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
         };
     }
 
-    // segments[0..1] are "api" and "v1".
-    private static HashSet<string> RequiredRoles(string[] segments)
+    // segments[0..1] are "api" and "v1". Null: any signed-in role may write it (its endpoint refuses a caller without a tenant).
+    private static HashSet<string>? RequiredRoles(string[] segments)
     {
         var area = segments.Length > 2 ? segments[2].ToLowerInvariant() : string.Empty;
         var last = segments.Length > 3 ? segments[^1].ToLowerInvariant() : string.Empty;
@@ -176,6 +176,13 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // label was printed is open to every role that works with orders (accounting prints labels too).
             case "orders":
                 return last == "label-printed" ? WorkingRoles : OperationalRoles;
+            // Phone notifications: the Apple key they are signed with is the owner's alone; the kind switches and the phone are a
+            // person's own, and a READONLY user has a phone too.
+            case "notifications" when segments.Length > 4 && segments[3].Equals("push", StringComparison.OrdinalIgnoreCase) && segments[4].Equals("apns", StringComparison.OrdinalIgnoreCase):
+                return OwnerRoles;
+            case "notifications" when segments.Length > 4 && segments[3].Equals("push", StringComparison.OrdinalIgnoreCase)
+                && (segments[4].Equals("kinds", StringComparison.OrdinalIgnoreCase) || segments[4].Equals("device", StringComparison.OrdinalIgnoreCase)):
+                return null;
             // The notification center keeps each person's own notifications and marks them read or dismissed: every role
             // that works in the panel (READONLY only reads, so its bell stays in its browser).
             case "notifications":

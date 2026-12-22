@@ -12,6 +12,16 @@ Sahip 16 Kasım 2026'da önerilen süreleri kabul etti; bunlar artık **koddaki 
 | `ops.audit_logs` | hiç silinmez |
 | `sales.order_status_history` | hiç silinmez |
 
+## Telefon bildirimleri
+
+Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.cs` › `JobRetentionSteps`).
+
+| Tablo | Süre |
+|---|---|
+| `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, parola değişikliği ve Pasife Al daha önce siler (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
+| `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
+| `ops.push_kind_preferences`, `ops.push_apns_credentials` | Süresiz; kullanıcı ayarı ve Apple anahtarı |
+
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 
 Müşteri adı, adresi ve telefonu süresiz saklanır (sahip kararı, 6 Aralık 2026: "Süre olmasın"). Sipariş, paket, iade ve

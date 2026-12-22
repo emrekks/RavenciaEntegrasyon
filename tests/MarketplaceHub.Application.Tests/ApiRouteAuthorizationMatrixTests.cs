@@ -288,6 +288,12 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/notifications/background-runs/{id:guid} SignedIn",
         "GET    /api/v1/notifications/running-sends SignedIn",
         "POST   /api/v1/notifications/dismiss Working",
+        "GET    /api/v1/notifications/push/ SignedIn",
+        "PUT    /api/v1/notifications/push/apns Owner",
+        "DELETE /api/v1/notifications/push/apns Owner",
+        "PUT    /api/v1/notifications/push/device SignedIn",
+        "POST   /api/v1/notifications/push/device/remove SignedIn",
+        "PUT    /api/v1/notifications/push/kinds SignedIn",
         "POST   /api/v1/notifications/read Working",
         "GET    /api/v1/notifications/summary SignedIn",
         "GET    /api/v1/price-stock-send-log SignedIn",
@@ -522,8 +528,14 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
-    // READONLY only reads; outside sign-in (its own session, password and second factor) and the webhooks,
-    // no write is open to it.
+    // The person's own phone notifications: a READONLY user has a phone too, and these touch only the caller's own rows.
+    private static readonly HashSet<string> OwnPushWrites = new(StringComparer.Ordinal)
+    {
+        "PUT /api/v1/notifications/push/kinds", "PUT /api/v1/notifications/push/device", "POST /api/v1/notifications/push/device/remove"
+    };
+
+    // READONLY only reads; outside sign-in (its own session, password and second factor), the webhooks and its own phone's
+    // notifications (OwnPushWrites), no write is open to it.
     [Fact]
     public void NoWriteIsOpenToReadOnly()
     {
@@ -531,7 +543,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
             .Where(route => route.Method is not ("GET" or "HEAD") && route.Pattern.StartsWith("/api/v1/", StringComparison.Ordinal)
                 && !Regex.IsMatch(route.Pattern, "^/api/v1/(auth|hooks)/"))
             .Where(route => RoleAuthorizationMiddleware.RolesFor(route.Method, Sample(route.Pattern)) is not { } roles || roles.Contains("READONLY"))
-            .Select(route => $"{route.Method} {route.Pattern}").ToList();
+            .Select(route => $"{route.Method} {route.Pattern}").Where(route => !OwnPushWrites.Contains(route)).ToList();
         Assert.True(open.Count == 0, "Writes open to READONLY:\n" + string.Join("\n", open));
     }
 

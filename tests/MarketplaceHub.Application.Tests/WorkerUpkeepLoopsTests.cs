@@ -43,7 +43,7 @@ public sealed class WorkerUpkeepLoopsTests
     [Fact]
     public void TheJobRetentionStepsCoverEveryStepTheToleratedOneIncluded()
     {
-        Assert.Equal(17, WorkerUpkeepLoops.JobRetentionSteps.Count);
+        Assert.Equal(18, WorkerUpkeepLoops.JobRetentionSteps.Count);
         Assert.Equal(WorkerUpkeepLoops.JobRetentionSteps.Count, WorkerUpkeepLoops.JobRetentionSteps.Distinct(StringComparer.Ordinal).Count());
         Assert.Subset(WorkerUpkeepLoops.JobRetentionSteps.ToHashSet(StringComparer.Ordinal), WorkerUpkeepLoops.TolerantJobRetentionSteps.ToHashSet(StringComparer.Ordinal));
     }

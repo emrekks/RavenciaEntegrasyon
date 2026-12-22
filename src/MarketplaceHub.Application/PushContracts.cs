@@ -43,6 +43,13 @@ public static class PushKinds
     };
 }
 
+public static class PushDeviceTokens
+{
+    /// <summary>The token as it is stored (lowercase hex), or null when it is not 64 to 200 hex characters.</summary>
+    public static string? Normalize(string? token) =>
+        token is { Length: >= 64 and <= 200 } && token.All(char.IsAsciiHexDigit) ? token.ToLowerInvariant() : null;
+}
+
 /// <summary>Configured: the tenant's APNs credentials are stored. ApnsKeyId: their Key ID, for the owner only (null for everyone else).</summary>
 public sealed record PushSettingsView(bool Configured, int DeviceCount, IReadOnlyList<PushKindView> Kinds, string? ApnsKeyId);
 public sealed record PushKindView(string Kind, string Label, bool Enabled);

@@ -6,7 +6,7 @@ GET    /api/v1/auth/invitations/ | gate=Open | sameOrigin=no | anon=401 AUTHENTI
 POST   /api/v1/auth/invitations/{id:guid}/accept | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/invitations/{id:guid}/decline | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/login | gate=Open | sameOrigin=no | anon=400 INVALID_REQUEST | owner=400 INVALID_REQUEST | ownerIfMatch=400 INVALID_REQUEST
-POST   /api/v1/auth/logout | gate=Open | sameOrigin=no | anon=204 | owner=204 | ownerIfMatch=204
+POST   /api/v1/auth/logout | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/auth/me | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | cross=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/mfa/challenge | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/mfa/confirm | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
@@ -241,6 +241,12 @@ GET    /api/v1/notifications/background-runs/subjects | gate=SignedIn | sameOrig
 GET    /api/v1/notifications/background-runs/{id:guid} | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/notifications/dismiss | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/new-orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+GET    /api/v1/notifications/push/ | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+DELETE /api/v1/notifications/push/apns | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+PUT    /api/v1/notifications/push/apns | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_APNS_INVALID | ownerIfMatch=400 PUSH_APNS_INVALID
+PUT    /api/v1/notifications/push/device | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_DEVICE_INVALID | ownerIfMatch=400 PUSH_DEVICE_INVALID
+POST   /api/v1/notifications/push/device/remove | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_DEVICE_INVALID | ownerIfMatch=400 PUSH_DEVICE_INVALID
+PUT    /api/v1/notifications/push/kinds | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_KIND_INVALID | ownerIfMatch=400 PUSH_KIND_INVALID
 POST   /api/v1/notifications/read | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/running-sends | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/notifications/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
