@@ -39,6 +39,8 @@ export const personalStorageKeyPrefixes = [
   'rv-answer-drafts',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
   'ravencia.reset-marketplace-rows',
+  // This phone's notification token in the iOS app (shared/native-push.ts): after sign-out notifications are turned on again.
+  'rv-push-device',
   // The first load's head start (shared/boot.ts): the session hint, the last colours and font, the last reads per address.
   'rv-boot-'
 ] as const

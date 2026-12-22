@@ -26,6 +26,7 @@ import { ShippingLabelSettingsPanel } from './sections/ShippingLabelSection'
 import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
+import { PushNotificationsSection } from './sections/PushNotificationsSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
 import { SecurityPolicyCard } from './sections/SecurityPolicySection'
 import type { Me } from '../../shared/api'
@@ -80,6 +81,13 @@ export function manualSetupKey(otpauthUri: string) {
 
 // The connections Tam Sıfırlama lists: not deleted or hidden, on a marketplace whose full reset the panel supports.
 const resetConnectionsOf = (page: { items: Connection[] }) => page.items.filter(item => item.status !== 'DELETED' && item.status !== 'HIDDEN' && connectionFullResetSupported(item.platformCode))
+
+function revealSelectedTab(row: HTMLElement | null) {
+  const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!row || !tab || row.scrollWidth <= row.clientWidth + 1) return
+  const rowBox = row.getBoundingClientRect(); const tabBox = tab.getBoundingClientRect()
+  row.scrollLeft += tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2
+}
 
 export function SystemSettingsPage() {
   const client = useQueryClient()
@@ -326,22 +334,19 @@ export function SystemSettingsPage() {
   // The pane stays mounted (the shipping and appearance forms keep their drafts), so the slide plays in place.
   const paneRef = useRef<HTMLDivElement>(null)
   useTabSlideInPlace(paneRef, section, settingsSectionOrder)
-  // Phones: the group tabs scroll sideways; bring the selected one into view (a deep link to Görünüm left it off-screen).
+  // Phones: both tab rows scroll sideways; bring the selected tab into view (a deep link to Görünüm left it off-screen).
   const groupTabsRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const row = groupTabsRef.current
-    const tab = row?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!row || !tab || row.scrollWidth <= row.clientWidth + 1) return
-    const rowBox = row.getBoundingClientRect(); const tabBox = tab.getBoundingClientRect()
-    row.scrollLeft += tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2
-  }, [activeGroup])
+  const sectionTabsRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => revealSelectedTab(groupTabsRef.current), [activeGroup])
+  // The session count arrives later and widens its tab.
+  useEffect(() => revealSelectedTab(sectionTabsRef.current), [section, sessionCount.count])
 
   return <section className="content ss-page">
     {notice && <SettingsNotice {...notice} />}
     <header className="ss-page-head"><span className="ss-crumb">Ayarlar</span><h1>Sistem Ayarları</h1></header>
     <div ref={groupTabsRef} className="ss-gtabs rv-tabs rv-view-tabs" role="tablist" aria-label="Ayar grupları">{settingsSectionGroups.map(group => <button type="button" role="tab" key={group.label} aria-selected={group === activeGroup} className={group === activeGroup ? 'is-on is-active' : undefined} onClick={() => selectSection(group.items[0].key)}><span className="rv-tab-label"><SettingsIcon name={group.icon} /><span className="rv-tab-text" data-text={group.label}>{group.label}</span></span></button>)}</div>
     <div className="ss-card">
-      {activeGroup.items.length > 1 && <div className="ss-stabs"><span className="ss-seg rv-tabs rv-view-tabs" role="tablist" aria-label={`${activeGroup.label} bölümleri`}>{activeGroup.items.map(item => <button type="button" role="tab" key={item.key} aria-selected={section === item.key} className={section === item.key ? 'is-on is-active' : undefined} onClick={() => selectSection(item.key)}><span className="rv-tab-label"><SettingsIcon name={item.icon} />{item.short ? <><span className="rv-tab-text ss-lbl-long" data-text={item.label}>{item.label}</span><span className="rv-tab-text ss-lbl-short" data-text={item.short}>{item.short}</span></> : <span className="rv-tab-text" data-text={item.label}>{item.label}</span>}</span>{navMeta(item.key)}</button>)}</span></div>}
+      {activeGroup.items.length > 1 && <div className="ss-stabs"><span ref={sectionTabsRef} className="ss-seg rv-tabs rv-view-tabs" role="tablist" aria-label={`${activeGroup.label} bölümleri`}>{activeGroup.items.map(item => <button type="button" role="tab" key={item.key} aria-selected={section === item.key} className={section === item.key ? 'is-on is-active' : undefined} onClick={() => selectSection(item.key)}><span className="rv-tab-label"><SettingsIcon name={item.icon} />{item.short ? <><span className="rv-tab-text ss-lbl-long" data-text={item.label}>{item.label}</span><span className="rv-tab-text ss-lbl-short" data-text={item.short}>{item.short}</span></> : <span className="rv-tab-text" data-text={item.label}>{item.label}</span>}</span>{navMeta(item.key)}</button>)}</span></div>}
       <div ref={paneRef} className="ss-pane">
         {section === 'auth' && <>
           <SettingsPaneHead section="auth" description="İki adımlı doğrulama ile girişte telefonunuzdaki kod da istenir." />
@@ -362,6 +367,7 @@ export function SystemSettingsPage() {
             {closedSessions.length ? <><div className="ss-sess-sub">Kapalı <span className="ss-count">{closedSessions.length}</span></div>{closedSessions.map(sessionRow)}</> : null}
           </div>}</div>
         </>}
+        {section === 'push' && <PushNotificationsSection role={actorRole} />}
         {section === 'users' && <UserManagementSection mfa={totpEnabled} />}
         {section === 'alerts' && <AlertEmailSettingsSection />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}

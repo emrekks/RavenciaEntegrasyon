@@ -1,0 +1,98 @@
+// @vitest-environment node
+// Node: jsdom's window.location.replace can be neither replaced nor watched. The page's globals are stubbed below.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakePushShell, pushToken } from '../test/push-shell'
+import { enablePush } from './native-push'
+import { querySnapshotKey } from './query-snapshot'
+import { signOut } from './sign-out'
+
+type Sent = { url: string; init: RequestInit | undefined }
+let requests: Sent[]
+let answerLogout: () => Promise<Response>
+const replace = vi.fn()
+
+function memoryStorage(entries: Record<string, string>) {
+  const items = new Map(Object.entries(entries))
+  return {
+    get length() { return items.size },
+    key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => { items.set(key, value) },
+    removeItem: (key: string) => { items.delete(key) },
+    keys: () => [...items.keys()]
+  }
+}
+// What was left in the browser's stores when the page was told to leave.
+let leftBehind: string[]
+
+const logouts = () => requests.filter(request => request.url.endsWith('/logout'))
+const left = async () => { await signOut(); expect(replace).toHaveBeenCalledOnce() }
+
+beforeEach(() => {
+  requests = []
+  leftBehind = []
+  answerLogout = async () => new Response(null, { status: 204 })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    requests.push({ url, init })
+    if (url.endsWith('/csrf')) return Response.json({ token: 'csrf' })
+    return url.endsWith('/logout') ? answerLogout() : new Response(null, { status: 204 })
+  }))
+  const local = memoryStorage({ 'ravencia.notification-history@t:u': '[]', 'ravencia.sidebarPinned': 'true' })
+  const session = memoryStorage({ [querySnapshotKey]: '{}' })
+  vi.stubGlobal('localStorage', local)
+  vi.stubGlobal('sessionStorage', session)
+  replace.mockReset().mockImplementation(() => { leftBehind = [...local.keys(), ...session.keys()] })
+  vi.stubGlobal('window', { location: { origin: 'https://panel.test', replace }, setTimeout, clearTimeout })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('signOut in a browser', () => {
+  it('sends the request without a body, exactly as before, clears this person’s storage and leaves', async () => {
+    await left()
+    expect(logouts()).toHaveLength(1)
+    const { url, init } = logouts()[0]
+    expect(url).toBe('/api/v1/auth/logout')
+    expect({ ...init, headers: undefined }).toEqual({ method: 'POST', credentials: 'same-origin', headers: undefined })
+    expect('body' in init!).toBe(false)
+    expect(Object.fromEntries(new Headers(init!.headers))).toEqual({ 'x-csrf-token': 'csrf' })
+    expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+    expect(replace.mock.calls[0][0]).toMatch(/^\/\?signedOut=\d+$/)
+  })
+  it.each([['is refused', async () => Response.json({}, { status: 401 })], ['gets no answer', async () => { throw new TypeError('network') }]])('leaves all the same when the request %s', async (_how, answer) => {
+    answerLogout = answer
+    await left()
+    expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+  })
+})
+
+describe('signOut in the app', () => {
+  it('names the phone, unregisters it and clears the badge', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    await left()
+    expect(JSON.parse(logouts()[0].init!.body as string)).toEqual({ deviceToken: pushToken })
+    expect(shell.unregister).toHaveBeenCalledOnce()
+    expect(shell.setBadge).toHaveBeenLastCalledWith({ count: 0 })
+    expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+  })
+  it('sends no body when the phone’s notifications were never turned on', async () => {
+    fakePushShell()
+    await left()
+    expect('body' in logouts()[0].init!).toBe(false)
+  })
+  it('a failed request still unregisters, clears storage and leaves', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    answerLogout = async () => { throw new TypeError('network') }
+    await left()
+    expect(shell.unregister).toHaveBeenCalledOnce()
+    expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+  })
+  it('leaves even when the shell never answers', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    shell.unregister.mockImplementation(() => new Promise(() => undefined))
+    shell.setBadge.mockImplementation(() => { throw new Error('gone') })
+    await left()
+  })
+})

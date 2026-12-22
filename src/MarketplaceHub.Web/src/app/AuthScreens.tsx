@@ -12,8 +12,8 @@ import { readVisualThemePreference, switchVisualThemeSmoothly, type VisualTheme 
 import { readStoredItem, removeStoredItem, writeStoredItem } from '../shared/local-storage'
 import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
-import { clearPersonalStorage } from '../shared/storage-scope'
-import { clearQuerySnapshot, confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
+import { signOut } from '../shared/sign-out'
+import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
 import { touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 
@@ -263,7 +263,7 @@ export function MfaChallenge() {
   const choosingTenant = tenantOptions.length > 0
   async function backToLogin() {
     setLeaving(true)
-    try { await api('/logout', { method: 'POST' }) } catch { /* the redirect below leaves anyway */ } finally { clearPersonalStorage(); clearQuerySnapshot(); window.location.replace(`/?signedOut=${Date.now()}`) }
+    await signOut()
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

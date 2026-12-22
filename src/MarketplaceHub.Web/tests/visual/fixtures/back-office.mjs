@@ -500,6 +500,14 @@ export const backOffice = [
   ['GET /settings/security-policy', { requireMfaForElevatedRoles: false, enforcedByServer: false, version: 0 }],
   ['GET /auth/sessions', securitySessions],
   ['GET /settings/alert-email', alertEmail],
+  // Telefon Bildirimleri: the owner's view with the sending key stored and the default kinds (PushSettingsView).
+  ['GET /notifications/push', { configured: true, deviceCount: 1, apnsKeyId: 'ABC1234567', kinds: [
+    { kind: 'NEW_ORDERS', label: 'Yeni Siparişler', enabled: true },
+    { kind: 'CANCELLED_ORDERS', label: 'İptal Edilen Siparişler', enabled: true },
+    { kind: 'JOB_ERRORS', label: 'İşlem Hataları', enabled: true },
+    { kind: 'INVOICE_ERRORS', label: 'Fatura Hataları', enabled: true },
+    { kind: 'ORDER_QUARANTINE', label: 'Okunamayan Siparişler', enabled: false },
+  ] }],
   ['GET /settings/users', tenantUsers],
   ['GET /settings/factory-reset', factoryReset],
   ['GET /settings/offsite-backup', offsiteBackup],

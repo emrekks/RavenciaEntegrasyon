@@ -19,7 +19,10 @@ const barcodePlugin = ''
 const featureMethods: Record<NativeFeature, Readonly<Record<string, readonly string[]>>> = {
   saveFile: { Filesystem: ['writeFile', 'deleteFile', 'rmdir'], Share: ['share'] },
   print: { RavenciaShell: ['print', 'printHtml'] },
-  push: { PushNotifications: [] },
+  push: {
+    PushNotifications: ['checkPermissions', 'requestPermissions', 'register', 'unregister', 'addListener'],
+    RavenciaShell: ['setBadge', 'takeLaunchPush', 'pushEnvironment']
+  },
   biometric: { RavenciaShell: ['authenticate'] },
   barcode: { [barcodePlugin]: [] }
 }
@@ -48,4 +51,15 @@ export async function nativeCall<T = void>(plugin: string, method: string, optio
   const call = shellBridge()?.Plugins[plugin]?.[method]
   if (!call) throw new Error(`Native plugin method is not available: ${plugin}.${method}`)
   return await call(options) as T
+}
+
+type AddListener = (event: string, listener: (event: unknown) => void) => { remove: () => unknown } | Promise<{ remove: () => unknown }>
+
+/** Listens to a plugin's event; resolves with its remover, rejects with an Error when the plugin is missing. */
+export async function nativeListen<T>(plugin: string, event: string, listener: (event: T) => void): Promise<() => void> {
+  const addListener = shellBridge()?.Plugins[plugin]?.addListener as AddListener | undefined
+  if (!addListener) throw new Error(`Native plugin events are not available: ${plugin}`)
+  // The injected bridge gives the handle itself; @capacitor/core would give a promise of it.
+  const handle = await addListener(event, data => listener(data as T))
+  return () => { void handle.remove() }
 }

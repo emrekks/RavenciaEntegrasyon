@@ -7,7 +7,7 @@ import { formatIstanbul } from '../../shared/format-date'
 
 // System settings as a section list (docs/tasarim-onerileri/sistem-ayarlari.html, option 2): the four former tabs are
 // split into ten small sections; the list on the left shows each section's state, the pane on the right shows one.
-export type SettingsSectionKey = 'auth' | 'sessions' | 'users' | 'alerts' | 'ai' | 'database' | 'offsite' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
+export type SettingsSectionKey = 'auth' | 'sessions' | 'push' | 'users' | 'alerts' | 'ai' | 'database' | 'offsite' | 'sender' | 'dims' | 'designer' | 'read' | 'palette' | 'themes' | 'notify'
 export type ShippingSection = 'sender' | 'dims' | 'designer'
 export type AppearanceSection = 'read' | 'palette' | 'themes' | 'notify'
 export type SettingsIconName = 'shield' | 'truck' | 'device' | 'phone' | 'db' | 'user' | 'ruler' | 'layout' | 'type' | 'palette' | 'save' | 'bell' | 'lock' | 'info' | 'alert' | 'logout' | 'trash' | 'reset' | 'plus' | 'barcode' | 'sparkle' | 'copy' | 'back' | 'chev' | 'tag' | 'cloud'
@@ -17,7 +17,8 @@ export const settingsSectionGroups: Array<{ label: string; icon: SettingsIconNam
   {
     label: 'Güvenlik ve Oturumlar',
     icon: 'shield',
-    items: [{ key: 'auth', label: 'Authenticator', icon: 'shield' }, { key: 'sessions', label: 'Oturumlar', icon: 'device' }, { key: 'alerts', label: 'Alarm Bildirimleri', short: 'Alarmlar', icon: 'bell' }]
+    items: [{ key: 'auth', label: 'Authenticator', icon: 'shield' }, { key: 'sessions', label: 'Oturumlar', icon: 'device' }, { key: 'alerts', label: 'Alarm Bildirimleri', short: 'Alarmlar', icon: 'bell' },
+      { key: 'push', label: 'Telefon Bildirimleri', short: 'Telefon', icon: 'phone' }]
   },
   { label: 'Kullanıcılar', icon: 'user', items: [{ key: 'users', label: 'Kullanıcılar', icon: 'user' }] },
   { label: 'Veri', icon: 'db', items: [{ key: 'database', label: 'Veritabanı Temizliği', short: 'Temizlik', icon: 'db' }, { key: 'offsite', label: 'Google Drive Yedeği', short: 'Drive Yedeği', icon: 'cloud' }] },
@@ -179,13 +180,13 @@ export function SettingsBar({ title, copy, hint, dirty = false, children }: { ti
   </>
 }
 
-export function SettingsSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function SettingsSwitch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return <div className="ss-swfld">
     <b>{label}</b>
     <label className={
       `ss-swl${checked ? ' is-on' : ''}`
     }>
-      <input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} />
+      <input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
       <span>{checked ? 'Açık' : 'Kapalı'}</span>
     </label>
   </div>

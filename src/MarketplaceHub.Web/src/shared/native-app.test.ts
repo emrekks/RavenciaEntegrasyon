@@ -44,9 +44,8 @@ describe('nativeHas', () => {
     stubShell({ RavenciaShell: { print: method, printHtml: method } }, false)
     expect(nativeHas('print')).toBe(false)
   })
-  it('is false for push and barcode, whose methods are not listed, even when their plugins are there', () => {
-    stubShell({ PushNotifications: { register: method }, '': { scan: method } })
-    expect(nativeHas('push')).toBe(false)
+  it('is false for barcode, whose methods are not listed, even when its plugin is there', () => {
+    stubShell({ '': { scan: method } })
     expect(nativeHas('barcode')).toBe(false)
   })
 })

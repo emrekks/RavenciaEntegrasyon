@@ -8,7 +8,7 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
-| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`) | Authenticator ve Oturumlar: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici |
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. APNs Anahtarı: yalnız Sahip (7.4) |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
@@ -192,7 +192,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Bildirimler**: Başarılı, Bekliyor, Başarısız örnekleri; bu örnekler geçmişe yazılmaz.
 - Font, boyut, renkler ve kayıtlı temalar **hesap düzeyindedir**; açık/koyu tema seçimi **tarayıcı başınadır**.
 
-**Üç ayrı bildirim türü vardır, karıştırılmamalı:**
+**Dört ayrı bildirim türü vardır, karıştırılmamalı:**
 
 1. **Zil (Bildirim geçmişi)** — görünen liste tarayıcıda tutulur (`notifications.ts` › `capNotificationHistory`); zilin gösterdiği her bildirimin, okundu ve temizlendi bilgisinin bir kopyası ayrıca sunucuya gider ve **7 gün** **İşlem Takibi › Bildirimler**'de durur (6.10); zilden Temizle yalnız zilden kaldırır:
    - Hesap ve kullanıcı başına ayrı; başka cihazda görünmez; her türde en çok **20** kayıt (kendi bildirimleriniz ve sunucudan gelen her bildirim türü ayrı sayılır); 5 dakika içinde tekrarlanan aynı bildirim
@@ -221,6 +221,17 @@ _Son doğrulama: 9 Aralık 2026._
    çalışır; kayıt silinmez, özetine "Otomatik kapatıldı (sistem, …): konu artık yok / koşul artık geçerli değil" eklenir,
    aynı anahtarla yeniden görülürse yeniden açılır (`OrphanedOperationalIssues.cs` › `OrphanedOperationalIssues`, tarama 23 Kas).
 3. **Alarm** — sunucunun e-postayla (ya da Telegram/Slack ile) gönderdiği operatör uyarısı (7.1). Zil ile bağlantısı yoktur.
+4. **Telefon bildirimleri** — iPhone uygulamasına, uygulama kapalıyken de gelen bildirimler; **Güvenlik ve Oturumlar › Telefon
+   Bildirimleri**'nden yönetilir (`PushNotificationsSection.tsx` › `PushNotificationsSection`):
+   - **Bildirimleri Aç** yalnız uygulamada görünür; iPhone izni ancak bu düğmeye basılınca sorulur. İzin reddedildiyse ekran iPhone
+     Ayarları'ndaki yeri gösterir. Tarayıcıda yalnız bildirim türleri seçilir.
+   - **Bildirim Türleri** kullanıcıya aittir, bütün telefonlarında geçerlidir; her anahtar tek başına ve hemen kaydedilir.
+   - Bildirime dokununca ilgili sayfa açılır; yalnız panelin kendi sayfaları açılır (`native-push.ts` › `pushHref`). Uygulama
+     simgesindeki sayı okunmamış bildirim sayısıdır; uygulama açılınca ve uygulamaya dönülünce yenilenir.
+   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
+     bildirimleri kapatmaz.
+   - **APNs Anahtarı** (yalnız Sahip): Apple'ın verdiği Key ID, Team ID ve .p8 dosyası; dosyanın içeriği ekranda gösterilmez ve
+     tarayıcıda saklanmaz. Anahtar yokken "Bildirim gönderimi henüz kurulmadı." yazar. **Kaldır** onay ister ve gönderimi durdurur.
 
 ## 7.5 Kullanıcılar, roller, izinler
 _Son doğrulama: 9 Aralık 2026._

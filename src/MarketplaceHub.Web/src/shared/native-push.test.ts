@@ -1,0 +1,215 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakePushShell, pushToken } from '../test/push-shell'
+import { ApiRequestError } from './api/client'
+
+const hubApi = vi.hoisted(() => vi.fn(async (_path: string, _init?: RequestInit): Promise<unknown> => undefined))
+vi.mock('./api/client', async importOriginal => ({ ...(await importOriginal<typeof import('./api/client')>()), hubApi, hubPoll: hubApi }))
+
+import { disablePush, enablePush, installPushNavigation, keepPushCurrent, pushHref, pushPermission, pushTurnedOn, refreshPush } from './native-push'
+
+const sent = () => hubApi.mock.calls.map(([path, init]) => [init?.method ?? 'GET', path, init?.body ? JSON.parse(init.body as string) : null])
+const device = { token: pushToken, environment: 'PRODUCTION' }
+const registered = ['PUT', '/notifications/push/device', device]
+const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await Promise.resolve() }
+
+beforeEach(() => { hubApi.mockReset().mockResolvedValue(undefined) })
+afterEach(() => { localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('turning the phone on and off', () => {
+  it('is unavailable in a browser and calls nothing there', async () => {
+    await expect(pushPermission()).resolves.toBe('unavailable')
+    await expect(enablePush()).resolves.toBe('unavailable')
+    await refreshPush()
+    await disablePush()
+    expect(hubApi).not.toHaveBeenCalled()
+  })
+  it('asks only from enablePush', async () => {
+    const shell = fakePushShell()
+    await expect(pushPermission()).resolves.toBe('ask')
+    await refreshPush()
+    installPushNavigation(vi.fn())()
+    expect(shell.requestPermissions).not.toHaveBeenCalled()
+    await expect(enablePush()).resolves.toBe('granted')
+    expect(shell.requestPermissions).toHaveBeenCalledOnce()
+  })
+  it('sends the token and environment', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    expect(sent()).toEqual([registered])
+    expect(pushTurnedOn()).toBe(true)
+    expect(shell.listening('registration') + shell.listening('registrationError')).toBe(0)
+  })
+  it('reports denied without calling the server', async () => {
+    const shell = fakePushShell({ answer: 'denied' })
+    await expect(enablePush()).resolves.toBe('denied')
+    expect(shell.register).not.toHaveBeenCalled()
+    expect(hubApi).not.toHaveBeenCalled()
+    expect(pushTurnedOn()).toBe(false)
+  })
+  it('registrationError rejects instead of waiting', async () => {
+    const shell = fakePushShell({ register: 'error' })
+    // The panel's own sentence: iOS's reason is English.
+    await expect(enablePush()).rejects.toThrow('Bu telefon bildirimlere kaydedilemedi. Yeniden deneyin.')
+    expect(shell.listening('registration')).toBe(0)
+    expect(pushTurnedOn()).toBe(false)
+  })
+  it('gives up after 15 s when iOS never answers', async () => {
+    vi.useFakeTimers()
+    const shell = fakePushShell({ register: 'silent' })
+    const outcome = vi.fn()
+    void enablePush().catch(outcome)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(outcome).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(outcome).toHaveBeenCalledOnce()
+    expect(shell.listening('registration')).toBe(0)
+  })
+  it('stays off when the server refuses the phone, and keeps the token for sign-out when no answer came', async () => {
+    fakePushShell()
+    hubApi.mockRejectedValueOnce(new ApiRequestError('Geçersiz telefon.', 400))
+    await expect(enablePush()).rejects.toThrow('Geçersiz telefon.')
+    expect(pushTurnedOn()).toBe(false)
+    // The phone may be registered: sign-out must still name it.
+    hubApi.mockRejectedValueOnce(new TypeError('network'))
+    await expect(enablePush()).rejects.toThrow()
+    expect(pushTurnedOn()).toBe(true)
+  })
+  it('disablePush removes the phone, unregisters it and clears the badge', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    hubApi.mockClear()
+    await disablePush()
+    expect(sent()).toEqual([['POST', '/notifications/push/device/remove', device]])
+    expect(shell.unregister).toHaveBeenCalledOnce()
+    expect(shell.setBadge).toHaveBeenLastCalledWith({ count: 0 })
+    expect(pushTurnedOn()).toBe(false)
+  })
+  it('disablePush leaves the phone on when the server did not remove it', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    hubApi.mockRejectedValueOnce(new TypeError('network'))
+    await expect(disablePush()).rejects.toThrow()
+    expect(shell.unregister).not.toHaveBeenCalled()
+    expect(pushTurnedOn()).toBe(true)
+  })
+})
+
+describe('refreshPush', () => {
+  it('does nothing when the phone was never turned on or permission was withdrawn', async () => {
+    const shell = fakePushShell({ permission: 'granted' })
+    await refreshPush()
+    expect(shell.register).not.toHaveBeenCalled()
+    await enablePush()
+    shell.register.mockClear(); hubApi.mockClear()
+    shell.permission = 'denied'
+    await refreshPush()
+    expect(shell.register).not.toHaveBeenCalled()
+    expect(hubApi).not.toHaveBeenCalled()
+  })
+  it('registers a phone that was turned on again', async () => {
+    fakePushShell()
+    await enablePush()
+    hubApi.mockClear()
+    await refreshPush()
+    expect(sent()).toEqual([registered])
+  })
+  it('does not bring a phone back that was turned off while iOS was answering', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    shell.register.mockImplementationOnce(async () => undefined)
+    const refreshing = refreshPush()
+    await settle()
+    await disablePush()
+    hubApi.mockClear()
+    shell.emit('registration', { value: pushToken })
+    await refreshing
+    expect(hubApi).not.toHaveBeenCalled()
+    expect(pushTurnedOn()).toBe(false)
+  })
+})
+
+describe('keepPushCurrent', () => {
+  const paths = () => sent().map(([, path]) => path)
+  it('registers again and sets the unread count as the badge at the start and on every return to the app', async () => {
+    const shell = fakePushShell()
+    await enablePush()
+    hubApi.mockClear().mockImplementation(async path => path === '/notifications/summary' ? { total: 9, unread: 4, errors: 1 } : undefined)
+    const stop = keepPushCurrent()
+    await vi.waitFor(() => expect(shell.setBadge).toHaveBeenLastCalledWith({ count: 4 }))
+    expect(paths().sort()).toEqual(['/notifications/push/device', '/notifications/summary'])
+    hubApi.mockClear()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(paths()).toHaveLength(2))
+    stop()
+    hubApi.mockClear()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await settle()
+    expect(hubApi).not.toHaveBeenCalled()
+  })
+  it('asks nothing in a browser or on a phone that is off', async () => {
+    keepPushCurrent()()
+    fakePushShell({ permission: 'granted' })
+    const stop = keepPushCurrent()
+    await settle()
+    stop()
+    expect(hubApi).not.toHaveBeenCalled()
+  })
+})
+
+describe('the page of a tapped notification', () => {
+  const tap = (href: unknown) => ({ actionId: 'tap', notification: { data: { href } } })
+
+  it('opens only same-origin panel paths', async () => {
+    const refused = ['https://x', '//x', '/\\x', '/api/v1/orders', '/api', '/x/../api/v1/orders', '/..//x', '/.//x', '/a\nb', '/\t/x', '', 'orders', 7, null, undefined, `/${'a'.repeat(500)}`]
+    for (const value of refused) expect(pushHref(value), String(value)).toBeNull()
+    for (const value of ['/orders?status=NEW&page=1#son', '/', '/apis', '/jobs?tab=problems']) expect(pushHref(value)).toBe(value)
+
+    const shell = fakePushShell()
+    const navigate = vi.fn()
+    const remove = installPushNavigation(navigate)
+    await settle()
+    for (const value of refused) shell.emit('pushNotificationActionPerformed', tap(value))
+    shell.emit('pushNotificationActionPerformed', { notification: {} })
+    expect(navigate).not.toHaveBeenCalled()
+    shell.emit('pushNotificationActionPerformed', tap('/orders'))
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/orders')
+    remove()
+    await settle()
+    expect(shell.listening('pushNotificationActionPerformed')).toBe(0)
+  })
+  it('opens the tap that launched the app', async () => {
+    fakePushShell({ launchHref: '/orders?id=1' })
+    const navigate = vi.fn()
+    installPushNavigation(navigate)
+    await settle()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/orders?id=1')
+  })
+  it.each(['before', 'after'])('opens one tap once (the event comes %s the launch answer)', async order => {
+    const shell = fakePushShell({ launchHref: '/orders' })
+    let answerLaunch = () => undefined as void
+    if (order === 'before') shell.takeLaunchPush.mockImplementationOnce(() => new Promise(resolve => { answerLaunch = () => resolve({ href: '/orders' }) }))
+    const navigate = vi.fn()
+    installPushNavigation(navigate)
+    await settle()
+    shell.emit('pushNotificationActionPerformed', tap('/orders'))
+    answerLaunch()
+    await settle()
+    expect(navigate).toHaveBeenCalledOnce()
+  })
+  it('opens the same page again for a later tap', async () => {
+    vi.useFakeTimers()
+    const shell = fakePushShell()
+    const navigate = vi.fn()
+    installPushNavigation(navigate)
+    await settle()
+    shell.emit('pushNotificationActionPerformed', tap('/orders'))
+    vi.advanceTimersByTime(10_000)
+    shell.emit('pushNotificationActionPerformed', tap('/orders'))
+    expect(navigate).toHaveBeenCalledTimes(2)
+  })
+  it('installs nothing in a browser', () => {
+    const navigate = vi.fn()
+    installPushNavigation(navigate)()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
