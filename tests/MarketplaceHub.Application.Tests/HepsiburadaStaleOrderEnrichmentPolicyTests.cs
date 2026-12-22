@@ -83,6 +83,27 @@ public sealed class HepsiburadaStaleOrderEnrichmentPolicyTests
         Assert.Equal("Blue", lineSnapshot.RootElement.GetProperty("color").GetString());
     }
 
+    // 22 Dec 2026, live: a line built from a return claim is stored at 0 with no rate in its JSON; the older order read that then
+    // reports one wrote it into the JSON alone, and the invoice gate took the 0 as reported.
+    [Theory]
+    [InlineData("""{"lineItemId":"line-1"}""", """{"vatRate":10}""", 0.0, 10.0)]
+    [InlineData("""{"lineItemId":"line-1"}""", """{"productCode":"M"}""", 0.0, 0.0)]
+    // A rate already reported is not rolled back by an older read.
+    [InlineData("""{"vatRate":20}""", """{"vatRate":10,"productCode":"M"}""", 20.0, 20.0)]
+    public void TheVatRateAnOlderReadIsTheFirstToReportIsTheLinesRate(string stored, string read, double storedRate, double expected)
+    {
+        var modifiedAt = new DateTimeOffset(2026, 11, 9, 7, 51, 18, TimeSpan.Zero);
+        var order = new Order { ExternalOrderId = "HB-1", OrderNumber = "HB-1", Currency = "TRY", LastRemoteModifiedAt = modifiedAt, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED" };
+        var line = new OrderLine { ExternalLineId = "line-1", Sku = "SKU-1", TitleSnapshot = "Ürün", SourceSnapshotJson = stored, OrderedQuantity = 1, UnitPrice = 676.25m, VatRate = (decimal)storedRate, RawStatus = "ClaimCreated" };
+        var remote = new RemoteOrder("HB-1", "HB-1", modifiedAt.AddDays(-5), modifiedAt.AddHours(-1), "TRY", 676.25m, 0m, 676.25m, "{}", "{}", "{}",
+            [new RemoteOrderLine("line-1", "SKU-1", null, "Ürün", 1m, 676.25m, 10m, "Delivered", read)], [], "{}", null);
+
+        HepsiburadaStaleOrderEnrichmentPolicy.Apply(order, [line], remote, modifiedAt.AddDays(5));
+
+        Assert.Equal((decimal)expected, line.VatRate);
+        Assert.False(InvoiceIssuePolicy.IsLineVatRateConflicting("HEPSIBURADA", line.SourceSnapshotJson, line.VatRate));
+    }
+
     // Deep audit 2026-10-20 S27: an older read never rolls a known invoice status or carrier back.
     [Fact]
     public void StaleOrderReadDoesNotRollBackKnownInvoiceStatusOrCarrier()

@@ -79,6 +79,11 @@ internal static class HepsiburadaStaleOrderEnrichmentPolicy
             var lineSnapshot = MergeSnapshot(line.SourceSnapshotJson, remoteLine.SourceSnapshotJson);
             if (lineSnapshot.Changed)
             {
+                // The rate an older read is the first to report (a line built from a return claim has none and is stored with 0) is the
+                // line's rate too: the invoice gate reads "reported" from this JSON and the rate from the line.
+                if (InvoiceIssuePolicy.IsLineVatRateUnknown(PlatformCodes.Hepsiburada, line.SourceSnapshotJson)
+                    && InvoiceIssuePolicy.ReportedLineVatRate(PlatformCodes.Hepsiburada, lineSnapshot.Json) is { } reportedVatRate)
+                    line.VatRate = reportedVatRate;
                 line.SourceSnapshotJson = lineSnapshot.Json;
                 changed = true;
             }

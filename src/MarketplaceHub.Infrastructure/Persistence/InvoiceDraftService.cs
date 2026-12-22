@@ -289,7 +289,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // A line the marketplace reported no VAT rate for takes its product card's rate; with neither, nothing is issued.
         var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, orderPlatform, order.ConnectionId, invoicedLines, cancellationToken);
         if (!InvoiceLineVatRates.TryApply(invoicedLines, lineVatRates, out var vatRates))
-            return InvoicingResults.Refuse<DraftLines>(InvoiceIssuePolicy.LineVatRateUnknownFor(orderPlatform));
+            return InvoicingResults.Refuse<DraftLines>(InvoiceLineVatRates.Refusal(orderPlatform, invoicedLines));
         return ServiceResult<DraftLines>.Ok((orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates));
     }
 
@@ -400,7 +400,8 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // D10: a 0% line carries no VAT, not even a rounding kuruş.
         if (lines.Any(x => x.VatRate == 0 && x.VatAmount != 0)) failures.Add("INVOICE_ZERO_RATE_VAT_INVALID");
         // A line whose VAT rate the marketplace did not report must not be issued at an inferred rate or at 0%: only at
-        // its product card's rate (InvoiceLineVatRates), and only when the draft carries exactly that rate.
+        // its product card's rate (InvoiceLineVatRates), and only when the draft carries exactly that rate. A line whose
+        // stored rate is not the reported one is not issued at all.
         var sourceLineIds = lines.Where(x => x.OrderLineId != null).Select(x => x.OrderLineId!.Value).ToList();
         var source = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId)
             .Join(db.PlatformConnections.AsNoTracking(), x => new { x.TenantId, x.ConnectionId }, x => new { x.TenantId, ConnectionId = x.Id }, (order, connection) => new { connection.PlatformCode, order.ConnectionId })
@@ -408,6 +409,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         if (sourceLineIds.Count > 0 && source is not null)
         {
             var sourceLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && sourceLineIds.Contains(x.Id)).ToListAsync(cancellationToken);
+            if (sourceLines.Any(x => InvoiceIssuePolicy.IsLineVatRateConflicting(source.PlatformCode, x.SourceSnapshotJson, x.VatRate))) failures.Insert(0, InvoiceIssuePolicy.LineVatRateConflictCode);
             var unreported = sourceLines.Where(x => InvoiceIssuePolicy.IsLineVatRateUnknown(source.PlatformCode, x.SourceSnapshotJson)).Select(x => x.Id).ToHashSet();
             if (unreported.Count > 0)
             {

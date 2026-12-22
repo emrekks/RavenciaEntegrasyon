@@ -115,9 +115,9 @@ internal static class InvoiceDeliveryPolicies
             || (status == InvoiceStatus.ManualReview && lastErrorCode is "MARKETPLACE_INVOICE_PRECHECK_FAILED" or "PLATFORM_INVOICE_STATUS_NOT_CLEAR" or OperatorConfirmedNoRemoteInvoiceCode
                 // The taxpayer lookup right before the request stopped it: nothing reached the provider.
                 or InvoiceIssuePolicy.EInvoiceRecipientReviewCode or InvoiceIssuePolicy.EInvoiceTaxpayerChangedCode
-                // The last check before issuing found the order changed (or a line's VAT rate unknown): nothing reached
+                // The last check before issuing found the order changed (or a line's VAT rate unknown or conflicting): nothing reached
                 // the provider and the invoice waits for the owner's new approval.
-                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
+                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.LineVatRateConflictCode or InvoiceIssuePolicy.OrderLineUnreadableCode
                 or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
                 // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
                 or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode

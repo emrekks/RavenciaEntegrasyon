@@ -92,6 +92,16 @@ public static class InvoiceIssuePolicy
     public static InvoiceIssueRefusal LineVatRateUnknownFor(string? platformCode) => new(LineVatRateUnknownCode,
         $"{PlatformName(platformCode)} siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.");
 
+    // The rate the marketplace reported (the line's raw JSON) is not the rate the panel stored for the line: one of them is
+    // wrong and nothing here says which, so neither, nor the product card's, goes on an invoice.
+    public const string LineVatRateConflictCode = "ORDER_LINE_VAT_RATE_CONFLICT";
+
+    /// <summary>The refusal without the marketplace's name, for a stored validation code.</summary>
+    public static readonly InvoiceIssueRefusal LineVatRateConflict = LineVatRateConflictFor(null);
+
+    public static InvoiceIssueRefusal LineVatRateConflictFor(string? platformCode) => new(LineVatRateConflictCode,
+        $"{PlatformName(platformCode)} siparişin en az bir ürün satırında bildirdiği KDV oranı, panelde kayıtlı oranla aynı değil (KDV Oranı Uyuşmuyor). Hangisinin doğru olduğu tahmin edilmedi ve fatura kesilmedi; faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.");
+
     // A package of the order holds a product line the marketplace listed but the panel could not read
     // (ShipmentPackage.UnreadableLineCount): its lines and amounts are incomplete, so no invoice is drafted, approved or
     // issued until a later read fills the line in. The line is never guessed.
@@ -123,9 +133,11 @@ public static class InvoiceIssuePolicy
     /// (KDV Oranı on the line's product); null when neither is known, and the invoice is then stopped. Never 0 by default.
     /// A card rate outside the rates the panel takes (BulkProductFields.VatRates: 0, 1, 8, 10, 20), such as 0.1 from a
     /// percent cell or 18, is not known either: the invoice stops instead of going out with it (scan 25 Nov 2026, A-10).
+    /// Null as well when the stored rate is not the one reported (IsLineVatRateConflicting).
     /// </summary>
     public static decimal? ResolveLineVatRate(string? platformCode, string? lineSourceSnapshotJson, decimal storedLineVatRate, decimal? productCardVatRate) =>
-        !IsLineVatRateUnknown(platformCode, lineSourceSnapshotJson) ? storedLineVatRate
+        IsLineVatRateConflicting(platformCode, lineSourceSnapshotJson, storedLineVatRate) ? null
+            : !IsLineVatRateUnknown(platformCode, lineSourceSnapshotJson) ? storedLineVatRate
             : productCardVatRate is { } cardRate && BulkProductFields.VatRates.Contains(cardRate) ? cardRate
             : null;
 
@@ -151,24 +163,33 @@ public static class InvoiceIssuePolicy
     /// or with one that cannot be read says nothing about its rate either: unknown too. A Shopify line reports its rate
     /// in the taxLines list: an empty list or a tax line without a numeric rate is unknown as well.
     /// </summary>
-    public static bool IsLineVatRateUnknown(string? platformCode, string? lineSourceSnapshotJson)
+    public static bool IsLineVatRateUnknown(string? platformCode, string? lineSourceSnapshotJson) =>
+        VatRateSource(platformCode) is not null && ReportedLineVatRate(platformCode, lineSourceSnapshotJson) is null;
+
+    /// <summary>True when the marketplace reported a rate for the line and the line is stored with another one.</summary>
+    public static bool IsLineVatRateConflicting(string? platformCode, string? lineSourceSnapshotJson, decimal storedLineVatRate) =>
+        ReportedLineVatRate(platformCode, lineSourceSnapshotJson) is { } reported && reported != storedLineVatRate;
+
+    /// <summary>The percentage the line's raw JSON reports, at the four decimals a line stores; null when it reports none.</summary>
+    public static decimal? ReportedLineVatRate(string? platformCode, string? lineSourceSnapshotJson)
     {
-        if (VatRateSource(platformCode) is not { } source) return false;
-        if (string.IsNullOrWhiteSpace(lineSourceSnapshotJson)) return true;
+        if (VatRateSource(platformCode) is not { } source || string.IsNullOrWhiteSpace(lineSourceSnapshotJson)) return null;
         try
         {
             using var document = JsonDocument.Parse(lineSourceSnapshotJson);
             var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return true;
-            return !source.Paths.Any(path => IsReportedRate(source.Read, root, path));
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            if (source.Paths.Select(path => ReportedRate(source.Read, root, path)).FirstOrDefault(rate => rate is not null) is not { } reported) return null;
+            // Shopify reports fractions (0.2), one per tax line; the others percentages.
+            return Math.Round(platformCode == PlatformCodes.Shopify ? reported * 100m : reported, 4, MidpointRounding.AwayFromZero);
         }
         catch (JsonException)
         {
-            return true;
+            return null;
         }
     }
 
-    private static bool IsReportedRate(Func<string?, decimal?> read, JsonElement element, string[] path, int step = 0)
+    private static decimal? ReportedRate(Func<string?, decimal?> read, JsonElement element, string[] path, int step = 0)
     {
         var vatRate = element;
         for (var index = step; index < path.Length; index++)
@@ -176,15 +197,16 @@ public static class InvoiceIssuePolicy
             if (vatRate.ValueKind == JsonValueKind.Array)
             {
                 var next = index;
-                return vatRate.GetArrayLength() > 0 && vatRate.EnumerateArray().All(item => IsReportedRate(read, item, path, next));
+                var rates = vatRate.EnumerateArray().Select(item => ReportedRate(read, item, path, next)).ToList();
+                return rates.Count > 0 && rates.All(rate => rate is not null) ? rates.Sum() : null;
             }
-            if (vatRate.ValueKind != JsonValueKind.Object || !vatRate.TryGetProperty(path[index], out vatRate)) return false;
+            if (vatRate.ValueKind != JsonValueKind.Object || !vatRate.TryGetProperty(path[index], out vatRate)) return null;
         }
         return vatRate.ValueKind switch
         {
-            JsonValueKind.Number => vatRate.TryGetDecimal(out _),
-            JsonValueKind.String => read(vatRate.GetString()) is not null,
-            _ => false
+            JsonValueKind.Number => vatRate.TryGetDecimal(out var number) ? number : null,
+            JsonValueKind.String => read(vatRate.GetString()),
+            _ => null
         };
     }
 
@@ -215,6 +237,7 @@ public static class InvoiceIssuePolicy
         MicroExportUnknownCode => MicroExportUnknown.Message,
         AdjustmentFlowUnavailableCode => AdjustmentFlowUnavailable.Message,
         LineVatRateUnknownCode => LineVatRateUnknown.Message,
+        LineVatRateConflictCode => LineVatRateConflict.Message,
         OrderLineUnreadableCode => OrderLineUnreadable.Message,
         InvoiceSaleReturnPolicy.FullyReturnedCode => OrderFullyReturned.Message,
         InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,

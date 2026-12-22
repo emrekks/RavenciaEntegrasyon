@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 // What each stage of BuildWorkspacePreviewAsync hands to the next.
 using PreviewAmounts = (
     System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal?> LineVatRates,
-    bool VatRateKnown,
+    MarketplaceHub.Application.InvoiceIssueRefusal? VatRateRefusal,
     MarketplaceHub.Infrastructure.Persistence.InvoiceSalePlan Plan,
     decimal PackageTotal,
     MarketplaceHub.Domain.InvoicePackageCalculation Calculated,
@@ -208,7 +208,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var (orderInvoices, existing) = invoices.Value;
         var amounts = await PreviewAmountsAsync(tenantId, order, wholeSale, marketplace, sourceLines, activePackages, activeLines, returnedUnits, keptLines, cancellationToken);
         if (!amounts.Succeeded) return Relay(amounts);
-        var (lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine) = amounts.Value;
+        var (lineVatRates, vatRateRefusal, plan, packageTotal, calculated, lines, unreadableLine) = amounts.Value;
 
         var recipientStage = await PreviewRecipientAsync(tenantId, order, marketplace, provider, existing, cancellationToken);
         if (!recipientStage.Succeeded) return Relay(recipientStage);
@@ -220,7 +220,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var taxTotal = calculated.TaxTotal;
         var taxExclusive = calculated.TaxExclusiveTotal;
         var (canCreate, blockedReason, nextAction, manualDocument) = await PreviewIssueGateAsync(tenantId, order, activePackages, activePackageIds, orderInvoices, existing,
-            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, vatRateKnown, cancellationToken);
+            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, vatRateRefusal, cancellationToken);
         (canCreate, blockedReason) = await PreviewWriteGatesAsync(tenantId, marketplace, provider, nextAction, canCreate, blockedReason, cancellationToken);
 
         var digest = PreviewDigest(target, order, activePackages, marketplace, provider, allocations, sourceLines, lineVatRates, returnedUnits, orderInvoices,
@@ -401,10 +401,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returnedUnits), orderTotals))
             return InvoicingResults.Refuse<PreviewAmounts>(InvoiceIssuePolicy.DiscountNotAllocatable);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
-        // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
+        // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor", "KDV Oranı Uyuşmuyor"). A line returned
         // in full is not on the invoice, so its rate does not matter.
         var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, marketplace.PlatformCode, order.ConnectionId, keptLines, cancellationToken);
-        var vatRateKnown = InvoiceLineVatRates.TryApply(keptLines, lineVatRates, out _);
+        var vatRateRefusal = InvoiceLineVatRates.TryApply(keptLines, lineVatRates, out _) ? null : InvoiceLineVatRates.Refusal(marketplace.PlatformCode, keptLines);
         // A partly returned order is invoiced for its kept units, at their share of the order total (InvoiceSaleReturns.Plan).
         var plan = InvoiceSaleReturns.Plan(activeLines, returnedUnits, line => lineVatRates.GetValueOrDefault(line.Id) ?? line.VatRate, orderTotals);
         var packageTotal = plan.Totals.PayableAmount;
@@ -418,7 +418,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
         var lines = InvoiceLineArrangement.Computed(calculated!.Lines, sourceLines).Select(line => new InvoiceWorkspacePreviewLine(line.Description, line.Sku, line.Quantity, "ADET", line.VatRate,
             line.UnitPrice, line.DiscountAmount, line.VatAmount, line.PayableAmount)).ToArray();
-        return ServiceResult<PreviewAmounts>.Ok((lineVatRates, vatRateKnown, plan, packageTotal, calculated, lines, unreadableLine));
+        return ServiceResult<PreviewAmounts>.Ok((lineVatRates, vatRateRefusal, plan, packageTotal, calculated, lines, unreadableLine));
     }
 
     // Who the invoice is issued to: the document type, the tax number, individual or corporate, the name.
@@ -496,7 +496,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     // Whether a new fiscal invoice is offered, with the first reason it is not, and the next action of the invoice on the order.
     private async Task<(bool CanCreate, string? BlockedReason, string NextAction, object? ManualDocument)> PreviewIssueGateAsync(Guid tenantId, Order order,
         List<ShipmentPackage> activePackages, List<Guid> activePackageIds, List<Invoice> orderInvoices, Invoice? existing, PlatformConnection marketplace,
-        PlatformConnection provider, string invoiceType, EInvoiceRecipientDecision recipient, string? deliveryBlockedReason, bool unreadableLine, bool vatRateKnown,
+        PlatformConnection provider, string invoiceType, EInvoiceRecipientDecision recipient, string? deliveryBlockedReason, bool unreadableLine, InvoiceIssueRefusal? vatRateRefusal,
         CancellationToken cancellationToken)
     {
         // A package the seller reopened after a cancelled invoice (n11, Pazarama, PTT AVM) holds no invoice any more.
@@ -532,10 +532,10 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message;
         }
-        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && !vatRateKnown)
+        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && vatRateRefusal is not null)
         {
             canCreate = false;
-            blockedReason = InvoiceIssuePolicy.LineVatRateUnknownFor(marketplace.PlatformCode).Message;
+            blockedReason = vatRateRefusal.Message;
         }
         var nextAction = manualDocument is not null ? "MANUAL_DOCUMENT_PRESENT" : existing is null ? "CREATE_AND_SUBMIT"
             : ExistingInvoiceNextAction(existing.Status, existing.LastErrorCode, existing.ExternalReference);

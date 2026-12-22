@@ -1747,6 +1747,37 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         }
     }
 
+    // 22 Dec 2026, live: a Hepsiburada line stored at 0 whose JSON reports 10 was invoiced at 0 with one confirmation.
+    [PostgreSqlFact]
+    public async Task ALineStoredWithAnotherVatRateThanTheReportedOneBlocksThePreviewAndTheDraft()
+    {
+        var seed = NewSeed("audit-vat-conflict");
+        seed.Marketplace.PlatformCode = "HEPSIBURADA";
+        var line = NewLine(seed.Tenant.Id, seed.Order.Id);
+        line.VatRate = 0m;
+        line.SourceSnapshotJson = """{"lineItemId":"1","merchantSku":"AUDIT-SKU","quantity":1,"vatRate":10}""";
+        await SeedAsync(seed, db => db.OrderLines.Add(line));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            var preview = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "audit-vat-conflict", CancellationToken.None);
+
+            var item = Assert.Single(preview.Value ?? []);
+            Assert.Equal((false, InvoiceIssuePolicy.LineVatRateConflictFor("HEPSIBURADA").Message), (item.CanConfirm, item.BlockedReason));
+            Assert.Equal(InvoiceIssuePolicy.LineVatRateConflictCode, draft.Error?.Code);
+            await using var verification = fixture.CreateContext();
+            Assert.False(await verification.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Audit 29 Oct 2026 (G-1): a draft the provider refused before creating anything was queued again with the lines and
     // total it froze on its first day, while the preview showed the order as it is now (a line cancelled since).
     [PostgreSqlFact]

@@ -330,12 +330,15 @@ _Son doğrulama: 9 Aralık 2026._
   (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş ya da tamamen iptal edilmiş sipariş (yalnız sahibin "Bu Sipariş İçin Fatura Gerekmiyor"
   uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
-  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat ya da toplam onaylanandan farklıysa kesim durur
+  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor ya da uyuşmuyor; satır, adet, fiyat ya da toplam onaylanandan farklıysa kesim durur
   ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez.
 
 **KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
 `product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
+Pazaryerinin bildirdiği oran satırda kayıtlı oranla aynı değilse de fatura **durur** ("KDV Oranı Uyuşmuyor",
+`ORDER_LINE_VAT_RATE_CONFLICT`): ikisi de, ürün kartındaki de kullanılmaz. İade talebinden oluşan Hepsiburada satırı oranı
+sonraki sipariş okumasından alır (`HepsiburadaStaleOrderEnrichmentPolicy.cs`).
 Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş sayılır (`RemoteNumberText.cs`): "20" ve "20.00" evet, "20,00" yalnız Hepsiburada'da.
 
 **Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer

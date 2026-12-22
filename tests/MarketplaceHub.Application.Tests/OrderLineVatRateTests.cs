@@ -160,6 +160,24 @@ public sealed class OrderLineVatRateTests
         Assert.Equal((decimal?)expected, resolved);
     }
 
+    // 22 Dec 2026, live: a Hepsiburada line stored at 0 from a return claim, its JSON later reporting 10. Neither rate, nor the
+    // card's, is taken when the two differ: the invoice stops.
+    [Theory]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":10}""", 0.0, true)]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":"20,00"}""", 20.0, false)]
+    [InlineData("HEPSIBURADA", """{"id":"1","VatRate":0}""", 0.0, false)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":10.0}""", 20.0, true)]
+    [InlineData("N11", """{"orderLineId":"1","vatRate":"20.00"}""", 20.0, false)]
+    [InlineData("PAZARAMA", """{"product":{"vatRate":10}}""", 0.0, true)]
+    [InlineData("PTTAVM", """{"KdvOrani":"10"}""", 10.0, false)]
+    [InlineData("SHOPIFY", """{"taxLines":[{"rate":0.08},{"rate":0.02}]}""", 10.0, false)]
+    [InlineData("SHOPIFY", """{"taxLines":[{"rate":0.1}]}""", 0.1, true)]
+    public void AStoredRateThatIsNotTheReportedOneIsNeverInvoiced(string platformCode, string snapshot, double stored, bool conflict)
+    {
+        Assert.Equal(conflict, InvoiceIssuePolicy.IsLineVatRateConflicting(platformCode, snapshot, (decimal)stored));
+        Assert.Equal(conflict ? null : (decimal?)stored, InvoiceIssuePolicy.ResolveLineVatRate(platformCode, snapshot, (decimal)stored, 10m));
+    }
+
     [Fact]
     public void TheRefusalSaysTheRateIsUnknownOnTheCardToo() =>
         Assert.Contains("KDV Oranı Bilinmiyor", InvoiceIssuePolicy.LineVatRateUnknownFor("TRENDYOL").Message, StringComparison.Ordinal);

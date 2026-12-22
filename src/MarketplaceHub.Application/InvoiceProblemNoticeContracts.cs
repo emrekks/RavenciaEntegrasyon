@@ -339,6 +339,7 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_EXPORT_FLOW_REQUIRED"] = "Mikro ihracat veya TRY dışı sipariş; yurt içi e-Arşiv kesilemez.",
         ["INVOICE_MICRO_EXPORT_UNKNOWN"] = "Siparişin mikro ihracat mı yurt içi mi olduğu açık değil; fatura türü tahmin edilmedi ve fatura kesilmedi.",
         ["ORDER_LINE_VAT_RATE_UNKNOWN"] = "KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.",
+        ["ORDER_LINE_VAT_RATE_CONFLICT"] = "KDV Oranı Uyuşmuyor: pazaryerinin bir ürün satırı için bildirdiği KDV oranı panelde kayıtlı oranla aynı değil; fatura kesilmedi.",
         ["ORDER_LINE_UNREADABLE"] = "Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.",
         ["INVOICE_PRE_ISSUE_ORDER_CHANGED"] = "Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.",
         ["INVOICE_ORDER_FULLY_RETURNED"] = "Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.",

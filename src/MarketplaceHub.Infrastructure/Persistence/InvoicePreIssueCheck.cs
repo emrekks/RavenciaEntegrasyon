@@ -95,7 +95,7 @@ internal static class InvoicePreIssueCheck
         var units = InvoiceSaleReturns.Units(activeLines, returned);
         var keptLines = activeLines.Zip(units).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
         var rates = await InvoiceLineVatRates.ResolveAsync(db, invoice.TenantId, platformCode, order.ConnectionId, keptLines, cancellationToken);
-        if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode);
+        if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceLineVatRates.Refusal(platformCode, keptLines);
         var plan = InvoiceSaleReturns.Plan(activeLines, returned, line => vatRates[line.Id], totals);
         if (!InvoiceAmounts.TryCalculatePackage(plan.Lines, plan.Totals.GrossAmount, plan.Totals.DiscountAmount, plan.Totals.PayableAmount, out var calculated, out var calculationError))
             return Changed(calculationError ?? "Sipariş tutarı ürün satırlarıyla eşleşmiyor.");
