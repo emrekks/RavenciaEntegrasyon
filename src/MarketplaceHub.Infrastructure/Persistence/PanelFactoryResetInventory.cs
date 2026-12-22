@@ -197,6 +197,11 @@ public static class PanelFactoryResetInventory
         // notifications
         D("ops.operational_issues", Notifications, "sorun bildirimleri / alarmlar"),
         D("ops.panel_notification_user_states", Notifications, "ortak bildirimlerde kişi başına okundu / kapatıldı işaretleri"),
+        D("ops.push_deliveries", Notifications, "telefonlara giden bildirimler; bildirimleriyle gider"),
+        D("ops.push_claims", Notifications, "telefona gönderim için bakılmış bildirimlerin işaretleri; bildirimleriyle gider"),
+        K("ops.push_devices", "bildirim alan telefonlar (kullanıcının kaydı)"),
+        K("ops.push_kind_preferences", "kullanıcıların telefon bildirimi tercihleri (ayar)"),
+        K("ops.push_apns_credentials", "hesap sahibinin girdiği Apple bildirim anahtarı (ayar)"),
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 
         // dashboard

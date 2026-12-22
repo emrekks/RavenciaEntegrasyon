@@ -172,9 +172,16 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-    private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)
+    // The number on the phone's app icon: what this person has neither read nor removed from the bell. As in the bell, the notices
+    // of unreadable orders count only for the roles that see them there (elevated: the owner and administrators).
+    internal static Task<int> UnreadInBellAsync(AppDbContext db, Guid tenantId, Guid userId, bool elevated, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Seen(db, tenantId, userId, now).CountAsync(x => x.ReadAt == null && x.DismissedAt == null && (elevated || !x.Row.ClientKey.StartsWith(OrderQuarantinePolicy.KeyPrefix)), cancellationToken);
+
+    private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId) => Visible(db, tenantId, userId, timeProvider.GetUtcNow());
+
+    private static IQueryable<PanelNotification> Visible(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now)
     {
-        var oldest = timeProvider.GetUtcNow().ToUniversalTime() - PanelNotificationPolicy.Retention;
+        var oldest = now.ToUniversalTime() - PanelNotificationPolicy.Retention;
         return db.PanelNotifications.Where(x => x.TenantId == tenantId && (x.UserId == null || x.UserId == userId) && x.CreatedAt >= oldest);
     }
 
@@ -188,8 +195,10 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
 
     // The notices this person sees with the marks as this person sees them: the row's own (a person's own notification,
     // or the server's whole-tenant mark on a shared notice), else the person's mark on a shared notice.
-    private IQueryable<SeenNotification> Seen(Guid tenantId, Guid userId) =>
-        from row in Visible(tenantId, userId).AsNoTracking()
+    private IQueryable<SeenNotification> Seen(Guid tenantId, Guid userId) => Seen(db, tenantId, userId, timeProvider.GetUtcNow());
+
+    private static IQueryable<SeenNotification> Seen(AppDbContext db, Guid tenantId, Guid userId, DateTimeOffset now) =>
+        from row in Visible(db, tenantId, userId, now).AsNoTracking()
         join mark in db.PanelNotificationUserStates.AsNoTracking().Where(mark => mark.TenantId == tenantId && mark.UserId == userId) on row.Id equals mark.NotificationId into marks
         from mark in marks.DefaultIfEmpty()
         select new SeenNotification

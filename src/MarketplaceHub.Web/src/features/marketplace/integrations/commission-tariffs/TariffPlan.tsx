@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { hubApi, hubFile } from '../../../../shared/api'
 import { Busy, ErrorBox, StickyActionBar, TitleHint, UiIcon } from '../../../../shared/components'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
+import { saveFile } from '../../../../shared/save-file'
 import { compareOptionValues } from '../../../catalog/shared'
 import { parseTrEntry, trNumberInput } from '../../../../shared/tr-number'
 import { kurus, onCost, ProfitBadge, unitProfit, type UnitProfitCosts } from '../unit-profit'
@@ -424,13 +425,9 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
         method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('commission-tariff-export') }, body: '{}'
       })
     },
-    onSuccess: ({ blob, fileName, headers }) => {
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = fileName ?? 'komisyon-tarifesi-secimler.xlsx'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 0)
+    // A file that could not be saved goes to onError with its own message.
+    onSuccess: async ({ blob, fileName, headers }) => {
+      await saveFile(blob, fileName ?? 'komisyon-tarifesi-secimler.xlsx')
       const rebuilt = headers.get('X-Tariff-File') === 'rebuilt'
       const conflicts = Number(headers.get('X-Price-Conflicts') ?? 0)
       onMessage({ kind: rebuilt || conflicts > 0 ? 'info' : 'success', text: exportMessage(Number(headers.get('X-Picked-Rows') ?? Number.NaN), rebuilt, conflicts, openName) })

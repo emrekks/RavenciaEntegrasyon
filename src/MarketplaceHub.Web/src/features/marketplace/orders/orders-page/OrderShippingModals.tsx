@@ -27,6 +27,8 @@ import { recordShippingLabelsPrinted } from '../label-printed'
 import { labelCargoNumber } from '../cargo-number'
 import { Connection, Order, OrderAddress, Shipment, displayOrderNumber, orderDisplayShipment } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
+import { printPage } from '../../../../shared/native-windows'
+import { usePrint } from '../../use-print'
 import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, RrHintCheck } from './order-page-helpers'
 
 // The label's address when the structured fields are missing: one part a line, as the label prints it.
@@ -154,6 +156,7 @@ export function ShippingLabelModal({
   format = format === 'sticker' ? 'sticker' : settings.defaultFormat
   const client = useQueryClient()
   const [overflowing, setOverflowing] = useState<string[]>([])
+  const { print, printNotice } = usePrint()
   // The buyer's e-mail (and name and address) are read from the order detail when the label is printed.
   const detailQuery = useQuery({ queryKey: queryKeys.orderLabelDetail(item.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${item.id}`, { signal }), enabled: !inline && !suppliedDetail, staleTime: 30_000 })
   const detail = suppliedDetail ?? detailQuery.data
@@ -178,6 +181,8 @@ export function ShippingLabelModal({
   const barcodes = { trackingNumber, packageNumber: packageNumber || item.orderNumber }
   const labelSurface = <ShippingLabelSurface settings={settings} format={format} values={values} barcodes={barcodes} onOverflow={inline ? undefined : setOverflowing} />
   if (inline) return labelSurface
+  // A label whose printing did not start is not recorded as printed.
+  const printLabel = async () => { if (await print(printPage)) await recordShippingLabelsPrinted([item.id], format, () => onPrinted?.(), client) }
   const detailReady = Boolean(detail)
   const size = shippingLabelSizeMm(format, settings)
   const blockNames = overflowing.map(id => settings.layout[
@@ -203,9 +208,10 @@ export function ShippingLabelModal({
     <>
       <span className="rr-note" />
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!detailReady} onClick={() => { window.print(); void recordShippingLabelsPrinted([item.id], format, () => onPrinted?.(), client) }}><RrIcon name="print" />Yazdır</button>
+      <button type="button" className="rr-btn rr-primary" disabled={!detailReady} onClick={() => void printLabel()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
+    {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
     {
       blockNames.length > 0 && <div className="rr-callout rr-screen-only"
@@ -235,10 +241,10 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
   // for the window, covers a print whose server call failed (label-printed.ts).
   const printedHere = new Set(loadPrintedShippingLabels())
   const details = useQuery({ queryKey: queryKeys.orderLabelDetails(ids), queryFn: ({ signal }) => loadOrderLabelDetails(ids, id => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${id}`, { signal })), staleTime: 30_000 })
-  function printLabels() {
-    if (!details.data) return
-    window.print()
-    void recordShippingLabelsPrinted(items.map(item => item.id), format, onPrinted, client)
+  const { print, printNotice } = usePrint()
+  async function printLabels() {
+    if (!details.data || !await print(printPage)) return
+    await recordShippingLabelsPrinted(ids, format, onPrinted, client)
   }
   return <RrModal crumb="Toplu Yazdırma"
     title="Kargo Stickerlarını Yazdır"
@@ -257,9 +263,10 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
     <>
       <span className="rr-note">{details.data ? `${items.length} etiket yazdırılmaya hazır.` : details.isError ? 'Alıcı bilgileri alınamadı.' : 'Alıcı bilgileri yükleniyor…'}</span>
       <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>
-      <button type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={printLabels}><RrIcon name="print" />Yazdır</button>
+      <button type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={() => void printLabels()}><RrIcon name="print" />Yazdır</button>
     </>
   }>
+    {printNotice}
     <style>{shippingLabelPageCss(format, settings)}</style>
     {details.isError && <RrError error={details.error} onRetry={() => void details.refetch()} />}
     <div className="rr-sum rr-screen-only">

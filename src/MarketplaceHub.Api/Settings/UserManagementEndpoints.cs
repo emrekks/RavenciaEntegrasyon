@@ -257,6 +257,8 @@ public static class UserManagementEndpoints
         Audit(db, http, tenant, request.Active ? Enabled : Disabled, membership.UserId, request.Active ? "membership-active" : $"membership-disabled; sessions-revoked={revoked}", now);
         // Security review 16 Nov 2026: a deactivated user's outstanding invitations stop with them.
         if (!request.Active) await WithdrawInvitationsOfAsync(db, http, tenant, membership.UserId, ownerOnly: false, "inviter-disabled", now);
+        // And so do the push notifications of this workspace on the user's phones.
+        if (!request.Active) await PushDeviceStore.RemoveForUserAsync(db, membership.UserId, tenant.TenantId, http.RequestAborted);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.NoContent();
@@ -275,6 +277,7 @@ public static class UserManagementEndpoints
         if (user is null) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
         var temporary = BreakGlassService.TemporaryPassword();
         var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         var token = await users.GeneratePasswordResetTokenAsync(user);
         var reset = await users.ResetPasswordAsync(user, token, temporary);
         if (!reset.Succeeded) return Invalid("Parola sıfırlanamadı: " + string.Join(", ", reset.Errors.Select(x => x.Code)));
@@ -284,8 +287,11 @@ public static class UserManagementEndpoints
         await db.Entry(user).ReloadAsync(http.RequestAborted);
         user.ForcePasswordChange = true; user.SessionVersion++; user.UpdatedAt = now;
         var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
+        // The user's phones stop with the old password, in every workspace.
+        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, http.RequestAborted);
         Audit(db, http, tenant, PasswordReset, user.Id, $"one-time-password; sessions-revoked={revoked}", now);
         await db.SaveChangesAsync(http.RequestAborted);
+        await transaction.CommitAsync(http.RequestAborted);
         return Results.Ok(new { temporaryPassword = temporary });
     }
 

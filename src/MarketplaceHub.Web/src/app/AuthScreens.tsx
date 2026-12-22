@@ -12,9 +12,10 @@ import { readVisualThemePreference, switchVisualThemeSmoothly, type VisualTheme 
 import { readStoredItem, removeStoredItem, writeStoredItem } from '../shared/local-storage'
 import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
-import { clearPersonalStorage } from '../shared/storage-scope'
-import { clearQuerySnapshot, confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
+import { signOut } from '../shared/sign-out'
+import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
 import { touchSessionHint } from '../shared/boot'
+import { isNativeApp } from '../shared/native-app'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
 // a session never runs them, so they stay off the first load of the workspace (App.tsx starts this download at once when the
@@ -137,7 +138,8 @@ export function Login({ notice }: { notice?: string }) {
   const rememberedEmail = readStoredItem('ravencia.rememberedEmail') ?? ''
   const [email, setEmail] = useState(rememberedEmail)
   // "Beni Hatırla" is on unless it was switched off on this device: without it a session ends after 30 idle minutes.
-  const [rememberMe, setRememberMe] = useState(readStoredItem('ravencia.rememberMe') !== '0')
+  // In the iOS app it always starts on: a session cookie does not survive iOS closing the app.
+  const [rememberMe, setRememberMe] = useState(isNativeApp() || readStoredItem('ravencia.rememberMe') !== '0')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -261,7 +263,7 @@ export function MfaChallenge() {
   const choosingTenant = tenantOptions.length > 0
   async function backToLogin() {
     setLeaving(true)
-    try { await api('/logout', { method: 'POST' }) } catch { /* the redirect below leaves anyway */ } finally { clearPersonalStorage(); clearQuerySnapshot(); window.location.replace(`/?signedOut=${Date.now()}`) }
+    await signOut()
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

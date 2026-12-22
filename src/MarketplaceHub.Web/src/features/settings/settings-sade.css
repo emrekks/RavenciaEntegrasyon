@@ -97,6 +97,7 @@
 .app-shell.stitch-shell main .ss-page .ss-in { box-sizing: border-box; width: 100%; height: 36px; min-height: 36px; margin: 0; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
   border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; outline: none; font: inherit; font-size: 14px; }
 .app-shell.stitch-shell main .ss-page .ss-in.is-sm { height: 36px; min-height: 36px; }
+.app-shell.stitch-shell main .ss-page .ss-in.ss-push-file { padding-block: 5px; }
 .app-shell.stitch-shell main .ss-page select.ss-in { padding-right: 34px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23a3a3b0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6 3.5 3.5L11.5 6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; cursor: pointer; text-overflow: ellipsis; }
 .app-shell.stitch-shell main .ss-page textarea.ss-in { height: auto; min-height: 76px; padding: 8px 12px; line-height: 1.5; resize: vertical; }
 .app-shell.stitch-shell main .ss-page .ss-in:focus { border-color: var(--rv-color-primary); box-shadow: var(--ss-focus); }
@@ -110,6 +111,8 @@
 .ss-page .ss-swl { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; user-select: none; }
 .ss-page .ss-swl > span { min-width: 38px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .ss-page .ss-swl.is-on > span { color: var(--rv-color-ink); }
+.ss-page .ss-swl:has(> :disabled) { opacity: .5; cursor: not-allowed; }
+.app-shell.stitch-shell main .ss-page .ss-sw:disabled { cursor: not-allowed; }
 .app-shell.stitch-shell main .ss-page .ss-sw { position: relative; flex: none; width: 34px; min-width: 34px; height: 20px; min-height: 20px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none;
   background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border-strong); border-radius: 99px; box-shadow: none; cursor: pointer; transition: background .15s, border-color .15s; }
 .app-shell.stitch-shell main .ss-page .ss-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; background: var(--rv-color-subtle); border-radius: 50%; transition: transform .15s, background .15s; }

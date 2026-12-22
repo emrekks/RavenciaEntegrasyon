@@ -69,14 +69,14 @@ public sealed class MaintenanceStepsTests
         Assert.Empty(ran);
     }
 
-    // The worker's actual pass: these 17 steps in this order, the send log repair the only tolerated one.
+    // The worker's actual pass: these 18 steps in this order, the send log repair the only tolerated one.
     [Fact]
-    public void TheJobRetentionPassRunsItsSeventeenStepsInOrder()
+    public void TheJobRetentionPassRunsItsEighteenStepsInOrder()
     {
         Assert.Equal(
         [
             "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair",
-            "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
+            "reconciliation-catches", "return-quarantine", "panel-notifications", "push-devices", "realtime-outbox", "comparisons", "reference-lists",
             "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
         ], MarketplaceHub.Worker.WorkerUpkeepLoops.JobRetentionSteps);
         Assert.Equal(["send-log-repair"], MarketplaceHub.Worker.WorkerUpkeepLoops.TolerantJobRetentionSteps);
