@@ -1,5 +1,6 @@
 import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
 import { bootReadsVersion, isBootRead } from './boot-reads'
+import { currentStorageScope } from './storage-scope'
 
 // The first load (F5, a new tab): index.html runs a small script before the first paint (its text is hashed in the
 // Content-Security-Policy of both Caddyfiles; boot-script.test.ts keeps the three in step). It
@@ -95,6 +96,14 @@ export function takeEarlyResponse(url: string, signal?: AbortSignal | null): Pro
 const personalQuery = /[?&](?:search|q|query|barcode|orderNumber|packageNumber)=[^&]/i
 const keptRead = (url: string) => isBootRead(url) && !personalQuery.test(url)
 const recordWindowMs = 2500
+
+/**
+ * The page "/" and every unknown address give way to (App.tsx's last route). The iPhone app always starts at "/": what the
+ * landing page read as it opened is kept for a start at "/" too, since the boot script looks up the exact address.
+ */
+export const landingPath = '/dashboard'
+const startPath = '/'
+const openedAddress = (address: string) => address === startPath || address.startsWith('/?') ? landingPath : address
 const maxReadsPerAddress = 24
 const maxAddresses = 12
 
@@ -109,8 +118,13 @@ function readStoredMap<T>(key: string): Record<string, T> {
 let recording: { address: string; until: number; urls: string[] } | null = null
 let recordTimer: ReturnType<typeof setTimeout> | null = null
 
-/** An address opened: the GETs of the next 2.5 s are what its next load asks for at once. */
-export function recordReadsFor(address: string, now = Date.now()) {
+/**
+ * An address opened: the GETs of the next 2.5 s are what its next load asks for at once. A start at "/" records for the landing
+ * page and goes on when the address becomes that page, so the shell's reads sent before the change are kept as well.
+ */
+export function recordReadsFor(opened: string, now = Date.now()) {
+  const address = openedAddress(opened)
+  if (recording?.address === address && now <= recording.until) return
   finishRecording()
   if (personalQuery.test(address)) return
   recording = { address, until: now + recordWindowMs, urls: [] }
@@ -130,12 +144,24 @@ export function finishRecording() {
   if (!done || !done.urls.length) return
   // The reads kept under another list of boot reads are dropped, not carried over.
   const stored = readStoredMap<unknown>(bootReadsKey)
-  const reads = stored.v === bootReadsVersion() && stored.reads && typeof stored.reads === 'object' && !Array.isArray(stored.reads) ? stored.reads as Record<string, string[]> : {}
-  delete reads[done.address]
-  reads[done.address] = done.urls
+  const owner = currentStorageScope()
+  const reads = stored.v === bootReadsVersion() && stored.owner === owner && stored.reads && typeof stored.reads === 'object' && !Array.isArray(stored.reads) ? stored.reads as Record<string, string[]> : {}
+  for (const address of done.address === landingPath ? [startPath, landingPath] : [done.address]) {
+    delete reads[address]
+    reads[address] = done.urls
+  }
   const addresses = Object.keys(reads)
   for (const old of addresses.slice(0, Math.max(0, addresses.length - maxAddresses))) delete reads[old]
-  writeStoredItem(bootReadsKey, JSON.stringify({ v: bootReadsVersion(), reads }))
+  writeStoredItem(bootReadsKey, JSON.stringify({ v: bootReadsVersion(), owner, reads }))
+}
+
+/**
+ * The workspace opened for this person and tenant: reads another one's panel kept are dropped, so no later load asks for them.
+ * (Signing out clears them already; a session that ran out followed by another person's sign-in did not.)
+ */
+export function dropReadsOfOthers() {
+  const stored = readStoredMap<unknown>(bootReadsKey)
+  if (stored.reads && stored.owner !== currentStorageScope()) removeStoredItem(bootReadsKey)
 }
 
 // The skeleton a load draws while the sign-in check or the page's code is on the way (app/PageSkeleton.tsx) takes the size
