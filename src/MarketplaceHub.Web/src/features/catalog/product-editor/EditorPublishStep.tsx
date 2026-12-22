@@ -32,7 +32,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     modelCodeCreateBlock,
     productChecks,
     publicationAttributeSelections,
-    updateChannel
+    updateChannel,
+    editorDirty
   } = editor
   const gapFixes = usePublishGapFixes(editor)
   return <>
@@ -45,6 +46,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               card={card}
               key={card.connection.id}
               productId={editProductId}
+              unsaved={editorDirty}
+              brandId={form.brandId}
               familyProductIds={productToEdit.data?.familyProductIds}
               lookupKeys={{ modelCode: form.modelCode, barcode: variantRows[0]?.barcode || form.barcode, sku: variantRows[0]?.sku || form.baseSku }}
               variantLinks={publishCardVariantLinks(publishLinkRows, card.connection.id)}

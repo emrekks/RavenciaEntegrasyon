@@ -98,6 +98,9 @@ Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) ü
    başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
    hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
    DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
+   Açılan kopya en çok kullanılan okumaları (sipariş, fatura, ürün ve Hakediş özetleri, Genel Bakış panelleri, bağlantılar, zil,
+   Siparişler ile Ürünler'in ilk sayfası) arka planda bir kez çalıştırır; ilk kullanıcı derleme süresini beklemez. Yalnız okur,
+   sağlık kontrolünü bekletmez; logda `Read warm-up` satırı, kapatmak için `ReadWarmup:Enabled=false` (`ReadPathWarmup.cs`).
 2. **worker:** `--no-deps worker`; Compose her worker kopyasını (canlıda 2, "İkinci worker") durdurup sonra yenisini başlatır.
 3. **caddy:** `--no-deps caddy`, kendi çağrısında (worker'ın kapanışını beklemez). `grace_period 2s` (Caddyfile) ile
    eski Caddy 2 sn içinde çıkar: kenarda ~2-3 sn'lik kısa bir boşluk kalır (80/443'ü tek konteyner tutabilir).

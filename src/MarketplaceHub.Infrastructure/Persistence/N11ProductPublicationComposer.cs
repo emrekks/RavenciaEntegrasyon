@@ -29,8 +29,11 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     internal const int MaxPreparingDay = 30;
     internal const int MaxShipmentTemplateLength = 100;
     private const int MaxStockCodeLength = 255;
+    internal const string ShipmentTemplateCode = "N11_SHIPMENT_TEMPLATE_REQUIRED";
+    internal const string ShipmentTemplateMessage =
+        "N11'de ürün açmak için kargo şablonu seçilmemiş. Sol menüden Entegrasyonlar sayfasını açın, N11 bağlantısının kartındaki Yönet düğmesine basın, açılan pencerede Araçlar sekmesine geçin. N11 Ürün Açma Ayarları bölümündeki Kargo Şablonu listesinden (şablonlar N11 satıcı panelinizden okunur) birini seçip Ayarları Kaydet'e basın, sonra ürünü N11'e yeniden yayınlayın.";
 
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -42,18 +45,16 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var (shipmentTemplate, connectionPreparingDay) = PublishSettings(connection.SettingsJson);
         // The product card's Teslimat Süresi; the connection's preparing day only for a card without one.
         var preparingDay = PreparingDay(product.DeliveryDays, connectionPreparingDay);
-        if (shipmentTemplate is null) return Fail("N11_SHIPMENT_TEMPLATE_REQUIRED",
-            "N11'de ürün açmak için kargo şablonu seçilmemiş. Sol menüden Entegrasyonlar sayfasını açın, N11 bağlantısının kartındaki Yönet düğmesine basın, açılan pencerede Araçlar sekmesine geçin. N11 Ürün Açma Ayarları bölümündeki Kargo Şablonu listesinden (şablonlar N11 satıcı panelinizden okunur) birini seçip Ayarları Kaydet'e basın, sonra ürünü N11'e yeniden yayınlayın.");
-        if (preparingDay is < 1 or > MaxPreparingDay) return Fail("N11_PREPARING_DAY_INVALID", $"Ürün kartındaki teslimat süresi (yoksa N11 bağlantısındaki hazırlık süresi) 1-{MaxPreparingDay} gün arasında olmalıdır.");
-        var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
+        if (shipmentTemplate is null && run.Stops(Fail(ShipmentTemplateCode, ShipmentTemplateMessage)) is { } templateRefusal) return templateRefusal;
+        if (preparingDay is < 1 or > MaxPreparingDay)
+            if (run.Stops(Fail("N11_PREPARING_DAY_INVALID", $"Ürün kartındaki teslimat süresi (yoksa N11 bağlantısındaki hazırlık süresi) 1-{MaxPreparingDay} gün arasında olmalıdır.")) is { } refusal) return refusal;
+        var profile = run.ProfileOf(await db.ChannelListingProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken), tenantId, productId, connectionId);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("N11"));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
-        var loaded = await LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken);
-        if (!loaded.Succeeded) return Relay(loaded);
-        var attributeContext = loaded.Value!;
-        var brandName = attributeContext.BrandName;
-        var remoteCategoryId = attributeContext.RemoteCategoryId;
+        var loaded = await LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken, run);
+        if (!loaded.Succeeded && run.Stops(Relay(loaded)) is { } contextRefusal) return contextRefusal;
 
         var variants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (variants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
@@ -68,25 +69,33 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                                     select state.VariantId).ToListAsync(cancellationToken);
         variants = variants.Where(x => !liveVariantIds.Contains(x.Id)).ToList();
         if (variants.Count == 0) return Fail("PRODUCT_ALREADY_LIVE", "Kartın bütün varyantları N11'de zaten yayında.", status: 409);
-        if (variants.Count > N11PriceInventoryRules.MaxSkusPerRequest) return Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", $"Tek N11 ürün açma isteğinde en fazla {N11PriceInventoryRules.MaxSkusPerRequest} varyant gönderilebilir.");
-        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Sku) || x.Sku.Trim().Length > MaxStockCodeLength)) return Fail("STOCK_CODE_INVALID", $"N11 stok kodu olarak kullanılan SKU boş olmamalı ve en fazla {MaxStockCodeLength} karakter olmalıdır.");
-        if (variants.Select(x => x.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count) return Fail("STOCK_CODE_DUPLICATE", "N11 ürün açma isteğindeki stok kodları (SKU) benzersiz olmalıdır.");
+        if (variants.Count > N11PriceInventoryRules.MaxSkusPerRequest)
+            if (run.Stops(Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", $"Tek N11 ürün açma isteğinde en fazla {N11PriceInventoryRules.MaxSkusPerRequest} varyant gönderilebilir.")) is { } refusal) return refusal;
+        if (variants.Any(x => string.IsNullOrWhiteSpace(x.Sku) || x.Sku.Trim().Length > MaxStockCodeLength))
+            if (run.Stops(Fail("STOCK_CODE_INVALID", $"N11 stok kodu olarak kullanılan SKU boş olmamalı ve en fazla {MaxStockCodeLength} karakter olmalıdır.")) is { } refusal) return refusal;
+        if (variants.Select(x => x.Sku.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != variants.Count)
+            if (run.Stops(Fail("STOCK_CODE_DUPLICATE", "N11 ürün açma isteğindeki stok kodları (SKU) benzersiz olmalıdır.")) is { } refusal) return refusal;
         var barcodes = variants.Where(x => !string.IsNullOrWhiteSpace(x.Barcode)).Select(x => x.Barcode!.Trim()).ToList();
-        if (barcodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != barcodes.Count) return Fail("BARCODE_DUPLICATE", "N11 ürün açma isteğindeki barkodlar benzersiz olmalıdır.");
+        if (barcodes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != barcodes.Count)
+            if (run.Stops(Fail("BARCODE_DUPLICATE", "N11 ürün açma isteğindeki barkodlar benzersiz olmalıdır.")) is { } refusal) return refusal;
         // n11 keys a listing by its stock code (the variant link carries it), so both codes are checked.
         if (await ProductPublicationComposer.ConnectionDuplicateAsync(db, tenantId, connectionId, variants.Select(x => x.Id).ToArray(), barcodes, variants.Select(x => x.Sku.Trim()).ToArray(), cancellationToken) is { } takenCode)
-            return Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenCode), status: 409);
+            if (run.Stops(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenCode), status: 409)) is { } taken) return taken;
         // KATALOG-14 phase D5b: the model's code (EffectiveCatalog.CardModelCodesAsync).
         var modelCodes = await EffectiveCatalog.CardModelCodesAsync(db, tenantId, productId, variants.Select(x => x.ModelCode), cancellationToken);
-        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0])) return Fail("MODEL_CODE_REQUIRED", "N11 varyant grubu tek bir ortak model kodu (productMainId) kullanmalıdır.");
-        var productMainId = modelCodes[0]!;
+        if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0]))
+            if (run.Stops(Fail("MODEL_CODE_REQUIRED", "N11 varyant grubu tek bir ortak model kodu (productMainId) kullanmalıdır.")) is { } refusal) return refusal;
+        var productMainId = modelCodes.FirstOrDefault() ?? "";
 
         var variantIds = variants.Select(x => x.Id).ToArray();
         var optionRows = await LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
-        if (offers.Count != variants.Count) return Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.N11, "'de", cancellationToken));
-        if (inventories.Count != variants.Count) return Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.");
+        run.OffersOf(offers, variantIds);
+        if (offers.Count != variants.Count)
+            if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.N11, "'de", cancellationToken))) is { } refusal) return refusal;
+        if (inventories.Count != variants.Count)
+            if (run.Stops(Fail("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.")) is { } refusal) return refusal;
 
         var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, variants, cancellationToken);
         // Every size of a colour goes with the colour's pictures (PublicationVariantMedia, colour rule).
@@ -103,9 +112,13 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var chartRow = modelChart is null ? null : new { VariantId = (Guid?)null, modelChart.Id, modelChart.Classification, modelChart.RelativePath };
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
-        if (title.Length is < 15 or > 255) return Fail("PRODUCT_TITLE_INVALID", "N11 ürün başlığı 15-255 karakter olmalıdır.", "title");
-        if (description.Length == 0) return Fail("PRODUCT_DESCRIPTION_INVALID", "N11 ürün açıklaması boş olamaz.");
+        if (title.Length is < 15 or > 255)
+            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", "N11 ürün başlığı 15-255 karakter olmalıdır.", "title")) is { } refusal) return refusal;
+        if (description.Length == 0)
+            if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "N11 ürün açıklaması boş olamaz.")) is { } refusal) return refusal;
 
+        if (run.FoundBeforeItems<ProductPublicationDraft>() is { } unbuildable) return unbuildable;
+        if (loaded.Value is not { } attributeContext) return Relay(loaded);
         var skus = new List<N11SkuDraft>(variants.Count);
         var draftVariants = new List<PublicationVariantDraft>(variants.Count);
         foreach (var variant in variants)
@@ -115,33 +128,36 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             var salePrice = N11PriceInventoryRules.Price(PriceInventoryComposer.OutboundSalePrice(offer));
             var listPrice = N11PriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
             if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
-                return Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır.");
-            if (VatRate(offer.VatRate) is not int vatRate)
-                return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
+                if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
+            var vatRate = VatRate(offer.VatRate);
+            if (vatRate is null)
+                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder."), variant.Sku) is { } refusal) return refusal;
 
             // Explicit variant media replaces the product gallery for that variant.
             var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
             if (relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Any(x => !ProductPublicationComposer.IsPublicHttpsUrl(x.RelativePath.Trim())))
-                return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.");
+                if (run.StopsVariant(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır."), variant.Sku) is { } refusal) return refusal;
             var pictureUrls = relevantMedia
                 .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
                 .ToList();
             var imageUrls = ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, sizeChartAssetId));
-            if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir.");
+            if (imageUrls.Count == 0)
+                if (run.StopsVariant(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir."), variant.Sku) is { } refusal) return refusal;
 
             var composed = await VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken);
-            if (!composed.Succeeded) return Relay(composed);
-            var attributes = composed.Value!;
+            if (!composed.Succeeded && run.StopsVariant(Relay(composed), variant.Sku) is { } attributeRefusal) return attributeRefusal;
+            var attributes = composed.Value ?? [];
 
             var barcode = string.IsNullOrWhiteSpace(variant.Barcode) ? null : variant.Barcode.Trim();
             var quantity = (int)N11PriceInventoryRules.Quantity(inventories[variant.Id].Available - offer.SafetyStock);
-            skus.Add(new(title, description, remoteCategoryId, productMainId, preparingDay, shipmentTemplate, stockCode, barcode, quantity, imageUrls, attributes, salePrice, listPrice, vatRate));
+            skus.Add(new(title, description, attributeContext.RemoteCategoryId, productMainId, preparingDay, shipmentTemplate ?? "", stockCode, barcode, quantity, imageUrls, attributes, salePrice, listPrice, vatRate ?? 0));
             draftVariants.Add(new(variant.Id, stockCode, barcode ?? ""));
         }
 
+        if (run.Found<ProductPublicationDraft>() is { } found) return found;
         var payloadJson = Payload(N11PriceInventoryRules.Integrator, skus);
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
-        return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, attributeContext.CategoryExternalId, brandName, payloadHash, payloadJson, draftVariants));
+        return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, attributeContext.CategoryExternalId, attributeContext.BrandName, payloadHash, payloadJson, draftVariants));
     }
 
     // What every SKU's attribute list is built from: the verified n11 category of the card, its attribute snapshot and
@@ -164,7 +180,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
-    internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken)
+    internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken,
+        PublicationDryRun? run = null)
     {
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -192,7 +209,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var categorySnapshot = await db.ReferenceSnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES"
                 && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
-        if (categorySnapshot is null) return Refuse<AttributeContext>("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen N11 kategorisinin güncel özellik snapshot'ı gerekir.");
+        if (categorySnapshot is null) return Refuse<AttributeContext>("ATTRIBUTE_SNAPSHOT_REQUIRED", "Seçilen N11 kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de Pazaryerinden Güncelle ile okuyun.");
         var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == categorySnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
@@ -218,7 +235,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = (await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken)).Where(field => field.ExternalAttributeId != BrandAttributeId).ToList();
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            return Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.");
+            if (run.Stops(Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return refusal;
 
         var brand = product.BrandId is Guid brandId
             ? await db.Brands.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == brandId && x.IsActive, cancellationToken)

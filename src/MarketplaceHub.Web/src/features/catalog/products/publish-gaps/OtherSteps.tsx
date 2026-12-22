@@ -17,19 +17,22 @@ export function FieldBody({ gaps, canSave, busy, onMapField }: { gaps: readonly 
 
 // What stands before the gaps: a store's own connection (Shopify's permissions are given again in Entegrasyonlar) and what could not be
 // read, of which nothing is known until it is.
-export function BlockedBody({ connections, checks, busy, onRetryStore, onRetryCheck }: {
+export function BlockedBody({ connections, checks, busy, canSave, onMapBrand, onRetryStore, onRetryCheck }: {
   connections: readonly ConnectionGap[]
   checks: readonly FailedCheck[]
   busy: boolean
+  canSave: boolean
+  onMapBrand: (gap: ConnectionGap) => void
   onRetryStore: (connectionId: string) => void
   onRetryCheck: (check: FailedCheck) => void
 }) {
   return <div className="pg-ptable">
     {connections.map(gap => <div key={gap.key} className="pg-prow pg-blocked" role="group" aria-label={gap.title}>
-      <span className="pg-model-name"><span><b>{gap.title}</b><small>{gap.detail}</small></span></span>
+      <span className="pg-model-name"><span><b>{gap.title}</b><small>{gap.detail}{gap.models ? ` (${codesText(gap.models.map(model => model.code))})` : ''}</small></span></span>
       <span className="pg-actions">
+        {gap.brandId && canSave && <button type="button" className="pg-button" disabled={busy} onClick={() => onMapBrand(gap)}>Marka Eşle</button>}
         <button type="button" className="pg-button" disabled={busy} onClick={() => onRetryStore(gap.connectionId)}>Yeniden Dene</button>
-        <a className="pg-button" href="/integrations" target="_blank" rel="noreferrer">Entegrasyonları Aç<UiIcon name="externalLink" size={14} /></a>
+        {!gap.models && <a className="pg-button" href="/integrations" target="_blank" rel="noreferrer">Entegrasyonları Aç<UiIcon name="externalLink" size={14} /></a>}
       </span>
     </div>)}
     {checks.map(check => <div key={check.key} className="pg-prow pg-blocked" role="group" aria-label={check.detail}>

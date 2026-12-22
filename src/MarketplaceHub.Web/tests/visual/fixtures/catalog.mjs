@@ -618,6 +618,9 @@ export const catalog = [
   ['GET /reference-data/brands/lookup', ({ url }) => { const items = referenceBrands.items.filter(item => (url.searchParams.get('ids') ?? '').split(',').includes(item.externalId)); return { ...referenceBrands, itemCount: items.length, items } }],
   ['GET /catalog/categories', { items: categories, totalCount: categories.length, hasMore: false, nextCursor: null }],
   ['GET /catalog/brands', { items: brands, totalCount: brands.length, hasMore: false, nextCursor: null }],
+  ['^/catalog/brands/([^/]+)$', ({ match }) => brands.find(brand => brand.id === match[1]) ?? null],
+  // What the send itself would answer: every asked card can go to every asked store.
+  ['POST /products/publication-readiness', ({ body }) => ({ items: (body?.connectionIds ?? []).flatMap(connectionId => (body?.productIds?.length ? body.productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) })],
   ['^/catalog/categories/([^/]+)/attribute-requirements$', ({ match }) => match[1] === 'cat-trenckot' ? trenchRequirements : genericRequirements],
 
   // Publication readiness (only reached for a channel where the product is not live)

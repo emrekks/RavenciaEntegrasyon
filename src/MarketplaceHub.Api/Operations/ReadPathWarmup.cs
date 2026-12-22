@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MarketplaceHub.Api.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
 
@@ -13,6 +14,11 @@ namespace MarketplaceHub.Api.Operations;
 /// fails is logged and left to the first request, and nothing here delays or stops the start.
 /// The Hakediş summary joined on 18 Dec 2026 (same log, 24 h to 18 Dec 08:00Z, 11 starts): 9 of its 63 requests were a
 /// route's first hit after a start, 597 ms median against 242 ms warm.
+/// The Genel Bakış panels, the first page of Siparişler and Ürünler, the connections and the bell joined on 22 Dec 2026
+/// (same log, 24 h to 21 Dec 21:22Z, 27 starts), first hit against warm, medians: performance 661 / 140 ms, integration
+/// matrix 777 / 201 ms, nightly check 684 / 89 ms, orders 567 / 122 ms, products 185 / 132 ms, new orders 401 / 25 ms,
+/// connections 345 / 53 ms, cancellations 280 / 18 ms. The dashboard bootstrap (328 / 19 ms) stays out: for a tenant
+/// without a snapshot it writes one.
 /// </summary>
 public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplicationLifetime lifetime, IHostEnvironment environment, IConfiguration configuration,
     ILogger<ReadPathWarmup> logger) : BackgroundService
@@ -36,7 +42,24 @@ public sealed class ReadPathWarmup(IServiceScopeFactory scopes, IHostApplication
         new("product summary", (services, tenantId, cancellationToken) => services.GetRequiredService<ICatalogService>()
             .ProductSummaryAsync(tenantId, cancellationToken)),
         new("payouts summary", (services, tenantId, cancellationToken) => services.GetRequiredService<IPayoutsService>()
-            .SummaryAsync(tenantId, new PayoutQuery([], null, false), cancellationToken))
+            .SummaryAsync(tenantId, new PayoutQuery([], null, false), cancellationToken)),
+        new("dashboard performance", (services, tenantId, cancellationToken) => services.GetRequiredService<IDashboardReadService>()
+            .PerformanceAsync(tenantId, null, null, cancellationToken)),
+        new("dashboard cancellations", (services, tenantId, cancellationToken) => services.GetRequiredService<IDashboardReadService>()
+            .CancellationsAsync(tenantId, null, cancellationToken)),
+        new("integration matrix", (services, tenantId, cancellationToken) => services.GetRequiredService<DashboardIntegrationMatrixReader>()
+            .QueryAsync(tenantId, cancellationToken)),
+        new("nightly check summary", (services, tenantId, cancellationToken) => services.GetRequiredService<IFullStockReconcileService>()
+            .NightlyAsync(tenantId, cancellationToken)),
+        // No person: the shared notices are read, nobody's marks.
+        new("new order notices", (services, tenantId, cancellationToken) => services.GetRequiredService<IPanelNotificationService>()
+            .NewOrdersAsync(tenantId, Guid.Empty, cancellationToken)),
+        new("connections", (services, tenantId, cancellationToken) => services.GetRequiredService<IMarketplaceConnectionService>()
+            .ListAsync(tenantId, EndpointHelpers.DefaultPageSize, null, cancellationToken)),
+        new("orders first page", (services, tenantId, cancellationToken) => services.GetRequiredService<IMarketplaceSalesService>()
+            .OrdersAsync(tenantId, EndpointHelpers.DefaultPageSize, 1, null, new OrderListQuery(Sort: "DATE_DESC"), cancellationToken)),
+        new("products first page", (services, tenantId, cancellationToken) => services.GetRequiredService<ICatalogService>()
+            .ListProductsAsync(tenantId, EndpointHelpers.DefaultPageSize, null, null, null, null, null, null, cancellationToken))
     ];
 
     // On in production; elsewhere (development, the test hosts) only when ReadWarmup:Enabled says so.

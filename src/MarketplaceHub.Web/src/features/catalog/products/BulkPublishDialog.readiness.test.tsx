@@ -106,13 +106,16 @@ const api = vi.hoisted(() => {
     categoryPuts: [] as Array<{ path: string; body: Record<string, unknown> }>,
     // The Shopify store's verified permissions.
     capabilities: [] as string[],
-    capabilityReads: 0
+    capabilityReads: 0,
+    // The cards the send's check says nothing about.
+    unanswered: [] as string[]
   }
 })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') { const { everyCardReady } = await import('../../../test/publication-readiness-answers'); return { items: everyCardReady(init).items.filter(item => !api.unanswered.includes(String(item.productId))) } }
     if (path === '/products/bulk-publication-jobs') {
       const body = JSON.parse(String(init?.body))
       api.posts.push(body)
@@ -171,7 +174,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   api.gate = null; api.posts = []; api.failPublish = 0; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
-  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
+  api.unanswered = [];  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {
@@ -245,6 +248,21 @@ describe('BulkPublishDialog readiness', () => {
   })
 
   // Write-flow review (20 Dec 2026): a double click on Yayınla queues the publication jobs once.
+  it('a record the send says nothing about is not ready: Durum Okunamadı, and the store cannot be chosen until it is read', async () => {
+    api.unanswered = ['p7']
+    await render(['p7'])
+    await settle()
+    expect(cardButton().disabled).toBe(true)
+    api.unanswered = []
+    await act(async () => { pill()!.click() })
+    await settle(2)
+    expect(panel().textContent).toContain('yayın kontrolü yapılamadı')
+    await act(async () => { button('Yeniden Dene').click() })
+    await settle()
+    await act(async () => { tab('stores').click() })
+    expect(cardButton().disabled).toBe(false)
+  })
+
   it('a double click on Yayınla sends the run once', async () => {
     await render(['p6', 'p7'])
     await settle()

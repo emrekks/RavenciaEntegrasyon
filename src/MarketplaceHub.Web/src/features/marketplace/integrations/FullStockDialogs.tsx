@@ -138,7 +138,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   const modeId = useId()
   const preview = useQuery({
     queryKey: queryKeys.fullStockReconcilePreview(connectionId),
-    queryFn: ({ signal }) => hubApi<FullStockPreview>('/connections/full-stock-reconcile/preview', { method: 'POST', body: JSON.stringify({ connectionIds: [connectionId] }), signal }),
+    queryFn: ({ signal }) => hubApi<FullStockPreview>('/connections/full-stock-reconcile/preview', { method: 'POST', read: true, body: JSON.stringify({ connectionIds: [connectionId] }), signal }),
     staleTime: 0, gcTime: 0, retry: false
   })
   const start = useMutation({
