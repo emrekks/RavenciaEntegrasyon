@@ -63,9 +63,10 @@ describe('the window', () => {
   it('shows and hides what is typed', () => {
     open()
     const toggle = field('next').parentElement!.querySelector('button')!
-    expect(toggle.getAttribute('aria-label')).toBe('Parolayı göster')
+    expect(Array.from(dialog()!.querySelectorAll('form button')).map(item => item.getAttribute('aria-label')))
+      .toEqual(['Geçerli Parolayı Göster', 'Yeni Parolayı Göster', 'Yeni Parolayı (Tekrar) Göster'])
     click(toggle)
-    expect([field('next').type, field('current').type, toggle.getAttribute('aria-label')]).toEqual(['text', 'password', 'Parolayı gizle'])
+    expect([field('next').type, field('current').type, toggle.getAttribute('aria-label')]).toEqual(['text', 'password', 'Yeni Parolayı Gizle'])
   })
   it('keeps nothing typed once closed', () => {
     const { host } = open()
@@ -105,6 +106,8 @@ describe('what is checked before sending', () => {
     key(document, 'Escape')
     expect(dialog()).not.toBeNull()
     expect(button('Vazgeç').disabled).toBe(true)
+    // What is offered to the password manager is what was sent: it cannot be typed over meanwhile.
+    expect(['current', 'next', 'confirm'].map(name => [field(name).readOnly, field(name).disabled])).toEqual([[true, false], [true, false], [true, false]])
     await act(async () => answer())
     await waitFor(() => !dialog())
     expect(sent()).toHaveLength(1)
@@ -118,6 +121,7 @@ describe('a refusal', () => {
     ['PASSWORD_CHANGE_FAILED', new ApiRequestError('Parola değiştirilemedi; simge içermelidir.', 400, 'PASSWORD_CHANGE_FAILED'), 'Parola değiştirilemedi; simge içermelidir.'],
     ['429', new ApiRequestError('Çok fazla istek gönderildi.', 429, 'RATE_LIMITED'), 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'],
     ['a dropped connection', new TypeError('Failed to fetch'), 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'],
+    ['a gateway without an answer', new ApiRequestError('İşlem tamamlanamadı (502).', 502), 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'],
     ['a time-out', new ApiRequestError('Liste yenileniyor', 0, 'CLIENT_TIMEOUT'), 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'],
     ['an ended session (its own window opens)', new ApiRequestError('Oturum bulunamadı.', 401, 'AUTHENTICATION_REQUIRED'), null]
   ])('%s is said in the window', async (_what, reason, message) => {
@@ -187,6 +191,33 @@ describe('this phone, which the server has just taken off its list', () => {
     await flush()
     expect(pushTurnedOn()).toBe(false)
     expect(document.body.textContent).not.toContain('Kaydedilemedi.')
+  })
+  describe.each([
+    ['a dropped connection', () => new TypeError('Failed to fetch')],
+    ['a gateway without an answer', () => new ApiRequestError('İşlem tamamlanamadı (502).', 502)]
+  ])('after %s, when the password may have changed', (_what, reason) => {
+    it.each([['is on again once the server accepts it', false], ['is off when the server refuses it', true]])('%s', async (_result, refused) => {
+      fakePushShell({ permission: 'granted' })
+      server.onChange = () => Promise.reject(reason())
+      server.refusePhone = refused
+      phoneOn()
+      open()
+      submit()
+      await waitFor(() => phoneCalls().length > 0)
+      await flush()
+      expect(pushTurnedOn()).toBe(!refused)
+      expect(alertText()).toContain('Yanıt alınamadı')
+    })
+  })
+  it('is left alone when the server refuses the change', async () => {
+    fakePushShell({ permission: 'granted' })
+    server.onChange = () => Promise.reject(new ApiRequestError('Mevcut parola doğrulanamadı.', 400, 'CURRENT_PASSWORD_INVALID'))
+    phoneOn()
+    open()
+    submit()
+    await waitFor(alertText)
+    await flush()
+    expect([phoneCalls().length, pushTurnedOn()]).toEqual([0, true])
   })
   it('waits for the second factor: off until the workspace opens again', async () => {
     fakePushShell({ permission: 'granted' })

@@ -45,12 +45,23 @@ function refusedHere(current: string, next: string, confirm: string) {
   return next === current ? 'Yeni parola geçerli paroladan farklı olmalı.' : ''
 }
 
+/** No answer of the panel's came (a dropped connection, a time-out, a gateway's 502): the server may have changed it all the same. */
+const outcomeUnknown = (reason: unknown) => !(reason instanceof ApiRequestError) || reason.status === 0 || reason.status >= 500
+
 function changeErrorMessage(reason: unknown) {
-  // No answer came: the server may have changed it all the same.
-  if (!(reason instanceof ApiRequestError) || reason.status === 0) return 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'
+  if (!(reason instanceof ApiRequestError) || outcomeUnknown(reason)) return 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'
   // hubApi has opened the sign-in window.
   if (isSignedOutProblem(reason.status, reason.code)) return ''
   return reason.status === 429 ? 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.' : reason.message
+}
+
+/**
+ * The server takes every phone of the account off its list with the change: this one is off here at once and is registered
+ * again without a question. If that fails it stays off, and the next return to the app tries again (keepPushCurrent).
+ */
+function renewPhone() {
+  dropPushConfirmation()
+  refreshPush().catch(() => undefined)
 }
 
 function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
@@ -78,15 +89,17 @@ function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged
       state = (await hubApi<ApiAnswer<'postAuthChangePassword'>>('/auth/change-password', { method: 'POST', body: JSON.stringify(body) })).state
     } catch (reason) {
       setError(changeErrorMessage(reason))
+      // A phone the server still has is simply accepted again. After a change whose new cookie was lost the session has ended:
+      // the phone stays off and hubApi opens the sign-in window, as any next request would.
+      if (outcomeUnknown(reason)) renewPhone()
       setBusy(false)
       sending.current = false
       return
     }
     offerToSavePassword(form)
-    // The server took every phone of the account off its list. This one is registered again without a question; while the
-    // second factor is still asked it would be refused, and the workspace does it as it opens again (keepPushCurrent).
-    dropPushConfirmation()
-    if (state === 'ACTIVE') refreshPush().catch(() => undefined)
+    // While the second factor is still asked the phone would be refused; the workspace registers it as it opens again.
+    if (state === 'ACTIVE') renewPhone()
+    else dropPushConfirmation()
     onChanged()
     // MFA_CHALLENGE: this read brings the second-factor screen. The sessions come after it: that state may not read them.
     await client.invalidateQueries({ queryKey: queryKeys.me() })
@@ -100,22 +113,24 @@ function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged
     <form id={formId} className="ss-stack" onSubmit={event => void submit(event)}>
       {/* Out of sight, for password managers: which saved account the new password belongs to. */}
       <input className="ss-pw-user" name="username" type="text" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" />
-      <PasswordField name="current" label="Geçerli Parola" autoComplete="current-password" first />
-      <PasswordField name="next" label="Yeni Parola" autoComplete="new-password" hint="15-64 karakter; büyük ve küçük harf, rakam, simge." />
-      <PasswordField name="confirm" label="Yeni Parola (Tekrar)" autoComplete="new-password" />
+      <PasswordField name="current" label="Geçerli Parola" autoComplete="current-password" readOnly={busy} first />
+      <PasswordField name="next" label="Yeni Parola" autoComplete="new-password" readOnly={busy} hint="15-64 karakter; büyük ve küçük harf, rakam, simge." />
+      <PasswordField name="confirm" label="Yeni Parola (Tekrar)" autoComplete="new-password" readOnly={busy} />
       {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
     </form>
   </Modal>
 }
 
-function PasswordField({ name, label, autoComplete, hint, first }: { name: string; label: string; autoComplete: string; hint?: string; first?: boolean }) {
+/** readOnly while the answer is awaited, not disabled: the form is read once more then, for the password manager. */
+function PasswordField({ name, label, autoComplete, readOnly, hint, first }: { name: string; label: string; autoComplete: string; readOnly: boolean; hint?: string; first?: boolean }) {
   const id = useId()
   const [shown, setShown] = useState(false)
   return <div className="ss-fld">
     <label className="ss-fld-cap" htmlFor={id}>{label}</label>
     <div className="ss-pw">
-      <input id={id} className="ss-in" name={name} type={shown ? 'text' : 'password'} autoComplete={autoComplete} required data-autofocus={first || undefined} aria-describedby={hint ? `${id}-hint` : undefined} />
-      <button type="button" aria-label={shown ? 'Parolayı gizle' : 'Parolayı göster'} onClick={() => setShown(value => !value)}><UiIcon name={shown ? 'eye' : 'eyeOff'} size={18} /></button>
+      <input id={id} className="ss-in" name={name} type={shown ? 'text' : 'password'} autoComplete={autoComplete} required readOnly={readOnly}
+        data-autofocus={first || undefined} aria-describedby={hint ? `${id}-hint` : undefined} />
+      <button type="button" aria-label={`${label.replace('Parola', 'Parolayı')} ${shown ? 'Gizle' : 'Göster'}`} onClick={() => setShown(value => !value)}><UiIcon name={shown ? 'eye' : 'eyeOff'} size={18} /></button>
     </div>
     {hint && <p id={`${id}-hint`} className="ss-help">{hint}</p>}
   </div>
