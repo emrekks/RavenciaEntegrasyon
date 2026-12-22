@@ -98,6 +98,7 @@ public static class TenantQueryFilter
         ["IntegrationJob@JobLeaseService.TryLeaseAsync"] = "The lease takes the next runnable job of any tenant (the worker's lanes; its SQL locks the row, so no filter may wrap it); an inline run names its own job.",
         ["IntegrationJob@OrderReadStalls.ActivationImportsAsync"] = "The activation imports of the connections JudgeAsync listed, of every tenant when the health probe asks for the installation.",
         ["PlatformConnection@OrderReadStalls.JudgeAsync"] = "The order read health probe judges every tenant's connections when it is asked for the whole installation (no tenant given).",
+        ["PushDevice@PushDeviceStore.RegisterAsync"] = "A phone has one owner: registering it takes it from whichever user and workspace had it.",
         ["TenantInvitation@WorkspaceInvitationEndpoints.ListAsync"] = "A person's own invitations come from other workspaces than the one signed into (filtered by the person).",
         ["TenantMembership@AuthEndpoints.ActiveTenantMemberships"] = "A person's own memberships across workspaces, to choose the workspace at sign-in (filtered by the person).",
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",

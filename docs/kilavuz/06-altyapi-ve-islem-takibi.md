@@ -20,7 +20,7 @@ kendini kurtarmadır (`LaneRuntime.cs` › `RunHealthWatchdogAsync`; eşik `Work
 
 **Zamanlayıcı liderliği** (9 Aralık 2026, tek worker'da davranış değişmez): aynı veritabanına birden çok worker bağlanırsa
 zamanlayıcıyı ve bakım döngülerini (iş üretimi, politika bakımı, iş/sorun saklama, sorun eşitleme, webhook bakımı, şerit bekleme
-alarmı, dış etki süpürmesi, iş hata alarmı, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, açılış
+alarmı, dış etki süpürmesi, iş hata alarmı, telefon bildirimleri, model taraması, iade kartı ve garanti onarımı, süresi dolan kiraları toplama, açılış
 toparlaması) yalnız bir worker çalıştırır: PostgreSQL oturum düzeyi advisory kilidini (`SchedulerLeadership.cs` › `SchedulerLeadership`,
 `LockKey`) tutan lider. Diğerleri yalnız iş kiralar ve çalıştırır (kiralama, bildirim dinleyicisi, vadesi gelen iş uyandırma, sağlık
 bekçisi her worker'da kalır; zamanlayıcısı kapalı bir worker, `Worker:EnableScheduler=false`, kiraları eskisi gibi kendisi toplar) ve kilidi `Worker:Leadership:RetrySeconds` (varsayılan 5 sn) aralıkla dener. Tek worker'da kilit hep
@@ -30,7 +30,7 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   havuz dışıdır: Worker'ın bağlantı toplamına +1 ekler (kilidi tutmayan worker da kilidi denemek için bir bağlantı açık tutar).
 - Lider kilidi her `Worker:Leadership:CheckSeconds` (varsayılan 5 sn) bir `pg_locks` sorgusuyla doğrular. Kilit düşmüş çıkarsa ya da
   bağlantı kopmuşsa (sunucu kilidi o zaman zaten düşürmüştür) lider hemen bırakılır. Bağlantı açıkken sorgu hata verir ya da zaman
-  aşımına uğrarsa lider kalır; art arda 3. hata bırakır (tek bir takılma 12 döngüyü baştan başlatmaz). Bir lider döngü hata ile
+  aşımına uğrarsa lider kalır; art arda 3. hata bırakır (tek bir takılma 14 döngüyü baştan başlatmaz). Bir lider döngü hata ile
   biterse de bırakılır. Bırakınca döngüler iptal edilir, bağlantı atılır, aynı worker (ya da bir diğeri) kilidi yeniden dener;
   art arda kayıplarda bekleme ikiye katlanır (`RetrySeconds` × 2, 4, ... en çok `Worker:Leadership:MaxBackoffSeconds`, varsayılan
   60 sn) ve `StableSeconds` (60 sn) sürmüş bir liderlikten sonra başa döner. Yeniden lider olan worker döngüleri yeniden başlatır ama
@@ -557,7 +557,7 @@ _Son doğrulama: 9 Aralık 2026._
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
   6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
-- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
+- Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10). Bildirimin telefona gönderim kayıtları (`ops.push_claims`, `ops.push_deliveries`) da onunla birlikte gider.
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 
 ## 6.10 İşlem Takibi sayfası
@@ -672,6 +672,27 @@ _Son doğrulama: 9 Aralık 2026._
   Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
+- **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
+  lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
+  - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
+    fatura bildirimlerinden yalnız hata düzeyinde olanlar gider; okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı
+    bildirimler gitmez.
+  - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalıdır. Bu,
+    gönderimden hemen önce yeniden okunur.
+  - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
+    Gönderim sırasında worker kapanırsa o bildirim yeniden denenmez (telefona gitmeyebilir, zilde durur). İki saatten eskisi gönderilmez.
+  - Yığılma: aynı mağazadan aynı türde üçten çok bildirim toplam sayıyla tek bildirim olur ("Trendyol Ravencia: 200 Yeni Sipariş"); bir turda
+    telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`).
+  - Metin tür, pazaryeri, mağaza ve sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
+    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
+    `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
+  - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
+    5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, o hesabın reddeden Apple sunucusuna
+    (üretim ya da test) gönderimi 15 dk durur, öteki sürer ve günlüğe bir hata satırı düşer (`APNs refused the push key`). Bir hesabın turu
+    hata verirse öteki hesaplar aynı turda gönderilmeye devam eder.
+  - Anahtar: Sahip, Ayarlar › Telefon Bildirimleri › APNs Anahtarı'na Key ID, Team ID ve `.p8` dosyasını girer. Hesapta anahtar yoksa hiçbir şey
+    gönderilmez; kaydedilen, değiştirilen ya da kaldırılan anahtar worker yeniden başlamadan en geç 5 dk içinde geçerli olur (`ApnsClients.cs` ›
+    `CredentialsFor`). Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
 - **Çalışanlar** (üst çubukta zilin sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
   kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
   pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).

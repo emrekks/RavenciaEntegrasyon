@@ -11,9 +11,6 @@ type NativeBridge = {
   Plugins: Record<string, Record<string, PluginMethod | undefined> | undefined>
 }
 
-// The scanner plugin is not chosen.
-const barcodePlugin = ''
-
 // The plugin methods each feature calls. By method, not by plugin: an older app build may hold the plugin without a method
 // added to it later. An empty list: the web does not use the feature, so nativeHas is false.
 const featureMethods: Record<NativeFeature, Readonly<Record<string, readonly string[]>>> = {
@@ -23,8 +20,8 @@ const featureMethods: Record<NativeFeature, Readonly<Record<string, readonly str
     PushNotifications: ['checkPermissions', 'requestPermissions', 'register', 'unregister', 'addListener'],
     RavenciaShell: ['setBadge', 'takeLaunchPush', 'pushEnvironment']
   },
-  biometric: { RavenciaShell: ['authenticate'] },
-  barcode: { [barcodePlugin]: [] }
+  biometric: { RavenciaShell: ['lockStatus', 'setLock'] },
+  barcode: { CapacitorBarcodeScanner: ['scanBarcode'] }
 }
 
 /** The shell's bridge, or undefined in a browser. */

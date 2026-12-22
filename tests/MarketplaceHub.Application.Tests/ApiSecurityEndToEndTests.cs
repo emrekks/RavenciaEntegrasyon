@@ -298,7 +298,7 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
         Assert.Single(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith(SessionAuthMiddleware.PilotLocalCookieName + "=", StringComparison.Ordinal))
             .Split(';')[0][(SessionAuthMiddleware.PilotLocalCookieName.Length + 1)..];
 
-    private static async Task<byte[]> StartSetupAsync(HttpClient client, string csrf, object body)
+    internal static async Task<byte[]> StartSetupAsync(HttpClient client, string csrf, object body)
     {
         using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/mfa/setup", csrf, body));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -306,7 +306,7 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
         return FromBase32(key.Replace(" ", "", StringComparison.Ordinal));
     }
 
-    private static async Task<string[]> ConfirmAsync(HttpClient client, string csrf, byte[] secret)
+    internal static async Task<string[]> ConfirmAsync(HttpClient client, string csrf, byte[] secret)
     {
         var code = TotpService.Generate(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TotpService.StepSeconds);
         using var response = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/mfa/confirm", csrf, new { code }));

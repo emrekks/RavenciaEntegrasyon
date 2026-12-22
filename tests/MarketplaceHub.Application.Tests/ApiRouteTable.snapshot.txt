@@ -241,6 +241,13 @@ GET    /api/v1/notifications/background-runs/subjects | gate=SignedIn | sameOrig
 GET    /api/v1/notifications/background-runs/{id:guid} | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/notifications/dismiss | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/new-orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+GET    /api/v1/notifications/push/ | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+DELETE /api/v1/notifications/push/apns | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+PUT    /api/v1/notifications/push/apns | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_APNS_INVALID | ownerIfMatch=400 PUSH_APNS_INVALID
+GET    /api/v1/notifications/push/badge | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+PUT    /api/v1/notifications/push/device | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_DEVICE_INVALID | ownerIfMatch=400 PUSH_DEVICE_INVALID
+POST   /api/v1/notifications/push/device/remove | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_DEVICE_INVALID | ownerIfMatch=400 PUSH_DEVICE_INVALID
+PUT    /api/v1/notifications/push/kinds | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PUSH_KIND_INVALID | ownerIfMatch=400 PUSH_KIND_INVALID
 POST   /api/v1/notifications/read | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/running-sends | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/notifications/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

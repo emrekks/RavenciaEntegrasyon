@@ -218,6 +218,7 @@ Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Exc
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
+iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kodu alana yazıp arar (`ProductSearchField.tsx` › `ProductSearchField`).
 
 - **Satır = model**: liste satırları modele göre gruplanır. Satırın küçük resmi aile galerisinin ilk görselidir (asla beden
   tablosu değil) (`product-group-image.ts` › `productGroupImage`).

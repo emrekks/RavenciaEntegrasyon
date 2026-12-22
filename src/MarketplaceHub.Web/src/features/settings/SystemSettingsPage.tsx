@@ -29,6 +29,7 @@ import { UserManagementSection } from './sections/UserManagementSection'
 import { PushNotificationsSection } from './sections/PushNotificationsSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
 import { SecurityPolicyCard } from './sections/SecurityPolicySection'
+import { AppLockSection } from './sections/AppLockSection'
 import type { Me } from '../../shared/api'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
@@ -357,7 +358,7 @@ export function SystemSettingsPage() {
               <div className="ss-auth-side">{totpEnabled ? <span className="ss-tag is-ink is-lg" aria-label="Authenticator etkin"><SettingsGlyph state="done" />Hesabınız Korunuyor</span> : <button type="button" className="ss-btn is-primary" onClick={openMfa}><SettingsIcon name="shield" />Authenticator’ı Etkinleştir</button>}</div>
             </div>
             {(actorRole === 'OWNER' || actorRole === 'ADMINISTRATOR') && <SecurityPolicyCard role={actorRole} totpEnabled={totpEnabled} />}
-          </>}</div>
+          </>}<AppLockSection /></div>
         </>}
         {section === 'sessions' && <>
           <SettingsPaneHead section="sessions"actions={activeOtherSessions.length || closedSessions.length ? <>{activeOtherSessions.length > 0 && <button type="button" className="ss-btn is-danger" onClick={() => setSessionConfirmation({ action: 'revoke-others' })}><span className="ss-lbl-long">Diğer Tüm Oturumları Kapat</span><span className="ss-lbl-short">Diğerlerini Kapat</span> <span className="ss-count">{activeOtherSessions.length}</span></button>}{closedSessions.length > 0 && <button type="button" className="ss-btn" onClick={() => setSessionConfirmation({ action: 'delete-closed' })}><span className="ss-lbl-long">Kapalı Oturumları Sil</span><span className="ss-lbl-short">Kapalıları Sil</span> <span className="ss-count">{closedSessions.length}</span></button>}</> : undefined} />
