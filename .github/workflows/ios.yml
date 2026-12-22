@@ -137,6 +137,11 @@ jobs:
         working-directory: mobile
         run: npm ci --ignore-scripts
 
+      # Lock cover, launch screen and icon come from the web's logo files (mobile/scripts/sync-brand.mjs).
+      - name: Check the brand pictures
+        working-directory: mobile
+        run: npm run sync:brand -- --check
+
       - name: Archive
         timeout-minutes: 25
         env:

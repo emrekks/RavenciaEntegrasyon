@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "sync": "cap sync ios",
+    "sync:brand": "node scripts/sync-brand.mjs",
     "capacitor:copy:after": "node scripts/write-panel-address.mjs"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "9.2.0",
+    "sharp": "0.35.6",
     "typescript": "7.1.2"
   }
 }
