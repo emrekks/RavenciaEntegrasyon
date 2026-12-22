@@ -71,7 +71,7 @@ vi.mock('../../shared/api', () => {
 })
 
 import { JobsPage } from './pages'
-import { settleWhileBusy } from '../../test/render'
+import { settleWhileBusy, waitFor } from '../../test/render'
 
 const me = { id: 'user-1', email: 'ops@example.test', displayName: 'Ravencia Admin', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' } as unknown as Me
 let container: HTMLDivElement
@@ -83,6 +83,8 @@ const rows = () => [...container.querySelectorAll<HTMLTableRowElement>('.jobs-re
 const rowOf = (id: string) => rows().find(row => row.querySelector('.jobs-reference-correlation')?.textContent === `corr-${id}`)
 const errorChip = () => container.querySelector('.jobs-reference-status-summary [aria-pressed]:nth-child(4)')!.textContent
 const toast = () => document.querySelector('.app-toast')
+// The mark is put in the cache before the server answers, but the page draws it a timer turn after the click: waited for.
+const drawn = (check: () => void) => waitFor(() => { check(); return true })
 const button = (scope: ParentNode, label: string) => [...scope.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === label)
 
 async function open(entry = '/jobs') {
@@ -120,7 +122,7 @@ describe('İşlem Takibi › Görüldü', () => {
     server.hold = new Promise<void>(resolve => { answer = resolve })
     await act(async () => { rowOf('blocked')!.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
     // Before the server answers: the row and the count already changed.
-    expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(true)
+    await drawn(() => expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(true))
     expect(rowOf('blocked')!.querySelector('.jobs-ack-by')!.textContent).toContain('Görüldü, ')
     expect(errorChip()).toContain('Hata 0')
     expect(errorChip()).toContain('(2 görüldü)')
@@ -144,7 +146,7 @@ describe('İşlem Takibi › Görüldü', () => {
   it('undoes from the row as well', async () => {
     await open()
     await act(async () => { rowOf('seen')!.querySelector<HTMLButtonElement>('.jobs-ack-undo')!.click() })
-    expect(rowOf('seen')!.classList.contains('is-seen')).toBe(false)
+    await drawn(() => expect(rowOf('seen')!.classList.contains('is-seen')).toBe(false))
     expect(errorChip()).toContain('Hata 2')
     await settle()
     expect(server.calls).toContain('/jobs/acknowledgements/clear {"jobIds":["seen"]}')
