@@ -17,7 +17,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
     internal static readonly IReadOnlyList<string> JobRetentionSteps =
     [
         "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair",
-        "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
+        "reconciliation-catches", "return-quarantine", "panel-notifications", "push-devices", "realtime-outbox", "comparisons", "reference-lists",
         "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
     ];
 
@@ -81,6 +81,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
                 ["reconciliation-catches"] = Purge(() => retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} reconciliation catch rows older than 180 days"),
                 ["return-quarantine"] = Purge(() => retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token), "Job retention removed {Count} return quarantine rows resolved over 90 days ago"),
                 ["panel-notifications"] = Purge(() => retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} notification center rows older than a week"),
+                ["push-devices"] = Purge(() => retention.PurgePushDevicesAsync(token), "Job retention removed {Count} phone(s) not seen for 180 days"),
                 // ARC-017: the realtime outbox's published rows (3 days) go here, in the worker, instead of in the API process.
                 ["realtime-outbox"] = Purge(() => retention.PurgePublishedOutboxEventsAsync(maximumBatches: 25, token), "Job retention removed {Count} published realtime outbox events older than 3 days"),
                 // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).

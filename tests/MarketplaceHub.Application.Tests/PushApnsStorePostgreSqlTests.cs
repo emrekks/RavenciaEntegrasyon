@@ -76,6 +76,22 @@ public sealed class PushApnsStorePostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.False(await db.PushApnsCredentials.AnyAsync(x => x.TenantId == tenant));
     }
 
+    // A curve the platform does not know must be the same refusal, whatever the platform throws for it.
+    [PostgreSqlFact]
+    public async Task AKeyOnACurveThePlatformDoesNotKnowIsRefused()
+    {
+        var tenant = await SeedTenant();
+        using var known = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var der = known.ExportPkcs8PrivateKey();
+        byte[] p256 = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07];
+        foreach (var last in new byte[] { 0x01, 0x05, 0x7F })
+        {
+            var other = der.ToArray();
+            other[other.AsSpan().IndexOf(p256) + p256.Length - 1] = last;
+            Assert.NotNull(await Save(tenant, "ABCDE12345", "TEAM567890", PemEncoding.WriteString("PRIVATE KEY", other)));
+        }
+    }
+
     private async Task<string?> Save(Guid tenant, string keyId, string teamId, string key)
     {
         await using var db = fixture.CreateContext();

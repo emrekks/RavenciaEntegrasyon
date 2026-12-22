@@ -76,8 +76,19 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.
-        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(segments);
+        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments)
+            : IsOwnPushWrite(method, segments) ? null : RequiredRoles(segments);
     }
+
+    // The kind switches and the phone of the caller's own push notifications: a READONLY user has a phone too. Exactly these three
+    // routes; their endpoints refuse a caller without a tenant.
+    private static bool IsOwnPushWrite(string method, string[] segments) =>
+        string.Join('/', segments.Skip(2)).ToLowerInvariant() switch
+        {
+            "notifications/push/kinds" or "notifications/push/device" => HttpMethods.IsPut(method),
+            "notifications/push/device/remove" => HttpMethods.IsPost(method),
+            _ => false
+        };
 
     // The reads that call a marketplace live and spend its quota (area = the segment after /api/v1, last = the final one).
     private static bool IsLiveMarketplaceRead(string area, string last) => area switch
@@ -176,6 +187,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // label was printed is open to every role that works with orders (accounting prints labels too).
             case "orders":
                 return last == "label-printed" ? WorkingRoles : OperationalRoles;
+            // Phone notifications: the Apple key they are signed with is the owner's alone.
+            case "notifications" when segments.Length > 4 && segments[3].Equals("push", StringComparison.OrdinalIgnoreCase) && segments[4].Equals("apns", StringComparison.OrdinalIgnoreCase):
+                return OwnerRoles;
             // The notification center keeps each person's own notifications and marks them read or dismissed: every role
             // that works in the panel (READONLY only reads, so its bell stays in its browser).
             case "notifications":

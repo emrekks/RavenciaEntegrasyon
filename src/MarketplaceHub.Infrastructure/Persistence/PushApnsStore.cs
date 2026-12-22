@@ -56,12 +56,15 @@ public sealed class PushApnsStore(IDataProtectionProvider dataProtection, TimePr
         return null;
     }
 
+    // One statement finds and removes the row, so of two removals at once the later finds none and writes no audit row.
     public async Task RemoveAsync(AppDbContext db, Guid tenantId, Guid userId, string correlationId, CancellationToken cancellationToken)
     {
-        if (await db.PushApnsCredentials.SingleOrDefaultAsync(x => x.TenantId == tenantId, cancellationToken) is not { } stored) return;
-        db.PushApnsCredentials.Remove(stored);
-        Audit(db, tenantId, userId, correlationId, "PUSH_APNS_KEY_REMOVED", $"APNs anahtarı kaldırıldı (Key ID {stored.KeyId}).");
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var removed = await db.Database.SqlQuery<string>($"""DELETE FROM ops.push_apns_credentials WHERE "TenantId" = {tenantId} RETURNING "KeyId" AS "Value" """).ToListAsync(cancellationToken);
+        if (removed.Count == 0) return;
+        Audit(db, tenantId, userId, correlationId, "PUSH_APNS_KEY_REMOVED", $"APNs anahtarı kaldırıldı (Key ID {removed[0]}).");
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private static string Scope(Guid tenantId) => $"tenant:{tenantId:N}/push-apns";
@@ -81,6 +84,8 @@ public sealed class PushApnsStore(IDataProtectionProvider dataProtection, TimePr
             return read == der.Length && new PublicKey(key).EncodedParameters?.RawData.AsSpan().SequenceEqual(P256Parameters) == true ? PemEncoding.WriteString(KeyLabel, der) : null;
         }
         catch (CryptographicException) { return null; }
+        // A curve this platform does not support (PlatformNotSupportedException).
+        catch (NotSupportedException) { return null; }
     }
 
     private void Audit(AppDbContext db, Guid tenantId, Guid userId, string correlationId, string action, string reason) => db.AuditLogs.Add(new AuditLog

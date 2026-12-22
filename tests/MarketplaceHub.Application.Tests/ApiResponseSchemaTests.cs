@@ -207,6 +207,9 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("NotificationEndpoints", "GET", "/api/v1/notifications/new-orders");
             await run.ProbeAsync("NotificationEndpoints", "POST", "/api/v1/notifications/read", body: new { ids = new[] { Guid.NewGuid() } }, same: typeof(NotificationsUpdatedView));
 
+            await run.ProbeAsync("PushEndpoints", "GET", "/api/v1/notifications/push", same: typeof(PushSettingsView));
+            await run.ProbeAsync("PushEndpoints", "PUT", "/api/v1/notifications/push/kinds", body: new { kinds = new { } }, same: typeof(PushSettingsView));
+
             await run.ProbeAsync("PriceStockSendLogEndpoints", "GET", "/api/v1/price-stock-send-log");
             await run.ProbeAsync("PriceStockSendLogEndpoints", "GET", "/api/v1/price-stock-send-log/counts");
             await run.ProbeAsync("ProductActivityEndpoints", "GET", "/api/v1/product-activity");
