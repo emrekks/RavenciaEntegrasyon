@@ -40,7 +40,7 @@ public static class JobFailureAlerts
                 || (x.Status == JobStatus.Blocked && x.CompletedAt <= blockedBefore && x.CompletedAt > blockedSince))
             .Select(x => new { x.Id, x.TenantId, x.JobType, x.LastErrorCode })
             .ToListAsync(cancellationToken);
-        // A send refused exactly as the one before it was already told (KnownRefusals): the hourly check's repeat rings no more.
+        // A send refused exactly as the one before it was already told (KnownRefusals): the repeat of a check that holds refusals rings no more.
         var known = new HashSet<Guid>();
         foreach (var group in failed.GroupBy(x => x.TenantId))
             known.UnionWith(await KnownRefusals.JobsAsync(db, group.Key, [.. group.Select(x => (x.Id, x.JobType, x.LastErrorCode))], cancellationToken));

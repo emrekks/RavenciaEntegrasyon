@@ -583,8 +583,8 @@ internal static class FullStockReconcileRuns
 
     private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, HashSet<Guid> unsent, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // A check the schedule started that left only refusals already told rings nothing: it would ring every hour and every night.
-        var known = StartedBySchedule(run.Trigger, run.RequestedByUserId, run.RequestKey) && !ResumedByOwner(run.PausedSeconds) && await KnownRefusals.OnlyRepeatsAsync(db, run, unsent, cancellationToken);
+        // A check that holds refusals (HoldsRefusals) and left only ones already told rings nothing: it would ring every hour and every night.
+        var known = connection is not null && HoldsRefusals(run, connection.PlatformCode) && !ResumedByOwner(run.PausedSeconds) && await KnownRefusals.OnlyRepeatsAsync(db, run, unsent, cancellationToken);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -692,6 +692,13 @@ internal static class FullStockReconcileRuns
     // A run the schedule started itself, never one the owner started (Eksikleri Gönder of a scheduled run included).
     internal static bool StartedBySchedule(string trigger, Guid? requestedByUserId, string requestKey) =>
         trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
+
+    // Whether the run's plan leaves known refusals out: an hourly cycle, and a DIFF run the schedule started that did not fall
+    // back to the full plan. Only in such a run a refusal already told is quiet (KnownRefusals): it does not count in the share
+    // that pauses the run and rings no bell. Every other run sends them all, so it pauses and tells the owner at each of them.
+    internal static bool HoldsRefusals(FullStockReconcileRun run, string platformCode) =>
+        !IsPttAvm(platformCode) && (run.Cycle == FullStockReconcileCycles.Hourly
+            || run.Mode == FullStockReconcileModes.Diff && run.FallbackReason is null && StartedBySchedule(run.Trigger, run.RequestedByUserId, run.RequestKey));
 
     // Whether the owner pressed Devam Et on the run. The run keeps no such mark of its own; its paused time says it: only a run
     // that left PAUSED has any (at least a second), and only Devam Et takes one out of it (FullStockReconcileService.ResumeAsync;

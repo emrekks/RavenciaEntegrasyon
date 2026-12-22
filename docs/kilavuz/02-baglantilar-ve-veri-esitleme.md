@@ -549,8 +549,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Gönder** gecesi de tutar; özette "N reddedilen bekliyor" yazar, gecenin tutulan farkları kapanmamış sayılır (`KnownRefusals.cs` › `HeldFromPlanAsync`).
   **Stoğu düşüren gönderim hiç tutulmaz**: panel stoğu 0 ya da pazaryerindekinden azsa her saat ve her gece yeniden gider; gece, pazaryeri stoğu
   okunamayan teklif de gider. Tam Gönderim, Gölge, okuması başarısız olup tam gönderime dönen gece, PttAVM ve sahibin başlattığı
-  çalışma tutmaz. Aynı değerlerle, aynı nedenle yinelenen ret çalışmayı bir daha duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Böyle yinelenen ret **bir kez haber verilir**:
-  zamanlanmış çalışma yalnız bunlarla eksik biterse "Eksik Bitti" bildirimi yazılmaz, işi zili yeniden çalmaz ve Görüldü işaretini bozmaz; Sorunlar'daki
+  çalışma tutmaz; bunlarda yinelenen ret de duraklatma oranına girer ve haber verilir, çalışma reddedilen partiden sonra durur
+  (`FullStockReconcileRuns.cs` › `HoldsRefusals`). Ret tutan çalışmada (saatlik tur, zamanlanmış fark gecesi) aynı değerlerle, aynı nedenle yinelenen ret
+  çalışmayı bir daha duraklatmaz (orana girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Böyle yinelenen ret
+  **bir kez haber verilir**: çalışma yalnız bunlarla eksik biterse "Eksik Bitti" bildirimi yazılmaz, işi zili yeniden çalmaz ve Görüldü işaretini bozmaz; Sorunlar'daki
   tek kayıt açık kalır, son görülme zamanı ve sayısı işler. Değeri ya da nedeni değişen ret yeniden haber verir (`KnownRefusals.cs`). Sonucu belirsiz satır 24 saate kadar
   "Yolda" sayılır ve gönderilmez; yalnız hiç gönderim kaydı olmayan satır sonraki saatte gider. Reddedilen satırların gönderimi, bütün
   satırları sonradan kabul edilene, ilanlar kapalı okunana ya da sahip Görüldü diyene kadar Sorunlar'da ayrı kayıtta açık kalır.

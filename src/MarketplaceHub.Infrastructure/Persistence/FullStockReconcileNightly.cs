@@ -294,9 +294,9 @@ internal static class FullStockReconcileNightly
         var full = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, full.Candidates ?? []);
         var send = selection.Send.ToHashSet();
-        // SHADOW and PTT AVM send the full plan below, so only a DIFF run leaves refused values out.
+        // SHADOW and PTT AVM send the full plan below.
         var sendsAll = run.Mode == FullStockReconcileModes.Shadow || FullStockReconcileRuns.IsPttAvm(connection.PlatformCode);
-        var refusedHeld = sendsAll ? [] : await KnownRefusals.HeldFromPlanAsync(db, run, selection, rows, full, now, cancellationToken);
+        var refusedHeld = !FullStockReconcileRuns.HoldsRefusals(run, connection.PlatformCode) ? [] : await KnownRefusals.HeldFromPlanAsync(db, run, selection, rows, full, now, cancellationToken);
         send.ExceptWith(refusedHeld);
         // A PTT AVM product goes whole: every variant of a unit that holds one to send. A Hepsiburada listing whose stock
         // Hepsiburada keeps is in no full unit (a resend leaves it out) and is planned with its price alone (K-1).

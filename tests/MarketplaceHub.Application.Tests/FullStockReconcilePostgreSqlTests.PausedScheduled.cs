@@ -362,6 +362,88 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal((4, 4), (figures.RefusedHeld, figures.ProblemCount));
     }
 
+    // One run that sends its known refusals again, walked to its pause or end, in batches of the given size.
+    private async Task<FullStockReconcileRun> SendsAllAsync(Seed seed, Scripted script, GoldenMarketplace port, string kind, int batchSize)
+    {
+        var now = seed.Run.Clock.GetUtcNow();
+        script.TakenAt = now;
+        Guid runId;
+        if (kind.StartsWith("OWNER", StringComparison.Ordinal))
+        {
+            await using var db = fixture.CreateContext();
+            var service = new FullStockReconcileService(db, new FrozenClock(now), HourlySweepConfiguration(null));
+            var started = await service.StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id], kind == "OWNER_FULL" ? FullStockReconcileModes.Full : FullStockReconcileModes.Diff), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None);
+            Assert.True(started.Succeeded, started.Error?.Message);
+            runId = Assert.Single(started.Value!.Runs).Id;
+        }
+        else runId = (await CycleAsync(seed))!.Id;
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.BatchSize, batchSize));
+        if ((await RunRowAsync(runId)).Mode != FullStockReconcileModes.Full)
+        {
+            var read = await ReadCycleAsync(seed, port, runId, kind == "FALLBACK" ? [] : SixReads(), kind == "FALLBACK" ? MarketplaceComparisonStatuses.Failed : MarketplaceComparisonStatuses.Completed);
+            await OrdersReadAsync(seed, read.AddSeconds(30));
+            await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
+        }
+        await DrainAsync(seed, port, runId);
+        var run = await RunOfAsync(seed, runId);
+        Assert.Equal(kind == "FALLBACK", run.FallbackReason is not null);
+        return run;
+    }
+
+    private async Task<(Seed Seed, Scripted Script, GoldenMarketplace Port)> SendsAllSeedAsync(string kind)
+    {
+        var seed = await SixOffersAsync();
+        var script = new Scripted { RefuseAll = true, RefusalCode = SaleClosed };
+        if (!kind.StartsWith("OWNER", StringComparison.Ordinal))
+            await AddScheduleAsync(seed, FullStockReconcilePolicy.Daily, kind switch { "FULL" => FullStockReconcileModes.Full, "SHADOW" => FullStockReconcileModes.Shadow, _ => FullStockReconcileModes.Diff }, hour: 12);
+        return (seed, script, script.Port("TRENDYOL"));
+    }
+
+    // A run that sends its known refusals again (nothing is held from its plan) stops after the refused batch every time, as
+    // before the hold, and says so.
+    [PostgreSqlTheory]
+    [InlineData("OWNER_FULL")]
+    [InlineData("OWNER_DIFF")]
+    [InlineData("FULL")]
+    [InlineData("SHADOW")]
+    [InlineData("FALLBACK")]
+    public async Task ARunThatHoldsNoRefusal_StopsAfterTheRefusedBatch_KnownOrNot(string kind)
+    {
+        var (seed, script, port) = await SendsAllSeedAsync(kind);
+        for (var night = 1; night <= 2; night++)
+        {
+            var run = await SendsAllAsync(seed, script, port, kind, batchSize: 5);
+            Assert.Equal((FullStockReconcilePolicy.Paused, 5, "Son partide gönderilen 5 satırın 5 tanesi reddedildi."), (run.Status, run.RejectedCount, run.PauseReason));
+            Assert.Equal((night, 6), (script.Pushes.Count, run.PlannedCount));
+            var batch = (await BatchJobsAsync(seed))[^1].Id;
+            await using var db = fixture.CreateContext();
+            var rows = await KnownRefusals.Rows(db.PriceStockSendLogs.Where(x => x.JobId == batch)).ToListAsync();
+            Assert.Equal(night == 1 ? 0 : 5, (await KnownRefusals.RepeatsAsync(db, seed.Run.Tenant.Id, rows, CancellationToken.None)).Count);
+            Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey == FullStockReconcilePolicy.PausedKey(run.Id, run.Cursor)));
+            Assert.True((await Service(db).EndAsync(seed.Run.Tenant.Id, null, run.Id, "test", CancellationToken.None)).Succeeded);
+            seed.Run.Clock.Advance(Start.AddDays(night) - seed.Run.Clock.GetUtcNow());
+        }
+    }
+
+    // Batches too small to pause a run: a fallback night that ends with the same refusals rings each time, its send too.
+    [PostgreSqlFact]
+    public async Task AFallbackNightWithKnownRefusals_RingsEachTime()
+    {
+        var (seed, script, port) = await SendsAllSeedAsync("FALLBACK");
+        for (var night = 1; night <= 2; night++)
+        {
+            Assert.Equal((FullStockReconcilePolicy.Incomplete, 6), await SendsAllAsync(seed, script, port, "FALLBACK", batchSize: 4) is var run ? (run.Status, run.RejectedCount) : default);
+            var now = seed.Run.Clock.GetUtcNow().ToUniversalTime();
+            await using var db = fixture.CreateContext();
+            var batch = (await BatchJobsAsync(seed))[^1].Id;
+            await db.IntegrationJobs.Where(x => x.Id == batch).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.ManualReview).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_PARTIAL_FAILURE").SetProperty(x => x.CompletedAt, now));
+            await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Equal((night, night), (await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+            seed.Run.Clock.Advance(Start.AddDays(night) - seed.Run.Clock.GetUtcNow());
+        }
+    }
+
     // A batch of thirty known refusals and six more rows: the pause share is that of the rows not refused before (none of
     // fewer than five pauses), and one new refusal among them rings.
     [PostgreSqlTheory]
