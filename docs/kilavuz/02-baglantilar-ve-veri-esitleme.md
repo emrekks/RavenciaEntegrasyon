@@ -105,7 +105,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   görünür; arkasından kendiliğinden ikinci bir deneme çalışmaz (kendiliğinden yeniden test yalnız yukarıdaki 15 dk / 1 sa / 6 sa merdiveniyle gelir).
   Worker'ın okuma amaçlı ikinci çağrısı yalnız istek testi bitiremezse olur: sunucu kapanır, süre sınırı dolar ya da işlemci beklenmedik bir istisna atarsa.
 - **Aynı bağlantıda iki test:** art arda iki tık iki ayrı testtir (her istek kendi işini açar). Biri sürerken gelen ikinci istek "Bu bağlantıda aynı
-  türde başka bir işlem sürüyor" cevabını alır, pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
+  türde başka bir işlem sürüyor; test çalıştırılmadı" cevabını alır (ekranda **Bağlantı Testi Yapılmadı** uyarısı, "erişilemedi" denmez), pazaryerine hiçbir çağrı yapmaz ve açılan iş iptal edilmiş olarak kapanır; sonradan çalışmaz.
 - **Worker ile çift çalışma yok:** iş hiçbir an sırada çalıştırılabilir durmaz (satır baştan istek tarafından kiralıdır; sıraya düşen iş Worker'ı hemen
   uyandırır, o yüzden böyle açılmaz). Worker testi kapıp sonucu ekrandan saklayamaz. Kimlik reddinden doğan 5 dakikalık kota beklemesi
   kullanıcının tıkını engellemez ve bu testler böyle bir bekleme bırakmaz.

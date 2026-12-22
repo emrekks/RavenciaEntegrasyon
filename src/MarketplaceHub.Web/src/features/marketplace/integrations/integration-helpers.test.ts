@@ -75,6 +75,13 @@ describe('trendyolUserAgentNotice', () => {
     expect(failed).toMatchObject({ kind: 'error', title: 'Bağlantı Testi Başarısız', message: 'PTT AVM mağazasına erişilemedi: Kullanıcı adı veya şifre hatalı.', context: { code: 'AUTH_FAILED' } })
   })
 
+  it('says a test a busy connection turned away was not made, never that the store cannot be reached', () => {
+    const errorSummary = 'Bu bağlantıda aynı türde başka bir işlem sürüyor; test çalıştırılmadı. Süren işlem bitince yeniden deneyin.'
+    const busy = connectionTestFeedback('Trendyol', { succeeded: false, errorCode: 'CONNECTION_OPERATION_BUSY', errorSummary })
+    expect(busy).toMatchObject({ kind: 'warning', title: 'Bağlantı Testi Yapılmadı', message: errorSummary, context: { code: 'CONNECTION_OPERATION_BUSY' } })
+    expect(connectionTestFeedback('Trendyol', { succeeded: false, errorCode: 'CONNECTION_OPERATION_BUSY' }).message).not.toContain('erişilemedi')
+  })
+
   it('reports the Faturalama switch as stored, never a false "kapatıldı" when turning it on did not stick', () => {
     expect(invoiceCreationFeedback(true, true)).toEqual({ kind: 'success', message: 'Bu bağlantı için fatura oluşturma açıldı.' })
     expect(invoiceCreationFeedback(false, false)).toMatchObject({ kind: 'success', message: expect.stringContaining('kapatıldı') })
