@@ -4,6 +4,7 @@ export type Me = { id: string; email: string; displayName: string; role: string 
 export type TenantOption = { id: string; displayName: string }
 import { readSuccessJson } from './read-success-json'
 import { noteRead, takeEarlyResponse, touchSessionHint } from '../boot'
+import { noteWriteEnded } from './writes'
 
 let csrfToken: string | null = null
 
@@ -204,7 +205,11 @@ export const stillRunningMessage = 'Bu işlem hâlâ sürüyor; birkaç saniye s
 export type HubRequestInit = RequestInit & {
   /** Give up after this many ms (default defaultReadTimeoutMs for a read, defaultWriteTimeoutMs for a write; 0: no limit). */
   timeoutMs?: number
+  /** A POST that only reads (its question goes in the body; the server marks it WriteReasons.ReadOnly): it is told and counted as a read. */
+  read?: boolean
 }
+
+const isWrite = (init: HubRequestInit | undefined) => !init?.read && !['GET', 'HEAD'].includes(init?.method?.toUpperCase() ?? 'GET')
 
 // A request that gets no answer at all (a stuck proxy, a half-open connection) used to wait forever with the screen on
 // "yükleniyor" or "Kaydediliyor…". Reads and writes give up after a generous limit, well above the slowest report read
@@ -229,8 +234,7 @@ export function setWriteTimeoutHandler(handler: WriteTimeoutHandler | null) {
 // The signal a request goes out with: the caller's (TanStack Query's, so a query that left the screen is aborted) joined
 // with the request's time limit. Built by hand rather than with AbortSignal.any/timeout, which older Safari lacks.
 function requestDeadline(init: HubRequestInit | undefined) {
-  const method = init?.method?.toUpperCase() ?? 'GET'
-  const write = method !== 'GET' && method !== 'HEAD'
+  const write = isWrite(init)
   const limit = init?.timeoutMs ?? (write ? defaultWriteTimeoutMs : defaultReadTimeoutMs)
   if (!(limit > 0)) return null
   const controller = new AbortController()
@@ -251,7 +255,7 @@ function requestDeadline(init: HubRequestInit | undefined) {
 export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T> {
   const deadline = requestDeadline(init)
   let requestInit: RequestInit | undefined = init
-  if (init && 'timeoutMs' in init) { const { timeoutMs: _timeoutMs, ...rest } = init; requestInit = rest }
+  if (init && ('timeoutMs' in init || 'read' in init)) { const { timeoutMs: _timeoutMs, read: _read, ...rest } = init; requestInit = rest }
   if (deadline) requestInit = { ...requestInit, signal: deadline.signal }
   if (sessionHold) { deadline?.dispose(); throw sessionHeldError() }
   // The reads an address makes as it opens are asked for at once on its next load (shared/boot.ts).
@@ -279,6 +283,7 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
     throw error
   } finally {
     deadline?.dispose()
+    if (isWrite(init)) noteWriteEnded()
   }
 }
 

@@ -250,3 +250,43 @@ describe('Eksikleri Gider, step by step', () => {
     expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
   })
 })
+
+// Owner, 22 Dec 2026: a store whose send refuses the brand cannot be chosen, and the brand is mapped over the window.
+describe('a brand the store has no counterpart for', () => {
+  const storeCard = (name: string) => [...document.querySelectorAll('.publish-platform-card')].find(card => card.textContent?.includes(name))!
+  const head = (name: string) => storeCard(name).querySelector<HTMLButtonElement>('.publish-platform-card-head')!
+
+  it('keeps the store off, names the reason and opens it again once the brand is mapped there', async () => {
+    resetWorld({ mapped: new Map([['ty:bluz', '10'], ['ty:gomlek', '20'], ['hb:bluz', '10'], ['hb:gomlek', '20']]), values: new Set(['ty', 'hb']), brandUnmapped: new Set(['hb']) })
+    await open()
+    act(() => tab('stores').click())
+    expect(head('Hepsiburada').disabled).toBe(true)
+    expect(head('Trendyol').disabled).toBe(false)
+    // Tümünü Seç leaves the refused store out of the count.
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('.bulk-publish-foot button')].find(button => button.textContent === 'Tümünü Seç')!.click())
+    expect(document.querySelector('.bulk-publish-foot strong')!.textContent).toBe('1 platform seçildi')
+
+    act(() => tab('gaps').click())
+    selectSide('Hepsiburada')
+    expect(stepTitles()).toContain('Marka Eşleme')
+    expect(step('Marka Eşleme').textContent).toContain('Hepsiburada markası eşlenmemiş')
+    expect(step('Marka Eşleme').textContent).toContain('MZ01, MZ02, MZ03')
+    const address = window.location.href
+    act(() => buttonIn(step('Marka Eşleme'), 'Marka Eşle').click())
+    await settle()
+    const dialog = document.querySelector<HTMLElement>('.brand-mapping-dialog')!
+    // Nothing is chosen for the user, though a brand of the same name is listed.
+    expect(dialog.querySelector('.is-chosen')).toBeNull()
+    expect(buttonIn(dialog, 'Eşlemeyi Kaydet').disabled).toBe(true)
+    act(() => buttonIn(dialog, 'RAVENCIA').click())
+    await act(async () => buttonIn(dialog, 'Eşlemeyi Kaydet').click())
+    await settle()
+    expect(api.brandSaves).toEqual([{ connectionId: 'hb', snapshotId: 'brands', externalId: 'rv', externalName: 'RAVENCIA', status: 'VERIFIED' }])
+    expect(document.querySelector('.brand-mapping-dialog')).toBeNull()
+    expect(window.location.href).toBe(address)
+    act(() => tab('stores').click())
+    expect(head('Hepsiburada').disabled).toBe(false)
+    // What was chosen before stays chosen.
+    expect(head('Trendyol').getAttribute('aria-pressed')).toBe('true')
+  })
+})

@@ -17,11 +17,13 @@ import type { GapStore, ModelPictures } from './GapParts'
 import { GapSteps } from './GapSteps'
 import { count } from './gap-texts'
 import { modelsHeld, productSteps, productsView, shownSteps, storeSteps, useSeenSteps, type ShownStep } from './gap-steps'
-import type { FieldMappingGap, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
+import { BrandMappingDialog } from '../../BrandMappingDialog'
+import { CategoryFieldsFixWindow } from '../../CategoryFieldsFixWindow'
+import { fieldFocus } from './field-focus'
+import type { ConnectionGap, FieldMappingGap, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
 
-const FieldGapWindow = lazy(() => import('./FieldGapWindow'))
 const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
 const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
 
@@ -76,6 +78,7 @@ export default function PublishGapsTab({ active, readiness, connections, product
   const [lightbox, setLightbox] = useState<LightboxImage | null>(null)
   const pictures = useModelPictures(products, byConnection, setLightbox)
   const [fieldGap, setFieldGap] = useState<FieldMappingGap | null>(null)
+  const [brandGap, setBrandGap] = useState<ConnectionGap | null>(null)
   // As it was when "Doldur" was pressed: the window keeps its models while the row behind it shrinks.
   const [filling, setFilling] = useState<ProductFieldGap | null>(null)
   // "Görsel Ata": the model is read again (the whole family, as its product page reads it), then its picture window opens over this one.
@@ -114,14 +117,17 @@ export default function PublishGapsTab({ active, readiness, connections, product
             {!steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
               <span><b>{allReady ? 'Hepsi hazır' : `${name} hazır`}</b>{allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
             <GapSteps key={selected} view={selected} steps={steps} store={store} stores={stores} gaps={gaps} work={work} canSave={canSave} busy={busy} pictures={pictures} imageRead={imageRead}
-              onMapField={setFieldGap} onFill={setFilling} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
+              onMapField={setFieldGap} onMapBrand={setBrandGap} onFill={setFilling} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
               onRetryCheck={check => void work.recheckListed({ ...noGaps, checks: [check] })} />
           </section>
         </div>}
     </div></div>
     <GapFooter sentence={sentence} status={status} unsaved={work.count} allReady={allReady} onBack={onBack} />
-    {fieldGap && <Suspense fallback={null}><FieldGapWindow gap={fieldGap} gaps={gaps} platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''}
-      onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} /></Suspense>}
+    {fieldGap && <CategoryFieldsFixWindow platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''} connectionId={fieldGap.connectionId} categoryId={fieldGap.categoryId}
+      items={fieldFocus(gaps, fieldGap)} gap={{ externalAttributeId: fieldGap.externalAttributeId, fieldName: fieldGap.fieldName, title: fieldGap.fieldName, detail: fieldGap.detail }}
+      onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} />}
+    {brandGap?.brandId && <BrandMappingDialog connectionId={brandGap.connectionId} platformName={stores.find(item => item.id === brandGap.connectionId)?.name ?? ''} brandId={brandGap.brandId}
+      onClose={() => setBrandGap(null)} onSaved={() => void readiness.recheckStore(brandGap.connectionId)} />}
     {filling && <Suspense fallback={null}><FieldFillWindow gap={filling} stores={stores} onSaved={outcome => void work.fieldFilled(filling, outcome)} onClose={() => setFilling(null)} /></Suspense>}
     {assigning && <Suspense fallback={null}><VariantImageWindow gap={assigning.gap} product={assigning.product} onSaved={outcome => void work.imagesAssigned(assigning.gap, outcome)} onClose={() => setAssigning(null)} /></Suspense>}
     {/* The product list's picture preview (ImageLightboxModal draws the same, with the model code under the title). */}

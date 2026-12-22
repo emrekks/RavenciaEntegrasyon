@@ -147,3 +147,11 @@
 .missing-value-mapping > footer > button.secondary { color: var(--rv-color-ink); background: var(--rv-color-surface); border-color: var(--rv-color-border-strong); }
 .missing-value-mapping > footer > button.secondary:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .missing-value-mapping > footer > button:disabled { cursor: not-allowed; opacity: .5; }
+
+/* A warning of the bulk publish window that several categories share: a row per category, its action at the end. */
+.bulk-warning-fix-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bulk-warning-fix-list > li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.bulk-warning-fix-list > li > span { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.bulk-warning-fix-list strong { font-size: 14px; font-weight: 600; }
+.bulk-warning-fix-list small { overflow: hidden; color: var(--rv-color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.bulk-warning-fix-list em { color: var(--rv-color-success); font-size: 13px; font-style: normal; font-weight: 600; }

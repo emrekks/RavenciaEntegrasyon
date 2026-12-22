@@ -339,7 +339,8 @@ public sealed record BulkProductFieldResult(int UpdatedCount, int UnchangedCount
 // from the product card (Product.VatRate/VatInclusion), then a sibling offer of the same variant, then the connection's
 // DefaultVatRate. VatRate is kept only so older callers still bind: the panel no longer sends it and it is ignored.
 public sealed record BulkPublicationCommand(IReadOnlyList<Guid> ProductIds, IReadOnlyList<Guid> ConnectionIds, decimal? VatRate = null);
-public sealed record BulkPublicationFailure(Guid ProductId, string ProductTitle, Guid ConnectionId, string Code, string Message);
+// Gap: the same reason as the publish window shows it (PublicationReadinessContracts.cs), with where to fix it.
+public sealed record BulkPublicationFailure(Guid ProductId, string ProductTitle, Guid ConnectionId, string Code, string Message, PublicationGap? Gap = null);
 // Jobs: what was queued, so the panel can follow each job to its result (owner, 7 Nov 2026).
 public sealed record BulkPublicationJob(Guid ProductId, Guid ConnectionId, Guid JobId);
 /// <summary>A variant Yayınla left out of a send that adds to a card already on the marketplace, with its reason.</summary>
