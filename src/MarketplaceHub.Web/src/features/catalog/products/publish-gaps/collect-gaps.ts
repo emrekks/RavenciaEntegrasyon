@@ -7,6 +7,7 @@ import type {
   CategoryCell, CategoryGap, CategoryRow, ConnectionGap, FailedCheck, FieldMappingGap, GapModel, ProductFieldGap, PublishGaps, ValueGap, VariantImageGap, WaitingCategory
 } from './gap-types'
 import { mergeCategories } from './value-rows'
+import type { PublicationGap } from '../../publication-server-readiness'
 
 type Store = { id: string; platformCode: string; displayName: string }
 type Readiness = ReadonlyMap<string, BulkConnectionReadiness>
@@ -121,6 +122,25 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
   if (entry.fetchingList) found.waiting.get(place, () => ({ key: place, connectionId: store.id, categoryId, categoryName: category.name }))
   for (const gap of entry.productGaps ?? []) collectProductGap(found, store, entry, category, gap)
   for (const issue of entry.mappingIssues ?? []) collectMappingIssue(found, store, entry, category, issue)
+  for (const gap of entry.serverGaps ?? []) collectServerGap(found, store, entry, category, gap)
+}
+
+// What only the send refuses: the store's own setting, a brand with no counterpart there, a field of the category, or something on the
+// product, whose form fixes it.
+function collectServerGap(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, gap: PublicationGap) {
+  if (gap.fix === 'PRODUCT_FIELD' || gap.fix === 'VARIANT_IMAGE') {
+    addProductField(found, store, entry, { field: gap.field, label: gap.title, problem: 'variants' }, gap.message)
+    return
+  }
+  if ((gap.fix === 'ATTRIBUTE_MAPPING' || gap.fix === 'VALUE_MAPPING') && !entry.categoryMapping) {
+    addFieldMapping(found, store, entry, category, { fieldName: gap.title, detail: gap.message, stale: false, ...(gap.externalAttributeId ? { externalAttributeId: gap.externalAttributeId } : {}) })
+    return
+  }
+  const ofStore = gap.scope === 'CONNECTION'
+  const brandId = gap.fix === 'BRAND_MAPPING' ? gap.brandId ?? undefined : undefined
+  const key = ofStore ? `connection:${store.id}:${gap.title}` : `refusal:${store.id}:${brandId ?? gap.message}`
+  const row = found.connections.get(key, () => ({ kind: 'connection', key, connectionId: store.id, title: gap.title, detail: gap.message, ...(brandId ? { brandId } : {}), ...(ofStore ? {} : { models: [] }) }))
+  if (row.models) addModel(found, row as ConnectionGap & { models: GapModel[] }, entry, plain)
 }
 
 function failedCheck(found: Found, key: string, connectionId: string | null, detail: string, entry: BulkProductReadiness, category?: { id: string; name: string }) {
@@ -268,7 +288,7 @@ export function productGapsHolding(gaps: PublishGaps, connectionId: string): Pic
 // "x / y kayıt yayına hazır": of the records some store still waits for, those no store misses anything on. A store whose
 // own connection is in the way is left out: no record can be made ready for it.
 export function readyRecords(readiness: Readiness, gaps: Pick<PublishGaps, 'connections'>, stores: readonly Store[]) {
-  const closed = new Set(gaps.connections.map(gap => gap.connectionId))
+  const closed = new Set(gaps.connections.filter(gap => !gap.models).map(gap => gap.connectionId))
   const states = new Map<string, boolean>()
   for (const store of stores) {
     if (closed.has(store.id)) continue

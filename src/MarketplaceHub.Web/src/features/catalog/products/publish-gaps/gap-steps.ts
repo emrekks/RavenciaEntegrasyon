@@ -54,7 +54,8 @@ export function storeSteps(gaps: PublishGaps, connectionId: string): GapStep[] {
   if (holding.images.length) steps.push({ kind: 'images', key: `images:${connectionId}`, title: 'Varyant Görselleri', gaps: holding.images })
   const connections = gaps.connections.filter(gap => gap.connectionId === connectionId)
   const checks = gaps.checks.filter(check => check.connectionId === connectionId)
-  if (connections.length + checks.length) steps.push({ kind: 'blocked', key: `blocked:${connectionId}`, title: 'Bağlantı ve Kontrol', connections, checks })
+  const onlyBrands = connections.length > 0 && !checks.length && connections.every(gap => gap.brandId)
+  if (connections.length + checks.length) steps.push({ kind: 'blocked', key: `blocked:${connectionId}`, title: onlyBrands ? 'Marka Eşleme' : 'Bağlantı ve Kontrol', connections, checks })
   return steps
 }
 

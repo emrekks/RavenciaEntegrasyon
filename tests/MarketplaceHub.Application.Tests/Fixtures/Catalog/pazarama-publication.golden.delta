@@ -207,7 +207,7 @@
 =5
 @ 904-911 "category not a leaf"→"no brand mapping"  [no brand mapping]
 =2
-~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın. brandId=[Ürünün markası Pazarama'daki bir markayla eşlenmemiş. Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısını seçin; marka listesi boşsa önce Pazarama markalarını senkronize edin, sonra panel markasını Pazarama'daki karşılığıyla eşleyip Eşleştirmeyi Kaydet'e basın ve ürünü yeniden yayınlayın.]",
+~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin. brandId=[Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.]",
 =5
 @ 912-919 "no brand mapping"→"brand id not a GUID"  [brand id not a GUID]
 =2
@@ -221,7 +221,7 @@
 =153
 @ 928-935 "listing brand conflicts"→"attribute snapshot not current"  [attribute snapshot not current]
 =2
-~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Pazarama kategorisinin güncel özellik snapshot'ı gerekir.",
+~    "Refusal": "ATTRIBUTE_SNAPSHOT_REQUIRED 422: Seçilen Pazarama kategorisinin güncel özellik listesi gerekir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun.",
 =5
 @ 1089-1096 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2

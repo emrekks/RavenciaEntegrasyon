@@ -21,7 +21,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // name goes in the optional Brand field as text.
 internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfiguration configuration)
 {
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -29,7 +29,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm, cancellationToken);
         if (connection is null) return NotFound();
-        var profile = await db.ChannelListingProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken);
+        var profile = run.ProfileOf(await db.ChannelListingProfiles.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken), tenantId, productId, connectionId);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("PttAVM"));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
@@ -41,15 +42,25 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        if (categoryMapping is null) return Fail(CategoryMappingRequirement.Code, await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "PttAVM", cancellationToken), "categoryId");
-        if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
-            return Fail("CATEGORY_MAPPING_INVALID", "PttAVM kategori kimliği sayı olmalıdır.", "categoryId");
-        if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409);
-        if (!await db.ReferenceEntriesOf(tenantId)
+        if (categoryMapping is null)
+        {
+            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "PttAVM", cancellationToken);
+            if (run.Stops(Fail(CategoryMappingRequirement.Code, unmapped, "categoryId")) is { } refusal) return refusal;
+        }
+        else if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
+        {
+            if (run.Stops(Fail("CATEGORY_MAPPING_INVALID", "PttAVM kategori kimliği sayı olmalıdır.", "categoryId")) is { } refusal) return refusal;
+        }
+        else if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
+        {
+            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409)) is { } refusal) return refusal;
+        }
+        else if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
                 && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
-            return Fail("CATEGORY_LEAF_REQUIRED", "PttAVM'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId");
+        {
+            if (run.Stops(Fail("CATEGORY_LEAF_REQUIRED", "PttAVM'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId")) is { } refusal) return refusal;
+        }
 
         var allVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         var variants = allVariants.Where(x => x.Status != ProductStatus.Archived).ToList();
@@ -72,15 +83,16 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             .OrderBy(x => memberIndex[x.ProductId]).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToList();
         if (familyVariants.Count > 1)
-            return await BuildFamilyAsync(tenantId, productId, connectionId, product, profile, categoryMapping.ExternalId, members, familyVariants, cancellationToken);
+            return await BuildFamilyAsync(tenantId, productId, connectionId, product, profile, categoryMapping?.ExternalId ?? "", members, familyVariants, run, cancellationToken);
 
         var variant = variants[0];
         var barcode = variant.Barcode?.Trim();
         if (string.IsNullOrEmpty(barcode) || barcode.Length > PttAvmPriceInventoryRules.MaxBarcodeLength)
             return Fail("BARCODE_REQUIRED", $"PttAVM ürünü barkodla tanır; varyantın barkodu (en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter) olmalıdır.");
-        if (string.IsNullOrWhiteSpace(variant.Sku)) return Fail("STOCK_CODE_INVALID", "PttAVM ürün kodu olarak kullanılan SKU boş olamaz.");
+        if (string.IsNullOrWhiteSpace(variant.Sku))
+            if (run.Stops(Fail("STOCK_CODE_INVALID", "PttAVM ürün kodu olarak kullanılan SKU boş olamaz.")) is { } refusal) return refusal;
         if (await ProductPublicationComposer.ConnectionDuplicateAsync(db, tenantId, connectionId, [variant.Id], [barcode], [barcode], cancellationToken) is { } takenBarcode)
-            return Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409);
+            if (run.Stops(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409)) is { } taken) return taken;
 
         // The variant-deletion guard: every barcode this product is linked to on PTT AVM must be the one being sent.
         var variantIds = allVariants.Select(item => item.Id).ToArray();
@@ -89,24 +101,33 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             .Select(x => x.ExternalId)
             .ToListAsync(cancellationToken);
         if (PttAvmProductPayloadRules.VariantDeletionRisk(barcode, linkedBarcodes) is { } risk)
-            return Fail("PTTAVM_VARIANT_DELETION_RISK", risk, status: 409);
+            if (run.Stops(Fail("PTTAVM_VARIANT_DELETION_RISK", risk, status: 409)) is { } deletes) return deletes;
 
-        var offer = await db.ChannelOffers.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id && x.Status == "ACTIVE", cancellationToken);
+        var offers = run.OffersOf(await db.ChannelOffers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id && x.Status == "ACTIVE")
+            .ToDictionaryAsync(x => x.VariantId, cancellationToken), [variant.Id]);
+        var offer = offers.GetValueOrDefault(variant.Id);
         var inventory = await db.InventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.LocationCode == "MAIN", cancellationToken);
-        if (offer is null) return Fail("CHANNEL_OFFER_REQUIRED", "Varyant için etkin PttAVM fiyat teklifi gerekir.");
-        if (inventory is null) return Fail("INVENTORY_REQUIRED", "Varyant için MAIN stok kaydı gerekir.");
+        if (offer is null)
+            if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", "Varyant için etkin PttAVM fiyat teklifi gerekir.")) is { } refusal) return refusal;
+        if (inventory is null)
+            if (run.Stops(Fail("INVENTORY_REQUIRED", "Varyant için MAIN stok kaydı gerekir.")) is { } refusal) return refusal;
         // The price in force, from the function the price-stock send uses (review of 18 Nov 2026).
-        var salePrice = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
-        if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1)
-            return Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
-        if (PttAvmPriceInventoryRules.VatRate(offer.VatRate) is not { } vatRate)
-            return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.");
-        if (variant.Desi is not > 0) return Fail("DESI_REQUIRED", $"'{variant.Sku}' için PttAVM'nin istediği desi değeri girilmemiş.");
+        var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
+        if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1))
+            if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
+        var vatRate = PttAvmPriceInventoryRules.VatRate(offer?.VatRate);
+        if (offer is not null && vatRate is null)
+            if (run.Stops(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.")) is { } refusal) return refusal;
+        if (variant.Desi is not > 0)
+            if (run.Stops(Fail("DESI_REQUIRED", $"'{variant.Sku}' için PttAVM'nin istediği desi değeri girilmemiş.")) is { } refusal) return refusal;
 
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
-        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength) return Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title");
-        if (description.Length == 0) return Fail("PRODUCT_DESCRIPTION_INVALID", "PttAVM ürün açıklaması boş olamaz.");
+        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength)
+            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title")) is { } refusal) return refusal;
+        if (description.Length == 0)
+            if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "PttAVM ürün açıklaması boş olamaz.")) is { } refusal) return refusal;
 
         var media = await (from productMedia in db.ProductMedia.AsNoTracking()
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
@@ -121,41 +142,46 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var colours = await PublicationColours.LoadAsync(db, tenantId, product, variants, cancellationToken);
         var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
         if (relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Any(x => !ProductPublicationComposer.IsPublicHttpsUrl(x.RelativePath.Trim())))
-            return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.");
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.")) is { } refusal) return refusal;
         var pictureUrls = relevantMedia
             .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL" ? item.RelativePath.Trim() : ProductPublicationComposer.BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
             .ToList();
         var imageUrls = ProductPublicationComposer.SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, sizeChartAssetId));
         // PTT AVM needs at least one image for a new product.
-        if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir.");
+        if (imageUrls.Count == 0)
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir.")) is { } refusal) return refusal;
 
-        var draft = new PttAvmProductPayloadRules.ProductDraft(barcode, title, description, categoryMapping.ExternalId, variant.Sku.Trim(), salePrice, vatRate,
-            PttAvmPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock), Math.Ceiling(variant.Desi.Value), imageUrls, Brand: await BrandNameAsync(tenantId, product.BrandId, cancellationToken));
+        if (run.Found<ProductPublicationDraft>() is { } found) return found;
+        var draft = new PttAvmProductPayloadRules.ProductDraft(barcode, title, description, categoryMapping!.ExternalId, variant.Sku.Trim(), salePrice, vatRate!.Value,
+            PttAvmPriceInventoryRules.Quantity(inventory!.Available - offer!.SafetyStock), Math.Ceiling(variant.Desi!.Value), imageUrls, Brand: await BrandNameAsync(tenantId, product.BrandId, cancellationToken));
         return Draft(profile.Id, categoryMapping.ExternalId, draft, [new(variant.Id, variant.Sku.Trim(), barcode)]);
     }
 
     // The whole model family as one PTT AVM product. The lead card (the family's first) gives the name and the
     // description, as for Shopify; every colour's first image comes first, then the rest, up to eight per colour.
     private async Task<ServiceResult<ProductPublicationDraft>> BuildFamilyAsync(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, ChannelListingProfile profile, string externalCategoryId,
-        IReadOnlyList<CatalogCard> members, IReadOnlyList<CatalogVariant> familyVariants, CancellationToken cancellationToken)
+        IReadOnlyList<CatalogCard> members, IReadOnlyList<CatalogVariant> familyVariants, PublicationDryRun? run, CancellationToken cancellationToken)
     {
         if (members.FirstOrDefault(member => member.CategoryId != product.CategoryId) is { } otherCategory)
-            return Fail("PTTAVM_FAMILY_CATEGORY_MISMATCH", $"Model ailesinin kartları PttAVM'de tek ürün olarak gönderilir; '{otherCategory.Title}' kartının kategorisi bu kartınkinden farklı. Ailenin kartlarını aynı kategoriye alın.", "categoryId");
+            if (run.Stops(Fail("PTTAVM_FAMILY_CATEGORY_MISMATCH",
+                $"Model ailesinin kartları PttAVM'de tek ürün olarak gönderilir; '{otherCategory.Title}' kartının kategorisi bu kartınkinden farklı. Ailenin kartlarını aynı kategoriye alın.", "categoryId")) is { } mismatch) return mismatch;
         var memberIds = members.Select(x => x.Id).ToArray();
         var lead = members[0];
         var leadProfile = lead.Id == productId ? profile : await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == lead.Id, cancellationToken);
         var title = (leadProfile?.TitleOverride ?? lead.Title).Trim();
         var description = (leadProfile?.DescriptionOverride ?? lead.Description).Trim();
-        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength) return Fail("PRODUCT_TITLE_INVALID",
+        if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength && run.Stops(Fail("PRODUCT_TITLE_INVALID",
             $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının listing profilinde kısa bir başlık girin.",
-            "title");
-        if (description.Length == 0) return Fail("PRODUCT_DESCRIPTION_INVALID", $"PttAVM ürün açıklaması boş olamaz ('{lead.Title}' kartı).");
+            "title")) is { } titleRefusal) return titleRefusal;
+        if (description.Length == 0)
+            if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", $"PttAVM ürün açıklaması boş olamaz ('{lead.Title}' kartı).")) is { } refusal) return refusal;
 
         var variantIds = familyVariants.Select(x => x.Id).ToArray();
         var offers = await db.ChannelOffers.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE")
             .ToDictionaryAsync(x => x.VariantId, cancellationToken);
+        run.OffersOf(offers, variantIds);
         var inventories = await db.InventoryItems.AsNoTracking()
             .Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN")
             .ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -187,7 +213,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
 
         var barcodes = plan.Variants.Select(x => x.Barcode).ToArray();
         if (await ProductPublicationComposer.ConnectionDuplicateAsync(db, tenantId, connectionId, variantIds, barcodes, barcodes, cancellationToken) is { } takenBarcode)
-            return Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409);
+            if (run.Stops(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409)) is { } taken) return taken;
 
         var media = await (from productMedia in db.ProductMedia.AsNoTracking()
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
@@ -228,7 +254,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                 ChartOf(group.Key.ProductId) is Guid chartId && !(mediaByMember.GetValueOrDefault(group.Key.ProductId)?.Any(item => item.Id == chartId) ?? false) ? chartRowById.GetValueOrDefault(chartId) : null)))
             .ToList();
         if (publishedByColour.SelectMany(group => group.Pictures).Where(x => x.Classification == "PRODUCT_MEDIA_URL").Any(x => !ProductPublicationComposer.IsPublicHttpsUrl(x.RelativePath.Trim())))
-            return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", "Model ailesinin görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.");
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", "Model ailesinin görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.")) is { } refusal) return refusal;
         var chartUrls = new List<string>();
         var imagesByColour = publishedByColour.Select(group =>
         {
@@ -243,8 +269,10 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         // the size chart last.
         var imageUrls = SizeCharts.SizeChartPlacement.TakeKeepingCharts(
             PttAvmProductPayloadRules.FamilyImages(imagesByColour, PttAvmProductPayloadRules.ImageLimit(plan.Variants)), int.MaxValue, chartUrls);
-        if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", "PttAVM'ye model ailesini göndermek için en az bir herkese açık HTTPS ürün görseli gerekir.");
+        if (imageUrls.Count == 0)
+            if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", "PttAVM'ye model ailesini göndermek için en az bir herkese açık HTTPS ürün görseli gerekir.")) is { } refusal) return refusal;
 
+        if (run.Found<ProductPublicationDraft>() is { } found) return found;
         var draft = new PttAvmProductPayloadRules.ProductDraft(plan.ParentBarcode, title, description, externalCategoryId, plan.ParentBarcode, plan.Price, plan.VatRate,
             plan.Variants.Sum(x => x.Quantity), plan.Desi, imageUrls, plan.Variants, await BrandNameAsync(tenantId, product.BrandId, cancellationToken));
         // This card's job records only this card's variants; the family's other cards have jobs of their own.

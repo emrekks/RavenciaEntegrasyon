@@ -319,6 +319,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/products/bulk-status Operations",
         "POST   /api/v1/products/bulk-update-jobs Operations",
         "POST   /api/v1/products/update-readiness Operations",
+        "POST   /api/v1/products/publication-readiness Operations",
         "POST   /api/v1/products/sale-status Elevated",
         "POST   /api/v1/products/sale-status/preview Elevated",
         "POST   /api/v1/products/stock-resend Elevated",
