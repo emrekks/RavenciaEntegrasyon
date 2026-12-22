@@ -55,7 +55,11 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
     onClose
   }
     foot={
-    <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button><button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => void print(printPage)}><RrIcon name="print" />Yazdır</button></>
+    <>
+      <span className="rr-note" />
+      <button type="button" className="rr-btn" onClick={onClose}>Kapat</button>
+      <button type="button" className="rr-btn rr-primary" disabled={!order} onClick={() => void print(printPage)}><RrIcon name="print" />Yazdır</button>
+    </>
   }>
     {printNotice}
     {detail.isLoading ? <RrLoading text="Fatura ve adres bilgileri yükleniyor…" /> : detail.isError || !order ? <RrError error={detail.error} onRetry={() => void detail.refetch()} /> : <>

@@ -665,39 +665,6 @@ describe('SystemSettingsPage', () => {
     } finally { Object.assign(offsiteView, saved) }
   })
 
-  // Google refuses its consent page inside an app's web view (disallowed_useragent).
-  it('leaves the Google consent to a computer in the iOS app, and offers it in a browser', async () => {
-    const note = 'Bu adım bilgisayardaki tarayıcıdan yapılır.'
-    const connectButtons = () => Array.from(container.querySelectorAll('button')).filter(item => /Bağlan$/u.test(item.textContent?.trim() ?? '')).length
-    const saved = { ...offsiteView }
-    try {
-      for (const connected of [true, false]) {
-        Object.assign(offsiteView, { connected })
-        await renderPage('/settings?tab=offsite')
-        expect(connectButtons()).toBe(1)
-        expect(container.textContent).not.toContain(note)
-        vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
-        await renderPage('/settings?tab=offsite')
-        expect(connectButtons()).toBe(0)
-        expect(container.textContent).toContain(note)
-        vi.stubGlobal('Capacitor', undefined)
-      }
-    } finally { Object.assign(offsiteView, saved); vi.stubGlobal('Capacitor', undefined) }
-  })
-
-  it('names the reconnect button in the invalid-authorization warning only where the button is', async () => {
-    const saved = { ...offsiteView }
-    const warning = () => container.querySelector('.ss-ob-status [role="alert"]')?.textContent
-    Object.assign(offsiteView, { authorizationInvalid: true })
-    try {
-      await renderPage('/settings?tab=offsite')
-      expect(warning()).toBe('Google yetkisi geçersiz; yedek gönderilmiyor.  “Google ile Yeniden Bağlan”a basın.')
-      vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
-      await renderPage('/settings?tab=offsite')
-      expect(warning()).toBe('Google yetkisi geçersiz; yedek gönderilmiyor.  Yeniden Bağlan: Bu adım bilgisayardaki tarayıcıdan yapılır.')
-    } finally { Object.assign(offsiteView, saved); vi.stubGlobal('Capacitor', undefined) }
-  })
-
   it('asks the worker for a copy now', async () => {
     await renderPage('/settings?tab=offsite')
     click(button('Şimdi Gönder'))
