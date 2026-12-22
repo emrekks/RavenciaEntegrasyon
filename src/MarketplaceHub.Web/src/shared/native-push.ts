@@ -2,7 +2,7 @@ import type { ApiAnswer } from './api/api-answer'
 import { ApiRequestError, hubApi, hubPoll, isSignedOutProblem } from './api/client'
 import type { PushDeviceRequest } from './api/generated/api-types'
 import { nativeCall, nativeHas, nativeListen } from './native-app'
-import { confirmDeviceToken, forgetDeviceToken, forgetPushDevice, keepDeviceToken, pushDeviceToken, pushTurnedOn, registrationGuard } from './native-push-device'
+import { acceptedMark, confirmMark, dropOtherMark, forgetDeviceToken, forgetPushDevice, keepDeviceToken, pushDeviceToken, pushTurnedOn, registrationGuard } from './native-push-device'
 
 // Phone notifications of the iOS app: @capacitor/push-notifications (permission, APNs token, taps) and the shell's own
 // RavenciaShell (badge, the tap that launched the app, the APNs environment). In a browser nothing here has an effect.
@@ -61,8 +61,10 @@ async function registerPhone() {
   if (!stillWanted()) return
   // Kept before the request: if its answer is lost, sign-out can still remove the phone.
   keepDeviceToken(token)
+  const mark = acceptedMark(token)
+  dropOtherMark(mark)
   await hubApi('/notifications/push/device', { method: 'PUT', body: JSON.stringify({ token, environment } satisfies PushDeviceRequest) })
-  if (stillWanted()) confirmDeviceToken(token)
+  if (stillWanted()) confirmMark(mark)
 }
 
 async function pushEnvironment() {

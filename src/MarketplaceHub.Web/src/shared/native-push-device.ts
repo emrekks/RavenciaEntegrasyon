@@ -29,7 +29,8 @@ export function pushDeviceToken(): string | null {
   return nativeHas('push') ? readStoredItem(deviceTokenKey) : null
 }
 
-const acceptedMark = (token: string) => `${currentStorageScope()}|${token}`
+/** The mark of the person signed in now with this token. Taken before the request: someone else may be signed in when its answer comes. */
+export const acceptedMark = (token: string) => `${currentStorageScope()}|${token}`
 
 /** Whether the server has this phone for the signed-in person: only its answer makes that true, a kept token does not. */
 export function pushTurnedOn(): boolean {
@@ -41,8 +42,13 @@ export function keepDeviceToken(token: string): void {
   writeStoredItem(deviceTokenKey, token)
 }
 
-export function confirmDeviceToken(token: string): void {
-  writeStoredItem(confirmedTokenKey, acceptedMark(token))
+/** Before a registration: once sent, the server may send to this person instead of the one another mark names, even if its answer is lost. */
+export function dropOtherMark(mark: string): void {
+  if (readStoredItem(confirmedTokenKey) !== mark) removeStoredItem(confirmedTokenKey)
+}
+
+export function confirmMark(mark: string): void {
+  writeStoredItem(confirmedTokenKey, mark)
 }
 
 /** Sign-out begins: from here no registration reaches the server. forgetPushDevice ends it. */
