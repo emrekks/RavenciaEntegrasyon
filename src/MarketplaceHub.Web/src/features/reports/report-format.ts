@@ -37,11 +37,8 @@ export function profitCost(cost: ReportSales['cost']): ProfitCost {
 // The sales report's contract (GET /reports/sales, ReportsContracts.cs) and the formatting the page shares.
 export type ReportSummary = ReportSalesAnswer['summary']
 export type ReportGroup = ReportSalesAnswer['platforms'][number]
-export type ReportTimePoint = ReportSalesAnswer['timeSeries'][number]
 export type ReportProduct = ReportSalesAnswer['topProducts'][number]
 export type ReportReason = ReportSalesAnswer['returnReasons'][number]
-export type ReportCancelGroup = ReportSalesAnswer['cancellations']['platforms'][number]
-export type ReportCargo = ReportSalesAnswer['cargo'][number]
 export type ReportStockRow = ReportSalesAnswer['stock']['bestSellers'][number]
 // GET /reports/sales. CONTRACT: every member agrees with the contract (ReportSalesView) but two codes the API declares as
 // strings: granularity (ReportBuilder.Day / Week / Month) and finance.source (ReportCosts.FinanceSource / EstimateSource).
@@ -68,10 +65,6 @@ export function readReportSales(raw: ReportSalesAnswer): ReportSales {
     previousAccount: raw.previousAccount ? { ...raw.previousAccount, costs: readCosts(raw.previousAccount.costs) } : null
   }
 }
-
-// The sales map: countries for every order (a Trendyol cross-border storefront's order in its country), the previous
-// period's cities and countries for the change, and how many orders went abroad (left out of `cities`).
-export type ReportGeography = ReportSalesAnswer['geography']
 
 // Of the orders costed from a platform's cargo tariff, how many took their parcel's desi from the marketplace's order,
 // the products' entered desi, the desi measured on billed Trendyol parcels (measuredParcels of them) or a default.

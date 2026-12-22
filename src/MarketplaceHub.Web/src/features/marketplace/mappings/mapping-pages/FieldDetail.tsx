@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../../shared/api'
 import { ErrorBox, SearchInput } from '../../../../shared/components'
 import { ValuePicker, pickerOptions, type PickerOption } from '../ValuePicker'
-import { valueListQuery, valueMappingsQuery } from '../value-field-queries'
+import { readUsedValueIds, valueListQuery, valueMappingsQuery } from '../value-field-queries'
 import { failedLocalIds, groupSavedSelections, rebaseSelections, selectionsDiffer, withoutFailedRow, type FailedValuePair } from '../value-drafts'
 import { usesCustomPanelColorValue } from '../../color-value-format'
 import { type AttributeDefault } from '../../AttributeDefaultsPanel'
 import { offersProductFields, showsProductFields, parseProductFieldOption, productFieldLabel, productFieldOptionValue, productFieldSources } from '../../product-field-sources'
-import { planDirectReferenceValues } from '../../attribute-value-mapping'
+import { planReferencePanelMappings, planWithStoreUsage, targetsByPanelValue } from '../../attribute-value-mapping'
 import { type MappingPlatformCode } from '../../mapping-platforms'
 import { MappingStateGlyph, type NoticeSetter } from '../../shared'
 import { valueStillNeedsMapping } from '../../../catalog/value-mapping-rule'
@@ -358,6 +358,7 @@ function FieldValueTable({
   onNotice: NoticeSetter;
   highlightValueIds?: readonly string[]
 }) {
+  const client = useQueryClient()
   const store = useContext(ValueDraftContext)
   const valueScope = `${categoryScope}/${remote.externalId}`
   const references = useQuery(valueListQuery<ReferenceData>(connectionId, categoryScope, remote.externalId))
@@ -401,11 +402,9 @@ function FieldValueTable({
     const mappedExternalIds = new Set(mappings.data.map(item => item.externalId))
     // One entry per code: the API client's control-character clean-up can leave two entries with the same code ("Sarı").
     const seenCodes = new Set<string>()
+    // Two values of one name both stay in the list, padded or not: the picker tells them apart (pickerOptions).
     const listed = references.data.items.filter(item => (item.isActive || mappedExternalIds.has(item.externalId)) && !seenCodes.has(item.externalId) && Boolean(seenCodes.add(item.externalId)))
-    // A twin padded with stray spaces (Hepsiburada "Turuncu" + 8 no-break spaces) looks the same as the clean value; it is
-    // left out of the list unless it is already mapped.
-    const cleanNames = new Set(listed.filter(item => item.name === item.name.trim()).map(item => item.name))
-    return listed.filter(item => item.name === item.name.trim() || !cleanNames.has(item.name.trim()) || mappedExternalIds.has(item.externalId)).sort((left, right) => valueCollator.compare(left.name, right.name))
+    return listed.sort((left, right) => valueCollator.compare(left.name, right.name))
   }, [references.data, mappings.data])
   const options = useMemo(() => pickerOptions(remoteValues), [remoteValues])
   const localValues = useMemo(() => attribute.values.filter(item => item.isActive).slice().sort((left, right) => valueCollator.compare(left.value, right.value)), [attribute.values])
@@ -489,11 +488,17 @@ function FieldValueTable({
   const rows = localValues
     .filter(item => (!query || item.value.toLocaleLowerCase('tr-TR').includes(query)) && (!onlyMissing || !targets.has(item.id) || highlighted.has(item.id)))
     .sort((left, right) => Number(highlighted.has(right.id)) - Number(highlighted.has(left.id)))
-  function matchSameNames() {
-    const plan = planDirectReferenceValues(localValues, references.data!.items.filter(item => item.isActive))
-    const open = plan.mappings.filter(item => !targets.has(item.localId))
-    if (open.length) setSelections(current => open.reduce((next, item) => ({ ...next, [item.externalId]: [...(next[item.externalId] ?? []).filter(id => id !== item.localId), item.localId] }), current ?? {}))
-    onNotice(open.length ? `${open.length} değer aynı adlı ${platformLabel} değeriyle eşlendi; kalıcı olması için Kaydet’e basın.` : 'Yeni birebir eşleşen değer bulunamadı.', open.length ? 'success' : 'info')
+  async function matchSameNames() {
+    try {
+      const saved = targetsByPanelValue(planReferencePanelMappings(selections ?? {}))
+      const plan = await planWithStoreUsage(localValues, references.data!.items.filter(item => item.isActive), saved, () => readUsedValueIds(client, connectionId, remote.externalId))
+      const open = plan.mappings.filter(item => !targets.has(item.localId))
+      // A value picked by hand meanwhile keeps that pick.
+      const add = (next: Record<string, string[]>, item: { localId: string; externalId: string }) => targetsByLocal(next).has(item.localId)
+        ? next : { ...next, [item.externalId]: [...(next[item.externalId] ?? []), item.localId] }
+      if (open.length) setSelections(current => open.reduce(add, current ?? {}))
+      onNotice(open.length ? `${open.length} değer aynı adlı ${platformLabel} değeriyle eşlendi; kalıcı olması için Kaydet’e basın.` : 'Yeni birebir eşleşen değer bulunamadı.', open.length ? 'success' : 'info')
+    } catch { onNotice('Aynı adlı değerler seçilemedi; yeniden deneyin.', 'error') }
   }
   return <>
     <div className="cm-vtools">
@@ -501,7 +506,7 @@ function FieldValueTable({
       <div className="cm-vtools-actions">
         <SearchInput className="cm-search" nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="Değer ara" aria-label="Panel değeri ara" />
         <button type="button" className={`secondary cm-toggle${onlyMissing ? ' is-on' : ''}`} aria-pressed={onlyMissing} onClick={() => setOnlyMissing(value => !value)}>Yalnızca Eksikler</button>
-        <button type="button" className="secondary" onClick={matchSameNames}>Aynı Adlıları Seç</button>
+        <button type="button" className="secondary" onClick={() => void matchSameNames()}>Aynı Adlıları Seç</button>
       </div>
     </div>
     <div ref={tableRef} className="cm-vtable" role="table" aria-label={`${remote.name} değer eşlemeleri`}>

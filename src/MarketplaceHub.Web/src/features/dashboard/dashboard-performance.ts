@@ -11,7 +11,6 @@ import { newChangeText } from '../../shared/components/ChangePill'
 import { roundPercent } from '../../shared/percent-rounding'
 
 export type PerformanceRow = { day: string; connectionId: string; currency: string; amount: number; orderCount: number; productQuantity: number; packageCount: number; returnedAmount: number; returnedOrderCount: number }
-export type DashboardChannel = Performance['channels'][number]
 export type Performance = ApiAnswer<'getDashboardPerformance'>
 export type HourRow = Omit<PerformanceRow, 'day'> & { hour: string }
 // day is the calendar day, or the hour key ("yyyy-MM-ddTHH:00") of an hourly series; label is the axis text then.

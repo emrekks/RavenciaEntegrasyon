@@ -84,15 +84,6 @@ export function orderSourceHint(row: Pick<PriceStockConnectionMonitor, 'orderSou
   return parts.filter(Boolean).join(', ')
 }
 
-export type PriceStockMonitor = { generatedAt: string; connections: PriceStockConnectionMonitor[] }
-
-/** How a count of the monitor reads: zero is muted, a failure is bad, anything else waiting or held back is a warning. */
-export type PriceStockMetricTone = 'muted' | 'warn' | 'bad'
-export function priceStockMetricTone(value: number, kind: 'queue' | 'failed' | 'invalid' | 'lost'): PriceStockMetricTone {
-  if (!(value > 0)) return 'muted'
-  return kind === 'failed' ? 'bad' : 'warn'
-}
-
 /** A connection needs a look when a push failed or waits for review, an offer is held back, a listing is lost, or the
  *  webhook is unhealthy. A queue alone is ordinary work in progress. */
 export function priceStockNeedsAttention(row: Pick<PriceStockConnectionMonitor, 'failedPushes7d' | 'manualReviewPushes' | 'invalidOffers' | 'notFoundLinks' | 'rejectedLinks' | 'orderSource'>) {

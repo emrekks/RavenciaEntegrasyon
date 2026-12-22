@@ -346,12 +346,6 @@ public sealed class LaneDispatcher
         }
     }
 
-    // The job tasks not yet ended (their end told to the core).
-    internal int RunningTasks
-    {
-        get { lock (gate) return runs.Count; }
-    }
-
     // State for tests and the replay (under the lock).
     internal T Read<T>(Func<DispatcherCore, T> read)
     {

@@ -1,5 +1,3 @@
-using MarketplaceHub.Application;
-
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // ISLEYICI-9 stage 3d step 2 (16 Nov 2026): the catalog import (product sync, catalog structure import, product and

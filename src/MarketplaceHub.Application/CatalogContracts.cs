@@ -565,7 +565,7 @@ public sealed record UpsertCatalogMappingCommand(Guid ConnectionId, Guid Snapsho
 public sealed record BrandListShrinkView(Guid ConnectionId, int CurrentCount, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);
 // "Birebir Eşle" (Shopify): the panel categories mapped (or to be mapped) to the store product type of the same name, how
 // many unmapped ones have no such type, and how many match two of the store's types (left to the user).
-public sealed record ShopifyExactCategoryMatchView(int MatchCount, int WithoutTypeCount, int AmbiguousCount, bool Applied, IReadOnlyList<ShopifyExactCategoryMatchItem> Matches);
+public sealed record ShopifyExactCategoryMatchView(int MatchCount, int WithoutTypeCount, bool Applied, IReadOnlyList<ShopifyExactCategoryMatchItem> Matches);
 public sealed record ShopifyExactCategoryMatchItem(Guid CategoryId, string CategoryName, string ProductType);
 
 

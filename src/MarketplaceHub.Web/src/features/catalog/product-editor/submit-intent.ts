@@ -8,4 +8,3 @@ export function readSubmitIntent(submitter: Element | null | undefined, formInte
     create: submitter?.getAttribute('data-submit-intent') === 'create' || named('create')
   }
 }
-export type SubmitIntent = ReturnType<typeof readSubmitIntent>

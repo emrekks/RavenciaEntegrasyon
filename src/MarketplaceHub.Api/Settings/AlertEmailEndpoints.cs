@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
-using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Api.Common.EndpointHelpers;

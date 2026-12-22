@@ -91,8 +91,6 @@ public static class AutomaticPriceStockWriteGate
     // Owner decision B: whatever changed while the gate was closed is never sent. When it opens, every offer of the
     // connection is marked as sent at its current values, so only the changes made after enabling go out.
     public static bool Opens(bool wasOpen, bool isOpen) => !wasOpen && isOpen;
-
-    public const string BaselineWarning = "Kapalıyken yapılan değişiklikler pazaryerine gönderilmedi. Açmadan önce pazaryerlerindeki stok ve fiyatları güncellemenizi öneririz.";
 }
 
 public enum PanelPriceStockSendDecision { Allowed, GlobalWritesOff, ConnectionWritesOff }

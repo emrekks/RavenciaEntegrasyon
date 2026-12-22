@@ -1,5 +1,4 @@
 using MarketplaceHub.Application;
-using MarketplaceHub.Domain;
 using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;

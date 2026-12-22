@@ -518,7 +518,7 @@ Pasif kategoriye bağlı ürün ya da eşleme için engel yok. **Kategoriyi kald
 
 ## 3.10 Eşleştirmeler sayfası
 
-_Son doğrulama: 9 Aralık 2026._
+_Son doğrulama: 22 Aralık 2026 (listede birden çok kez geçen değer adı)._
 
 Başlık "Eşleştirmeler". İki sekme: **Kategori Eşleme** ve **Marka Eşleme**. Ayrı "Özellik Eşleme" ya da "Değer Eşleme"
 sekmesi yoktur; ikisi de kategori satırındaki **Kategori Özellikleri** penceresinde yapılır.
@@ -545,7 +545,7 @@ Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`).
 | Düğme | Ne yapar |
 |---|---|
 | **Başlıkları Eşle** | Başlıkları ad, eş anlamlı ya da diğer pazaryeri köprüsüyle eşler; birden çok aday varsa atlar. |
-| **Tüm Değerleri Eşle** | Eşlenmiş başlıklarda aynı adlı değerleri eşler. |
+| **Tüm Değerleri Eşle** | Eşlenmiş başlıklarda aynı adlı değerleri eşler ve kaydeder (ad listede birden çok kez geçse de; aşağıda). |
 | **Platform Varsayılanları [n]** | Alan boş kaldığında gidecek sabit değer (aşağıda). Trendyol, Hepsiburada, N11 ve Pazarama'da görünür (N11'de kilitli "Marka" alanı listelenmez; `CategoryAttributeWorkspace.tsx` › `attributeDefaultsPlatforms`). |
 | **Gözden Geçirilecek [n]** | Çakışmalar (aşağıda). |
 | **Seçenekleri Eşitle** | Yalnız Trendyol; ürün çekim işini kuyruğa alır. |
@@ -555,6 +555,13 @@ Alan grupları "Zorunlu" / "İsteğe Bağlı"; durum Tamam / Değerleri Eksik / 
 **Panel Özelliği** seçicisinin grupları: "Ürün Bilgileri" (Model Kodu, Stok Kodu, Barkod, Ürün Adı), "Panel Seçenekleri",
 "Panel Özellikleri". Değer editöründe: **Yalnızca Eksikler**, **Birebir Eşle**, **Önerileri Getir**, **Hızlı Değer**, **Boş
 Değerleri Oluştur**, **Listeyi Yenile**, **Diğer Kategorilerde de Kullan**, **Onay Bekleyen Öneriler › Tümünü Onayla**.
+
+**Listede birden çok kez geçen ad** (N11 "Uzun Kol" ve "Uzun kol", Pazarama "MINT" ve "Mint", Hepsiburada "Pembe" ve sonu boşluklu
+"Pembe"): bu yüzden hiçbir değer boş bırakılmaz. **Tüm Değerleri Eşle**, **Aynı Adlıları Seç** (Eksikleri Gider'de de) ve **Birebir
+Eşle** sırayla şunu alır: panel değerinin zaten eşli olduğu, adı panel değeriyle harfi harfine aynı olan, mağazanın o alanda başka bir
+kategoride kullandığı, fazla boşluksuz yazılan, en küçük kimlikli değer (`same-named-value.ts` › `pickSameNamed`; sunucuda Web Color ve
+Shopify ürün türü için aynı sıra, `SameNamedReference.cs` › `SameNamedReference`). Kayıtlı eşleme değişmez. Seçici ikisini de listeler ve
+altına pazaryeri kimliğini yazar ("Kimlik 4258418"); eşleme ada değil kimliğe bağlıdır. Aynı adlı karşılığı olmayan değer boş kalır.
 
 **Marka Eşleme**: 1. **Yeni Marka Ekle**; 2. **Yeni Marka Eşleme** (Panel Markası ↔ {Platform} Markası, **Eşleştir**,
 **Senkronize Et**, **Eşleştirmeyi Kaydet**) ve altında **Eşlenmemiş {Platform} Markaları**: ürün çekimi markaları

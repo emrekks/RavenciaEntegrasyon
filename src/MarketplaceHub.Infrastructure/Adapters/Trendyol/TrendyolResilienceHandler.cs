@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using MarketplaceHub.Infrastructure.Adapters.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

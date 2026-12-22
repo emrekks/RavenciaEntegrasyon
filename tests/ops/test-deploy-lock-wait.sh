@@ -17,6 +17,8 @@ cleanup() {
 trap cleanup EXIT
 lock="$work/.lock"
 
+# Waits until the background holder really holds the lock (a fixed sleep raced a slow start on a busy machine).
+held_by_holder() { local tries=0; while flock -n "$lock" true; do ((++tries < 200)) || { fail "the holder took the lock"; return; }; sleep 0.05; done; }
 run_wait() { RAVENCIA_DEPLOY_LOCK="$lock" RAVENCIA_DEPLOY_LOCK_WAIT_SECONDS="$1" bash "$script" 2>&1; }
 
 echo "deploy lock wait"
@@ -29,7 +31,7 @@ assert_contains "$(run_wait 5)" "No deploy is running" "returns at once when the
 
 flock "$lock" sleep 2 &
 holder=$!
-sleep 0.5
+held_by_holder
 started="$(date +%s)"
 output="$(run_wait 20)"
 assert_contains "$output" "The deploy finished" "waits until a running deploy releases the lock"
@@ -42,7 +44,7 @@ wait "$holder" || true
 
 flock "$lock" sleep 10 &
 holder=$!
-sleep 0.5
+held_by_holder
 output="$(run_wait 1)"
 assert_contains "$output" "shutdown continues anyway" "gives up after the configured wait"
 kill "$holder" 2>/dev/null || true
