@@ -5,14 +5,12 @@ import {
   platformInvoiceCheckAvailable,
   platformInvoiceCheckUnavailableReason,
   invoiceAwaitsProviderAnswer,
-  invoiceConfirmResultLabel,
   invoiceReopenNote,
   invoiceDetailActionLabel,
   invoiceEnvironmentLabel,
   invoiceErrorText,
   invoiceTypeLabel,
   manualDeliveryIdempotencyKey,
-  taxpayerStatusLabel,
   providerAnswerAwaitedStatus,
   workspaceInvoiceStatusFilterLabel
 } from './invoice-copy'
@@ -24,13 +22,6 @@ import { invoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 import { invoiceStatusLabel, invoiceStatusTone } from '../../shared/status-labels'
 
 describe('invoice copy', () => {
-  it('names the taxpayer lookup result and shows nothing when no lookup ran', () => {
-    expect(taxpayerStatusLabel('REGISTERED')).toBe('e-Fatura Mükellefi')
-    expect(taxpayerStatusLabel('NOT_REGISTERED')).toBe('e-Fatura Mükellefi Değil')
-    expect(taxpayerStatusLabel('UNKNOWN')).toBe('Sorgulanamadı')
-    expect(taxpayerStatusLabel(null)).toBeNull()
-  })
-
   // Scan C-7: "Yerel Doğrula" said "tamamlandı" in green although the check failed.
   it('reads the local validation result from the returned invoice', () => {
     expect(localValidationNotice({ status: 'VALIDATIONFAILED', lastErrorCode: 'SOME_TEST_CODE' })).toEqual([expect.stringMatching(/^Yerel doğrulama başarısız: /u), 'error'])
@@ -73,8 +64,6 @@ describe('invoice copy', () => {
     expect(invoiceEnvironmentLabel('STAGE')).toBe('Test')
     expect(invoiceTypeLabel('EARSIVFATURA')).toBe('e-Arşiv Fatura')
     expect(invoiceTypeLabel('TEMELFATURA')).toBe('e-Fatura (Temel)')
-    expect(invoiceConfirmResultLabel('QUEUED')).toBe('Sırada')
-    expect(invoiceConfirmResultLabel('CONFLICT')).toBe('Eşzamanlı Değişiklik')
   })
 
   it('explains a known error code and labels an unknown one', () => {

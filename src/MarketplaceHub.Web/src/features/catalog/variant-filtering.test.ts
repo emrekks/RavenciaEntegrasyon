@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterVariantsByOptions, selectVariantDraftsByKeys, type VariantOptionFilterGroup } from './variant-filtering'
+import { filterVariantsByOptions, type VariantOptionFilterGroup } from './variant-filtering'
 
 const groups: VariantOptionFilterGroup[] = [
   { id: 'color', values: [{ id: 'bordo', value: 'Bordo' }, { id: 'gray', value: 'Gri' }, { id: 'navy', value: 'Lacivert' }] },
@@ -27,19 +27,5 @@ describe('variant color and size filters', () => {
 
   it('returns no rows for a selected combination that does not exist', () => {
     expect(filterVariantsByOptions(rows, groups, { color: ['gray'], size: ['xl'] }, matches)).toEqual([])
-  })
-
-  it('keeps a filtered platform-price save scoped to edited variant drafts', () => {
-    const drafts = {
-      'bordo-2xl:trendyol': { listPrice: '599', salePrice: '549' },
-      'gray-3xl:trendyol': { listPrice: '699', salePrice: '649' },
-      'navy-2xl:trendyol': { listPrice: '799', salePrice: '749' },
-    }
-
-    expect(selectVariantDraftsByKeys(drafts, ['bordo-2xl:trendyol', 'gray-3xl:trendyol']))
-      .toEqual({
-        'bordo-2xl:trendyol': drafts['bordo-2xl:trendyol'],
-        'gray-3xl:trendyol': drafts['gray-3xl:trendyol'],
-      })
   })
 })

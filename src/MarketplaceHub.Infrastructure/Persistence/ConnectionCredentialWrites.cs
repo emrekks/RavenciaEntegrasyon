@@ -1,13 +1,11 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
-using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using static MarketplaceHub.Infrastructure.Persistence.MarketplaceConnectionService;
 using ConnectionSettings = MarketplaceHub.Infrastructure.Persistence.MarketplaceConnectionService.ConnectionSettings;
 

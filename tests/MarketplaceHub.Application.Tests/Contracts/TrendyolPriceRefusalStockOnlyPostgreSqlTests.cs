@@ -154,9 +154,6 @@ public sealed class TrendyolPriceRefusalStockOnlyPostgreSqlTests(PostgreSqlTenan
     private static JsonObject Item(string payload, string barcode) =>
         JsonNode.Parse(payload)!["items"]!.AsArray().Single(item => item!["barcode"]!.GetValue<string>() == barcode)!.AsObject();
 
-    private static bool Carries(string payload, string barcode) =>
-        JsonNode.Parse(payload)!["items"]!.AsArray().Any(item => item!["barcode"]!.GetValue<string>() == barcode);
-
     [PostgreSqlFact]
     public async Task ARefusedPriceGoesStockOnlyWithTheNextSend_AndTheOtherRowsAreUnchanged()
     {

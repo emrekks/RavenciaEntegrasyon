@@ -2,13 +2,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
-using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -621,10 +619,6 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         var list = OutboundListPrice(inForce);
         return sale > 0 && list >= sale ? (list, sale, true) : (storedList, storedSale, false);
     }
-
-    // The platforms whose offers the line below judges (the Trendyol, Hepsiburada and Shopify build): the only check there
-    // that raises CHANNEL_OFFER_INVALID.
-    internal static readonly string[] StandardOfferPlatforms = [PlatformCodes.Trendyol, PlatformCodes.Hepsiburada, PlatformCodes.Shopify];
 
     // The checks of the N11, Pazarama and PttAVM builds that leave an offer out (24 Nov 2026): the send and the orphaned-issue
     // pass (OrphanedOperationalIssues.ResolveClearedOffersAsync) call these same functions, and the summary the send writes

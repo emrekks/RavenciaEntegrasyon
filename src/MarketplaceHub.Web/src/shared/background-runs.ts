@@ -46,11 +46,6 @@ export function runningRuns(runs: unknown): readonly BackgroundRun[] {
   return Array.isArray(runs) ? runs.filter((run: BackgroundRun | null): run is BackgroundRun => run?.status === 'RUNNING') : []
 }
 
-/** How many runs go on now. */
-export function runningRunCount(runs: unknown): number {
-  return runningRuns(runs).length
-}
-
 /** The returns held by a running bulk decision: the returns list marks them "Sırada" and takes no second decision for them. */
 export const backgroundRunSubjectsQuery = {
   queryKey: queryKeys.backgroundRuns('subjects'),

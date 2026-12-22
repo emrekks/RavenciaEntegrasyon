@@ -5650,7 +5650,6 @@ export type ShopifyExactCategoryMatchItem = {
 export type ShopifyExactCategoryMatchView = {
   matchCount: number
   withoutTypeCount: number
-  ambiguousCount: number
   applied: boolean
   matches: ShopifyExactCategoryMatchItem[]
 }

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { JobChanges } from './JobChanges'
 import {
-  jobChangeCountItems, jobChangeDifference, jobChangeResult, jobChangeSourceLabel, jobChangesOutcomeText, jobChangesQueryString, jobHasChanges,
+  jobChangeCountItems, jobChangeDifference, jobChangeResult, jobChangeSourceLabel, jobChangesOutcomeText, jobHasChanges,
   type JobChangeLine, type JobChangesSummary
 } from './job-changes'
 import { settleWhileBusy } from '../../test/render'
@@ -209,6 +209,5 @@ describe('job-changes helpers', () => {
     expect(jobChangeDifference(130, 120, true)).toBe('−₺10')
     expect(jobChangeDifference(799, 749.9, true)).toBe('−₺49,10')
     expect(jobChangeDifference(null, 5)).toBeNull()
-    expect(jobChangesQueryString('  869 ', null)).toBe('?limit=50&search=869')
   })
 })

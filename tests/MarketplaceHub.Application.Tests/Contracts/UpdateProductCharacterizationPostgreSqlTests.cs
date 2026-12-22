@@ -338,7 +338,6 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
 
     private sealed class World
     {
-        private readonly PostgreSqlTenantIsolationFixture fixture;
         private readonly FrozenClock clock = new(Now);
         private readonly Dictionary<string, Guid> aliases = new(StringComparer.Ordinal);
         public Guid TenantId, Brand, OtherBrand, InactiveBrand, Category, GroupCategory, StrictCategory, Fabric, Cotton, Linen, WebColorValue, Renk, Beden, ActorId = Guid.Parse("00000000-0000-7000-8000-0000000000aa"), PlaceholderId;
@@ -347,7 +346,7 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
         private int stepNo;
         private readonly Dictionary<string, ProductView> views = [];
 
-        private World(PostgreSqlTenantIsolationFixture fixture) => this.fixture = fixture;
+        private World() { }
 
         public AppDbContext Context(params IInterceptor[] interceptors) =>
             new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, clock);
@@ -358,7 +357,7 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
 
         public static async Task<World> CreateAsync(PostgreSqlTenantIsolationFixture fixture)
         {
-            var w = new World(fixture);
+            var w = new World();
             var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"updprod-{Guid.NewGuid():N}"[..30], DisplayName = "update-product", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Now, UpdatedAt = Now, Version = 1 };
             w.TenantId = tenant.Id;
             Brand brand(string name, bool active = true) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = name, NormalizedName = name.ToUpperInvariant(), IsActive = active, CreatedAt = Now, UpdatedAt = Now };

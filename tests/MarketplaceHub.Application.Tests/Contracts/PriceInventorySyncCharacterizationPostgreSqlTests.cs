@@ -380,7 +380,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         var w = await World.CreateWithAsync(fixture, scenario, "TRENDYOL", [StockDue(V1()), PriceDue(V2())], [], writesOn: false);
         var manual = await w.QueueAsync(new() { ProductId = w.ProductId }, trigger: PriceStockSendTriggers.PanelSend);
         await w.StepAsync("manual-writes-off", manual, Script());
-        var automatic = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.Automatic, expectDraft: false);
+        var automatic = await w.QueueAsync(Automatic(), trigger: PriceStockSendTriggers.Automatic);
         await w.StepAsync("automatic-writes-off", automatic, Script());
         await w.EditAsync(async db => await db.PlatformConnections.Where(x => x.Id == w.ConnectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.SettingsJson, WritesOn)));
         await w.StepAsync("automatic-no-policies", automatic, Script());
@@ -812,7 +812,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
         });
 
         // The job a send queues: its payload built by the panel's own composer, as the queueing paths build it.
-        public async Task<Guid> QueueAsync(PriceInventoryBuildOptions build, string? trigger = null, Func<PriceInventoryJobPayload, PriceInventoryJobPayload>? edit = null, int attempt = 1, int maxAttempts = 5, string? batchKey = null, bool expectDraft = true)
+        public async Task<Guid> QueueAsync(PriceInventoryBuildOptions build, string? trigger = null, Func<PriceInventoryJobPayload, PriceInventoryJobPayload>? edit = null, int attempt = 1, int maxAttempts = 5, string? batchKey = null)
         {
             var jobId = Run.NewId();
             Run.Known[jobId] = $"job-{Run.Known.Values.Count(name => name.StartsWith("job", StringComparison.Ordinal)) + 1}";

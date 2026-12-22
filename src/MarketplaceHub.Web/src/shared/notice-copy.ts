@@ -74,10 +74,3 @@ export function composeNotice(kind: NoticeKind, title: string | undefined, messa
   return { title: defaultNoticeTitles[kind], body }
 }
 
-/** A notice as its producers write it: the outcome as the title, what it adds as the body. */
-export type NoticeInput = { kind: Exclude<NoticeKind, 'pending'>; title: string; message: string }
-
-export function successNotice(title: string, message: string): NoticeInput { return { kind: 'success', title, message } }
-export function infoNotice(title: string, message: string): NoticeInput { return { kind: 'info', title, message } }
-export function warningNotice(title: string, message: string): NoticeInput { return { kind: 'warning', title, message } }
-export function errorNotice(title: string, message: string): NoticeInput { return { kind: 'error', title, message } }

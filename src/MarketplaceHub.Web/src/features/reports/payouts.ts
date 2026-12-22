@@ -23,8 +23,6 @@ export type PayoutEstimate = Omit<EstimateAnswer, 'kind'> & { kind: PayoutEstima
 export type PayoutGroup = Omit<GroupAnswer, 'kind' | 'region' | 'status' | 'estimates'> & { kind: PayoutKind; region: PayoutRegion; status: PayoutStatus; estimates: PayoutEstimate[] | null }
 // pendingDelivery: the orders accepted or shipped but not delivered yet (not in the balance; they join a later payout).
 export type PayoutRegionSummary = Omit<PayoutsAnswer['regions'][number], 'region'> & { region: PayoutRegion }
-// One marketplace's balance, next payout and overdue part; the marketplaces' balances add up to Payouts.expected.
-export type PayoutPlatformSummary = PayoutsAnswer['platforms'][number]
 export type PayoutCoverage = Omit<PayoutsAnswer['coverage'][number], 'state'> & { state: 'READ' | 'NOT_READ' | 'NOT_SUPPORTED' }
 // GET /reports/payouts and /reports/payouts/lines: the contract's answers (PayoutView, PayoutLinesPage) with the codes it
 // declares as strings narrowed (region, status, kind, an estimate's kind, a coverage state: the constants of

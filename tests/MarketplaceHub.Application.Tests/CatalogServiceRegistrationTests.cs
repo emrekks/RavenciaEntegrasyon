@@ -102,7 +102,9 @@ public sealed class CatalogServiceRegistrationTests
         var logger = Assert.IsAssignableFrom<ILogger<CatalogService>>(Captured(productQueries, "logger"));
         Assert.Same(provider.GetRequiredService<ILogger<CatalogService>>(), logger);
         Assert.Same(viewBuilder, Captured(editorReads, "viewBuilder"));
-        Assert.Same(deletes, Captured(editorSaves, "deletes"));
+        // The save hands the delete service to its checks and its variant writes; it keeps no copy of its own.
+        Assert.Same(deletes, Captured(Field(editorSaves, "checks")!, "deletes"));
+        Assert.Same(deletes, Captured(Field(editorSaves, "writes")!, "deletes"));
         Assert.Same(editorReads, Captured(editorSaves, "reads"));
 
         // The list still logs under the facade's category.

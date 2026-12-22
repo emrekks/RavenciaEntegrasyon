@@ -56113,7 +56113,6 @@
         "required": [
           "matchCount",
           "withoutTypeCount",
-          "ambiguousCount",
           "applied",
           "matches"
         ],
@@ -56124,10 +56123,6 @@
             "format": "int32"
           },
           "withoutTypeCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "ambiguousCount": {
             "type": "integer",
             "format": "int32"
           },

@@ -739,8 +739,6 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
 
     private static string NormalizeKey(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim())));
 
-    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
     // K6: a queued or running job with the same payload is reused. A finished one (blocked, cancelled, dead,
     // manual review, or a succeeded update/archive) gives up its dedup key ("...:retired:{id}") so the same
     // payload can be queued again; before, a Blocked or Cancelled create was returned forever and an update

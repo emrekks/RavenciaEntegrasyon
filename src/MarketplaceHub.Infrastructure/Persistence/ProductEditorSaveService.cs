@@ -3,7 +3,6 @@ using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using static MarketplaceHub.Infrastructure.Persistence.ProductEditorRules;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -16,7 +15,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // editor view read by ProductEditorReadService.
 internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider timeProvider, ProductDeleteService deletes, ProductEditorReadService reads)
 {
-    private readonly ProductDeleteService _deletes = deletes;
     private readonly ProductEditorReadService _reads = reads;
     private readonly ProductSaveReferences references = new(db);
     private readonly ProductSaveChecks checks = new(db, deletes);

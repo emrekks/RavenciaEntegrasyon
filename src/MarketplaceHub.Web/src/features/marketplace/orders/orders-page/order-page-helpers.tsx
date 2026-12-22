@@ -4,7 +4,6 @@ import { RrIcon } from '../../../../shared/ui/rr-components'
 import { notificationLinks, type NotificationContext } from '../../../../shared/notifications'
 import { IntegrationFeedback, Order, displayOrderNumber } from '../../shared'
 import { personName } from '../../../../shared/person-name'
-import type { ApiAnswer } from '../../../../shared/api/api-answer'
 
 export const invoiceCreationDisabledHelp = 'Fatura oluşturmak için Entegrasyonlar > bu bağlantı ayarlarından “Fatura oluşturma” seçeneğini açın.'
 export type ProductImagePreview = { url: string; fallbackUrl?: string | null; fallbackUrls?: string[]; title: string; modelCode?: string | null; variant?: string | null }
@@ -21,7 +20,6 @@ export function labelBlockedByInvoiceReason(item: Pick<Order, 'isMicroExport' | 
 }
 export function isMicroExportLabelBlocked(item: Pick<Order, 'isMicroExport' | 'invoiceStatus' | 'marks'>) { return labelBlockedByInvoiceReason(item) !== null }
 
-export type OrderDetail = ApiAnswer<'getOrdersById'>
 // The server could not confirm an action yet (it reads the marketplace and updates the panel) or
 // queued it because the marketplace quota was full: neither is a failure, and neither should be resent.
 export function isPendingAction(error: unknown): error is ApiRequestError {

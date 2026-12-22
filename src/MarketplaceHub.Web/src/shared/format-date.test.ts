@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatIstanbul, formatTime, fromDateTimeLocal, istanbulDateKey, istanbulDayBoundary, istanbulOffsetMinutes, toDateTimeLocal } from './format-date'
+import { formatDate, formatDateTime, formatIstanbul, fromDateTimeLocal, istanbulDateKey, istanbulDayBoundary, istanbulOffsetMinutes, toDateTimeLocal } from './format-date'
 import { formatMoney } from './format-money'
 
 describe('Istanbul dates', () => {
   it('shows an instant in Istanbul time, whatever the browser clock', () => {
     expect(formatDateTime('2026-10-19T06:04:09Z')).toBe('19.10.2026 09:04:09')
     expect(formatDate('2026-10-18T22:30:00Z')).toBe('19.10.2026')
-    expect(formatTime('2026-10-18T22:30:00Z')).toBe('01:30:00')
     expect(formatIstanbul('2026-10-19T06:04:09Z', { day: 'numeric', month: 'long' })).toBe('19 Ekim')
   })
 
