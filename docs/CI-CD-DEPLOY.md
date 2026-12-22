@@ -1438,7 +1438,8 @@ tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.
 
 Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
-`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır;
+kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewController.swift` › `matchScrollView`).
 
 **Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
 da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
@@ -1453,7 +1454,7 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 `.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
-  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, iki temada kaydırılmış sayfa, yazdırma, kilit) `ios-screenshots` artefaktı
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
   yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.

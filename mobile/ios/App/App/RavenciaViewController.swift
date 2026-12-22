@@ -1,7 +1,7 @@
 import Capacitor
 import WebKit
 
-/// The bridge view controller with the app's own plugin and the status bar that follows the page.
+/// The bridge view controller with the app's own plugin, and the status bar and the scroll view's background that follow the page.
 final class RavenciaViewController: CAPBridgeViewController {
     private var pageColor: NSKeyValueObservation?
 
@@ -19,8 +19,12 @@ final class RavenciaViewController: CAPBridgeViewController {
         PushTaps.shared.router = bridge.notificationRouter
 
         // WebKit blends this colour from the backgrounds of <html> and <body>, which the panel sets per theme (it has no theme-color).
-        pageColor = webView.observe(\.underPageBackgroundColor, options: [.initial, .new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.matchStatusBar() }
+        matchStatusBar()
+        pageColor = webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.matchStatusBar()
+                self?.matchScrollView()
+            }
         }
 
         let scripts = webView.configuration.userContentController
@@ -45,6 +49,14 @@ final class RavenciaViewController: CAPBridgeViewController {
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
         })()
         """
+
+    /// iOS 26 fades the page under the clock into the scroll view's own background once it is scrolled. Capacitor sets that to
+    /// `backgroundColor` of capacitor.config.ts, the dark of the launch screen, and WebKit leaves a colour the app has set alone: over
+    /// the light theme the fade was a dark band. Only from the page's first own colour on; until then the launch colour stays.
+    private func matchScrollView() {
+        guard let webView, let color = webView.underPageBackgroundColor else { return }
+        webView.scrollView.backgroundColor = color
+    }
 
     /// Dark text over a light page, light text over a dark one.
     private func matchStatusBar() {
