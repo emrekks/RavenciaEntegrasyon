@@ -53,6 +53,7 @@ internal sealed class ReportFinanceRow
     public string Category { get; init; } = MarketplaceFinanceCategories.Other;
     public DateTimeOffset TransactionDate { get; init; }
     public string? OrderNumber { get; init; }
+    public string? ShipmentPackageId { get; init; }
     public string? Barcode { get; init; }
     public decimal Debt { get; init; }
     public decimal Credit { get; init; }
@@ -99,9 +100,9 @@ internal static class ReportCosts
     // A Trendyol order's estimated platform service fee, the part of it that carries VAT, and the base of its withholding
     // tax (its kept sale without VAT; none on the Azerbaijan storefront).
     internal static decimal TrendyolServiceFee(ReportBuilder.OrderFact order) =>
-        TrendyolPlatformFee.PerPackage(order.SameDay, order.Country == Azerbaijan)
+        TrendyolPlatformFee.PerOrder(order.PackageFees, order.Country == Azerbaijan)
         + (ReportBuckets.Abroad(order.Country) ? order.Kept * InternationalServiceFeeRate : 0m);
-    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerPackage(order.SameDay);
+    internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerOrder(order.PackageFees);
     internal static decimal TrendyolStoppageBase(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : order.Lines.Sum(VatFree);
 
     // A service fee record that carries Turkish VAT: not the international fee, not one of Trendyol's Azerbaijan company.

@@ -148,9 +148,12 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
 | **Net Kâr / Ürün Maliyeti Oranı** = **Maliyete Göre Kâr** | Net Kâr ÷ Ürün Maliyeti | — | `OverviewTab.tsx` › `onCost` |
 
 - Trendyol platform hizmet bedelinin paket kuralı tek yerdedir (`TrendyolPlatformFee.cs` › `PerPackage`); Hakediş tahmini, Kârlılık tahmini
-  ve fatura paylaştırması aynı kuralı kullanır. **5,99 TL** yalnız Trendyol'un "Bugün Kargoda" işaretlediği **ve** sipariş günü (İstanbul
+  ve fatura paylaştırması aynı kuralı kullanır. **5,99 TL** yalnız Türkiye vitrininde Trendyol'un açıkça "Bugün Kargoda" işaretlediği **ve** sipariş günü (İstanbul
   takvim günü) kargoya verilen pakettir; işaretli ama sonraki gün verilen paket **13,19 TL** öder. Kargoya veriliş günü bilinmiyorsa 13,19 TL
-  sayılır, satırda "Tahmini" rozeti ve "Kargo günü belli değil…" açıklaması durur.
+  sayılır, satırda "Tahmini" rozeti ve "Kargo günü belli değil…" açıklaması durur; fatura geldiyse
+  açıklama payın 10,99 ₺ + KDV üzerinden paylaştırıldığını söyler. Yurt dışı vitrinlerde 5,99 TL yoktur.
+- Birden çok pakete bölünen sipariş her paketi için ayrı bedel öder; Hakediş ve Kârlılık paketleri aynı satış kayıtlarından sayar
+  (`TrendyolPlatformFee.cs` › `SalePackages`). İşaret yalnız kendi paketinindir, öteki paket 13,19 TL sayılır.
 - Trendyol faturada sipariş yazmaz: gerçek olan yalnız fatura toplamıdır. Sipariş Kârlılığı'nda Hizmet Bedeli ve Stopaj'ın altında
   "Trendyol faturasının bu siparişe hesaplanan payı" yazar. Hizmet bedelinde her paket kendi tarifesi oranında pay alır, payların
   toplamı faturaya kuruşu kuruşuna eşittir; tarifenin açıklamadığı fark (ör. siparişi başka ödemede olan ikinci gönderi) aynı oranla

@@ -75,7 +75,7 @@ internal sealed class ReportOrderExtra
     // The order was built from a return claim and no full order read has completed it yet (the RETURN_CLAIM mark,
     // TrendyolJsonMapper.IsReturnClaimReadModelSnapshot).
     public bool ClaimBuilt { get; init; }
-    // Of an order whose package is marked SameDayShipping: the fields its platform service fee is told by (TrendyolPlatformFee.Of).
+    // Of an order whose package is marked SameDayShipping: the fields (TrendyolPlatformFee.SnapshotFields) its platform service fee is told by (TrendyolPlatformFee.Of).
     public string? SameDaySnapshot { get; init; }
 }
 
@@ -136,6 +136,8 @@ internal sealed class ReportPackageRow
 {
     public Guid Id { get; init; }
     public Guid OrderId { get; init; }
+    // The marketplace's number of the package.
+    public string? Number { get; init; }
     public string? CargoProvider { get; init; }
     public ShipmentPackageStatus Status { get; init; }
     // The package's own amount as read; ReportsService.PackageRowsAsync replaces it with ReportBuilder.PackageAmount.
@@ -424,6 +426,7 @@ internal static class ReportBuilder
             .GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.Count());
         var orders = new List<OrderFact>();
         var cancelled = new List<CancelledFact>();
+        var salePackages = TrendyolPlatformFee.SalePackages(input);
         foreach (var order in input.Orders)
         {
             var platform = input.Channels.TryGetValue(order.ConnectionId, out var channel) ? channel.PlatformCode : "?";
@@ -488,7 +491,7 @@ internal static class ReportBuilder
             var district = extras is null || city is null ? null : ReportBuckets.District(extras.DistrictName, extras.District, extras.ShippingDistrict, extras.Town, extras.ShippingTown);
             orders.Add(new(order, platform, currency, day, city, district, extras?.CustomerKey, isTry ? order.Amount : 0m, isTry ? back : 0m, isTry ? kept : 0m, lines,
                 claimsByOrder.GetValueOrDefault(order.Id), country, isTry ? backList : 0m, real, estimate,
-                TrendyolPlatformFee.Of(extras?.SameDaySnapshot, order.OrderedAt)));
+                [.. salePackages(order).Select(TrendyolPlatformFee.Of(extras?.SameDaySnapshot, order.StoreFrontCode, order.OrderedAt).Of)]));
         }
         return (orders, cancelled);
     }
@@ -897,7 +900,11 @@ internal static class ReportBuilder
     // Pazarama; ReportMarketplaceCommissions), and EstimatedCommission is what the estimate said for them (null: none).
     internal sealed record OrderFact(ReportOrderRow Order, string PlatformCode, string Currency, DateOnly Day, string? City, string? District, string? CustomerKey,
         decimal Amount, decimal Back, decimal Kept, List<LineFact> Lines, int Claims, string Country = ReportBuckets.Turkey, decimal BackList = 0m,
-        bool RealCommission = false, decimal? EstimatedCommission = null, TrendyolSameDay SameDay = TrendyolSameDay.Unmarked);
+        bool RealCommission = false, decimal? EstimatedCommission = null, IReadOnlyList<TrendyolSameDay>? FeePackages = null)
+    {
+        // Each sale package's standing to Trendyol's platform service fee (TrendyolPlatformFee); one plain package when not told.
+        public IReadOnlyList<TrendyolSameDay> PackageFees => FeePackages ?? [TrendyolSameDay.Unmarked];
+    }
 
     internal sealed record CancelledFact(ReportOrderRow Order, string PlatformCode, DateOnly Day, decimal Quantity, string? Reason, decimal Amount = 0m);
 }

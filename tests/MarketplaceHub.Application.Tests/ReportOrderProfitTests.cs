@@ -41,6 +41,98 @@ public sealed class ReportOrderProfitTests
         Assert.Equal("SOLD", view.State);
     }
 
+    // The order (25 Oct 2026 23:46 Istanbul) marked "Bugün Kargoda" with its package P-1 handed over five minutes later.
+    private static ReportInput SameDay(ReportInput input, params ReportPackageRow[] packages)
+    {
+        var order = input.Orders[0];
+        return input with
+        {
+            OrderExtras = new Dictionary<Guid, ReportOrderExtra> { [order.Id] = new() { Id = order.Id, SameDaySnapshot = TrendyolPlatformFeeTests.Snapshot(order.OrderedAt.AddMinutes(5), package: "P-1") } },
+            Packages = packages
+        };
+    }
+
+    private static ReportFinance StatementRead(Guid store, params ReportFinanceRow[] rows) => new(rows, [], new HashSet<(Guid, string)>(),
+        new Dictionary<Guid, MarketplaceFinanceSyncState?> { [store] = new() { ConnectionId = store, CoveredThrough = new DateTimeOffset(2026, 10, 26, 0, 0, 0, TimeSpan.Zero) } },
+        new Dictionary<Guid, ReportCargoSample> { [store] = new(98.34m, 1) });
+
+    private static ReportFinanceRow Settlement(Guid store, string package) => new()
+    {
+        ConnectionId = store,
+        Source = TrendyolFinanceRequestContract.Settlements,
+        ExternalId = package,
+        RequestedType = "Sale",
+        Category = MarketplaceFinanceCategories.Sale,
+        OrderNumber = "11700000004",
+        ShipmentPackageId = package,
+        Credit = 232.96m,
+        CommissionAmount = 47.99m
+    };
+
+    [Fact]
+    public void A_same_day_order_takes_the_lower_fee_off_its_net_vat_and_profit_and_in_both_periods_totals()
+    {
+        var (store, order, line) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var plain = Input(store, order, line, 160m, StatementRead(store));
+        var input = SameDay(plain);
+
+        var view = Assert.Single(ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders));
+        decimal Cost(string key) => view.Costs.Single(cost => cost.Key == key).Amount!.Value;
+        // As the plain order above with 5.99 for 13.19: its VAT is 1.00 for 2.20, so the net VAT is 42.36 - 14.55 - 16.00 -
+        // 16.39 - 1.00 and the profit 7.20 less 1.20 higher.
+        Assert.Equal((5.99m, -5.58m, 106.95m), (Cost("serviceFee"), Cost("netVat"), view.Profit!.Value));
+
+        // The report's totals of the same order: the fee, and the VAT inside commission, cargo and fee.
+        static (decimal Fee, decimal ExpenseVat, decimal Net) Totals(ReportCostsView costs) =>
+            (costs.Lines.Single(cost => cost.Category == MarketplaceFinanceCategories.ServiceFee).Amount, costs.NetVat!.ExpenseVat, costs.NetVat.Net);
+        var expenseVat = MoneyRounding.Round((95.98m + 98.34m + 5.99m) / 6m);
+        var costs = ReportCosts.Build(input, ReportBuilder.Facts(input).Orders);
+        Assert.Equal((5.99m, expenseVat), (Totals(costs).Fee, Totals(costs).ExpenseVat));
+        var regular = Totals(ReportCosts.Build(plain, ReportBuilder.Facts(plain).Orders));
+        Assert.Equal((13.19m, 1.20m), (regular.Fee, regular.ExpenseVat - expenseVat));
+
+        // The same order in the period before.
+        var next = plain with { Period = new ReportPeriod(plain.Period.From.AddDays(1), plain.Period.To.AddDays(1), plain.Period.End, plain.Period.End.AddDays(1)), Orders = [], Lines = [] };
+        Assert.Equal(Totals(costs), Totals(ReportBuilder.Build(next, input, new Dictionary<Guid, decimal>()).PreviousAccount!.Costs));
+    }
+
+    [Fact]
+    public void A_cross_border_order_pays_the_regular_fee_whatever_its_mark_says()
+    {
+        foreach (var (storeFront, fee, source) in new[] { ("GR", 41.15m, "10,99 ₺ + KDV ve satışın %6'sı"), ("SA", 41.15m, "10,99 ₺ + KDV ve satışın %6'sı"), ("AZ", 38.95m, "10,99 ₺ (KDV'siz) ve satışın %6'sı") })
+        {
+            var (store, order, line) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            var input = SameDay(Input(store, order, line, 160m, Unsettled(store), storeFront));
+            var view = Assert.Single(ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders));
+            var cost = view.Costs.Single(cost => cost.Key == "serviceFee");
+            Assert.Equal((fee, source), (cost.Amount, cost.Source));
+        }
+    }
+
+    [Fact]
+    public void An_order_of_two_packages_pays_a_fee_for_each_as_the_payout_estimate_counts_it()
+    {
+        var (store, order, line) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        ReportPackageRow Package(string number, ShipmentPackageStatus status = ShipmentPackageStatus.Delivered) => new() { OrderId = order, Number = number, Status = status };
+        (decimal? Amount, string? Source) Fee(ReportInput input) =>
+            Assert.Single(ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders)).Costs.Where(cost => cost.Key == "serviceFee").Select(cost => (cost.Amount, cost.Source)).Single();
+
+        // Counted by the current packages before the sale is settled, and by the settled sale packages after it.
+        var plain = Input(store, order, line, 160m, StatementRead(store));
+        ReportPackageRow[] two = [Package("P-1"), Package("P-2"), Package("P-3", ShipmentPackageStatus.Cancelled)];
+        var settled = plain with { Finance = StatementRead(store, Settlement(store, "P-1"), Settlement(store, "P-1"), Settlement(store, "P-2")) };
+        foreach (var input in new[] { plain with { Packages = two }, settled })
+        {
+            Assert.Equal((26.38m, "2 paket, paket başına 10,99 ₺ + KDV"), Fee(input));
+            Assert.Equal(26.38m, ReportCosts.Build(input, ReportBuilder.Facts(input).Orders).Lines.Single(cost => cost.Category == MarketplaceFinanceCategories.ServiceFee).Amount);
+        }
+        // The mark is only its own package's; the other one's hand-over is not known.
+        foreach (var input in new[] { SameDay(plain, two), SameDay(settled) })
+            Assert.Equal((19.18m, "1 paket 4,99 ₺ + KDV, 1 paket 10,99 ₺ + KDV; kargo günü belli olmayan paket 10,99 ₺ + KDV sayıldı"), Fee(input));
+        // One package on both sides is one fee.
+        Assert.Equal(5.99m, Fee(SameDay(plain with { Finance = StatementRead(store, Settlement(store, "P-1")) }, Package("P-1"))).Amount);
+    }
+
     [Fact]
     public void An_order_with_an_unreadable_line_is_marked_its_profit_is_unknown_and_the_report_names_it()
     {

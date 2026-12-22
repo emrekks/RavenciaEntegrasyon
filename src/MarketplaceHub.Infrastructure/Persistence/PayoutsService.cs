@@ -164,12 +164,13 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Join(db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && connections.Contains(order.ConnectionId) && orderNumbers.Contains(order.OrderNumber)),
                 line => line.OrderId, order => order.Id, (line, order) => new { order.ConnectionId, order.OrderNumber, Barcode = line.Barcode!, line.VatRate })
             .ToListAsync(cancellationToken);
-        var sameDay = await TrendyolPlatformFee.SameDayOrdersAsync(db, tenantId, connections, orderNumbers, cancellationToken);
+        var sold = open.Where(x => x.Category == MarketplaceFinanceCategories.Sale).Select(x => x.OrderNumber!).Distinct().ToArray();
+        var feeMarks = await TrendyolPlatformFee.MarksAsync(db, tenantId, connections, sold, cancellationToken);
         return new(tariffs,
             billed.Where(x => !x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             billed.Where(x => x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             vat.GroupBy(x => (x.ConnectionId, x.OrderNumber, x.Barcode)).ToDictionary(group => group.Key, group => group.Max(x => x.VatRate)),
-            sameDay);
+            feeMarks);
     }
 
     public async Task<ServiceResult<PayoutLinesPage>> LinesAsync(Guid tenantId, PayoutQuery scope, PayoutLinesQuery query, CancellationToken cancellationToken)
@@ -331,11 +332,11 @@ internal sealed record PayoutRow
 }
 
 // What a Trendyol payout day's estimate needs beyond its records: the store's cargo tariff per parcel, the orders whose
-// shipment and return cargo is billed already, the VAT rate of each sold product (order, barcode) and the orders whose
-// package pays the lower "Bugün Kargoda" platform service fee (TrendyolPlatformFee: marked and handed over the same day).
+// shipment and return cargo is billed already, the VAT rate of each sold product (order, barcode) and the orders marked
+// "Bugün Kargoda", which decide the platform service fee (TrendyolPlatformFee).
 internal sealed record PayoutForecast(
     IReadOnlyDictionary<Guid, decimal> CargoTariff,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ShippingBilled,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ReturnBilled,
     IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber, string Barcode), decimal> VatRates,
-    IReadOnlySet<(Guid ConnectionId, string OrderNumber)>? SameDay = null);
+    IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber), TrendyolFeeMark>? FeeMarks = null);
