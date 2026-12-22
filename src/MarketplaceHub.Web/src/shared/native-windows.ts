@@ -20,9 +20,18 @@ export async function openPanelDocument(path: string, fileName: string): Promise
   else window.open(path, '_blank', 'noopener')
 }
 
+/** What hubFile puts before a path itself. */
+const apiRoot = '/api/v1'
+// The documents being fetched or shared now: a second tap on a slow export would start it, and its share sheet, twice.
+const savingPaths = new Set<string>()
+
 async function savePanelDocument(path: string, fallbackName: string, chosenName?: string | null) {
-  const file = await hubFile(path.replace(/^\/api\/v1(?=\/)/, ''))
-  await saveFile(file.blob, chosenName || file.fileName || fallbackName)
+  if (savingPaths.has(path)) return
+  savingPaths.add(path)
+  try {
+    const file = await hubFile(path.startsWith(`${apiRoot}/`) ? path.slice(apiRoot.length) : path)
+    await saveFile(file.blob, chosenName || file.fileName || fallbackName)
+  } finally { savingPaths.delete(path) }
 }
 
 /** Prints the current page: window.print() in a browser, the shell's print sheet in the app. Resolves true when printing was started. */
@@ -46,22 +55,23 @@ export async function printHtml(html: string): Promise<boolean> {
 }
 
 /**
- * In the app only: one capturing click listener that sends links where they belong. A link to a server file (/api, with or
+ * In the app only: one capturing click listener that sends links where they belong. A link to a server file (/api/v1, with or
  * without target or download) is saved; of the target="_blank" links, a panel page opens in place and another site in the
- * system browser. A link whose own click handler opens it inside the page carries data-opens-in-page and is left alone.
- * Returns its remover. In a browser it installs nothing.
+ * system browser. Left alone: a link whose own click handler opens it inside the page (data-opens-in-page), one inside text
+ * being edited (RichTextEditor) and any other address under /api/. Returns its remover. In a browser it installs nothing.
  */
 export function installNativeLinkHandling(navigate: (path: string) => void): () => void {
   if (!isNativeApp()) return () => undefined
   const follow = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
-    if (!link || !/^https?:$/.test(link.protocol) || link.hasAttribute('data-opens-in-page')) return
+    if (!link || !/^https?:$/.test(link.protocol) || link.hasAttribute('data-opens-in-page') || link.isContentEditable) return
     const path = link.pathname + link.search
-    const serverFile = link.origin === window.location.origin && link.pathname.startsWith('/api/')
-    if (!serverFile && link.target !== '_blank') return
+    const ownSite = link.origin === window.location.origin
+    const serverFile = ownSite && link.pathname.startsWith(`${apiRoot}/`)
+    if (!serverFile && (link.target !== '_blank' || ownSite && link.pathname.startsWith('/api/'))) return
     event.preventDefault()
     if (serverFile) void savePanelDocument(path, link.pathname.split('/').pop()!, link.getAttribute('download')).catch(reportNativeFailure)
-    else if (link.origin === window.location.origin) navigate(path + link.hash)
+    else if (ownSite) navigate(path + link.hash)
     else openExternal(link.href)
   }
   // Capturing: some links stop their click from bubbling. On the root element, not the document: a tap that only closes an

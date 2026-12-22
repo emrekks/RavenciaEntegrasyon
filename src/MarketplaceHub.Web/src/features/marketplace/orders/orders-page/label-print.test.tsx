@@ -57,6 +57,21 @@ describe.each(['single', 'batch'] as const)('Yazdır in the %s label window', na
     await waitFor(() => recordShippingLabelsPrinted.mock.calls.length === 1)
     expect(pagePrint).not.toHaveBeenCalled()
   })
+  it('does nothing on a second press while the print sheet is opening', async () => {
+    let opened!: () => void
+    shellPrint.mockImplementationOnce(() => new Promise<undefined>(resolve => { opened = () => resolve(undefined) }))
+    stubShell({ print: shellPrint, printHtml: shellPrint })
+    await pressPrint(name)
+    await act(async () => { byText<HTMLButtonElement>(document.body, 'button.rr-primary', 'Yazdır').click() })
+    expect(shellPrint).toHaveBeenCalledOnce()
+    expect(document.body.textContent).not.toContain(failure)
+    await act(async () => { opened() })
+    await waitFor(() => recordShippingLabelsPrinted.mock.calls.length > 0)
+    expect(recordShippingLabelsPrinted).toHaveBeenCalledOnce()
+    expect(document.body.textContent).not.toContain(failure)
+    await act(async () => { byText<HTMLButtonElement>(document.body, 'button.rr-primary', 'Yazdır').click() })
+    expect(shellPrint).toHaveBeenCalledTimes(2)
+  })
   it('records nothing and says so when the app could not print', async () => {
     shellPrint.mockRejectedValueOnce(new Error('no printer'))
     stubShell({ print: shellPrint, printHtml: shellPrint })

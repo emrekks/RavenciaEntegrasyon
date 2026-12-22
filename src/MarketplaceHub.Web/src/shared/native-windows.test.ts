@@ -159,11 +159,49 @@ describe('the link handler of the app', () => {
   it.each([
     ['a link inside the panel', '<a href="/orders"><b>x</b></a>'],
     ['a mail address', '<a target="_blank" href="mailto:a@example.com"><b>x</b></a>'],
+    ['a server address outside /api/v1', '<a href="/api/other/x"><b>x</b></a>'],
+    ['a server address outside /api/v1 for a new tab', '<a target="_blank" href="/api/other/x"><b>x</b></a>'],
     ['a link the page opens itself', '<a target="_blank" data-opens-in-page href="/api/v1/files/x/content"><b>x</b></a>'],
     ['a button', '<button><b>x</b></button>']
   ])('leaves %s alone', (_case, html) => {
     expect(click(html)).toBe(false)
     for (const spy of [navigate, open, server]) expect(spy).not.toHaveBeenCalled()
+  })
+  it('leaves alone a link inside text being edited (the product description)', () => {
+    // jsdom has no isContentEditable: the inherited value is stated here.
+    const editable = vi.fn(() => true)
+    Object.defineProperty(HTMLElement.prototype, 'isContentEditable', { configurable: true, get: editable })
+    try {
+      expect(click(`<div contenteditable="true"><a target="_blank" href="${secretLink}"><b>x</b></a></div>`)).toBe(false)
+      expect(click(`<div contenteditable="true"><a href="${documentPath}"><b>x</b></a></div>`)).toBe(false)
+    } finally { Reflect.deleteProperty(HTMLElement.prototype, 'isContentEditable') }
+    for (const spy of [navigate, open, server]) expect(spy).not.toHaveBeenCalled()
+  })
+  it('ignores a second tap on a document still being fetched or shared, and takes the next one', async () => {
+    const link = `<a href="${documentPath}"><b>x</b></a>`
+    let respond!: (response: Response) => void
+    let closeSheet!: () => void
+    server.mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+    share.mockImplementationOnce(() => new Promise(resolve => { closeSheet = () => resolve({}) }))
+    click(link)
+    expect(click(link)).toBe(true)
+    expect(server).toHaveBeenCalledOnce()
+    respond(new Response('%PDF'))
+    await vi.waitFor(() => expect(share).toHaveBeenCalledOnce())
+    click(link)
+    expect(server).toHaveBeenCalledOnce()
+    closeSheet()
+    await vi.waitFor(() => { click(link); expect(server).toHaveBeenCalledTimes(2) })
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2))
+  })
+  it('takes a document again after it failed', async () => {
+    const told = vi.fn()
+    removers.push(subscribeNativeFailures(told))
+    server.mockRejectedValueOnce(new TypeError('Load failed'))
+    click(`<a href="${documentPath}"><b>x</b></a>`)
+    await vi.waitFor(() => expect(told).toHaveBeenCalledOnce())
+    click(`<a href="${documentPath}"><b>x</b></a>`)
+    await vi.waitFor(() => expect(share).toHaveBeenCalledOnce())
   })
   it('leaves alone the tap that only closes an open menu (useDismissable swallows it on the document)', () => {
     const swallow = (event: Event) => { event.stopPropagation(); event.preventDefault() }
@@ -172,7 +210,6 @@ describe('the link handler of the app', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
   it('still sees a click the page stops from bubbling', () => {
-    document.addEventListener('click', () => undefined)
     document.body.addEventListener('click', event => event.stopPropagation(), { once: true })
     click('<a target="_blank" href="/orders"><b>x</b></a>')
     expect(navigate).toHaveBeenCalledOnce()

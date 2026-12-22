@@ -685,6 +685,19 @@ describe('SystemSettingsPage', () => {
     } finally { Object.assign(offsiteView, saved); vi.stubGlobal('Capacitor', undefined) }
   })
 
+  it('names the reconnect button in the invalid-authorization warning only where the button is', async () => {
+    const saved = { ...offsiteView }
+    const warning = () => container.querySelector('.ss-ob-status [role="alert"]')?.textContent
+    Object.assign(offsiteView, { authorizationInvalid: true })
+    try {
+      await renderPage('/settings?tab=offsite')
+      expect(warning()).toBe('Google yetkisi geçersiz; yedek gönderilmiyor.  “Google ile Yeniden Bağlan”a basın.')
+      vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
+      await renderPage('/settings?tab=offsite')
+      expect(warning()).toBe('Google yetkisi geçersiz; yedek gönderilmiyor.  Yeniden Bağlan: Bu adım bilgisayardaki tarayıcıdan yapılır.')
+    } finally { Object.assign(offsiteView, saved); vi.stubGlobal('Capacitor', undefined) }
+  })
+
   it('asks the worker for a copy now', async () => {
     await renderPage('/settings?tab=offsite')
     click(button('Şimdi Gönder'))

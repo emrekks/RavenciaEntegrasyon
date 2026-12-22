@@ -256,7 +256,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
         {setupDone ? <>
           <section className="ss-ob-status" aria-label="Yedek Durumu">
             <div className="ss-ob-state"><span className="ss-tile"><SettingsIcon name="cloud" /></span><span className={`ss-tag is-lg${state.tone === 'done' ? ' is-ink' : ''}`}><SettingsGlyph state={state.tone} />{state.label}</span><span className="ss-ob-account"><span className="ss-ob-mail" title={saved.account ?? undefined}>{saved.account ?? 'Google hesabı'}</span>{saved.connectedAt ? <span className="ss-ob-since"><span className="ss-ob-dot">, </span>bağlandı {formatSettingsDate(saved.connectedAt)}</span> : null}</span></div>
-            {saved.authorizationInvalid && <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span><b>Google yetkisi geçersiz; yedek gönderilmiyor.</b> {saved.authorizationError ?? ''} “Google ile Yeniden Bağlan”a basın.</span></div>}
+            {saved.authorizationInvalid && <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span><b>Google yetkisi geçersiz; yedek gönderilmiyor.</b> {saved.authorizationError ?? ''} {isNativeApp() ? `Yeniden Bağlan: ${consentInAppNote}` : '“Google ile Yeniden Bağlan”a basın.'}</span></div>}
             {factsList}
             {saved.lastError && saved.consecutiveFailures > 0 && <div className="ss-callout is-danger"><SettingsIcon name="alert" /><span><b>Son hata{saved.lastErrorAt ? ` (${formatSettingsDate(saved.lastErrorAt)})` : ''}:</b> {saved.lastError}{saved.consecutiveFailures > 1 ? `, ${saved.consecutiveFailures} deneme` : ''}</span></div>}
             <div className="ss-alert-row">
