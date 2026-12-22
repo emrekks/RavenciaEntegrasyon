@@ -68,4 +68,16 @@ public sealed class PushContractsTests
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code != "ORDER_QUARANTINE", kind.DefaultOn));
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code == "ORDER_QUARANTINE", kind.ElevatedOnly));
     }
+
+    // A request that ends up in a log line or an exception names no secret.
+    [Fact]
+    public void ARequestWithASecretPrintsNone()
+    {
+        var token = new string('a', 64);
+        foreach (var printed in new[] { new PushApnsRequest("ABCDE12345", "TEAM567890", "SECRET").ToString(), new PushDeviceRequest(token, "PRODUCTION").ToString(), new LogoutRequest(token).ToString() })
+        {
+            Assert.DoesNotContain("SECRET", printed, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, printed, StringComparison.Ordinal);
+        }
+    }
 }

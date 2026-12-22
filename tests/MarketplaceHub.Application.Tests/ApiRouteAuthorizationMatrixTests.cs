@@ -547,6 +547,17 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         Assert.True(open.Count == 0, "Writes open to READONLY:\n" + string.Join("\n", open));
     }
 
+    // The exception is those three routes, not what lies around them.
+    [Theory]
+    [InlineData("POST", "/api/v1/notifications/push/kinds")]
+    [InlineData("DELETE", "/api/v1/notifications/push/device")]
+    [InlineData("PUT", "/api/v1/notifications/push/device/remove")]
+    [InlineData("PUT", "/api/v1/notifications/push/device/other")]
+    [InlineData("POST", "/api/v1/notifications/push/device/remove/other")]
+    [InlineData("PUT", "/api/v1/notifications/push/kinds/other")]
+    public void AWriteNextToTheOwnPushRoutesIsNotOpenToReadOnly(string method, string path) =>
+        Assert.DoesNotContain("READONLY", RoleAuthorizationMiddleware.RolesFor(method, path) ?? new HashSet<string> { "READONLY" });
+
     // The gate lets every GET that is open to all roles through without a session; each such endpoint must
     // then refuse a caller without a tenant before it reads anything (the test host has no database).
     [Fact]

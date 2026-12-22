@@ -250,6 +250,112 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.True(await Registered(there));
     }
 
+    [PostgreSqlFact]
+    public async Task AfterAPasswordChangeTheOtherSessionCannotRegisterItsPhoneAgain()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        var (lost, lostCsrf) = await SignIn(user);
+        using var _ = client;
+        using var __ = lost;
+        await NoContent(await Send(lost, HttpMethod.Put, "/device", lostCsrf, Device(here)));
+        using (var changed = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword })))
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        await AssertRefused(lost, lostCsrf, here);
+        Assert.False(await Registered(here));
+        Assert.False(await Registered(there));
+    }
+
+    // The client goes away while the other sessions are being ended (held here by a lock): the rest still happens, so the lost phone
+    // neither keeps its registration nor a session to make a new one with.
+    [PostgreSqlFact]
+    public async Task APasswordChangeWhoseClientDisconnectsStillEndsTheSessionsAndRemovesThePhones()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        var (lost, lostCsrf) = await SignIn(user);
+        using var _ = client;
+        using var __ = lost;
+        var kept = await FirstSessionOf(user.Id);
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await using var held = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_sessions WHERE "UserId" = {user.Id} AND "Id" <> {kept} FOR UPDATE""");
+            using var gone = new CancellationTokenSource();
+            var change = client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword }), gone.Token);
+            await UntilARequestWaits();
+            await gone.CancelAsync();
+            await Task.Delay(300);
+            // The test server returns the abandoned call only when the request is over, so the row is released first.
+            await held.RollbackAsync();
+            await change.ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+        for (var until = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < until && (await Registered(here) || await Registered(there));) await Task.Delay(50);
+        Assert.False(await Registered(here));
+        Assert.False(await Registered(there));
+        await AssertRefused(lost, lostCsrf, here);
+        Assert.False(await Registered(here));
+    }
+
+    // The registration passed the sign-in check while its session was still live; the session ends before it is stored.
+    [PostgreSqlFact]
+    public async Task ARegistrationInFlightWhenItsSessionIsRevokedIsRefused()
+    {
+        var user = await NewUser(MembershipRole.ReadOnly);
+        var (client, csrf) = await SignIn(user);
+        using var _ = client;
+        // The session's last-seen time is written here, not by the request under test.
+        await Json(await client.GetAsync(Push), HttpStatusCode.OK);
+        var token = PushDevicePostgreSqlTests.NewToken();
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var revoking = await db.Database.BeginTransactionAsync();
+        await db.UserSessions.Where(x => x.UserId == user.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.State, SessionState.Revoked));
+        var registration = Send(client, HttpMethod.Put, "/device", csrf, Device(token));
+        await UntilARequestWaits();
+        await revoking.CommitAsync();
+        using var refused = await registration;
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.False(await Registered(token));
+    }
+
+    [PostgreSqlFact]
+    public async Task TwoRemovalsOfTheApnsKeyAtOnceBothSucceedAndLeaveOneAuditRow()
+    {
+        var owner = await NewUser(MembershipRole.Owner);
+        var (client, csrf) = await SignIn(owner);
+        using var _ = client;
+        for (var round = 1; round <= 10; round++)
+        {
+            await Json(await Send(client, HttpMethod.Put, "/apns", csrf, new { keyId = "ABCDE12345", teamId = "TEAM567890", privateKey = PushApnsStorePostgreSqlTests.NewKey() }), HttpStatusCode.OK);
+            foreach (var answer in await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Send(client, HttpMethod.Delete, "/apns", csrf)))) await NoContent(answer);
+            await InScope(async db => Assert.Equal(round, await db.AuditLogs.CountAsync(x => x.ActorUserId == owner.Id && x.Action == "PUSH_APNS_KEY_REMOVED")));
+        }
+    }
+
+    private static async Task AssertRefused(HttpClient client, string csrf, string token)
+    {
+        using var refused = await Send(client, HttpMethod.Put, "/device", csrf, Device(token));
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+    }
+
+    // Until a statement of the application waits for a row this test holds.
+    private async Task UntilARequestWaits()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        for (var until = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < until; await Task.Delay(25))
+            if ((await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_locks WHERE NOT granted""").ToListAsync())[0] > 0) return;
+        Assert.Fail("No request waited for the held row.");
+    }
+
+    private async Task<Guid> FirstSessionOf(Guid user)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserSessions.Where(x => x.UserId == user).OrderBy(x => x.IssuedAt).Select(x => x.Id).FirstAsync();
+    }
+
     private static object Device(string token) => new { token, environment = "PRODUCTION" };
 
     private static Task<HttpResponseMessage> Send(HttpClient client, HttpMethod method, string path, string? csrf, object? body = null) =>

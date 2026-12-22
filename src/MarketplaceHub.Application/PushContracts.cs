@@ -54,8 +54,20 @@ public static class PushDeviceTokens
 public sealed record PushSettingsView(bool Configured, int DeviceCount, IReadOnlyList<PushKindView> Kinds, string? ApnsKeyId);
 public sealed record PushKindView(string Kind, string Label, bool Enabled);
 public sealed record PushKindsRequest(IReadOnlyDictionary<string, bool> Kinds);
-public sealed record PushDeviceRequest(string Token, string Environment);
+public sealed record PushDeviceRequest(string Token, string Environment)
+{
+    // Never the secret: a request can end up in a log line.
+    public override string ToString() => $"PushDeviceRequest {{ Environment = {Environment} }}";
+}
 /// <summary>PrivateKey: the text of Apple's .p8 file (a PKCS#8 P-256 key in PEM).</summary>
-public sealed record PushApnsRequest(string KeyId, string TeamId, string PrivateKey);
+public sealed record PushApnsRequest(string KeyId, string TeamId, string PrivateKey)
+{
+    // Never the secret: a request can end up in a log line.
+    public override string ToString() => $"PushApnsRequest {{ KeyId = {KeyId} }}";
+}
 /// <summary>DeviceToken: the phone that signs out; its push registration goes with the session.</summary>
-public sealed record LogoutRequest(string? DeviceToken);
+public sealed record LogoutRequest(string? DeviceToken)
+{
+    // Never the secret: a request can end up in a log line.
+    public override string ToString() => $"LogoutRequest {{ HasDeviceToken = {DeviceToken is not null} }}";
+}

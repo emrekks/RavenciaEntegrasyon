@@ -116,19 +116,25 @@ public static class AuthEndpoints
         return Results.Ok(new { state = SessionStateWire(state) });
     }
 
-    // The app names its phone, whose push registration goes in the same save. It also signs out without a live session (an expired
-    // one, a refused sign-in), so the phone is found by its token: whoever holds it is the phone. An unreadable token is ignored.
+    // The app names its phone, whose push registration goes in one transaction with the session: the session first, so a registration
+    // still under way is refused or removed (PushSettingsService.RegisterDeviceAsync). The app also signs out without a live session (an
+    // expired one, a refused sign-in), so the phone is found by its token: whoever holds it is the phone. An unreadable token is
+    // ignored, and without a phone and a session signing out needs no database.
     private static async Task<IResult> LogoutAsync(LogoutRequest? request, HttpContext context, AppDbContext db, TimeProvider time)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
-        if (PushDeviceTokens.Normalize(request?.DeviceToken) is { } deviceToken) await PushDeviceStore.RemoveByTokenAsync(db, deviceToken, context.RequestAborted);
+        var deviceToken = PushDeviceTokens.Normalize(request?.DeviceToken);
+        await using var transaction = deviceToken is null ? null : await db.Database.BeginTransactionAsync(context.RequestAborted);
         if (CurrentSession(context) is { } session)
         {
             session.State = SessionState.Revoked; session.RevokedAt = time.GetUtcNow();
             AuthAudit.Record(db, context, AuthAudit.SessionRevoked, session.UserId, session.TenantId, "logout", session.RevokedAt.Value, session.Id);
             await db.SaveChangesAsync(context.RequestAborted);
         }
-        await transaction.CommitAsync(context.RequestAborted);
+        if (deviceToken is not null && transaction is not null)
+        {
+            await PushDeviceStore.RemoveByTokenAsync(db, deviceToken, context.RequestAborted);
+            await transaction.CommitAsync(context.RequestAborted);
+        }
         context.Response.Cookies.Delete(SessionAuthMiddleware.CookieName(context), new CookieOptions { Secure = SecureCookie(context), Path = "/" });
         return Results.NoContent();
     }
@@ -156,41 +162,43 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(context.RequestAborted);
             return Problem("PASSWORD_POLICY_FAILED", "Yeni parola 15-64 karakter olmalı; yaygın bir parola, tekrar eden ya da ardışık karakterler, adınız veya e-postanız ve mevcut parolanız olmamalıdır.", 400);
         }
-        IdentityResult result;
-        await using (var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted))
-        {
-            result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
-            // A changed password is the answer to a lost phone: the user's phones stop with it, in every workspace.
-            if (result.Succeeded) await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, context.RequestAborted);
-            await transaction.CommitAsync(context.RequestAborted);
-        }
+        var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
             AuthAudit.Record(db, context, AuthAudit.PasswordChangeFailed, user.Id, session.TenantId, string.Join(',', result.Errors.Select(x => x.Code)), time.GetUtcNow(), session.Id);
             await db.SaveChangesAsync(context.RequestAborted);
             return ApiProblems.Of(context, new("PASSWORD_CHANGE_FAILED", "Parola değiştirilemedi; yeni parola büyük ve küçük harf, rakam ve simge içermelidir.", 400, result.Errors.ToDictionary(x => x.Code, x => new[] { x.Description })));
         }
+        // A changed password is the answer to a lost phone: its session ends and then its push registration goes, in every workspace, in
+        // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The password is already saved, so
+        // from here on nothing stops when the client disconnects.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
         user.ForcePasswordChange = false; user.SessionVersion++;
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
-                context.RequestAborted);
-        var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
+                CancellationToken.None);
+        var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, CancellationToken.None);
         // With an authenticator the second factor was asked before the change (see LoginAsync); a session
         // that has not passed it on record (opened before that order) still has to.
         // The session's own record, by the session's id: written before a workspace was chosen or under the one the session had then.
         var secondFactorPassed = security.TotpState != TotpState.Enabled || await db.AuditLogs.AcrossTenants("AuditLog@AuthEndpoints.ChangePasswordAsync").AsNoTracking()
-            .AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted);
+            .AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), CancellationToken.None);
         session.SessionVersion = user.SessionVersion; session.State = secondFactorPassed ? SessionState.Active : SessionState.MfaChallenge;
         if (secondFactorPassed) await PasswordCheck.RegisterSuccessAsync(context, users, user);
         if (session.TenantId is null)
         {
-            var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(context.RequestAborted);
-            if (membership is null) return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
+            var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None);
+            if (membership is null)
+            {
+                await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, CancellationToken.None);
+                return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
+            }
             session.TenantId = membership.TenantId;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
-        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw); await db.SaveChangesAsync(context.RequestAborted); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
+        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw); await db.SaveChangesAsync(CancellationToken.None);
+        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, CancellationToken.None);
+        SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
 

@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Who asks: the kinds offered depend on Elevated (owner or administrator), the APNs Key ID is shown to the owner only.
-public sealed record PushCaller(Guid TenantId, Guid UserId, bool Elevated, bool Owner);
+// SessionId: the session the request came with, which a registration depends on.
+public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated, bool Owner);
 
 // Phone notifications as the panel sets them (PushEndpoints): a person's kind switches and phones, and the tenant's APNs key.
 public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, TimeProvider timeProvider)
@@ -33,10 +34,18 @@ public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, Tim
         return null;
     }
 
+    // The caller's session is locked first and must still be live: whatever ends sessions and then removes phones (a changed password, a
+    // disabled membership, signing out) either waits for this registration and removes it, or comes first and it is refused.
     public async Task<ServiceError?> RegisterDeviceAsync(PushCaller caller, PushDeviceRequest request, CancellationToken cancellationToken)
     {
         if (Valid(request) is not { } token) return DeviceInvalid;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var live = await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM iam.user_sessions
+            WHERE "Id" = {caller.SessionId} AND "UserId" = {caller.UserId} AND "TenantId" = {caller.TenantId} AND "State" = 'ACTIVE'
+            FOR SHARE
+            """).ToListAsync(cancellationToken);
+        if (live.Count == 0) return new("AUTHENTICATION_REQUIRED", "Oturumunuz sona erdi; yeniden giriş yapın.", 401);
         await PushDeviceStore.RegisterAsync(db, caller.TenantId, caller.UserId, token, request.Environment, timeProvider.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return null;

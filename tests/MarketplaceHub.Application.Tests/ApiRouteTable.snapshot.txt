@@ -6,7 +6,7 @@ GET    /api/v1/auth/invitations/ | gate=Open | sameOrigin=no | anon=401 AUTHENTI
 POST   /api/v1/auth/invitations/{id:guid}/accept | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/invitations/{id:guid}/decline | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/login | gate=Open | sameOrigin=no | anon=400 INVALID_REQUEST | owner=400 INVALID_REQUEST | ownerIfMatch=400 INVALID_REQUEST
-POST   /api/v1/auth/logout | gate=Open | sameOrigin=no | anon=500 INTERNAL_ERROR | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+POST   /api/v1/auth/logout | gate=Open | sameOrigin=no | anon=204 | owner=204 | ownerIfMatch=204
 GET    /api/v1/auth/me | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | cross=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/mfa/challenge | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED
 POST   /api/v1/auth/mfa/confirm | gate=Open | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=401 AUTHENTICATION_REQUIRED | ownerIfMatch=401 AUTHENTICATION_REQUIRED

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Api.Settings;
@@ -51,25 +52,21 @@ public static class PushEndpoints
                 ? Problem(http, error)
                 : Results.Ok(await service.GetAsync(caller, http.RequestAborted));
         }
-        catch (DbUpdateException exception) when (IsRace(exception)) { return Raced(http); }
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception))
+        {
+            return Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
+        }
     }
 
     private static async Task<IResult> RemoveApnsAsync(HttpContext http, PushSettingsService service)
     {
         if (Caller(http) is not { } caller) return Unauthorized(http);
-        try
-        {
-            await service.RemoveApnsAsync(caller, http.TraceIdentifier, http.RequestAborted);
-            return Results.NoContent();
-        }
-        catch (DbUpdateException exception) when (IsRace(exception)) { return Raced(http); }
+        await service.RemoveApnsAsync(caller, http.TraceIdentifier, http.RequestAborted);
+        return Results.NoContent();
     }
 
-    private static bool IsRace(DbUpdateException exception) => exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception);
-
-    private static IResult Raced(HttpContext http) => Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
-
     private static PushCaller? Caller(HttpContext http) => Tenant(http) is { } tenant
-        ? new(tenant.TenantId, tenant.UserId, RoleAuthorizationMiddleware.IsElevated(tenant.Role), string.Equals(tenant.Role, "OWNER", StringComparison.OrdinalIgnoreCase))
+        ? new(tenant.TenantId, tenant.UserId, Guid.TryParse(http.User.FindFirstValue("session_id"), out var session) ? session : Guid.Empty,
+            RoleAuthorizationMiddleware.IsElevated(tenant.Role), string.Equals(tenant.Role, "OWNER", StringComparison.OrdinalIgnoreCase))
         : null;
 }
