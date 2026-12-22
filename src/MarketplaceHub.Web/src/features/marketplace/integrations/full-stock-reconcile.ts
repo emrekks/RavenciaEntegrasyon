@@ -301,6 +301,10 @@ export function phaseText(run: Pick<FullStockRun, 'status' | 'processed' | 'plan
 
 const maybe = (value?: number | null) => value == null ? '—' : count(value)
 
+/** Refused values the check did not send again; only when there are any. */
+const refusedHeldFigure = (nightly: FullStockNightly) =>
+  (nightly.refusedHeld ?? 0) > 0 ? [{ label: 'Reddedilen Bekliyor', value: maybe(nightly.refusedHeld), tone: 'warn' as const }] : []
+
 /** The summary of a SHADOW or DIFF run: read, same, different (stock / price), sent, closed, not closed, unknown, held. */
 export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly: FullStockNightly): Array<{ label: string; value: string; tone?: 'warn' }> {
   return [
@@ -316,6 +320,7 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
     // Of the prices the run held (first-ever or the guard), those the read found different on the marketplace (§4.3 PRICE_HELD_*).
     { label: 'Fiyatı Farklı Olup Tutulan', value: maybe(nightly.heldPriceDiff) },
     { label: 'Kanıtlanamadı', value: maybe(nightly.notProven), tone: (nightly.notProven ?? 0) > 0 ? 'warn' : undefined },
+    ...refusedHeldFigure(nightly),
     // SHADOW's gate figure (A3): planned offers DIFF would leave out, and of them those the full send changed (must be 0).
     ...(run.mode === 'SHADOW' && nightly.missedByDiff != null ? [{ label: 'Fark Dışı / Kaçak', value: `${maybe(nightly.outsideDiff)} / ${count(nightly.missedByDiff)}`, tone: nightly.missedByDiff > 0 ? 'warn' as const : undefined }] : [])
   ]
@@ -337,7 +342,7 @@ export function hourlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly:
     { label: 'Yolda', value: maybe(nightly.inFlight) },
     { label: 'Pazaryeri Farklı Gösteriyor', value: maybe(nightly.damped), tone: (nightly.damped ?? 0) > 0 ? 'warn' : undefined },
     { label: 'Okunamadı', value: maybe(nightly.unreadableHeld) },
-    ...((nightly.refusedHeld ?? 0) > 0 ? [{ label: 'Reddedilen Bekliyor', value: maybe(nightly.refusedHeld), tone: 'warn' as const }] : [])
+    ...refusedHeldFigure(nightly)
   ]
 }
 

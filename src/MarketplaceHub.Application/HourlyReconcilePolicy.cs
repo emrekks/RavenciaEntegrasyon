@@ -32,8 +32,8 @@ public static class HourlyDecisions
     public const string Damped = "HOURLY_DAMPED";
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
-    // The marketplace itself refused the variant's last send (RefusedSendPolicy) in a run that ended after pausing, and sending
-    // now would repeat it: held for a day, unless it lowers the stock; a changed value, or the day's deep run, sends it.
+    // The marketplace itself refused the variant's last send and sending now would repeat it (RefusedSendPolicy.RefusedBefore):
+    // held for a day, unless it lowers the stock; a changed value goes. The scheduled deep run's lines carry it too.
     public const string RefusedHeld = "HOURLY_REFUSED_HELD";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";
@@ -51,7 +51,7 @@ public static class HourlyDecisions
         InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
         Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
-        RefusedHeld => "Reddedildi: aynı değer saatlik turda yeniden gönderilmez",
+        RefusedHeld => "Reddedildi: aynı değer 24 saat yeniden gönderilmez",
         WouldSend => "Gölge: gönderilirdi",
         BreakerHeld => "Tur durduruldu: gönderilmedi",
         _ => code

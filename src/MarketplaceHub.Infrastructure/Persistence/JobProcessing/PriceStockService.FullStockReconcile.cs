@@ -184,7 +184,7 @@ internal sealed partial class PriceStockService
         var (judged, refused) = (sent - repeated, rejected - repeated);
         if (FullStockReconcilePolicy.Paces(judged == 0 ? 0 : (refused + unknown) / (double)judged, judged, FullStockReconcileRuns.PauseShare(configuration)))
             return StageOutcome.Stop(await FullStockReconcileRuns.PauseAsync(db, run, connection, FullStockReconcilePolicy.RefusalPauseReason(judged, refused, unknown, repeated), now, cancellationToken,
-                FullStockReconcilePolicy.PausedMessage(judged, refused + unknown)));
+                FullStockReconcilePolicy.PausedMessage(judged, refused + unknown, repeated)));
         return StageOutcome.Continue();
     }
 

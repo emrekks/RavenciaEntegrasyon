@@ -442,7 +442,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
-        // Devam Et makes the run the owner's: a run with paused time is one he resumed, and the sweep never ends it (ResumedByOwner).
+        // Devam Et makes a deep run the owner's: one with paused time is one he resumed, and the sweep never ends it (ResumedByOwner).
         run.PausedSeconds += (int)Math.Max(1, (now - (run.PausedAt ?? now)).TotalSeconds);
         run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.BumpVersion();
         // Plan §1.2: Devam Et in READ starts a new read (the stopped one is stale) with a fresh deadline.

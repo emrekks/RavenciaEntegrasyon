@@ -71,6 +71,24 @@ public sealed class ReconcileStallPolicyTests
         Assert.False(RefusedSendPolicy.SameValues(Sent(5, 500, 600), false, true, 5, 500, null));
     }
 
+    // The hold reads a full check's own send; a held value stays as open as the refusal it repeats.
+    [Fact]
+    public void AHeldRefusal_IsAFullChecksOwn_AndCountsAsOpen()
+    {
+        Assert.True(RefusedSendPolicy.RefusedBefore(PriceStockSendTriggers.FullReconcile, Sent(5, 500, 600), true, false, 5, 500, 600));
+        Assert.False(RefusedSendPolicy.RefusedBefore(PriceStockSendTriggers.PriceEdit, Sent(5, 500, 600), true, false, 5, 500, 600));
+        Assert.False(RefusedSendPolicy.RefusedBefore(PriceStockSendTriggers.FullReconcile, Sent(5, 500, 600, "INTERNAL_ERROR"), true, false, 5, 500, 600));
+        Assert.True(NightlyReconcileOutcomes.CountsAsProblem(HourlyDecisions.RefusedHeld, NightlyReadKinds.Different, 2));
+        Assert.Equal(("OPEN", HourlyDecisions.Label(HourlyDecisions.RefusedHeld)), (NightlyReconcileOutcomes.Kind(HourlyDecisions.RefusedHeld), NightlyReconcileOutcomes.Label(HourlyDecisions.RefusedHeld)));
+    }
+
+    [Fact]
+    public void ThePausedBell_SaysWhatItLeftOut()
+    {
+        Assert.Contains("6 tanesi reddedildi ya da sonucu belirsiz kaldı (yinelenen 30 ret sayılmadı); nedenleri", FullStockReconcilePolicy.PausedMessage(6, 6, 30), StringComparison.Ordinal);
+        Assert.DoesNotContain("yinelenen", FullStockReconcilePolicy.PausedMessage(6, 6), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ARefusalRepeats_OnlyWithTheSameCodeValuesAndReason()
     {

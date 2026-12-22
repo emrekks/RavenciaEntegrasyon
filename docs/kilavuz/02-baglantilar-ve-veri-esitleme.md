@@ -539,14 +539,17 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
   çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar
   (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez. Sahibin başlattığı ya da
-  Durdur ile durdurduğu derin çalışma ile Devam Et dediği her çalışma onu bekler; o sürede kontroller atlanır. **Eksik Bitti** bitmiş bir
+  Durdur ile durdurduğu ya da Devam Et dediği derin çalışma onu bekler; o sürede kontroller atlanır. Saatlik tur, Devam Et denmiş olsa da
+  duraklı ya da sürüyor halde aynı sürenin sonunda kapanır. **Eksik Bitti** bitmiş bir
   çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`).
 - **Reddedilen değer** (22 Ara 2026): yalnız pazaryerinin o satıra verdiği, bilinen ret sayılır (ürün ya da barkod bulunamadı, ürün satışa
   kapatılmış); reddedilen Trendyol fiyatı, gönderilmeyen ya da yarıda kalan satır, istek hatası ve 15 dakika tekrar reddi sayılmaz
-  (`RefusedSendPolicy.cs` › `IsExplicit`). Duraklayıp biten çalışmada böyle reddedilen teklif, farklı görünen alanları o istekte gitmiş ve
-  paneldeki değerleri değişmemişse 24 saat saatlik turda tutulur; tur özetinde "N reddedilen bekliyor" yazar. **Stoğu düşüren gönderim hiç
-  tutulmaz**: panel stoğu 0 ya da pazaryerindekinden azsa her saat yeniden gider. Aynı değerlerle, aynı nedenle yinelenen ret çalışmayı bir daha
-  duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Böyle yinelenen ret **bir kez haber verilir**:
+  (`RefusedSendPolicy.cs` › `IsExplicit`). Kontrolün son gönderimi böyle reddedilen teklif, farklı görünen alanları o istekte gitmiş ve
+  paneldeki değerleri değişmemişse 24 saat yeniden gönderilmez; çalışmanın nasıl bittiği önemli değildir. Saatlik tur da zamanlanmış **Yalnız Farkı
+  Gönder** gecesi de tutar; özette "N reddedilen bekliyor" yazar, gecenin tutulan farkları kapanmamış sayılır (`KnownRefusals.cs` › `HeldFromPlanAsync`).
+  **Stoğu düşüren gönderim hiç tutulmaz**: panel stoğu 0 ya da pazaryerindekinden azsa her saat ve her gece yeniden gider; gece, pazaryeri stoğu
+  okunamayan teklif de gider. Tam Gönderim, Gölge, okuması başarısız olup tam gönderime dönen gece, PttAVM ve sahibin başlattığı
+  çalışma tutmaz. Aynı değerlerle, aynı nedenle yinelenen ret çalışmayı bir daha duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Böyle yinelenen ret **bir kez haber verilir**:
   zamanlanmış çalışma yalnız bunlarla eksik biterse "Eksik Bitti" bildirimi yazılmaz, işi zili yeniden çalmaz ve Görüldü işaretini bozmaz; Sorunlar'daki
   tek kayıt açık kalır, son görülme zamanı ve sayısı işler. Değeri ya da nedeni değişen ret yeniden haber verir (`KnownRefusals.cs`). Sonucu belirsiz satır 24 saate kadar
   "Yolda" sayılır ve gönderilmez; yalnız hiç gönderim kaydı olmayan satır sonraki saatte gider. Reddedilen satırların gönderimi, bütün

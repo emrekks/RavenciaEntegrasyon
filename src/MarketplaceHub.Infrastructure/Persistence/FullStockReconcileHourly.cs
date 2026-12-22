@@ -269,12 +269,6 @@ internal static class FullStockReconcileHourly
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.CreatedAt >= lookback)
                 .Select(x => new { x.VariantId, x.CreatedAt, x.Result, x.ErrorCode, x.ErrorMessage, x.Trigger, x.Barcode, x.NewQuantity, x.NewSalePrice, x.NewListPrice }).ToListAsync(cancellationToken))
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.OrderBy(x => x.CreatedAt).Last());
-        // What the marketplace refused in a run that paused and was then ended (by the sweep or the owner) is not sent again by
-        // the next cycles: that would send the refused batch once more by itself (RefusedSendPolicy; Decide keeps a decrease going).
-        // One run of a connection is open at a time, so a full-check send between a run's start and its end is that run's.
-        var endedRuns = await db.FullStockReconcileRuns.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == FullStockReconcilePolicy.Cancelled && x.PausedAt != null && x.CompletedAt >= lookback)
-            .Select(x => new { x.CreatedAt, x.CompletedAt }).ToListAsync(cancellationToken);
         // F4: the offer's last confirmation and whether a send is on its way come from its model row (OfferConfirmed), LastSent*
         // only for an offer without one. A send on its way counts as a send now (the window start), as a SUBMITTED log row does.
         var offers = await db.ChannelOffers.AsNoTracking()
@@ -301,9 +295,8 @@ internal static class FullStockReconcileHourly
                 HourlyReconcilePolicy.InFlight(log?.CreatedAt, log?.Result, lastSent.GetValueOrDefault(input.VariantId), windowStart),
                 HourlyReconcilePolicy.NotReflectedStreak(past, input.PanelStock, input.PanelSale, input.PanelList),
                 fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock),
-                log is { Trigger: PriceStockSendTriggers.FullReconcile } && RefusedSendPolicy.IsExplicit(log.Result, log.ErrorCode, log.ErrorMessage)
-                    && endedRuns.Any(ended => log.CreatedAt >= ended.CreatedAt && log.CreatedAt <= ended.CompletedAt)
-                    && RefusedSendPolicy.SameValues(new(log.Result, log.ErrorCode, log.ErrorMessage, log.Barcode, log.NewQuantity, log.NewSalePrice, log.NewListPrice),
+                // What the marketplace refused is not sent again by the next cycles, however its run ended (Decide keeps a decrease going).
+                log is not null && RefusedSendPolicy.RefusedBefore(log.Trigger, new(log.Result, log.ErrorCode, log.ErrorMessage, log.Barcode, log.NewQuantity, log.NewSalePrice, log.NewListPrice),
                         input.StockDiff, input.PriceDiff, input.PanelStock, input.PanelSale, input.PanelList));
         }
         return facts;

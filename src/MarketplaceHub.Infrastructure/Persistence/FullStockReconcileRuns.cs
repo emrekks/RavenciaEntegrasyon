@@ -21,7 +21,7 @@ internal static class FullStockReconcileRuns
     // SalePrice: the price the line sends (null: it goes without a price); PreviousSalePrice: the one the marketplace last
     // confirmed for the offer (null: not known).
     internal sealed record PlannedLine(Guid VariantId, string Sku, string? ModelCode, decimal Available, decimal SafetyStock, decimal Quantity,
-        decimal? LastSentQuantity, DateTimeOffset? LastSentAt, decimal? SalePrice, decimal? PreviousSalePrice = null)
+        decimal? LastSentQuantity, DateTimeOffset? LastSentAt, decimal? SalePrice, decimal? PreviousSalePrice = null, decimal? ListPrice = null)
     {
         public decimal? PriceChange => SalePrice is { } sent && PreviousSalePrice is { } before && sent != before ? sent - before : null;
         public double PriceChangeShare => PriceChange is { } change && PreviousSalePrice is > 0 ? (double)(Math.Abs(change) / PreviousSalePrice.Value) : 0;
@@ -198,7 +198,8 @@ internal static class FullStockReconcileRuns
             var confirmed = model.TryGetValue(line.OfferId, out var row) ? OfferConfirmed.Model(row)
                 : OfferConfirmed.Legacy(offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, null, offer.LastSentAt);
             return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock,
-                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice, confirmed.SaleAt(line.Barcode));
+                line.Quantity, confirmed.Quantity, confirmed.At, line.PriceOmitted ? null : line.SalePrice, confirmed.SaleAt(line.Barcode),
+                line.PriceOmitted ? null : line.ListPrice);
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -620,14 +621,14 @@ internal static class FullStockReconcileRuns
         // checks (22 Dec 2026: a deep run paused on refusals held Trendyol's hourly checks back for 26 hours).
         var stuckAfter = HourlyStuck(configuration);
         var stuckRule = StuckRule((now - stuckAfter).ToUniversalTime());
-        foreach (var stuckId in (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
-                     .Where(stuckRule).Select(x => new { x.Id, x.PausedSeconds }).ToListAsync(cancellationToken)).Where(x => !ResumedByOwner(x.PausedSeconds)).Select(x => x.Id))
+        foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+                     .Where(stuckRule).Select(x => x.Id).ToListAsync(cancellationToken))
         {
             try
             {
                 // Read again by the same rule: a run the owner resumed or ended meanwhile is left alone.
                 if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").Where(stuckRule)
-                        .SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck && !ResumedByOwner(stuck.PausedSeconds))
+                        .SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
                 {
                     await EndStuckAsync(db, stuck, (int)stuckAfter.TotalMinutes, now, cancellationToken);
                     changed++;
@@ -698,15 +699,20 @@ internal static class FullStockReconcileRuns
     // a run itself must not add to it, or this has to become a column.
     internal static bool ResumedByOwner(int pausedSeconds) => pausedSeconds > 0;
 
-    // The runs the sweep ends itself: an hourly cycle paused or running too long, and a deep run StartedBySchedule that paused
-    // by itself. A deep run the owner stopped (Durdur), every deep run he started and every run he resumed (ResumedByOwner, read
-    // beside this rule) keep waiting for him.
+    // The runs the sweep ends itself: an hourly cycle paused or running too long, resumed or not (it would hold the next checks
+    // back until the day's deep run), and a deep run StartedBySchedule that paused by itself. A deep run the owner stopped
+    // (Durdur), started or resumed (ResumedByOwner) keeps waiting for him. EndsByItself says the same of a paused run.
     private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
         x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
             && (x.Cycle == FullStockReconcileCycles.Hourly
                 || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
-                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
+                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PausedSeconds == 0
+                    && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
         || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
+
+    // Whether the sweep will end a run that paused by itself (StuckRule).
+    internal static bool EndsByItself(string? cycle, string trigger, Guid? requestedByUserId, string requestKey, int pausedSeconds) =>
+        cycle == FullStockReconcileCycles.Hourly || StartedBySchedule(trigger, requestedByUserId, requestKey) && !ResumedByOwner(pausedSeconds);
 
     // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
     // for is kept in its own reason.

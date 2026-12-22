@@ -356,10 +356,13 @@ public static class FullStockReconcilePolicy
 
     // Why a batch paused the run: refused and unclear lines by name, and the repeated refusals it left out (RefusedSendPolicy).
     public static string RefusalPauseReason(int lines, int refused, int unknown, int repeated) =>
-        $"Son partide gönderilen {lines} satırın {refused + unknown} tanesi {(unknown == 0 ? "reddedildi" : refused == 0 ? "belirsiz kaldı" : "reddedildi ya da belirsiz kaldı")}{(repeated > 0 ? $" (yinelenen {repeated} ret sayılmadı)" : "")}.";
+        $"Son partide gönderilen {lines} satırın {refused + unknown} tanesi {(unknown == 0 ? "reddedildi" : refused == 0 ? "belirsiz kaldı" : "reddedildi ya da belirsiz kaldı")}{LeftOut(repeated)}.";
 
-    public static string PausedMessage(int lines, int refused) =>
-        $"Stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı; nedenleri İşlem Takibi’nde, uygunsa Devam Et ile sürdürün.";
+    private static string LeftOut(int repeated) => repeated > 0 ? $" (yinelenen {repeated} ret sayılmadı)" : "";
+
+    public static string PausedMessage(int lines, int refused, int repeated = 0) =>
+        $"Stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı{LeftOut(repeated)}; "
+        + "nedenleri İşlem Takibi’nde, uygunsa Devam Et ile sürdürün.";
 }
 
 // Mode: how a manual start works (FullStockReconcileModes); null is FULL.
@@ -489,7 +492,7 @@ public sealed record FullStockReconcileNightlyView(
     int? InFlight = null,
     int? Damped = null,
     int? UnreadableHeld = null,
-    // Refused values an hourly cycle did not send again (HourlyDecisions.RefusedHeld); null: none.
+    // Refused values an hourly cycle or a scheduled deep run did not send again (HourlyDecisions.RefusedHeld); null: none.
     int? RefusedHeld = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.

@@ -13,6 +13,9 @@ public static class RefusedSendPolicy
     // How far back the last send of a row is looked for: the longest schedule (weekly) and a day.
     public static readonly TimeSpan RepeatLookback = TimeSpan.FromDays(8);
 
+    // How long a refused value is held (RefusedBefore): the send log is read back this far.
+    public static readonly TimeSpan HoldFor = HourlyReconcilePolicy.UnresolvedLookback;
+
     public sealed record Row(string Result, string? ErrorCode, string? ErrorMessage, string Barcode, decimal? Quantity, decimal? SalePrice, decimal? ListPrice);
 
     public static bool IsExplicit(string result, string? errorCode, string? errorMessage) =>
@@ -37,6 +40,13 @@ public static class RefusedSendPolicy
         return (!stockCarried || Same(MarketplaceComparisonFields.Stock, refused.Quantity, panelStock))
             && (!priceCarried || Same(MarketplaceComparisonFields.SalePrice, refused.SalePrice, panelSale) && Same(MarketplaceComparisonFields.ListPrice, refused.ListPrice, panelList));
     }
+
+    // The hold of the hourly and the scheduled deep check: the variant's last send (within HoldFor) went with a full check, was
+    // refused by the marketplace itself, and sending now would repeat it. How the run of that send ended does not matter. The
+    // callers never hold a send that lowers the stock (HourlyReconcilePolicy.LowersStock).
+    public static bool RefusedBefore(string trigger, Row last, bool stockDiff, bool priceDiff, decimal? panelStock, decimal? panelSale, decimal? panelList) =>
+        trigger == PriceStockSendTriggers.FullReconcile && IsExplicit(last.Result, last.ErrorCode, last.ErrorMessage)
+        && SameValues(last, stockDiff, priceDiff, panelStock, panelSale, panelList);
 
     private static bool Same(string field, decimal? sent, decimal? panel) => sent is { } s && panel is { } p && NightlyVerifyPolicy.Equal(field, s, p);
 }

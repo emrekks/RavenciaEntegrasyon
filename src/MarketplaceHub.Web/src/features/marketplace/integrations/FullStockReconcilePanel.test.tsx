@@ -626,6 +626,7 @@ describe('full stock nightly way', () => {
     expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0', '4 / 0'])
+    expect(nightlyFigures(run, { ...nightly, refusedHeld: 4 })).toContainEqual({ label: 'Reddedilen Bekliyor', value: '4', tone: 'warn' })
     expect(gateText(gate)).toBe('Gölge geceleri: 1, yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0, okunamayan: %1, tam gönderime dönen: 0')
     expect(gateStatus(gate, 'TRENDYOL')).toMatchObject({ text: 'Fark Moduna Geçiş: 1 / 3 Gece', warn: false })
     expect(gateStatus({ ...gate, nights: 4, ready: true, reasons: [] }, 'TRENDYOL').text).toBe('Fark Moduna Geçiş: Hazır (3 / 3 Gece)')

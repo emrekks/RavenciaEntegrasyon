@@ -40,13 +40,14 @@ public static class NightlyReconcileOutcomes
     // listing, an offer outside the plan (already an OFFER_UNSENDABLE record), Trendyol's refused price (stock alone goes, by
     // the owner's rule), a held first price, a listing the read did not list or could not read, a stock the marketplace keeps
     // (Hepsiburada's depot) or one of several Shopify locations (their stock was not read).
-    public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend];
+    // A refused value the run did not send again (HourlyDecisions.RefusedHeld) is as open as the refusal itself.
+    public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend, HourlyDecisions.RefusedHeld];
 
     public static bool CountsAsProblem(string? outcome, string? readOutcome, decimal? marketStockAtRead) =>
         outcome is not null && RealOpenCodes.Contains(outcome) && readOutcome == NightlyReadKinds.Different && marketStockAtRead is not null;
 
     public static readonly IReadOnlyList<string> ClosedCodes = [Closed, ClosedPanelMoved];
-    public static readonly IReadOnlyList<string> ProblemCodes = [NotReflected, Rejected, UnknownResult, NotSentExcluded, TrendyolPriceRefused, SkippedBySend, MissingSend];
+    public static readonly IReadOnlyList<string> ProblemCodes = [NotReflected, Rejected, UnknownResult, NotSentExcluded, TrendyolPriceRefused, SkippedBySend, MissingSend, HourlyDecisions.RefusedHeld];
     public static readonly IReadOnlyList<string> HeldCodes = [PriceHeldFirst, PriceHeldGuard];
     public static readonly IReadOnlyList<string> NotProvenCodes = [NotProvenUnreadable, NotProvenEnded, NotProvenReadFailed];
 
@@ -77,6 +78,7 @@ public static class NightlyReconcileOutcomes
         NotProvenEnded => "Kanıtlanamadı: çalışma bitirildi",
         NotProvenReadFailed => "Kanıtlanamadı: kanıt okuması başarısız",
         NotSendable => "Okunamadı, gönderilemez",
+        HourlyDecisions.RefusedHeld => HourlyDecisions.Label(code),
         _ => code
     };
 }
@@ -344,6 +346,7 @@ public static class NightlySummaryText
         parts.Add($"{Tr(sent)} gönderildi");
         if (nightly.Closed is { } closed) parts.Add($"{Tr(closed)} kapandı");
         if ((nightly.ProblemCount ?? nightly.OpenDiff) is { } open) parts.Add($"{Tr(open)} kapanmadı");
+        if (nightly.RefusedHeld is > 0) parts.Add($"{Tr(nightly.RefusedHeld.Value)} reddedilen bekliyor");
         if (nightly.NotProven is > 0) parts.Add($"{Tr(nightly.NotProven.Value)} kanıtlanamadı");
         var unreadable = (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0);
         if (nightly.UnreadableSent is not null || nightly.UnreadableNotSendable is not null) parts.Add($"{Tr(unreadable)} okunamadı");
