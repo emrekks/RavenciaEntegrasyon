@@ -1281,6 +1281,27 @@ export type FullStockReconcileStarted = {
   replayed: boolean
 }
 
+export type HepsiburadaListingPageProbeAttempt = {
+  size: number
+  outcome: string
+  requests: number
+  httpStatus?: null | number
+  echoedLimit?: null | number
+  total?: null | number
+  received: number
+  elapsedMs: number
+  note?: null | string
+}
+
+export type HepsiburadaListingPageProbeResult = {
+  verdict: string
+  summary: string
+  pageSizeBefore: number
+  pageSize: number
+  attempts: HepsiburadaListingPageProbeAttempt[]
+  startedAt: string
+}
+
 export type ImportCandidateView = {
   id: string
   stagingRecordId: string
@@ -6459,6 +6480,24 @@ export interface ApiOperations {
     response: boolean
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  deleteConnectionsByIdHepsiburadaListingPageProbe: {
+    method: "DELETE"
+    path: "/api/v1/connections/{id}/hepsiburada-listing-page-probe"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 204
+    response: void
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   deleteConnectionsByIdInstantNotifications: {
     method: "DELETE"
     path: "/api/v1/connections/{id}/instant-notifications"
@@ -10412,6 +10451,24 @@ export interface ApiOperations {
     status: 200
     response: ConnectionFullResetView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  postConnectionsByIdHepsiburadaListingPageProbe: {
+    method: "POST"
+    path: "/api/v1/connections/{id}/hepsiburada-listing-page-probe"
+    pathParams: {
+      id: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 200
+    response: HepsiburadaListingPageProbeResult
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postConnectionsByIdInitialDataSyncJobs: {
     method: "POST"

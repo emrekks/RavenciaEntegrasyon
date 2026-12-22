@@ -134,6 +134,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "DELETE /api/v1/connections/{id:guid}/instant-notifications Elevated",
         "GET    /api/v1/connections/{id:guid}/n11-shipment-templates Working",
         "POST   /api/v1/connections/{id:guid}/pttavm-rest-probe Elevated",
+        "POST   /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe Elevated",
+        "DELETE /api/v1/connections/{id:guid}/hepsiburada-listing-page-probe Elevated",
         "GET    /api/v1/connections/{id:guid}/sync-policies SignedIn",
         "PUT    /api/v1/connections/{id:guid}/sync-policies/{resourceType} Operations",
         "POST   /api/v1/connections/{id:guid}/sync-policies/{resourceType}/runs Operations",

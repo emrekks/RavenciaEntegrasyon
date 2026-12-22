@@ -742,6 +742,12 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             await Expect(await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/connections/{Guid.NewGuid():D}/pttavm-rest-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
             await Expect(await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/connections/{trendyol.Id:D}/pttavm-rest-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
             await Expect(await operations.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/connections/{trendyol.Id:D}/pttavm-rest-probe", operationsCsrf)), HttpStatusCode.Forbidden, "PERMISSION_DENIED");
+            foreach (var method in new[] { HttpMethod.Post, HttpMethod.Delete })
+            {
+                await Expect(await admin.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{Guid.NewGuid():D}/hepsiburada-listing-page-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
+                await Expect(await admin.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{trendyol.Id:D}/hepsiburada-listing-page-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
+                await Expect(await operations.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{trendyol.Id:D}/hepsiburada-listing-page-probe", operationsCsrf)), HttpStatusCode.Forbidden, "PERMISSION_DENIED");
+            }
         }
     }
 

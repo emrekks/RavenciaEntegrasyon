@@ -11,8 +11,8 @@
 +        "Continues": false
 +      },
 +      "Calls": [
-+        "products.ListCatalog key=listing-verify:verify-job:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
-+        "products.ListCatalog key=listing-verify:verify-job:2 {\"Cursor\":\"2\",\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
++        "products.ListCatalog key=listing-verify:verify-job:0 {\"Cursor\":null,\"Limit\":250} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
++        "products.ListCatalog key=listing-verify:verify-job:2 {\"Cursor\":\"2\",\"Limit\":250} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
 +      ]
 +    },
 +    {
@@ -20,7 +20,7 @@
 +      "JobType": "LISTING_VERIFY",
 +      "Result": {
 =11  Runs[scan-again].Calls[0]
--        "products.ListCatalog key=listing-verify:verify-job:0 {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
+-        "products.ListCatalog key=listing-verify:verify-job:0 {\"Cursor\":null,\"Limit\":250} {\"ModifiedAfter\":null,\"Barcode\":null,\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":true,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}",
 =89  Tables[IntegrationJob].Rows[0].AvailableAt
 ~          "AvailableAt": "T+00:02:18",
 =4  Tables[IntegrationJob].Rows[0].CreatedAt

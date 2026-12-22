@@ -24,7 +24,8 @@ internal sealed class MarketplaceComparisonJob(
     private MarketplaceComparisonSameLedger? same;
     private bool sameAside;
 
-    // Adapters bring it to their own page limit (Trendyol and Pazarama 100, Hepsiburada 10, Shopify 5, n11 250).
+    // Adapters bring it to their own page limit (Trendyol and Pazarama 100, Shopify 5, n11 250,
+    // Hepsiburada 10 or the size its read probe proved).
     internal const int PageSize = 250;
     internal const int PagesPerSlice = 25;
     internal static readonly TimeSpan SliceTime = TimeSpan.FromMinutes(4);
@@ -95,6 +96,8 @@ internal sealed class MarketplaceComparisonJob(
             comparison.PagesRead++;
             comparison.ListingsRead += read;
             comparison.TotalListings = page.TotalCount ?? comparison.TotalListings;
+            // A walk whose total is exact ended with another number of distinct listings: as untrusted as a list that moved.
+            if (!page.HasMore && page.TotalMustMatch && comparison.ListShifts == 0 && comparison.ListingsRead != comparison.TotalListings) comparison.ListShifts++;
             comparison.BumpVersion();
             // The page's rows (and its kept "same" results) and the cursor past it are one save: a page read again after a
             // cut has left nothing behind.

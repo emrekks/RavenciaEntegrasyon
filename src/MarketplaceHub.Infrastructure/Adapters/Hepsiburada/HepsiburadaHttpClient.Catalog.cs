@@ -106,10 +106,10 @@ public sealed partial class HepsiburadaHttpClient
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", "Hepsiburada bağlantı bilgileri bulunamadı.", HttpStatusCode.Unauthorized);
         if (filter.CatalogStructure) return await ListCatalogStructureAsync(account, page, cancellationToken);
+        if (HepsiburadaListingWalk.Covers(filter)) return await HepsiburadaListingWalk.ReadAsync(this, listingPageSizes, settings.ListingPageSize, logger, account, page, cancellationToken);
         var (offset, limit) = Page(page, settings.PageSize);
         var productLookup = !string.IsNullOrWhiteSpace(filter.ProductMainId) ? filter.ProductMainId : filter.Barcode;
-        var lookupQueries = ListingLookupQueries(productLookup);
-        var attempts = lookupQueries.Count == 0 ? new string?[] { null } : lookupQueries.Cast<string?>().ToArray();
+        var attempts = ListingLookupQueries(productLookup) is { Count: > 0 } lookupQueries ? lookupQueries.Cast<string?>().ToArray() : [null];
         for (var attemptIndex = 0; attemptIndex < attempts.Length; attemptIndex++)
         {
             var query = new List<string> { $"offset={offset.ToString(CultureInfo.InvariantCulture)}", $"limit={limit.ToString(CultureInfo.InvariantCulture)}" };
