@@ -11,6 +11,8 @@ import type { Location, NavigateFunction } from 'react-router'
 export type EditorProps = {
   editProductId: string | undefined
   publishOnly: boolean
+  // The editor in a window over a publish window (ProductEditorWindow): the field it opens on. It has no publish step there.
+  windowField?: string
   client: QueryClient
   location: Location
   navigate: NavigateFunction

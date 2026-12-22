@@ -24,6 +24,14 @@ function useSettledWrites() {
   return settled
 }
 
+// A question is asked once it has stood for a moment: the form is filled in several steps when it opens (the product, then its colour and
+// size choices), and between two of them it reads as changed (live 22 Dec 2026: 16 requests for five stores, 11 of them dropped).
+const askAfterMs = 50
+const stoodStill = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  const timer = window.setTimeout(resolve, askAfterMs)
+  signal.addEventListener('abort', () => { window.clearTimeout(timer); reject(signal.reason) }, { once: true })
+})
+
 // A publish card's answer from the send itself (publication-server-readiness.ts): the saved model's colour cards, with the prices the
 // save writes just before it sends. A form with unsaved edits, or a product not saved yet, is asked by its brand only: what else it
 // holds is not on the server yet, and the window's own checks read it from the form; Yayınla saves first and the send checks again.
@@ -48,7 +56,10 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
     queryKey: serverReadinessKey('store', connectionId, question, String(writes)),
     // The answer to the same question stays on screen while a save has it asked again.
     placeholderData: (previous: PublicationReadinessItem[] | undefined, asking) => asking?.queryKey[4] === question ? previous : undefined,
-    queryFn: ({ signal }) => readPublicationReadiness({ productIds: asked, connectionIds: [connectionId], pricesFromCard: true, brandId: unsaved ? brandId : undefined }, signal),
+    queryFn: async ({ signal }) => {
+      await stoodStill(signal)
+      return readPublicationReadiness({ productIds: asked, connectionIds: [connectionId], pricesFromCard: true, brandId: unsaved ? brandId : undefined }, signal)
+    },
     enabled,
     retry: false,
     staleTime: 15_000

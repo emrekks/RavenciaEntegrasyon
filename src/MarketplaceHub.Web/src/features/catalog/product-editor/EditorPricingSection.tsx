@@ -5,6 +5,7 @@ import { SizeChartButton } from './SizeChartDialog'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, RequiredLabel } from './EditorBits'
+import { editorFieldId } from './editor-gap-target'
 import type { EditorContext } from './editor-context'
 import { priceInputNumber } from './card-prices'
 import { priceFieldText } from '../quick-price-edit'
@@ -90,7 +91,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
                   autoComplete="off" />
               </label>
             }
-            <label htmlFor="product-editor-currency">Para Birimi<PanelSelect id="product-editor-currency"
+            <label htmlFor={editorFieldId(editor.publishOnly, 'product-editor-currency')}>Para Birimi<PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-currency')}
                 ariaLabel="Para Birimi"
                 value={
                 form.currency
@@ -102,9 +103,9 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
                 [{ value: 'TRY', label: 'TRY' }, { value: 'USD', label: 'USD' }, { value: 'EUR', label: 'EUR' }]
               } />
             </label>
-            <label htmlFor="product-editor-vat-rate">
+            <label htmlFor={editorFieldId(editor.publishOnly, 'product-editor-vat-rate')}>
               <span>KDV Oranı<b className="required-marker" aria-hidden="true">*</b></span>
-              <PanelSelect id="product-editor-vat-rate"
+              <PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-vat-rate')}
                 ariaLabel="KDV Oranı"
                 placeholder="Seçin"
                 className={
@@ -121,7 +122,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
               } />
               <EditorFieldError message={fieldErrors.vatRate} />
             </label>
-            <label htmlFor="product-editor-vat-included">KDV Dahil mi<PanelSelect id="product-editor-vat-included"
+            <label htmlFor={editorFieldId(editor.publishOnly, 'product-editor-vat-included')}>KDV Dahil mi<PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-vat-included')}
                 ariaLabel="KDV Dahil mi"
                 value={
                 form.vatIncluded

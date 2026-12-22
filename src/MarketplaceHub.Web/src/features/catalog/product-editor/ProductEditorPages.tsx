@@ -1,7 +1,7 @@
 // Ürün ekleme ve düzenleme (/products/new, /products/:id).
 import './product-editor-design-system.css'
 import './product-editor-hydration.css'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -45,7 +45,8 @@ import { EditorDialogs } from './EditorDialogs'
 import { EditorWindows } from './EditorWindows'
 import { EditorOptionsSection } from './EditorOptionsSection'
 import { EditorStepTabs } from './EditorStepTabs'
-import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { ATTRIBUTES_STEP, EDITOR_STEPS, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { editorFormId } from './editor-gap-target'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
@@ -53,16 +54,19 @@ export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishP
 // The products list's Toplu Düzenleme window, opened on the editor's unsaved rows (Toplu Düzenle in the variant toolbar).
 const ProductQuickEditModal = lazy(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
 
-export function NewProductPage({ editProductId, publishOnly = false }: { editProductId?: string; publishOnly?: boolean } = {}) {
+// `editorWindow`: the editor in a window over a publish window (ProductEditorWindow), on one field; the window asks about unsaved changes.
+export type EditorWindowHost = { field: string; onState: (state: { dirty: boolean; saving: boolean; title: string; modelCode: string }) => void }
+export function NewProductPage({ editProductId, publishOnly = false, editorWindow }: { editProductId?: string; publishOnly?: boolean; editorWindow?: EditorWindowHost } = {}) {
   const client = useQueryClient();
   const location = useLocation()
   const navigate = useNavigate()
-  const routeState = location.state as { duplicateProductId?: unknown; wizardStep?: unknown } | null
+  // The state of the page under a window is not about the product in it.
+  const routeState = editorWindow ? null : location.state as { duplicateProductId?: unknown; wizardStep?: unknown } | null
   const duplicateProductId = typeof routeState?.duplicateProductId === 'string' ? routeState.duplicateProductId : undefined
   // The editor's hooks, each given what the earlier ones returned (WEB-SAYFALAR-10). Their order is the order the page's
   // effects had before the split (React runs effects in call order): the seed's layout effects after the queries, the
   // Web Color seed after the snapshot, the picture assignment save before the code checks. Do not reorder them.
-  const c0 = { editProductId, publishOnly, client, location, navigate, routeState, duplicateProductId }
+  const c0 = { editProductId, publishOnly, windowField: editorWindow?.field, client, location, navigate, routeState, duplicateProductId }
   const c1 = { ...c0, ...useEditorState(c0) }
   const c2 = { ...c1, ...useEditorMediaPointer(c1) }
   const c3 = { ...c2, ...useEditorDirtyState(c2) }
@@ -137,6 +141,9 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     submit
   } = editor
 
+  const [windowTitle, windowCode, onWindowState] = [productToEdit.data?.title ?? '', productToEdit.data?.modelCode ?? '', editorWindow?.onState]
+  useEffect(() => { onWindowState?.({ dirty: editorDirty, saving: submitting, title: windowTitle, modelCode: windowCode }) }, [editorDirty, onWindowState, submitting, windowCode, windowTitle])
+
   if (duplicateProductId && productToCopy.isLoading) return <Page title="Yeni Ürün Ekle" eyebrow="Katalog"><div className="panel" role="status">Kaynak ürünün bilgileri forma hazırlanıyor…</div></Page>
   if (
     duplicateProductId && productToCopy.isError
@@ -146,7 +153,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     <Link className="button-link secondary" to="/products">Ürünlere Dön</Link>
   </Page>
 
-  return <EditorShell publishOnly={
+  return <EditorShell bare={Boolean(editorWindow)} publishOnly={
     publishOnly
   }
     className={
@@ -260,11 +267,12 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
           }
             ariaLabel={
             editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'
-          } />
+          }
+            steps={editorWindow ? EDITOR_STEPS.filter(item => item.step !== PUBLISH_STEP) : undefined} />
         </div>
       </div>
     }
-    <form id="product-creation-form"
+    <form id={editorFormId(publishOnly)}
       className="product-creation-workspace product-add-workspace"
       data-wizard-step={
       wizardStep
@@ -276,10 +284,11 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       editorHydrating || submitting || undefined
     }
       onSubmit={
-      submit
+      // A window drawn inside this form in React (the editor over the publish popup) has a form of its own.
+      event => { if (event.target === event.currentTarget) void submit(event) }
     }
       onInvalidCapture={
-      handleInvalid
+      event => { if (event.currentTarget.contains(event.target as Node)) handleInvalid(event) }
     }
       onChange={
       dismissProductError

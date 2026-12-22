@@ -33,6 +33,8 @@
   .publish-gap-pill > svg { flex: none; }
   .publish-gap-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--rv-color-danger) 24%, var(--rv-color-surface-raised)); }
   .publish-gap-pill:disabled { cursor: not-allowed; opacity: .5; }
+  /* The counts of a card with unread records, "Yeniden Dene" on their line. */
+  .publish-unread-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
   .publish-gap-pill:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
   /* Narrow: the connection and the publication status each take the card's whole width, and the note, which says again what the text beside it says, goes. */
@@ -46,3 +48,10 @@
     .publish-window-tabs { margin: -8px 0 -16px -14px; }
   }
 }
+
+/* A text button: outside the layer, over the shell's button box. */
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry { display: inline; height: auto; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-primary); background: none; border: 0; border-radius: 4px; box-shadow: none; font-size: 12px; font-weight: 600; line-height: 1.45; cursor: pointer; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:hover:not(:disabled) { text-decoration: underline; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:disabled { cursor: not-allowed; opacity: .5; }
+.app-shell.stitch-shell main .publish-unread-line > .publish-unread-retry:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+.app-shell.stitch-shell main .publish-platform-fact-publication > .publish-unread-line.is-only { color: var(--rv-color-muted); }

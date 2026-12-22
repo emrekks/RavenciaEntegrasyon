@@ -33,7 +33,9 @@ import { attributeListFetchingText, isAttributeListFetching } from '../publicati
 import { publicationReadinessFailureDetail } from '../publication-readiness-error'
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
 import { modelCodeOf, productFamilyKey } from './product-family-key'
-import { isAnswered, unreadDetail, unreadTitle, withServerGaps, type PublicationGap, type ServerReadiness } from '../publication-server-readiness'
+import type { ProductReader } from '../product-views'
+import { ReadStopped } from '../record-batcher'
+import { isAnswered, unreadDetail, unreadTitle, unsaidGaps, withServerGaps, type PublicationGap, type ServerReadiness } from '../publication-server-readiness'
 
 // The bulk publish popup runs the editor's publish checks on every selected record, a few at a time, so a card says
 // what the editor's card would say for each product: the same gaps, the same value mappings to complete.
@@ -52,6 +54,8 @@ export type BulkProductReadiness = {
   // Some of its variants are on this store already: the send adds to a live card, where a left-out value blocks (blockLeftOutWhenAdding).
   addsToListing?: boolean
   issues: BulkReadinessIssue[]
+  // Nothing is known to be missing, but something could not be read (`issues` says what): neither ready nor held back by a gap.
+  unknown?: boolean
   // Optional attributes the store would get without a value: they do not block, the card lists them as warnings.
   // `issue`: the check's own finding, so a warning is fixed as on a single product's card (mapping-fix.ts).
   warnings?: Array<BulkReadinessIssue & { fixable: boolean; issue: PublicationAttributeIssue }>
@@ -88,7 +92,8 @@ export type BulkProductReadiness = {
   variantsWithoutMedia?: number
   modelHasPicture?: boolean
 }
-export type BulkConnectionReadiness = { entries: BulkProductReadiness[]; blocked: BulkProductReadiness[]; readyCount: number; skippedCount: number }
+// `unread`: the records nothing is known of until they are read again.
+export type BulkConnectionReadiness = { entries: BulkProductReadiness[]; blocked: BulkProductReadiness[]; unread: BulkProductReadiness[]; readyCount: number; skippedCount: number }
 
 type FillableAttributes = ReadonlyMap<string, 'list' | 'typed'>
 export type Connection = Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>
@@ -97,7 +102,7 @@ export type Connection = Pick<MarketplaceConnection, 'id' | 'platformCode' | 'di
 // card reads. Live or in progress is skipped (the editor's card says "Zaten yayında" and checks nothing).
 async function marketplaceStanding(client: QueryClient, listRecord: Product | null, productId: string, connection: Connection): Promise<'skip' | 'check' | 'notPublished'> {
   const bucket = bulkPublishStatusBucket(listRecord ? productConnectionStatus(listRecord, connection) : null)
-  if (bucket === 'live' || bucket === 'processing' || bucket === 'linked') return 'skip'
+  if (isPlaced(bucket)) return 'skip'
   if (bucket !== 'unknown') return 'check'
   const status = await client.query({
     queryKey: queryKeys.publicationStatus(productId, connection.id),
@@ -165,8 +170,11 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
 }
 
 // What a run shares between its records: `fresh` says whether a category was mapped a moment ago (its lists may still be on their
-// way); `server` asks what the send itself would answer for a record (serverReadinessBatcher); `missingLists` keeps the refusal of a category whose field list is not there, so it is asked for once, not per record.
-export type ReadinessRun = { fresh?: (connectionId: string, categoryId: string) => boolean; missingLists: Map<string, unknown>; server: ServerReadiness }
+// way); `product` reads a record (productViewsReader) and `server` asks what the send itself would answer for it (serverReadinessBatcher), many in one request; `missingLists` keeps the refusal of a category whose field list is not there, so it is asked for once, not per record.
+export type ReadinessRun = { fresh?: (connectionId: string, categoryId: string) => boolean; missingLists: Map<string, unknown>; product: ProductReader; server: ServerReadiness }
+const isPlaced = (bucket: string) => bucket === 'live' || bucket === 'processing' || bucket === 'linked'
+/** Whether the list already knows the record is on every store: nothing is asked of the send about it then. */
+export const isOnEveryStore = (record: Product | null, connections: readonly Connection[]) => Boolean(record) && connections.every(connection => isPlaced(bulkPublishStatusBucket(productConnectionStatus(record!, connection))))
 
 // One record's mapping check on a store, with the store's own gaps (Shopify's permissions).
 export async function checkRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean, addsToListing = false): Promise<BulkProductReadiness> {
@@ -210,7 +218,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   let sendGaps: PublicationGap[] = []
   let sendError: unknown = null
   try {
-    const answer = (await run.server(product.id)).find(item => item.connectionId === connection.id)
+    const answer = (await run.server(product.id, connection.id)).find(item => item.connectionId === connection.id)
     if (!isAnswered(answer)) sendError = new Error(unreadTitle)
     else if (answer.state === 'BLOCKED') sendGaps = answer.gaps
   } catch (reason) { sendError = reason ?? new Error(unreadTitle) }
@@ -219,6 +227,9 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   const missingChecks = missingPublicationChecks(productChecks, connection.platformCode)
   const connectionGaps = shopifyCapabilityIssues(connection.platformCode, capabilities, capabilitiesFailed)
   const ownIssues = publicationBlockingIssues(missingChecks, connectionGaps, mapping?.requiredIssues ?? [], waitingForFields ? null : mappingError, cardName)
+  // A gap is something found missing; a list, a permission or an answer that could not be read is none.
+  const unreadable = Boolean(sendError) || (Boolean(mappingError) && !waitingForFields) || capabilitiesFailed || ownIssues.some(issue => issue.gap?.problem === 'unread')
+  const found = publicationBlockingIssues(missingChecks, capabilitiesFailed ? [] : connectionGaps, mapping?.requiredIssues ?? [], null, cardName).some(issue => issue.gap?.problem !== 'unread') || unsaidGaps([], sendGaps).length > 0
   return {
     productId: product.id,
     title: product.title,
@@ -230,6 +241,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
       ...(sendError ? [{ attribute: unreadTitle, detail: unreadDetail(cardName) }] : []),
       ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }] : [])
     ],
+    ...(unreadable && !found && !waitingForFields ? { unknown: true } : {}),
     warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix), issue })),
     fixes: fixableValueMappings(mapping),
     categoryScope: mapping?.categoryScope,
@@ -244,7 +256,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     productGaps: missingChecks.flatMap(check => check.gaps ?? []),
     connectionGaps,
     mappingIssues: mapping?.requiredIssues,
-    serverGaps: sendGaps.filter(gap => withServerGaps(ownIssues, [gap]).length > ownIssues.length),
+    serverGaps: unsaidGaps(ownIssues, sendGaps),
     categoryScopeName: mapping?.categoryScopeName,
     categoryScopePath: mapping?.categoryScopePath,
     savedCategoryId: mapping?.savedCategoryId,
@@ -266,11 +278,13 @@ export async function checkProductReadiness(
   const results = new Map<string, BulkProductReadiness>()
   let product: Product
   try {
-    product = await client.query({ queryKey: queryKeys.product(productId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsById'>>(`/products/${productId}`, { signal }), staleTime: 15_000, retry: false })
+    const read = () => client.query({ queryKey: queryKeys.product(productId), queryFn: () => run.product(productId), staleTime: 15_000, retry: false })
+    // The cached read may be one an earlier run started and dropped when it ended (another selection, another store list): then this run's own.
+    product = await read().catch(reason => { if (reason instanceof ReadStopped && !run.product.stopped()) return read(); throw reason })
   } catch {
     const unread = 'Ürün okunamadı; listeyi yenileyip yeniden deneyin.'
     for (const connection of connections)
-      results.set(connection.id, { productId, title: listRecord?.title ?? 'Ürün kartı', skipped: false, issues: [{ attribute: 'Ürün kaydı', detail: unread }], fixes: [], model: modelOf(listRecord, productId), unread })
+      results.set(connection.id, { productId, title: listRecord?.title ?? 'Ürün kartı', skipped: false, issues: [{ attribute: 'Ürün kaydı', detail: unread }], unknown: true, fixes: [], model: modelOf(listRecord, productId), unread })
     return results
   }
   const record = await buildCheckedRecord(client, product)
@@ -285,14 +299,16 @@ export async function checkProductReadiness(
 }
 
 export function summarizeConnectionReadiness(entries: BulkProductReadiness[]): BulkConnectionReadiness {
-  const blocked = entries.filter(entry => !entry.skipped && entry.issues.length > 0)
+  const unread = entries.filter(entry => !entry.skipped && entry.unknown)
+  const blocked = entries.filter(entry => !entry.skipped && !entry.unknown && entry.issues.length > 0)
   const skippedCount = entries.filter(entry => entry.skipped).length
-  return { entries, blocked, readyCount: entries.length - blocked.length - skippedCount, skippedCount }
+  return { entries, blocked, unread, readyCount: entries.length - blocked.length - unread.length - skippedCount, skippedCount }
 }
 
-// Every record that is not already out there has required gaps: nothing would go, so the card cannot be selected.
-export function allRecordsBlocked(readiness: BulkConnectionReadiness | null | undefined) {
-  return Boolean(readiness && readiness.blocked.length > 0 && readiness.readyCount === 0)
+// No record that is not already out there is known to be ready (each has a required gap or could not be read): nothing would go, so the
+// card cannot be selected.
+export function noRecordReady(readiness: BulkConnectionReadiness | null | undefined) {
+  return Boolean(readiness && readiness.blocked.length + readiness.unread.length > 0 && readiness.readyCount === 0)
 }
 
 // Runs `task` over `items`, at most `limit` at once.
@@ -305,11 +321,12 @@ export async function runLimited<T>(items: T[], limit: number, task: (item: T) =
 }
 
 // The run's slices: a store whose records all passed gets every selected record (the server skips what is already
-// out there); a store with gaps gets only the records without them. Stores that get the same records share slices.
+// out there); a store with gaps, or with records that could not be read, gets only the others. Stores that get the same records share slices.
 export function bulkPublishPlan(productIds: string[], records: Parameters<typeof bulkPublishChunks>[1], connectionIds: string[], readiness: Map<string, BulkConnectionReadiness>, size = 50) {
   const groups = new Map<string, { productIds: string[]; connectionIds: string[] }>()
   for (const connectionId of connectionIds) {
-    const blocked = new Set((readiness.get(connectionId)?.blocked ?? []).map(entry => entry.productId))
+    const own = readiness.get(connectionId)
+    const blocked = new Set([...own?.blocked ?? [], ...own?.unread ?? []].map(entry => entry.productId))
     const ids = productIds.filter(id => !blocked.has(id))
     if (!ids.length) continue
     const key = ids.join(',')

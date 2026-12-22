@@ -108,7 +108,9 @@ const api = vi.hoisted(() => {
     capabilities: [] as string[],
     capabilityReads: 0,
     // The cards the send's check says nothing about.
-    unanswered: [] as string[]
+    unanswered: [] as string[],
+    // POST /products/views: the whole selection's products, many in one request.
+    viewReads: 0
   }
 })
 
@@ -121,6 +123,11 @@ vi.mock('../../../shared/api', async importOriginal => {
       api.posts.push(body)
       if (api.failPublish > 0) { api.failPublish--; throw new TypeError('Failed to fetch') }
       return { queued: body.productIds.length * body.connectionIds.length, skipped: 0, failed: [] }
+    }
+    if (path === '/products/views') {
+      const { productViews } = await import('../../../test/publication-readiness-answers')
+      api.inFlight++; api.maxInFlight = Math.max(api.maxInFlight, api.inFlight); api.viewReads++
+      try { if (api.gate) await api.gate; return await productViews(init, id => api.products[id]) } finally { api.inFlight-- }
     }
     const product = /^\/products\/(p\d+)$/.exec(path)?.[1]
     if (product) {
@@ -156,6 +163,12 @@ vi.mock('../../../shared/api', async importOriginal => {
   const pages = async (path: string) => ({ items: path.startsWith('/catalog/categories') ? [{ id: 'c1', name: 'Kazak', isLeaf: true, isActive: true, path: 'Kazak' }] : [], nextCursor: null, hasMore: false })
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
+
+// The product's own form has its tests (ProductEditorWindow.test.tsx); here only which product and field it opens on, and its closing after a save.
+vi.mock('../product-editor/ProductEditorWindow', () => ({
+  default: ({ productId, field, onClose }: { productId: string; field: string; onClose: (saved: boolean) => void }) =>
+    <div role="dialog" aria-modal="true" className="editor-window" data-place={`${productId}:${field}`}><button type="button" onClick={() => onClose(true)}>Kaydedip Kapat</button></div>
+}))
 
 import { BulkPublishDialog } from './BulkPublishDialog'
 import { runLimited } from './bulk-publish-readiness'
@@ -229,16 +242,21 @@ describe('BulkPublishDialog readiness', () => {
     expect(card().textContent).toContain('1/2 Üründe Zorunlu Eksik')
     expect(card().textContent).toContain('1 hazır, 1 eksik')
     expect(card().textContent).toContain('Yalnız hazır olanlar gönderilir')
-    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab,
-    // on the field.
+    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its button, which opens the
+    // product's form over this window, on the field.
     expect(pill()!.textContent).toBe('1/2 Üründe Zorunlu Eksik')
     expect(tab('gaps').textContent).toBe('Eksikleri Gider1')
     act(() => pill()!.click())
     expect(panel().textContent).toContain('Açıklama')
     expect(panel().textContent).toContain('1 ürünün Açıklama bilgisi boş')
-    const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6?alan=description"]')!
-    expect(link.target).toBe('_blank')
-    expect(link.getAttribute('aria-label')).toBe('RYP006: ürünü yeni sekmede aç')
+    expect(panel().querySelector('a.pg-button')).toBeNull()
+    const open = panel().querySelector<HTMLButtonElement>('button[aria-label="RYP006: ürünü aç"]')!
+    await act(async () => { open.click() })
+    await settle()
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p6:description')
+    act(() => document.querySelector<HTMLButtonElement>('.editor-window button')!.click())
+    await settle()
+    expect(document.querySelector('.editor-window')).toBeNull()
     act(() => tab('stores').click())
     act(() => cardButton().click())
     expect(document.body.textContent).toContain('yalnız hazır olanlar gönderilir')
@@ -248,13 +266,42 @@ describe('BulkPublishDialog readiness', () => {
   })
 
   // Write-flow review (20 Dec 2026): a double click on Yayınla queues the publication jobs once.
-  it('a record the send says nothing about is not ready: Durum Okunamadı, and the store cannot be chosen until it is read', async () => {
+  it('a record the send says nothing about is unknown, not a gap: Durum Okunamadı, and the store cannot be chosen until it is read', async () => {
     api.unanswered = ['p7']
     await render(['p7'])
     await settle()
     expect(cardButton().disabled).toBe(true)
+    // Never counted as a missing field, never as ready.
+    expect(pill()).toBeNull()
+    expect(card().textContent).toContain('Durum Okunamadı')
+    expect(card().textContent).toContain('0 hazır, 1 okunamadı')
+    expect(card().textContent).not.toContain('Zorunlu')
+    expect(card().classList.contains('publish-readiness-error')).toBe(false)
     api.unanswered = []
-    await act(async () => { pill()!.click() })
+    await act(async () => { button('Yeniden Dene').click() })
+    await settle()
+    expect(card().textContent).not.toContain('Okunamadı')
+    expect(cardButton().disabled).toBe(false)
+  })
+
+  it('counts gaps and unread records apart and sends neither', async () => {
+    api.unanswered = ['p7']
+    await render(['p6', 'p7', 'p8'])
+    await settle()
+    expect(pill()!.textContent).toBe('1/3 Üründe Zorunlu Eksik')
+    expect(card().textContent).toContain('1 hazır, 1 eksik, 1 okunamadı')
+    act(() => cardButton().click())
+    await act(async () => { button('Yayınla').click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p8'], connectionIds: ['ty'] }])
+  })
+
+  it('offers the retry in Eksikleri Gider too', async () => {
+    api.unanswered = ['p7']
+    await render(['p7'])
+    await settle()
+    api.unanswered = []
+    await act(async () => { tab('gaps').click() })
     await settle(2)
     expect(panel().textContent).toContain('yayın kontrolü yapılamadı')
     await act(async () => { button('Yeniden Dene').click() })

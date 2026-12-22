@@ -38,7 +38,7 @@ async function checkAll() {
   const records = new Map<string, CheckedRecord>()
   const results: ReadinessResults = new Map()
   for (const id of ids) results.set(id, await checkProductReadiness(client, id, null, connections, readyRun(['ty', 'hb', 'n11']), record => records.set(id, record)))
-  const recheck = async (targets: RecheckTarget[], run: Partial<ReadinessRun> = {}) => {
+  const recheck = async (targets: RecheckTarget[], run: Partial<Pick<ReadinessRun, 'fresh'>> = {}) => {
     const applied: Array<[string, BulkProductReadiness[]]> = []
     api.calls = []
     await recheckTargets({ client, records, results, connections, targets, run: { ...readyRun(['ty', 'hb', 'n11']), ...run }, apply: (place, _connectionId, entries) => applied.push([place, entries]), stopped: () => false })

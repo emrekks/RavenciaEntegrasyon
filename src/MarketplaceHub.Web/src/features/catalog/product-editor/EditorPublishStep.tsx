@@ -36,6 +36,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     editorDirty
   } = editor
   const gapFixes = usePublishGapFixes(editor)
+  if (editor.windowField !== undefined) return null
   return <>
     {gapFixes.dialog}
     <section className="product-publish-step" aria-label={editProductId ? 'Ürün yayınlama ve güncelleme' : 'Ürün yayınlama'}>

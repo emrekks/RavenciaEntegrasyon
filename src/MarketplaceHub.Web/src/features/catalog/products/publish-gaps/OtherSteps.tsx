@@ -8,7 +8,7 @@ export function FieldBody({ gaps, canSave, busy, onMapField }: { gaps: readonly 
   return <div className="pg-ptable">
     {gaps.map(gap => <div key={gap.key} className="pg-prow pg-field" role="group" aria-label={gap.fieldName}>
       <span className="pg-model-name"><span><b>{gap.fieldName}</b><small>{gap.categoryName} ({codesText(gap.models.map(model => model.code))})</small></span></span>
-      <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{gap.stale ? 'Alan eşlemesi güncel değil' : gap.absent ? 'Eşlendiği özellik bu kategoride yok' : 'Alan eşlenmemiş'}</span>
+      <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{gap.value ? `“${gap.value}” değeri eşlenmemiş` : gap.stale ? 'Alan eşlemesi güncel değil' : gap.absent ? 'Eşlendiği özellik bu kategoride yok' : 'Alan eşlenmemiş'}</span>
       <span className="pg-actions">{canSave && <button type="button" className="pg-button" disabled={busy} onClick={() => onMapField(gap)}>Alanı Eşle</button>}</span>
     </div>)}
     <div className="pg-step-save"><small>{canSave ? 'Alanı Eşle, kategorinin alanlarını bu pencerenin üstünde açar.' : 'Alan eşlemelerini yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'}</small></div>

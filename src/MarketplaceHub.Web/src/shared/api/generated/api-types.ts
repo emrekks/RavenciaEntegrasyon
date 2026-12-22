@@ -3920,6 +3920,11 @@ export type ProductPublicationQueuedView = {
   skippedVariants: PublicationSkippedVariant[]
 }
 
+export type ProductSiblingVariants = {
+  productId: string
+  variants: ProductVariantView[]
+}
+
 export type ProductSummaryView = {
   totalCount: number
   activeCount: number
@@ -4321,6 +4326,15 @@ export type ProductView = {
   tags?: null | ProductTagChipView[]
 }
 
+export type ProductViewsAnswer = {
+  items: ProductView[]
+  siblings: ProductSiblingVariants[]
+}
+
+export type ProductViewsRequest = {
+  productIds?: null | string[]
+}
+
 export type PromotionOfferDetail = {
   offer: PromotionOfferSummary
   plus?: null | PlusOfferView[]
@@ -4411,6 +4425,9 @@ export type PublicationGap = {
   brandId?: null | string
   categoryId?: null | string
   externalAttributeId?: null | string
+  attributeName?: null | string
+  localValueId?: null | string
+  valueName?: null | string
 }
 
 export type PublicationLineView = {
@@ -12016,6 +12033,22 @@ export interface ApiOperations {
     body: ProductUpdateReadinessRequest
     status: 200
     response: ProductUpdateReadinessView
+    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postProductsViews: {
+    method: "POST"
+    path: "/api/v1/products/views"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: ProductViewsRequest
+    status: 200
+    response: ProductViewsAnswer
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   postQuestionTemplates: {

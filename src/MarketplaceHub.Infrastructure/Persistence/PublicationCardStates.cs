@@ -1,0 +1,62 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// Where the asked cards stand on one store, read together for a readiness read (each was a handful of statements a card): the listing
+// record, the product link and, on Trendyol, whether it still reviews or refused one of the card's variants. The questions are the
+// send's own (CatalogPublicationService: approval check, running write, unapproved import), and so are the answers.
+internal sealed class PublicationCardStates
+{
+    private sealed record Listing(Guid ProfileId, string? ActualStatus, string? Source);
+
+    private readonly PlatformConnection connection;
+    private readonly HashSet<(Guid, Guid)> writes;
+    private readonly HashSet<(Guid, Guid)> checks;
+    private readonly Dictionary<Guid, Listing> listings;
+    private readonly Dictionary<Guid, string> links;
+    private readonly HashSet<Guid> heldCards;
+
+    private PublicationCardStates(PlatformConnection connection, (HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks) running, Dictionary<Guid, Listing> listings, Dictionary<Guid, string> links, HashSet<Guid> heldCards)
+    {
+        this.connection = connection;
+        (writes, checks) = running;
+        this.listings = listings;
+        this.links = links;
+        this.heldCards = heldCards;
+    }
+
+    public static async Task<PublicationCardStates> LoadAsync(AppDbContext db, PlatformConnection connection, (HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks) running,
+        IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<ProductVariant> variants, CancellationToken cancellationToken)
+    {
+        var (tenantId, connectionId) = (connection.TenantId, connection.Id);
+        var listings = await db.ChannelListingProfiles.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId))
+            .Select(x => new { x.ProductId, Listing = new Listing(x.Id, x.ActualStatus, x.Source) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Listing, cancellationToken);
+        if (!CatalogPublicationService.KeepsUnapprovedList(connection.PlatformCode)) return new(connection, running, listings, [], []);
+        var links = await db.MarketplaceProductLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId))
+            .Select(x => new { x.ProductId, x.ExternalId })
+            .ToDictionaryAsync(x => x.ProductId, x => x.ExternalId, cancellationToken);
+        var cardOf = variants.Where(variant => productIds.Contains(variant.ProductId)).ToDictionary(variant => variant.Id, variant => variant.ProductId);
+        var held = await ProductUpdateComposer.HeldVariantIdsAsync(db, tenantId, connectionId, cardOf.Keys, cancellationToken);
+        return new(connection, running, listings, links, [.. held.Select(id => cardOf[id])]);
+    }
+
+    /// <summary>A write of the card still runs there, or its approval check does (PTT AVM's check never holds a card).</summary>
+    public bool InProgress(Guid productId) => writes.Contains((connection.Id, productId))
+        || CatalogPublicationService.ApprovalCheckHolds(connection.PlatformCode) && listings.TryGetValue(productId, out var listing) && checks.Contains((connection.Id, listing.ProfileId));
+
+    public bool Listed(Guid productId) => listings.GetValueOrDefault(productId)?.ActualStatus is "LIVE" or "ACTIVE" or "ON_SALE";
+
+    /// <summary>A Trendyol card Yayınla sends as an update of its unapproved listing (IsTrendyolUnapprovedImportAsync).</summary>
+    public bool TrendyolUnapproved(Guid productId)
+    {
+        if (!CatalogPublicationService.KeepsUnapprovedList(connection.PlatformCode)) return false;
+        var link = links.GetValueOrDefault(productId);
+        if (ProductUpdateComposer.ApprovedContentId(link) is not null) return false;
+        return link is not null && listings.GetValueOrDefault(productId)?.Source == ChannelListingProfileSource.MarketplaceImport || heldCards.Contains(productId);
+    }
+}

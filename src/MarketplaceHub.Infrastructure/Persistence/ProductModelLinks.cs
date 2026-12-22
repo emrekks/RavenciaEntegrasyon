@@ -682,15 +682,15 @@ public static class ProductModelLinks
 
     // The editor's family with the model link: the cards linked to the opened card's model, plus the model-code rule's
     // cards that are linked to no model (a colour that came in since), less a card linked to another model.
-    public static Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<CatalogCard> visible, CancellationToken cancellationToken) =>
-        FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking().Where(card => visible.Any(x => x.Id == card.Id)), cancellationToken);
+    public static Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<CatalogCard> visible, CancellationToken cancellationToken, PublicationSharedReads? shared = null) =>
+        FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking().Where(card => visible.Any(x => x.Id == card.Id)), cancellationToken, shared);
 
-    public static async Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<Product> visible, CancellationToken cancellationToken)
+    public static async Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<Product> visible, CancellationToken cancellationToken, PublicationSharedReads? shared = null)
     {
         if (familyId is not { } modelId) return ruleIds;
         var ids = ruleIds.ToArray();
-        var linkedElsewhere = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.FamilyId != null && x.FamilyId != modelId).Select(x => x.Id).ToListAsync(cancellationToken);
-        var linked = await visible.Where(x => x.TenantId == tenantId && x.FamilyId == modelId).Select(x => x.Id).ToListAsync(cancellationToken);
+        var linkedElsewhere = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.FamilyId != null && x.FamilyId != modelId).Select(x => x.Id).ToListAsync(shared, cancellationToken);
+        var linked = await visible.Where(x => x.TenantId == tenantId && x.FamilyId == modelId).Select(x => x.Id).ToListAsync(shared, cancellationToken);
         return ruleIds.Except(linkedElsewhere).Union(linked).ToList();
     }
 

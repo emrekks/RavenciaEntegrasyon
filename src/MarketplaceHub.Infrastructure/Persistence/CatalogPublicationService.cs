@@ -85,7 +85,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                 if (IsPlatformUpdateInProgress(profile?.ActualStatus)
                     || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE")
                     || running.Writes.Contains((connectionId, product.Id))
-                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && connections.Single(x => x.Id == connectionId).PlatformCode != PlatformCodes.PttAvm)
+                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && ApprovalCheckHolds(connections.Single(x => x.Id == connectionId).PlatformCode))
                 {
                     if (selectedIds.Contains(product.Id)) skipped++;
                     continue;
@@ -156,7 +156,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     private async Task<bool> IsTrendyolUnapprovedImportAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platformCode != PlatformCodes.Trendyol) return false;
+        if (!KeepsUnapprovedList(platformCode)) return false;
         var linkId = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId).Select(x => x.ExternalId).SingleOrDefaultAsync(cancellationToken);
         if (ProductUpdateComposer.ApprovedContentId(linkId) is not null) return false;
         var imported = await db.ChannelListingProfiles.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId && x.Source == ChannelListingProfileSource.MarketplaceImport, cancellationToken);
@@ -168,6 +168,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     }
 
     // The marketplaces where one product carries a model family's every colour card (one request sends them all).
+    internal static bool ApprovalCheckHolds(string platformCode) => platformCode != PlatformCodes.PttAvm; // a send there retires the check
+    internal static bool KeepsUnapprovedList(string? platformCode) => platformCode == PlatformCodes.Trendyol;
     internal static bool SendsModelFamily(string platformCode) => platformCode is PlatformCodes.PttAvm or PlatformCodes.Shopify;
 
     public async Task<ServiceResult<Guid>> EnqueuePublicationAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
@@ -322,14 +324,14 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // Yayınla sends a matched card's variants not on the marketplace yet (PublicationUnsentVariants); n11 keeps its own
         // rule, and PTT AVM and Shopify send the whole family, their adapters adding only what the product lacks.
         Task<ServiceResult<ProductPublicationDraft>> ComposeAsync(PublicationDryRun? noted) => isShopify
-            ? new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, noted)
-            : new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: noted);
+            ? new ShopifyProductPublicationComposer(db, configuration, noted?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, noted)
+            : new ProductPublicationComposer(db, configuration, noted?.Shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants: true, run: noted);
         var built = family is null || run is null ? await ComposeAsync(run) : await family.AnswerAsync(run, ComposeAsync);
         // Variants added to a card already on Trendyol join its live content: a value a first send would leave out stops them when
         // Trendyol may hold it (PublicationLeftOutHistory); one the panel never sent there goes on without it, as on a new card.
         if (built.Value is { AddsToListing: true } draft
             && await PublicationLeftOutHistory.MayHoldAsync(db, tenantId, connectionId, productId, draft.LeftOutValues, timeProvider.GetUtcNow(), cancellationToken) is { Count: > 0 } held)
-            return Refuse(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held));
+            return Refuse(PublicationValueRefusal.Code, PublicationValueRefusal.WouldDelete("Trendyol", held)).On(held);
         return built;
     }
 
@@ -350,21 +352,21 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // write evidence can only follow a first live write: the switches are its gate.
         if (!WritesEnabled(connection.SettingsJson))
             if (run.Stops(Refuse("EXTERNAL_WRITES_DISABLED", WritesClosedMessage)) is { } refusal) return refusal;
-        if (connection.PlatformCode == PlatformCodes.Shopify && !await HasShopifyPublicationEvidenceAsync(connection, cancellationToken))
+        if (connection.PlatformCode == PlatformCodes.Shopify && !await HasShopifyPublicationEvidenceAsync(connection, run?.Shared, cancellationToken))
             if (run.Stops(Refuse("SHOPIFY_PUBLICATION_SCOPES_REQUIRED",
                 "Shopify ürün yayını için PRODUCT_WRITE, INVENTORY_WRITE, PUBLICATION_READ ve PUBLICATION_WRITE izinleri aynı bağlantı/ortamda doğrulanmalıdır.")) is { } refusal) return refusal;
         if (connection.PlatformCode == PlatformCodes.Hepsiburada)
         {
             if (!string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase))
                 if (run.Stops(Refuse("HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "Hepsiburada giriş bilgileri test hesabında doğrulanana kadar ürün yayını başlatılamaz.")) is { } refusal) return refusal;
-            if (!await HasHepsiburadaPublicationEvidenceAsync(connection, cancellationToken))
+            if (!await HasHepsiburadaPublicationEvidenceAsync(connection, run?.Shared, cancellationToken))
                 if (run.Stops(Refuse("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED",
                     "Hepsiburada bağlantısında bu mağaza ve ortam için doğrulanmış fiyat ve stok yazma kanıtı yok; Entegrasyonlar'dan bağlantıyı test edin.")) is { } refusal) return refusal;
         }
         if (connection.PlatformCode == PlatformCodes.PttAvm && PttAvmManualWritePolicy.Decide(masterWritesEnabled: true, await db.ConnectionSyncPolicies.AsNoTracking()
                 .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Manual)
                 .Select(x => (bool?)x.Enabled)
-                .SingleOrDefaultAsync(cancellationToken)) != PttAvmManualWriteDecision.Allowed)
+                .SingleOrDefaultAsync(run?.Shared, cancellationToken)) != PttAvmManualWriteDecision.Allowed)
             if (run.Stops(Refuse(PttAvmManualWritePolicy.DisabledCode, PttAvmManualWritePolicy.DisabledMessage)) is { } refusal) return refusal;
         return null;
     }
@@ -373,20 +375,21 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     // `run`; the state says whether the card is there or on its way, which Yayınla skips instead of refusing. LeftOut: the
     // optional values a first send goes without (a warning). family: see BuildSendAsync; what the card itself is (a draft, on its
     // way, there already, matched outside the panel) is read for every card, never taken from a sibling.
-    internal async Task<(string State, IReadOnlyList<PublicationLeftOutValue> LeftOut)> CheckAsync(Guid tenantId, Guid productId, PlatformConnection connection,
+    internal async Task<(string State, IReadOnlyList<PublicationLeftOutValue> LeftOut)> CheckAsync(CatalogCard card, PlatformConnection connection, PublicationCardStates states,
         PublicationDryRun run, CancellationToken cancellationToken, SharedFamilyBuild? family = null)
     {
-        if (await IsDraftProductAsync(tenantId, productId, cancellationToken))
+        var (tenantId, productId) = (card.TenantId, card.Id);
+        if (ProductDraftPolicy.IsDraft(card.Status))
         {
             run.Note(DraftSendBlocked<Guid>().Error!);
             return (PublicationReadinessStates.Blocked, []);
         }
-        if (await ApprovalCheckHoldsCardAsync(tenantId, productId, connection.Id, cancellationToken) || await HasRunningProductWriteAsync(tenantId, productId, connection.Id, cancellationToken))
-            return (PublicationReadinessStates.InProgress, []);
-        if (await FamilyCardIsThereAsync(tenantId, productId, connection, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);
+        if (states.InProgress(productId)) return (PublicationReadinessStates.InProgress, []);
+        // PTT AVM and Shopify send the whole family again, so their composers never answer "already there"; the card's record does.
+        if (SendsModelFamily(connection.PlatformCode) && states.Listed(productId) && !await HasMissingVariantAsync(tenantId, productId, connection.Id, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);
         ServiceError? refusal;
         IReadOnlyList<PublicationLeftOutValue> leftOut = [];
-        if (await IsTrendyolUnapprovedImportAsync(tenantId, productId, connection.Id, cancellationToken))
+        if (states.TrendyolUnapproved(productId))
         {
             // Yayınla sends such a card as an update of what Trendyol holds: the update's composer answers for it.
             refusal = (await CheckStoreAsync(connection, run, cancellationToken))?.Error
@@ -412,13 +415,6 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             && (await BrandMappingRequirement.ReadAsync(db, connection.TenantId, connection.Id, brandId, platform.DisplayName, cancellationToken)).Refusal is { } unmapped)
             run.Note(new(BrandMappingRequirement.Code, unmapped, 422));
     }
-
-    // PTT AVM and Shopify send the whole family again, so their composers never answer "already there"; the card's record does.
-    private async Task<bool> FamilyCardIsThereAsync(Guid tenantId, Guid productId, PlatformConnection connection, CancellationToken cancellationToken) =>
-        SendsModelFamily(connection.PlatformCode)
-        && await db.ChannelListingProfiles.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connection.Id
-            && (x.ActualStatus == "LIVE" || x.ActualStatus == "ACTIVE" || x.ActualStatus == "ON_SALE"), cancellationToken)
-        && !await HasMissingVariantAsync(tenantId, productId, connection.Id, cancellationToken);
 
     // A product matched to a marketplace listing gets its listing profile only from a product sync that reads the
     // products' information (ImportedListingProfiles); the update never makes one (owner decision 6 Nov 2026), and a card
@@ -764,18 +760,18 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         catch (JsonException) { return null; }
     }
 
-    private async Task<bool> HasHepsiburadaPublicationEvidenceAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    private async Task<bool> HasHepsiburadaPublicationEvidenceAsync(PlatformConnection connection, PublicationSharedReads? shared, CancellationToken cancellationToken)
     {
         // A STAGE (SIT) connection does not require PRODUCT_WRITE: that evidence is produced by the SIT
         // product import itself. PRICE_WRITE/INVENTORY_WRITE stay required; PRODUCTION requires all three.
         var required = HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(connection);
         var capabilities = await db.PlatformCapabilities.AsNoTracking()
             .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && required.Contains(x.Code))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         return required.All(code => CapabilityEvidencePolicy.IsVerifiedWriteCapability(capabilities.SingleOrDefault(x => x.Code == code), connection, code));
     }
 
-    private async Task<bool> HasShopifyPublicationEvidenceAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    private async Task<bool> HasShopifyPublicationEvidenceAsync(PlatformConnection connection, PublicationSharedReads? shared, CancellationToken cancellationToken)
     {
         var required = new[]
         {
@@ -786,7 +782,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         };
         var capabilities = await db.PlatformCapabilities.AsNoTracking()
             .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && required.Contains(x.Code))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         return required.All(code => CapabilityEvidencePolicy.IsVerifiedWriteCapability(capabilities.SingleOrDefault(x => x.Code == code), connection, code));
     }
 
@@ -815,7 +811,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     private async Task<bool> ApprovalCheckHoldsCardAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
     {
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (platformCode is null or PlatformCodes.PttAvm) return false;
+        if (platformCode is null || !ApprovalCheckHolds(platformCode)) return false;
         var profileId = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(cancellationToken);
         return profileId is { } id && await HasWaitingApprovalCheckAsync(tenantId, connectionId, id, cancellationToken);
     }
@@ -830,8 +826,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                 || x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")), cancellationToken);
 
     // The product writes (connection, product) and approval checks (connection, listing profile) still queued, running or
-    // waiting on these connections, read once for a bulk publication (from their dedup keys, "<kind>:<connection>:<id>:...").
-    private async Task<(HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks)> RunningPublicationWorkAsync(Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
+    // waiting on these connections, read once for a bulk publication and its check (from their dedup keys, "<kind>:<connection>:<id>:...").
+    internal async Task<(HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks)> RunningPublicationWorkAsync(Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
     {
         var keys = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId != null && connectionIds.Contains(x.ConnectionId.Value)

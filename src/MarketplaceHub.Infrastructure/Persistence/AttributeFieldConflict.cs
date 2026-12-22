@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class AttributeFieldConflict
 {
     public const string Code = "ATTRIBUTE_MAPPING_AMBIGUOUS";
-    public const string ExternalAttributeKey = "externalAttributeId";
+    public const string ExternalAttributeKey = PublicationRefusalFields.ExternalAttribute;
     public const string CategoryKey = "categoryExternalId";
     public const string LocalAttributesKey = "localAttributeIds";
 
@@ -46,7 +46,8 @@ internal static class AttributeFieldConflict
     {
         var fieldName = remoteAttributes.FirstOrDefault(x => string.Equals(x.ExternalId, fieldExternalId, StringComparison.Ordinal))?.Name ?? fieldExternalId;
         var ordered = Ordered(attributes);
-        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, [.. ordered.Select(x => x.Name)]), 409, Fields(fieldExternalId, categoryExternalId, ordered.Select(x => x.Id)));
+        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, [.. ordered.Select(x => x.Name)]), 409, Fields(fieldExternalId, categoryExternalId, ordered.Select(x => x.Id)))
+            .On(fieldExternalId, fieldName);
     }
 
     public static IReadOnlyList<(Guid Id, string Name)> Ordered(IEnumerable<(Guid Id, string Name)> attributes) =>

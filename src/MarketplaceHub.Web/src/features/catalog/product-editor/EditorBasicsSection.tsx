@@ -4,6 +4,7 @@ import { FieldLabel } from '../../../shared/components'
 import { ModelCodeHolderNotice } from '../model-code-holder'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, automaticCodeHelp, variantCodesReadOnlyTitle, RequiredLabel } from './EditorBits'
+import { editorFieldId } from './editor-gap-target'
 import type { EditorContext } from './editor-context'
 import { notPersonalField } from '../../../shared/not-personal-field'
 
@@ -40,7 +41,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
             <input {...notPersonalField} value={form.title} aria-invalid={fieldErrors.title || requiredFieldInvalid('title') ? true : undefined} onChange={event => updateField('title', event.target.value)} required maxLength={320} />
             <EditorFieldError message={requiredError('title') ?? fieldErrors.title} />
           </label>
-          <label htmlFor="product-editor-status">Satış Durumu<PanelSelect id="product-editor-status"
+          <label htmlFor={editorFieldId(editor.publishOnly, 'product-editor-status')}>Satış Durumu<PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-status')}
               ariaLabel="Satış Durumu"
               value={
               form.status
@@ -53,9 +54,9 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
             } />
           </label>
           <label className="product-brand-field"
-            htmlFor="product-editor-brand">
+            htmlFor={editorFieldId(editor.publishOnly, 'product-editor-brand')}>
             <RequiredLabel>Marka</RequiredLabel>
-            <PanelSelect id="product-editor-brand"
+            <PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-brand')}
               className={
               requiredFieldInvalid('brandId') ? 'is-invalid' : undefined
             }
@@ -72,9 +73,9 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
             <EditorFieldError message={requiredError('brandId') ?? fieldErrors.brandId} />
           </label>
           <label className="product-category-field"
-            htmlFor="product-editor-category">
+            htmlFor={editorFieldId(editor.publishOnly, 'product-editor-category')}>
             <RequiredLabel>Panel Kategorisi</RequiredLabel>
-            <PanelSelect id="product-editor-category"
+            <PanelSelect id={editorFieldId(editor.publishOnly, 'product-editor-category')}
               className={
               requiredFieldInvalid('categoryId') ? 'is-invalid' : undefined
             }

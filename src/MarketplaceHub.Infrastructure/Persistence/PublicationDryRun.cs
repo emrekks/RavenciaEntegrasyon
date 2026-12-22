@@ -8,8 +8,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Yayınla take this object: with none (the send) the first refusal ends the build, as it always did; with one, each refusal
 // is noted and the build goes on as far as it can, so the window lists them all. There is one rule set, never a second copy
 // of it: what a send refuses, a dry run notes. Nothing is written and no marketplace is called.
-internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> plannedOffers)
+internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> plannedOffers, PublicationSharedReads? shared = null)
 {
+    /// <summary>What the cards of one readiness read share (PublicationSharedReads).</summary>
+    public PublicationSharedReads? Shared => shared;
+
     // Refusals that leave every variant's item buildable, so the build still looks at the items behind them.
     private static readonly HashSet<string> BesideTheItems = new(StringComparer.Ordinal)
     {

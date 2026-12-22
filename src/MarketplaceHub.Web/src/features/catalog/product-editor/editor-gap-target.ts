@@ -1,10 +1,14 @@
 // Where a publish gap that needs the form is fixed: the field on the editor's page, and the step whose pane holds it (every
-// step stays mounted, so the field's own pane says which). The publish card inside the editor goes there; the publish popup
-// opens the product in a new tab there (/products/{id}?alan=<field>).
+// step stays mounted, so the field's own pane says which). The publish card inside the editor goes there; the publish windows open
+// the editor over themselves there (ProductEditorWindow); a link to the page does too (/products/{id}?alan=<field>).
 import { attributeIdOfField } from './publication-product-gaps'
 import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepOfElement, type EditorWizardStep } from './editor-steps'
 import { revealFieldError } from './field-error-reveal'
 
+// The editor's form; the publish popup holds one of its own, hidden, which can be open under the editor's window.
+export const editorFormId = (publishOnly: boolean) => publishOnly ? 'product-publish-form' : 'product-creation-form'
+// The ids its labels point at, kept apart from the same fields of the popup's hidden form.
+export const editorFieldId = (publishOnly: boolean, name: string) => publishOnly ? `publish-${name}` : name
 export const GAP_FIELD_PARAM = 'alan'
 export const productGapHref = (productId: string, field: string) => `/products/${productId}?${GAP_FIELD_PARAM}=${encodeURIComponent(field)}`
 
@@ -16,6 +20,8 @@ const selectors: Record<string, string | string[]> = {
   category: '#product-editor-category',
   modelCode: '.product-basics-card .model-code-value',
   baseSku: '.product-basics-card .sku-value',
+  sku: ['.variant-table-row input.sku-value', '.product-basics-card .sku-value'],
+  stock: '.variant-table-row input[aria-label$=" stok"]',
   desi: '.desi-input-field input',
   warrantyMonths: '.warranty-input-field input',
   deliveryDays: '.delivery-days-input-field input',
@@ -45,8 +51,8 @@ export function editorGapElement(field: string): HTMLElement | null {
 
 // The step to open before the field is on the page.
 export function gapFieldStep(field: string): EditorWizardStep {
-  if (attributeIdOfField(field) || field === 'webColor') return ATTRIBUTES_STEP
-  return field === 'variants' || field === 'variantImages' ? VARIANTS_STEP : INFO_STEP
+  if (attributeIdOfField(field) || ['webColor', 'attributes', 'attributeValues'].includes(field)) return ATTRIBUTES_STEP
+  return ['variants', 'variantImages', 'sku', 'stock'].includes(field) ? VARIANTS_STEP : INFO_STEP
 }
 export const gapElementStep = (field: string) => stepOfElement(editorGapElement(field)) ?? gapFieldStep(field)
 

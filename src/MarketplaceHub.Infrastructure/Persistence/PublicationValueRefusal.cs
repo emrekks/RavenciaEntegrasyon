@@ -1,7 +1,7 @@
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The refusal a publication composer gives for a panel value it cannot send: one text for Trendyol and Hepsiburada, naming
-// the field and the value in plain words. Hepsiburada refuses it whether the marketplace field is required or optional; Trendyol
+// The refusal a publication composer gives for a panel value it cannot send: one text for Trendyol, Hepsiburada, N11 and Pazarama,
+// naming the field and the value in plain words. All but Trendyol refuse it whether the marketplace field is required or optional; Trendyol
 // refuses it on a required field and leaves an optional field's value out (owner, 19 Dec 2026; only a field the product leaves
 // empty goes without a word anywhere), and the publish check in the web blocks or warns on exactly these values
 // (publication-attribute-readiness.ts › checkFieldValues; the cases both run are in

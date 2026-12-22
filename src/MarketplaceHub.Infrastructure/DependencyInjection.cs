@@ -422,6 +422,7 @@ public static class DependencyInjection
         services.AddScoped<CatalogProductQueryService>();
         services.AddScoped<ProductTagService>();
         services.AddScoped<ProductEditorReadService>();
+        services.AddScoped<IProductViewsReader>(provider => provider.GetRequiredService<ProductEditorReadService>());
         services.AddScoped<ProductEditorSaveService>();
         services.AddScoped<ProductBulkAttributeService>();
         services.AddScoped<ProductBulkFieldPreviewService>();

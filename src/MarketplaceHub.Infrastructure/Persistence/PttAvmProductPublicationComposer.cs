@@ -19,15 +19,15 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // and the adapter compares the request with the variants PTT AVM holds right before the send.
 // The category must be a leaf; PTT AVM has no brand or attribute service, so no mapping is needed: the panel brand's
 // name goes in the optional Brand field as text.
-internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfiguration configuration)
+internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfiguration configuration, PublicationSharedReads? shared = null)
 {
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
     {
-        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
+        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, shared, cancellationToken);
         if (product is null) return NotFound();
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
-        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm, cancellationToken);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == PlatformCodes.PttAvm, shared, cancellationToken);
         if (connection is null) return NotFound();
         var profile = run.ProfileOf(await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken), tenantId, productId, connectionId);
@@ -40,11 +40,11 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                 .Join(db.ReferenceSnapshots.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
                     mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
-                .SingleOrDefaultAsync(cancellationToken)
+                .SingleOrDefaultAsync(shared, cancellationToken)
             : null;
         if (categoryMapping is null)
         {
-            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "PttAVM", cancellationToken);
+            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "PttAVM", cancellationToken, shared);
             if (run.Stops(Fail(CategoryMappingRequirement.Code, unmapped, "categoryId")) is { } refusal) return refusal;
         }
         else if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
@@ -57,29 +57,29 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         }
         else if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
-                && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, cancellationToken))
+                && x.ExternalId == categoryMapping.ExternalId && x.IsActive && x.IsLeaf, shared, cancellationToken))
         {
             if (run.Stops(Fail("CATEGORY_LEAF_REQUIRED", "PttAVM'de ürün yalnız en alt kategoriye açılabilir; kategori eşlemesini bir alt kategoriye güncelleyin.", "categoryId")) is { } refusal) return refusal;
         }
 
-        var allVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var allVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.Id).ToListAsync(shared, cancellationToken);
         var variants = allVariants.Where(x => x.Status != ProductStatus.Archived).ToList();
         if (variants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
 
         // The model family: the card's own model code (its first variant carrying one) names it.
         var modelCode = variants.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
-        var familyIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId);
+        var familyIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId, shared: shared);
         if (!familyIds.Contains(productId)) familyIds.Add(productId);
         // Card order is creation order (the id breaks a tie), so the family keeps one order on every publication.
         var members = await EffectiveCatalog.Products(db)
             .Where(x => x.TenantId == tenantId && familyIds.Contains(x.Id) && x.Status == ProductStatus.Active) // never an archived card or a draft
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         var memberIds = members.Select(x => x.Id).ToArray();
         var memberIndex = members.Select((member, index) => (member.Id, index)).ToDictionary(x => x.Id, x => x.index);
         var familyVariants = (await EffectiveCatalog.Variants(db)
                 .Where(x => x.TenantId == tenantId && memberIds.Contains(x.ProductId) && x.Status != ProductStatus.Archived)
-                .ToListAsync(cancellationToken))
+                .ToListAsync(shared, cancellationToken))
             .OrderBy(x => memberIndex[x.ProductId]).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToList();
         if (familyVariants.Count > 1)
@@ -133,13 +133,13 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
                            where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
                            orderby productMedia.SortOrder, productMedia.Id
-                           select new { productMedia.VariantId, asset.Id, asset.Classification, asset.RelativePath }).ToListAsync(cancellationToken);
-        var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, variants, cancellationToken);
+                           select new { productMedia.VariantId, asset.Id, asset.Classification, asset.RelativePath }).ToListAsync(shared, cancellationToken);
+        var sizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, variants, cancellationToken, shared: shared);
         // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
         var modelChart = await SizeCharts.SizeChartPlacement.MissingAssetAsync(db, tenantId, sizeChartAssetId, media.Select(x => x.Id), cancellationToken);
         var chartRow = modelChart is null ? null : new { VariantId = (Guid?)null, modelChart.Id, modelChart.Classification, modelChart.RelativePath };
         // Every size of a colour goes with the colour's pictures (PublicationVariantMedia, colour rule).
-        var colours = await PublicationColours.LoadAsync(db, tenantId, product, variants, cancellationToken);
+        var colours = await PublicationColours.LoadAsync(db, tenantId, product, variants, cancellationToken, shared: shared);
         var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
         if (relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Any(x => !ProductPublicationComposer.IsPublicHttpsUrl(x.RelativePath.Trim())))
             if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için görsel adresleri geçerli herkese açık HTTPS adresi olmalıdır.")) is { } refusal) return refusal;
@@ -219,7 +219,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                            join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
                            where productMedia.TenantId == tenantId && memberIds.Contains(productMedia.ProductId) && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
                            orderby productMedia.SortOrder, productMedia.Id
-                           select new { productMedia.ProductId, productMedia.VariantId, asset.Id, asset.Classification, asset.RelativePath }).ToListAsync(cancellationToken);
+                           select new { productMedia.ProductId, productMedia.VariantId, asset.Id, asset.Classification, asset.RelativePath }).ToListAsync(shared, cancellationToken);
         // Each colour's images are the pictures its variants go with on the variant-level marketplaces
         // (PublicationVariantMedia, assignment rule): every variant's list in variant order, once each, the size chart
         // last. A card's gallery holding other colours' pictures (live MZ051BYC Siyah) sends none of them; a card
@@ -236,10 +236,10 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         // A card without a chart of its own goes with the model's (SizeChartPlacement.ModelAssetIdAsync, live RYP003T).
         // KATALOG-14 phase D4: the model row's picture first, then the family's earliest chart.
         var familyChart = members.All(member => chartByMember.ContainsKey(member.Id)) ? null
-            : (product.FamilyId is Guid modelId ? await SizeCharts.SizeChartPlacement.ModelRowAssetIdAsync(db, tenantId, modelId, cancellationToken) : null)
+            : (product.FamilyId is Guid modelId ? await SizeCharts.SizeChartPlacement.ModelRowAssetIdAsync(db, tenantId, modelId, cancellationToken, shared: shared) : null)
             ?? await SizeCharts.SizeChartPlacement.FamilyAssetIdAsync(db, tenantId, await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId,
                 familyVariants.Where(x => x.ProductId == productId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)),
-                db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId), cancellationToken);
+                db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId, shared: shared), cancellationToken);
         Guid? ChartOf(Guid memberId) => chartByMember.TryGetValue(memberId, out var own) ? own : familyChart;
         // Each chart's row for a card whose own rows lack it: another card's row of the same picture, else the file itself.
         var chartRowById = media.Where(item => chartByMember.ContainsValue(item.Id) || item.Id == familyChart).DistinctBy(item => item.Id).ToDictionary(item => item.Id);
@@ -359,7 +359,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
     // The panel brand's name for PTT AVM's optional Brand field (the family shares one brand); null without one.
     private async Task<string?> BrandNameAsync(Guid tenantId, Guid? brandId, CancellationToken cancellationToken) =>
         brandId is not { } id ? null
-            : (await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken))?.Trim() is { Length: > 0 } name ? name : null;
+            : (await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(shared, cancellationToken))?.Trim() is { Length: > 0 } name ? name : null;
 
     private static ServiceResult<ProductPublicationDraft> Draft(Guid profileId, string externalCategoryId, PttAvmProductPayloadRules.ProductDraft draft, IReadOnlyList<PublicationVariantDraft> variants)
     {

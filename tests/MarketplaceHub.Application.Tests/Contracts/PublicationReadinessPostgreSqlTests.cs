@@ -16,7 +16,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
 
-    private static IConfiguration Configuration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    internal static IConfiguration Configuration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["FeatureFlags:ExternalWrites"] = "true",
         ["Hepsiburada:AuthenticationMode"] = "BASIC"
@@ -25,7 +25,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
     internal sealed record Store(Guid TenantId, IReadOnlyList<Guid> CardIds, Guid BrandId, PlatformConnection Connection);
 
     // A store that can take a first publication: writes on with their evidence, no link and no listing of the cards there.
-    private async Task<Store> ReadyStoreAsync(string platform)
+    internal async Task<Store> ReadyStoreAsync(string platform)
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var connection = seeded.Connections.Single(x => x.PlatformCode == platform);
@@ -196,7 +196,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(["BRAND_MAPPING_REQUIRED", "DESI_REQUIRED", "PRODUCT_TITLE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
         var brand = read.Gaps.Single(x => x.Code == "BRAND_MAPPING_REQUIRED");
         Assert.Equal(("Marka Eşlemesi", PublicationGapFixes.BrandMapping, store.BrandId), (brand.Title, brand.Fix, brand.BrandId!.Value));
-        Assert.Equal("Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.", brand.Message);
+        Assert.Equal("Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.", brand.Message);
         Assert.Equal(brand.Message, (await PublishAsync(store)).Error!.Message);
 
         // The bulk publication answers the same gap object.

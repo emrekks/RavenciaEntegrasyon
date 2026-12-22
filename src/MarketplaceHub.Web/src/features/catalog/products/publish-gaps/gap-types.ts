@@ -25,10 +25,11 @@ export type ValueGap = {
   name: string; externalAttributeId: string; fieldName: string; localValueId: string; valueLabel: string; stale: boolean; offered?: ReadonlySet<string>; models: GapModel[]
 }
 // A required field of the store's category no panel attribute is mapped to: the category fields window maps it. `absent`: it is mapped,
-// to an attribute the panel category does not have.
+// to an attribute the panel category does not have. `value`: the field is mapped, this panel value of it is what the store does not take.
+// `unnamed`: the send does not say which field it is about, so the window opens on none and claims nothing of it.
 export type FieldMappingGap = {
   kind: 'field'; key: string; connectionId: string; categoryId: string; categoryName: string
-  externalAttributeId?: string; fieldName: string; stale: boolean; absent?: boolean; detail: string; models: GapModel[]
+  externalAttributeId?: string; fieldName: string; stale: boolean; absent?: boolean; value?: string; unnamed?: boolean; detail: string; models: GapModel[]
   // The products' gaps in that category, as the window marks them.
   issues: PublicationAttributeIssue[]
 }
@@ -40,6 +41,8 @@ export type ProductFieldGap = {
   models: FieldGapModel[]
   // The stores it holds back (Shopify asks fewer fields than the others).
   connectionIds: string[]
+  // The send's own sentence, when only it refuses the field (a barcode another product holds): nobody asks for it, it is refused.
+  sent?: string
   // The field of the product's form that fills it (as the chip of a publish card opens it).
   opens: string
   // Who needs it: the panel's own check, and the stores whose mapped field asks for it (`fieldName`: what the store calls it).

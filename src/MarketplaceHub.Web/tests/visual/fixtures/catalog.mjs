@@ -619,6 +619,8 @@ export const catalog = [
   ['GET /catalog/categories', { items: categories, totalCount: categories.length, hasMore: false, nextCursor: null }],
   ['GET /catalog/brands', { items: brands, totalCount: brands.length, hasMore: false, nextCursor: null }],
   ['^/catalog/brands/([^/]+)$', ({ match }) => brands.find(brand => brand.id === match[1]) ?? null],
+  // The bulk publish window's read of its whole selection.
+  ['POST /products/views', ({ body }) => ({ items: JSON.parse(body ?? '{}').productIds.map(id => products.find(item => item.id === id)).filter(Boolean), siblings: [] })],
   // What the send itself would answer: every asked card can go to every asked store.
   ['POST /products/publication-readiness', ({ body }) => ({ items: (body?.connectionIds ?? []).flatMap(connectionId => (body?.productIds?.length ? body.productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) })],
   ['^/catalog/categories/([^/]+)/attribute-requirements$', ({ match }) => match[1] === 'cat-trenckot' ? trenchRequirements : genericRequirements],

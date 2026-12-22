@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // A value of an optional Trendyol field a send leaves out for want of a current value mapping (ProductPublicationComposer):
-// the field's Trendyol id, the panel attribute and value, and whether its mapping is on an older value list.
-internal sealed record PublicationLeftOutValue(string FieldId, string Attribute, string Value, bool Stale);
+// the field's Trendyol id, the panel attribute and value, whether its mapping is on an older value list, and the panel value's id.
+internal sealed record PublicationLeftOutValue(string FieldId, string Attribute, string Value, bool Stale, Guid? LocalValueId = null);
 
 // Whether Trendyol may hold a value a send would now leave out (review of 19 Dec 2026, live MZ048: put up on Trendyol without
 // "Ürün Detayı: Yıkamalı", its picture update then refused for that value). A send that writes the attribute list (an update of

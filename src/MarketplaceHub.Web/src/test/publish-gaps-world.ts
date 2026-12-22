@@ -1,6 +1,8 @@
 // The server of the bulk publish window's tests: four colour cards of three models in two panel categories, on Trendyol and
 // Hepsiburada. Trendyol has both categories and lacks the value XL in each; Hepsiburada has none, and a category saved there brings its
 // fields, and with them its own XL. `material` gives both categories the required attribute Materyal, which no model has.
+import { productViews } from './publication-readiness-answers'
+
 type ApiModule = typeof import('../shared/api')
 type Attribute = { id: string; version: number; code: string; name: string; dataType: string; roles: string[]; values: Array<{ id: string; value: string }> }
 type Card = { id: string; modelCode: string; description: string; attributes: Array<{ attributeId: string; valueId: string }>; [key: string]: unknown }
@@ -67,7 +69,7 @@ const categories = [
 
 export const brandGap = (storeName: string) => ({
   code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', fix: 'BRAND_MAPPING', brandId: 'b', categoryId: null, externalAttributeId: null,
-  message: `${storeName} markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de ${storeName} bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.`
+  message: `${storeName} markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.`
 })
 
 // What the send would answer: every asked card on every asked store.
@@ -89,13 +91,14 @@ function respondBrands(path: string, method: string, body: Record<string, unknow
   return { version: 1 }
 }
 
-function respond(original: ApiModule, path: string, init?: RequestInit) {
+function respond(original: ApiModule, path: string, init?: RequestInit): unknown {
   const url = new URL(path, 'http://x')
   const method = init?.method ?? 'GET'
   const store = url.searchParams.get('connectionId') ?? ''
   const id = url.pathname.split('/').pop()!
   const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
   if (path === '/products/publication-readiness') return sendAnswers(body)
+  if (path === '/products/views') return productViews(init, productId => respond(original, `/products/${productId}`))
   const brandAnswer = respondBrands(url.pathname, method, body)
   if (brandAnswer !== undefined) return brandAnswer
   world.calls.push(`${method} ${path}`)

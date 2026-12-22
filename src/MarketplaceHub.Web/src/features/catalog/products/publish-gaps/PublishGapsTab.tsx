@@ -20,17 +20,18 @@ import { modelsHeld, productSteps, productsView, shownSteps, storeSteps, useSeen
 import { BrandMappingDialog } from '../../BrandMappingDialog'
 import { CategoryFieldsFixWindow } from '../../CategoryFieldsFixWindow'
 import { fieldFocus } from './field-focus'
-import type { ConnectionGap, FieldMappingGap, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
+import type { ConnectionGap, FieldMappingGap, GapModel, GapSummary, ProductFieldGap, VariantImageGap } from './gap-types'
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
 
 const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
 const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
+const ProductEditorWindow = lazy(() => import('../../product-editor/ProductEditorWindow'))
 
 // "Eksikleri Gider" of the bulk publish window, step by step (owner, 18 Dec 2026, design A): the selected stores on the left with a plain
 // status, the chosen store's steps on the right, numbered, each saving its own choices; what the products lack is filled once, under
 // "Ürün Bilgileri". Nothing is chosen for the user. A field with no mapping opens the category fields window over this one; what a
-// product lacks is asked for in the missing field window, or opens the product in a tab of its own where only its form holds it; a
+// product lacks is asked for in the missing field window, or in the product's own form over this one where only that holds it; a
 // product's picture opens large in the product list's own preview.
 // The window keeps it mounted behind Platformlar (`active` false draws nothing), so its choices stay and the tab's count is there.
 export default function PublishGapsTab({ active, readiness, connections, products, filter, onFilter, onSummary, onBack }: {
@@ -81,6 +82,8 @@ export default function PublishGapsTab({ active, readiness, connections, product
   const [brandGap, setBrandGap] = useState<ConnectionGap | null>(null)
   // As it was when "Doldur" was pressed: the window keeps its models while the row behind it shrinks.
   const [filling, setFilling] = useState<ProductFieldGap | null>(null)
+  // The product whose form is open on the gap's field.
+  const [editing, setEditing] = useState<{ model: GapModel; field: string } | null>(null)
   // "Görsel Ata": the model is read again (the whole family, as its product page reads it), then its picture window opens over this one.
   const [imageRead, setImageRead] = useState<{ key: string; error?: string } | null>(null)
   const [assigning, setAssigning] = useState<{ gap: VariantImageGap; product: Product } | null>(null)
@@ -117,22 +120,30 @@ export default function PublishGapsTab({ active, readiness, connections, product
             {!steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
               <span><b>{allReady ? 'Hepsi hazır' : `${name} hazır`}</b>{allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
             <GapSteps key={selected} view={selected} steps={steps} store={store} stores={stores} gaps={gaps} work={work} canSave={canSave} busy={busy} pictures={pictures} imageRead={imageRead}
-              onMapField={setFieldGap} onMapBrand={setBrandGap} onFill={setFilling} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
+              onMapField={setFieldGap} onMapBrand={setBrandGap} onFill={setFilling} onEdit={(model, field) => setEditing({ model, field })} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
               onRetryCheck={check => void work.recheckListed({ ...noGaps, checks: [check] })} />
           </section>
         </div>}
     </div></div>
     <GapFooter sentence={sentence} status={status} unsaved={work.count} allReady={allReady} onBack={onBack} />
     {fieldGap && <CategoryFieldsFixWindow platformCode={stores.find(item => item.id === fieldGap.connectionId)?.platformCode ?? ''} connectionId={fieldGap.connectionId} categoryId={fieldGap.categoryId}
-      items={fieldFocus(gaps, fieldGap)} gap={{ externalAttributeId: fieldGap.externalAttributeId, fieldName: fieldGap.fieldName, title: fieldGap.fieldName, detail: fieldGap.detail }}
+      items={fieldFocus(gaps, fieldGap)} gap={{ externalAttributeId: fieldGap.externalAttributeId, fieldName: fieldGap.unnamed ? undefined : fieldGap.fieldName, title: fieldGap.fieldName, detail: fieldGap.detail }}
       onClose={() => { setFieldGap(null); void readiness.recheckStore(fieldGap.connectionId) }} />}
     {brandGap?.brandId && <BrandMappingDialog connectionId={brandGap.connectionId} platformName={stores.find(item => item.id === brandGap.connectionId)?.name ?? ''} brandId={brandGap.brandId}
       onClose={() => setBrandGap(null)} onSaved={() => void readiness.recheckStore(brandGap.connectionId)} />}
     {filling && <Suspense fallback={null}><FieldFillWindow gap={filling} stores={stores} onSaved={outcome => void work.fieldFilled(filling, outcome)} onClose={() => setFilling(null)} /></Suspense>}
+    {editing && <Suspense fallback={null}><ProductEditorWindow productId={editing.model.productIds[0]} field={editing.field}
+      onClose={saved => { setEditing(null); if (saved) void readiness.recheckProducts(modelRecords(editing.model, byConnection)) }} /></Suspense>}
     {assigning && <Suspense fallback={null}><VariantImageWindow gap={assigning.gap} product={assigning.product} onSaved={outcome => void work.imagesAssigned(assigning.gap, outcome)} onClose={() => setAssigning(null)} /></Suspense>}
     {/* The product list's picture preview (ImageLightboxModal draws the same, with the model code under the title). */}
     {lightbox && <RrImagePreview title={lightbox.title} crumb={lightbox.modelCode ? `Model Kodu: ${lightbox.modelCode}` : undefined} sources={[lightbox.url]} onClose={() => setLightbox(null)} />}
   </>
+}
+
+// Every selected record of a model: its form writes what all its colour cards share.
+function modelRecords(model: GapModel, byConnection: BulkReadiness['byConnection']) {
+  const ids = [...byConnection.values()].flatMap(({ entries }) => entries.filter(entry => entry.model.key === model.key).map(entry => entry.productId))
+  return [...new Set([...model.productIds, ...ids])]
 }
 
 // "2 ürün eksik": the models the products' own steps hold back.

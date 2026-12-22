@@ -11,7 +11,7 @@ internal static class BrandMappingRequirement
 {
     public const string Code = "BRAND_MAPPING_REQUIRED";
 
-    public static async Task<(BrandMapping? Mapping, string? Refusal)> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid? brandId, string platformName, CancellationToken cancellationToken)
+    public static async Task<(BrandMapping? Mapping, string? Refusal)> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid? brandId, string platformName, CancellationToken cancellationToken, PublicationSharedReads? shared = null)
     {
         if (brandId is not Guid id) return (null, "Ürünün markası seçilmemiş; ürün kartında marka seçin.");
         var mapping = await db.BrandMappings.AsNoTracking()
@@ -19,20 +19,21 @@ internal static class BrandMappingRequirement
             .Join(db.ReferenceSnapshots.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "BRANDS" && x.IsCurrent),
                 mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping)
-            .SingleOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(shared, cancellationToken);
         if (mapping is not null) return (mapping, null);
-        var name = await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
+        var name = await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == id).Select(x => x.Name).SingleOrDefaultAsync(shared, cancellationToken);
         // A mapping that is there but not verified, or tied to an earlier brand list, is not current.
-        var mapped = await db.BrandMappings.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == id, cancellationToken);
+        var mapped = await db.BrandMappings.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == id, shared, cancellationToken);
         return (null, Message(platformName, name, mapped));
     }
 
     internal static string Message(string platformName, string? brandName, bool mapped)
     {
         var brand = string.IsNullOrWhiteSpace(brandName) ? "ürünün markasını" : $"'{brandName.Trim()}' markasını";
-        var place = $"Eşleştirmeler › Marka Eşleme'de {platformName} bağlantısında";
+        // Read beside the button that opens the Marka Eşle window, and in a toast or a job far from it: both places are named.
+        const string place = "yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de";
         return mapped
-            ? $"{platformName} marka eşlemesi güncel değil: {place} {brand} yeniden eşleyin."
-            : $"{platformName} markası eşlenmemiş: {place} {brand} eşleyin; marka listesi boşsa önce listeyi yenileyin.";
+            ? $"{platformName} marka eşlemesi güncel değil: {brand} {place} yeniden eşleyin."
+            : $"{platformName} markası eşlenmemiş: {brand} {place} eşleyin.";
     }
 }

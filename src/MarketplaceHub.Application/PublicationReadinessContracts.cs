@@ -25,8 +25,20 @@ public static class PublicationReadinessStates
 // One reason a card cannot go (BLOCK) or goes without something (WARN). Title: what it is about, in two or three words; Message:
 // the send's own sentence. Fix: where it is put right (PublicationGapFixes), with the card's brand and category for the window
 // that maps them. Field: the product field or setting (publication-product-gaps.ts names), so a finding the form also has is one.
+// ExternalAttributeId and AttributeName: the store category's field the gap is on (without an id the name is the panel's option: the
+// store has no field for it yet); LocalValueId and ValueName: the panel value of it. The window keys its gaps by them.
 public sealed record PublicationGap(string Code, string Severity, string Scope, string Field, string Title, string Message, string Fix,
-    Guid? BrandId = null, Guid? CategoryId = null, string? ExternalAttributeId = null);
+    Guid? BrandId = null, Guid? CategoryId = null, string? ExternalAttributeId = null, string? AttributeName = null, Guid? LocalValueId = null, string? ValueName = null);
+
+// The names a refusal carries what it is about under (ServiceError.FieldErrors): written by the composers (PublicationRefusalTarget),
+// read by PublicationGapCatalog and, for the field, by the refusal toast's Düzelt (category-fields-fix.ts).
+public static class PublicationRefusalFields
+{
+    public const string ExternalAttribute = "externalAttributeId";
+    public const string AttributeName = "attributeName";
+    public const string LocalValue = "localValueId";
+    public const string ValueName = "valueName";
+}
 
 public static class PublicationGapSeverities
 {
@@ -58,6 +70,18 @@ public static class PublicationReadinessPolicy
 {
     public const int MaxProducts = 50;
     public const int MaxConnections = 20;
+}
+
+// The cards of a bulk check as the editor reads them (GET /products/{id}), up to MaxProducts at once and each model read once. A card
+// comes with its own variants only: the card's full list is its FamilyProductIds' variants in that order, those of the model's cards not
+// asked for under Siblings. Anything else is what GET /products/{id} answers for the card; a card that is not there is left out.
+public sealed record ProductViewsRequest(IReadOnlyList<Guid>? ProductIds);
+public sealed record ProductViewsAnswer(IReadOnlyList<ProductView> Items, IReadOnlyList<ProductSiblingVariants> Siblings);
+public sealed record ProductSiblingVariants(Guid ProductId, IReadOnlyList<ProductVariantView> Variants);
+
+public interface IProductViewsReader
+{
+    Task<ServiceResult<ProductViewsAnswer>> ReadManyAsync(Guid tenantId, ProductViewsRequest request, CancellationToken cancellationToken);
 }
 
 public interface IPublicationReadinessService
@@ -98,9 +122,29 @@ public static class PublicationGapCatalog
         // Without a brand or a category there is nothing to map: the product's own field is what is missing.
         if (entry.Fix == PublicationGapFixes.BrandMapping && brandId is null) entry = Entries["BRAND_REQUIRED"];
         if (entry.Fix == PublicationGapFixes.CategoryMapping && categoryId is null) entry = new(PublicationGapScopes.Product, "category", "Kategori", PublicationGapFixes.ProductField);
+        // A field that takes only listed values, holding a typed one: no panel value to map, the product's own form chooses one.
+        if (entry.Fix == PublicationGapFixes.ValueMapping && Said(refusal, PublicationRefusalFields.ExternalAttribute, 0) is not null && LocalValueOf(refusal, 0) is null)
+            entry = Entries["ATTRIBUTE_VALUE_INVALID"];
         return new(refusal.Code, PublicationGapSeverities.Block, entry.Scope, entry.Field, entry.Title, refusal.Message, entry.Fix, brandId, categoryId,
-            refusal.FieldErrors?.GetValueOrDefault("externalAttributeId")?.FirstOrDefault());
+            Said(refusal, PublicationRefusalFields.ExternalAttribute, 0), Said(refusal, PublicationRefusalFields.AttributeName, 0), LocalValueOf(refusal, 0), Said(refusal, PublicationRefusalFields.ValueName, 0));
     }
+
+    // A refusal over several fields (every required one the card leaves empty) or values is a gap each: each opens on its own.
+    public static IEnumerable<PublicationGap> AllOf(ServiceError refusal, Guid? brandId, Guid? categoryId)
+    {
+        var gap = Of(refusal, brandId, categoryId);
+        var about = refusal.FieldErrors?.GetValueOrDefault(PublicationRefusalFields.ExternalAttribute)?.Length ?? 0;
+        return about < 2 ? [gap] : Enumerable.Range(0, about).Select(index => gap with
+        {
+            ExternalAttributeId = Said(refusal, PublicationRefusalFields.ExternalAttribute, index),
+            AttributeName = Said(refusal, PublicationRefusalFields.AttributeName, index),
+            LocalValueId = LocalValueOf(refusal, index),
+            ValueName = Said(refusal, PublicationRefusalFields.ValueName, index)
+        });
+    }
+
+    private static string? Said(ServiceError refusal, string name, int index) => refusal.FieldErrors?.GetValueOrDefault(name)?.ElementAtOrDefault(index);
+    private static Guid? LocalValueOf(ServiceError refusal, int index) => Guid.TryParse(Said(refusal, PublicationRefusalFields.LocalValue, index), out var id) ? id : null;
 
     private static Dictionary<string, Entry> Build()
     {
