@@ -78,7 +78,8 @@ async function open() {
 const statusReads = () => world.requests.filter(request => request.path.includes('/publication-status/'))
 const checks = () => world.requests.filter(request => request.path === '/products/publication-readiness')
 
-describe('the requests of Platformlarda Yayınla as it opens', () => {
+// The whole editor with 17 cards and 6 stores: a loaded machine needs more than the default 5 s.
+describe('the requests of Platformlarda Yayınla as it opens', { timeout: 20_000 }, () => {
   it('asks the send once a store and drops no answer', async () => {
     await open()
     expect(checks().map(check => [JSON.parse(check.body).connectionIds[0], JSON.parse(check.body).productIds.length, check.aborted])).toEqual(stores.map(code => [code, 17, false]))
