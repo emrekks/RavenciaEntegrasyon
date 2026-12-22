@@ -464,10 +464,18 @@ public static class DependencyInjection
     // Phone notifications (the worker): the clients keep their connections and signed tokens between passes, the sender is a pass's.
     public static IServiceCollection AddPushSender(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<Push.ApnsOptions>(configuration.GetSection(Push.ApnsOptions.SectionName));
-        services.AddSingleton<PushApnsStore>();
+        services.AddApnsKey(configuration);
         services.AddSingleton<Push.ApnsClients>();
         services.AddScoped<Push.PushSender>();
+        return services;
+    }
+
+    // The installation's APNs key (Push:Apns): the worker signs with it, the API only answers whether there is one.
+    public static IServiceCollection AddApnsKey(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<Push.ApnsOptions>(configuration.GetSection(Push.ApnsOptions.SectionName));
+        services.AddSingleton<Push.ApnsKey>();
+        services.AddHostedService<Push.ApnsKeyCheck>();
         return services;
     }
 

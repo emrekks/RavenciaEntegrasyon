@@ -289,8 +289,6 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/notifications/running-sends SignedIn",
         "POST   /api/v1/notifications/dismiss Working",
         "GET    /api/v1/notifications/push/ SignedIn",
-        "PUT    /api/v1/notifications/push/apns Owner",
-        "DELETE /api/v1/notifications/push/apns Owner",
         "GET    /api/v1/notifications/push/badge SignedIn",
         "PUT    /api/v1/notifications/push/device SignedIn",
         "POST   /api/v1/notifications/push/device/remove SignedIn",

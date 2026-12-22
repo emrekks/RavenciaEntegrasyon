@@ -1,14 +1,15 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Push;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Who asks: the kinds offered depend on Elevated (owner or administrator), the APNs Key ID is shown to the owner only.
+// Who asks: the kinds offered depend on Elevated (owner or administrator).
 // SessionId: the session the request came with, which a registration depends on.
-public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated, bool Owner);
+public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated);
 
-// Phone notifications as the panel sets them (PushEndpoints): a person's kind switches and phones, and the tenant's APNs key.
-public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, TimeProvider timeProvider)
+// Phone notifications as the panel sets them (PushEndpoints): a person's kind switches and phones.
+public sealed class PushSettingsService(AppDbContext db, ApnsKey apns, TimeProvider timeProvider)
 {
     private static readonly ServiceError DeviceInvalid = new("PUSH_DEVICE_INVALID", "Telefonun bildirim kaydı geçersiz.", 400);
 
@@ -16,8 +17,7 @@ public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, Tim
     {
         var chosen = await db.PushKindPreferences.AsNoTracking().Where(x => x.TenantId == caller.TenantId && x.UserId == caller.UserId).ToDictionaryAsync(x => x.Kind, x => x.Enabled, cancellationToken);
         var devices = await db.PushDevices.CountAsync(x => x.TenantId == caller.TenantId && x.UserId == caller.UserId, cancellationToken);
-        var keyId = await db.PushApnsCredentials.AsNoTracking().Where(x => x.TenantId == caller.TenantId).Select(x => x.KeyId).SingleOrDefaultAsync(cancellationToken);
-        return new(keyId is not null, devices, [.. Offered(caller).Select(kind => new PushKindView(kind.Code, kind.Label, chosen.GetValueOrDefault(kind.Code, kind.DefaultOn)))], caller.Owner ? keyId : null);
+        return new(apns.Credentials is not null, devices, [.. Offered(caller).Select(kind => new PushKindView(kind.Code, kind.Label, chosen.GetValueOrDefault(kind.Code, kind.DefaultOn)))]);
     }
 
     // The same count a push carries (PushSender), so the icon does not jump when the app opens.
@@ -61,12 +61,6 @@ public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, Tim
         await PushDeviceStore.RemoveOwnAsync(db, caller.TenantId, caller.UserId, token, cancellationToken);
         return null;
     }
-
-    public async Task<ServiceError?> SaveApnsAsync(PushCaller caller, PushApnsRequest request, string correlationId, CancellationToken cancellationToken) =>
-        await apns.SaveAsync(db, caller.TenantId, caller.UserId, correlationId, request, cancellationToken) is { } error ? new("PUSH_APNS_INVALID", error, 400) : null;
-
-    public Task RemoveApnsAsync(PushCaller caller, string correlationId, CancellationToken cancellationToken) =>
-        apns.RemoveAsync(db, caller.TenantId, caller.UserId, correlationId, cancellationToken);
 
     private static IEnumerable<PushKind> Offered(PushCaller caller) => PushKinds.All.Where(kind => caller.Elevated || !kind.ElevatedOnly);
 

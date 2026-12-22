@@ -368,7 +368,7 @@ export function SystemSettingsPage() {
             {closedSessions.length ? <><div className="ss-sess-sub">Kapalı <span className="ss-count">{closedSessions.length}</span></div>{closedSessions.map(sessionRow)}</> : null}
           </div>}</div>
         </>}
-        {section === 'push' && <PushNotificationsSection role={actorRole} />}
+        {section === 'push' && <PushNotificationsSection />}
         {section === 'users' && <UserManagementSection mfa={totpEnabled} />}
         {section === 'alerts' && <AlertEmailSettingsSection />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}

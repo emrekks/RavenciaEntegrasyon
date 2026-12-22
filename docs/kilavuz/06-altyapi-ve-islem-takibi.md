@@ -687,12 +687,14 @@ _Son doğrulama: 9 Aralık 2026._
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
-    5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, o hesabın reddeden Apple sunucusuna
-    (üretim ya da test) gönderimi 15 dk durur, öteki sürer ve günlüğe bir hata satırı düşer (`APNs refused the push key`). Bir hesabın turu
+    5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, reddeden Apple sunucusuna
+    (üretim ya da test) gönderim bütün hesaplar için 15 dk durur, öteki sürer ve günlüğe bir hata satırı düşer (`APNs refused the push key`). Bir hesabın turu
     hata verirse öteki hesaplar aynı turda gönderilmeye devam eder.
-  - Anahtar: Sahip, Ayarlar › Telefon Bildirimleri › APNs Anahtarı'na Key ID, Team ID ve `.p8` dosyasını girer. Hesapta anahtar yoksa hiçbir şey
-    gönderilmez; kaydedilen, değiştirilen ya da kaldırılan anahtar worker yeniden başlamadan en geç 5 dk içinde geçerli olur (`ApnsClients.cs` ›
-    `CredentialsFor`). Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
+  - Anahtar: kurulumda bir tanedir, bütün hesapların bildirimleri onunla imzalanır; panelde girilmez (`ApnsKey.cs` › `ApnsKey`; kurma,
+    yenileme ve kaldırma: `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı"). Anahtar yokken hiçbir şey gönderilmez ve hiçbir
+    bildirim gönderilmiş sayılmaz; kurulunca yalnız son iki saatin, telefon kaydolduktan sonra gelmiş bildirimleri yukarıdaki yığılma
+    kuralıyla gider, daha eskisi hiç gitmez. Kullanılamayan anahtar en çok 15 dakikada bir uyarı yazar.
+    Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
 - **Çalışanlar** (üst çubukta zilin sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
   kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
   pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).

@@ -4471,12 +4471,6 @@ export type PublicationStatusView = {
   attributeHistory?: null | PublicationAttributeHistoryView
 }
 
-export type PushApnsRequest = {
-  keyId: string
-  teamId: string
-  privateKey: string
-}
-
 export type PushBadgeView = {
   count: number
 }
@@ -4500,7 +4494,6 @@ export type PushSettingsView = {
   configured: boolean
   deviceCount: number
   kinds: PushKindView[]
-  apnsKeyId?: null | string
 }
 
 export type QuestionReportCapability = {
@@ -6641,22 +6634,6 @@ export interface ApiOperations {
     status: 200
     response: boolean
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
-  }
-  deleteNotificationsPushApns: {
-    method: "DELETE"
-    path: "/api/v1/notifications/push/apns"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
-      "Idempotency-Key"?: string
-    }
-    body: never
-    status: 204
-    response: void
-    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   deleteProductsById: {
     method: "DELETE"
@@ -13165,22 +13142,6 @@ export interface ApiOperations {
     status: 200
     response: CatalogMappingView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
-  }
-  putNotificationsPushApns: {
-    method: "PUT"
-    path: "/api/v1/notifications/push/apns"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
-      "Idempotency-Key"?: string
-    }
-    body: PushApnsRequest
-    status: 200
-    response: PushSettingsView
-    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
   putNotificationsPushDevice: {
     method: "PUT"

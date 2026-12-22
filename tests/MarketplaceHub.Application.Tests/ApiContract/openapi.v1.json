@@ -16886,127 +16886,6 @@
         }
       }
     },
-    "/api/v1/notifications/push/apns": {
-      "put": {
-        "tags": [
-          "notifications"
-        ],
-        "operationId": "putNotificationsPushApns",
-        "parameters": [
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PushApnsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushSettingsView"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableContent"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "notifications"
-        ],
-        "operationId": "deleteNotificationsPushApns",
-        "parameters": [
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableContent"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
     "/api/v1/notifications/push/badge": {
       "get": {
         "tags": [
@@ -51169,25 +51048,6 @@
           }
         }
       },
-      "PushApnsRequest": {
-        "required": [
-          "keyId",
-          "teamId",
-          "privateKey"
-        ],
-        "type": "object",
-        "properties": {
-          "keyId": {
-            "type": "string"
-          },
-          "teamId": {
-            "type": "string"
-          },
-          "privateKey": {
-            "type": "string"
-          }
-        }
-      },
       "PushBadgeView": {
         "required": [
           "count"
@@ -51268,12 +51128,6 @@
             "items": {
               "$ref": "#/components/schemas/PushKindView"
             }
-          },
-          "apnsKeyId": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -59792,9 +59646,6 @@
     },
     {
       "name": "SecurityPolicyEndpoints"
-    },
-    {
-      "name": "PushEndpoints"
     },
     {
       "name": "MarketplaceEndpoints"

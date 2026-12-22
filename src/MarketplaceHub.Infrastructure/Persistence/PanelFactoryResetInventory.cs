@@ -201,7 +201,7 @@ public static class PanelFactoryResetInventory
         D("ops.push_claims", Notifications, "telefona gönderim için bakılmış bildirimlerin işaretleri; bildirimleriyle gider"),
         K("ops.push_devices", "bildirim alan telefonlar (kullanıcının kaydı)"),
         K("ops.push_kind_preferences", "kullanıcıların telefon bildirimi tercihleri (ayar)"),
-        K("ops.push_apns_credentials", "hesap sahibinin girdiği Apple bildirim anahtarı (ayar)"),
+        K("ops.push_apns_credentials", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 
         // dashboard
