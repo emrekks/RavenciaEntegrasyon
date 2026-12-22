@@ -1440,6 +1440,8 @@ Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face 
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
 `PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır;
 kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewController.swift` › `matchScrollView`).
+Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışına dokununca, onay tuşuyla ya da sayfa klavyenin üstüne doğru
+aşağı çekilince kapanır. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
 
 **Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
 da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
