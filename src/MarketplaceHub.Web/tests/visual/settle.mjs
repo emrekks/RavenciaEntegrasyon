@@ -13,12 +13,13 @@ export async function settle(page) {
 /**
  * A panel below the first screen can wait with its reads until it comes near it (data-waits-near: Genel Bakış, Entegrasyon
  * Durumu). A tool that measures the page as a person sees it scrolls to each such panel, waits for its answers (500 ms without
- * a request) and puts every scroll position back. Fails when a panel still waits after 10 s: its empty state is not measured as if it were full.
+ * a request) and puts every scroll position back. Fails when a panel still waits or loads after 10 s: its empty state is not measured as if it were full.
  * Call it once the page itself is loaded.
  */
 export async function readWaitingPanels(page, limit = 10000) {
   const waiting = page.locator('[data-waits-near]')
   if (!await waiting.count()) return
+  const names = (await waiting.locator('h2').allInnerTexts()).join(', ')
   let open = 0
   let quietSince = Date.now()
   const began = () => { open += 1 }
@@ -30,12 +31,15 @@ export async function readWaitingPanels(page, limit = 10000) {
       window.__scrolledBefore = [...document.querySelectorAll('*')].filter(element => element.scrollHeight > element.clientHeight).map(element => [element, element.scrollTop])
     })
     while (await waiting.count()) {
-      if (Date.now() - start > limit) throw new Error(`a panel still waits to be read ${limit} ms after it was scrolled to ([data-waits-near])`)
+      if (Date.now() - start > limit) throw new Error(`the panel "${names}" still waits to be read ${limit} ms after it was scrolled to ([data-waits-near])`)
       await page.evaluate(() => document.querySelector('[data-waits-near]')?.scrollIntoView({ block: 'center', behavior: 'instant' }))
       await page.waitForTimeout(50)
       quietSince = Date.now()
     }
-    while ((open > 0 || Date.now() - quietSince < 500) && Date.now() - start < limit) await page.waitForTimeout(50)
+    while (open > 0 || Date.now() - quietSince < 500) {
+      if (Date.now() - start > limit) throw new Error(`the panel "${names}" is still loading after ${limit} ms (${open} requests open): it would be measured half-loaded`)
+      await page.waitForTimeout(50)
+    }
     await page.evaluate(() => {
       for (const [element, top] of window.__scrolledBefore) element.scrollTo({ top, behavior: 'instant' })
       delete window.__scrolledBefore
