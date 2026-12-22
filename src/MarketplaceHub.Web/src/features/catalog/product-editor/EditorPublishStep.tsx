@@ -92,6 +92,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             </>
           }>
             <button type="submit"
+              form="product-creation-form"
               data-dock-primary
               disabled={
               submitting || Boolean(modelCodeCreateBlock)

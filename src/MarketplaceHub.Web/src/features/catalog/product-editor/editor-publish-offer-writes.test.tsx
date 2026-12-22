@@ -225,6 +225,45 @@ describe('Yayınla on a phone', () => {
   })
 })
 
+// In the dock the button stands outside the form, so it names its form; in the page it is inside and must still submit once only.
+describe.each([['in the phone’s dock', true], ['in the page', false]] as const)('the publish step’s button %s', (_, phone) => {
+  const show = async (page: ReactNode, path: string) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const content = <main>{page}</main>
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[{ pathname: path, state: { wizardStep: 'publish' } }]}>{phone ? <PhoneDock>{content}</PhoneDock> : content}</MemoryRouter></QueryClientProvider>) })
+    await waitFor(() => Boolean(cardHead()))
+    await settleWhileBusy(client, 20, 20)
+    return client
+  }
+  const button = () => document.querySelector<HTMLButtonElement>(`${phone ? '.rv-taskbar-actions' : '.publish-selection-footer'} button[type="submit"]`)!
+  const pressed = async () => {
+    const form = document.querySelector('#product-creation-form')!
+    expect(form.contains(button())).toBe(!phone)
+    let submits = 0
+    form.addEventListener('submit', () => { submits += 1 })
+    await act(async () => { button().click() })
+    return submits
+  }
+
+  it('publishes an existing card once', async () => {
+    const client = await show(<NewProductPage editProductId="p1" />, '/products/p1')
+    await act(async () => { cardHead()!.click() })
+    await waitFor(() => cardHead()?.getAttribute('aria-pressed') === 'true')
+    await settleWhileBusy(client, 20, 20)
+    expect(button().textContent).toBe('Yayınla')
+    expect(await pressed()).toBe(1)
+    await waitFor(() => fixture.calls.some(call => call.path.includes('/publication-jobs')))
+    await settleWhileBusy(client, 30, 20)
+    expect(fixture.calls.filter(call => call.method === 'POST' && call.path.includes('/publication-jobs'))).toHaveLength(1)
+  })
+
+  it('submits a new product’s Ürünü Oluştur once', async () => {
+    await show(<NewProductPage />, '/products/new')
+    expect(button().textContent).toContain('Ürünü Oluştur')
+    expect(await pressed()).toBe(1)
+  })
+})
+
 describe('Yayınla from the editor on an existing card', () => {
   it('writes each variant its own panel price at the loaded offer version and keeps the listing profile overrides', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
