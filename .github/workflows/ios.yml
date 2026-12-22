@@ -30,7 +30,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +58,7 @@ jobs:
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Open the panel
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           UDID: ${{ steps.device.outputs.udid }}
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
@@ -70,35 +70,6 @@ jobs:
           UDID: ${{ steps.device.outputs.udid }}
           RAVENCIA_PANEL_URL: https://panel.invalid
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" offline "failed provisional navigation"
-
-      # TEMPORARY: proves the plugin calls and the external-link default in the simulator.
-      - name: Probe the plugins
-        timeout-minutes: 15
-        if: ${{ !cancelled() }}
-        env:
-          UDID: ${{ steps.device.outputs.udid }}
-        run: |
-          set -Eeuo pipefail
-          out="$RUNNER_TEMP/screenshots"; cd mobile
-          mkdir -p "$out/generated"
-          cp ios/App/CapApp-SPM/Package.swift "$out/generated/"
-          find ios build/simulator -name Package.resolved -not -path '*/checkouts/*' -exec sh -c 'echo "$1"; cp "$1" "$2/$(echo "$1" | tr / _)"' _ {} "$out/generated" \; || true
-          git status --short; git diff
-          probe() {
-            printf '<!doctype html><meta name=viewport content="width=device-width"><body style="background:#fff;padding:80px 16px;font:14px monospace"><pre id=o style="white-space:pre-wrap"></pre><script>const o=document.getElementById("o"),C=window.Capacitor;const say=t=>{o.textContent+=t+"\\n";console.log("PROBE "+t)};say("native "+C.isNativePlatform()+" "+C.getPlatform()+" "+Object.keys(C.Plugins).join(","));setTimeout(async()=>{try{%s;say("resolved")}catch(e){say("rejected "+e.message)}},1500)</script>' "$2" > ios/App/App/public/offline.html
-            xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=NO
-            xcrun simctl terminate "$UDID" com.ravencia.panel || true
-            xcrun simctl install "$UDID" build/simulator/Build/Products/Debug-iphonesimulator/App.app
-            xcrun simctl launch --console-pty "$UDID" com.ravencia.panel > "$out/probe-$1.log" 2>&1 &
-            sleep 25
-            xcrun simctl io "$UDID" screenshot "$out/probe-$1.png"
-            grep PROBE "$out/probe-$1.log" || true
-          }
-          probe printHtml 'await C.Plugins.RavenciaShell.printHtml({html:`<h1>Deneme Etiketi</h1><svg xmlns="http://www.w3.org/2000/svg" width="290" height="80"><rect x="0" width="12" height="80"/><rect x="18" width="6" height="80"/><rect x="30" width="12" height="80"/><rect x="54" width="6" height="80"/><rect x="66" width="12" height="80"/><rect x="90" width="6" height="80"/><rect x="114" width="12" height="80"/><rect x="126" width="6" height="80"/><rect x="150" width="12" height="80"/><rect x="168" width="6" height="80"/><rect x="192" width="12" height="80"/><rect x="210" width="6" height="80"/><rect x="234" width="12" height="80"/><rect x="246" width="6" height="80"/><rect x="270" width="12" height="80"/></svg>`})'
-          probe windowOpen 'await new Promise(r=>setTimeout(r,4000));window.open("https://example.com/","_blank","noopener")'
-          probe print 'await C.Plugins.RavenciaShell.print()'
-          probe empty 'await C.Plugins.RavenciaShell.printHtml({})'
-          probe link 'location.href="https://example.com/"'
 
       - name: Upload the screenshots
         if: always()

@@ -1261,7 +1261,8 @@ tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası) `ios-screenshots` artefaktı olarak 14 gün saklar. Gizli
-  değer kullanmaz, oturum açmaz.
+  değer kullanmaz, oturum açmaz. İlk derleme on dakikayı bulur. GitHub `xcode-27` çalıştırıcısı veremezse iş hiç adım koşmadan
+  düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 - `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken (Actions → iOS → Run workflow). İmzasız arşivi dışa aktarırken
   App Store Connect API anahtarıyla imzalar ve TestFlight'a yükler; derleme numarası çalışma numarasıdır. Anahtar dosyası her
   durumda silinir.

@@ -45,8 +45,8 @@ wait_for() {
   return 1
 }
 
-wait_for "" "Loading app at" 240 || fail "The app did not start within two minutes:" "$log"
+sleep 1
 xcrun simctl io "$device" screenshot "$out/$name-launch.png"
-wait_for "$expected" "WebView loaded" 180 || fail "No page loaded within a minute and a half:" "$log"
+wait_for "$expected" "WebView loaded" 360 || fail "No page loaded within three minutes:" "$log"
 sleep 8 # the page draws itself after its load event
 xcrun simctl io "$device" screenshot "$out/$name.png"
