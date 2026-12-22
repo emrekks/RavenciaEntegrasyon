@@ -1,3 +1,5 @@
+import { nativeCall, nativeHas } from './native-app'
+
 /**
  * A password sent with fetch is not a form post, so Chrome may not offer to save it; the Credential Management API asks it
  * outright. It takes the account from the field marked username and the password from new-password, else current-password.
@@ -7,4 +9,15 @@ export function offerToSavePassword(form: HTMLFormElement) {
   const PasswordCredential = (window as { PasswordCredential?: new (form: HTMLFormElement) => Credential }).PasswordCredential
   if (!PasswordCredential || !navigator.credentials) return
   try { void navigator.credentials.store(new PasswordCredential(form)).catch(() => undefined) } catch { /* nothing to save */ }
+}
+
+/**
+ * The same in the iOS app, whose web view has no Credential Management API: hands the account and the password the server has just
+ * accepted to the shell once, for iOS's own "save password?" question (RavenciaShellPlugin.swift, savePassword). A sign-in is
+ * offered now and then, a changed password (`changed`) every time. In a browser and in an older app nothing happens.
+ */
+export function offerPasswordToPhone(user: string, password: string, changed = false) {
+  if (!user || !password || !nativeHas('savePassword')) return
+  // Whether it was offered or saved changes nothing here, and iOS does not tell.
+  nativeCall('RavenciaShell', 'savePassword', { user, password, changed }).catch(() => undefined)
 }

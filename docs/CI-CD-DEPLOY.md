@@ -1443,8 +1443,14 @@ kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewContro
 Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışına dokununca, onay tuşuyla ya da sayfa klavyenin üstüne doğru
 aşağı çekilince kapanır. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
 
-**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
-da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
+**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulama parola alanını ne okur ne doldurur.
+Giriş kabul edilince panel e-postayı ve parolayı bir kez uygulamaya verir (`save-password.ts` › `offerPasswordToPhone`), uygulama da
+saklamadan ve günlüğe yazmadan iOS'a iletir (`RavenciaShellPlugin.swift` › `savePassword`, `ASCredentialDataManager`, iOS 26.2 ve sonrası);
+kaydedilsin mi diye iOS kendi penceresinde sorar. Uygulama bunu yalnız `https://panel.ravencia.com` sayfası isterse yapar. iOS verilen yanıtı
+söylemediği için girişte aynı hesap için en çok 30 günde bir sorulur; telefonda bunun için yalnız e-postanın tuzlanmış özeti ve tarih durur.
+Değiştirilen parola her seferinde sorulur. Tek kullanımlık parola sorulmaz, yerine konan sorulur. iOS 26.2'den eski telefonda sorulmaz:
+oradaki eski çağrı (`SecAddSharedWebCredential`) yeni hesabı sormadan geçer. Hata ayıklama derlemesinde yöntem yoktur, çünkü Capacitor
+orada çağrıların içeriğini günlüğe yazar. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
 `/.well-known/apple-app-site-association` (yukarıda "Kenar"). Telefon dosyayı Apple'ın sunucusundan, uygulama kurulurken ve sonra haftada
 yaklaşık bir okur; Apple değişikliği 24 saat içinde alır. Bu yüzden önce panel yayınlanır,
 `https://app-site-association.cdn-apple.com/a/v1/panel.ravencia.com` dosyayı gösterince yeni derleme yüklenir. Apple Developer'da

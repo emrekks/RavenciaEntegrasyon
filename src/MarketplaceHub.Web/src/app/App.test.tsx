@@ -121,6 +121,50 @@ describe('signing in', () => {
     } finally { localStorage.removeItem('ravencia.rememberMe') }
   })
 
+  describe('in the iOS app, for its "save password?" question', () => {
+    const savePassword = vi.fn((_options?: unknown): Promise<unknown> => Promise.resolve())
+    beforeEach(() => { savePassword.mockClear(); vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { savePassword } }, isNativePlatform: () => true }) })
+    async function signIn(login: Reply, me: Reply) {
+      server.me = [{ status: 401 }, me]
+      const { host } = mount()
+      const password = await waitFor(() => host.querySelector<HTMLInputElement>('#login-password'))
+      const email = host.querySelector<HTMLInputElement>('#login-email')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email, 'ayse@ravencia.com')
+        email.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      password.value = 'gizli-parola'
+      const fetchMock = vi.mocked(fetch)
+      const original = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (url, init) => url === '/api/v1/auth/login' ? reply(login) : original(url, init))
+      submit(host.querySelector<HTMLFormElement>('form.rv-auth-form')!)
+      return host
+    }
+
+    it.each(['ACTIVE', 'MFA_CHALLENGE'])('hands the accepted password over once (%s) and keeps it nowhere', async state => {
+      // A refusal of the shell stays unseen.
+      savePassword.mockRejectedValueOnce(new Error('no'))
+      const host = await signIn({ status: 200, body: { state } }, { status: 200, body: { ...active, state } })
+      await waitFor(() => state === 'ACTIVE' ? shell(host) : host.querySelector('#mfa-code'))
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'gizli-parola', changed: false }]])
+      expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }]) + document.documentElement.outerHTML).not.toContain('gizli-parola')
+    })
+    it('hands nothing over when the password is refused', async () => {
+      const host = await signIn({ status: 401, body: {} }, { status: 401 })
+      await waitFor(() => host.querySelector('.rv-auth-error'))
+      expect(savePassword).not.toHaveBeenCalled()
+    })
+    it('leaves a one-time password out and hands over the one that replaces it', async () => {
+      const host = await signIn({ status: 200, body: { state: 'PASSWORD_CHANGE_REQUIRED' } }, { status: 200, body: { ...active, state: 'PASSWORD_CHANGE_REQUIRED' } })
+      const field = await waitFor(() => host.querySelector<HTMLInputElement>('#new-password'))
+      expect(savePassword).not.toHaveBeenCalled()
+      for (const id of ['current-password', 'new-password', 'confirm-password']) host.querySelector<HTMLInputElement>('#' + id)!.value = 'Yeni-Parola-1234'
+      submit(field.form!)
+      await waitFor(() => savePassword.mock.calls.length === 1)
+      expect(savePassword.mock.calls).toEqual([[{ user: 'ayse@ravencia.com', password: 'Yeni-Parola-1234', changed: true }]])
+    })
+  })
+
   it('asks for the second step and opens the workspace once the code is accepted', async () => {
     server.me = [{ status: 200, body: { ...active, state: 'MFA_CHALLENGE' } }, { status: 200, body: active }]
     const { host } = mount()

@@ -8,7 +8,7 @@ import { Modal } from '../../../shared/components'
 import { UiIcon } from '../../../shared/components/UiIcon'
 import { refreshPush } from '../../../shared/native-push'
 import { dropPushConfirmation } from '../../../shared/native-push-device'
-import { offerToSavePassword } from '../../../shared/save-password'
+import { offerPasswordToPhone, offerToSavePassword } from '../../../shared/save-password'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
 import { outcomeUnknown, SettingsIcon, SettingsPaneHead, SettingsError, SettingsCard } from '../settings-ui'
 
@@ -87,6 +87,7 @@ function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged
       return
     }
     offerToSavePassword(form)
+    offerPasswordToPhone(email, next, true)
     // While the second factor is still asked the phone would be refused; the workspace registers it as it opens again.
     if (state === 'ACTIVE') renewPhone()
     else dropPushConfirmation()

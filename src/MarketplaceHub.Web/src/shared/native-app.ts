@@ -3,7 +3,7 @@
 // that app build (Capacitor's JSExport.swift). In a browser the global does not exist and nothing here has an effect.
 // The panel ships at once, plugins only with an app release: ask nativeHas(feature) before every nativeCall.
 
-export type NativeFeature = 'saveFile' | 'print' | 'push' | 'biometric' | 'barcode'
+export type NativeFeature = 'saveFile' | 'print' | 'push' | 'biometric' | 'barcode' | 'savePassword'
 
 type PluginMethod = (options?: Record<string, unknown>) => unknown
 type NativeBridge = {
@@ -21,7 +21,8 @@ const featureMethods: Record<NativeFeature, Readonly<Record<string, readonly str
     RavenciaShell: ['setBadge', 'takeLaunchPush', 'pushEnvironment']
   },
   biometric: { RavenciaShell: ['lockStatus', 'setLock'] },
-  barcode: { CapacitorBarcodeScanner: ['scanBarcode'] }
+  barcode: { CapacitorBarcodeScanner: ['scanBarcode'] },
+  savePassword: { RavenciaShell: ['savePassword'] }
 }
 
 /** The shell's bridge, or undefined in a browser. */
