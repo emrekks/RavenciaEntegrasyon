@@ -5,9 +5,8 @@ name: iOS
 #   - simulator: builds the app without signing, opens it in an iPhone simulator and keeps screenshots as an artifact. Nobody
 #     signs in: it sees what any visitor of the sign-in page sees.
 #   - archive: the release build testflight signs, without the signing: it needs no secret, so a broken one shows before main.
-#   - testflight: by hand with "upload" ticked, on main or on a codex/ios-sign-* branch (to try a change of the signing there);
-#     signs with the App Store Connect API key, checks the signature and uploads to TestFlight. It does
-#     not wait for the other two on purpose, and they do not run beside it: GitHub is short of xcode-27 runners.
+#   - testflight: by hand on main with "upload" ticked; signs with the App Store Connect API key, checks the signature and uploads to
+#     TestFlight. It does not wait for the other two on purpose, and they do not run beside it: GitHub is short of xcode-27 runners.
 on:
   push:
     branches: ["codex/ios-*"]
@@ -17,17 +16,18 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: "Build a release and upload it to TestFlight (main or codex/ios-sign-*)"
+        description: "Build a release and upload it to TestFlight (main only)"
         type: boolean
         default: false
       temporary_certificate:
-        description: "May make an Apple Distribution certificate for this run and revoke it at its end"
+        description: "Allow this upload to make an Apple Distribution certificate in the account; the run revokes it at its end"
         type: boolean
         default: false
 
 permissions:
   contents: read
 
+# A push cancels an older run of its own branch only; pushes to main do not start this workflow, so none can stop an upload.
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
@@ -154,9 +154,10 @@ jobs:
   # finished upload. The four secrets are repository secrets today. The environment protects nothing until the owner limits it to
   # main and moves them there (docs/CI-CD-DEPLOY.md "iOS Uygulaması"); GitHub creates it, open to every branch, on the first run.
   testflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/ios-sign-')) && !github.event.repository.fork
+    if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/heads/main' && !github.event.repository.fork
     runs-on: xcode-27
     environment: testflight
+    # Below, the steps' own limits add up to less, so the clean-up at the end always has its time.
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -170,11 +171,12 @@ jobs:
           node-version: 24.18.1
 
       - name: Install Capacitor
+        timeout-minutes: 5
         working-directory: mobile
         run: npm ci --ignore-scripts
 
       - name: Archive
-        timeout-minutes: 25
+        timeout-minutes: 18
         env:
           BUILD_NUMBER: ${{ github.run_number }}
         run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
@@ -185,7 +187,7 @@ jobs:
 
       # Checks every signature it makes: Apple refuses a bad one only after the upload, and an export reports success with one.
       - name: Sign
-        timeout-minutes: 25
+        timeout-minutes: 15
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -204,7 +206,7 @@ jobs:
           bash mobile/scripts/sign-for-app-store.sh "$RUNNER_TEMP/Ravencia.xcarchive" "$RUNNER_TEMP/signed"
 
       - name: Upload to TestFlight
-        timeout-minutes: 20
+        timeout-minutes: 12
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -214,14 +216,15 @@ jobs:
           xcrun altool --upload-app -f "$RUNNER_TEMP/signed/App.ipa" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 
       # Also after a failure or a cancel. Red when something is left in the Apple account; the line says what to remove by hand.
-      - name: Revoke the certificate of this run and delete the keys
+      - name: Revoke the certificate of this run
         if: always()
-        timeout-minutes: 5
+        timeout-minutes: 3
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-        run: |
-          status=0
-          KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" node mobile/scripts/temporary-certificate.mjs revoke "$RUNNER_TEMP/signed/certificate" || status=1
-          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/signed/certificate" "$RUNNER_TEMP/signed/signing.keychain-db"
-          exit "$status"
+        run: KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" node mobile/scripts/temporary-certificate.mjs revoke "$RUNNER_TEMP/signed/certificate"
+
+      - name: Delete the keys
+        if: always()
+        timeout-minutes: 2
+        run: bash mobile/scripts/delete-signing-keys.sh "$RUNNER_TEMP/signed" "$RUNNER_TEMP/private_keys"

@@ -1294,20 +1294,36 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
   çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
-- `testflight`: elle ve `upload` kutusu işaretliyken, `main`'de ya da imzalamayı denemek için `codex/ios-sign-*` dalında. Arşivi imzalar
-  (`mobile/scripts/sign-for-app-store.sh`), imzayı denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi
-  beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyaları her durumda silinir.
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
+  denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
+  çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
 
 **İmza neden denetleniyor:** Apple hesabının adında ASCII dışı harf vardır. Xcode'un imzası bu adı kendi koşuluna ayrışık (NFD) yazar,
 sertifika ise bileşik (NFC) tutar; baytlar tutmadığı için App Store Connect paketi 90035 ("Invalid Signature") ile reddeder. macOS'taki
 `codesign --verify` bu farkı görmez, bu yüzden `mobile/scripts/check-distribution-signature.sh` baytları da karşılaştırır; ayrıca her parçanın
-Apple Distribution sertifikası ve ekiple imzalandığına, profilin `com.ravencia.panel` App Store profili olduğuna bakar. Günlük herkese açık
-olduğundan hesap sahibinin adı yazılmaz.
+Apple Distribution sertifikası ve ekiple imzalandığına, profilin `com.ravencia.panel` App Store profili olduğuna, bildirim iznini ve imzalayan
+sertifikayı içerdiğine bakar. Uygulama eklentisi (`PlugIns/*.appex`) varsa iş durur: betik eklenti imzalamaz.
 
-Bulut sertifikasının anahtarı Apple'da kaldığı için o imza düzeltilemez. `temporary_certificate` işaretliyse iş, Apple hesabında o çalışmaya
-özel bir dağıtım sertifikası ve profil oluşturur (`mobile/scripts/temporary-certificate.mjs`), paketi adı değil ekibi anan bir koşulla yeniden
-imzalar ve sonunda sertifikayı iptal edip profili siler. İptal edilemezse iş kırmızı biter ve elle silinecek sertifikayı söyler. Hesapta üç
-dağıtım sertifikası varsa yenisi oluşturulmaz.
+**Geçici sertifika:** Xcode'un sertifikasının anahtarı Apple'da durduğu için o imza düzeltilemez. `temporary_certificate` işaretliyse ve
+Xcode'un imzası denetimden geçmezse iş, Apple hesabında o çalışmaya özel bir dağıtım sertifikası ve profil oluşturur
+(`mobile/scripts/temporary-certificate.mjs`), paketi adı değil ekibi anan bir koşulla yeniden imzalar, sonunda sertifikayı iptal edip profili
+siler. **Her yükleme iki kutu da işaretli başlatılır** (`upload` ve `temporary_certificate`); sahip bunu 22 Aralık 2026'da kalıcı yol olarak
+onayladı, her yüklemede yeniden sorulmaz. İkinci kutu boşsa iş kırmızı biter, işaretlenecek kutuyu söyler ve hiçbir şey yüklenmez. Apple hesap
+adını ASCII harflerle yazarsa Xcode'un kendi imzası geçer ve geçici sertifika gerekmez.
+
+**Elle temizlik:** İptal ya da silme başarısızsa "Revoke the certificate of this run" adımı kırmızı biter ve neyin kaldığını yazar.
+Çalıştırıcı bu adımdan önce kapandıysa sonraki yükleme, hesapta bulduğu dağıtım sertifikalarının kimliklerini uyarı olarak gösterir. Kalanlar
+developer.apple.com → Certificates, IDs & Profiles'ta silinir:
+
+- Certificates: "Distribution" türünde, o çalışmanın saatinde oluşturulmuş sertifika → Revoke.
+- Profiles: `Ravencia iOS <çalışma>-<deneme>` adlı profil → Delete.
+
+Hesapta üç dağıtım sertifikası varsa iş yenisini oluşturmaz, kimliklerini listeleyip durur; başkasının sertifikasını iptal etmez. Kullanılmayanı
+sahip aynı sayfada iptal eder ve yeni çalışma başlatılır.
+
+**Günlük herkese açıktır:** `codesign`, `xcodebuild` ve `security` çıktısı yalnız `mobile/scripts/apple-log.mjs` üzerinden yazılır; o, sertifika ve
+ekip adlarını gizler. Bunu, hangi paketin yüklendiğini ve sertifikanın iptalini Validate'in `ops` işinde
+`tests/ops/test-ios-signing.sh` sahte Apple araçlarıyla ve uydurma adlarla sınar.
 
 GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 
