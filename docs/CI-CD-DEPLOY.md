@@ -1447,7 +1447,9 @@ aşağı çekilince kapanır. Kayıtlı parola önerisi klavyenin kendi satırı
 Giriş kabul edilince panel e-postayı ve parolayı bir kez uygulamaya verir (`save-password.ts` › `offerPasswordToPhone`), uygulama da
 saklamadan ve günlüğe yazmadan iOS'a iletir (`RavenciaShellPlugin.swift` › `savePassword`, `ASCredentialDataManager`, iOS 26.2 ve sonrası);
 kaydedilsin mi diye iOS kendi penceresinde sorar. Uygulama bunu yalnız `https://panel.ravencia.com` sayfası isterse yapar. iOS verilen yanıtı
-söylemediği için girişte aynı hesap için en çok 30 günde bir sorulur; telefonda bunun için yalnız e-postanın tuzlanmış özeti ve tarih durur.
+söylemediği için girişte aynı hesap için en çok 30 günde bir sorulur; parola
+son sorudan sonra değiştiyse (başka cihazda da olsa) beklenmez, değişiklik zamanını girişin yanıtı söyler (`users.PasswordChangedAt`). "Oturum
+Doldu" penceresindeki giriş de böyledir. Telefonda bunun için yalnız e-postanın tuzlanmış özeti ve tarih durur.
 Değiştirilen parola her seferinde sorulur. Aynı anda tek soru
 açılır ve bir soru kapandıktan sonra 30 saniye yenisi açılmaz; sayfadaki bir betik pencereyi üst üste açtıramaz. Tek kullanımlık parola sorulmaz, yerine konan sorulur. iOS 26.2'den eski telefonda sorulmaz:
 Apple'ın belgesine göre oradaki eski çağrı (`SecAddSharedWebCredential`), kayıtlı hesap yoksa kullanıcıya sormadan tamamlanır. Hata ayıklama derlemesinde yöntem yoktur, çünkü Capacitor

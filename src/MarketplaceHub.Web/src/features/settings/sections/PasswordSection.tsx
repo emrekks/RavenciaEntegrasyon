@@ -87,7 +87,7 @@ function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged
       return
     }
     offerToSavePassword(form)
-    offerPasswordToPhone(email, next, true)
+    offerPasswordToPhone(email, next, { changed: true })
     // While the second factor is still asked the phone would be refused; the workspace registers it as it opens again.
     if (state === 'ACTIVE') renewPhone()
     else dropPushConfirmation()

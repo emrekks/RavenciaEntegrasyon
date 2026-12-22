@@ -15,12 +15,13 @@ export function offerToSavePassword(form: HTMLFormElement) {
 /**
  * The same in the iOS app, whose web view has no Credential Management API: hands the account and the password the server has just
  * accepted to the shell once, for iOS's own "save password?" question (RavenciaShellPlugin.swift, savePassword). A sign-in is
- * offered now and then, a changed password (`changed`) every time. In a browser and in an older app nothing happens.
+ * offered now and then and whenever the password is newer than the phone's last question (`changedAt`, the server's time), a password
+ * changed here (`changed`) every time. In a browser and in an older app nothing happens.
  */
-export function offerPasswordToPhone(user: string, password: string, changed = false) {
+export function offerPasswordToPhone(user: string, password: string, { changed = false, changedAt = null }: { changed?: boolean; changedAt?: string | null } = {}) {
   if (!user || !password || !nativeHas('savePassword')) return
   // Whether it was offered or saved changes nothing here, and iOS does not tell.
-  nativeCall('RavenciaShell', 'savePassword', { user, password, changed }).catch(() => undefined)
+  nativeCall('RavenciaShell', 'savePassword', { user, password, changed, changedAt: changedAt ? Date.parse(changedAt) : null }).catch(() => undefined)
 }
 
 /**
@@ -29,5 +30,5 @@ export function offerPasswordToPhone(user: string, password: string, changed = f
  * answer does not say (an older server).
  */
 export function offerSignInPassword(answer: Partial<ApiAnswer<'postAuthLogin'>>, user: string, password: string) {
-  if (answer.mustChangePassword === false) offerPasswordToPhone(user, password)
+  if (answer.mustChangePassword === false) offerPasswordToPhone(user, password, { changedAt: answer.passwordChangedAt })
 }

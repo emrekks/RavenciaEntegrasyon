@@ -109,7 +109,7 @@ _Son doğrulama: 9 Aralık 2026._
     dakikalık kısa süre.
 - iOS uygulamasında girişte telefonun **Parolalar**'ında panel için kayıtlı hesap klavyenin üstünde önerilir ve Face ID ile doldurulur. Girişten
   sonra iOS parolayı kaydetmeyi kendi penceresinde sorar (iOS 26.2 ve sonrası, hesap başına en çok 30 günde bir; panelde değiştirilen parolada
-  her seferinde). Parolayı uygulama değil iOS saklar (`save-password.ts` › `offerPasswordToPhone`, `Caddyfile.production` › `apple-app-site-association`).
+  her seferinde, başka cihazda değiştirilende ilk girişte). Parolayı uygulama değil iOS saklar (`save-password.ts` › `offerPasswordToPhone`, `Caddyfile.production` › `apple-app-site-association`).
 - **Parolamı Unuttum** parola sıfırlamaz; yalnız "sistem yöneticinizle iletişime geçin" yazar (`AuthScreens.tsx` › `Login`). Parolayı
   Sahip ya da Yönetici **Ayarlar › Kullanıcılar**'dan sıfırlar (7.5); kullanıcı yeni tek kullanımlık parola alır.
 - **Yeni parola** 15–64 karakter; büyük ve küçük harf, rakam ve simge içermeli (`AuthScreens.tsx` › `ChangePassword`).

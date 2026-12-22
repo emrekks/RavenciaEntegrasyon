@@ -138,13 +138,15 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let changed = call.getBool("changed") ?? false
+        // When the server last saw the password change; in milliseconds, like every time in the page.
+        let changedAt = call.getDouble("changedAt").map { Date(timeIntervalSince1970: $0 / 1000) }
         DispatchQueue.main.async {
             guard let webView = self.bridge?.webView, let window = webView.window, let page = webView.url,
                   page.scheme == "https", page.host == PasswordOffers.host, page.port == nil else {
                 call.reject("Only the panel can offer a password.")
                 return
             }
-            guard #available(iOS 26.2, *), changed || PasswordOffers.isDue(for: user) else {
+            guard #available(iOS 26.2, *), changed || PasswordOffers.isDue(for: user, changedAt: changedAt) else {
                 call.resolve()
                 return
             }
@@ -170,7 +172,7 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("iOS did not take the password.")
                     return
                 }
-                PasswordOffers.note(user)
+                PasswordOffers.note(user, changedAt: changedAt)
                 call.resolve()
             }
         }
@@ -213,7 +215,8 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /// When iOS was last asked to save an account's password. iOS says neither what the person answered nor whether it showed anything, so
-/// every call it accepted counts as asked, and a sign-in asks once a month at most. Kept on this phone for that month: a salted hash of
+/// every call it accepted counts as asked, and a sign-in asks once a month at most, or sooner when the password is
+/// newer than the last question. Kept on this phone for that month: a salted hash of
 /// the account's address and the time, nothing else.
 private enum PasswordOffers {
     static let host = "panel.ravencia.com"
@@ -222,14 +225,17 @@ private enum PasswordOffers {
     private static let saltKey = "PasswordOffersSalt"
     private static let interval: TimeInterval = 30 * 24 * 60 * 60
 
-    static func isDue(for user: String) -> Bool {
+    static func isDue(for user: String, changedAt: Date?) -> Bool {
         guard let last = offers[key(user)] else { return true }
-        return Date().timeIntervalSince(last) >= interval
+        return Date().timeIntervalSince(last) >= interval || changedAt.map { $0 > last } ?? false
     }
 
-    static func note(_ user: String) {
-        var noted = offers.filter { Date().timeIntervalSince($0.value) < interval }
-        noted[key(user)] = Date()
+    /// The later of now and the change it was asked for: on a phone whose clock is behind the server's, that change is asked about once.
+    /// A change more than a day ahead is no clock's doing and is not kept.
+    static func note(_ user: String, changedAt: Date?) {
+        let now = Date()
+        var noted = offers.filter { now.timeIntervalSince($0.value) < interval }
+        noted[key(user)] = changedAt.map { $0 > now && $0 < now + 24 * 60 * 60 ? $0 : now } ?? now
         UserDefaults.standard.set(noted, forKey: offersKey)
     }
 
