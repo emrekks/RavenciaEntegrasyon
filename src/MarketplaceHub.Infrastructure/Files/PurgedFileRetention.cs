@@ -1,6 +1,8 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Files;
@@ -11,6 +13,8 @@ namespace MarketplaceHub.Infrastructure.Files;
 // rows are checked again (FileAssetReferences.NotReferenced): an upload that reused the file meanwhile takes it back.
 // A row an archived picture row still points at stays as DELETED. The files a Paneli Tamamen Sıfırla left
 // (PanelFactoryResetService.FileDropStatus) leave no record either.
+// A row is closed only once its file is gone: each file is deleted and its row saved on its own, and a file the disk would
+// not delete keeps its row for a later pass, behind the other waiting files.
 public static class PurgedFileRetention
 {
     public const string DeletedStatus = "DELETED";
@@ -20,7 +24,10 @@ public static class PurgedFileRetention
     private const int BatchSize = 200;
     private const int RowBatchSize = 5000;
 
-    public static async Task<int> SweepAsync(AppDbContext db, IPrivateFileStorage storage, DateTimeOffset now, CancellationToken cancellationToken, ProductMediaRenditions? renditions = null)
+    // Purged: files gone with their row closed. Failed: files the disk would not delete; their rows stay.
+    public sealed record Result(int Purged, int Failed);
+
+    public static async Task<Result> SweepAsync(AppDbContext db, IPrivateFileStorage storage, ILogger logger, DateTimeOffset now, CancellationToken cancellationToken, ProductMediaRenditions? renditions = null)
     {
         var cutoff = now - Grace;
         var assets = await db.FileAssets.AcrossTenants("FileAsset@PurgedFileRetention.SweepAsync")
@@ -28,24 +35,45 @@ public static class PurgedFileRetention
             .OrderBy(x => x.ArchivedAt).Take(BatchSize).ToListAsync(cancellationToken);
         var reclaimed = await ReclaimReferencedAsync(db, assets.Where(x => x.Status == OperationalDataMaintenanceService.PurgePendingStatus).Select(x => x.Id).ToArray(), cancellationToken);
         var purged = 0;
+        var failed = 0;
         foreach (var asset in assets)
         {
             if (reclaimed.Contains(asset.Id)) continue;
-            if (HasFile(asset.Classification, asset.MimeType))
+            var refusal = HasFile(asset.Classification, asset.MimeType) ? await DeleteFilesAsync(storage, renditions, asset, cancellationToken) : null;
+            if (refusal is PrivateFileBoundaryException)
+                // A path outside the tenant's folder is never deleted; the row is closed so it is not retried, and not counted.
+                logger.LogWarning(refusal, "Purged file {AssetId} of tenant {TenantId} names a path outside its folder; nothing was deleted and its row is closed.", asset.Id, asset.TenantId);
+            else if (refusal is not null)
             {
-                try { await storage.DeleteAsync(asset.TenantId, asset.RelativePath, cancellationToken); }
-                // A path outside the tenant's folder is never deleted; the row is closed so it is not retried.
-                catch (UnauthorizedAccessException) { }
-                // A product photo takes its thumbnails with it.
-                if (renditions is not null && asset.Classification == "PRODUCT_MEDIA") renditions.Delete(asset.TenantId, asset.Id);
+                logger.LogWarning(refusal, "Purged file {AssetId} of tenant {TenantId} could not be deleted; its row stays for a later pass.", asset.Id, asset.TenantId);
+                failed++;
+                // To the back of the queue: files that keep failing never fill the batch and hold the others back.
+                asset.ArchivedAt = now;
+                await db.SaveChangesAsync(CancellationToken.None);
+                continue;
             }
             if (asset.Status == PanelFactoryResetService.FileDropStatus) db.FileAssets.Remove(asset);
             else asset.Status = DeletedStatus;
-            purged++;
+            // The file is gone: its row follows at once, a shutdown included.
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (refusal is null) purged++;
         }
-        await db.SaveChangesAsync(cancellationToken);
         await RemoveDeletedRowsAsync(db, cancellationToken);
-        return purged;
+        return new Result(purged, failed);
+    }
+
+    // Null: the file is gone. Otherwise why it may still be there.
+    private static async Task<Exception?> DeleteFilesAsync(IPrivateFileStorage storage, ProductMediaRenditions? renditions, FileAsset asset, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // A product photo takes its thumbnails with it; they go first, so a photo whose thumbnails stay is still whole.
+            if (renditions is not null && asset.Classification == "PRODUCT_MEDIA") renditions.Delete(asset.TenantId, asset.Id);
+            await storage.DeleteAsync(asset.TenantId, asset.RelativePath, cancellationToken);
+            return null;
+        }
+        catch (IOException exception) { return exception; }
+        catch (UnauthorizedAccessException exception) { return exception; }
     }
 
     // The rows whose file is gone and that no row points at any more: the ones this sweep closed and those earlier sweeps

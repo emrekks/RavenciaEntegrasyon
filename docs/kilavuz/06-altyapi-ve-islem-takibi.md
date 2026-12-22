@@ -541,7 +541,10 @@ _Son doğrulama: 9 Aralık 2026._
   1. **Sahipsiz dosyalar**: bilinen türden, 24 saatten eski ve hiçbir kaydın göstermediği dosya silinmek üzere işaretlenir
      (`FileAssetReferences.cs` › `OrphanAge`, `MarkOrphansAsync`).
   2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, tur başına 200; silmeden
-     önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`).
+     önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`). Satır ancak dosyanın diskte
+     kalmadığı kesinleşince kapanır (`PrivateFileStorage.cs` › `DeleteAsync`): silinemeyen dosyanın (izin ya da disk hatası, okunamayan klasör)
+     satırı kalır, günlüğe uyarı yazılır, dosya sıranın sonuna geçip sonraki turda yeniden denenir; aynı turdaki öteki dosyalar silinmeye devam eder.
+     Hesap klasörünün dışını gösteren yol hiç silinmez, satırı uyarıyla kapanır.
   3. **Değiştirilmiş eski anahtarlar** silinir.
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).

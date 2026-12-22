@@ -143,9 +143,18 @@ public sealed class PrivateFileStorage(string root) : IPrivateFileStorage
     public Task<bool> DeleteAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken)
     {
         var full = ResolveForTenant(tenantId, storedPath);
-        if (!File.Exists(full)) return Task.FromResult(false);
-        File.Delete(full);
-        return Task.FromResult(true);
+        // Only for the answer: File.Exists also says "not there" for a file this process may not see.
+        var seen = File.Exists(full);
+        try { File.Delete(full); }
+        catch (DirectoryNotFoundException)
+        {
+            // The file's folder is not there. That proves the file gone only while the storage root itself can be read (an
+            // unmounted or closed root throws here).
+            using var entries = Directory.EnumerateFileSystemEntries(_root).GetEnumerator();
+            entries.MoveNext();
+            return Task.FromResult(false);
+        }
+        return Task.FromResult(seen);
     }
 
     // The tenant boundary is checked on the normalised path: "{tenant}/../{other tenant}/file" starts with
@@ -154,14 +163,18 @@ public sealed class PrivateFileStorage(string root) : IPrivateFileStorage
     {
         var full = Resolve(storedPath);
         var tenantRoot = Path.Combine(_root, tenantId.ToString("N")) + Path.DirectorySeparatorChar;
-        if (!full.StartsWith(tenantRoot, StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Tenant file boundary violation.");
+        if (!full.StartsWith(tenantRoot, StringComparison.OrdinalIgnoreCase)) throw new PrivateFileBoundaryException("Tenant file boundary violation.");
         return full;
     }
 
     private string Resolve(string relative)
     {
         var full = Path.GetFullPath(Path.Combine(_root, relative));
-        if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Path traversal rejected.");
+        if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new PrivateFileBoundaryException("Path traversal rejected.");
         return full;
     }
 }
+
+// A stored path that leads out of the storage folder (or the tenant's own folder in it): refused before the disk is touched. Its own
+// type, so that it is not mistaken for the disk refusing access to a file that is ours.
+public sealed class PrivateFileBoundaryException(string message) : UnauthorizedAccessException(message);

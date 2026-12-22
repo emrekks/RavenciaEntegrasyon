@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -223,7 +224,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         {
             var storage = new RecordingStorage();
             await using (var db = fixture.CreateContext())
-                await PurgedFileRetention.SweepAsync(db, storage, fixture.Now, CancellationToken.None);
+                await PurgedFileRetention.SweepAsync(db, storage, NullLogger.Instance, fixture.Now, CancellationToken.None);
 
             Assert.Contains((tenant.Id, gone.RelativePath), storage.Deleted);
             Assert.Contains((tenant.Id, archivedRow.RelativePath), storage.Deleted);
@@ -237,6 +238,98 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
         finally
         {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
+    // B06, B07: each file has its own outcome. A file the disk would not delete (first, middle or last) keeps its row and its retry, the
+    // others go with their rows in the same pass, a path outside the tenant's folder is closed without a delete, and once the disk
+    // gives way the next pass closes the kept rows.
+    [PostgreSqlFact]
+    public async Task ThePurge_KeepsTheRowOfAFileThatCannotBeDeleted_AndGoesOnWithTheOthers()
+    {
+        var tenant = NewTenant("lo-refused");
+        FileAsset Marked(string classification, int hoursAgo, string status = OperationalDataMaintenanceService.PurgePendingStatus) =>
+            NewAsset(tenant.Id, classification, fixture.Now.AddDays(-2), status, fixture.Now.AddHours(-hoursAgo));
+        var denied = Marked("INVOICE_DOCUMENT", 9);
+        var soundPhoto = Marked("PRODUCT_MEDIA", 8);
+        var broken = Marked("PRODUCT_MEDIA", 7);
+        var outside = Marked("INVOICE_DOCUMENT", 6);
+        var soundDrop = Marked("INVOICE_DOCUMENT", 5, PanelFactoryResetService.FileDropStatus);
+        var brokenLast = Marked("INVOICE_DOCUMENT", 4, PanelFactoryResetService.FileDropStatus);
+        await SeedAsync(tenant, db => db.FileAssets.AddRange(denied, soundPhoto, broken, outside, soundDrop, brokenLast));
+        try
+        {
+            var failures = new Dictionary<string, Exception>
+            {
+                [denied.RelativePath] = new UnauthorizedAccessException("denied"),
+                [broken.RelativePath] = new IOException("disk"),
+                [outside.RelativePath] = new PrivateFileBoundaryException("outside"),
+                [brokenLast.RelativePath] = new IOException("disk")
+            };
+            var storage = new RecordingStorage(failures);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(new PurgedFileRetention.Result(2, 3), await PurgedFileRetention.SweepAsync(db, storage, NullLogger.Instance, fixture.Now, CancellationToken.None));
+
+            // Asked once each: a broken file is not tried again in the same pass.
+            Assert.Equal(6, storage.Asked.Count);
+            Assert.Equal(6, storage.Asked.Distinct().Count());
+            Assert.Equal([(tenant.Id, soundPhoto.RelativePath), (tenant.Id, soundDrop.RelativePath)], storage.Deleted);
+            await using (var db = fixture.CreateContext())
+            {
+                var rows = await db.FileAssets.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id);
+                Assert.Equal(new[] { denied.Id, broken.Id, brokenLast.Id }.Order(), rows.Keys.Order());
+                Assert.Equal(OperationalDataMaintenanceService.PurgePendingStatus, rows[denied.Id].Status);
+                Assert.Equal(PanelFactoryResetService.FileDropStatus, rows[brokenLast.Id].Status);
+                // They wait behind every file marked before this pass.
+                Assert.All(rows.Values, row => Assert.Equal(fixture.Now, row.ArchivedAt!.Value, TimeSpan.FromMilliseconds(1)));
+            }
+
+            failures.Clear();
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(new PurgedFileRetention.Result(3, 0),
+                    await PurgedFileRetention.SweepAsync(db, storage, NullLogger.Instance, fixture.Now + PurgedFileRetention.Interval, CancellationToken.None));
+            await using var verify = fixture.CreateContext();
+            Assert.False(await verify.FileAssets.AnyAsync(x => x.TenantId == tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
+    // The real store and thumbnails: a thumbnail that cannot be deleted keeps the photo, its row and the thumbnail together.
+    [PostgreSqlFact]
+    public async Task ThePurge_OnARealDisk_KeepsAPhotoWholeWhenItsThumbnailCannotBeDeleted()
+    {
+        var tenant = NewTenant("lo-thumb");
+        var photo = NewAsset(tenant.Id, "PRODUCT_MEDIA", fixture.Now.AddDays(-2), OperationalDataMaintenanceService.PurgePendingStatus, fixture.Now.AddHours(-2));
+        await SeedAsync(tenant, db => db.FileAssets.Add(photo));
+        var root = Directory.CreateTempSubdirectory("purge-thumb-").FullName;
+        var renditions = Directory.CreateDirectory(Path.Combine(root, tenant.Id.ToString("N"), "renditions")).FullName;
+        var original = Path.Combine(root, photo.RelativePath);
+        await File.WriteAllTextAsync(original, "x");
+        var thumbnail = Path.Combine(renditions, $"{photo.Id:N}-w168.webp");
+        await File.WriteAllTextAsync(thumbnail, "x");
+        try
+        {
+            async Task<PurgedFileRetention.Result> SweepAsync(DateTimeOffset now)
+            {
+                await using var db = fixture.CreateContext();
+                return await PurgedFileRetention.SweepAsync(db, new PrivateFileStorage(root), NullLogger.Instance, now, CancellationToken.None, new ProductMediaRenditions(root));
+            }
+            using (new UndeletableFolder(renditions, thumbnail))
+                Assert.Equal(new PurgedFileRetention.Result(0, 1), await SweepAsync(fixture.Now));
+            Assert.True(File.Exists(original) && File.Exists(thumbnail));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(OperationalDataMaintenanceService.PurgePendingStatus, (await db.FileAssets.AsNoTracking().SingleAsync(x => x.Id == photo.Id)).Status);
+
+            Assert.Equal(new PurgedFileRetention.Result(1, 0), await SweepAsync(fixture.Now + PurgedFileRetention.Interval));
+            Assert.False(File.Exists(original) || File.Exists(thumbnail));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
             await DeleteTenantAsync(tenant.Id);
         }
     }
@@ -418,13 +511,16 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await db.Tenants.Where(row => row.Id == tenantId).ExecuteDeleteAsync();
     }
 
-    private sealed class RecordingStorage : IPrivateFileStorage
+    private sealed class RecordingStorage(IReadOnlyDictionary<string, Exception>? failures = null) : IPrivateFileStorage
     {
         public List<(Guid TenantId, string Path)> Deleted { get; } = [];
+        public List<string> Asked { get; } = [];
         public Task<string> SaveAsync(Guid tenantId, string relativeName, string mimeType, Stream content, long maximumBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Stream> OpenReadAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> DeleteAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken)
         {
+            Asked.Add(storedPath);
+            if (failures?.GetValueOrDefault(storedPath) is { } failure) return Task.FromException<bool>(failure);
             Deleted.Add((tenantId, storedPath));
             return Task.FromResult(true);
         }

@@ -14,8 +14,13 @@ public sealed class LeftoverSweep(AppDbContext db, IPrivateFileStorage storage, 
     public Task<int> MarkOrphanFilesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         FileAssetReferences.MarkOrphansAsync(db, now, cancellationToken);
 
-    public Task<int> PurgeFilesAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        PurgedFileRetention.SweepAsync(db, storage, now, cancellationToken, renditions);
+    public async Task<int> PurgeFilesAsync(DateTimeOffset now, ILogger logger, CancellationToken cancellationToken)
+    {
+        var result = await PurgedFileRetention.SweepAsync(db, storage, logger, now, cancellationToken, renditions);
+        if (result.Failed > 0)
+            logger.LogWarning("Leftover sweep: {Failed} purged files could not be deleted and keep their rows; they are tried again on a later pass.", result.Failed);
+        return result.Purged;
+    }
 
     public Task<int> RemoveReplacedKeysAsync(CancellationToken cancellationToken) =>
         ConnectionLeftovers.RemoveRevokedCredentialsAsync(db, cancellationToken);
