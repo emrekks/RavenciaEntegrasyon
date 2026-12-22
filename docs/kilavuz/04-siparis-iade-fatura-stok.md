@@ -39,6 +39,19 @@ _Son doğrulama: 9 Aralık 2026._
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
 
+**Shopify Siparişlerini Aktar** (Shopify'dan indirilen sipariş CSV'si; `ShopifyOrderCsvParser.cs`, `ShopifyOrderCsvImportService.cs`):
+sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, satırlarının SKU, ad ve birim fiyatını günceller; yeni sipariş açmaz.
+- **Tutar biçimi**: yalnız rakam ve ondalık nokta (1250.50). Virgül, binlik ayırıcı, para simgesi, eksi işareti ve para biriminin
+  basamağından uzun ondalık ("1.234" TRY) reddedilir; para birimi üç harfli kod olmalıdır. Hatalı sipariş satırı ve sütunuyla
+  yazılır ve aktarılmaz, dosyadaki öteki siparişler aktarılır; hiçbiri geçerli değilse dosya 422 ile reddedilir.
+- **Başlıklar**: "Phone" gibi bir sütun iki kez geçebilir, ilk dolu değer alınır. Sipariş numarası, ürün adı, SKU, adet, para birimi
+  ya da tutar sütunu iki kez geçen dosya reddedilir.
+- **Tutarlar birlikte yazılır**: brüt = net + indirim. "Total" ya da "Discount Amount" boşsa siparişin tutarlarına ve birim
+  fiyatlarına dokunulmaz; boş indirim 0 sayılmaz. Dosyanın tutarları yalnız Shopify'ın tutarsız ya da sıfır geldiği okumada yedek
+  olarak kullanılır; tutarlı okuma her zaman kazanır (`ShopifyOrderCsvSnapshotPolicy.cs` › `MergeRemoteAmounts`).
+- **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez, yedek olarak da
+  saklanmaz. Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
+
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._
 

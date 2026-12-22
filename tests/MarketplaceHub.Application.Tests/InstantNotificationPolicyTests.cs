@@ -97,6 +97,15 @@ public sealed class InstantNotificationPolicyTests
         Assert.Contains("3 dakikada", InstantNotificationService.RegisteredMessage("TRENDYOL", "QUIET", healthy: false, 3));
         Assert.DoesNotContain("düzenli geliyor", InstantNotificationService.RegisteredMessage("TRENDYOL", "WAITING", healthy: true, 8));
         Assert.Contains("düzenli geliyor", InstantNotificationService.RegisteredMessage("TRENDYOL", "ACTIVE", healthy: true, 8));
+        // With the external writes off nothing is promised that the panel will not do.
+        foreach (var platform in new[] { "TRENDYOL", "SHOPIFY" })
+            foreach (var state in new[] { "MISSING", "PASSIVE" })
+            {
+                var message = InstantNotificationService.RegisteredMessage(platform, state, healthy: true, 8, writesClosed: true);
+                Assert.Contains("dış yazma kapalı olduğu için panel yeniden açmıyor", message);
+                Assert.DoesNotContain("bir saat içinde", message);
+            }
+        Assert.Contains("bir saat içinde", InstantNotificationService.RegisteredMessage("SHOPIFY", "PASSIVE", healthy: true, 8));
     }
 
     [Theory]

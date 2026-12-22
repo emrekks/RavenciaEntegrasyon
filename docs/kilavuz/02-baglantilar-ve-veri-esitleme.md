@@ -44,14 +44,14 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve karşı tarafa
   çağrı gitmez (`IntegrationRuntimePolicy.cs` › `AllowsManualWrite`). Anahtarlar açıkken test ortamına özgü davranış değişmez
   (test adresleri, ithal edilmiş tekliflerden fiyat-stok yükleme, test siparişi, sertifikasyon akışı).
-- **Trendyol webhook kaydı da dış yazmaya bağlıdır** (sahip kararı, 11 Aralık 2026). Webhook'u Aç / Kapat, Pasife Al ve
-  aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi ve eski kayıt temizliği Trendyol'a ancak
+- **Trendyol ve Shopify webhook kaydı da dış yazmaya bağlıdır** (sahip kararı, 11 Aralık 2026). Webhook'u Aç / Kapat, Pasife Al ve
+  aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi (Shopify'da eksik aboneliği yeniden kurması) ve eski kayıt temizliği pazaryerine ancak
   iki anahtar da açıkken gider. Kapalıyken düğmeler `EXTERNAL_WRITES_DISABLED` ile reddedilir ("dış yazma kapalı olduğu için
-  webhook Trendyol'da açılmadı / kapatılmadı"); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
+  webhook Trendyol'da / Shopify'da açılmadı / kapatılmadı"); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
   anahtar açılınca saatte bir yeniden dener. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
-  **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de Trendyol'dan kaldırılır, yoksa Trendyol sahipsiz
-  adrese bildirim göndermeye devam eder. Bildirim almak ve Trendyol'daki listeyi okumak yazma sayılmaz
-  (`InstantNotificationService.cs` › `TrendyolWebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
+  **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de pazaryerinden kaldırılır, yoksa pazaryeri sahipsiz
+  adrese bildirim göndermeye devam eder. Bildirim almak ve pazaryerindeki listeyi okumak yazma sayılmaz
+  (`InstantNotificationService.cs` › `WebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
 
 **Bağlantı durumları** (iç ad → ekranda):
 
@@ -60,7 +60,7 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
 | `DRAFT` | **Test Edilmedi** | Yeni oluşturuldu ya da kimlik/User-Agent değişti (`MarketplaceConnectionService.cs` › `CreateAsync`, `UpdateAsync`, `RotateCredentialAsync`). Okuma yapmaz. |
 | `VERIFIED` | **Bağlı, Aktifleştirilmedi** | Bağlantı testi geçti. Okur, ama canlı ortamda pazaryerine yazmaz; canlı ortamda menüde **Bağlantıyı Aktifleştir** çıkar (`IntegrationPages.tsx` › `ReferenceConnectionCard`). |
 | `ACTIVE` | **Bağlı ve Aktif** | Etkinleştirildi. Şart: başarılı test **ve** pasife alındıktan sonra yeni bir test (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
-| `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
+| `DISABLED` | **Pasif** | **Bağlantıyı Pasife Al** (`MarketplaceConnectionService.cs` › `SetActiveAsync`). Okuma ve yazma durur; kimlik ve mağaza bilgisi kartta "Gizli" görünür. **Webhook da pasife alınır** (sahip, 13 Kas): Trendyol'da resmi Pasife Alma servisiyle (aynı kayıt ve adres kalır, aktifleşince Aktife Alma ile açılır; reddedilirse ya da kayıt yoksa yeni kayıt yapılır; kota, ağ ya da sunucu hatasında aynı kayıt saatte bir yeniden açılmaya çalışılır, eski pasif kayıt Trendyol'da silinmeden panelde kapatılmaz), Shopify'da pasif durum olmadığı için abonelikler silinir ve aktifleşince yeniden kurulur; panel aradaki siparişleri okur. Shopify 8 ardışık hatada aboneliği sildiği için aktifleştirmede ve saatlik bakımda Shopify listesi kontrol edilir, kayıt yoksa dış yazma açıkken yeniden kurulur. Bağlantıyı Sil webhook'u siler; Hepsiburada webhook'u elle tanımlı olduğu için kapatılmaz (sahip kararı, 13 Kas; 2.6). |
 | `HIDDEN` | Veriler Gizli | Ayarlar'daki veri görünürlüğü; doğrudan etkinleştirilemez (`MarketplaceConnectionService.cs` › `SetActiveAsync`). |
 | `DELETED` | listede yok | **Bağlantıyı Sil** sonrası; ayarları ve satırı hemen ardından kaldırılır (2.7). |
 
@@ -389,6 +389,7 @@ Ortak kurallar:
 - **Soru, finans, referans akışı ve etiket API'si yok.**
 - Webhook konuları: orders/create, updated, cancelled, fulfilled, partially_fulfilled, refunds/create, products/delete
   (`ShopifyHttpClient.Webhooks.cs` › `WebhookTopics`); 8 ardışık hata aboneliği siler.
+- Sipariş CSV'si (Siparişler › Shopify Siparişlerini Aktar): 4.1.
 
 **Trendyol E-Faturam** (fatura sağlayıcı; `.claude/skills/marketplace-docs/efaturam.md`): pazaryeri değildir; okuma akışı, Veri Eşitleme ve Tam
 Sıfırlama yok. Kalan kontör okunamaz; yetersiz bakiye yalnız fatura oluştururken hata olarak görünür (`.claude/skills/marketplace-docs/efaturam.md` › "Remaining credit").

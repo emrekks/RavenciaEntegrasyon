@@ -162,6 +162,15 @@ UTC, ISO with Z.
   as WEBHOOK_UNKNOWN_EVENT and not processed (`MarketplaceWebhookService`, `ShopifyWebhookVerifier.ResourceType`,
   report item 17). The webhook card asks for the secret key on a route-only subscription.
 
+- Webhook writes (`webhookSubscriptionCreate`, `webhookSubscriptionDelete`) obey the external write switches as
+  Trendyol's do (22 Dec 2026): with the server flag or the connection's switch off nothing is created or removed, the
+  buttons answer `EXTERNAL_WRITES_DISABLED`, the hourly check only reads `webhookSubscriptions` and leaves a note. Only
+  Bağlantıyı Sil removes with the switches off (`InstantNotificationService.WebhookWritesClosed`).
+- Order export CSV (help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders, read 22 Dec 2026): 71
+  documented columns, "Phone" listed twice (2nd and 67th); an order's further line items are on rows of their own with most
+  columns blank. The decimal format is not stated by Shopify, and no real export file was checked. The panel takes only
+  digits with a decimal point (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`.
+
 ## Job types
 SHOPIFY_CONNECTION_TEST, _PRODUCT_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORDER_STATUS_SYNC, _ORDER_RECONCILIATION,
 _ORDER_INVOICE_RECONCILIATION, _WEBHOOK_INGEST, _ORDER_CSV_IMPORT. Returns use the shared RETURN_SYNC.

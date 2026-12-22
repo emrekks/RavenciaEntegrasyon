@@ -9,6 +9,9 @@ internal static class ShopifyOrderCsvSnapshotPolicy
 {
     private const string ImportKey = "shopifyCsvImport";
 
+    // The file's amounts are kept as a fallback for a read without amounts, as one set (gross = net + discount) with their
+    // currency: a complete set replaces the kept one, clearAmounts drops it (a newer file gave only a part), and otherwise
+    // the kept one stays (an invoiced order, or a file that says nothing about amounts).
     public static string ImportCustomer(
         string currentJson,
         string? customerName,
@@ -21,7 +24,8 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         decimal? netTotal,
         decimal? discountAmount,
         string? currency,
-        DateTimeOffset importedAt)
+        DateTimeOffset importedAt,
+        bool clearAmounts = false)
     {
         var root = ParseObject(currentJson);
         Set(root, "customerName", customerName);
@@ -33,10 +37,16 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         Set(marker, "financialStatus", financialStatus);
         Set(marker, "fulfillmentStatus", fulfillmentStatus);
         Set(marker, "paymentMethod", paymentMethod);
-        Set(marker, "grossTotal", grossTotal);
-        Set(marker, "netTotal", netTotal);
-        Set(marker, "discountAmount", discountAmount);
-        Set(marker, "currency", currency);
+        var complete = grossTotal is not null && netTotal is not null && discountAmount is not null;
+        if (complete || clearAmounts)
+            foreach (var key in new[] { "grossTotal", "netTotal", "discountAmount", "currency" }) marker.Remove(key);
+        if (complete)
+        {
+            Set(marker, "grossTotal", grossTotal);
+            Set(marker, "netTotal", netTotal);
+            Set(marker, "discountAmount", discountAmount);
+            Set(marker, "currency", currency);
+        }
         root[ImportKey] = marker;
         return root.ToJsonString();
     }
@@ -137,26 +147,27 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         return null;
     }
 
+    // The kept amounts stand in only for a read without amounts (all 0), or for one that does not add up and names the same
+    // sale. A read that adds up (gross = net + discount) is the marketplace's own answer and always wins; a kept set that is
+    // incomplete or does not add up is never used.
     public static (decimal GrossAmount, decimal DiscountAmount, decimal NetAmount) MergeRemoteAmounts(
         string? importedSnapshot,
         decimal remoteGrossAmount,
         decimal remoteDiscountAmount,
         decimal remoteNetAmount)
     {
-        if (!HasImport(importedSnapshot)) return (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
-        var importedGross = ImportedAmount(importedSnapshot, "grossTotal");
-        var importedDiscount = ImportedAmount(importedSnapshot, "discountAmount");
-        var importedNet = ImportedAmount(importedSnapshot, "netTotal");
+        var remote = (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
+        if (!HasImport(importedSnapshot)
+            || ImportedAmount(importedSnapshot, "grossTotal") is not { } gross
+            || ImportedAmount(importedSnapshot, "discountAmount") is not { } discount
+            || ImportedAmount(importedSnapshot, "netTotal") is not { } net
+            || gross != net + discount)
+            return remote;
         var remoteMissing = remoteGrossAmount == 0 && remoteDiscountAmount == 0 && remoteNetAmount == 0;
-        var remoteMatchesCsv = importedNet is { } expectedNet
-            && (remoteNetAmount == expectedNet || remoteGrossAmount == expectedNet)
-            && (importedDiscount is null || remoteDiscountAmount == importedDiscount.Value);
-        if (!remoteMissing && !remoteMatchesCsv)
-            return (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
-        return (
-            importedGross ?? remoteGrossAmount,
-            importedDiscount ?? remoteDiscountAmount,
-            importedNet ?? remoteNetAmount);
+        var remoteIncomplete = remoteGrossAmount != remoteNetAmount + remoteDiscountAmount
+            && (remoteNetAmount == net || remoteGrossAmount == net)
+            && remoteDiscountAmount == discount;
+        return remoteMissing || remoteIncomplete ? (gross, discount, net) : remote;
     }
 
     public static string? PreserveRemoteSku(string remoteValue, OrderLine existing) =>

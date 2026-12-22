@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
+using MarketplaceHub.Infrastructure.Adapters;
 
 namespace MarketplaceHub.Infrastructure.Imports;
 
@@ -38,12 +40,41 @@ public sealed record ShopifyOrderCsvOrder(
 
 public sealed record ShopifyOrderCsvParseResult(int FileRows, int SkippedRows, IReadOnlyList<ShopifyOrderCsvOrder> Orders);
 
-public static class ShopifyOrderCsvParser
+public static partial class ShopifyOrderCsvParser
 {
     private const int MaximumRows = 50_000;
     private const int MaximumOrders = 10_000;
     private const int MaximumCellCharacters = 65_536;
+    private const int MaximumSkuCharacters = 160;
+    private const int MaximumTitleCharacters = 512;
+    private const int MaximumReportedCells = 3;
     private static readonly string[] RequiredHeaders = ["Name", "Lineitem name"];
+
+    // Columns that decide which order or line a row belongs to, or carry money or a quantity: named twice, the file does not
+    // say which one counts, so it is refused. Any other column may repeat (Shopify's documented export lists "Phone" twice);
+    // its first filled cell is read.
+    private static readonly HashSet<string> SingleHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Name", "Id", "Lineitem name", "Lineitem sku", "Lineitem quantity", "Currency", "Subtotal", "Shipping", "Taxes", "Total",
+        "Discount Amount", "Lineitem price", "Lineitem compare at price", "Lineitem discount", "Refunded Amount",
+        "Outstanding Balance", "Checkout fees"
+    };
+
+    // "Tax 1 Value" to "Tax 5 Value" are amounts too.
+    private static bool IsSingleHeader(string name) => SingleHeaders.Contains(name)
+        || name.StartsWith("Tax ", StringComparison.OrdinalIgnoreCase) && name.EndsWith(" Value", StringComparison.OrdinalIgnoreCase);
+
+    // ISO 4217 currencies whose smallest unit is not a hundredth; every other one (or an order without a currency) has two decimals.
+    private static readonly HashSet<string> ThreeDecimalCurrencies = new(StringComparer.Ordinal) { "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND" };
+    private static readonly HashSet<string> WholeCurrencies = new(StringComparer.Ordinal)
+    {
+        "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"
+    };
+
+    // Digits, then optionally a point and decimals: no sign, grouping, exponent or currency symbol. Twelve whole digits fit the
+    // amount columns (numeric(19,4)) with room for net + discount.
+    [GeneratedRegex(@"^[0-9]{1,12}(?:\.(?<decimals>[0-9]{1,3}))?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PlainAmount();
 
     public static ShopifyOrderCsvParseResult Parse(TextReader reader)
     {
@@ -53,9 +84,10 @@ public static class ShopifyOrderCsvParser
 
         var headerColumns = records[0].Select((value, index) => (Name: value.Trim().TrimStart('\uFEFF'), Index: index))
             .Where(x => !string.IsNullOrWhiteSpace(x.Name)).ToArray();
-        var duplicateHeader = headerColumns.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1);
+        var duplicateHeader = headerColumns.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1 && IsSingleHeader(group.Key));
         if (duplicateHeader is not null) throw new FormatException($"CSV dosyasında '{duplicateHeader.Key}' başlığı birden fazla kez kullanılmış.");
-        var headers = headerColumns.ToDictionary(x => x.Name, x => x.Index, StringComparer.OrdinalIgnoreCase);
+        var headers = headerColumns.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(x => x.Index).ToArray(), StringComparer.OrdinalIgnoreCase);
         foreach (var required in RequiredHeaders)
             if (!headers.ContainsKey(required)) throw new FormatException($"Shopify CSV dosyasında '{required}' sütunu bulunamadı.");
 
@@ -72,8 +104,8 @@ public static class ShopifyOrderCsvParser
 
             string Get(string name)
             {
-                if (!headers.TryGetValue(name, out var index) || index >= record.Length) return "";
-                return record[index].Trim();
+                if (!headers.TryGetValue(name, out var indexes)) return "";
+                return indexes.Where(index => index < record.Length).Select(index => record[index].Trim()).FirstOrDefault(value => value.Length > 0) ?? "";
             }
 
             var orderNumber = Get("Name");
@@ -86,7 +118,9 @@ public static class ShopifyOrderCsvParser
                 grouped.Add(normalized, order);
             }
 
-            order.SetText("Currency", Get("Currency"));
+            order.Row = rowIndex + 1;
+            // Read before the amounts: how many decimals an amount may have depends on it.
+            order.SetCurrency(Get("Currency"));
             order.SetText("Email", Get("Email"));
             order.SetText("Phone", Get("Phone"));
             order.SetText("Financial Status", Get("Financial Status"));
@@ -104,6 +138,8 @@ public static class ShopifyOrderCsvParser
             var title = Get("Lineitem name");
             if (title.Length == 0) continue;
             var sku = NullIfEmpty(Get("Lineitem sku"));
+            if (sku?.Length > MaximumSkuCharacters) order.AddCellIssue("Lineitem sku", $"en çok {MaximumSkuCharacters} karakter olabilir.");
+            if (title.Length > MaximumTitleCharacters) order.AddCellIssue("Lineitem name", $"en çok {MaximumTitleCharacters} karakter olabilir.");
             var price = ParseOptionalAmount(Get("Lineitem price"), order, "Lineitem price");
             order.Lines.Add(new(sku, title, price));
         }
@@ -134,15 +170,26 @@ public static class ShopifyOrderCsvParser
         return new(fullName, street, address1, address2, company, city, zip, province, country, phone);
     }
 
+    // An amount as Shopify's own numbers are written: dot-decimal without grouping (RemoteJson's rule, "a comma is never read").
+    // "12,50" would otherwise become 1250 and "1.234" could be a thousand or one and a bit, so anything that is not a plain
+    // amount of the order's currency is refused with its row and column instead of being read as a number it may not be.
     private static decimal? ParseOptionalAmount(string value, OrderAccumulator order, string field)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        if (!decimal.TryParse(value, NumberStyles.Number | NumberStyles.AllowCurrencySymbol, CultureInfo.InvariantCulture, out var amount))
-        {
-            order.AddIssue($"'{field}' alanında geçersiz tutar var.");
-            return null;
-        }
-        return amount;
+        var match = PlainAmount().Match(value);
+        if (match.Success && FitsCurrency(match.Groups["decimals"].Value, order.Currency) && RemoteJson.TryParseDecimal(value, out var amount)) return amount;
+        var shown = value.Length > 30 ? $"{value[..30]}…" : value;
+        order.AddCellIssue(field, value.StartsWith('-')
+            ? $"'{shown}' eksi tutar; tutar sıfır ya da artı olmalı."
+            : $"'{shown}' tutar olarak okunamadı. Beklenen biçim 1250.50: ondalık ayırıcı nokta, binlik ayırıcı ve para simgesi yok.");
+        return null;
+    }
+
+    // No more decimals than the currency has. Two are always allowed, but those the currency lacks must be zero ("1000.00" JPY).
+    private static bool FitsCurrency(string decimals, string? currency)
+    {
+        var places = currency is null ? 2 : ThreeDecimalCurrencies.Contains(currency) ? 3 : WholeCurrencies.Contains(currency) ? 0 : 2;
+        return decimals.Length <= Math.Max(2, places) && decimals.Skip(places).All(digit => digit == '0');
     }
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -213,18 +260,26 @@ public static class ShopifyOrderCsvParser
         private readonly Dictionary<string, decimal?> amounts = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ShopifyOrderCsvAddress> addresses = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> issues = [];
+        // The file's row being read, as a spreadsheet numbers it (the header is row 1).
+        public int Row { get; set; }
+        public string? Currency { get; private set; }
         public DateTimeOffset? CreatedAt { get; private set; }
         public List<ShopifyOrderCsvLine> Lines { get; } = [];
 
         public void SetText(string field, string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
-            if (text.TryGetValue(field, out var existing) && !string.Equals(existing, value, StringComparison.OrdinalIgnoreCase))
-            {
-                if (field.Equals("Currency", StringComparison.OrdinalIgnoreCase)) AddIssue("Para birimi sipariş satırlarında tutarsız.");
-                return;
-            }
             text.TryAdd(field, value);
+        }
+
+        public void SetCurrency(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var code = value.ToUpperInvariant();
+            if (code.Length != 3 || !code.All(char.IsAsciiLetterUpper))
+                AddCellIssue("Currency", $"'{(value.Length > 30 ? $"{value[..30]}…" : value)}' para birimi kodu değil; üç harfli kod beklenir (örnek TRY).");
+            else if (Currency is not null && Currency != code) AddCellIssue("Currency", "para birimi siparişin önceki satırıyla tutarsız.");
+            else Currency = code;
         }
 
         public void SetCreatedAt(string value)
@@ -239,7 +294,7 @@ public static class ShopifyOrderCsvParser
             if (parsed is null) return;
             if (amounts.TryGetValue(field, out var existing) && existing != parsed)
             {
-                AddIssue("Sipariş tutarları satırlarda tutarsız.");
+                AddCellIssue(field, "tutar siparişin önceki satırıyla tutarsız.");
                 return;
             }
             amounts.TryAdd(field, parsed);
@@ -255,18 +310,21 @@ public static class ShopifyOrderCsvParser
                 existing.Phone ?? address.Phone);
         }
 
-        public void AddIssue(string issue) { if (!issues.Contains(issue, StringComparer.Ordinal)) issues.Add(issue); }
+        public void AddCellIssue(string field, string issue) => issues.Add($"CSV {Row}. satır, '{field}' sütunu: {issue}");
+
+        private string? Issue() => issues.Count == 0 ? null
+            : string.Join(" ", issues.Take(MaximumReportedCells)) + (issues.Count > MaximumReportedCells ? $" Aynı siparişte {issues.Count - MaximumReportedCells} hücre daha hatalı." : "");
 
         public ShopifyOrderCsvOrder ToOrder() => new(
             orderNumber,
             CreatedAt,
-            text.GetValueOrDefault("Currency"),
+            Currency,
             amounts.GetValueOrDefault("Subtotal"), amounts.GetValueOrDefault("Shipping"), amounts.GetValueOrDefault("Taxes"),
             amounts.GetValueOrDefault("Total"), amounts.GetValueOrDefault("Discount Amount"),
             text.GetValueOrDefault("Email"), text.GetValueOrDefault("Phone"), text.GetValueOrDefault("Financial Status"),
             text.GetValueOrDefault("Fulfillment Status"), text.GetValueOrDefault("Payment Method"),
             addresses.GetValueOrDefault("Billing") ?? new(null, null, null, null, null, null, null, null, null, null),
             addresses.GetValueOrDefault("Shipping") ?? new(null, null, null, null, null, null, null, null, null, null),
-            Lines, issues.Count == 0 ? null : string.Join(" ", issues));
+            Lines, Issue());
     }
 }

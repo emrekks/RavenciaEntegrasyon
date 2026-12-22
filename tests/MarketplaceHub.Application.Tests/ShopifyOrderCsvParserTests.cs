@@ -96,6 +96,143 @@ public sealed class ShopifyOrderCsvParserTests
         Assert.Equal(60m, ShopifyOrderCsvSnapshotPolicy.ImportedAmount(source, "unitPrice"));
     }
 
+    // The amount grammar (review of 22 Dec 2026, B04): digits and a point, no more decimals than the currency has. Anything that
+    // could be read as another number is refused with its row and column, for the order's total and the line's price alike.
+    [Theory]
+    [InlineData("TRY", "12.50", "12.50")]
+    [InlineData("TRY", "180.00", "180.00")]
+    [InlineData("TRY", "1250", "1250")]
+    [InlineData("TRY", "12.5", "12.5")]
+    [InlineData("TRY", "0.00", "0.00")]
+    [InlineData("", "12.50", "12.50")]
+    [InlineData("KWD", "1.234", "1.234")]
+    [InlineData("JPY", "1000.00", "1000.00")]
+    [InlineData("TRY", "", null)]
+    public void Parse_ReadsAPlainAmountAsItIs(string currency, string cell, string? expected)
+    {
+        var order = OneOrder(currency, cell);
+        Assert.Null(order.ValidationIssue);
+        decimal? amount = expected is null ? null : decimal.Parse(expected, CultureInfo.InvariantCulture);
+        Assert.Equal((amount, amount), (order.Total, order.Lines[0].UnitPrice));
+    }
+
+    [Theory]
+    [InlineData("TRY", "12,50")]
+    [InlineData("TRY", "1.234")]
+    [InlineData("", "1.234")]
+    [InlineData("JPY", "12.50")]
+    [InlineData("TRY", "1,234.56")]
+    [InlineData("TRY", "1.234,56")]
+    [InlineData("TRY", "1,2,3")]
+    [InlineData("TRY", "12,50 TL")]
+    [InlineData("TRY", "₺12.50")]
+    [InlineData("TRY", "+5.00")]
+    [InlineData("TRY", "-5.00")]
+    [InlineData("TRY", "1E3")]
+    [InlineData("TRY", ".50")]
+    [InlineData("TRY", "5.")]
+    [InlineData("TRY", "1 250.00")]
+    [InlineData("TRY", "1234567890123.00")]
+    [InlineData("TRY", "abc")]
+    public void Parse_RefusesAnyOtherAmountNamingItsRowAndColumn(string currency, string cell)
+    {
+        var order = OneOrder(currency, cell);
+        Assert.Equal(((decimal?)null, (decimal?)null), (order.Total, order.Lines[0].UnitPrice));
+        Assert.Contains("CSV 2. satır, 'Total' sütunu: '" + cell, order.ValidationIssue);
+        Assert.Contains("CSV 2. satır, 'Lineitem price' sütunu: '" + cell, order.ValidationIssue);
+    }
+
+    [Theory]
+    [InlineData("TL")]
+    [InlineData("Lira")]
+    [InlineData("₺₺₺")]
+    public void Parse_RefusesACurrencyThatIsNoCode(string currency) =>
+        Assert.Contains("CSV 2. satır, 'Currency' sütunu: '" + currency, OneOrder(currency, "10.00").ValidationIssue);
+
+    [Fact]
+    public void Parse_ReportsAFewCellsOfAnOrderAndCountsTheRest()
+    {
+        var rows = string.Concat(Enumerable.Range(1, 5).Select(_ => "#1,Elbise,\"1,5\"\r\n"));
+        var issue = Assert.Single(ShopifyOrderCsvParser.Parse(new StringReader("Name,Lineitem name,Lineitem price\r\n" + rows)).Orders).ValidationIssue;
+        Assert.Contains("CSV 4. satır", issue);
+        Assert.DoesNotContain("CSV 5. satır", issue);
+        Assert.EndsWith("Aynı siparişte 2 hücre daha hatalı.", issue);
+    }
+
+    private static ShopifyOrderCsvOrder OneOrder(string currency, string cell) =>
+        Assert.Single(ShopifyOrderCsvParser.Parse(new StringReader($"Name,Currency,Lineitem name,Total,Lineitem price\r\n#1,{currency},Elbise,\"{cell}\",\"{cell}\"\r\n")).Orders);
+
+    // The export's columns in the order Shopify documents them (help.shopify.com, "Exporting orders", read 22 Dec 2026): 71, with
+    // Phone at positions 2 and 67. No real export file was at hand; the page does not state the number format.
+    private static readonly string[] DocumentedHeaders =
+    [
+        "Name", "Phone", "Email", "Financial Status", "Paid at", "Fulfillment Status", "Fulfilled at", "Accepts Marketing", "Currency", "Subtotal",
+        "Shipping", "Taxes", "Total", "Discount Code", "Discount Amount", "Shipping Method", "Created at", "Lineitem quantity", "Lineitem name",
+        "Lineitem price", "Lineitem compare at price", "Lineitem sku", "Lineitem requires shipping", "Lineitem taxable", "Lineitem fulfillment status",
+        "Billing Name", "Billing Street", "Billing Address1", "Billing Address2", "Billing Company", "Billing City", "Billing Zip", "Billing Province",
+        "Billing Province Name", "Billing Country", "Billing Phone", "Shipping Name", "Shipping Street", "Shipping Address1", "Shipping Address2",
+        "Shipping Company", "Shipping City", "Shipping Zip", "Shipping Province", "Shipping Province Name", "Shipping Country", "Shipping Phone", "Notes",
+        "Note Attributes", "Cancelled at", "Payment Method", "Payment Reference (deprecated)", "Payment References", "Refunded Amount", "Vendor",
+        "Outstanding Balance", "Employee", "Location", "Device ID", "Id", "Tags", "Risk Level", "Source", "Lineitem discount", "Tax 1 Name",
+        "Tax 1 Value", "Phone", "Payment ID", "Payment terms", "Next payment due at", "Checkout fees"
+    ];
+
+    [Theory]
+    [InlineData("0555 111", "0555 222", "0555 111")]
+    [InlineData("", "0555 222", "0555 222")]
+    [InlineData("0555 111", "", "0555 111")]
+    public void Parse_ReadsShopifysDocumentedColumnsWithPhoneNamedTwice(string first, string second, string expected)
+    {
+        Assert.Equal(71, DocumentedHeaders.Length);
+        int At(string name) => Array.IndexOf(DocumentedHeaders, name);
+        var row = Row(DocumentedHeaders.Length, (At("Name"), "#1001"), (1, first), (66, second), (At("Currency"), "TRY"), (At("Total"), "140.00"),
+            (At("Discount Amount"), "10.00"), (At("Lineitem name"), "Elbise"), (At("Lineitem price"), "150.00"), (At("Lineitem sku"), "SKU-1"), (At("Billing City"), "Ankara"));
+
+        var order = Assert.Single(ShopifyOrderCsvParser.Parse(new StringReader(string.Join(',', DocumentedHeaders) + "\r\n" + CsvRow(row) + "\r\n")).Orders);
+
+        Assert.Null(order.ValidationIssue);
+        Assert.Equal((expected, "Ankara", 140m, 10m, 150m, "SKU-1"), (order.Phone, order.BillingAddress.City, order.Total, order.DiscountAmount, order.Lines[0].UnitPrice, order.Lines[0].Sku));
+    }
+
+    [Theory]
+    [InlineData("Name")]
+    [InlineData("Id")]
+    [InlineData("Currency")]
+    [InlineData("Total")]
+    [InlineData("discount amount")]
+    [InlineData("Lineitem price")]
+    [InlineData("Lineitem quantity")]
+    [InlineData("Lineitem sku")]
+    [InlineData("Lineitem name")]
+    [InlineData("Tax 1 Value")]
+    public void Parse_RefusesAFileThatNamesAnAmountOrIdentityColumnTwice(string header)
+    {
+        var failure = Assert.Throws<FormatException>(() => ShopifyOrderCsvParser.Parse(new StringReader($"Name,Lineitem name,{header},{header}\r\n#1,Elbise,1,1\r\n")));
+        Assert.Contains($"'{header}' başlığı birden fazla kez", failure.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // gross = net + discount, the three together or none (B05), in the kept fallback too.
+    [Fact]
+    public void KeptAmounts_AreACompleteSetOrNothing()
+    {
+        var now = DateTimeOffset.Parse("2026-12-22T09:00:00Z", CultureInfo.InvariantCulture);
+        string Import(string current, decimal? gross, decimal? net, decimal? discount, bool clear = false) =>
+            ShopifyOrderCsvSnapshotPolicy.ImportCustomer(current, null, null, null, null, null, null, gross, net, discount, "TRY", now, clear);
+        var complete = Import("{}", 110m, 100m, 10m);
+
+        // Kept for a read without amounts; a read that adds up always wins, one that only shares the net amount too.
+        Assert.Equal((110m, 10m, 100m), ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(complete, 0m, 0m, 0m));
+        Assert.Equal((100m, 10m, 90m), ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(complete, 100m, 10m, 90m));
+        // A newer file with a part of the amounts drops the older discount with the rest; one without amounts leaves the set.
+        var cleared = Import(complete, null, null, null, clear: true);
+        Assert.Null(ShopifyOrderCsvSnapshotPolicy.ImportedAmount(cleared, "discountAmount"));
+        Assert.Equal((0m, 0m, 0m), ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(cleared, 0m, 0m, 0m));
+        Assert.Equal(complete, Import(complete, null, null, null));
+        // A set an earlier version kept without its discount (100 / unknown / 100) no longer overwrites a right read.
+        const string old = """{"shopifyCsvImport":{"source":"SHOPIFY_CSV","grossTotal":100,"netTotal":100}}""";
+        Assert.Equal((110m, 10m, 100m), ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(old, 110m, 10m, 100m));
+    }
+
     [Fact]
     public void NormalizeOrderNumberIgnoresHashAndWhitespace()
     {

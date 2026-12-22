@@ -226,7 +226,13 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
       await client.invalidateQueries({ queryKey: queryKeys.orders() })
       await client.invalidateQueries({ queryKey: queryKeys.orders('summary') })
     },
-    onError: reason => onFeedback(reason instanceof Error ? reason.message : 'Shopify CSV aktarımı tamamlanamadı.', 'error')
+    // The server names the refused rows and columns; they stay in the window, next to the file.
+    onError: reason => {
+      setResult(null)
+      setFileError(reason instanceof Error ? reason.message : 'Shopify CSV aktarımı tamamlanamadı.')
+      onFeedback('Shopify CSV dosyası aktarılamadı; nedeni pencerede yazıyor.', 'error')
+    },
+    onMutate: () => setFileError('')
   })
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -240,7 +246,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
 
   return <RrModal crumb="Shopify"
     title="Shopify Siparişlerini Aktar"
-    hint="Shopify’dan indirdiğiniz sipariş CSV dosyasını (en fazla 10 MiB) seçin; satırlar sipariş numarasıyla mevcut siparişlere eşlenir. Tutar, alıcı/adres ve ürün satırı bilgileri aktarılır; durum, miktar ve kargo bilgisi korunur, yeni sipariş açılmaz."
+    hint="Shopify’dan indirdiğiniz sipariş CSV dosyasını (en fazla 10 MiB) seçin; satırlar sipariş numarasıyla mevcut siparişlere eşlenir. Tutar, alıcı/adres ve ürün satırı bilgileri aktarılır, faturalanmış siparişte yalnız alıcı ve adres; durum, miktar ve kargo bilgisi korunur, yeni sipariş açılmaz."
     size="md"
     locked={
     upload.isPending
@@ -282,7 +288,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
         <small>{file ? `${(file.size / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 0 })} KB` : 'CSV, en fazla 10 MiB'}</small>
       </label>
     </div>
-    {fileError && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{fileError}</span></div>}
+    {fileError && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><div>{fileError.split('\n').map((line, index) => <div key={index}>{line}</div>)}</div></div>}
     {
       result && <section className="rr-dsec"
         aria-live="polite">
@@ -300,7 +306,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
             result.unmatchedOrderNumbers.length > 0 || result.issues.length > 0
           ) && <dl className="rr-kv">
             {result.unmatchedOrderNumbers.length > 0 && <><dt>Eşleşmeyen Siparişler</dt><dd className="rr-num">{result.unmatchedOrderNumbers.join(', ')}</dd></>}
-            {result.issues.length > 0 && <><dt>Notlar</dt><dd>{result.issues.join('; ')}</dd></>}
+            {result.issues.length > 0 && <><dt>Notlar</dt><dd>{result.issues.map((issue, index) => <div key={index}>{issue}</div>)}</dd></>}
           </dl>
         }
       </section>
