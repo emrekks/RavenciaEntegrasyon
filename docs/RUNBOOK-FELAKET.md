@@ -152,7 +152,8 @@ scp -r secrets ubuntu@<yeni-ip>:~/escrow-secrets                           # sun
 
 Sunucuda, repo kökünde, **her iki durumda**: veritabanı parolası ve bağlantısı emanette yoktur, yeni sunucuda yeniden
 üretilir (`restore-drill.sh --escrow` aynısını yapar); alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
-biçimindedir:
+biçimindedir. Telefon bildirimlerinin APNs anahtarı da emanette yoktur; panel onsuz açılır, `.p8` dosyasıyla sonradan
+`deploy/scripts/install-apns-key.sh` ile kurulur (`docs/CI-CD-DEPLOY.md`):
 
 ```bash
 cd ~/RavenciaEntegrasyon && install -d -m 0700 deploy/secrets
