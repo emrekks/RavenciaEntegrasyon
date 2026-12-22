@@ -20,6 +20,10 @@ on:
         description: "Build a release and upload it to TestFlight (main or codex/ios-sign-*)"
         type: boolean
         default: false
+      temporary_certificate:
+        description: "May make an Apple Distribution certificate for this run and revoke it at its end"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -179,59 +183,25 @@ jobs:
       - name: The committed package files are current
         run: git diff --exit-code -- mobile
 
+      # Checks every signature it makes: Apple refuses a bad one only after the upload, and an export reports success with one.
       - name: Sign
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TEMPORARY_CERTIFICATE: ${{ inputs.temporary_certificate }}
         run: |
           set -Eeuo pipefail
           for name in KEY_ID ISSUER_ID PRIVATE_KEY TEAM_ID; do
             [[ -n "${!name}" ]] || { echo "The secret behind $name is not set." >&2; exit 1; }
           done
           # The folder and the file name altool looks for.
-          key="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8"
-          (umask 077 && mkdir -p "$RUNNER_TEMP/private_keys" && printf '%s\n' "$PRIVATE_KEY" > "$key")
-          options="$RUNNER_TEMP/export-options.plist"
-          plutil -create xml1 "$options"
-          plutil -insert method -string app-store-connect "$options"
-          plutil -insert destination -string export "$options"
-          plutil -insert signingStyle -string automatic "$options"
-          plutil -insert teamID -string "$TEAM_ID" "$options"
-          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
-          app="$RUNNER_TEMP/Ravencia.xcarchive/Products/Applications/App.app"
-          requirement="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\""
-          for part in "$app"/Frameworks/*.framework; do codesign --force --sign - -r="designated => $requirement" "$part"; done
-          codesign --force --sign - --preserve-metadata=entitlements -r="designated => identifier \"com.ravencia.panel\" and $requirement" "$app"
-          log="$RUNNER_TEMP/export.log"
-          if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
-            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee "$log"; then
-            if grep -qi "cloud signing permission error" "$log"; then
-              echo "::error::The App Store Connect API key may not create the distribution certificate: its role must be Admin."
-            fi
-            exit 1
-          fi
-          # Only the options of the export's codesign calls: the lines themselves name the certificate.
-          grep -rhoaE -- '--(preserve-metadata|requirements|generate-entitlement-der|strip-disallowed-xattrs|remove-signature)[=a-z,-]*' "${TMPDIR:-/tmp}"/*.xcdistributionlogs | sort | uniq -c || true
-
-      # Before the upload: Apple refuses a bad signature only after it, and an export reports success with one.
-      - name: Check the signature
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -Eeuo pipefail
-          plutil -convert json -o - "$RUNNER_TEMP/export/DistributionSummary.plist" |
-            jq 'map_values(map({name, certificate: .certificate.type, profile: .profile.name, embedded: [.embeddedBinaries[]? | {name, certificate: .certificate.type}]}))' || true
-          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
-          bash mobile/scripts/check-distribution-signature.sh "$RUNNER_TEMP/ipa/Payload/App.app"
-
-      - name: Check the push entitlement
-        run: |
-          set -Eeuo pipefail
-          bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/ipa/Payload/App.app"
+          export KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8"
+          (umask 077 && mkdir -p "$RUNNER_TEMP/private_keys" && printf '%s\n' "$PRIVATE_KEY" > "$KEY_FILE")
+          unset PRIVATE_KEY
+          bash mobile/scripts/sign-for-app-store.sh "$RUNNER_TEMP/Ravencia.xcarchive" "$RUNNER_TEMP/signed"
 
       - name: Upload to TestFlight
         timeout-minutes: 20
@@ -241,8 +211,15 @@ jobs:
           API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/private_keys
         run: |
           set -Eeuo pipefail
-          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
+          xcrun altool --upload-app -f "$RUNNER_TEMP/signed/App.ipa" -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 
-      - name: Delete the key file
+      - name: Revoke the certificate of this run
+        if: always() && inputs.temporary_certificate
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: KEY_FILE="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8" node mobile/scripts/temporary-certificate.mjs revoke "$RUNNER_TEMP/signed/certificate"
+
+      - name: Delete the key files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/private_keys"
+        run: rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP/signed/certificate" "$RUNNER_TEMP/signed/signing.keychain-db"
