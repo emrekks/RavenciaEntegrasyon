@@ -35,19 +35,26 @@ describe('nativeHas', () => {
     stubShell({ RavenciaShell: { print: method, printHtml: method } })
     expect(nativeHas('print')).toBe(true)
     expect(nativeHas('biometric')).toBe(false)
-    stubShell({ RavenciaShell: { print: method, authenticate: method } })
+    stubShell({ RavenciaShell: { print: method, lockStatus: method, setLock: method } })
     expect(nativeHas('print')).toBe(false)
     expect(nativeHas('biometric')).toBe(true)
+    stubShell({ RavenciaShell: { lockStatus: method } })
+    expect(nativeHas('biometric')).toBe(false)
   })
   it('is false in a browser', () => {
     expect(nativeHas('print')).toBe(false)
     stubShell({ RavenciaShell: { print: method, printHtml: method } }, false)
     expect(nativeHas('print')).toBe(false)
   })
-  it('is false for push and barcode, whose methods are not listed, even when their plugins are there', () => {
-    stubShell({ PushNotifications: { register: method }, '': { scan: method } })
-    expect(nativeHas('push')).toBe(false)
+  it('knows the scanner by the name and the method its plugin registers', () => {
+    stubShell({ CapacitorBarcodeScanner: {} })
     expect(nativeHas('barcode')).toBe(false)
+    stubShell({ CapacitorBarcodeScanner: { scanBarcode: method } })
+    expect(nativeHas('barcode')).toBe(true)
+  })
+  it('is false for push, whose methods are not listed, even when its plugin is there', () => {
+    stubShell({ PushNotifications: { register: method } })
+    expect(nativeHas('push')).toBe(false)
   })
 })
 
