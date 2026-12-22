@@ -57,6 +57,9 @@ internal sealed class ListingVerificationService(
 
     private static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues) => CatalogImportService.PttAvmMissingOptionValues(localSignature, optionValues);
 
+    // The scan asks for the largest page any adapter takes; each brings it to its own maximum (n11 250, Trendyol and Pazarama
+    // 100, Shopify 5, Hepsiburada 10 or the size its read probe proved). The lookups by a code keep 100.
+    private const int ListingScanPageSize = MarketplaceComparisonJob.PageSize;
     private const int ListingVerifyPageSize = 100;
     private const int ListingVerifyPagesPerSlice = 25;
     private static readonly TimeSpan ListingVerifySliceTime = TimeSpan.FromMinutes(4);
@@ -103,7 +106,7 @@ internal sealed class ListingVerificationService(
             var fetchedAt = timeProvider.GetUtcNow();
             var result = await products.ListCatalogAsync(
                 Context(tenantId, connectionId, correlationId, $"listing-verify:{runJobId:N}:{state.Next ?? "0"}"),
-                new(state.Next, ListingVerifyPageSize),
+                new(state.Next, ListingScanPageSize),
                 new ProductReadFilter(null, IncludePendingApproval: true),
                 cancellationToken);
             if (!result.IsSuccess)
