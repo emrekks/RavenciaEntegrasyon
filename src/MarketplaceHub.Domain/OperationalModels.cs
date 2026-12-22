@@ -158,6 +158,7 @@ public sealed class ExternalEffectRecord
     public Guid? ConnectionId { get; set; }
     public Guid? TargetId { get; set; }
     public string? Action { get; set; }
+    // A return decision, and a Hepsiburada package once it is made, keep a digest of the request here ("asked:…", RequestKeyMatches).
     public string? ExpectedValue { get; set; }
     // APPLIED, or UNRESOLVED when the marketplace could not confirm it in time; null while open.
     public string? Outcome { get; set; }

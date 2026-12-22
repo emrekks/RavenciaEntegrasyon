@@ -7,7 +7,9 @@ using MarketplaceHub.Application;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Whether the job or effect a request key holds was made for this very request (B23): a key answers its repeat only then, any other
-// request under it is refused. Each compares what its row keeps for good, since the row outlives the API's own 24-hour record.
+// request under it is refused. Each compares what its row keeps for good, since the row outlives the API's own 24-hour record, and
+// what the person asked for, never what the server worked out of it: a store skipped, a line the marketplace had closed or a size
+// added to the model since must neither refuse an honest repeat nor let a wider request pass as done.
 internal static class RequestKeyMatches
 {
     internal static bool ShipmentAction(string heldPayloadJson, Guid packageId, string action, string commandPayload) =>
@@ -21,12 +23,15 @@ internal static class RequestKeyMatches
         JsonSerializer.Deserialize<CapabilityProbeJobPayload>(heldPayloadJson) is { } held && held.PackageId == packageId && held.CapabilityCode == capability
         && held.BoxQuantity == boxQuantity && held.VolumetricHeight == decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven);
 
-    // A resend job queued without its selection (before the selection was kept) answers as it did.
-    internal static bool StockResend(string heldPayloadJson, IReadOnlyCollection<Guid> variantIds, bool rideAlong)
+    // The product cards as they were sent. A job queued before they were kept (22 Dec 2026) is compared by its variants; one without
+    // those answers as it did.
+    internal static bool StockResend(string heldPayloadJson, StockResendRequest request, IReadOnlyCollection<Guid> variantIds)
     {
         try
         {
-            return JsonSerializer.Deserialize<PriceInventoryJobPayload>(heldPayloadJson) is not { ResendVariantIds: { } resent } held || held.ResendRideAlong == rideAlong && variantIds.ToHashSet().SetEquals(resent);
+            if (JsonSerializer.Deserialize<PriceInventoryJobPayload>(heldPayloadJson) is not { ResendVariantIds: { } resent } held) return true;
+            return held.ResendRideAlong == request.AcknowledgeRideAlong
+                && (held.ResendProductIds is { } asked ? asked.ToHashSet().SetEquals(request.ProductIds ?? []) : variantIds.ToHashSet().SetEquals(resent));
         }
         catch (JsonException) { return true; }
     }
@@ -43,13 +48,30 @@ internal static class RequestKeyMatches
         catch (JsonException) { return null; }
     }
 
-    private const string PackageLinesPrefix = "lines:";
+    private const string AskedPrefix = "asked:";
 
-    // The lines a Hepsiburada package was asked for, as its effect keeps them; an effect from before 22 Dec 2026 keeps none and
-    // answers as it did.
-    internal static string PackageLinesOf(IReadOnlyList<PackageCreateLineRequest> lines) => PackageLinesPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        string.Join('|', lines.OrderBy(line => line.OrderLineId).Select(line => string.Create(CultureInfo.InvariantCulture, $"{line.OrderLineId:N}:{line.Quantity:0.####}"))))));
+    // What an effect or a run keeps of the request it was made for: a digest of the choices, blanks and order left out.
+    private static string Asked(params object?[] choices) => AskedPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(choices))));
+    private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Number(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-    internal static bool PackageLines(string? heldValue, IReadOnlyList<PackageCreateLineRequest> lines) =>
-        heldValue?.StartsWith(PackageLinesPrefix, StringComparison.Ordinal) != true || heldValue == PackageLinesOf(lines);
+    // A Hepsiburada package: its lines and everything else chosen in the window (carrier, desi, parcels, address, barcode).
+    internal static string PackageOf(OrderPackageCreateRequest request) => Asked(
+        request.LineItems.OrderBy(line => line.OrderLineId).Select(line => $"{line.OrderLineId:N}:{Number(line.Quantity)}").ToArray(),
+        Text(request.Barcode), Text(request.CargoCompany), Text(request.Carrier), Text(request.CreationReason), request.Deci, request.ParcelQuantity, Text(request.ShippingAddressLabel), Text(request.ShippingModel));
+
+    // An effect from before 22 Dec 2026 keeps no request and answers as it did.
+    internal static bool Package(string? heldValue, OrderPackageCreateRequest request) => heldValue?.StartsWith(AskedPrefix, StringComparison.Ordinal) != true || heldValue == PackageOf(request);
+
+    // A return decision as it was asked: no lines named is another choice than some named, and files and return shipment count too.
+    internal static string ReturnDecisionOf(ReturnDecisionCommand command) => Asked(
+        command.Action.Trim().ToUpperInvariant(), Text(command.ReasonCode), Text(command.Explanation), Text(command.FinalizedWith), command.AddToStock,
+        command.ReturnLineIds?.Distinct().Order().ToArray(), command.StockLineIds?.Distinct().Order().ToArray(),
+        command.StockLines?.OrderBy(line => line.ReturnLineId).Select(line => $"{line.ReturnLineId:N}:{Number(line.Quantity)}").ToArray(),
+        (command.EvidenceAssetIds ?? []).Distinct().Order().ToArray(),
+        Text(command.ReturnShipment?.ShipmentCompanyId), Text(command.ReturnShipment?.TrackingNumber), Text(command.ReturnShipment?.DeliveryReceiptNumber));
+
+    // The runs of one start of the full stock and price check keep, behind the start's key, the stores and the way it asked for: a
+    // store that was skipped then has no run to tell it by.
+    internal static string ReconcileStart(string requestKey, IEnumerable<Guid> connectionIds, string mode) => $"{requestKey}:{Asked(connectionIds.Distinct().Order().ToArray(), mode)[AskedPrefix.Length..][..32]}";
 }

@@ -62,7 +62,7 @@ public static class ApiErrorCatalog
         new("IDEMPOTENCY_KEY_INVALID", 400, "Idempotency-Key en fazla 256 karakterdir."),
         new("IDEMPOTENCY_KEY_REQUIRED", 400, "Idempotency-Key başlığı zorunludur."),
         new("IDEMPOTENCY_KEY_REUSED", 409, "Aynı Idempotency-Key farklı bir istek için kullanılamaz."),
-        new("IDEMPOTENCY_RESPONSE_NOT_KEPT", 409, "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu kontrol edin, gerekirse yeniden deneyin."),
+        new("IDEMPOTENCY_RESPONSE_NOT_KEPT", 409, "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu görmek için sayfayı yenileyin."),
         new("IDEMPOTENCY_RESPONSE_WITHHELD", 409, "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez."),
         new("IDEMPOTENCY_RESULT_UNKNOWN", 409, "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz."),
         new("IF_MATCH_REQUIRED", 400, "Güncelleme için geçerli If-Match sürümü zorunludur."),

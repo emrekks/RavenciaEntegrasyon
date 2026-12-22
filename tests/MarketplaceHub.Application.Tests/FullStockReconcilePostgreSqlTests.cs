@@ -281,6 +281,40 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         }
     }
 
+    // The key names the stores the press asked for, not the ones that got a run: a wider start under it is refused, though its first
+    // store has a run, while the honest repeat of a press that had to skip a store still answers with that press's run.
+    [PostgreSqlFact]
+    public async Task OneKeyAnswersOnlyForTheStoresItAskedFor()
+    {
+        var seed = await SeedAsync(extra: ("N11", "ACTIVE", true));
+        var (a, b) = (seed.Run.Connection.Id, seed.Extra["N11"]);
+        async Task<ServiceResult<FullStockReconcileStarted>> Start(string key, params Guid[] stores)
+        {
+            await using var db = fixture.CreateContext();
+            return await Service(db).StartAsync(seed.Run.Tenant.Id, null, new(stores), key, "test", CancellationToken.None);
+        }
+        static void Refused(ServiceResult<FullStockReconcileStarted> answer) => Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (answer.Error?.Status, answer.Error?.Code));
+
+        Assert.Equal(a, Assert.Single((await Start("dar", a)).Value!.Runs).ConnectionId);
+        Refused(await Start("dar", a, b));
+        Refused(await Start("dar", b));
+        await using (var db = fixture.CreateContext()) Assert.Equal([a], await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).Select(x => x.ConnectionId).ToListAsync());
+
+        // Store A is busy with that run: this press starts B alone and says so; the same press again is the same press.
+        var partial = await Start("genis", a, b);
+        Assert.Equal((b, 1), (Assert.Single(partial.Value!.Runs).ConnectionId, partial.Value.Skipped.Count));
+        var again = await Start("genis", b, a);
+        Assert.True(again.Value?.Replayed, again.Error?.Message);
+        Assert.Equal(b, Assert.Single(again.Value!.Runs).ConnectionId);
+        Refused(await Start("genis", b));
+
+        // A run from before the list was kept answers for its own store only.
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == a).ExecuteUpdateAsync(set => set.SetProperty(x => x.RequestKey, FullStockReconcileRuns.RequestKeyHash("dar")));
+        Assert.True((await Start("dar", a)).Value?.Replayed);
+        Refused(await Start("dar", a, b));
+    }
+
     private static IConfiguration SweepConfiguration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
 
     private async Task<int> SweepAsync(DateTimeOffset? at = null)

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using MarketplaceHub.Api.Catalog;
 using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Domain;
@@ -9,8 +10,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 using static MarketplaceHub.Application.Tests.IdempotencyTargetKit;
 
@@ -280,6 +283,38 @@ public sealed class IdempotencyTargetPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(("UNKNOWN", null, false), await RecordAsync(tenant.Id, path));
         await using (var db = Db()) Assert.Equal((409, Unknown), await SendAsync(db, tenant.Id, path, "K", next) is var again ? (again.Status, again.Code) : default);
         Assert.Equal(1, runs);
+    }
+
+    // The database went away while the record of a failed request was written: EF wraps such a failure in an InvalidOperationException,
+    // which must not take the place of the endpoint's own answer or error. The record keeps its lease and is settled later.
+    [PostgreSqlTheory]
+    [InlineData("answers 502")]
+    [InlineData("throws")]
+    [InlineData("unreadable body")]
+    public async Task ARecordThatCannotBeWrittenDoesNotHideTheEndpointsOwnError(string story)
+    {
+        var tenant = await SeedAsync("b02k");
+        const string path = "/api/v1/anahtar/kopuk";
+        RequestDelegate next = http =>
+        {
+            if (story == "throws") throw new NotSupportedException("uç nokta");
+            if (story == "unreadable body") throw new BadHttpRequestException("gövde");
+            http.Response.StatusCode = 502;
+            return Task.CompletedTask;
+        };
+        await using (var db = Db(new RecordSettleBreaker()))
+        {
+            var answer = await SendAsync(db, tenant.Id, path, "K", next);
+            Assert.Equal(story switch { "throws" => nameof(NotSupportedException), "unreadable body" => nameof(BadHttpRequestException), _ => null }, answer.Thrown);
+            if (answer.Thrown is null) Assert.Equal(502, answer.Status);
+        }
+        Assert.Equal(("IN_PROGRESS", null, false), await RecordAsync(tenant.Id, path));
+    }
+
+    private sealed class RecordSettleBreaker : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("api_idempotency_records", StringComparison.Ordinal) ? throw new NpgsqlException("bağlantı koptu", new TimeoutException()) : ValueTask.FromResult(result);
     }
 
     // The size chart's Vazgeç: an endpoint whose user may call the work off reads the client's own token.

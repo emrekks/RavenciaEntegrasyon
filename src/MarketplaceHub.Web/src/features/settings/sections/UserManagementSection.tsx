@@ -25,7 +25,7 @@ import {
   type UserAction,
   type UserRole
 } from '../user-management'
-import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
+import { isFinishedEarlier, newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { type SettingsIconName, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, ReauthFields } from '../settings-ui'
 
@@ -124,7 +124,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
     } catch (reason) {
       // A replay of an add that went through, or a resend after a lost answer with a new authenticator code (the same key
       // with a changed body): the add was most likely completed, so the list is read again instead of adding twice.
-      if (reason instanceof ApiRequestError && (reason.code === 'IDEMPOTENCY_RESPONSE_WITHHELD' || reason.code === 'IDEMPOTENCY_KEY_REUSED')) {
+      if (isFinishedEarlier(reason) || (reason instanceof ApiRequestError && reason.code === 'IDEMPOTENCY_KEY_REUSED')) {
         await client.invalidateQueries({ queryKey: queryKeys.managedUsers() })
         setDialog(null)
         setNotice({ kind: 'info', message: addAlreadyDoneMessage })

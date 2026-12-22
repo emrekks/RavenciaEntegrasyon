@@ -156,6 +156,68 @@ public sealed class InstantReturnDecisionGoldenPostgreSqlTests(PostgreSqlTenantI
         await world.Run.MatchesAsync($"ReturnDecisions/instant-{scenario}.golden.json");
     }
 
+    private async Task<string?> AskAsync(World world, ReturnDecisionCommand command)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(Start));
+        var version = await db.ReturnClaims.AsNoTracking().Where(x => x.Id == world.ClaimId).Select(x => x.Version).SingleAsync();
+        var answer = await Service(db, world).ProcessReturnActionInstantAsync(world.Run.Tenant.Id, world.UserId, world.ClaimId, version, command, "karar", "anahtar", CancellationToken.None);
+        return answer.Error?.Code;
+    }
+
+    private static int Sent(World world) => world.Port.Calls.Count(call => call.ToString()!.Contains("returns.Execute", StringComparison.Ordinal));
+
+    // The key of a decision belongs to that very decision: anything else asked of the same return under it is refused and never sent.
+    // Without the effect (a decision from before the request was kept, or one the retention cleaned) its own fields decide.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADecisionsKeyRefusesAnyOtherDecisionOnTheSameReturn(bool requestKept)
+    {
+        const string conflict = "IDEMPOTENCY_KEY_CONFLICT";
+        async Task ForgetAsync(World world) { if (requestKept) return; await using var db = fixture.CreateContext(); await db.ExternalEffectRecords.Where(x => x.TenantId == world.Run.Tenant.Id).ExecuteDeleteAsync(); }
+
+        var approved = await SeedAsync(new("TRENDYOL"));
+        Accepts(approved);
+        approved.Port.Answers["returns.Get"] = _ => Claim("Accepted", "Accepted", "WaitingInAction");
+        var first = approved.LineIds[0];
+        var asked = Approve([first], [new(first, 1m)]);
+        Assert.Null(await AskAsync(approved, asked));
+        await ForgetAsync(approved);
+        Assert.Null(await AskAsync(approved, asked));
+        Assert.Equal(conflict, await AskAsync(approved, Approve(approved.LineIds, [new(first, 1m)])));
+        Assert.Equal(conflict, await AskAsync(approved, Approve([approved.LineIds[1]], [new(first, 1m)])));
+        Assert.Equal(conflict, await AskAsync(approved, Approve([first], [new(first, 2m)])));
+        Assert.Equal(conflict, await AskAsync(approved, Approve([first])));
+        Assert.Equal(conflict, await AskAsync(approved, Reject("R-PLAIN", "ret", lines: [first])));
+        Assert.Equal(1, Sent(approved));
+
+        var rejected = await SeedAsync(new("TRENDYOL"));
+        Accepts(rejected, "Rejected");
+        rejected.Port.Answers["returns.Get"] = _ => Claim("Rejected", "Rejected", "Rejected");
+        Assert.Null(await AskAsync(rejected, Reject("R-PLAIN", "ret")));
+        await ForgetAsync(rejected);
+        Assert.Null(await AskAsync(rejected, Reject("R-PLAIN", " ret ")));
+        Assert.Equal(conflict, await AskAsync(rejected, Reject("R-EVIDENCE", "ret")));
+        Assert.Equal(conflict, await AskAsync(rejected, Reject("R-PLAIN", "başka")));
+        if (requestKept) Assert.Equal(conflict, await AskAsync(rejected, Reject("R-PLAIN", "ret", [rejected.EvidenceId])));
+        Assert.Equal(1, Sent(rejected));
+    }
+
+    // A named line the marketplace had already closed is left out of the decision: the honest repeat names it again and is answered.
+    [PostgreSqlFact]
+    public async Task ADecisionsKeyAnswersItsRepeatThoughAClosedLineWasLeftOut()
+    {
+        var world = await SeedAsync(new("TRENDYOL"));
+        Accepts(world);
+        world.Port.Answers["returns.Get"] = _ => Claim("Accepted", "Accepted", "Accepted");
+        await using (var db = fixture.CreateContext()) await db.ReturnLines.Where(x => x.Id == world.LineIds[1]).ExecuteUpdateAsync(set => set.SetProperty(x => x.RawStatus, "Accepted"));
+        Assert.Null(await AskAsync(world, Approve(world.LineIds)));
+        await using (var db = fixture.CreateContext()) Assert.Equal([world.LineIds[0]], (await db.ReturnDecisions.SingleAsync(x => x.TenantId == world.Run.Tenant.Id)).ReturnLineIds!);
+        Assert.Null(await AskAsync(world, Approve(world.LineIds)));
+        Assert.Equal("IDEMPOTENCY_KEY_CONFLICT", await AskAsync(world, Approve([world.LineIds[0]])));
+        Assert.Equal(1, Sent(world));
+    }
+
     private async Task<World> RunScenarioAsync(string scenario)
     {
         World world;

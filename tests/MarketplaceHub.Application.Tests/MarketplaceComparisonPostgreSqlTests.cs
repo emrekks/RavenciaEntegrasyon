@@ -222,16 +222,24 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
     public async Task One_key_answers_only_for_the_comparison_it_started()
     {
         var seed = await Seed();
-        async Task<ServiceResult<MarketplaceComparisonStarted>> Start(params string[] fields)
+        var second = IdempotencyTargetKit.Connection(seed.Tenant.Id, "N11");
+        await using (var db = fixture.CreateContext()) { db.PlatformConnections.Add(second); await db.SaveChangesAsync(); }
+        Task<ServiceResult<MarketplaceComparisonStarted>> Start(params string[] fields) => StartOn([seed.Connection.Id], fields);
+        async Task<ServiceResult<MarketplaceComparisonStarted>> StartOn(Guid[] stores, params string[] fields)
         {
             await using var db = fixture.CreateContext();
-            return await new MarketplaceComparisonService(db, new MovableClock(MarketplaceComparisonPostgreSqlTests.Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], fields), "one-key", "test", CancellationToken.None);
+            return await new MarketplaceComparisonService(db, new MovableClock(MarketplaceComparisonPostgreSqlTests.Start)).StartAsync(seed.Tenant.Id, null, new(stores, fields), "one-key", "test", CancellationToken.None);
         }
         var first = await Start(MarketplaceComparisonFields.Stock);
         Assert.True(first.Succeeded, first.Error?.Message);
         Assert.Equal(first.Value!.Runs[0].Id, (await Start(MarketplaceComparisonFields.Stock)).Value?.Runs[0].Id);
         var other = await Start(MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice);
         Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
+        // Another store, and the same store with one more: other requests, no run of them starts.
+        foreach (var stores in new Guid[][] { [second.Id], [seed.Connection.Id, second.Id] })
+            Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (await StartOn(stores, MarketplaceComparisonFields.Stock)).Error is { } refused ? (refused.Status, refused.Code) : default);
+        await using var check = fixture.CreateContext();
+        Assert.Equal([seed.Connection.Id], await check.MarketplaceComparisonRuns.Where(x => x.TenantId == seed.Tenant.Id).Select(x => x.ConnectionId).ToListAsync());
     }
 
     [PostgreSqlFact]

@@ -44,6 +44,13 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
             Assert.Equal("PKG-NEW", again.Value?.PackageNumber);
             var other = await NewService(verify, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, Request(seed.LineId, 1), "oa-hb:create", "oa-hb", CancellationToken.None);
             Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
+            // So is another carrier, desi or parcel count for the same lines.
+            var asked = Request(seed.LineId, 2);
+            foreach (var changed in new[] { asked with { Carrier = "Aras" }, asked with { CargoCompany = "AR" }, asked with { Deci = 2 }, asked with { ParcelQuantity = 2 }, asked with { ShippingAddressLabel = "Mağaza" } })
+            {
+                var refused = await NewService(verify, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, changed, "oa-hb:create", "oa-hb", CancellationToken.None);
+                Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (refused.Error?.Status, refused.Error?.Code));
+            }
             Assert.Single(port.CreatedPackages);
         }
         finally

@@ -186,8 +186,8 @@ internal sealed partial class ShipmentService
         var existing = await db.ExternalEffectRecords.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey && x.EffectType.StartsWith(effectPrefix), cancellationToken);
         if (existing is not null)
         {
-            // The lines the key packed (kept once Hepsiburada accepted them): other lines under it are another package.
-            if (!RequestKeyMatches.PackageLines(existing.ExpectedValue, command.LineItems)) return KeyConflict<CreateOrderPackageResult>("paket isteği");
+            // What the key asked for (kept once Hepsiburada accepted it): other lines, carrier, desi or parcels under it are another package.
+            if (!RequestKeyMatches.Package(existing.ExpectedValue, command)) return KeyConflict<CreateOrderPackageResult>("paket isteği");
             if (existing.CompletedAt is null) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki paket oluşturma isteğinin sonucu kesinleşmedi; sipariş eşitlemesini bekleyin.", 409);
             var packageNumber = existing.EffectType[(effectPrefix.Length + 1)..];
             return packageNumber.Length > 0
@@ -271,8 +271,8 @@ internal sealed partial class ShipmentService
         // order through the queued order read, which takes the "orders" lock itself.
         effect.EffectType = $"{effectPrefix}:{Uri.EscapeDataString(sent.Value.PackageNumber)}";
         effect.IdempotencyKey = normalizedKey;
-        // The package count it held only served the check of an unclear send; the packed lines tell a repeat of this key from another request.
-        effect.ExpectedValue = RequestKeyMatches.PackageLinesOf(command.LineItems);
+        // The package count it held only served the check of an unclear send; the request tells a repeat of this key from another one.
+        effect.ExpectedValue = RequestKeyMatches.PackageOf(command);
         await db.SaveChangesAsync(cancellationToken);
         _ = await EnqueueOrderSyncAsync(tenantId, connection.Id, order.OrderNumber, false, correlationId, cancellationToken);
         return ServiceResult<CreateOrderPackageResult>.Ok(sent.Value);

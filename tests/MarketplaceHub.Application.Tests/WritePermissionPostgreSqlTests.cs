@@ -711,12 +711,31 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             var sales = new MarketplaceSalesService(db, codec, configuration, null!, port, port, null!, new FrozenClock(Start));
             var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id && x.ConnectionId == run.Connection.Id);
 
-            var order = await sales.EnqueueStageTestOrderAsync(run.Tenant.Id, actor, run.Connection.Id, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+            var orderKey = $"wp-{Guid.NewGuid():N}";
+            var order = await sales.EnqueueStageTestOrderAsync(run.Tenant.Id, actor, run.Connection.Id, orderKey, "wp", CancellationToken.None);
             var write = await sales.EnqueueLabelCapabilityProbeAsync(run.Tenant.Id, actor, package.Id, package.Version, MarketplaceCapabilities.LabelWrite, 1, 10m, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
             var read = await sales.EnqueueLabelCapabilityProbeAsync(run.Tenant.Id, actor, package.Id, package.Version, MarketplaceCapabilities.LabelRead, 1, 10m, $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
 
             Assert.Equal(both, order.Succeeded);
             if (!both) Assert.Equal("EXTERNAL_WRITES_DISABLED", order.Error!.Code);
+            if (both)
+            {
+                // Its key belongs to its connection: the same one is answered with its job, the test store set up anew under it is refused.
+                var again = await sales.EnqueueStageTestOrderAsync(run.Tenant.Id, actor, run.Connection.Id, orderKey, "wp", CancellationToken.None);
+                Assert.Equal(order.Value, again.Value);
+                var second = IdempotencyTargetKit.Connection(run.Tenant.Id, "TRENDYOL");
+                (second.Environment, second.ExternalStoreId) = ("STAGE", "2738");
+                await using (var seeding = fixture.CreateContext())
+                {
+                    await seeding.PlatformConnections.Where(x => x.Id == run.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "DELETED"));
+                    seeding.PlatformConnections.Add(second);
+                    await seeding.SaveChangesAsync();
+                }
+                var other = await sales.EnqueueStageTestOrderAsync(run.Tenant.Id, actor, second.Id, orderKey, "wp", CancellationToken.None);
+                Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error?.Status, other.Error?.Code));
+                await db.PlatformConnections.Where(x => x.Id == second.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "DELETED"));
+                await db.PlatformConnections.Where(x => x.Id == run.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "ACTIVE"));
+            }
             Assert.Equal(!both, write.Error?.Code == "EXTERNAL_WRITES_DISABLED");
             Assert.True(read.Succeeded, read.Error?.Message);
             Assert.Equal(both ? 1 : 0, await db.IntegrationJobs.AsNoTracking().CountAsync(x => x.TenantId == run.Tenant.Id && x.JobType == MarketplaceJobTypes.StageTestOrder));

@@ -170,13 +170,15 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
 
     // The draft a key already made answers its repeat only when it is this very invoice: the same order, provider, original invoice and
     // package (a sale's invoice is the whole order's and names no package). Before, any invoice under the key was the answer, another
-    // order's too (B28). Null when the key is new.
+    // order's too (B28). The internet sale information is the person's choice and is compared; "Yine de Kes" is compared only where
+    // the invoice was cut on it, because an acknowledgement the order did not need leaves no trace. Null when the key is new.
     private async Task<ServiceResult<InvoiceDetailView>?> ReplayAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken)
     {
         var existing = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existing is null) return null;
         return existing.OrderId == command.OrderId && existing.ProviderConnectionId == command.ProviderConnectionId && existing.OriginalInvoiceId == command.OriginalInvoiceId
             && (command.OriginalInvoiceId is null || existing.PackageId == command.PackageId)
+            && existing.IncludeInternetSalesInfo == command.IncludeInternetSalesInfo && (existing.NoInvoiceDueAcknowledgedAt is null || command.AcknowledgeNoInvoiceDue)
             ? await GetAsync(tenantId, existing.Id, cancellationToken)
             : KeyReused();
     }

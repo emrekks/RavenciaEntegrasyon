@@ -108,7 +108,7 @@ internal sealed partial class ReturnDecisionService
         var prior = await db.ReturnDecisions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey, cancellationToken);
         if (prior is not null)
         {
-            if (!SameDecision(prior, claimId, command)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
+            if (!await SameDecisionAsync(prior, claimId, command, cancellationToken)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
             if (prior.Status is "SUCCEEDED" or "SUBMITTED") return await ReturnAsync(tenantId, claimId, cancellationToken);
             if (prior.Status is "PENDING" or "MANUAL_REVIEW") return ServiceResult<ReturnDetailView>.Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararının sonucu henüz kesinleşmedi.", 409);
             return ServiceResult<ReturnDetailView>.Fail(prior.ErrorCode ?? "RETURN_ACTION_FAILED", "Bu Idempotency-Key ile başlatılan iade kararı başarısız oldu; yeni bir anahtar ile tekrar deneyin.", 409);
@@ -116,15 +116,27 @@ internal sealed partial class ReturnDecisionService
         return null;
     }
 
-    // Whether the decision a key holds is the one asked for: the same return, choice, reason, explanation, stock and, when the
-    // request names lines, no line outside them (a line the marketplace had settled was left out of the kept ones).
-    private static bool SameDecision(ReturnDecision held, Guid claimId, ReturnDecisionCommand command)
+    private static readonly string[] InstantReturnEffectTypes = ["HEPSIBURADA_INSTANT_RETURN_ACTION", "TRENDYOL_INSTANT_RETURN_ACTION"];
+
+    // Whether the decision a key holds is the one asked for. Its effect keeps the request itself, so a line the marketplace had
+    // already closed (left out of the decision's own lines) is told from a line that was never asked for. Without it (a refused
+    // send, an effect the retention removed, a decision from before 22 Dec 2026) the decision's own fields are compared, and a
+    // request that names any other lines than the decided ones is refused.
+    private async Task<bool> SameDecisionAsync(ReturnDecision held, Guid claimId, ReturnDecisionCommand command, CancellationToken cancellationToken)
+    {
+        if (held.ClaimId != claimId) return false;
+        var asked = await db.ExternalEffectRecords.AsNoTracking().Where(x => x.TenantId == held.TenantId && InstantReturnEffectTypes.Contains(x.EffectType) && x.IdempotencyKey == held.IdempotencyKey)
+            .Select(x => x.ExpectedValue).FirstOrDefaultAsync(cancellationToken);
+        return asked is null ? SameDecidedFields(held, command) : asked == RequestKeyMatches.ReturnDecisionOf(command);
+    }
+
+    private static bool SameDecidedFields(ReturnDecision held, ReturnDecisionCommand command)
     {
         static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         var stock = RequestedStock(command, held.ReturnLineIds ?? []);
-        return held.ClaimId == claimId && held.Action == command.Action.Trim().ToUpperInvariant() && held.ReasonCode == (Text(command.FinalizedWith) ?? Text(command.ReasonCode))
+        return held.Action == command.Action.Trim().ToUpperInvariant() && held.ReasonCode == (Text(command.FinalizedWith) ?? Text(command.ReasonCode))
             && held.Explanation == Text(command.Explanation)
-            && (command.ReturnLineIds is null || held.ReturnLineIds is null || !held.ReturnLineIds.Except(command.ReturnLineIds).Any())
+            && (command.ReturnLineIds is null || held.ReturnLineIds is null || held.ReturnLineIds.ToHashSet().SetEquals(command.ReturnLineIds))
             && ReturnPendingStock.Read(held.StockLinesJson).ToDictionary(line => line.ReturnLineId, line => line.Quantity) is var kept
             && kept.Count == stock.Count && kept.All(line => stock.TryGetValue(line.Key, out var quantity) && quantity == line.Value);
     }
@@ -299,7 +311,7 @@ internal sealed partial class ReturnDecisionService
         // but the request runs between that save and the send; the guard sends and sorts the answer.
         var lineIds = await db.ReturnLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClaimId == claimId && returnLineIds.Contains(x.Id)).OrderBy(x => x.Id).Select(x => x.ExternalLineId).ToListAsync(cancellationToken);
         var effects = new ExternalEffectGuard(db, timeProvider);
-        var effect = effects.New(tenantId, effectType, normalizedKey, claim.ConnectionId, claim.Id, $"RETURN_{action}", createdAt: now);
+        var effect = effects.New(tenantId, effectType, normalizedKey, claim.ConnectionId, claim.Id, $"RETURN_{action}", RequestKeyMatches.ReturnDecisionOf(command), now);
         db.ExternalEffectRecords.Add(effect);
         if (await ReserveReturnDecisionAsync(tenantId, claimId, command, decision, isHepsiburada, cancellationToken) is { } reservationError) return Stop(reservationError);
 
@@ -505,7 +517,7 @@ internal sealed partial class ReturnDecisionService
         }
         db.ChangeTracker.Clear();
         var prior = await db.ReturnDecisions.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == decision.IdempotencyKey, cancellationToken);
-        if (prior is not null && !SameDecision(prior, claimId, command)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
+        if (prior is not null && !await SameDecisionAsync(prior, claimId, command, cancellationToken)) return KeyConflict<ReturnDetailView>(prior.ClaimId == claimId ? "iade kararı" : "iade");
         if (prior?.Status is "SUCCEEDED" or "SUBMITTED") return await ReturnAsync(tenantId, claimId, cancellationToken);
         var stillOpen = await OpenReturnDecisions(tenantId, claimId, sentDecisionHoldsClaim).Select(x => x.ReturnLineIds).ToListAsync(cancellationToken);
         if (prior is not null || stillOpen.Any(open => ReturnDecisionLinePolicy.Overlaps(open, lineIds)))

@@ -102,7 +102,7 @@
 +          "ConnectionId": "connection",
 +          "CreatedAt": "T+00:01:02",
 +          "EffectType": "TRENDYOL_INSTANT_RETURN_ACTION",
-+          "ExpectedValue": null,
++          "ExpectedValue": "asked:<sha256>",
 +          "Id": "id2",
 +          "IdempotencyKey": "golden-reject",
 +          "LastCheckedAt": null,

@@ -98,7 +98,7 @@
 +          "ConnectionId": "connection",
 +          "CreatedAt": "T+00:01:01",
 +          "EffectType": "HEPSIBURADA_INSTANT_RETURN_ACTION",
-+          "ExpectedValue": null,
++          "ExpectedValue": "asked:<sha256>",
 +          "Id": "id2",
 +          "IdempotencyKey": "golden-pre-2",
 +          "LastCheckedAt": null,

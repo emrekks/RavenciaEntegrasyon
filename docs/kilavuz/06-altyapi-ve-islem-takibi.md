@@ -487,11 +487,18 @@ _Son doğrulama: 9 Aralık 2026._
 - **Kendi satırında anahtar saklayan servisler hedefi de karşılaştırır**, çünkü o satırlar 24 saatten uzun yaşar: elle stok yazma ürünü, farkı ve
   nedeni (`ManualStockSets.cs` › `SameRequest`); iade kararı ve iade stok kabulü talebi, satırı, adedi ve kararı; fatura taslağı siparişi ve
   sağlayıcıyı (`InvoiceDraftService.cs` › `ReplayAsync`); paket, etiket, satış durumu, stok yeniden gönderim, uzlaştırma ve karşılaştırma işleri
-  hedeflerini. Uyuşmazsa 409 (`IDEMPOTENCY_KEY_REUSED` ya da `IDEMPOTENCY_KEY_CONFLICT`); aynı anda gelen iki istekten biri yazar, öteki bu cevabı ya da
+  hedeflerini. Karşılaştırılan, sunucunun sonradan hesapladığı küme değil, kişinin istediğidir (`RequestKeyMatches.cs`): uzlaştırma istenen mağaza
+  listesini (atlanan mağaza dahil), iade kararı isteğin tamamını (pazaryerinin önceden kapattığı satır dahil), stok yeniden gönderim seçilen ürün
+  kartlarını, Hepsiburada paketi satırlarla kargo, desi ve koli sayısını, fatura taslağı internet satış bilgisini ve "Yine de Kes" onayını da
+  saklar. Böylece daha geniş bir istek eskisinin başarısıyla cevaplanmaz, aynı basışın tekrarı da araya bir beden eklendi diye reddedilmez. Uyuşmazsa 409 (`IDEMPOTENCY_KEY_REUSED` ya da `IDEMPOTENCY_KEY_CONFLICT`); aynı anda gelen iki istekten biri yazar, öteki bu cevabı ya da
   yazılanın sonucunu alır.
 - **Biten iş biten olarak kaydedilir**, cevabı tarayıcıya ulaşmasa da: anahtarlı istek, tarayıcı ayrılsa da sonuna kadar çalışır ve cevabı saklanır
   (`IdempotencyMiddleware.cs` › `RunAndCaptureAsync`). Tek istisna beden tablosu çizimidir: Vazgeç çizimi keser (`AiEndpoints.cs` › `ClientAborted`).
-  Dosya dönen ya da 1 MB'ı aşan cevap saklanmaz; tekrarı 409 `IDEMPOTENCY_RESPONSE_NOT_KEPT` ile "tamamlandı, yanıtı saklanmadı" der.
+  Dosya dönen ya da 1 MB'ı aşan cevap saklanmaz; tekrarı 409 `IDEMPOTENCY_RESPONSE_NOT_KEPT` ile "tamamlandı, yanıtı saklanmadı" der;
+  panel bunu bilgi olarak gösterir, "yapılmadı" demez ve anahtarı yenilemez (`idempotency.ts` › `isFinishedEarlier`).
+- **API kapanırken** (deploy, yeniden başlatma) süren istek 40 sn beklenir (`Program.cs` › `ShutdownTimeout`). Daha uzun süren istek süreçle birlikte
+  kesilir: kaydı en çok 10 dakika "çalışıyor" (`IDEMPOTENCY_IN_PROGRESS`), sonra belirsiz görünür ve aynı anahtarla ikinci kez çalışmaz. O ana
+  kadar yazdıkları kalmış olabilir; sonuç ilgili ekrandan kontrol edilir.
 - **Hata ile (5xx) biten ya da yarıda kesilen iş belirsiz kalır**: 409 `IDEMPOTENCY_RESULT_UNKNOWN`.
 - **Panel** bağlantı koparsa aynı anahtarla 2, 4 ve 6 sn arayla yeniden sorar; ilk istek hâlâ çalışıyorsa da bekler ve biten işin sonucunu gösterir
   (`client.ts` › `fetchThroughRestart`).

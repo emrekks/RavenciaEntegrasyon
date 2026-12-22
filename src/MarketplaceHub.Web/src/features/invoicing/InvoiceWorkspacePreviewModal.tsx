@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { hubApi, hubPoll } from '../../shared/api'
 import { Busy, ErrorBox, UiIcon, DialogSurface } from '../../shared/components'
 import { formatPackageLabel } from '../../shared/package-label'
-import { newIdempotencyKey } from '../../shared/idempotency'
+import { isFinishedEarlier, newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../shared/hooks/useCanSendInvoices'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
 import { bulkInvoiceNotice, confirmOutcomeUnknown, followPendingInvoices, invoiceReadState, invoiceSentence, jobReadState, openInvoiceNotices, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
@@ -227,6 +227,10 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       .catch(reason => {
         const failure = notificationError(reason, 'Bilinmeyen hata')
         const single = eligible.length === 1 ? eligible[0] : null
+        if (isFinishedEarlier(reason)) {
+          onNotice(`${single ? `${labels.get(single.packageId)} nolu siparişin fatura isteği` : 'Fatura isteği'} tamamlandı ama yanıtı saklanmadı; sonucu Faturalar sayfasında görün.`, 'info', { title: 'Fatura İsteği Tamamlandı', operation: 'Fatura kesme', record: true, code: failure.code, platformCode: single?.platformCode })
+          return
+        }
         const open = confirmOutcomeUnknown(reason)
         const what = single ? `${labels.get(single.packageId)} nolu siparişin faturası` : 'Faturalar'
         onNotice(open ? `${what} kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.` : `${what} oluşturulamadı: ${failure.message}`, open ? 'info' : 'error',

@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState, type CSSProperties } from 'rea
 import { createPortal } from 'react-dom'
 import { appendNotification, notificationError, type NotificationContext } from '../notifications'
 import { composeNotice } from '../notice-copy'
-import { isStillRunning, stillRunningTitle } from '../idempotency'
+import { finishedEarlierTitle, isFinishedEarlier, isStillRunning, stillRunningTitle } from '../idempotency'
 import { isAbortedRequest } from '../api/abort'
 import type { ToastReport } from '../toast-report'
 import type { ToastAction } from '../toast-stack'
@@ -95,15 +95,15 @@ export function ErrorToast({ error, title, onDismiss, context }: { error: unknow
   const errorRef = useRef(error)
   useEffect(() => { contextRef.current = context; errorRef.current = error })
   // "Still running" (409 IDEMPOTENCY_IN_PROGRESS) is not a failure: the first attempt is being handled, so it is told
-  // in an information tone under its own title.
-  const running = isStillRunning(error)
+  // in an information tone under its own title. So is "done, answer not kept".
+  const calmTitle = isStillRunning(error) ? stillRunningTitle : isFinishedEarlier(error) ? finishedEarlierTitle : undefined
   useEffect(() => {
     if (!message) return
     // The title says what failed ("Kategoriler Yüklenemedi"); the server's code goes to the Ayrıntı rows.
-    appendNotification({ ...contextRef.current, title: running ? stillRunningTitle : title ?? contextRef.current?.title, message, kind: running ? 'info' : 'error', code: contextRef.current?.code ?? notificationError(errorRef.current, message).code })
+    appendNotification({ ...contextRef.current, title: calmTitle ?? title ?? contextRef.current?.title, message, kind: calmTitle ? 'info' : 'error', code: contextRef.current?.code ?? notificationError(errorRef.current, message).code })
     const timeout = window.setTimeout(() => setHiddenMessage(message), 8000)
     return () => window.clearTimeout(timeout)
-  }, [message, title, running])
+  }, [message, title, calmTitle])
   if (!message || hiddenMessage === message) return null
-  return <NoticeToast kind={running ? 'info' : 'error'} title={running ? stillRunningTitle : title} message={message} durationMs={8000} onClose={() => { setHiddenMessage(message); onDismiss?.() }} />
+  return <NoticeToast kind={calmTitle ? 'info' : 'error'} title={calmTitle ?? title} message={message} durationMs={8000} onClose={() => { setHiddenMessage(message); onDismiss?.() }} />
 }

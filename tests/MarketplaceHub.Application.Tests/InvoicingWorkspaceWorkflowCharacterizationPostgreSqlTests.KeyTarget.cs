@@ -48,6 +48,34 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }, db => db.AddRange(order, package, line));
     }
 
+    // The same order with another choice under the key: another provider, the internet sale information, or without the "Yine de Kes" the
+    // invoice was cut on. An acknowledgement the order did not need leaves no trace, so it does not refuse the repeat.
+    [PostgreSqlFact]
+    public async Task Draft_WithAnotherChoiceUnderItsKey_IsRefused()
+    {
+        var world = NewWorld("b28f");
+        await WithWorldAsync(world, async () =>
+        {
+            var asked = new CreateInvoiceCommand(world.Order.Id, world.Package.Id, world.Provider.Id, null);
+            async Task<(Guid? Id, string? Code)> Draft(CreateInvoiceCommand command)
+            {
+                await using var db = fixture.CreateContext();
+                var answer = await Service(db, world).CreateDraftAsync(world.Tenant.Id, command, "SECIM", CancellationToken.None);
+                return (answer.Value?.Id, answer.Error?.Code);
+            }
+            var made = await Draft(asked);
+            Assert.NotNull(made.Id);
+            Assert.Equal((null, "IDEMPOTENCY_KEY_REUSED"), await Draft(asked with { ProviderConnectionId = Guid.CreateVersion7() }));
+            Assert.Equal((null, "IDEMPOTENCY_KEY_REUSED"), await Draft(asked with { IncludeInternetSalesInfo = true }));
+            // An adjustment is refused before its key is read, and never answered with the sale invoice.
+            Assert.Equal((null, InvoiceIssuePolicy.AdjustmentFlowUnavailable.Code), await Draft(asked with { OriginalInvoiceId = made.Id }));
+            Assert.Equal(made, await Draft(asked with { AcknowledgeNoInvoiceDue = true }));
+            await ReadAsync(db => db.Invoices.Where(x => x.Id == made.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.NoInvoiceDueAcknowledgedAt, DateTimeOffset.UtcNow)));
+            Assert.Equal((null, "IDEMPOTENCY_KEY_REUSED"), await Draft(asked));
+            Assert.Equal(made, await Draft(asked with { AcknowledgeNoInvoiceDue = true }));
+        });
+    }
+
     // Two orders' drafts under one key at the same moment: one invoice, and a clean refusal for the other.
     [PostgreSqlFact]
     public async Task Draft_OfTwoOrdersWithOneKeyAtTheSameMoment_IsOneInvoiceAndOneRefusal()

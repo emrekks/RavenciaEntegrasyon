@@ -79,6 +79,19 @@ export function isStillRunning(error: unknown) {
   return failedWithHttpAnswer(error) && (error as { status: number }).status === 409 && (error as { code?: unknown }).code === 'IDEMPOTENCY_IN_PROGRESS'
 }
 
+/** Title of the information notice shown for a finished action whose answer cannot be shown again. */
+export const finishedEarlierTitle = 'İşlem Tamamlandı'
+
+const finishedCodes = ['IDEMPOTENCY_RESPONSE_NOT_KEPT', 'IDEMPOTENCY_RESPONSE_WITHHELD']
+
+/**
+ * True when the server says the action under this key is done but its answer cannot be sent again (409, not kept or shown
+ * once). It is no refusal: it is told as done, and the key stays, because a fresh key would do the same work a second time.
+ */
+export function isFinishedEarlier(error: unknown) {
+  return failedWithHttpAnswer(error) && (error as { status: number }).status === 409 && finishedCodes.includes(String((error as { code?: unknown }).code))
+}
+
 /** The key for the next attempt of a versioned request: the versioned key until the server answered it with an error. */
 export function idempotencyKeyForAttempt(versionedKey: string) {
   return answeredVersionedKeys.get(versionedKey) ?? versionedKey
@@ -86,7 +99,7 @@ export function idempotencyKeyForAttempt(versionedKey: string) {
 
 /**
  * Sends a versioned request with the right key for this attempt. A double click or a resend after a lost answer
- * (network error, no HTTP answer) or "still running" (409 IDEMPOTENCY_IN_PROGRESS) reuses the key; after any other HTTP
+ * (network error, no HTTP answer) "still running" (409 IDEMPOTENCY_IN_PROGRESS) or "done, answer not kept" (isFinishedEarlier) reuses the key; after any other HTTP
  * error the next attempt gets a fresh key, so a stored
  * 4xx is not replayed and a 5xx cannot lock the action behind 409 IDEMPOTENCY_RESULT_UNKNOWN for 24 hours. After a
  * success the key in use is kept, so a repeat on the same version replays the success instead of acting twice.
@@ -96,7 +109,7 @@ export async function sendWithVersionedIdempotencyKey<T>(versionedKey: string, s
   try {
     return await send(key)
   } catch (error) {
-    if (failedWithHttpAnswer(error) && !isStillRunning(error)) {
+    if (failedWithHttpAnswer(error) && !isStillRunning(error) && !isFinishedEarlier(error)) {
       answeredVersionedKeys.delete(versionedKey)
       answeredVersionedKeys.set(versionedKey, newIdempotencyKey(versionedKey.split(':')[0] || undefined))
       while (answeredVersionedKeys.size > answeredVersionedKeyLimit) {

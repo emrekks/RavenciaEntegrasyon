@@ -1,7 +1,7 @@
 import { formatDateTime } from './format-date'
 import { scopedStorageKey } from './storage-scope'
 import { platformDisplayNames } from './platform-names'
-import { isStillRunning, stillRunningTitle } from './idempotency'
+import { finishedEarlierTitle, isFinishedEarlier, isStillRunning, stillRunningTitle } from './idempotency'
 import { readToastReport, type ToastReportCarrier } from './toast-report'
 import { readChangeTable, type NotificationChangeTable } from './notification-changes'
 export type NotificationTarget = { href: string; label: string }
@@ -427,6 +427,8 @@ export function failureNotice(reason: unknown, fallback: string) {
   const failure = notificationError(reason, fallback)
   // "Still running" (409 IDEMPOTENCY_IN_PROGRESS) is not a failure: it is told in an information tone.
   if (isStillRunning(reason)) return { kind: 'info' as const, title: stillRunningTitle, message: failure.message, context: { code: failure.code } }
+  // Neither is "done, answer not kept": the action finished.
+  if (isFinishedEarlier(reason)) return { kind: 'info' as const, title: finishedEarlierTitle, message: failure.message, context: { code: failure.code } }
   return { kind: 'error' as const, title: sentenceTitle(fallback), message: failure.message, context: { code: failure.code } }
 }
 

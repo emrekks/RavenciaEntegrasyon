@@ -196,6 +196,7 @@ describe('InvoiceWorkspacePreviewModal', () => {
 
   // 16 Dec 2026: a request without an answer may have cut the invoice; only a refusal the server wrote says it did not.
   const mayBeCut = ['info', '#PTTEM-UTEST0001-181026 nolu siparişin faturası kesilmiş olabilir; sonucu henüz bilinmiyor. Yeniden kesmeden önce Faturalar sayfasından kontrol edin.']
+  const done = ['info', '#PTTEM-UTEST0001-181026 nolu siparişin fatura isteği tamamlandı ama yanıtı saklanmadı; sonucu Faturalar sayfasında görün.']
   it.each([
     ['a server error', { status: 500 }, mayBeCut],
     ['the server going away', { status: 503, code: 'INLINE_BUDGET_EXHAUSTED' }, mayBeCut],
@@ -203,6 +204,7 @@ describe('InvoiceWorkspacePreviewModal', () => {
     ['a broken connection', {}, mayBeCut],
     ['a repeat of a request still running', { status: 409, code: 'IDEMPOTENCY_IN_PROGRESS' }, mayBeCut],
     ['a repeat of a request whose end is not known', { status: 409, code: 'IDEMPOTENCY_RESULT_UNKNOWN' }, mayBeCut],
+    ['a repeat of a request that is done but whose answer was not kept', { status: 409, code: 'IDEMPOTENCY_RESPONSE_NOT_KEPT' }, done],
     ['a refusal', { status: 422, code: 'INVOICE_CONFIRM_ITEMS_INVALID' }, ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: Sunucunun cümlesi.']]
   ])('never says "oluşturulamadı" of %s unless nothing was cut', async (_name, failure, expected) => {
     const error = Object.assign(new Error('Sunucunun cümlesi.'), failure)
@@ -214,6 +216,6 @@ describe('InvoiceWorkspacePreviewModal', () => {
     await settleWhileBusy(busyClient, 1, 15)
     expect(notices[notices.length - 1]).toEqual(expected)
     // The bell's history keeps it: an information is otherwise only a toast (an error is kept anyway).
-    expect(recorded).toBe(expected === mayBeCut ? true : undefined)
+    expect(recorded).toBe(expected === mayBeCut || expected === done ? true : undefined)
   })
 })

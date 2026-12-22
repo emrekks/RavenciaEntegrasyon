@@ -183,7 +183,7 @@
 -        },
 =10
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-response-not-kept",
-~          "title": "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu kontrol edin, gerekirse yeniden deneyin.",
+~          "title": "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu görmek için sayfayı yenileyin.",
 =1
 ~          "code": "IDEMPOTENCY_RESPONSE_NOT_KEPT",
 =3

@@ -238,7 +238,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             if (IdempotentResponse.BodyNotKept(existing))
             {
                 await ApiProblems.WriteAsync(context,
-                    new ServiceError("IDEMPOTENCY_RESPONSE_NOT_KEPT", "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu kontrol edin, gerekirse yeniden deneyin.", StatusCodes.Status409Conflict),
+                    new ServiceError("IDEMPOTENCY_RESPONSE_NOT_KEPT", "İşlem daha önce tamamlandı ama yanıtı saklanmadı. Sonucu görmek için sayfayı yenileyin.", StatusCodes.Status409Conflict),
                     earlier);
                 return;
             }
@@ -369,6 +369,10 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             .SetProperty(x => x.ResponseLocation, record.ResponseLocation), CancellationToken.None);
     }
 
+    // The record could not be written. Npgsql's own exceptions are DbExceptions, but EF wraps a transient one (a dropped connection,
+    // a timeout) in an InvalidOperationException, which would take the place of the endpoint's own error.
+    private static bool IsStoreFailure(Exception exception) => exception is DbException or TimeoutException or OperationCanceledException || exception is InvalidOperationException { InnerException: DbException };
+
     private static async Task ForgetAsync(HeldRequest held, ApiIdempotencyRecord record)
     {
         held.Db.ChangeTracker.Clear();
@@ -376,7 +380,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         {
             await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS").ExecuteDeleteAsync(CancellationToken.None);
         }
-        catch (DbException)
+        catch (Exception exception) when (IsStoreFailure(exception))
         {
             // The expiry sweep turns a row that could not be removed into an unknown outcome later.
         }
@@ -393,7 +397,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             await RecordOf(held.Db.ApiIdempotencyRecords, held.Tenant.TenantId, record.Id).Where(x => x.State == "IN_PROGRESS")
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "UNKNOWN").SetProperty(x => x.ExpiresAt, expiresAt), CancellationToken.None);
         }
-        catch (DbException)
+        catch (Exception exception) when (IsStoreFailure(exception))
         {
             // Preserve the endpoint's original response/exception. The row
             // remains IN_PROGRESS when this durable recovery marker itself

@@ -429,7 +429,10 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // The price and stock a "Satışa Aç" owes before it unarchives the listing (SaleStatusJobService.QueueDueStockAsync, owner, 21 Dec
     // 2026): the archive hold (ListingSendHold, PlatformProfile.SaleReasonsNotSent) is the very thing the owner opens, so it does not
     // hold this send; a refusal, a not-found or a missing link still do. False on every other job.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SaleOpening = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SaleOpening = false,
+    // The product cards the owner selected for a resend, as the request sent them: a press repeated under its key is known by them
+    // (RequestKeyMatches.StockResend), not by the variants its models have at that moment. Null on every other job.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? ResendProductIds = null);
 
 // One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
 // the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).
