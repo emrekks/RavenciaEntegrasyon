@@ -159,6 +159,8 @@ services:
     build: null
     environment:
       MARKETPLACEHUB_SITE_ADDRESS: ${MARKETPLACEHUB_SITE_ADDRESS:?set production https address}
+      # /.well-known/apple-app-site-association names the iOS app with it; without it that address is a 404.
+      MARKETPLACEHUB_APNS_TEAM_ID: "${MARKETPLACEHUB_APNS_TEAM_ID:-}"
     logging: !override
       driver: journald
       options: { tag: "{{.Name}}" }

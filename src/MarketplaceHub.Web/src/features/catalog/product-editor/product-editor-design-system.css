@@ -1007,7 +1007,13 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   padding-inline: var(--popup-pad-x, 24px); background: var(--rv-color-surface-raised, var(--rv-color-surface)); border: 0; border-top: 1px solid var(--rv-color-border-strong, var(--rv-color-border)); border-radius: 0;
   box-shadow: var(--rv-action-bar-shadow); }
 @media (max-width: 760px) {
-  .product-publish-popup-body { --popup-gap: 16px; --popup-pad-x: 16px; padding-inline: 16px; }
+  /* The bar ends the window and pads the home bar itself, so the sheet's own end under its body (--m-end, phone-sheets.css) goes: cards showed through it. */
+  .product-publish-popup-body { --popup-gap: 16px; --popup-pad-x: 16px; --m-end: 0px; padding-inline: 16px; }
+  /* As the bulk window's footer: the state at the left with its warning under it, a 36px Yayınla at the right. The longer hint would wrap, so the warning stands for it. */
+  .app-shell.stitch-shell main .product-publish-popup .product-publish-step .publish-selection-footer { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .app-shell.stitch-shell main .product-publish-popup .product-publish-step .publish-selection-footer > div > small { display: none; }
+  .app-shell.stitch-shell main .product-publish-popup .product-publish-step .publish-selection-footer > .publish-selection-warning ~ button { grid-area: 1 / 2 / span 2; }
+  .app-shell.stitch-shell main .product-publish-popup .product-publish-step .publish-selection-footer > button { width: auto; height: 36px; min-height: 0; }
 }
 
 /* Editing a product: the heading names it (one line, the full name on hover) with its model code under it. */

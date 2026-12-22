@@ -1,4 +1,5 @@
 // An Apple Distribution certificate and an App Store profile that live as long as one run (sign-for-app-store.sh):
+//   node scripts/temporary-certificate.mjs capability <folder> <bundle id>   prints on or off: Associated Domains of the App ID
 //   node scripts/temporary-certificate.mjs create <folder> <bundle id>   key.pem, certificate.cer, profile.mobileprovision
 //   node scripts/temporary-certificate.mjs issuer <folder>               intermediate.cer, the one that issued it: from present.pem, else
 //                                                                        from Apple
@@ -42,7 +43,16 @@ async function call(method, path, data, seconds = 60) {
 // Certificates that sign for the App Store and have a key somewhere; Apple's cloud certificate is of another type.
 const distribution = async seconds => (await call('GET', 'certificates?limit=200', undefined, seconds)).filter(item => ['DISTRIBUTION', 'IOS_DISTRIBUTION'].includes(item.attributes.certificateType))
 
-if (action === 'create') {
+async function appId() {
+  const identifier = (await call('GET', `bundleIds?filter[identifier]=${bundle}&limit=200`)).find(item => item.attributes.identifier === bundle)
+  if (!identifier) throw new Error(`${bundle} is not registered.`)
+  return identifier.id
+}
+
+if (action === 'capability') {
+  const capabilities = await call('GET', `bundleIds/${await appId()}/bundleIdCapabilities`)
+  console.log(capabilities.some(item => item.attributes.capabilityType === 'ASSOCIATED_DOMAINS') ? 'on' : 'off')
+} else if (action === 'create') {
   mkdirSync(folder, { recursive: true })
   if (existsSync(record)) throw new Error('This run already made a certificate.')
   const before = (await distribution()).map(item => item.id)
@@ -65,12 +75,10 @@ if (action === 'create') {
   writeFileSync(record, JSON.stringify(made))
   writeFileSync(join(folder, 'certificate.cer'), Buffer.from(certificate.attributes.certificateContent, 'base64'))
 
-  const identifier = (await call('GET', `bundleIds?filter[identifier]=${bundle}&limit=200`)).find(item => item.attributes.identifier === bundle)
-  if (!identifier) throw new Error(`${bundle} is not registered.`)
   const profile = await call('POST', 'profiles', {
     type: 'profiles',
     attributes: { name: `Ravencia iOS ${process.env.GITHUB_RUN_ID ?? Date.now()}-${process.env.GITHUB_RUN_ATTEMPT ?? 1}`, profileType: 'IOS_APP_STORE' },
-    relationships: { bundleId: { data: { type: 'bundleIds', id: identifier.id } }, certificates: { data: [{ type: 'certificates', id: certificate.id }] } },
+    relationships: { bundleId: { data: { type: 'bundleIds', id: await appId() } }, certificates: { data: [{ type: 'certificates', id: certificate.id }] } },
   })
   made.profiles = profile.id
   made.name = profile.attributes.name
@@ -134,5 +142,5 @@ if (action === 'create') {
     }
   }
 } else {
-  throw new Error('create, issuer or revoke?')
+  throw new Error('capability, create, issuer or revoke?')
 }

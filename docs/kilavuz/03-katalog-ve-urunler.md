@@ -817,6 +817,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   `publication-value-rule.cases.json`). Ret metni alanı ve değeri adlandırır: "'Ürün Detayı: Yıkamalı' için doğrulanmış Trendyol
   değer eşlemesi yok. …". Toplu yayın sonucunda her satır "MZ067 Kadın Roba Büzgülü… (Hepsiburada)" ve nedendir
   (`bulk-publish-run.ts` › `bulkPublishFailureDetails`).
+- **Yayınla** düğmesi telefonda düzenleyicinin yayın adımında alt çubuktadır; Ürünler listesinden açılan **Platformlarda Yayınla**
+  penceresinde ise pencerenin kendi altında, seçim durumunun yanında durur (`EditorPublishStep.tsx`).
 - **Eksikler alan adıyla yazılır** (17 Ara 2026): her eksik alan bir çiptir (Materyal, Desi, Marka); panelin ve mağazanın birlikte
   istediği alan tek çiptir (`publish-gap-issues.ts` › `publishGapIssues`). Toplu yayın satırları da aynı adları kullanır.
   Çipe basınca (`use-publish-gap-fixes.tsx` › `usePublishGapFixes`):

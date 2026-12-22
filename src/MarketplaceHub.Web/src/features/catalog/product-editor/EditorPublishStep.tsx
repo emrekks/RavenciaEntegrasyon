@@ -33,7 +33,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     productChecks,
     publicationAttributeSelections,
     updateChannel,
-    editorDirty
+    editorDirty,
+    editorOpened
   } = editor
   const gapFixes = usePublishGapFixes(editor)
   return <>
@@ -54,7 +55,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               categoryId={form.categoryId}
               categoryName={leafCategories.find(item => item.id === form.categoryId)?.name ?? ''}
               selected={selectedChannelIds.includes(card.connection.id)}
-              settling={editorHydrating || (Boolean(form.categoryId) && requirements.isLoading)}
+              settling={editorHydrating || (Boolean(form.categoryId) && requirements.isLoading) || (Boolean(editProductId && productToEdit.data) && !editorOpened)}
               productChecks={productChecks}
               selectedAttributes={publicationAttributeSelections}
               onSelect={() => updateChannel(card.connection.id)}
@@ -69,8 +70,10 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             </div>
             }
           </div>
+          {/* In the product list's window the bar is the window's own: the phone's dock is off the screen while a window is open. */}
           <StickyActionBar label="Yayınlama"
             className="publish-selection-footer"
+            dock={!publishOnly}
             dockOpen={
             wizardStep === PUBLISH_STEP
           }
@@ -90,6 +93,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             </>
           }>
             <button type="submit"
+              form="product-creation-form"
               data-dock-primary
               disabled={
               submitting || Boolean(modelCodeCreateBlock)

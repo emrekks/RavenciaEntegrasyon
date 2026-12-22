@@ -39,7 +39,7 @@ import { ProductTransferDialog } from './ProductTransferDialog'
 import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
-import { loadProductsByIds } from './quick-edit-products'
+import { loadQuickEditProducts } from './quick-edit-products'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
@@ -76,7 +76,7 @@ import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { groupByFamily } from './product-family-key'
+import { groupByFamily, productFamilyKey } from './product-family-key'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
@@ -342,12 +342,12 @@ export function ProductsPage() {
   const activeProductSyncJobs = useMemo(() => filterActiveProductSyncJobs(productSyncJobsQuery.data ?? []), [productSyncJobsQuery.data])
   const cancelProductSync = useMutation({ mutationFn: (jobId: string) => hubApi(`/jobs/${jobId}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': `cancel-product-import:${jobId}` } }), onSuccess: () => { void productSyncJobsQuery.refetch(); void client.invalidateQueries({ queryKey: queryKeys.jobs() }) } })
   const pageCopyOf = (id: string) => products.find(product => product.id === id) ?? selectedProductCache[id]
-  // While the quick edit is open its products are read by id (loadProductsByIds): its saves refresh ['products'], which
+  // While the quick edit is open its products are read by id, once a model (loadQuickEditProducts): its saves refresh ['products'], which
   // covers this query, so every cell works on the latest versions. The page's copies show until the first answer.
   const quickEditIds = quickEdit?.productIds ?? []
   // Product, not ApiAnswer<'getProductsById'>: the card type the editor shares says a variant's options and mediaUrls are
   // absent or set (?:), where GET /products/{id} writes null; every read of them uses ?. or ??.
-  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadProductsByIds(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
+  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadQuickEditProducts(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf, id => productFamilyKey(pageCopyOf(id), id)), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
   // The page's copies as one array per change of the window, the list or the cache, not a new one on every render of this
   // page: the window lays out its matrix again whenever its products array changes (quickEditLayout).
   const quickEditPageCopies = useMemo(() => (quickEdit?.productIds ?? []).map(id => products.find(product => product.id === id) ?? selectedProductCache[id]).filter((product): product is Product => Boolean(product)), [products, quickEdit, selectedProductCache])
