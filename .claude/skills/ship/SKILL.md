@@ -106,6 +106,9 @@ changes: commit first (English message, no attribution lines).
      runners; a `cancelled` branch Validate of a waiting ship is therefore normal, leave it. `… started again (run …)`: the train was
      red (or the ship goes alone) and the run is needed after all. `not pushed: the paused Validate of … could not be started again`:
      GitHub refused the rerun; ship again.
+     A paused commit whose branch moved on is not started again (it would cancel the newer commit's Validate): `not pushed: codex/<x>
+     moved while shipping; ship again`. The local path (`SHIP_LOCAL=1`) that meets a cancelled Validate stops with `this Validate is not
+     red: …` and says whether to wait for the train's Ship run or to run `gh run rerun <id>` first.
    - `main moved: merging origin/main` and a new `sha=`: the merge commit is what ships; it is validated again. A Ship
      run merges in a worktree of its own and pushes the merge to `codex/<topic>`: fetch and merge `origin/codex/<topic>`
      before you ship from that worktree again, else the push is refused (`push to codex/<topic> failed`).

@@ -27,6 +27,15 @@
 # red ships as before; a ship that goes on alone with main unmoved starts its own again. Nothing reaches main on a paused or
 # cancelled run. Only ships that carry the mark pausable/1 are paused (an older script would read the cancel as red), and a run
 # with a failed job is not (it is about to say red). SHIP_TRAIN_PAUSE=0 (repository variable) switches the pausing off.
+# The time (minutes from this ship's request T; the job ends at 350): a round starts at T+175 at the latest (the deadline),
+# because after it one Validate (90), Deploy (60) and the live images (15) still have to fit: 340. A red train that paused
+# needs the restarted Validates as well, so it pauses only when this round ends by the deadline (now + 90 <= T+175), and the
+# wait for the restarted runs ends at the deadline too: whatever follows (another round, or a ship alone) starts by T+175.
+# A later round that starts too late for that (a train rebuilt without a dropped ship) starts the runs paused before again at
+# once, beside its own Validate: both end by T+265, so a red one there still leaves Deploy and live their 75 min.
+# A ship aboard needs no Validate of its own after the push, only Deploy and live (75), so while it is boarded it waits 95 min
+# past its queue time (170 + 95 = 265; 265 + 75 = 340). Its request is not older than the driver's, whose last push is at
+# T+175+90 = T+265, so it does not run out of time aboard. A ship that gets the lock after its queue time stops.
 # The marks are refs like the queue's: they point at main's commit (never at a shipped one) and are removed by queue.sh leave.
 # SHIP_TRAIN=0 (the dispatch input train=false): this ship neither offers itself nor takes anyone along.
 # The repository is public: only states, shas, counts and branch names are printed (common.sh).
@@ -46,6 +55,11 @@ check_every="${check_every%.*}"
 train_poll="${SHIP_TRAIN_POLL_SECONDS:-$validate_poll}"
 train_deadline="${SHIP_TRAIN_DEADLINE:-}"
 pause_on="${SHIP_TRAIN_PAUSE:-1}"
+round_seconds="$((${SHIP_VALIDATE_BUDGET_MINUTES:-90} * 60))"
+boarded_extra_seconds="$((${SHIP_BOARDED_EXTRA_MINUTES:-95} * 60))"
+queue_extra_seconds=0
+# Set by holder for each round: a paused Validate would no longer have the time to run again after it (see "The time" above).
+round_late=""
 
 # This ship (names no queue.sh function uses for a local: its wait calls queue_wait_hook from inside).
 ship_sha="" ship_branch="" own_ticket="" main_sha=""
@@ -63,6 +77,7 @@ reason_text() {
     conflict) echo "merging it conflicts" ;;
     validate) echo "the train failed Validate" ;;
     red-branch) echo "its own Validate is red" ;;
+    branch-moved) echo "its branch moved" ;;
     main-moved) echo "main moved outside ship" ;;
     push-failed) echo "the push to main failed" ;;
     lock-lost) echo "lost the ship lock" ;;
@@ -130,6 +145,7 @@ has_failed_job() { [[ -n "$(failed_jobs "$1")" ]]; }
 # The mark comes first; without it nothing is cancelled.
 pause_validate() {
   [[ "$pause_on" == 1 && -n "${SHIP_CANCEL_TOKEN:-}" ]] || return 0
+  [[ -z "$round_late" ]] || return 0
   validate_state "$1" "$2" || return 0
   [[ "$vstate" == running && -z "${vpaused[$vattempt]:-}" ]] || return 0
   has_failed_job "${vattempt%-*}" && return 0
@@ -140,14 +156,19 @@ pause_validate() {
   fi
 }
 
-# resume_validate <branch>: right after validate_state said paused, starts that run again in full. 1 when GitHub refused it.
+# resume_validate <sha> <branch>: right after validate_state said paused, starts that run again in full. 1 when GitHub refused it
+# or did not answer, 2 when the branch moved on: a rerun would cancel the newer commit's Validate (one per branch, ci.yml's
+# concurrency group), so the old one stays cancelled and its ship is stale.
 resume_validate() {
+  local tip
   vresume[$vattempt]=$((${vresume[$vattempt]:-0} + 1))
   # Accepted before: GitHub shows the new attempt in a moment.
   [[ "${vresume[$vattempt/ok]:-}" == 1 ]] && return 0
+  tip="$(git ls-remote origin "refs/heads/$2" 2>/dev/null)" || return 1
+  [[ "${tip%%[[:space:]]*}" == "$1" ]] || return 2
   GH_TOKEN="${SHIP_CANCEL_TOKEN:-}" ship_api -X POST "repos/$(ship_repo)/actions/runs/${vattempt%-*}/rerun" >/dev/null 2>&1 || return 1
   vresume[$vattempt/ok]=1
-  echo "train: the branch Validate of $1 started again (run ${vattempt%-*})"
+  echo "train: the branch Validate of $2 started again (run ${vattempt%-*})"
 }
 
 # adopt_cancelled: this commit is its branch's tip and its Validate was cancelled before this ship began (a train that then
@@ -162,15 +183,22 @@ adopt_cancelled() {
   return 0
 }
 
+say_moved() { say "not pushed: $ship_branch moved while shipping; ship again"; }
+
 # settle_own: before this ship goes on alone. With main unmoved the next steps wait for the branch's own Validate, so a paused
 # one is started again first (a cancel takes a moment to end the run). With main moved the merge gets a Validate of its own.
 settle_own() {
-  local n
+  local n status
   git merge-base --is-ancestor origin/main "$ship_sha" 2>/dev/null || return 0
   for ((n = 0; n < ${SHIP_VALIDATE_WAIT_TRIES:-180}; n++)); do
     if validate_state "$ship_sha" "$ship_branch"; then
       case "$vstate" in
-        paused) if ! resume_validate "$ship_branch" && ((${vresume[$vattempt]} >= 5)); then break; fi ;;
+        paused)
+          status=0
+          resume_validate "$ship_sha" "$ship_branch" || status=$?
+          if ((status == 2)); then say_moved; return 1; fi
+          if ((status == 1 && ${vresume[$vattempt]} >= 5)); then break; fi
+          ;;
         # The paused attempt still ends; any other one is the workflow's next step to wait for.
         running) [[ -n "${vpaused[$vattempt]:-}" ]] || return 0 ;;
         *) return 0 ;;
@@ -192,6 +220,7 @@ queue_wait_hook() {
   if [[ "$train_on" == 1 ]] && list="$(marks "$own_ticket")"; then
     line="$(grep -m1 '^pushed/' <<<"$list")"
     if valid_sha "${line#pushed/}"; then carried_sha="${line#pushed/}"; return 11; fi
+    if grep -q '^boarded/' <<<"$list"; then queue_extra_seconds="$boarded_extra_seconds"; else queue_extra_seconds=0; fi
     line="$(grep -m1 '^solo/' <<<"$list")"
     if [[ -n "$line" && -z "$said_solo" ]]; then
       solo=1 said_solo=1
@@ -326,15 +355,26 @@ merge_into() {
   parents+=(-p "$1")
 }
 
+# resume_late <sha> <branch>: right after validate_state, in a round that may pause nothing: a run paused earlier starts again now.
+# A refusal is tried again on the next look; a branch that moved on is left to bisect.
+resume_late() {
+  [[ -n "$round_late" && "$vstate" == paused ]] || return 0
+  resume_validate "$1" "$2" || return 0
+}
+
 # watch_members: 3 when this ship's own Validate is red, 2 when a ship taken along stopped or turned red (dropped), else 0.
 watch_members() {
   local i all changed=""
-  validate_state "$ship_sha" "$ship_branch" && [[ "$vstate" == red ]] && return 3
+  if validate_state "$ship_sha" "$ship_branch"; then
+    [[ "$vstate" == red ]] && return 3
+    resume_late "$ship_sha" "$ship_branch"
+  fi
   all="$(marks)" || all="?"
   for i in "${included[@]}"; do
     [[ -n "${m_ticket[$i]}" ]] || continue
     if [[ "$all" != "?" ]] && ! grep -q "^${m_ticket[$i]}/want/" <<<"$all"; then forget_member "$i"; changed=1; continue; fi
     validate_state "${m_sha[$i]}" "${m_branch[$i]}" || continue
+    resume_late "${m_sha[$i]}" "${m_branch[$i]}"
     if [[ "$vstate" == red ]]; then drop_member "$i" red-branch "its own Validate is red"; changed=1; fi
   done
   [[ -z "$changed" ]] || return 2
@@ -370,28 +410,34 @@ watch_train() {
 }
 
 # member_state <sha> <branch>: validate_state for bisect: a paused run is started again and counts as running (as missing once
-# GitHub refused that five times); no answer counts as running.
+# GitHub refused that five times, as stale when its branch moved on); no answer counts as running.
 member_state() {
+  local status=0
   validate_state "$1" "$2" || { vstate=running; return; }
   [[ "$vstate" == paused ]] || return 0
-  if resume_validate "$2" || ((${vresume[$vattempt]} < 5)); then vstate=running; else vstate=missing; fi
+  resume_validate "$1" "$2" || status=$?
+  if ((status == 2)); then vstate=stale
+  elif ((status == 0 || ${vresume[$vattempt]} < 5)); then vstate=running
+  else vstate=missing; fi
 }
 
 # bisect: after a red train, starts the paused branch Validates of its ships again and waits for all of them (so the next round
 # holds only ships that are green by themselves), at most until the train's deadline. 0 when ships whose own Validate is red
-# were dropped, 3 when this ship's own is red, 1 when none is.
+# (or whose branch moved on) were dropped, 3 when this ship's own is red, 4 when its branch moved on, 1 when none is.
 bisect() {
   local i n pending dropped=""
   for ((n = 0; n < ${SHIP_VALIDATE_WAIT_TRIES:-180}; n++)); do
     pending=""
     member_state "$ship_sha" "$ship_branch"
     [[ "$vstate" == red ]] && return 3
+    [[ "$vstate" == stale ]] && return 4
     [[ "$vstate" == running ]] && pending=1
     for i in "${included[@]}"; do
       [[ -n "${m_ticket[$i]}" ]] || continue
       member_state "${m_sha[$i]}" "${m_branch[$i]}"
       case "$vstate" in
         red) drop_member "$i" red-branch "its own Validate is red"; dropped=1 ;;
+        stale) drop_member "$i" branch-moved "its branch moved"; dropped=1 ;;
         running) pending=1 ;;
       esac
     done
@@ -415,7 +461,8 @@ holder() {
       disband no-time "no time for another train round"
       return 1
     fi
-    round=$((round + 1))
+    round=$((round + 1)) round_late=""
+    if [[ "$train_deadline" =~ ^[0-9]+$ ]] && (($(date +%s) + round_seconds > train_deadline)); then round_late=1; fi
     git fetch -q origin main
     tip="$(git rev-parse origin/main)"
     current="$tip" tree="$(git rev-parse "$tip^{tree}")" parents=() included=()
@@ -468,6 +515,7 @@ holder() {
         bisect
         status=$?
         ((status == 0)) && continue
+        if ((status == 4)); then release; say_moved; return 3; fi
         if ((status == 3)); then release; validate "$ship_sha" "$ship_branch"; return 3; fi
         disband validate "the train failed Validate"
         return 1
@@ -549,6 +597,11 @@ cmd_wait() {
     out_kv mode carried
     out_kv sha "$ship_sha"
     return 0
+  fi
+  # It got the lock in the extra time of a boarded ship, but no train took it: its own Validate no longer fits (see "The time").
+  if [[ "${SHIP_QUEUE_DEADLINE:-}" =~ ^[0-9]+$ ]] && ((queue_extra_seconds > 0 && $(date +%s) > SHIP_QUEUE_DEADLINE)); then
+    say "not pushed: the train that held this ship ended and no time is left to ship alone; ship again"
+    return 1
   fi
   # Marks of a train whose ship ended without an answer.
   while IFS= read -r line; do [[ "$line" == boarded/* ]] && unmark "$own_ticket" "$line"; done <<<"$list"

@@ -305,6 +305,21 @@ assert_not_contains "$(cat "$SHIP_TEST_STATE/calls.log")" "workflow run" "no dis
 assert_contains "$(cat "$SHIP_TEST_STATE/refs.log")" "+ refs/heads/ship-lock/" "it takes the GitHub lock all the same"
 assert_eq "$sha" "$(remote_main)" "and ships"
 
+echo "fallback: a cancelled Validate is not called red"
+setup
+touch "$SHIP_TEST_STATE/cancel"
+code=0
+(cd "$work/wt" && SHIP_LOCAL=1 bash "$ship" topic) > "$work/out" 2>&1 || code=$?
+out="$(cat "$work/out")"
+assert_eq 1 "$code" "the local ship stops"
+assert_eq "$base" "$(remote_main)" "main is untouched"
+assert_contains "$out" "this Validate is not red: it was cancelled" "it says the run was cancelled"
+assert_contains "$out" "gh run rerun" "and what to do"
+setup
+touch "$SHIP_TEST_STATE/cancel" "$SHIP_TEST_STATE/cancel-by-train"
+(cd "$work/wt" && SHIP_LOCAL=1 bash "$ship" topic) > "$work/out" 2>&1 || true
+assert_contains "$(cat "$work/out")" "a ship train that carries codex/topic paused it; wait for that Ship run" "a run paused by a train is told apart"
+
 echo "fallback: GitHub refuses the ticket"
 setup
 touch "$SHIP_TEST_STATE/dispatch-refused"

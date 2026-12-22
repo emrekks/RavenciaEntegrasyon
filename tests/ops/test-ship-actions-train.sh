@@ -339,4 +339,97 @@ wait
 assert_contains "$(out 831)" "pushed (train: codex/a codex/b)" "the older ship rides along"
 assert_eq 0 "$(calls '[0-9]+' cancel)" "its Validate is left alone: that script would read the cancel as red"
 
+# --- the time budget: a round that would end past the train's deadline pauses nothing --------------------------------------
+# <name> <minutes to the deadline> <cancels expected> <text>
+budget() {
+  setup "$1"
+  branch a a.txt a success
+  branch b b.txt b in_progress
+  echo 900 > "$FAKE_GH_STATE/train-validate"
+  set_run 900 success
+  blocker
+  ship_run 841 a SHIP_CANCEL_TOKEN=t SHIP_TRAIN_DEADLINE="$(($(date +%s) + $2 * 60))"
+  ship_run 842 b SHIP_CANCEL_TOKEN=t
+  unblock
+  wait
+  assert_eq "train carried $3" "$(kv 841 mode) $(kv 842 mode) $(calls '[0-9]+' cancel)" "$4"
+}
+budget budget-late 80 0 "80 min before the deadline a 90 min round leaves no time to run a paused Validate again: none is paused"
+budget budget-early 120 1 "120 min before it the branch Validate is paused"
+# A run paused earlier does not wait for a red train in such a late round: it starts again beside the train's own Validate.
+# <name> <minutes to the deadline> <reruns expected> <text>; the train's Validate stays open until the rerun, or for 8 s.
+late_round() {
+  setup "$1"
+  branch a a.txt a success
+  branch b b.txt b success
+  echo cancelled > "$FAKE_GH_STATE/runs/${vid_of[b]}.conclusion"
+  echo 900 > "$FAKE_GH_STATE/train-validate"
+  set_run 900 in_progress
+  blocker
+  ship_run 845 a SHIP_CANCEL_TOKEN=t SHIP_TRAIN_DEADLINE="$(($(date +%s) + $2 * 60))"
+  ship_run 846 b SHIP_CANCEL_TOKEN=t
+  ( for _ in $(seq 1 1200); do [[ -s "$FAKE_GH_STATE/train-branches" ]] && break; sleep 0.1; done
+    for _ in $(seq 1 80); do grep -q "runs/${vid_of[b]}/rerun" "$FAKE_GH_STATE/calls.log" && break; sleep 0.1; done; sleep 1; set_run 900 success ) &
+  unblock
+  wait
+  assert_eq "train carried $3" "$(kv 845 mode) $(kv 846 mode) $(calls "${vid_of[b]}" rerun)" "$4"
+}
+late_round late-round 80 1 "a late round starts a run paused earlier again at once"
+late_round early-round 170 0 "an earlier one leaves it paused"
+
+# --- a paused commit whose branch moved on is never started again (it would cancel the newer commit's Validate) ------------
+move_branch() {
+  (cd "$s/dev" && git checkout --quiet "codex/$1" && echo newer > "newer-$1.txt" && git add . && git commit --quiet -m newer \
+    && git push --quiet origin "codex/$1")
+}
+setup stale
+branch a a.txt a success
+branch b b.txt b in_progress
+branch c c.txt c success
+printf '900\n901\n' > "$FAKE_GH_STATE/train-validate"
+set_run 900 in_progress
+set_run 901 success
+before="$(remote main)"
+blocker
+ship_run 851 a SHIP_CANCEL_TOKEN=t
+ship_run 852 b SHIP_CANCEL_TOKEN=t
+ship_run 853 c SHIP_CANCEL_TOKEN=t
+( for _ in $(seq 1 1200); do grep -q "runs/${vid_of[b]}/cancel" "$FAKE_GH_STATE/calls.log" && break; sleep 0.1; done; move_branch b; set_run 900 failure ) &
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq 0 "$(calls "${vid_of[b]}" rerun)" "the stale commit's Validate stays cancelled"
+assert_contains "$(out 851)" "train: codex/b dropped (its branch moved): it ships alone" "its ship is dropped from the train"
+assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the others go again"
+# Alone, with main unmoved, the stale ship stops with the line of a moved branch.
+setup stale-alone
+branch a a.txt a success
+echo cancelled > "$FAKE_GH_STATE/runs/${vid_of[a]}.conclusion"
+move_branch a
+ship_run 861 a SHIP_CANCEL_TOKEN=t
+wait
+assert_eq "1 0" "$(rc 861) $(calls "${vid_of[a]}" rerun)" "alone it stops, without a rerun"
+assert_contains "$(out 861)" "not pushed: codex/a moved while shipping; ship again" "with the moved branch's line"
+
+# --- a ship aboard a train waits past its queue time; one the train left behind then stops ----------------------------------
+# unit <body>: train.sh's functions with GitHub replaced by the body's own ones.
+unit() { (cd "$s/dev" && SHIP_TICKET_FILE="$s/ticket-unit" bash -c 'source "$1"; '"$1" _ "$train" 2>&1); }
+echo "1-1-1 $(remote main)" > "$s/ticket-unit"
+# shellcheck disable=SC2016 # the inner script expands its own variables
+extra='ship_api() { return 1; }; own_green=1; own_ticket=1-1-1; hook_last=0; queue_wait_hook; echo "$queue_extra_seconds"'
+assert_eq 5700 "$(unit "marks() { echo boarded/2-2-1; }; $extra")" "aboard: 95 minutes more"
+assert_eq 0 "$(unit "marks() { echo pausable/1; }; $extra")" "not aboard: its queue time as it is"
+# The queue answers "somebody is ahead" twice, then the way is clear; the deadline passed long ago.
+# shellcheck disable=SC2016
+turn='n=0; names() { echo 1-1-1; }; label() { echo x; }; make_ref() { return 0; }; drop_ref() { return 0; }; live_others() { return 0; }
+  queue_wait_hook() { n=$((n + 1)); return 0; }; blocker() { ((n > 2)) || echo "ticket 0-1-1"; }
+  SHIP_QUEUE_DEADLINE=1000 wait_turn >/dev/null; echo "$?"'
+assert_eq 1 "$(unit "queue_extra_seconds=0; $turn")" "the queue time ends the wait"
+assert_eq 0 "$(unit "queue_extra_seconds=99999999999; $turn")" "the extra time carries it on"
+# shellcheck disable=SC2016
+late='marks() { return 0; }; mark() { return 0; }; wait_turn() { return 0; }; holder() { echo HOLDER; return 1; }
+  SHIP_QUEUE_DEADLINE=1000 cmd_wait "$(git rev-parse codex/a)" codex/a; echo "status $?"'
+assert_contains "$(unit "queue_extra_seconds=1; $late")" "not pushed: the train that held this ship ended and no time is left to ship alone; ship again
+status 1" "a ship left behind by its train after its queue time stops"
+
 finish "ship actions train"

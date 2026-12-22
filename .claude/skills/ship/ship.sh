@@ -101,6 +101,15 @@ validate() {
   echo "validate=$status${conclusion:+ ($conclusion)}"
   [ -z "$conclusion" ] && { echo "validate result unknown: no answer from GitHub"; return 1; }
   [ "$status" = "0" ] && return 0
+  # A Ship run's train cancels the branch Validates of the ships aboard (its mark names the run; it is gone with that ship).
+  if [ "$conclusion" = cancelled ]; then
+    if gh api "repos/{owner}/{repo}/git/matching-refs/heads/ship-train/" --jq '.[].ref' 2>/dev/null | grep "/paused/$id-" >/dev/null; then
+      echo "this Validate is not red: a ship train that carries $ref paused it; wait for that Ship run instead of shipping again"
+    else
+      echo "this Validate is not red: it was cancelled (a newer push, a ship train that ended, or by hand); if $ref still ends at ${sha:0:12}, run: gh run rerun $id, then ship again"
+    fi
+    return 1
+  fi
   gh run view "$id" --log-failed 2>/dev/null | grep -E "FAIL |AssertionError|\[FAIL\]| error |Error Message" | head -20
   return 1
 }

@@ -5,6 +5,8 @@
 # "- <ref>").
 #   runs/<id>                 a Validate run: "<branch> <sha>", made when ship.sh asks for the run of a branch and sha; it has
 #                             passed unless its branch matches a glob pattern in the file fail
+#   cancel                    present: every Validate run that did not fail was cancelled; with cancel-by-train by a ship train,
+#                             whose pause mark names the run
 #   refs/<ref>                a ref of the GitHub ship queue (ship-queue/*, ship-lock/*, ship-beat/*): its sha
 #   gh-runs/<id>              a workflow run that holds a queue ticket: "<status> <run attempt> <title>"
 #   dispatch-refused          present: `gh workflow run` fails, as without a token that may dispatch
@@ -86,6 +88,14 @@ case "$method $path" in
         # shellcheck disable=SC2053 # a glob pattern on purpose
         [[ -n "$pattern" && "$branch" == $pattern ]] && { echo failure; exit 0; }
       done < <(cat "$state/fail" 2>/dev/null)
+      if [[ -f "$state/cancel" ]]; then
+        if [[ -f "$state/cancel-by-train" ]]; then
+          mkdir -p "$state/refs/heads/ship-train/1-1-1/paused"
+          echo 0 > "$state/refs/heads/ship-train/1-1-1/paused/$id-1"
+        fi
+        echo cancelled
+        exit 0
+      fi
       echo success
     elif [[ "$id" == 777 && -f "$state/ship-run/states" ]]; then
       echo "$(next "$state/ship-run/states") https://github.com/owner/repo/actions/runs/777"

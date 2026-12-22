@@ -1181,6 +1181,12 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    (`not pushed: the paused Validate of … could not be started again`: GitHub reddetti, yeniden yayınla). Yayın istendiğinde dal ucunun
    Validate'i zaten iptal edilmişse aynı kural geçerlidir. Kapı değişmez: `main`'e yalnız itilen commit'in kendisi tam ve yeşil bir
    Validate'ten geçtiyse gidilir; iptal edilmiş koşu hiçbir zaman yeşil sayılmaz. Kapatmak için repo değişkeni `SHIP_TRAIN_PAUSE=0`.
+   Dal bu arada ilerlediyse eski commit'in koşusu yeniden başlatılmaz (dalın yeni Validate'ini iptal ederdi): o yayın trenden düşer ve
+   `not pushed: … moved while shipping; ship again` ile durur. Süre: duraklatma yalnız bu tur (90 dk) trenin son başlama anından (istekten
+   175 dk) önce bitecekse yapılır, yeniden başlayan koşular da en çok o ana kadar beklenir; sonrasına bir Validate (90), Deploy (60) ve
+   canlı denetim (15) 350 dakikalık işe sığar. Bundan geç başlayan bir tur (düşen yayından sonra yeniden kurulan tren) hiçbir şeyi
+   duraklatmaz ve daha önce duraklatılan koşuları hemen, kendi Validate'inin yanında yeniden başlatır. Trendeki yayının kendi Validate'i gerekmediği için kuyruk süresi trende kaldıkça 95 dk uzar;
+   tren onu almadan biterse ve süresi geçmişse `not pushed: the train that held this ship ended …` ile durur.
 5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
    dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
    Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
@@ -1295,9 +1301,9 @@ eylem) ile çalıştırır.
   Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
   atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
   koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
-  ve yalnız **push** koşusunu sayar. Böyle bir `main` push'unda ağır işlerle birlikte `ops`, `image-mirror` ve ona bağlı `backup-chain` ile
-  `postgres-boot` da atlanır (22 Aralık 2026; aynı commit dalda ya da trende hepsinden geçti): `main`'in Validate'i yalnız `plan`, `nuget-cache`
-  ve `gate`'tir. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  ve yalnız **push** koşusunu sayar. Böyle bir `main` push'unda ağır işlerle birlikte `image-mirror` ve ona bağlı `backup-chain` ile
+  `postgres-boot` da atlanır (22 Aralık 2026; aynı commit dalda ya da trende hepsinden geçti). `ops` her push'ta koşar: commit kapıları (CSS
+  tabanı, gölge kod, saf taşıma) `main`'de önceki `main`'e, dalda birleşme tabanına bakar, bu aralıklar farklı olabilir. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:

@@ -12,6 +12,7 @@
 #                           with the ship's train marks (ship-train/<ticket>/*, .github/ship/train.sh)
 # A script that sources this file may define queue_wait_hook: wait_turn calls it on every pass before it looks at the queue;
 # a status other than 0 ends the wait with that status (train.sh: this ship's Validate turned red, or a train took it along).
+# The hook may set queue_extra_seconds: that much longer than its deadline the ship waits (train.sh: while it is aboard a train).
 # Every ref points at main's commit (default origin/main), never at the commit being shipped: the refs are made with the
 # workflow's GITHUB_TOKEN, which may not create a ref that brings in a change to .github/workflows, and they add no commit
 # main does not have. No workflow listens to their names, and they are gone when the ship leaves.
@@ -250,7 +251,7 @@ wait_turn() {
   while true; do
     waited=$(($(date +%s) - start))
     # The first pass always looks at the queue (and says whom it waits for) before the deadline can end the wait.
-    if ((passes++ > 0)) && (($(date +%s) >= deadline)); then
+    if ((passes++ > 0)) && (($(date +%s) >= deadline + ${queue_extra_seconds:-0})); then
       drop_ref "$lock_prefix/$ticket"
       say "not pushed: waited $((waited / 60)) min for the ship lock; ship again"
       return 1

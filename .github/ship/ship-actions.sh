@@ -65,7 +65,8 @@ request() {
   # The queue's share of the job's time (timeout-minutes 350), counted from here: after the lock one Validate (up to 90 min),
   # Deploy (60) and the live images (15) still have to fit, with a margin.
   out_kv queue_deadline "$(($(date +%s) + ${SHIP_QUEUE_BUDGET_MINUTES:-170} * 60))"
-  # The last moment a train may start a Validate round: that round (90), Deploy (60) and the live images (15) must still fit.
+  # The last moment a train may start a Validate round: that round (90), Deploy (60) and the live images (15) must still fit
+  # (175 + 165 = 340). Pausing branch Validates needs 90 more before it, to run them again after a red round (train.sh "The time").
   out_kv train_deadline "$(($(date +%s) + ${SHIP_TRAIN_BUDGET_MINUTES:-175} * 60))"
   # A real ship needs the push token and the read-only login; a dry run says what is missing and goes on. The workflow
   # passes whether each secret is set (HAS_*), not the secret.
