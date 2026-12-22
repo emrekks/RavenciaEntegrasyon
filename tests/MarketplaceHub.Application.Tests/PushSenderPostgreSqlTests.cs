@@ -67,7 +67,7 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var (tenant, owner, _) = await world.OwnerWithPhoneAsync();
         await world.DeviceAsync(tenant, owner);
-        var other = world.NewWorker();
+        var other = world.NewWorker(ApnsInstallation.Installed(world.Clock));
         for (var round = 0; round < 5; round++)
         {
             foreach (var store in new[] { "Bir", "İki", "Üç" }) await world.WriteAsync(world.OrderNotice(tenant, store));
@@ -120,7 +120,8 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         await world.WriteAsync(world.OrderNotice(first, "Bir"));
         await world.WriteAsync(world.OrderNotice(second, "İki"));
 
-        Assert.Equal(new PushPassResult(2, 1, 1, 0), await world.PassAsync());
+        // The tenant without a phone has no turn.
+        Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
         var call = Assert.Single(world.Apns.Calls);
         Assert.Equal((phone.DeviceToken, "Trendyol Bir: 1 Yeni Sipariş"), (call.DeviceToken, call.Text));
     }
@@ -242,40 +243,69 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     }
 
     [PostgreSqlFact]
-    public async Task WithoutAKeyNothingIsClaimed()
+    public async Task OneKeyServesEveryTenantInOnePass()
     {
-        var without = await world.TenantAsync(withKey: false);
-        await world.DeviceAsync(without, await world.MemberAsync(without));
-        await world.WriteAsync(world.OrderNotice(without, "Anahtarsız"));
-        Assert.Equal(new PushPassResult(0, 0, 0, 0), await world.PassAsync());
-        await world.PassAsync();
+        var (first, _, firstPhone) = await world.OwnerWithPhoneAsync();
+        var (second, _, secondPhone) = await world.OwnerWithPhoneAsync();
+        var phoneless = await world.TenantAsync();
+        await world.MemberAsync(phoneless);
+        await world.WriteAsync(world.OrderNotice(first, "Bir"));
+        await world.WriteAsync(world.OrderNotice(second, "İki"));
+        await world.WriteAsync(world.OrderNotice(phoneless));
+
+        Assert.Equal(new PushPassResult(2, 2, 2, 0), await world.PassAsync());
+        Assert.Equal(new[] { (firstPhone.DeviceToken, "Trendyol Bir: 1 Yeni Sipariş"), (secondPhone.DeviceToken, "Trendyol İki: 1 Yeni Sipariş") }.Order(), world.Apns.Calls.Select(x => (x.DeviceToken, x.Text)).Order());
+        Assert.Single(world.Apns.Calls.Select(x => x.Bearer).Distinct());
+    }
+
+    [PostgreSqlFact]
+    public async Task WithoutAKeyNothingIsClaimedOrSent()
+    {
+        var off = world.NewWorker(ApnsInstallation.None(world.Clock));
+        var (tenant, _, _) = await world.OwnerWithPhoneAsync();
+        await world.WriteAsync(world.OrderNotice(tenant, "Eski", at: world.Clock.Now));
+        for (var pass = 0; pass < 2; pass++) Assert.Equal(new PushPassResult(0, 0, 0, 0), await world.PassAsync(off));
         Assert.Equal(LogLevel.Information, Assert.Single(world.Log.Lines).Level);
+        await using (var db = world.Db()) Assert.False(await db.PushClaims.AnyAsync(x => x.TenantId == tenant));
 
-        var (with, _, _) = await world.OwnerWithPhoneAsync();
-        await world.WriteAsync(world.OrderNotice(with, "Anahtarlı"));
-        Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
-        Assert.Equal("Trendyol Anahtarlı: 1 Yeni Sipariş", Assert.Single(world.Apns.Calls).Text);
-        await using (var db = world.Db()) Assert.False(await db.PushClaims.AnyAsync(x => x.TenantId == without));
-
-        // A key saved in the panel works without a restart; a removed one stops.
-        await world.SaveKeyAsync(without);
-        Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
-        await world.RemoveKeyAsync(with);
-        await world.WriteAsync(world.OrderNotice(with));
+        // The worker starts again with a key three hours later: the last two hours arrive bundled, the older notice never does.
+        world.Clock.Now += TimeSpan.FromHours(3);
+        for (var index = 0; index < 5; index++) await world.WriteAsync(world.OrderNotice(tenant, "Yeni", at: world.Clock.Now.AddMinutes(-60 - index)));
+        Assert.Equal(new PushPassResult(5, 1, 1, 0), await world.PassAsync());
+        Assert.Equal("Trendyol Yeni: 5 Yeni Sipariş", Assert.Single(world.Apns.Calls).Text);
         Assert.Equal(new PushPassResult(0, 0, 0, 0), await world.PassAsync());
     }
 
     [PostgreSqlFact]
-    public async Task AChangedKeyIsUsedWithinFiveMinutes()
+    public async Task APushThatWaitedWhileTheKeyWasAwayExpires()
     {
         var (tenant, _, _) = await world.OwnerWithPhoneAsync();
         await world.WriteAsync(world.OrderNotice(tenant));
+        world.Apns.Always(503, "ServiceUnavailable");
         await world.PassAsync();
-        await world.SaveKeyAsync(tenant, "ZZZ999ZZZ9");
-        world.Clock.Now += TimeSpan.FromMinutes(5);
+        world.Apns.Always(200);
+        var off = world.NewWorker(ApnsInstallation.None(world.Clock));
+        world.Clock.Now += TimeSpan.FromMinutes(121);
+        Assert.Equal(new PushPassResult(0, 0, 0, 0), await world.PassAsync(off));
+        Assert.Equal(PushDeliveryStates.Pending, Assert.Single(await world.DeliveriesAsync(tenant)).State);
+        Assert.Equal(new PushPassResult(0, 0, 0, 1), await world.PassAsync());
+        Assert.Single(world.Apns.Calls);
+    }
+
+    [PostgreSqlFact]
+    public async Task AnUnusableKeyWarnsOnceInAQuarterOfAnHour()
+    {
+        var broken = world.NewWorker(ApnsInstallation.Read("not a key", world.Clock));
+        var (tenant, _, _) = await world.OwnerWithPhoneAsync();
         await world.WriteAsync(world.OrderNotice(tenant));
-        await world.PassAsync();
-        string KeyId(ApnsCall call) => System.Text.Json.JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(call.Bearer.Split('.')[0])).RootElement.GetProperty("kid").GetString()!;
-        Assert.Equal(["ABC123DEFG", "ZZZ999ZZZ9"], world.Apns.Calls.Select(KeyId));
+        foreach (var (minutes, lines) in new[] { (0, 1), (1, 1), (13, 1), (1, 2) })
+        {
+            world.Clock.Now += TimeSpan.FromMinutes(minutes);
+            Assert.Equal(new PushPassResult(0, 0, 0, 0), await world.PassAsync(broken));
+            Assert.Equal(lines, world.Log.Lines.Count);
+        }
+        Assert.All(world.Log.Lines, line => Assert.Equal(LogLevel.Warning, line.Level));
+        Assert.DoesNotContain(world.Log.Lines, line => line.Message.Contains("not a key", StringComparison.Ordinal));
+        Assert.Empty(world.Apns.Calls);
     }
 }

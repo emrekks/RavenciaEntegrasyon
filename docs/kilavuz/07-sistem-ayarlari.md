@@ -8,7 +8,7 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
-| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. APNs Anahtarı: yalnız Sahip (7.4) |
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
@@ -52,8 +52,8 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 - Kaydı silenler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
 - Silmeyenler: oturumun süresinin dolması, **Diğer Tüm Oturumları Kapat** ve iki adımlı doğrulama değişiklikleri.
-- **Apple anahtarı (APNs)**: çalışma alanı başına bir tane; yalnız Sahip kaydeder ve siler. Şifreli saklanır, hiçbir yanıtta geri
-  dönmez; anahtar kimliğini (Key ID) yalnız Sahip görür. Kaydetme ve silme denetim kaydına yazılır (`PushApnsStore.cs` › `PushApnsStore`).
+- Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
+  olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
 **Alarm Bildirimleri** (`AlertEmailSection.tsx`): sunucunun **sağlık izleme, yedek, deploy ve geri alma**
 alarmları bir Gmail hesabından e-postayla gönderilir.
@@ -249,8 +249,8 @@ _Son doğrulama: 9 Aralık 2026._
      ona geçer (`native-push-device.ts` › `pushTurnedOn`).
    - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
      bildirimleri kapatmaz.
-   - **APNs Anahtarı** (yalnız Sahip): Apple'ın verdiği Key ID, Team ID ve .p8 dosyası; dosyanın içeriği ekranda gösterilmez ve
-     tarayıcıda saklanmaz. Anahtar yokken "Bildirim gönderimi henüz kurulmadı." yazar. **Kaldır** onay ister ve gönderimi durdurur.
+   - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
+     Aç** sunulmaz.
 
 ## 7.5 Kullanıcılar, roller, izinler
 _Son doğrulama: 9 Aralık 2026._
@@ -286,7 +286,6 @@ _Son doğrulama: 9 Aralık 2026._
 | Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
 | Telefon bildirimleri: kendi türlerini açıp kapatma, kendi telefonunu kaydetme ve kaldırma | Bütün roller, Salt Okunur dahil (yalnız kendi kayıtları). Okunamayan Siparişler türü yalnız Sahip ve Yönetici'ye sunulur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `PushEndpoints.cs` |
-| Telefon bildirimlerinin Apple anahtarı (APNs): kaydetme, silme | Yalnız Sahip | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
 | Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |

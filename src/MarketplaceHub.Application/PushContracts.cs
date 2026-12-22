@@ -50,8 +50,8 @@ public static class PushDeviceTokens
         token is { Length: >= 64 and <= 200 } && token.All(char.IsAsciiHexDigit) ? token.ToLowerInvariant() : null;
 }
 
-/// <summary>Configured: the tenant's APNs credentials are stored. ApnsKeyId: their Key ID, for the owner only (null for everyone else).</summary>
-public sealed record PushSettingsView(bool Configured, int DeviceCount, IReadOnlyList<PushKindView> Kinds, string? ApnsKeyId);
+/// <summary>Configured: this installation has a usable APNs key, so notifications can be sent.</summary>
+public sealed record PushSettingsView(bool Configured, int DeviceCount, IReadOnlyList<PushKindView> Kinds);
 public sealed record PushKindView(string Kind, string Label, bool Enabled);
 // The number on the app's icon: the notices the person has neither read nor removed from the bell.
 public sealed record PushBadgeView(int Count);
@@ -60,12 +60,6 @@ public sealed record PushDeviceRequest(string Token, string Environment)
 {
     // Never the secret: a request can end up in a log line.
     public override string ToString() => $"PushDeviceRequest {{ Environment = {Environment} }}";
-}
-/// <summary>PrivateKey: the text of Apple's .p8 file (a PKCS#8 P-256 key in PEM).</summary>
-public sealed record PushApnsRequest(string KeyId, string TeamId, string PrivateKey)
-{
-    // Never the secret: a request can end up in a log line.
-    public override string ToString() => $"PushApnsRequest {{ KeyId = {KeyId} }}";
 }
 /// <summary>DeviceToken: the phone that signs out; its push registration goes with the session.</summary>
 public sealed record LogoutRequest(string? DeviceToken)

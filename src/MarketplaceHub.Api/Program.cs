@@ -104,8 +104,8 @@ builder.Services.AddSingleton<NewSignInNotice>();
 builder.Services.AddHttpClient(MarketplaceHub.Infrastructure.Ai.ClaudeClient.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Ai.IClaudeClient, MarketplaceHub.Infrastructure.Ai.ClaudeClient>();
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Ai.AiSettingsService>();
-// Phone notifications: the tenant's APNs key, entered by the owner (the worker's push sender reads it), and each person's settings.
-builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Persistence.PushApnsStore>();
+// Phone notifications: whether the installation has an APNs key (the worker's push sender signs with it), and each person's settings.
+builder.Services.AddApnsKey(builder.Configuration);
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Persistence.PushSettingsService>();
 // One size chart per product and two Claude runs per tenant at once; a 24-hour spend ceiling (Ai:DailySpendLimitUsd).
 builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Ai.AiRunGate>();

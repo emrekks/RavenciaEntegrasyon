@@ -73,8 +73,7 @@ public static class PushDeliveryStates
     public const string Dropped = "DROPPED";
 }
 
-// The tenant's APNs signing key, entered by the owner in the panel (PushApnsStore). ProtectedPrivateKey is the .p8 key encrypted
-// with Data Protection and bound to the tenant (BoundSecret); it is never returned, logged or readable by the read-only role.
+// Unused: the APNs key is the installation's (ApnsKey), no code reads or writes this table (UnusedTablesTests) and the next release drops it.
 public sealed class PushApnsCredential
 {
     public Guid TenantId { get; set; }

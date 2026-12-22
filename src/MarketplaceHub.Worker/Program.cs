@@ -53,7 +53,7 @@ builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteB
 // The host's 15-minute WAL deltas to the same Drive folder (off unless OffsiteBackup:WalDelta:Enabled; RUNBOOK-GERI-ALMA 9a).
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaCopier>();
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaWorkerService>();
-// Phone notifications: the tenant's APNs key, entered by the owner in the panel.
+// Phone notifications, signed with the installation's one APNs key (Push:Apns).
 builder.Services.AddPushSender(builder.Configuration);
 var host = builder.Build();
 

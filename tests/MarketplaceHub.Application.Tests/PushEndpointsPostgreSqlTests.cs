@@ -6,7 +6,7 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Push;
-using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +16,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Phone notifications through the real pipeline: the kind switches, registering and removing a phone, the owner's APNs key, and
+// Phone notifications through the real pipeline: the kind switches, registering and removing a phone, whether the installation has a key, and
 // what removes a phone by itself (signing out, a disabled membership, a changed password).
 [Collection("postgres-integration")]
 public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
@@ -31,7 +31,7 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         using var _ = client;
         var start = await Json(await client.GetAsync(Push), HttpStatusCode.OK);
         Assert.Equal(0, start.GetProperty("deviceCount").GetInt32());
-        Assert.Equal(JsonValueKind.Null, start.GetProperty("apnsKeyId").ValueKind);
+        Assert.False(start.GetProperty("configured").GetBoolean());
         Assert.Equal([("NEW_ORDERS", true), ("CANCELLED_ORDERS", true), ("JOB_ERRORS", true), ("INVOICE_ERRORS", true)], Kinds(start));
 
         await Json(await Send(client, HttpMethod.Put, "/kinds", csrf, new { kinds = new Dictionary<string, bool> { ["NEW_ORDERS"] = false } }), HttpStatusCode.OK);
@@ -108,37 +108,51 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.False(await Registered(token));
     }
 
+    // The key is the installation's: a workspace learns that there is one, and nothing about it.
     [PostgreSqlFact]
-    public async Task OnlyTheOwnerStoresTheApnsKeyAndNobodyGetsItBack()
+    public async Task EveryRoleSeesThatTheInstallationHasAKeyAndNothingOfIt()
     {
-        var (owner, ownerCsrf) = await SignIn(await NewUser(MembershipRole.Owner));
-        var (admin, adminCsrf) = await SignIn(await NewUser(MembershipRole.Administrator));
-        using var _ = owner;
-        using var __ = admin;
-        var pem = PushApnsStorePostgreSqlTests.NewKey();
-        var body = new { keyId = "ABCDE12345", teamId = "TEAM567890", privateKey = pem };
-        foreach (var method in new[] { HttpMethod.Put, HttpMethod.Delete })
+        using var key = new ApnsTestKey();
+        var path = Path.Combine(Path.GetTempPath(), $"apns-test-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(path, key.Pem);
+        try
         {
-            using var refused = await Send(admin, method, "/apns", adminCsrf, body);
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            using var installed = fixture.Host!.WithWebHostBuilder(builder =>
+            {
+                builder.UseSetting("Push:Apns:KeyId", ApnsInstallation.KeyId);
+                builder.UseSetting("Push:Apns:TeamId", ApnsInstallation.TeamId);
+                builder.UseSetting("Push:Apns:PrivateKeyPath", path);
+            });
+            foreach (var role in new[] { MembershipRole.Owner, MembershipRole.ReadOnly })
+            {
+                var user = await NewUser(role);
+                using var client = installed.CreateClient();
+                using var signedIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", await fixture.Host.CsrfAsync(client), new { email = user.Email, password = ApiEndToEndFixture.Password }));
+                Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+                using var answer = await client.GetAsync(Push);
+                var text = await answer.Content.ReadAsStringAsync();
+                Assert.True((await Json(answer, HttpStatusCode.OK)).GetProperty("configured").GetBoolean());
+                foreach (var hidden in new[] { ApnsInstallation.KeyId, ApnsInstallation.TeamId, "PRIVATE", path }) Assert.DoesNotContain(hidden, text, StringComparison.Ordinal);
+            }
         }
-        using (var invalid = await Send(owner, HttpMethod.Put, "/apns", ownerCsrf, new { keyId = "ABCDE12345", teamId = "TEAM567890", privateKey = "x" }))
-            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.False((await Json(await owner.GetAsync(Push), HttpStatusCode.OK)).GetProperty("configured").GetBoolean());
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
-        var saved = await Send(owner, HttpMethod.Put, "/apns", ownerCsrf, body);
-        Assert.DoesNotContain(pem.Split('\n')[1].Trim(), await saved.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        Assert.DoesNotContain("PRIVATE", await saved.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        var view = await Json(saved, HttpStatusCode.OK);
-        Assert.Equal((true, "ABCDE12345"), (view.GetProperty("configured").GetBoolean(), view.GetProperty("apnsKeyId").GetString()));
-        var forAdmin = await Json(await admin.GetAsync(Push), HttpStatusCode.OK);
-        Assert.Equal((true, JsonValueKind.Null), (forAdmin.GetProperty("configured").GetBoolean(), forAdmin.GetProperty("apnsKeyId").ValueKind));
-        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
-            Assert.Equal(new ApnsCredentials("ABCDE12345", "TEAM567890", pem), await scope.ServiceProvider.GetRequiredService<PushApnsStore>()
-                .ReadAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), fixture.TenantId, CancellationToken.None));
-
-        for (var repeat = 0; repeat < 2; repeat++) await NoContent(await Send(owner, HttpMethod.Delete, "/apns", ownerCsrf));
-        Assert.False((await Json(await owner.GetAsync(Push), HttpStatusCode.OK)).GetProperty("configured").GetBoolean());
+    [PostgreSqlFact]
+    public async Task NoEndpointTakesOrRemovesTheKey()
+    {
+        var (owner, csrf) = await SignIn(await NewUser(MembershipRole.Owner));
+        using var _ = owner;
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Put, HttpMethod.Delete })
+        {
+            using var removed = await Send(owner, method, "/apns", csrf, method == HttpMethod.Put ? new { } : null);
+            using var unknown = await Send(owner, method, "/no-such-route", csrf, method == HttpMethod.Put ? new { } : null);
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+            Assert.Equal(unknown.StatusCode, removed.StatusCode);
+        }
     }
 
     [PostgreSqlFact]
@@ -346,20 +360,6 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
     }
 
     [PostgreSqlFact]
-    public async Task TwoRemovalsOfTheApnsKeyAtOnceBothSucceedAndLeaveOneAuditRow()
-    {
-        var owner = await NewUser(MembershipRole.Owner);
-        var (client, csrf) = await SignIn(owner);
-        using var _ = client;
-        for (var round = 1; round <= 10; round++)
-        {
-            await Json(await Send(client, HttpMethod.Put, "/apns", csrf, new { keyId = "ABCDE12345", teamId = "TEAM567890", privateKey = PushApnsStorePostgreSqlTests.NewKey() }), HttpStatusCode.OK);
-            foreach (var answer in await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Send(client, HttpMethod.Delete, "/apns", csrf)))) await NoContent(answer);
-            await InScope(async db => Assert.Equal(round, await db.AuditLogs.CountAsync(x => x.ActorUserId == owner.Id && x.Action == "PUSH_APNS_KEY_REMOVED")));
-        }
-    }
-
-    [PostgreSqlFact]
     public async Task TheBadgeIsTheNumberThePushCarries()
     {
         var (viewerUser, ownerUser) = (await NewUser(MembershipRole.ReadOnly), await NewUser(MembershipRole.Owner));
@@ -391,14 +391,8 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.Equal((viewerBefore + 1, ownerBefore + 2), (await Badge(viewer), await Badge(owner)));
 
         using var apns = new FakeApns();
-        using var clients = new ApnsClients(Options.Create(new ApnsOptions()), TimeProvider.System, () => apns);
-        var store = new PushApnsStore(new EphemeralDataProtectionProvider(), TimeProvider.System);
-        await InScope(async db =>
-        {
-            Assert.Null(await store.SaveAsync(db, fixture.TenantId, ownerUser.Id, "push-test", new("ABCDE12345", "TEAM567890", PushApnsStorePostgreSqlTests.NewKey()), CancellationToken.None));
-            await new PushSender(db, store, clients, TimeProvider.System, NullLogger<PushSender>.Instance).RunPassAsync(CancellationToken.None);
-            await store.RemoveAsync(db, fixture.TenantId, ownerUser.Id, "push-test", CancellationToken.None);
-        });
+        using var clients = new ApnsClients(ApnsInstallation.Installed(TimeProvider.System), Options.Create(new ApnsOptions()), TimeProvider.System, () => apns);
+        await InScope(db => new PushSender(db, clients, TimeProvider.System, NullLogger<PushSender>.Instance).RunPassAsync(CancellationToken.None));
         Assert.Equal([await Badge(viewer)], Sent(viewerPhone));
         Assert.Equal([await Badge(owner)], Sent(ownerPhone));
 

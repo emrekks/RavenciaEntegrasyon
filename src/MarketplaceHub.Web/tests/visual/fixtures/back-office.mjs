@@ -501,7 +501,7 @@ export const backOffice = [
   ['GET /auth/sessions', securitySessions],
   ['GET /settings/alert-email', alertEmail],
   // Telefon Bildirimleri: the owner's view with the sending key stored and the default kinds (PushSettingsView).
-  ['GET /notifications/push', { configured: true, deviceCount: 1, apnsKeyId: 'ABC1234567', kinds: [
+  ['GET /notifications/push', { configured: true, deviceCount: 1, kinds: [
     { kind: 'NEW_ORDERS', label: 'Yeni Siparişler', enabled: true },
     { kind: 'CANCELLED_ORDERS', label: 'İptal Edilen Siparişler', enabled: true },
     { kind: 'JOB_ERRORS', label: 'İşlem Hataları', enabled: true },

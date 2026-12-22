@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MarketplaceHub.Infrastructure.Push;
+using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Application.Tests;
 
@@ -63,6 +65,36 @@ internal sealed class ApnsTestKey : IDisposable
     }
 
     public void Dispose() => key.Dispose();
+}
+
+// What the installation's settings and key file say, for tests that are not about reading them.
+internal static class ApnsInstallation
+{
+    public const string KeyId = "ABC123DEFG";
+    public const string TeamId = "DEF123GHIJ";
+
+    // PrivateKey null: no key file.
+    public static ApnsKey Read(string? privateKey, TimeProvider clock, string? keyId = KeyId, string? teamId = TeamId)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"apns-test-{Guid.NewGuid():N}.txt");
+        try
+        {
+            if (privateKey is not null) File.WriteAllText(path, privateKey);
+            return new(Options.Create(new ApnsOptions { KeyId = keyId, TeamId = teamId, PrivateKeyPath = path }), clock);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    public static ApnsKey Installed(TimeProvider clock)
+    {
+        using var key = new ApnsTestKey();
+        return Read(key.Pem, clock);
+    }
+
+    public static ApnsKey None(TimeProvider clock) => Read(null, clock, "", "");
 }
 
 internal sealed class PushClock(DateTimeOffset start) : TimeProvider

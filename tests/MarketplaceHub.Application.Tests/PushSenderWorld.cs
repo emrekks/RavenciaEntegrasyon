@@ -2,20 +2,17 @@ using System.Collections.Concurrent;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Push;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Application.Tests;
 
-// One story of the push sender: tenants, members, phones and notices in the database, a clock, and an APNs without a network. Its data
-// protection is its own, so the keys other stories left in the database are unreadable here and their tenants are passed over.
+// One story of the push sender: tenants, members, phones and notices in the database, a clock, and an APNs without a network. One key
+// serves every tenant of the database, so the phones other stories left go first.
 internal sealed class PushSenderWorld : IDisposable
 {
-    private static readonly EphemeralKeyPem Key = new();
     private readonly PostgreSqlTenantIsolationFixture fixture;
-    private readonly PushApnsStore store;
     private readonly List<ApnsClients> workers = [];
 
     public PushSenderWorld(PostgreSqlTenantIsolationFixture fixture)
@@ -23,8 +20,8 @@ internal sealed class PushSenderWorld : IDisposable
         this.fixture = fixture;
         var now = DateTimeOffset.UtcNow;
         Clock = new(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond)));
-        store = new(new EphemeralDataProtectionProvider(), Clock);
-        Worker = NewWorker();
+        using (var db = Db()) db.Database.ExecuteSqlRaw("DELETE FROM ops.push_devices");
+        Worker = NewWorker(ApnsInstallation.Installed(Clock));
     }
 
     public PushClock Clock { get; }
@@ -32,10 +29,10 @@ internal sealed class PushSenderWorld : IDisposable
     public ListLogger Log { get; } = new();
     public ApnsClients Worker { get; }
 
-    // What one worker process keeps between its passes.
-    public ApnsClients NewWorker()
+    // What one worker process keeps between its passes, with the key it read at its start.
+    public ApnsClients NewWorker(ApnsKey key)
     {
-        var worker = new ApnsClients(Options.Create(new ApnsOptions()), Clock, () => Apns);
+        var worker = new ApnsClients(key, Options.Create(new ApnsOptions()), Clock, () => Apns);
         workers.Add(worker);
         return worker;
     }
@@ -45,29 +42,16 @@ internal sealed class PushSenderWorld : IDisposable
     public async Task<PushPassResult> PassAsync(ApnsClients? worker = null)
     {
         await using var db = Db();
-        return await new PushSender(db, store, worker ?? Worker, Clock, Log).RunPassAsync(CancellationToken.None);
+        return await new PushSender(db, worker ?? Worker, Clock, Log).RunPassAsync(CancellationToken.None);
     }
 
-    public async Task<Guid> TenantAsync(bool withKey = true)
+    public async Task<Guid> TenantAsync()
     {
         await using var db = Db();
         var tenant = PushTestData.NewTenant();
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync();
-        if (withKey) await SaveKeyAsync(tenant.Id);
         return tenant.Id;
-    }
-
-    public async Task SaveKeyAsync(Guid tenantId, string keyId = "ABC123DEFG")
-    {
-        await using var db = Db();
-        if (await store.SaveAsync(db, tenantId, Guid.NewGuid(), "push-test", new(keyId, "DEF123GHIJ", Key.Pem), CancellationToken.None) is { } error) throw new InvalidOperationException(error);
-    }
-
-    public async Task RemoveKeyAsync(Guid tenantId)
-    {
-        await using var db = Db();
-        await store.RemoveAsync(db, tenantId, Guid.NewGuid(), "push-test", CancellationToken.None);
     }
 
     public async Task<Guid> MemberAsync(Guid tenantId, MembershipRole role = MembershipRole.Owner, Guid? userId = null)
@@ -139,17 +123,6 @@ internal sealed class PushSenderWorld : IDisposable
     {
         foreach (var worker in workers) worker.Dispose();
         Apns.Dispose();
-    }
-
-    private sealed class EphemeralKeyPem
-    {
-        public EphemeralKeyPem()
-        {
-            using var key = new ApnsTestKey();
-            Pem = key.Pem;
-        }
-
-        public string Pem { get; }
     }
 
     internal sealed class ListLogger : ILogger<PushSender>

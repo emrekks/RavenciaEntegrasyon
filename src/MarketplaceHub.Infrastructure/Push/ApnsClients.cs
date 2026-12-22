@@ -1,92 +1,50 @@
-using MarketplaceHub.Domain;
-using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Infrastructure.Push;
 
-// The APNs clients of each tenant's key, one per host, kept between passes so the connections and the signed token are reused. A tenant's
-// credentials are read again after five minutes: a key saved in the panel works, and a removed one stops, without a restart. One per
-// worker. Everything but TryStartPass is used by the one running pass alone.
-public sealed class ApnsClients(IOptions<ApnsOptions> options, TimeProvider timeProvider, Func<HttpMessageHandler>? newHandler = null) : IDisposable
+// The APNs clients of the installation's key, one per host, kept between passes so the connections and the one signed token are reused.
+// One per worker. Everything but TryStartPass is used by the one running pass alone. Environment: PushEnvironments, which names the host.
+public sealed class ApnsClients(ApnsKey key, IOptions<ApnsOptions> options, TimeProvider timeProvider, Func<HttpMessageHandler>? newHandler = null) : IDisposable
 {
-    internal static readonly TimeSpan CredentialsFor = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan PauseFor = TimeSpan.FromMinutes(15);
 
-    private sealed record Entry(ApnsCredentials? Credentials, DateTimeOffset ReadAt);
-
-    // Environment: PushEnvironments, which names the APNs host.
-    private sealed record Line(ApnsCredentials Credentials, string Environment);
-
-    private readonly Dictionary<Guid, Entry> tenants = [];
-    private readonly Dictionary<ApnsCredentials, ApnsTokenSource> tokens = [];
-    private readonly Dictionary<Line, ApnsClient> clients = [];
-    private readonly Dictionary<Line, DateTimeOffset> pausedUntil = [];
+    private readonly ApnsTokenSource? token = key.Credentials is { } credentials ? new(credentials.KeyId, credentials.TeamId, credentials.PrivateKeyPem, timeProvider) : null;
+    private readonly Dictionary<string, ApnsClient> clients = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> pausedUntil = new(StringComparer.Ordinal);
     private bool saidNoKey;
     private int passRunning;
 
     // Null while another pass of this worker runs: a push loop may outlive the leadership it began under and meet the next one's.
     public IDisposable? TryStartPass() => Interlocked.CompareExchange(ref passRunning, 1, 0) == 0 ? new Pass(this) : null;
 
+    // False: no key is installed, or one that cannot be used. A paused key is a key.
+    public bool HasKey => token is not null;
+
+    // Why the installed key cannot be used, when it is time to log it again.
+    public string? KeyProblemToLog() => key.ProblemToLog();
+
     // True once per worker start, so a server without a key says so in one log line and not every 15 seconds.
-    public bool FirstPassWithoutAKey() => !saidNoKey && (saidNoKey = true);
+    public bool FirstPassWithoutAKey() => key.Problem is null && !saidNoKey && (saidNoKey = true);
 
-    // False: the tenant has no key, or one that can sign nothing. A paused key is a key.
-    public async Task<bool> HasKeyAsync(AppDbContext db, PushApnsStore store, Guid tenantId, CancellationToken cancellationToken)
+    // When the host may be asked again; null: now.
+    public DateTimeOffset? PausedUntil(string environment) => pausedUntil.TryGetValue(environment, out var until) && timeProvider.GetUtcNow() < until ? until : null;
+
+    public ApnsClient For(string environment)
     {
-        var now = timeProvider.GetUtcNow();
-        if (!tenants.TryGetValue(tenantId, out var entry) || now - entry.ReadAt >= CredentialsFor)
-        {
-            tenants[tenantId] = entry = new(await store.ReadAsync(db, tenantId, cancellationToken), now);
-            ForgetUnused();
-        }
-        return entry.Credentials is { } credentials && Tokens(credentials).IsConfigured;
-    }
-
-    // When the host may be asked again with the tenant's key; null: now.
-    public DateTimeOffset? PausedUntil(Guid tenantId, string environment) =>
-        LineOf(tenantId, environment) is { } line && pausedUntil.TryGetValue(line, out var until) && timeProvider.GetUtcNow() < until ? until : null;
-
-    // The client of a tenant that has a key (HasKeyAsync) for one host.
-    public ApnsClient For(Guid tenantId, string environment)
-    {
-        var line = LineOf(tenantId, environment) ?? throw new InvalidOperationException("The tenant has no APNs key.");
-        if (!clients.TryGetValue(line, out var client))
-            clients[line] = client = new(Tokens(line.Credentials), options.Value.Topic, timeProvider, newHandler is null ? ApnsClient.NewHandler() : newHandler());
+        if (!clients.TryGetValue(environment, out var client))
+            clients[environment] = client = new(token ?? throw new InvalidOperationException("No APNs key is installed."), options.Value.Topic, timeProvider, newHandler is null ? ApnsClient.NewHandler() : newHandler());
         return client;
     }
 
-    // This host refuses the tenant's key: nothing is sent to it with the key for a quarter of an hour, and then over new connections (as
-    // Apple asks after a refused key). The token stays until Apple allows a new one: signing one too soon is itself refused. Returns when
-    // the pause ends.
-    public DateTimeOffset Pause(Guid tenantId, string environment)
+    // This host refuses the key: nothing is sent to it for a quarter of an hour, whichever tenant's push met it, and then over new
+    // connections (as Apple asks after a refused key). The token stays until Apple allows a new one: signing one too soon is itself
+    // refused. Returns when the pause ends.
+    public DateTimeOffset Pause(string environment)
     {
-        var until = timeProvider.GetUtcNow() + PauseFor;
-        if (LineOf(tenantId, environment) is not { } line) return until;
-        pausedUntil[line] = until;
-        Tokens(line.Credentials).RenewWhenAllowed();
-        if (clients.Remove(line, out var client)) client.Dispose();
+        var until = pausedUntil[environment] = timeProvider.GetUtcNow() + PauseFor;
+        token?.RenewWhenAllowed();
+        if (clients.Remove(environment, out var client)) client.Dispose();
         return until;
-    }
-
-    private Line? LineOf(Guid tenantId, string environment) => tenants.GetValueOrDefault(tenantId)?.Credentials is { } credentials ? new(credentials, environment) : null;
-
-    private ApnsTokenSource Tokens(ApnsCredentials credentials)
-    {
-        if (!tokens.TryGetValue(credentials, out var source))
-            tokens[credentials] = source = new(credentials.KeyId, credentials.TeamId, credentials.PrivateKeyPem, timeProvider);
-        return source;
-    }
-
-    private void ForgetUnused()
-    {
-        var used = tenants.Values.Select(entry => entry.Credentials).OfType<ApnsCredentials>().ToHashSet();
-        foreach (var line in clients.Keys.Where(line => !used.Contains(line.Credentials)).ToList())
-        {
-            clients.Remove(line, out var client);
-            client?.Dispose();
-        }
-        foreach (var line in pausedUntil.Keys.Where(line => !used.Contains(line.Credentials)).ToList()) pausedUntil.Remove(line);
-        foreach (var credentials in tokens.Keys.Where(key => !used.Contains(key)).ToList()) tokens.Remove(credentials);
     }
 
     public void Dispose()

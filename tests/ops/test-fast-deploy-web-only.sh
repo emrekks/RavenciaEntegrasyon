@@ -106,7 +106,7 @@ git -C "$repo" checkout --quiet main
 # ---- Stubbed fast-deploy.sh ------------------------------------------------------------------------------------
 mkdir -p -- "$repo/deploy/secrets"
 for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt \
-  production.env alert_sync_token.txt alert_webhook_url.txt; do
+  production.env alert_sync_token.txt apns_key.txt alert_webhook_url.txt; do
   echo x > "$repo/deploy/secrets/$name"
 done
 echo 'x;Maximum Pool Size=25' > "$repo/deploy/secrets/app_db_connection.txt"

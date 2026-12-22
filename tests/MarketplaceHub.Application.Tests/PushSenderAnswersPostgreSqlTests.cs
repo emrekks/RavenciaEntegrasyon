@@ -120,8 +120,9 @@ public sealed class PushSenderAnswersPostgreSqlTests(PostgreSqlTenantIsolationFi
     {
         var (tenant, owner, first) = await world.OwnerWithPhoneAsync();
         var phones = new[] { first, await world.DeviceAsync(tenant, owner), await world.DeviceAsync(tenant, owner) };
-        var (healthy, _, healthyPhone) = await world.OwnerWithPhoneAsync();
-        await world.SaveKeyAsync(healthy, "HEALTHY123");
+        // The other tenant's phone is a development build: the pause of the production host is not its host's.
+        var healthy = await world.TenantAsync();
+        var healthyPhone = await world.DeviceAsync(healthy, await world.MemberAsync(healthy), environment: PushEnvironments.Sandbox);
         await world.WriteAsync(world.OrderNotice(tenant));
         world.Apns.Answer = (call, _) => Task.FromResult(call.DeviceToken == healthyPhone.DeviceToken ? FakeApns.Reply(200) : FakeApns.Reply(403, "InvalidProviderToken"));
 
@@ -130,7 +131,7 @@ public sealed class PushSenderAnswersPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Single(world.Apns.Calls);
         Assert.All(await world.DeliveriesAsync(tenant), push => Assert.Equal((PushDeliveryStates.Pending, 0), (push.State, push.AttemptCount)));
 
-        // Paused: nothing is claimed or sent for this tenant, the other one goes on.
+        // Paused: nothing is claimed or sent for this tenant, the one with a phone on the other host goes on.
         world.Clock.Now += TimeSpan.FromMinutes(14);
         await world.WriteAsync(world.OrderNotice(tenant, "Beklerken"));
         await world.WriteAsync(world.OrderNotice(healthy));
@@ -192,6 +193,23 @@ public sealed class PushSenderAnswersPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(new PushPassResult(1, 2, 1, 0), await world.PassAsync());
         Assert.Equal((3, 2), (Calls(production), Calls(sandbox)));
         Assert.True(await world.DeviceExistsAsync(sandbox.Id));
+    }
+
+    // The key is everyone's: what one tenant's push showed about it spares the others the same refusal.
+    [PostgreSqlFact]
+    public async Task ARefusedKeyPausesTheHostForEveryTenant()
+    {
+        foreach (var _ in new[] { 1, 2 })
+        {
+            var (tenant, _, _) = await world.OwnerWithPhoneAsync();
+            await world.WriteAsync(world.OrderNotice(tenant));
+        }
+        world.Apns.Always(403, "InvalidProviderToken");
+        Assert.Equal(new PushPassResult(1, 1, 0, 0), await world.PassAsync());
+        Assert.Single(world.Apns.Calls);
+        world.Apns.Always(200);
+        world.Clock.Now += TimeSpan.FromMinutes(15);
+        Assert.Equal(new PushPassResult(1, 1, 2, 0), await world.PassAsync());
     }
 
     [PostgreSqlFact]

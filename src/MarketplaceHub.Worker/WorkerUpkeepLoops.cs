@@ -275,7 +275,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
     }
 
     // Phone notifications: every 15 seconds the server's new notices of the pushed kinds go to the phones of the people who see
-    // them in the bell, once each (PushSender). Without an APNs key in the panel it does nothing. Worker:Push:Enabled false stops
+    // them in the bell, once each (PushSender). Without an installed APNs key it does nothing. Worker:Push:Enabled false stops
     // it (read at worker start).
     internal Task RunPushNotificationsAsync(CancellationToken stoppingToken) =>
         RunPeriodicAsync(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), async token =>
