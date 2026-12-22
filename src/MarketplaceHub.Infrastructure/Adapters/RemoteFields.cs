@@ -1,5 +1,5 @@
-using MarketplaceHub.Application;
 using System.Text.Json;
+using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Adapters;
 
