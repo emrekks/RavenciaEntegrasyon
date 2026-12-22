@@ -252,6 +252,12 @@ function platformOf(connectionId) {
   return shellConnectionPlatforms[decodeURIComponent(connectionId)] ?? 'UNKNOWN'
 }
 
+// The request body arrives as text (api-mock.mjs).
+function publicationReadiness({ body }) {
+  const { connectionIds = [], productIds } = JSON.parse(body ?? '{}')
+  return { items: connectionIds.flatMap(connectionId => (productIds?.length ? productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) }
+}
+
 function publicationStatus({ match }) {
   const [, productId, connectionId] = match
   const item = products.find(entry => entry.id === productId) ?? products[0]
@@ -620,7 +626,7 @@ export const catalog = [
   ['GET /catalog/brands', { items: brands, totalCount: brands.length, hasMore: false, nextCursor: null }],
   ['^/catalog/brands/([^/]+)$', ({ match }) => brands.find(brand => brand.id === match[1]) ?? null],
   // What the send itself would answer: every asked card can go to every asked store.
-  ['POST /products/publication-readiness', ({ body }) => ({ items: (body?.connectionIds ?? []).flatMap(connectionId => (body?.productIds?.length ? body.productIds : [null]).map(productId => ({ productId, connectionId, state: 'READY', gaps: [] }))) })],
+  ['POST /products/publication-readiness', publicationReadiness],
   ['^/catalog/categories/([^/]+)/attribute-requirements$', ({ match }) => match[1] === 'cat-trenckot' ? trenchRequirements : genericRequirements],
 
   // Publication readiness (only reached for a channel where the product is not live)
