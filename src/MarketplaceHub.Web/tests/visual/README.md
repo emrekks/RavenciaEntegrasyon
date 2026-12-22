@@ -21,8 +21,8 @@ Three tools for changing the panel's CSS without being able to sign in to the li
   style-snapshot screen and width (each class on an allowed tag, never a dead class, every two classes of one element
   allowed together) and every selector pair called apart by them; it must report 0 contradictions after a change to
   `cascade-markup.mjs`. `classElementTypes(...).why(name)` tells why a class is unknown. The full run also runs in CI, report only:
-  `.github/workflows/cascade-oracle.yml` every Sunday and on a push that changes `tests/visual/cascade*.mjs`, one runner per
-  width; contradictions show as a warning and a table on the run summary, the JSON report is the `cascade-oracle-<width>` artifact.
+  `.github/workflows/cascade-oracle.yml` every Sunday, by hand and on a push to `main` that changes `tests/visual/cascade*.mjs` (not on a
+  branch push), one runner per width; contradictions show as a warning and a table on the run summary, the JSON report is the `cascade-oracle-<width>` artifact.
   `cascade-allow.json` approves pairs the model reports but the screens proved harmless. It holds **rules**, not pairs: one
   rule per verified layer move (the declarations of one stylesheet that went from one layer into another in one commit,
   pinned by their number and a fingerprint, with the style-snapshot evidence), and a short list of single pairs that

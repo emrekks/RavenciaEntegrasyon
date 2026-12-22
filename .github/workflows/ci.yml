@@ -141,11 +141,9 @@ jobs:
           sed -n '1,40p' "$RUNNER_TEMP/changed-paths.txt"
           grep -E '^(backend|frontend)=(true|false)$' <<<"$decision" >> "$GITHUB_OUTPUT"
 
-  # Skipped with the heavy jobs on a main push whose exact commit passed Validate on its branch: ops ran there over the same
-  # files, and its commit gates over the same commits (off main they start at the merge base with main).
+  # Also on a main push whose exact commit passed Validate on its branch: the commit gates below (CSS baseline, shadow code, pure
+  # moves) compare with the previous main there, on a branch with its merge base with main, which can be another range.
   ops:
-    needs: plan
-    if: needs.plan.outputs.prior_validated != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -182,7 +180,7 @@ jobs:
 
       # A commit that claims a pure move ("refactor:" first, or "(pure move)") must be one: move-purity.sh must agree (allowed: using,
       # declaration, partial). An impure move fails the job; other titles are not looked at. Off main the branch is checked against
-      # its merge base with main, the same commits its push to main will check.
+      # its merge base with main; its push to main is checked against the previous main, which can be another range.
       - name: Refactor commits are pure moves
         env:
           PURITY_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}

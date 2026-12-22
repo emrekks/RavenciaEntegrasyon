@@ -104,13 +104,13 @@ mutation_paths="$(awk '/^    paths:/ { inside = 1; next } inside && /^      - / 
 assert_not_contains "$mutation_paths" "MarketplaceHub.Web" "no web path starts the mutation workflow"
 assert_not_contains "$mutation_paths" "docs/" "no docs path starts the mutation workflow"
 assert_not_contains "$mutation_paths" ".claude/" "no .claude path starts the mutation workflow"
-# A main push whose exact commit already passed on its branch repeats nothing: ops and image-mirror skip, and backup-chain and
-# postgres-boot skip with image-mirror (they need it and have no condition of their own). Only a push run counts as passed.
+# A main push whose exact commit already passed on its branch skips image-mirror, and with it backup-chain and
+# postgres-boot (they need it and have no condition of their own). Only a push run counts as passed. ops always runs: on main its
+# commit gates compare with the previous main, on a branch with the merge base.
 workflow_text="$(cat "$repository_root/.github/workflows/ci.yml")"
 job_block() { awk -v name="  $1:" '$0 == name { on = 1; print; next } on && /^  [a-z]/ { exit } on { print }' "$repository_root/.github/workflows/ci.yml"; }
-for job in ops image-mirror; do
-  assert_contains "$(job_block "$job")" $'    needs: plan\n    if: needs.plan.outputs.prior_validated != \'true\'\n' "$job skips on a commit that already passed"
-done
+assert_contains "$(job_block image-mirror)" $'    needs: plan\n    if: needs.plan.outputs.prior_validated != \'true\'\n' "image-mirror skips on a commit that already passed"
+assert_eq "" "$(job_block ops | grep -E '^    (if|needs):' || true)" "ops runs on every push, its commit gates see the previous main"
 for job in backup-chain postgres-boot; do
   assert_contains "$(job_block "$job")" "    needs: image-mirror" "$job skips with image-mirror"
   assert_eq "" "$(job_block "$job" | grep -E '^    if:' || true)" "$job has no condition that would run it anyway"
