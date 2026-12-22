@@ -90,7 +90,8 @@ jobs:
             xcrun simctl io "$UDID" screenshot "$out/probe-$1.png"
             grep PROBE "$out/probe-$1.log" || true
           }
-          probe printHtml 'await C.Plugins.RavenciaShell.printHtml({html:"<h1>Deneme Etiketi</h1><p>printHtml</p>"})'
+          probe printHtml 'await C.Plugins.RavenciaShell.printHtml({html:`<h1>Deneme Etiketi</h1><svg xmlns="http://www.w3.org/2000/svg" width="290" height="80"><rect x="0" width="12" height="80"/><rect x="18" width="6" height="80"/><rect x="30" width="12" height="80"/><rect x="54" width="6" height="80"/><rect x="66" width="12" height="80"/><rect x="90" width="6" height="80"/><rect x="114" width="12" height="80"/><rect x="126" width="6" height="80"/><rect x="150" width="12" height="80"/><rect x="168" width="6" height="80"/><rect x="192" width="12" height="80"/><rect x="210" width="6" height="80"/><rect x="234" width="12" height="80"/><rect x="246" width="6" height="80"/><rect x="270" width="12" height="80"/></svg>`})'
+          probe windowOpen 'await new Promise(r=>setTimeout(r,4000));window.open("https://example.com/","_blank","noopener")'
           probe print 'await C.Plugins.RavenciaShell.print()'
           probe empty 'await C.Plugins.RavenciaShell.printHtml({})'
           probe link 'location.href="https://example.com/"'
