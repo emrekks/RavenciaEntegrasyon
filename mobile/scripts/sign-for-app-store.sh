@@ -96,6 +96,10 @@ else
     security unlock-keychain -p "$password" "$keychain" || return 1
     security import "$made/key.pem" -k "$keychain" -T /usr/bin/codesign || return 1
     security import "$made/certificate.cer" -k "$keychain" -T /usr/bin/codesign || return 1
+    # Apple's intermediate certificate, in case this runner lacks it.
+    if curl -fsS --max-time 30 -o "$made/intermediate.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer; then
+      security import "$made/intermediate.cer" -k "$keychain" || true
+    fi
     security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null || return 1
     security list-keychains -d user -s "$keychain" login.keychain-db || return 1
     identity="$(openssl x509 -inform DER -in "$made/certificate.cer" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')" || return 1

@@ -3,7 +3,7 @@
 //   node scripts/temporary-certificate.mjs revoke <folder>               revokes the one and deletes the other
 // KEY_ID, ISSUER_ID and KEY_FILE name the App Store Connect API key. https://developer.apple.com/documentation/appstoreconnectapi/certificates
 import { execFileSync } from 'node:child_process'
-import { sign } from 'node:crypto'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -47,7 +47,9 @@ if (action === 'create') {
   if (before.length >= limit) throw new Error(`The account has ${before.length} distribution certificates, Apple's limit. Nothing was made or revoked; the owner has to revoke one that is no longer used.`)
   const key = join(folder, 'key.pem')
   const request = join(folder, 'request.csr')
-  execFileSync('openssl', ['req', '-new', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', request, '-subj', '/CN=Ravencia iOS'], { stdio: 'ignore' })
+  // PKCS#1, the form `security import` reads without being told.
+  writeFileSync(key, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }))
+  execFileSync('openssl', ['req', '-new', '-key', key, '-out', request, '-subj', '/CN=Ravencia iOS'], { stdio: 'ignore' })
   // Written before the request: an answer that never arrives may still have made one.
   const made = { before }
   writeFileSync(record, JSON.stringify(made))
