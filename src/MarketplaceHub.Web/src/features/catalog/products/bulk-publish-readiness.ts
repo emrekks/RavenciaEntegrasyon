@@ -33,6 +33,7 @@ import { attributeListFetchingText, isAttributeListFetching } from '../publicati
 import { publicationReadinessFailureDetail } from '../publication-readiness-error'
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
 import { modelCodeOf, productFamilyKey } from './product-family-key'
+import { isAnswered, unreadDetail, unreadTitle, withServerGaps, type PublicationGap, type ServerReadiness } from '../publication-server-readiness'
 
 // The bulk publish popup runs the editor's publish checks on every selected record, a few at a time, so a card says
 // what the editor's card would say for each product: the same gaps, the same value mappings to complete.
@@ -52,7 +53,8 @@ export type BulkProductReadiness = {
   addsToListing?: boolean
   issues: BulkReadinessIssue[]
   // Optional attributes the store would get without a value: they do not block, the card lists them as warnings.
-  warnings?: Array<BulkReadinessIssue & { fixable: boolean }>
+  // `issue`: the check's own finding, so a warning is fixed as on a single product's card (mapping-fix.ts).
+  warnings?: Array<BulkReadinessIssue & { fixable: boolean; issue: PublicationAttributeIssue }>
   fixes: PublicationValueMappingFix[]
   categoryScope?: string
   // The panel category, for "Kategori Eşle" when the store has no current mapping of it.
@@ -71,6 +73,8 @@ export type BulkProductReadiness = {
   productGaps?: PublicationProductGap[]
   connectionGaps?: BulkReadinessIssue[]
   mappingIssues?: PublicationAttributeIssue[]
+  // What only the send itself refuses (publication-server-readiness.ts): a brand with no mapping, a barcode another card holds.
+  serverGaps?: PublicationGap[]
   categoryScopeName?: string
   categoryScopePath?: string
   savedCategoryId?: string
@@ -161,8 +165,8 @@ export async function buildCheckedRecord(client: QueryClient, product: Product):
 }
 
 // What a run shares between its records: `fresh` says whether a category was mapped a moment ago (its lists may still be on their
-// way); `missingLists` keeps the refusal of a category whose field list is not there, so it is asked for once, not per record.
-export type ReadinessRun = { fresh?: (connectionId: string, categoryId: string) => boolean; missingLists: Map<string, unknown> }
+// way); `server` asks what the send itself would answer for a record (serverReadinessBatcher); `missingLists` keeps the refusal of a category whose field list is not there, so it is asked for once, not per record.
+export type ReadinessRun = { fresh?: (connectionId: string, categoryId: string) => boolean; missingLists: Map<string, unknown>; server: ServerReadiness }
 
 // One record's mapping check on a store, with the store's own gaps (Shopify's permissions).
 export async function checkRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean, addsToListing = false): Promise<BulkProductReadiness> {
@@ -202,10 +206,19 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
       if (isAttributeListFetching(reason)) run.missingLists.set(place, reason)
     }
   }
+  // The send's own answer: a record it refuses is not ready, whatever the checks above know, nor is one it says nothing about.
+  let sendGaps: PublicationGap[] = []
+  let sendError: unknown = null
+  try {
+    const answer = (await run.server(product.id)).find(item => item.connectionId === connection.id)
+    if (!isAnswered(answer)) sendError = new Error(unreadTitle)
+    else if (answer.state === 'BLOCKED') sendGaps = answer.gaps
+  } catch (reason) { sendError = reason ?? new Error(unreadTitle) }
   const fresh = run.fresh?.(connection.id, categoryId) ?? false
   const waitingForFields = fresh && isAttributeListFetching(mappingError)
   const missingChecks = missingPublicationChecks(productChecks, connection.platformCode)
   const connectionGaps = shopifyCapabilityIssues(connection.platformCode, capabilities, capabilitiesFailed)
+  const ownIssues = publicationBlockingIssues(missingChecks, connectionGaps, mapping?.requiredIssues ?? [], waitingForFields ? null : mappingError, cardName)
   return {
     productId: product.id,
     title: product.title,
@@ -213,23 +226,25 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     notPublished,
     addsToListing,
     issues: [
-      ...publicationBlockingIssues(missingChecks, connectionGaps, mapping?.requiredIssues ?? [], waitingForFields ? null : mappingError, cardName),
+      ...withServerGaps(ownIssues, sendGaps),
+      ...(sendError ? [{ attribute: unreadTitle, detail: unreadDetail(cardName) }] : []),
       ...(waitingForFields ? [{ attribute: `${cardName} özellik kontrolü`, detail: attributeListFetchingText(bulkPublishPlatformName(connection.platformCode)) }] : [])
     ],
-    warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix) })),
+    warnings: (mapping?.optionalWarnings ?? []).map(issue => ({ attribute: issue.attribute, detail: issue.detail, fixable: Boolean(issue.fix), issue })),
     fixes: fixableValueMappings(mapping),
     categoryScope: mapping?.categoryScope,
     categoryId,
     categoryName,
     categoryMapping: mapping?.categoryMapping,
-    checkFailed: Boolean(mappingError) && !waitingForFields,
+    checkFailed: (Boolean(mappingError) && !waitingForFields) || Boolean(sendError),
     // The fields' value lists follow the field list one by one; until a mapped field's list is here its values are not gaps yet.
     fetchingList: waitingForFields || (fresh && Boolean(mapping?.missingValueLists?.length)),
     model: record.model,
-    checkError: mappingError && !waitingForFields ? publicationReadinessFailureDetail(cardName, mappingError) : undefined,
+    checkError: mappingError && !waitingForFields ? publicationReadinessFailureDetail(cardName, mappingError) : sendError ? unreadDetail(cardName) : undefined,
     productGaps: missingChecks.flatMap(check => check.gaps ?? []),
     connectionGaps,
     mappingIssues: mapping?.requiredIssues,
+    serverGaps: sendGaps.filter(gap => withServerGaps(ownIssues, [gap]).length > ownIssues.length),
     categoryScopeName: mapping?.categoryScopeName,
     categoryScopePath: mapping?.categoryScopePath,
     savedCategoryId: mapping?.savedCategoryId,
@@ -246,7 +261,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
 // a later scoped recheck.
 export async function checkProductReadiness(
   client: QueryClient, productId: string, listRecord: Product | null, connections: Connection[],
-  run: ReadinessRun = { missingLists: new Map() }, onRecord?: (record: CheckedRecord) => void
+  run: ReadinessRun, onRecord?: (record: CheckedRecord) => void
 ): Promise<Map<string, BulkProductReadiness>> {
   const results = new Map<string, BulkProductReadiness>()
   let product: Product

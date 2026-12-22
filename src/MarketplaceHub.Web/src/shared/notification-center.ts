@@ -24,7 +24,6 @@ export const notificationSeverityLabels: Record<NotificationSeverity, string> = 
 // PanelNotificationSeverities.All and PanelNotificationCategories.All (an unknown one becomes INFO / OTHER).
 export type CenterNotification = Omit<ApiAnswer<'getNotifications'>['items'][number], 'severity' | 'category'> & { severity: NotificationSeverity; category: NotificationCategory }
 export type CenterNotificationPage = Omit<ApiAnswer<'getNotifications'>, 'items'> & { items: CenterNotification[] }
-export type CenterNotificationSummary = ApiAnswer<'getNotificationsSummary'>
 
 const subjectCategories: Record<NotificationSubjectKind, NotificationCategory> = {
   product: 'PRODUCT', order: 'ORDER', package: 'PACKAGE', invoice: 'INVOICE', return: 'RETURN', connection: 'CONNECTION',

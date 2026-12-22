@@ -351,6 +351,12 @@ Başarısızlık "wrong key or a damaged copy", "does not match the worker's upl
 diyorsa Drive kopyasına güvenilemez: Sistem Ayarları › Google Drive Yedeği'nde **Şimdi Gönder** ile yeni kopya alın ve
 adımı yeni kopyayla tekrarlayın; yine başarısızsa age açık anahtarının sizdeki özel anahtarla eşleştiğini kontrol edin.
 
+**22 Aralık 2026 notu (sunucusuz, Docker'sız varyant; yukarıdaki sunucu adımlarının yerine geçmez):** set `20261221T225322Z`
+Drive'dan sahibin Windows bilgisayarına indirildi, özel anahtarla açıldı, `SHA256SUMS` tuttu ve `database.dump` atılacak bir
+yerel PostgreSQL kümesine geri yüklendi; canlıyla karşılaştırılan sayılar aynıydı (iş sayısındaki fark yedekten sonra oluşan
+işlerdi). `offsite-drill.sh restore` koşulmadı; API ve Worker başlatılmadı, WAL oynatılmadı. Ayrıntı ve süreler:
+[RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) "Tatbikat ve ölçüm kaydı".
+
 ## 7. Uygulama veritabanı rolleri (sahibin adımı, VERITABANI-DAGITIM-1)
 
 **Durum (6 Aralık 2026, denetim SEC-001):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
@@ -1197,7 +1203,8 @@ yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (e
 (kopya başına 12). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır. İki kopyanın birlikte çalıştırdığı iş yine
 en çok 20'dir, şerit şerit tek worker'daki gibi: her kiralama bütün kopyaların şeritlerini veritabanından sayar (G1, kılavuz §6.1
 "Yuvalar kopyalar arası"). Bir kopyanın dolu bulduğu kota kovası öbür kopyanın arka plan işlerini de tutar (G3, "Dolu kova bilgisi
-kopyalar arası").
+kopyalar arası"). Yakın sınırdaki kovaların arka plan payı (0,8) kopyalar arasında bölünmez, PostgreSQL'de tek hesaptır ("Arka plan
+payı kopyalar arası tek hesap").
 
 **Yeniden açmadan önce (örneğin bir geri almadan sonra; salt okunur, bir kez):** `/prod-sql` ile son 24 saatin taban değerlerini not edin (aşağıdaki 3. ve 4. sorgu) ve
 `/prod-logs logs worker --since 24h --grep ' 429 '` satır sayısını.
@@ -1228,6 +1235,11 @@ kopyalar arası").
    (toplam ≤ 20; bir şerit en çok kendi ayrılmış yuvası + ortak yuvalar). Paylaşılan dolu kovalar (G3):
    `SELECT "Key", "Copy", "ExpiresAt" FROM integration.quota_full_buckets WHERE "ExpiresAt" > now()` yalnız o an dolu kovaları gösterir;
    `/prod-logs logs worker --since 1h --grep 'Sharing the full quota buckets'` boş.
+7. Okuma hızı tek kopyadaki gibi (arka plan payı boşa gitmiyor): saatlik okumalar Hepsiburada ~67, Pazarama ~21 sayfa/dakika
+   `SELECT c."PlatformCode", r."StartedAt", r."PagesRead", round((60 * r."PagesRead" / extract(epoch FROM r."CompletedAt" - r."StartedAt"))::numeric, 1) FROM catalog.marketplace_comparison_runs r JOIN integration.platform_connections c ON c."Id" = r."ConnectionId" WHERE r."StartedAt" > now() - interval '6 hours' AND r."CompletedAt" > r."StartedAt" AND c."PlatformCode" IN ('HEPSIBURADA', 'PAZARAMA') ORDER BY 1, 2`;
+   yarıya inmişse pay kopyalara bölünüyordur. Pay ve kova dakika dakika:
+   `SELECT "Key", "Minute", "Requests" FROM integration.rate_limit_usage WHERE "Minute" > now() - interval '1 hour' AND ("Key" LIKE 'pazarama:%:reads%' OR "Key" LIKE 'hepsiburada:%:listing%') ORDER BY 1, 2`
+   (`:background-share` satırı Pazarama'da dakikada en çok 23, Hepsiburada'da 80; kovanın kendisi 30 ve 100).
 
 **Göç:** `20261221140000_AddJobQuotaParks` (A3) yalnız ekler: boş `integration.job_quota_parks` tablosu ve dizini (yeni tablo, var olan
 hiçbir tablo kilitlenmez). Tek worker'da tabloya yazılmaz; geri almak gerekmez. Göçün `Down`'ı (tabloyu siler) yalnız

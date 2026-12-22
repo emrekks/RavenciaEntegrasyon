@@ -1,5 +1,4 @@
 using MarketplaceHub.Application;
-using MarketplaceHub.Domain;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 

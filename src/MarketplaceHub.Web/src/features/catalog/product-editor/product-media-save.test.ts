@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mediaImageKey, mediaStripOwnPosition, mediaStripRefs, reorderItems } from '../product-media-editor'
-import { mapWithConcurrency, mediaSaveProgressMessage, newColoursWithoutPictures, newColourPictureHint, savedMediaOrder, storedProductMediaUrl, variantMediaReconcilePlan } from './product-media-save'
+import { mapWithConcurrency, mediaSaveProgressMessage, newColourPictureHint, savedMediaOrder, storedProductMediaUrl, variantMediaReconcilePlan } from './product-media-save'
 import { orderMediaUrlsByVariants } from './publication-readiness'
 import type { Variant } from '../shared'
 
@@ -145,22 +145,6 @@ describe('the card\'s own pictures on a page that shows the whole model', () => 
   it('still takes the card\'s own variant pictures the product list lacks', () => {
     const extra = 'https://cdn.example.com/siyah-detail.jpg'
     expect(orderMediaUrlsByVariants([variant('siyah', [...own, extra]), ...variants.slice(1)], own, own[0], false, 'siyah')).toEqual([...own, extra])
-  })
-})
-
-// Owner 11.11.2026, MZ051BYC: Kahverengi and Mürdüm added on the Siyah card became cards of their own with no picture
-// (the brown and purple pictures were uploaded on Siyah and never assigned to those variants): the list said "Görsel yok".
-describe('new colours without a picture', () => {
-  const row = (key: string, colour: string, mediaRefs: string[] = []) => ({ key, options: { Renk: colour, Beden: 'L' }, mediaRefs })
-  const isColour = (name: string) => name === 'Renk'
-
-  it('names a colour the save adds with no picture on any of its rows', () => {
-    const rows = [row('s1', 'Siyah'), row('n1', 'Kahverengi'), row('n2', 'Kahverengi'), row('n3', 'Mürdüm'), row('n4', 'Mor', ['url|https://cdn.example.com/mor.jpg'])]
-    expect(newColoursWithoutPictures(rows, new Set(['s1']), isColour)).toEqual(['Kahverengi', 'Mürdüm'])
-  })
-
-  it('leaves a saved colour alone, new sizes included', () => {
-    expect(newColoursWithoutPictures([row('s1', 'Siyah'), row('n1', 'Siyah')], new Set(['s1']), isColour)).toEqual([])
   })
 })
 

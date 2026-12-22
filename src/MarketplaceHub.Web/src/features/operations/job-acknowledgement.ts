@@ -16,9 +16,6 @@ type AckState = { id: string; status: string; acknowledgedAt?: string | null; ac
 
 const failedStatuses: ReadonlySet<string> = new Set(['BLOCKED', 'MANUAL_REVIEW', 'DEAD'])
 
-/** A failed final state (dead, blocked, awaiting review): the statuses a mark is for. */
-export const isFailedStatus = (status: string) => failedStatuses.has(status)
-
 /** A job that can be marked as seen: one in a failed final state. */
 export const isAcknowledgeable = (job: AckState) => failedStatuses.has(job.status)
 

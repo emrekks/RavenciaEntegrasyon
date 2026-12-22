@@ -8,7 +8,7 @@ import { ImageBody, ProductFieldBody, fieldNeed, productStepText } from './Produ
 import { ValueStepBody, valueStepWhere, type CategoryPaths } from './ValueStep'
 import { count } from './gap-texts'
 import { productsView, type CategoryStep, type GapStep, type ShownStep } from './gap-steps'
-import type { FailedCheck, FieldMappingGap, MappedCategory, ProductFieldGap, PublishGaps, VariantImageGap } from './gap-types'
+import type { ConnectionGap, FailedCheck, FieldMappingGap, MappedCategory, ProductFieldGap, PublishGaps, VariantImageGap } from './gap-types'
 import type { GapWork } from './use-gap-choices'
 
 type Props = {
@@ -26,6 +26,7 @@ type Props = {
   onMapField: (gap: FieldMappingGap) => void
   onFill: (gap: ProductFieldGap) => void
   onAssign: (gap: VariantImageGap) => void
+  onMapBrand: (gap: ConnectionGap) => void
   onRetryStore: (connectionId: string) => void
   onRetryCheck: (check: FailedCheck) => void
 }
@@ -100,7 +101,7 @@ function subtitle(live: GapStep, step: ShownStep, { store, stores, work }: Props
   }
 }
 
-function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSave, busy, pictures, imageRead, onMapField, onFill, onAssign, onRetryStore, onRetryCheck }: Props & {
+function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSave, busy, pictures, imageRead, onMapField, onFill, onAssign, onMapBrand, onRetryStore, onRetryCheck }: Props & {
   live: GapStep
   step: ShownStep
   paths: CategoryPaths
@@ -114,6 +115,6 @@ function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSa
     case 'product': return <ProductFieldBody gaps={live.gaps} stores={stores} titled={view !== productsView && live.gaps.length > 1} work={work} busy={busy} pictures={pictures} onFill={onFill} />
     case 'field': return <FieldBody gaps={live.gaps} canSave={canSave} busy={busy} onMapField={onMapField} />
     case 'images': return <ImageBody gaps={live.gaps} work={work} busy={busy} canAssign={canSave} read={imageRead} pictures={pictures} onAssign={onAssign} />
-    case 'blocked': return <BlockedBody connections={live.connections} checks={live.checks} busy={busy} onRetryStore={onRetryStore} onRetryCheck={onRetryCheck} />
+    case 'blocked': return <BlockedBody connections={live.connections} checks={live.checks} busy={busy} canSave={canSave} onMapBrand={onMapBrand} onRetryStore={onRetryStore} onRetryCheck={onRetryCheck} />
   }
 }

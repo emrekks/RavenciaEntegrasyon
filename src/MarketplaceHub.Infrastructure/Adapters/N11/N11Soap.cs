@@ -3,7 +3,6 @@ using System.Security;
 using System.Xml;
 using System.Xml.Linq;
 using MarketplaceHub.Application;
-using MarketplaceHub.Infrastructure.Adapters.Http;
 using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Adapters.N11;

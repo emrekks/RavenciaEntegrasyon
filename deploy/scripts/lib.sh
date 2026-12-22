@@ -232,6 +232,8 @@ workers_health() {
 # timeout right after caddy was recreated failed a good release and rolled it back). A freshly recreated caddy may not
 # listen yet, so the check retries every RAVENCIA_FRONTEND_RETRY_SECONDS (2) for up to RAVENCIA_FRONTEND_WAIT_SECONDS
 # (60) and reports the last problem only when the edge never served the shell and its asset in that time.
+# It gives up only after a second attempt: SECONDS counts whole seconds, so a short wait can end about a second early,
+# and one slow attempt (or that early end) must not use up the whole wait without a retry.
 verify_frontend() {
   local site_address="$1" wait_seconds="${RAVENCIA_FRONTEND_WAIT_SECONDS:-60}" retry_seconds="${RAVENCIA_FRONTEND_RETRY_SECONDS:-2}"
   local html asset_path problem deadline attempt=0
@@ -254,7 +256,7 @@ verify_frontend() {
         return 0
       fi
     fi
-    if ((SECONDS >= deadline)); then
+    if ((attempt >= 2 && SECONDS >= deadline)); then
       echo "$problem" >&2
       echo "Frontend check gave up after $attempt attempt(s) in ${wait_seconds}s." >&2
       return 1

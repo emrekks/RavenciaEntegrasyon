@@ -64,9 +64,6 @@ internal sealed partial class OrderReadService(
     private Task QuarantineRefusedOrdersAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? pageIssues, CancellationToken cancellationToken) =>
         orderIngestion.QuarantineRefusedOrdersAsync(tenantId, connectionId, pageIssues, cancellationToken);
 
-    private Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null) =>
-        orderIngestion.MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, discoverySource);
-
     private Task<OrderIngestionService.OrderLineRematchOutcome> RematchUnmatchedOrderLines(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, int batchSize = OrderIngestionService.OrderLineRematchBatchSize) =>
         orderIngestion.RematchUnmatchedOrderLines(tenantId, connectionId, cancellationToken, batchSize);
 

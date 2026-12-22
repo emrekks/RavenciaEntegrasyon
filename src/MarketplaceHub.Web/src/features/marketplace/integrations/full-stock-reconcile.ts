@@ -260,12 +260,6 @@ export function endText(run: Pick<FullStockRun, 'planned' | 'processed' | 'sent'
   return `Kontrol bitirilir ve sürdürülemez. ${run.sent.toLocaleString('tr-TR')} teklif gönderildi; ${left.toLocaleString('tr-TR')} teklif gönderilmeden kalır. Onları göndermek için yeni bir kontrol başlatın.`
 }
 
-/** True while the owner has something to watch or do: a running, a paused or an incompletely finished run. */
-export function fullStockNeedsOwner(item: FullStockOverview): boolean {
-  const run = item.run
-  return run?.status === 'RUNNING' || run?.status === 'PAUSED' || (run?.status === 'INCOMPLETE' && !run.recoveryRunId)
-}
-
 // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §6.1): the way a run works (Yöntem), its phase,
 // its read and proof figures and A3's gate. The server computes every number; these are its words.
 export type FullStockNightly = NonNullable<FullStockRun['nightly']>

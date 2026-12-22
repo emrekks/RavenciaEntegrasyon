@@ -1,6 +1,4 @@
 using MarketplaceHub.Api.Common;
-using MarketplaceHub.Api.Security;
-using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Ai;
 using MarketplaceHub.Infrastructure.SizeCharts;
 using Microsoft.EntityFrameworkCore;

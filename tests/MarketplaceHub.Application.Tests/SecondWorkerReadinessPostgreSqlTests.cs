@@ -529,18 +529,17 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         return await action(db);
     }
 
-    // (G4, closed by A2) The headroom a near-limit bucket keeps for foreground work (QuotaAwareWorkSettings.BackgroundShares) is an
-    // in-process bucket in front of the shared one (QuotaLines). One worker lets its background requests use the share (0.8);
-    // with two copies (Worker:Replicas 2) each copy's headroom bucket is half of it, so both copies' background requests together
-    // take the share and leave the rest of the bucket to a new-order read. The marketplace's limit itself holds either way (Q1).
+    // (G4, closed by A2; one account since 22 Dec 2026) The headroom a near-limit bucket keeps for foreground work
+    // (QuotaAwareWorkSettings.BackgroundShares) is a bucket in front of the shared one (QuotaLines). With two copies
+    // (Worker:Replicas 2) both take it from one PostgreSQL bucket: their background requests together use the share (0.8) once,
+    // whichever copy sends them (an idle copy strands nothing), and the rest of the bucket stays for a new-order read on either.
+    // The marketplace's limit itself holds either way (Q1).
     [PostgreSqlFact]
     public async Task G4_BackgroundRequestsOfTwoWorkers_LeaveTheForegroundHeadroomOfABucket()
     {
         var key = $"pazarama:sw-g4-{Guid.NewGuid():N}:reads";
-        var oneCopy = new QuotaAwareWorkSettings(true, QuotaAwareWorkSettings.DefaultReleaseAfter, QuotaAwareWorkSettings.DefaultMaximumPark, JobQuotaHold.DefaultHeldAbovePriority, QuotaAwareWorkSettings.DefaultShares);
-        Assert.Equal(0.8, oneCopy.BackgroundShareFor(key));
-        var settings = oneCopy with { Replicas = 2 };
-        Assert.Equal(0.4, settings.BackgroundShareFor(key));
+        var settings = new QuotaAwareWorkSettings(true, QuotaAwareWorkSettings.DefaultReleaseAfter, QuotaAwareWorkSettings.DefaultMaximumPark, JobQuotaHold.DefaultHeldAbovePriority, QuotaAwareWorkSettings.DefaultShares) { Replicas = 2 };
+        Assert.Equal(0.8, settings.BackgroundShareFor(key));
         (double Capacity, double TokensPerSecond) bucket = (10, 0.0001);
         await using var sourceA = NpgsqlDataSource.Create(ConnectionString("a"));
         await using var sourceB = NpgsqlDataSource.Create(ConnectionString("b"));
@@ -548,14 +547,14 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var taken = 0;
-            Task[] Background(NpgsqlDataSource source)
+            Task[] Requests(NpgsqlDataSource source, int count, bool background)
             {
                 var lines = new QuotaLines { Settings = settings };
                 var limiter = new PostgresSharedRateLimiter(source);
                 var pressure = new QuotaPressure();
-                return [.. Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+                return [.. Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
                 {
-                    using var scope = JobQuotaScope.Enter(Guid.NewGuid(), background: true);
+                    using var scope = JobQuotaScope.Enter(Guid.NewGuid(), background);
                     try
                     {
                         await SharedRateLimits.WaitAsync(limiter, key, bucket, TimeProvider.System, pressure, giveUp.Token, lines);
@@ -572,23 +571,28 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
                 await Task.Delay(500);
             }
 
-            // Worker A's background requests take its half of the share: four of the ten tokens.
-            var byA = Background(sourceA);
-            await SettleAsync(4);
-            Assert.Equal(4, Volatile.Read(ref taken));
-            // Worker B's take the other half; the two tokens left are the foreground's.
-            var byB = Background(sourceB);
+            // Worker B is idle: worker A's six background requests all find leave in the share (eight of the ten tokens).
+            var byA = Requests(sourceA, 6, background: true);
+            await SettleAsync(6);
+            Assert.Equal(6, Volatile.Read(ref taken));
+            // Both busy: only the share's last two go through, whichever copy asks.
+            byA = [.. byA, .. Requests(sourceA, 4, background: true)];
+            var byB = Requests(sourceB, 4, background: true);
             await SettleAsync(8);
-            giveUp.Cancel();
-            await Task.WhenAll(byA.Concat(byB)).WaitAsync(Wait);
-
             Assert.Equal(8, Volatile.Read(ref taken));
+            // The two tokens left are the foreground's, on either copy; a third request finds the bucket empty.
+            var foreground = Requests(sourceB, 3, background: false);
+            await SettleAsync(10);
+            giveUp.Cancel();
+            await Task.WhenAll(byA.Concat(byB).Concat(foreground)).WaitAsync(Wait);
+
+            Assert.Equal(10, Volatile.Read(ref taken));
         }
         finally
         {
             giveUp.Cancel();
             await using var db = fixture.CreateContext();
-            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_buckets WHERE \"Key\" = {key}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_buckets WHERE \"Key\" IN ({key}, {QuotaAwareWorkSettings.BackgroundKey(key)})");
         }
     }
 

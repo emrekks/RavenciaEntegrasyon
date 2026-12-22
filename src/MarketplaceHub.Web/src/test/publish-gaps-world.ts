@@ -21,17 +21,26 @@ const card = (id: string, code: string, categoryId: string): Card => ({
 })
 
 const options = [requirement(attribute('renk', 'Renk', ['Siyah']), 1, true), requirement(attribute('beden', 'Beden', ['M', 'XL']), 2)]
+// An optional panel attribute whose namesake in the store's categories nobody mapped: a yellow warning, never a gap.
+const sleeve = { ...requirement(attribute('kol', 'Kol Tipi', ['Uzun'], 'ATTRIBUTE'), 4), isRequired: false }
 const material = requirement(attribute('materyal', 'Materyal', ['Pamuk', 'Keten'], 'ATTRIBUTE'), 3)
 
 const fresh = () => ({
   products: { a1: card('a1', 'MZ01', 'bluz'), a2: card('a2', 'MZ01', 'bluz'), b1: card('b1', 'MZ02', 'bluz'), c1: card('c1', 'MZ03', 'gomlek') } as Record<string, Card>,
   material: false,
+  // The products carry Kol Tipi; the store categories where it is mapped.
+  sleeve: false,
+  sleeveMapped: new Set<string>(),
   // "store:panel category" → the store's category; the stores whose XL is mapped.
   mapped: new Map([['ty:bluz', '10'], ['ty:gomlek', '20']]),
   values: new Set<string>(),
   // A panel category whose mapping is refused; models an attribute write leaves, with the reason.
   refuse: null as null | string,
   refusedModels: {} as Record<string, string>,
+  // The stores whose send refuses the brand until it is mapped there (POST /products/publication-readiness).
+  brandUnmapped: new Set<string>(),
+  // The brand mappings a save wrote.
+  brandSaves: [] as Array<Record<string, unknown>>,
   posts: [] as Array<{ path: string; body: Record<string, unknown> }>,
   calls: [] as string[]
 })
@@ -56,16 +65,43 @@ const categories = [
   { externalId: '10', name: 'Kadın Bluz', path: 'Giyim > Kadın Bluz', isActive: true, isLeaf: true }, { externalId: '20', name: 'Gömlek', path: 'Giyim > Gömlek', isActive: true, isLeaf: true }
 ]
 
+export const brandGap = (storeName: string) => ({
+  code: 'BRAND_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'brandMapping', title: 'Marka Eşlemesi', fix: 'BRAND_MAPPING', brandId: 'b', categoryId: null, externalAttributeId: null,
+  message: `${storeName} markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de ${storeName} bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.`
+})
+
+// What the send would answer: every asked card on every asked store.
+function sendAnswers(body: Record<string, unknown>) {
+  const { productIds, connectionIds } = body as { productIds: string[]; connectionIds: string[] }
+  return { items: connectionIds.flatMap(connectionId => productIds.map(productId => world.brandUnmapped.has(connectionId)
+    ? { productId, connectionId, state: 'BLOCKED', gaps: [brandGap('Hepsiburada')] } : { productId, connectionId, state: 'READY', gaps: [] })) }
+}
+
+const brands = [{ externalId: 'rv', name: 'RAVENCIA', isActive: true }, { externalId: 'rl', name: 'Ravelli', isActive: true }]
+
+function respondBrands(path: string, method: string, body: Record<string, unknown>) {
+  if (path === '/catalog/brands/b') return { id: 'b', name: 'Ravencia', isActive: true, version: 1 }
+  if (path.startsWith('/reference-data/brands/')) return { snapshotId: 'brands', fetchedAt: '2026-12-21T00:00:00Z', items: path.endsWith('/search') ? brands : [] }
+  if (path !== '/mappings/brands/b') return undefined
+  if (method !== 'PUT') return null
+  world.brandSaves.push(body)
+  world.brandUnmapped.delete(String(body.connectionId))
+  return { version: 1 }
+}
+
 function respond(original: ApiModule, path: string, init?: RequestInit) {
   const url = new URL(path, 'http://x')
   const method = init?.method ?? 'GET'
   const store = url.searchParams.get('connectionId') ?? ''
   const id = url.pathname.split('/').pop()!
   const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {}
+  if (path === '/products/publication-readiness') return sendAnswers(body)
+  const brandAnswer = respondBrands(url.pathname, method, body)
+  if (brandAnswer !== undefined) return brandAnswer
   world.calls.push(`${method} ${path}`)
   if (method === 'POST') { world.posts.push({ path, body }); return writeAttribute(body) }
-  if (/^\/products\/\w+$/.test(url.pathname)) return world.products[id]
-  if (url.pathname.endsWith('/attribute-requirements')) return world.material ? [...options, material] : options
+  if (/^\/products\/\w+$/.test(url.pathname)) return world.sleeve ? { ...world.products[id], attributes: [...world.products[id].attributes, { attributeId: 'kol', valueId: 'kol-Uzun' }] } : world.products[id]
+  if (url.pathname.endsWith('/attribute-requirements')) return [...options, ...(world.material ? [material] : []), ...(world.sleeve ? [sleeve] : [])]
   if (url.pathname.includes('/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null }
   if (url.pathname.startsWith('/mappings/categories/')) {
     if (method === 'PUT') {
@@ -77,11 +113,14 @@ function respond(original: ApiModule, path: string, init?: RequestInit) {
     return externalId ? { externalId, snapshotId: 'cats', status: 'VERIFIED', version: 1 } : null
   }
   if (url.pathname === '/reference-data/categories') return { snapshotId: 'cats', items: categories }
-  if (/^\/reference-data\/categories\/\w+\/attributes$/.test(url.pathname)) return { snapshotId: 'attrs', items: [{ externalId: 'size', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }] }
-  if (url.pathname === '/mappings/attributes') return [{ localId: 'beden', externalId: 'size', snapshotId: 'attrs', status: 'VERIFIED' }]
-  if (url.pathname.startsWith('/reference-data/') && url.pathname.endsWith('/attribute-values')) return { size: sizes }
+  if (/^\/reference-data\/categories\/\w+\/attributes$/.test(url.pathname)) return { snapshotId: 'attrs', items: [{ externalId: 'size', name: 'Beden', isActive: true, isRequired: true, allowsCustomValue: false }, ...(world.sleeve ? [{ externalId: 'sleeve', name: 'Kol Tipi', isActive: true, isRequired: false, allowsCustomValue: false }] : [])] }
+  if (url.pathname === '/mappings/attributes') return [
+    { localId: 'beden', externalId: 'size', snapshotId: 'attrs', status: 'VERIFIED' },
+    ...(world.sleeveMapped.has(url.searchParams.get('scopeExternalId') ?? '') ? [{ localId: 'kol', externalId: 'sleeve', snapshotId: 'attrs', status: 'VERIFIED' }] : [])
+  ]
+  if (url.pathname.startsWith('/reference-data/') && url.pathname.endsWith('/attribute-values')) return { size: sizes, sleeve: { snapshotId: 'sizes', items: [{ externalId: 'long', name: 'Uzun', isActive: true }] } }
   if (url.pathname.endsWith('/values')) return sizes
-  if (url.pathname === '/mappings/attribute-values/batch') return { size: [mappedSize('beden-M', 's-m'), ...(world.values.has(store) ? [mappedSize('beden-XL', 's-xl')] : [])] }
+  if (url.pathname === '/mappings/attribute-values/batch') return { sleeve: [mappedSize('kol-Uzun', 'long')], size: [mappedSize('beden-M', 's-m'), ...(world.values.has(store) ? [mappedSize('beden-XL', 's-xl')] : [])] }
   if (url.pathname.startsWith('/mappings/attribute-values/') && method === 'PUT') { world.values.add(String(body.connectionId)); return { version: 1 } }
   return []
 }

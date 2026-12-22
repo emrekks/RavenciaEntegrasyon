@@ -1,5 +1,4 @@
 using MarketplaceHub.Api.Common;
-using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using static MarketplaceHub.Api.Common.EndpointHelpers;
 

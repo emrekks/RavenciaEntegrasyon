@@ -2,13 +2,11 @@
 // connection and an order number the panel already holds. The order is listed under Yeniden Gönderimler marked
 // "Elle Eklendi" until "Kargoya Verildi Olarak İşaretle". Panel only: nothing goes to a marketplace.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import type { ManualResendView } from '../../../shared/api/generated/api-types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 
-export type ManualResend = ManualResendView
 export const manualResendsQueryKey = queryKeys.orders('manual-resends')
 
 // What the order number field holds -> the number to send: trimmed, a leading # (as the panel shows it) dropped.

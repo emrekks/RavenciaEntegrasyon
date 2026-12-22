@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MarketplaceHub.Api.Common;
-using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;

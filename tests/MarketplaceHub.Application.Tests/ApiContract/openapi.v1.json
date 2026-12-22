@@ -20716,6 +20716,76 @@
         }
       }
     },
+    "/api/v1/products/publication-readiness": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsPublicationReadiness",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationReadinessView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/products/sale-status": {
       "post": {
         "tags": [
@@ -31692,6 +31762,16 @@
           },
           "message": {
             "type": "string"
+          },
+          "gap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationGap"
+              }
+            ]
           }
         }
       },
@@ -50388,6 +50468,61 @@
           }
         }
       },
+      "PublicationGap": {
+        "required": [
+          "code",
+          "severity",
+          "scope",
+          "field",
+          "title",
+          "message",
+          "fix"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "brandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalAttributeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PublicationLineView": {
         "required": [
           "variantId",
@@ -50421,6 +50556,86 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PublicationReadinessItem": {
+        "required": [
+          "connectionId",
+          "state",
+          "gaps"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationGap"
+            }
+          }
+        }
+      },
+      "PublicationReadinessRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "connectionIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "pricesFromCard": {
+            "type": "boolean",
+            "default": false
+          },
+          "brandId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "PublicationReadinessView": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationReadinessItem"
+            }
           }
         }
       },
@@ -56113,7 +56328,6 @@
         "required": [
           "matchCount",
           "withoutTypeCount",
-          "ambiguousCount",
           "applied",
           "matches"
         ],
@@ -56124,10 +56338,6 @@
             "format": "int32"
           },
           "withoutTypeCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "ambiguousCount": {
             "type": "integer",
             "format": "int32"
           },

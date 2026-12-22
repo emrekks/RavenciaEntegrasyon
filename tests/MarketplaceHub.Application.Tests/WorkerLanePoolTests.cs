@@ -326,25 +326,26 @@ public sealed class WorkerLanePoolTests
             {
                 var (pool, own, borrowed, noticed) = Replay(path);
                 var result = Apply(pool, own, borrowed, noticed, step);
-                var where = $"{string.Join(", ", path)} then {step} = {result}";
+                // Built only for a failure message: joining the whole path on every step was most of the run.
+                string Where() => $"{string.Join(", ", path)} then {step} = {result}";
                 if (step.Kind == StepKind.ClaimOwn && isProtected[step.Lane])
-                    Assert.True(result, $"protected {lanes[step.Lane]} refused its idle own slot: {where}");
+                    if (!result) Assert.Fail($"protected {lanes[step.Lane]} refused its idle own slot: {Where()}");
                 if (step.Kind == StepKind.ClaimBorrow && state.Quiet[step.Lane])
-                    Assert.False(result, $"{lanes[step.Lane]} borrowed although its last poll found nothing: {where}");
+                    if (result) Assert.Fail($"{lanes[step.Lane]} borrowed although its last poll found nothing: {Where()}");
                 if (step.Kind == StepKind.ClaimBorrow && result)
                     for (var lane = 0; lane < 4; lane++)
                         if (lane != step.Lane && pool.Wants(lanes[lane]) && own[lane] < slots[lane])
-                            Assert.True(pool.Running + (slots[lane] - own[lane]) <= total, $"a borrower took the slot {lanes[lane]} wants back: {where}");
-                Assert.True(pool.Running <= total, where);
-                Assert.True(pool.UnprotectedRunning <= pool.UnprotectedCapacity, $"unprotected lanes ran into the protected slots: {where}");
+                            if (pool.Running + (slots[lane] - own[lane]) > total) Assert.Fail($"a borrower took the slot {lanes[lane]} wants back: {Where()}");
+                if (pool.Running > total) Assert.Fail(Where());
+                if (pool.UnprotectedRunning > pool.UnprotectedCapacity) Assert.Fail($"unprotected lanes ran into the protected slots: {Where()}");
                 // Mirror: a lender that wants its slot back gets it when an unprotected or borrowed job ends.
                 if (step.Kind is StepKind.ReleaseBorrow || (step.Kind == StepKind.ReleaseOwn && !isProtected[step.Lane]))
                     for (var lane = 0; lane < 4; lane++)
                         if (!isProtected[lane] && own[lane] < slots[lane] && state.Wanting[lane])
                         {
                             var (probe, probeOwn, probeBorrowed, probeNoticed) = Replay([.. path, step]);
-                            Assert.True(Apply(probe, probeOwn, probeBorrowed, probeNoticed, new PoolStep(StepKind.ClaimOwn, lane)),
-                                $"{lanes[lane]} wanted its slot back and did not get it after {where}");
+                            if (!Apply(probe, probeOwn, probeBorrowed, probeNoticed, new PoolStep(StepKind.ClaimOwn, lane)))
+                                Assert.Fail($"{lanes[lane]} wanted its slot back and did not get it after {Where()}");
                         }
                 var next = new PoolState(own, borrowed, noticed, [.. lanes.Select(pool.Wants)], [.. lanes.Select(pool.IsQuiet)]);
                 if (seen.Add(next.Key)) queue.Enqueue((next, [.. path, step]));

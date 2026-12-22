@@ -12,7 +12,6 @@ public static class FilterContract
     private static readonly Dictionary<string, string> Period = new(StringComparer.Ordinal) { ["from"] = "dateFrom", ["to"] = "dateTo" };
     private static readonly Dictionary<string, string> PeriodAndPlatforms = new(StringComparer.Ordinal) { ["from"] = "dateFrom", ["to"] = "dateTo", ["platformCodes"] = "platforms" };
     private static readonly Dictionary<string, string> Platform = new(StringComparer.Ordinal) { ["platform"] = "platforms" };
-    private static readonly Dictionary<string, string> Since = new(StringComparer.Ordinal) { ["since"] = "dateFrom" };
     // Round 9: the lists that took platform next to platforms (the codes of both are read together) keep platform deprecated.
     private static readonly Dictionary<string, string> SinceAndPlatform = new(StringComparer.Ordinal) { ["since"] = "dateFrom", ["platform"] = "platforms" };
     private static readonly Dictionary<string, string> PeriodAndPlatform = new(StringComparer.Ordinal) { ["from"] = "dateFrom", ["to"] = "dateTo", ["platform"] = "platforms" };

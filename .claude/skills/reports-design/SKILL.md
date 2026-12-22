@@ -53,7 +53,7 @@ asked for, in their words where it matters.
 4. Audit the layout: run the contents of `audit.js` in the page (javascript tool), then read `window.__reportsAudit`
    about two minutes later. It loads every tab at 1000, 1280 and 1800px (other widths: set
    `window.__reportsAuditWidths` first, e.g. `[1000, 1100, 1200, 1280, 1366, 1440, 375]`) and lists cards of unequal
-   height in a row, gaps other than 20px and figures cut off (CLIP: a metric value, its second line or a strip figure
+   height in a row, gaps other than 20px and figures cut off (CLIP: a strip, overview or period figure
    wider than its box; 7 Nov 2026 the owner saw "₺19.50…" at ~300px card width); an empty list means none. A value is
    never cut: the label gives way (ellipsis), the second line wraps.
 5. Look at each changed tab yourself (screenshot at 1320px and phone width, no horizontal scroll). A hidden browser

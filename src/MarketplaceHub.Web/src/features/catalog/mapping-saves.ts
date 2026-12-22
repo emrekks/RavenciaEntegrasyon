@@ -25,3 +25,10 @@ export async function saveAttributeValueMapping({ connectionId, scope, snapshotI
     body: JSON.stringify({ connectionId, snapshotId, scopeExternalId: scope, externalId, status: 'VERIFIED', updateTemplate: true })
   })
 }
+
+// The panel brand's counterpart on a store that takes a brand id (Trendyol, Pazarama), as Eşleştirmeler › Marka Eşleme saves it:
+// `externalName` is the name the user saw, so the server refuses the save when the store's list changed it since.
+export async function saveBrandMapping({ connectionId, brandId, snapshotId, externalId, externalName }: { connectionId: string; brandId: string; snapshotId: string; externalId: string; externalName: string }) {
+  const current = await hubApi<ApiAnswer<'getMappingsBrandsByLocalId'>>(`/mappings/brands/${brandId}?connectionId=${encodeURIComponent(connectionId)}`)
+  await hubApi(`/mappings/brands/${brandId}`, { method: 'PUT', headers: ifMatch(current), body: JSON.stringify({ connectionId, snapshotId, externalId, externalName, status: 'VERIFIED' }) })
+}

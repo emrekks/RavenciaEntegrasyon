@@ -1,4 +1,3 @@
-using System.Net.Http;
 using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Http;

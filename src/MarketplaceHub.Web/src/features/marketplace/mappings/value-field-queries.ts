@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
@@ -32,6 +33,15 @@ export function valueMappingsQuery<T>(connectionId: string, valueScope: string) 
     retry: false,
     staleTime: valueMappingStaleTime
   }
+}
+
+// The marketplace values the store already uses for one field, in every category ("*/{field}"): read only when a name is
+// listed more than once and this decides which one is taken (planWithStoreUsage), so always fresh.
+export function usedValueIdsQuery(connectionId: string, externalAttributeId: string) {
+  return { ...valueMappingsQuery<ApiAnswer<'getMappingsAttributeValues'>>(connectionId, `*/${externalAttributeId}`), staleTime: 0 }
+}
+export async function readUsedValueIds(client: QueryClient, connectionId: string, externalAttributeId: string): Promise<ReadonlySet<string>> {
+  return new Set((await client.fetchQuery(usedValueIdsQuery(connectionId, externalAttributeId))).map(item => item.externalId))
 }
 
 // Which panel values are mapped in each field of a category (by the field's marketplace id), in one read: the field
