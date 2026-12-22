@@ -1440,8 +1440,9 @@ Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face 
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
 `PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır;
 kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewController.swift` › `matchScrollView`).
-Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışına dokununca, onay tuşuyla ya da sayfa klavyenin üstüne doğru
-aşağı çekilince kapanır. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
+Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışında boş bir yere dokununca ya da sayfa
+(açık pencerede pencerenin içi) klavyenin üstüne doğru aşağı çekilince kapanır; çekmek yalnız içeriği kayacak kadar uzun yerde işler. Fiyat,
+stok ve desi gibi rakam alanlarının klavyesinde onay tuşu yoktur, orada bu iki yol geçerlidir. Alanın etiketine dokunmak klavyeyi kapatmaz. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
 
 **Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulama parola alanını ne okur ne doldurur.
 Giriş kabul edilince panel e-postayı ve parolayı bir kez uygulamaya verir (`save-password.ts` › `offerPasswordToPhone`), uygulama da

@@ -27,6 +27,7 @@ final class RavenciaViewController: CAPBridgeViewController {
         guard let bridge, let webView else { return }
         // In place of the bar's done button, beside a tap outside the field: dragging the page down over the keyboard closes it.
         webView.scrollView.keyboardDismissMode = .interactive
+        NotificationCenter.default.addObserver(self, selector: #selector(letInnerScrollersCloseTheKeyboard), name: UIResponder.keyboardWillShowNotification, object: nil)
         bridge.registerPluginInstance(RavenciaShellPlugin())
         PushTaps.shared.router = bridge.notificationRouter
 
@@ -47,6 +48,16 @@ final class RavenciaViewController: CAPBridgeViewController {
             scripts.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
         #endif
+    }
+
+    /// The same drag inside the panel's own windows and lists: WebKit gives each scrolling part of the page a scroll view inside the main
+    /// one. Looked up as the keyboard comes, because a window's scroll view exists only while it is open.
+    @objc private func letInnerScrollersCloseTheKeyboard() {
+        var views: [UIView] = webView?.scrollView.subviews ?? []
+        while let view = views.popLast() {
+            (view as? UIScrollView)?.keyboardDismissMode = .interactive
+            views += view.subviews
+        }
     }
 
     /// The panel's pages keep their content below the clock themselves (env(safe-area-inset-top)); only the sign-in page does not.
