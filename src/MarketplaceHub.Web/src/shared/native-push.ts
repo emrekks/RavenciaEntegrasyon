@@ -1,34 +1,25 @@
 import type { ApiAnswer } from './api/api-answer'
 import { ApiRequestError, hubApi, hubPoll } from './api/client'
-import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
 import { nativeCall, nativeHas, nativeListen } from './native-app'
+import { confirmDeviceToken, forgetDeviceToken, forgetPushDevice, keepDeviceToken, pushDeviceToken, pushTurnedOn, registrationGuard } from './native-push-device'
 
 // Phone notifications of the iOS app: @capacitor/push-notifications (permission, APNs token, taps) and the shell's own
 // RavenciaShell (badge, the tap that launched the app, the APNs environment). In a browser nothing here has an effect.
-// iOS is asked for permission only by enablePush, which only a tap in Ayarlar calls.
+// iOS is asked for permission only by enablePush, which only a tap in Ayarlar calls. Loaded in the app only (withPush in
+// native-push-device.ts) and with the settings page, so a browser's first load does not carry it.
 
 export type PushPermission = 'unavailable' | 'ask' | 'granted' | 'denied'
 
 /** Mirrors the server's PushDeviceRequest (PushContracts.cs), the body of PUT push/device and POST push/device/remove. */
 type PushDeviceRequest = { token: string; environment: string }
 
-/** This phone's APNs token, kept while its notifications are on. Personal: sign-out removes it (storage-scope.ts). */
-const deviceTokenKey = 'rv-push-device'
 const registrationTimeoutMs = 15_000
-const registrationFailedMessage = 'Bu telefon bildirimlere kaydedilemedi. Yeniden deneyin.'
 /** The tap that launched the app may come twice, from the plugin's event and from takeLaunchPush. */
 const sameTapMs = 5_000
 
-// Counts every turning off: a registration still waiting for iOS then must not bring the phone back.
-let turnedOffCount = 0
-
-/** This phone's token when its notifications are on; null in a browser. */
-export function pushDeviceToken(): string | null {
-  return nativeHas('push') ? readStoredItem(deviceTokenKey) : null
-}
-
-export function pushTurnedOn(): boolean {
-  return pushDeviceToken() !== null
+/** iOS gave no token. Its own reason is English, so the panel says it in its own words. */
+export class PushRegistrationError extends Error {
+  constructor() { super('Bu telefon bildirimlere kaydedilemedi. Yeniden deneyin.') }
 }
 
 const permissionOf = ({ receive }: { receive: string }): PushPermission => receive === 'granted' || receive === 'denied' ? receive : 'ask'
@@ -45,7 +36,7 @@ export async function enablePush(): Promise<PushPermission> {
   if (permission !== 'granted') return permission
   try { await registerPhone() } catch (reason) {
     // Refused: the phone is not registered. After any other failure it may be, so sign-out must still name it.
-    if (reason instanceof ApiRequestError && reason.status >= 400 && reason.status < 500) removeStoredItem(deviceTokenKey)
+    if (reason instanceof ApiRequestError && reason.status >= 400 && reason.status < 500) forgetDeviceToken()
     throw reason
   }
   return 'granted'
@@ -59,29 +50,20 @@ export async function disablePush(): Promise<void> {
   forgetPushDevice()
 }
 
-/** Turns this phone off without the server (sign-out names the token in its own request). Nothing is waited for: the calls reach the shell at once. */
-export function forgetPushDevice(): void {
-  if (!nativeHas('push')) return
-  turnedOffCount += 1
-  removeStoredItem(deviceTokenKey)
-  const ignore = () => undefined
-  nativeCall('PushNotifications', 'unregister').catch(ignore)
-  nativeCall('RavenciaShell', 'setBadge', { count: 0 }).catch(ignore)
-}
-
-/** Registers a phone that was turned on again: its token may have changed, and another person may be signed in now. */
+/** Registers again a phone with a kept token: the token may have changed, another person may be signed in now, or the last answer was lost. */
 export async function refreshPush(): Promise<void> {
-  if (pushTurnedOn() && await pushPermission() === 'granted') await registerPhone()
+  if (pushDeviceToken() && await pushPermission() === 'granted') await registerPhone()
 }
 
 async function registerPhone() {
-  const turnedOffBefore = turnedOffCount
+  const stillWanted = registrationGuard()
   const token = await apnsToken()
   const environment = await pushEnvironment()
-  if (turnedOffCount !== turnedOffBefore) return
+  if (!stillWanted()) return
   // Kept before the request: if its answer is lost, sign-out can still remove the phone.
-  writeStoredItem(deviceTokenKey, token)
+  keepDeviceToken(token)
   await hubApi('/notifications/push/device', { method: 'PUT', body: JSON.stringify({ token, environment } satisfies PushDeviceRequest) })
+  if (stillWanted()) confirmDeviceToken(token)
 }
 
 async function pushEnvironment() {
@@ -90,7 +72,7 @@ async function pushEnvironment() {
 
 /** The token iOS gives this phone. register() itself answers at once; the token or the failure comes as an event. */
 async function apnsToken(): Promise<string> {
-  const failed = () => new Error(registrationFailedMessage)
+  const failed = () => new PushRegistrationError()
   let timer: number | undefined
   const listening: Array<Promise<() => void>> = []
   try {
@@ -132,7 +114,7 @@ export function keepPushCurrent(): () => void {
 
 /** The panel page a notification names, or null for anything else (another site, a server address, not a path). */
 export function pushHref(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 500 || !value.startsWith('/') || /[\p{Cc}\\]/u.test(value)) return null
+  if (typeof value !== 'string' || value.length > 500 || !/^\/(?!\/)/.test(value) || /[\p{Cc}\\]/u.test(value)) return null
   const { origin, pathname, search, hash } = new URL(value, window.location.origin)
   // Read after the address is resolved: "/x/../api" and "/.//host" are caught too.
   if (origin !== window.location.origin || pathname.startsWith('//') || /^\/api(?:\/|$)/i.test(pathname)) return null

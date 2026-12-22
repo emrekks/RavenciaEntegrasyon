@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { hubApi } from '../../../shared/api'
+import { ApiRequestError, hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { FieldHelp, LoadingState, Modal } from '../../../shared/components'
 import { isNativeApp } from '../../../shared/native-app'
-import { disablePush, enablePush, pushPermission, pushTurnedOn, type PushPermission } from '../../../shared/native-push'
+import { disablePush, enablePush, pushPermission, PushRegistrationError, type PushPermission } from '../../../shared/native-push'
+import { pushTurnedOn } from '../../../shared/native-push-device'
 import { SettingsGlyph, SettingsIcon, SettingsPaneHead, SettingsSwitch } from '../settings-ui'
 
 // Mirrors the server's PushKindView, PushSettingsView and PushApnsRequest (PushContracts.cs).
@@ -13,7 +14,8 @@ type PushKindView = { kind: string; label: string; enabled: boolean }
 type PushSettingsView = { configured: boolean; deviceCount: number; kinds: PushKindView[]; apnsKeyId?: string | null }
 type PushApnsRequest = { keyId: string; teamId: string; privateKey: string }
 
-const messageOf = (reason: unknown, fallback: string) => reason instanceof Error && reason.message ? reason.message : fallback
+/** The server's sentence or the panel's own; a dropped connection or the phone says why in English, so the fallback stands in. */
+const messageOf = (reason: unknown, fallback: string) => (reason instanceof ApiRequestError || reason instanceof PushRegistrationError) && reason.message ? reason.message : fallback
 const Failure = ({ message }: { message: string }) => message ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{message}</span> : null
 
 // Ayarlar › Güvenlik ve Oturumlar › Telefon Bildirimleri, for every role: this phone (in the iOS app only), which kinds
@@ -142,7 +144,7 @@ function ApnsKeyBlock({ settings }: { settings: PushSettingsView }) {
     </div> : <form className="ss-pair" onSubmit={event => void save(event)}>
       <label className="ss-fld"><small>Key ID</small><input className="ss-in" autoComplete="off" spellCheck={false} maxLength={20} value={keyId} onChange={event => setKeyId(event.target.value)} /></label>
       <label className="ss-fld"><small>Team ID</small><input className="ss-in" autoComplete="off" spellCheck={false} maxLength={20} value={teamId} onChange={event => setTeamId(event.target.value)} /></label>
-      <label className="ss-fld"><small>.p8 Dosyası</small><input className="ss-in" type="file" accept=".p8" onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
+      <label className="ss-fld"><small>.p8 Dosyası</small><input className="ss-in ss-push-file" type="file" accept=".p8" onChange={event => setFile(event.target.files?.[0] ?? null)} /></label>
       <div className="ss-alert-row"><button type="submit" className="ss-btn is-primary" disabled={!complete || busy}><SettingsIcon name="save" />{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </form>}
     <Failure message={error} />

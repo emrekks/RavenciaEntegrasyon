@@ -19,7 +19,7 @@ import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snaps
 import { hasSessionHint } from './shared/boot'
 import { preloadRoute } from './app/route-components'
 import { installNativeLinkHandling } from './shared/native-windows'
-import { installPushNavigation } from './shared/native-push'
+import { withPush } from './shared/native-push-device'
 
 // A load of an address while this browser holds a session: that screen's code is asked for at once, alongside the sign-in
 // check and the page's reads that index.html's boot script already sent (shared/boot.ts), so the shell and the page come
@@ -64,5 +64,6 @@ persistQuerySnapshot(queryClient)
 // they have unsaved edits (useBlocker).
 const router = createBrowserRouter([{ path: '*', element: <ErrorBoundary title="Panel Açılamadı"><App /></ErrorBoundary> }])
 installNativeLinkHandling(path => void router.navigate(path))
-installPushNavigation(path => void router.navigate(path))
+// The shell keeps a tap until this listens for it, so the code may load after the first screen.
+withPush(push => push.installPushNavigation(path => void router.navigate(path)))
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>)

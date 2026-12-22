@@ -41,7 +41,7 @@ import { startNotificationCenterSink } from '../shared/notification-center'
 import { orderNavigationCount, pendingOrdersQuery } from '../shared/order-navigation-count'
 import { scopedStorageKey, setStorageScope } from '../shared/storage-scope'
 import { signOut } from '../shared/sign-out'
-import { keepPushCurrent } from '../shared/native-push'
+import { withPush } from '../shared/native-push-device'
 import { clearQuerySnapshot, confirmQuerySnapshotScope, leaveForAnotherAccount } from '../shared/query-snapshot'
 import { questionWaitingSummaryPath } from './questionNavigationSummary'
 import { ShellSkeleton, sidebarPinnedSetting } from './PageSkeleton'
@@ -110,7 +110,7 @@ function Shell({ me }: { me: Me }) {
   // read-only role only reads, so its bell stays in this browser.
   useEffect(() => me.role?.toUpperCase() === 'READONLY' ? undefined : startNotificationCenterSink(), [me.tenantId, me.id, me.role])
   // The iOS app: this phone's notifications and the badge on its icon follow the signed-in person (shared/native-push.ts).
-  useEffect(() => keepPushCurrent(), [me.tenantId, me.id])
+  useEffect(() => withPush(push => push.keepPushCurrent()), [me.tenantId, me.id])
   // Invitations of other workspaces (API-GUVENLIK-6), read when the workspace opens. "Sonra Karar Ver" hides the window in
   // this tab until sign-out (sessionStorage, cleared by clearPersonalStorage); a new tab or a new sign-in asks again.
   const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), staleTime: Infinity, refetchOnWindowFocus: false, retry: false })

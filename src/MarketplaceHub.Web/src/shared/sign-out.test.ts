@@ -2,7 +2,7 @@
 // Node: jsdom's window.location.replace can be neither replaced nor watched. The page's globals are stubbed below.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakePushShell, pushToken } from '../test/push-shell'
-import { enablePush } from './native-push'
+import { enablePush, refreshPush } from './native-push'
 import { querySnapshotKey } from './query-snapshot'
 import { signOut } from './sign-out'
 
@@ -86,6 +86,26 @@ describe('signOut in the app', () => {
     answerLogout = async () => { throw new TypeError('network') }
     await left()
     expect(shell.unregister).toHaveBeenCalledOnce()
+    expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+  })
+  it.each(['before', 'during'])('a registration that started %s the request and ends while it waits sends no PUT', async started => {
+    const shell = fakePushShell()
+    await enablePush()
+    const puts = () => requests.filter(request => request.url.endsWith('/push/device')).length
+    const putsBefore = puts()
+    shell.register.mockImplementation(async () => undefined)
+    let answer = () => undefined as void
+    answerLogout = () => new Promise(resolve => { answer = () => resolve(new Response(null, { status: 204 })) })
+    let refreshing = started === 'before' ? refreshPush() : undefined
+    const leaving = signOut()
+    await vi.waitFor(() => expect(logouts()).toHaveLength(1))
+    refreshing ??= refreshPush()
+    await vi.waitFor(() => expect(shell.register).toHaveBeenCalledTimes(2))
+    shell.emit('registration', { value: pushToken })
+    await refreshing
+    expect(puts()).toBe(putsBefore)
+    answer()
+    await leaving
     expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
   })
   it('leaves even when the shell never answers', async () => {

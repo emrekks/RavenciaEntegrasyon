@@ -5,7 +5,9 @@ import { ApiRequestError } from './api/client'
 const hubApi = vi.hoisted(() => vi.fn(async (_path: string, _init?: RequestInit): Promise<unknown> => undefined))
 vi.mock('./api/client', async importOriginal => ({ ...(await importOriginal<typeof import('./api/client')>()), hubApi, hubPoll: hubApi }))
 
-import { disablePush, enablePush, installPushNavigation, keepPushCurrent, pushHref, pushPermission, pushTurnedOn, refreshPush } from './native-push'
+import { pushDeviceToken, pushTurnedOn, withPush } from './native-push-device'
+import { setStorageScope } from './storage-scope'
+import { disablePush, enablePush, installPushNavigation, keepPushCurrent, pushHref, pushPermission, refreshPush } from './native-push'
 
 const sent = () => hubApi.mock.calls.map(([path, init]) => [init?.method ?? 'GET', path, init?.body ? JSON.parse(init.body as string) : null])
 const device = { token: pushToken, environment: 'PRODUCTION' }
@@ -13,7 +15,7 @@ const registered = ['PUT', '/notifications/push/device', device]
 const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await Promise.resolve() }
 
 beforeEach(() => { hubApi.mockReset().mockResolvedValue(undefined) })
-afterEach(() => { localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { setStorageScope(null, null); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('turning the phone on and off', () => {
   it('is unavailable in a browser and calls nothing there', async () => {
@@ -64,15 +66,36 @@ describe('turning the phone on and off', () => {
     expect(outcome).toHaveBeenCalledOnce()
     expect(shell.listening('registration')).toBe(0)
   })
-  it('stays off when the server refuses the phone, and keeps the token for sign-out when no answer came', async () => {
+  it('stays off when the server refuses the phone, and forgets its token', async () => {
     fakePushShell()
     hubApi.mockRejectedValueOnce(new ApiRequestError('Geçersiz telefon.', 400))
     await expect(enablePush()).rejects.toThrow('Geçersiz telefon.')
     expect(pushTurnedOn()).toBe(false)
-    // The phone may be registered: sign-out must still name it.
-    hubApi.mockRejectedValueOnce(new TypeError('network'))
-    await expect(enablePush()).rejects.toThrow()
+    expect(pushDeviceToken()).toBeNull()
+  })
+  it.each([['no answer', new TypeError('network')], ['a server error', new ApiRequestError('Sunucu hatası.', 503)]])('stays off after %s, keeps the token for sign-out, and the next start confirms it', async (_what, failure) => {
+    fakePushShell()
+    hubApi.mockRejectedValueOnce(failure)
+    await expect(enablePush()).rejects.toBe(failure)
+    expect(pushTurnedOn()).toBe(false)
+    // The server may have the phone all the same: sign-out must name it.
+    expect(pushDeviceToken()).toBe(pushToken)
+    await refreshPush()
     expect(pushTurnedOn()).toBe(true)
+  })
+  it('a failed refresh leaves a confirmed phone on, but not for a new token or another person', async () => {
+    const shell = fakePushShell()
+    setStorageScope('t1', 'u1')
+    await enablePush()
+    hubApi.mockRejectedValue(new TypeError('network'))
+    await expect(refreshPush()).rejects.toThrow()
+    expect(pushTurnedOn()).toBe(true)
+    setStorageScope('t1', 'u2')
+    expect(pushTurnedOn()).toBe(false)
+    setStorageScope('t1', 'u1')
+    shell.register.mockImplementationOnce(async () => shell.emit('registration', { value: 'CD'.repeat(32) }))
+    await expect(refreshPush()).rejects.toThrow()
+    expect(pushTurnedOn()).toBe(false)
   })
   it('disablePush removes the phone, unregisters it and clears the badge', async () => {
     const shell = fakePushShell()
@@ -160,7 +183,7 @@ describe('the page of a tapped notification', () => {
   const tap = (href: unknown) => ({ actionId: 'tap', notification: { data: { href } } })
 
   it('opens only same-origin panel paths', async () => {
-    const refused = ['https://x', '//x', '/\\x', '/api/v1/orders', '/api', '/x/../api/v1/orders', '/..//x', '/.//x', '/a\nb', '/\t/x', '', 'orders', 7, null, undefined, `/${'a'.repeat(500)}`]
+    const refused = ['https://x', '//', '///', '//[', '//x:99999', '//x', '/\\x', '/api/v1/orders', '/api', '/x/../api/v1/orders', '/..//x', '/.//x', '/a\nb', '/\t/x', '', 'orders', 7, null, undefined, `/${'a'.repeat(500)}`]
     for (const value of refused) expect(pushHref(value), String(value)).toBeNull()
     for (const value of ['/orders?status=NEW&page=1#son', '/', '/apis', '/jobs?tab=problems']) expect(pushHref(value)).toBe(value)
 
@@ -211,5 +234,25 @@ describe('the page of a tapped notification', () => {
     const navigate = vi.fn()
     installPushNavigation(navigate)()
     expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('withPush', () => {
+  it('starts in the app and stops what it started', async () => {
+    fakePushShell()
+    const stop = vi.fn(), start = vi.fn(() => stop)
+    const end = withPush(start)
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    end()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+  it('starts nothing in a browser, or when it was stopped before the code arrived', async () => {
+    const start = vi.fn(() => () => undefined)
+    withPush(start)
+    fakePushShell()
+    withPush(start)()
+    await import('./native-push')
+    await settle()
+    expect(start).not.toHaveBeenCalled()
   })
 })

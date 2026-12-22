@@ -1,5 +1,5 @@
 import { api } from './api/client'
-import { forgetPushDevice, pushDeviceToken } from './native-push'
+import { forgetPushDevice, pushDeviceToken, stopPushRegistration } from './native-push-device'
 import { clearQuerySnapshot } from './query-snapshot'
 import { clearPersonalStorage } from './storage-scope'
 
@@ -10,6 +10,7 @@ import { clearPersonalStorage } from './storage-scope'
  */
 export async function signOut(): Promise<void> {
   const deviceToken = pushDeviceToken()
+  stopPushRegistration()
   // Mirrors the server's optional LogoutRequest (PushContracts.cs); without a phone the request has no body.
   const phone = deviceToken ? { body: JSON.stringify({ deviceToken }) } : {}
   try { await api('/logout', { method: 'POST', ...phone }) } catch { /* the redirect below leaves anyway */ } finally {

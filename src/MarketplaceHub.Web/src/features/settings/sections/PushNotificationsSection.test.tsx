@@ -128,6 +128,20 @@ describe('this phone', () => {
     await waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Bu telefon bildirimlere kaydedilemedi.'))
     expect(button(host, 'Bildirimleri Aç')!.disabled).toBe(false)
   })
+  it.each([['Load failed', new TypeError('Load failed'), 'Bildirimler açılamadı.'], ['a server error', new ApiRequestError('Sunucu yanıt vermiyor.', 503), 'Sunucu yanıt vermiyor.']])('after %s the phone is not shown as on, and can be tried again', async (_what, failure, message) => {
+    fakePushShell()
+    const host = await open()
+    server.onWrite = async () => { throw failure }
+    click(button(host, 'Bildirimleri Aç')!)
+    await waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe(message))
+    expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Kapalı')
+    expect(host.textContent).not.toContain('Seçtiğiniz bildirimler bu telefona gelir.')
+    expect(button(host, 'Bildirimleri Kapat')).toBeUndefined()
+    click(button(host, 'Bildirimleri Aç')!)
+    await waitFor(() => button(host, 'Bildirimleri Kapat'))
+    expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Açık')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+  })
   it('asks for an app update in a build without phone notifications', async () => {
     vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
     const host = await open()
