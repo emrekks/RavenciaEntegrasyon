@@ -54,4 +54,22 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
     act(() => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     expect(onChange).toHaveBeenCalledWith('2xl')
   })
+
+  // Live, 22 Dec 2026: the first open started at the top of the list, the chosen value out of view; only the second scrolled.
+  it('scrolls to the chosen value on the first open and on the next one', () => {
+    const scrolled: Array<string | null> = []
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.textContent) }
+    try {
+      const { host } = render(<ValuePicker value="3" options={options} label="Değer" onChange={() => undefined} />)
+      const trigger = host.querySelector<HTMLElement>('.vp-trigger')!
+      click(trigger)
+      expect(document.querySelector('[aria-selected="true"]')!.textContent).toBe('Kadın Bluz')
+      expect(scrolled).toEqual(['Kadın Bluz'])
+      click(trigger)
+      expect(document.querySelector('.vp-menu')).toBeNull()
+      click(trigger)
+      expect(scrolled).toEqual(['Kadın Bluz', 'Kadın Bluz'])
+    } finally { Element.prototype.scrollIntoView = before }
+  })
 })

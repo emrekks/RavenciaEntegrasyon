@@ -117,7 +117,10 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   }, [open])
   // Escape closes only the list (the hook catches it first), so the mapping window around it stays open.
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
-  useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }) }, [active, open])
+  // The list is drawn one render after opening, once its place is measured: on the first open there is nothing to scroll to
+  // before that.
+  const placed = box !== null
+  useEffect(() => { menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' }) }, [active, open, placed])
 
   // The pointer rests on the chosen value (or the first row); nothing is chosen by opening.
   function openMenu() { setQuery(''); setActive(suggest ? 0 : Math.max(0, alphabetical(options).findIndex(option => option.value === value))); setOpen(true); onOpen?.() }
