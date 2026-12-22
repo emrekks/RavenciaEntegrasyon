@@ -350,7 +350,6 @@ export function OrdersPage() {
       }))
       moveOrderAcrossStatusCaches(client, item, updatedShipment)
       setSelectedIds(current => current.filter(id => id !== item.id))
-      await client.refetchQueries({ queryKey: queryKeys.orders('summary'), type: 'active' })
       await client.refetchQueries({ queryKey: queryKeys.orders(), type: 'active' })
       showBulkNotice(`Sipariş ${displayOrderNumber(item.orderNumber)} anlık olarak işleme alındı ve panelde güncellendi.`, 'success', { ...orderNotificationContext(item), title: 'Sipariş İşleme Alındı', operation: 'Siparişi işleme alma' })
     } catch (error) {

@@ -224,7 +224,6 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
       setResult(value)
       onFeedback(`${value.updatedOrders} Shopify siparişi ve ${value.updatedLines} ürün satırı CSV dışa aktarımından güncellendi.`, value.unmatchedOrders || value.issues.length ? 'info' : 'success')
       await client.invalidateQueries({ queryKey: queryKeys.orders() })
-      await client.invalidateQueries({ queryKey: queryKeys.orders('summary') })
     },
     onError: reason => onFeedback(reason instanceof Error ? reason.message : 'Shopify CSV aktarımı tamamlanamadı.', 'error')
   })
