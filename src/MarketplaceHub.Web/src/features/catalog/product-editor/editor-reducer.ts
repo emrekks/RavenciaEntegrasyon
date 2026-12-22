@@ -124,6 +124,10 @@ export type EditorState = {
   baseline: DirtyFields | null
   // Raised to take a new baseline from the form as the next render shows it (after the updates queued with it).
   baselineRequest: number
+  // The request the baseline was last taken for: behind baselineRequest, the form was filled again and still differs from it.
+  baselineTaken: number
+  // The opened card's data are all in the form once (openingDone): until then what differs is the filling, not an edit.
+  opened: boolean
   // Raised when a seeded Web Color should become the baseline's own, after the render that holds it.
   webColorBaselineRequest: number
 }
@@ -133,11 +137,12 @@ export type SetFieldAction = { [K in keyof EditorFields]: { type: 'setField'; fi
 export type EditorAction =
   | SetFieldAction
   | { type: 'requestBaseline' }
-  | { type: 'takeBaseline'; baseline: DirtyFields }
+  | { type: 'takeBaseline'; baseline: DirtyFields; request?: number }
+  | { type: 'openingDone' }
   | { type: 'adjustBaseline'; adjust: (baseline: DirtyFields) => DirtyFields }
   | { type: 'requestWebColorBaseline' }
 
-export const initialEditorState = (): EditorState => ({ fields: initialEditorFields(), baseline: null, baselineRequest: 0, webColorBaselineRequest: 0 })
+export const initialEditorState = (): EditorState => ({ fields: initialEditorFields(), baseline: null, baselineRequest: 0, baselineTaken: 0, opened: false, webColorBaselineRequest: 0 })
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
@@ -148,7 +153,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return Object.is(next, current) ? state : { ...state, fields: { ...state.fields, [action.field]: next } }
     }
     case 'requestBaseline': return { ...state, baselineRequest: state.baselineRequest + 1 }
-    case 'takeBaseline': return { ...state, baseline: action.baseline }
+    case 'takeBaseline': return { ...state, baseline: action.baseline, baselineTaken: action.request ?? state.baselineRequest }
+    // Asked after every fill; a baseline still asked for means another fill is on its way.
+    case 'openingDone': return state.opened || state.baseline == null || state.baselineTaken !== state.baselineRequest ? state : { ...state, opened: true }
     // No baseline yet: nothing to move.
     case 'adjustBaseline': return state.baseline == null ? state : { ...state, baseline: action.adjust(state.baseline) }
     case 'requestWebColorBaseline': return { ...state, webColorBaselineRequest: state.webColorBaselineRequest + 1 }
