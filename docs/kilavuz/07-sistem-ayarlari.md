@@ -35,6 +35,10 @@ Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemp
 zorunluluğu ayarı varsayılan **kapalı** (`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). (canlı: tek kullanıcı, Sahip; TOTP kurulumu
 tamamlanmamış.)
 
+**Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
+arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
+panel oturumunun kuralları değişmez.
+
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
 onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)

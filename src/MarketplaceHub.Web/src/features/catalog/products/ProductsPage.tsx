@@ -10,7 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { hubApi, hubPoll, loadAllPages } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { useToastStack } from '../../../shared/components/toast-stack-context'
-import { CardBackgroundIcon, StickyActionBar, TitleHint, useDockHost, useConfirmDialog, SearchInput } from '../../../shared/components'
+import { CardBackgroundIcon, StickyActionBar, TitleHint, useDockHost, useConfirmDialog } from '../../../shared/components'
 import { CountUp } from '../../../shared/components/CountUp'
 import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
@@ -71,6 +71,7 @@ import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import { useMetricSource } from '../../marketplace/use-metric-source'
 import { ImageLightboxModal, LightboxImage, MarketplaceConnection, Product, Variant, isProductPublicationConnection } from '../shared'
 import { ProductRowTags } from './ProductRowTags'
+import { ProductSearchField } from './ProductSearchField'
 import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField'
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
@@ -724,7 +725,7 @@ export function ProductsPage() {
     <div className="rr-fshell">
       <ViewTabsWithMore className="product-status-tabs" ariaLabel="Ürün durumları" value={status || 'ALL'} onChange={value => setStatus(value === 'ALL' ? '' : value)} items={productStatusTabs.map(([value, label, icon]) => ({ value: value || 'ALL', label: viewTabLabel(icon, label), count: tabCount(value) }))} />
       <RrFilterCard active={[Boolean(platform), Boolean(stock), Boolean(tags), Boolean(catalogSort)].filter(Boolean).length}><div className="rr-filters rr-has-sort">
-        <label className="rr-fld rr-search"><small>Ürün Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><SearchInput className="rr-in" style={{ paddingLeft: 34 }} aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod ara" value={search} onChange={event => setSearch(event.target.value)} onSearch={text => setSearchFilter(text.trim())} /></span></label>
+        <ProductSearchField value={search} onChange={setSearch} onSearch={text => setSearchFilter(text.trim())} />
         <div className="rr-fld"><small>Stok Durumu</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{productStockOptions.find(option => option.value === (stock || 'ALL'))?.label}</span><RrIcon name="chev" /></button>}>{columnPop('Stok Durumu', productStockOptions, stock, setStock)}</RrAnchor></div>
         <ProductTagFilterField value={tags} onChange={setTags} />
         <div className="rr-fld"><small>Sıralama</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} onClick={toggle}><span>{sortOptions.find(option => option[0] === sortValue)?.[1]}</span><RrIcon name="chev" /></button>}>{close => <div className="rr-pop" role="listbox">{sortOptions.map(([value, label]) => { const on = value === sortValue; return <button key={value} type="button" className={`rr-opt${on ? ' rr-on' : ''}`} role="radio" aria-checked={on} onClick={() => { setSortValue(value); close() }}><span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{label}</span></button> })}</div>}</RrAnchor></div>

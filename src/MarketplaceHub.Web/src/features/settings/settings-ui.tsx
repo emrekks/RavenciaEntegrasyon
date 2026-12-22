@@ -179,13 +179,13 @@ export function SettingsBar({ title, copy, hint, dirty = false, children }: { ti
   </>
 }
 
-export function SettingsSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function SettingsSwitch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return <div className="ss-swfld">
     <b>{label}</b>
     <label className={
       `ss-swl${checked ? ' is-on' : ''}`
     }>
-      <input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} />
+      <input type="checkbox" role="switch" className="ss-sw" aria-label={label} checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
       <span>{checked ? 'Açık' : 'Kapalı'}</span>
     </label>
   </div>
