@@ -341,6 +341,43 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         await SendsAsReadAsync(store, new() { [0] = read });
     }
 
+    // Yayınla adding to a card already there leaves out only the variant that cannot go: the check says ready when another can, and lists
+    // every reason of every variant when none can.
+    [PostgreSqlFact]
+    public async Task AnAddingSendIsBlockedOnlyWhenNoVariantCanGo()
+    {
+        var store = await ReadyStoreAsync("TRENDYOL");
+        await using var db = fixture.CreateContext();
+        var added = store.CardIds[0];
+        var template = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == added).OrderBy(x => x.Id).FirstAsync();
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.VariantId == template.Id && x.ConnectionId == store.Connection.Id);
+        foreach (var size in new[] { "3XL", "4XL" })
+        {
+            var variant = (ProductVariant)db.Entry(template).CurrentValues.ToObject();
+            variant.Id = Guid.CreateVersion7();
+            (variant.Sku, variant.SkuNormalized, variant.Barcode, variant.BarcodeNormalized, variant.OptionSignature) = ($"MZ300-{size}", $"MZ300-{size}", $"8699{size}", $"8699{size}", $"Renk: Bordo | Beden: {size}");
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = store.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 1, Version = 1 });
+            var price = (ChannelOffer)db.Entry(offer).CurrentValues.ToObject();
+            (price.Id, price.VariantId) = (Guid.CreateVersion7(), variant.Id);
+            db.ProductVariants.Add(variant);
+            db.ChannelOffers.Add(price);
+        }
+        foreach (var id in await db.ProductVariants.Where(x => x.ProductId == added).Select(x => x.Id).ToListAsync())
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, VariantId = id, ExternalId = id.ToString("N"), Version = 1 });
+        await db.SaveChangesAsync();
+        var first = await db.ProductVariants.Where(x => x.Sku == "MZ300-3XL").Select(x => x.Id).SingleAsync();
+
+        await db.ChannelOffers.Where(x => x.VariantId == first).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8.5m));
+        var read = await ReadAsync(store);
+        Assert.True(read.State == PublicationReadinessStates.Ready, JsonSerializer.Serialize(read));
+
+        // Neither can go: the first for its KDV, both for the desi of the model.
+        await db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, (decimal?)null));
+        read = await ReadAsync(store);
+        Assert.Equal(["DESI_REQUIRED", "VAT_RATE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(read.Gaps[0].Code, (await PublishAsync(store)).Error!.Code);
+    }
+
     // Closed writes are one sentence, whether the card is published or updated.
     [PostgreSqlTheory]
     [MemberData(nameof(Platforms))]

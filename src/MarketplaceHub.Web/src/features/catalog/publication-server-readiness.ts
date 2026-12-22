@@ -47,10 +47,15 @@ const sameField: Readonly<Record<string, readonly string[]>> = {
 // The gap's name: the store's field it is about (Kol Tipi), else the subject of its code (Marka Eşlemesi).
 export const serverGapTitle = (gap: PublicationGap) => gap.attributeName || gap.title
 const aboutField = (gap: PublicationGap) => gap.field === 'attributes' || gap.field === 'attributeValues'
+// An option value the panel's list does not hold: it names the option's field, and is fixed in the variants, not in that field's mappings.
+const aboutOption = (gap: PublicationGap) => gap.field === 'variants' && Boolean(gap.attributeName)
 const fieldOf = (mapping: PublicationAttributeIssue) => mapping.externalAttributeId ?? mapping.fix?.externalAttributeId
 // The chip of the store's field a gap is about, by the field's id: "Kol Tipi: Standart Kol" and "Kol Tipi: Uzun Kol" are one chip.
 const chipOfField = (gap: PublicationGap, issues: readonly PublishGapIssue[]) =>
-  gap.externalAttributeId ? issues.find(issue => issue.mappings.some(mapping => fieldOf(mapping) === gap.externalAttributeId) || issue.server?.externalAttributeId === gap.externalAttributeId) : undefined
+  gap.externalAttributeId ? issues.find(issue => {
+    if (aboutOption(gap) !== Boolean(issue.server && aboutOption(issue.server))) return false
+    return issue.server?.externalAttributeId === gap.externalAttributeId || issue.mappings.some(mapping => fieldOf(mapping) === gap.externalAttributeId)
+  }) : undefined
 
 function fieldSaid(gap: PublicationGap, issues: readonly PublishGapIssue[]) {
   const own = chipOfField(gap, issues)
@@ -70,6 +75,7 @@ function alreadySaid(gap: PublicationGap, issues: readonly PublishGapIssue[]) {
   if (gap.field === 'categoryMapping' || gap.field === 'category') return issues.some(issue => issue.attribute === 'Kategori eşlemesi' || issue.field === 'category')
   if (gap.field === 'shopifyScopes') return issues.some(shopifyScopes)
   if (aboutField(gap)) return fieldSaid(gap, issues)
+  if (aboutOption(gap)) return issues.some(issue => issue.field === 'variants' && Boolean(gap.valueName) && issue.detail.includes(gap.valueName!))
   const fields = sameField[gap.field] ?? [gap.field]
   return issues.some(issue => Boolean(issue.field) && fields.includes(issue.field!))
 }
@@ -128,8 +134,8 @@ export function serverReadinessBatcher(connectionIds: readonly string[]): Server
 }
 
 function recordAnswers(connectionIds: readonly string[]) {
-  const batcher = recordBatcher(async productIds => {
-    const items = await readPublicationReadiness({ productIds, connectionIds })
+  const batcher = recordBatcher(async (productIds, signal) => {
+    const items = await readPublicationReadiness({ productIds, connectionIds }, signal)
     return productId => items.filter(answer => answer.productId === productId)
   }, readinessBatchSize, readinessRequestsAtOnce)
   // `after`: the writes ended when the answer was asked for, then those it is known to follow.

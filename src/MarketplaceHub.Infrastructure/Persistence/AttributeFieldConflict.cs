@@ -74,6 +74,15 @@ internal static class AttributeFieldConflict
     public static async Task<IReadOnlyList<string>> AttributeNamesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken) =>
         [.. (await OrderedAttributesAsync(db, tenantId, localIds, cancellationToken)).Select(x => x.Name)];
 
+    // The names of the panel attributes mapped to a field the category's current list no longer holds, by attribute: read once, and only when there is one.
+    public static async Task<IReadOnlyDictionary<Guid, string>> StaleNamesAsync(AppDbContext db, Guid tenantId, IEnumerable<AttributeMapping> mappings, Func<string, bool> holds, CancellationToken cancellationToken)
+    {
+        Guid[] stale = [.. mappings.Where(mapping => !holds(mapping.ExternalId)).Select(mapping => mapping.LocalId).Distinct()];
+        return stale.Length == 0 ? new Dictionary<Guid, string>() : (await OrderedAttributesAsync(db, tenantId, stale, cancellationToken)).ToDictionary(x => x.Id, x => x.Name);
+    }
+
+    public static string StaleMessage(string platformName, string attributeName) => $"'{attributeName}' özelliğinin eşlendiği alan {platformName} kategorisinin güncel alan listesinde bulunamadı.";
+
     // The panel attributes by name (Turkish order), then by id; an attribute not found is named by its id.
     public static async Task<IReadOnlyList<(Guid Id, string Name)>> OrderedAttributesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken)
     {

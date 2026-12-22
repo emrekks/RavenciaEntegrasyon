@@ -16,7 +16,7 @@ internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> 
     // Refusals that leave every variant's item buildable, so the build still looks at the items behind them.
     private static readonly HashSet<string> BesideTheItems = new(StringComparer.Ordinal)
     {
-        BrandMappingRequirement.Code, "BRAND_REQUIRED", "PRODUCT_TITLE_INVALID", "PRODUCT_DESCRIPTION_INVALID", "ORIGIN_INVALID",
+        BrandMappingRequirement.Code, PublicationValueRefusal.Code, "BRAND_REQUIRED", "PRODUCT_TITLE_INVALID", "PRODUCT_DESCRIPTION_INVALID", "ORIGIN_INVALID",
         "N11_SHIPMENT_TEMPLATE_REQUIRED", "N11_PREPARING_DAY_INVALID", "PRODUCT_APPROVAL_CONTENT_SPLIT",
         "EXTERNAL_WRITES_DISABLED", "SHOPIFY_PUBLICATION_SCOPES_REQUIRED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
         "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", PttAvmManualWritePolicy.DisabledCode
@@ -36,9 +36,19 @@ internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> 
     {
         // A price row that cannot be made (PublicationOfferPlan: no price, no KDV) is the reason; that it is missing then is the same finding.
         if (refusal.Code == "CHANNEL_OFFER_REQUIRED" && refusals.Any(x => x.Code is "CHANNEL_OFFER_REQUIRED" or "VAT_RATE_REQUIRED")) return;
-        if (refusals.Any(x => x.Code == refusal.Code && x.Message == refusal.Message)) return;
-        if (noted.Add($"{refusal.Code}|{about ?? refusal.Message}")) refusals.Add(refusal);
+        // The same words about another field of the store, or another value of it, are another finding: each is fixed on its own.
+        var target = Target(refusal);
+        if (refusals.Any(x => x.Code == refusal.Code && x.Message == refusal.Message && Target(x) == target)) return;
+        if (noted.Add($"{refusal.Code}|{about ?? refusal.Message}|{target}")) refusals.Add(refusal);
     }
+
+    /// <summary>One variant's refusal: the other variants with the same finding add nothing.</summary>
+    public void NoteVariant(ServiceError refusal, string sku) => Note(refusal, WithoutSku(refusal.Message, sku));
+
+    internal static string WithoutSku(string message, string sku) => message.Replace(sku.Trim().Length == 0 ? "''" : sku.Trim(), "", StringComparison.Ordinal);
+
+    private static string Target(ServiceError refusal) => string.Join('|', new[] { PublicationRefusalFields.ExternalAttribute, PublicationRefusalFields.LocalValue }
+        .Select(name => string.Join(',', refusal.FieldErrors?.GetValueOrDefault(name) ?? [])));
 
     // The price rows the send would find: the stored ones, and those the publish writes just before it (PublicationOfferPlan).
     internal void Overlay(Dictionary<Guid, ChannelOffer> stored, IEnumerable<Guid> variantIds)
@@ -74,7 +84,7 @@ internal static class PublicationDryRunExtensions
 
     /// <summary>As <see cref="Stops{T}"/> for one variant's refusal: the other variants with the same finding add nothing.</summary>
     public static ServiceResult<T>? StopsVariant<T>(this PublicationDryRun? run, ServiceResult<T> refusal, string sku) =>
-        run.Stops(refusal, refusal.Error?.Message.Replace(sku.Trim().Length == 0 ? "''" : sku.Trim(), "", StringComparison.Ordinal));
+        run.Stops(refusal, refusal.Error is { } error ? PublicationDryRun.WithoutSku(error.Message, sku) : null);
 
     /// <summary>The first refusal a dry run noted, before a step that needs everything in order; null for a send.</summary>
     public static ServiceResult<T>? Found<T>(this PublicationDryRun? run) => run is { Refusals: [var first, ..] }

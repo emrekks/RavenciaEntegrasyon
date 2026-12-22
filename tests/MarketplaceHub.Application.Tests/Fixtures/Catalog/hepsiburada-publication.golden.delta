@@ -143,7 +143,7 @@
 =5
 @ 426-433 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı. externalAttributeId=[eski_property];attributeName=[Eski]",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: 'Eski' özelliğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı. externalAttributeId=[eski_property];attributeName=[Eski]",
 =5
 @ 434-441 "field not in the snapshot"→"standard field"  [a mapping to a standard field]
 =2
@@ -385,7 +385,7 @@
 =5
 @ 1765-1772 "without a mapped panel attribute"→"value without a panel value, field takes no free text"  [option value without a panel value, field takes no free text]
 =2
-~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Hepsiburada değer eşlemesi gerekir. externalAttributeId=[beden_variant_property];attributeName=[Beden];valueName=[L]",
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin. externalAttributeId=[beden_variant_property];attributeName=[Beden];valueName=[L]",
 =5
 @ 1773-1780 "panel value, field takes no free text"→"value mapping"  [option value without a value mapping]
 =2

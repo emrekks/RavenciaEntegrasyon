@@ -144,7 +144,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             if (imageUrls.Count == 0)
                 if (run.StopsVariant(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir herkese açık HTTPS ürün görseli gerekir."), variant.Sku) is { } refusal) return refusal;
 
-            var composed = await VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken);
+            var composed = await VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken, run);
             if (!composed.Succeeded && run.StopsVariant(Relay(composed), variant.Sku) is { } attributeRefusal) return attributeRefusal;
             var attributes = composed.Value ?? [];
 
@@ -220,10 +220,12 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken);
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
+        var staleNames = await AttributeFieldConflict.StaleNamesAsync(db, tenantId, attributeMappings, remoteById.ContainsKey, cancellationToken);
         foreach (var mapping in attributeMappings)
         {
-            if (!remoteById.ContainsKey(mapping.ExternalId)) return Refuse<AttributeContext>("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel N11 kategori snapshot'ında bulunamadı.", status: 409)
-                .On(mapping.ExternalId, (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [mapping.LocalId], cancellationToken))[0]);
+            if (!remoteById.ContainsKey(mapping.ExternalId))
+                if (run.Stops(Refuse<AttributeContext>("ATTRIBUTE_MAPPING_STALE", AttributeFieldConflict.StaleMessage(ListingVerificationPolicy.PlatformName(PlatformCodes.N11), staleNames[mapping.LocalId]), status: 409)
+                    .On(mapping.ExternalId, staleNames[mapping.LocalId])) is { } refusal) return refusal;
             if (!long.TryParse(mapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out _)) return Refuse<AttributeContext>("MAPPING_IDENTIFIER_INVALID", "N11 özellik kimlikleri sayısal olmalıdır.");
         }
         // The brand (attribute 1) is always filled from the product brand, so it needs no mapping.
@@ -263,8 +265,10 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
-    // marks required must be there.
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title, CancellationToken cancellationToken)
+    // marks required must be there. A check (`run`) notes every field's own refusal and goes on: the field counts as filled then, so it is
+    // not called missing as well.
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title, CancellationToken cancellationToken,
+        PublicationDryRun? run = null)
     {
         var tenantId = context.TenantId;
         var connectionId = context.ConnectionId;
@@ -273,8 +277,11 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         foreach (var group in VariantAttributeAssignments.ForVariant(context.Assignments, variant.Id))
         {
             if (!context.MappingsByLocalId.TryGetValue(group.Key, out var mappings)
-                || mappings.Count == 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_REQUIRED",
-                "Üründe kullanılan özellik için doğrulanmış N11 eşlemesi bulunamadı.");
+                || mappings.Count == 0)
+            {
+                if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış N11 eşlemesi bulunamadı."), variant.Sku) is { } refusal) return refusal;
+                continue;
+            }
             // A panel attribute mapped to several fields of the category fills each through that field's own value mapping.
             var values = group.ToList();
             foreach (var mapping in mappings)
@@ -282,11 +289,25 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 // The product brand is the n11 brand; a panel attribute mapped to it is not sent.
                 if (mapping.ExternalId == BrandAttributeId) continue;
                 var remote = context.RemoteById[mapping.ExternalId];
-                if (values.Count > 1) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"N11 '{remote.Name}' özelliği için tek değer kabul eder.").On(remote);
+                if (values.Count > 1)
+                {
+                    if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"N11 '{remote.Name}' özelliği için tek değer kabul eder.").On(remote), variant.Sku) is { } refusal) return refusal;
+                    emittedIds.Add(long.Parse(mapping.ExternalId, CultureInfo.InvariantCulture));
+                    continue;
+                }
                 var resolved = await ResolveAssignmentAsync(tenantId, connectionId, context.CategoryExternalId, mapping.ExternalId, values[0], remote, context.LocalValues, cancellationToken);
-                if (!resolved.Succeeded) return AttributeFieldConflict.ForField<N11SkuAttribute, IReadOnlyList<N11SkuAttribute>>(resolved, remote.Name, mappings.Count > 1).On(remote);
+                if (!resolved.Succeeded)
+                {
+                    if (run.StopsVariant(AttributeFieldConflict.ForField<N11SkuAttribute, IReadOnlyList<N11SkuAttribute>>(resolved, remote.Name, mappings.Count > 1).On(remote), variant.Sku) is { } refusal) return refusal;
+                    emittedIds.Add(long.Parse(mapping.ExternalId, CultureInfo.InvariantCulture));
+                    continue;
+                }
                 var attribute = resolved.Value!;
-                if (!emittedIds.Add(attribute.Id)) return Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409).On(remote);
+                if (!emittedIds.Add(attribute.Id))
+                {
+                    if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409).On(remote), variant.Sku) is { } refusal) return refusal;
+                    continue;
+                }
                 attributes.Add(attribute);
             }
         }
@@ -296,14 +317,23 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             var localAttribute = context.LocalAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
             if (localAttribute is null
                 || !context.MappingsByLocalId.TryGetValue(localAttribute.Id,
-                    out var optionMappings)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
-                $"'{option.Label}' varyant seçeneği için N11 özellik eşlemesi gerekir.").On(null, option.Label);
+                    out var optionMappings))
+            {
+                if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
+                    $"'{option.Label}' varyant seçeneği için N11 özellik eşlemesi gerekir.").On(null, option.Label), variant.Sku) is { } refusal) return refusal;
+                emittedIds.UnionWith(context.RemoteAttributes.Where(x => Normalize(x.Name) == Normalize(option.Label) && long.TryParse(x.ExternalId, out _)).Select(x => long.Parse(x.ExternalId, CultureInfo.InvariantCulture)));
+                continue;
+            }
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
                 if (optionMapping.ExternalId == BrandAttributeId) continue;
-                if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel N11 kategori snapshot'ında bulunamadı.")
-                    .On(optionMapping.ExternalId, option.Label);
+                if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote))
+                {
+                    if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel N11 kategori snapshot'ında bulunamadı.")
+                        .On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return refusal;
+                    continue;
+                }
                 var optionAttributeId = long.Parse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture);
                 var localValue = context.LocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 N11SkuAttribute optionAttribute;
@@ -312,11 +342,21 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                     var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionRemote, localValue.Id, localValue.Value, cancellationToken);
                     if (valueId.Succeeded) optionAttribute = new(optionAttributeId, valueId.Value, null);
                     else if (UnmappedFreeText(valueId, optionRemote, localValue.Value) is { } freeText) optionAttribute = new(optionAttributeId, null, freeText);
-                    else return AttributeFieldConflict.ForField<long, IReadOnlyList<N11SkuAttribute>>(valueId, optionRemote.Name, several).On(optionRemote);
+                    else
+                    {
+                        if (run.StopsVariant(AttributeFieldConflict.ForField<long, IReadOnlyList<N11SkuAttribute>>(valueId, optionRemote.Name, several).On(optionRemote), variant.Sku) is { } refusal) return refusal;
+                        emittedIds.Add(optionAttributeId);
+                        continue;
+                    }
                 }
                 else if (optionRemote.AllowsCustomValue == true) optionAttribute = new(optionAttributeId, null, option.ValueLabel.Trim());
-                else return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel N11 değer eşlemesi gerekir.")
-                    .On(optionRemote, value: option.ValueLabel);
+                else
+                {
+                    if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.OptionOutsideList(option.Label, option.ValueLabel, several ? optionRemote.Name : null))
+                        .On(optionRemote, value: option.ValueLabel), variant.Sku) is { } refusal) return refusal;
+                    emittedIds.Add(optionAttributeId);
+                    continue;
+                }
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
                 if (!emittedIds.Add(optionAttributeId)) attributes.RemoveAll(attribute => attribute.Id == optionAttributeId);
@@ -331,8 +371,13 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         foreach (var field in context.FieldDefaults)
         {
             if (!long.TryParse(field.ExternalAttributeId, NumberStyles.None, CultureInfo.InvariantCulture, out var fieldAttributeId) || emittedIds.Contains(fieldAttributeId)) continue;
-            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue) return Refuse<IReadOnlyList<N11SkuAttribute>>("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field))
-                .On(field.ExternalAttributeId, field.AttributeName);
+            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue)
+            {
+                if (run.StopsVariant(Refuse<IReadOnlyList<N11SkuAttribute>>("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field))
+                    .On(field.ExternalAttributeId, field.AttributeName), variant.Sku) is { } refusal) return refusal;
+                emittedIds.Add(fieldAttributeId);
+                continue;
+            }
             emittedIds.Add(fieldAttributeId);
             attributes.Add(new(fieldAttributeId, null, fieldValue));
         }

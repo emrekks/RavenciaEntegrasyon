@@ -207,7 +207,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                 offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, offer?.VatRate,
                 offer is null || inventory is null ? null : PttAvmPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock), inventory is not null);
         }).ToList();
-        var planned = PlanFamily(rows, externalCodes);
+        List<FamilyError>? broken = run is null ? null : [];
+        var planned = PlanFamily(rows, externalCodes, broken);
+        foreach (var each in broken ?? []) run!.NoteVariant(new(each.Code, each.Message, each.Status), each.Variant);
         if (planned.Error is { } error) return Fail(error.Code, error.Message, status: error.Status);
         var plan = planned.Plan!;
 
@@ -285,13 +287,41 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
 
     internal sealed record FamilyPlan(string ParentBarcode, decimal Price, decimal VatRate, decimal Desi, IReadOnlyList<PttAvmProductPayloadRules.VariantDraft> Variants);
 
-    internal sealed record FamilyError(string Code, string Message, int Status = 422);
+    internal sealed record FamilyError(string Code, string Message, int Status = 422, string Variant = "");
+
+    // One variant's broken rules, in the order a send names them.
+    private static IEnumerable<FamilyError> RowErrors(FamilyVariantRow row, string parent, string name)
+    {
+        FamilyError Refuse(string code, string message) => new(code, message, Variant: name);
+        var barcode = row.Barcode?.Trim();
+        if (string.IsNullOrEmpty(barcode) || barcode.Length > PttAvmPriceInventoryRules.MaxBarcodeLength)
+            yield return Refuse("BARCODE_REQUIRED",
+                $"PttAVM varyantı barkodla tanır; {name} varyantının barkodu yok (en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter). Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
+        else if (string.Equals(barcode, parent, StringComparison.OrdinalIgnoreCase))
+            yield return Refuse("PTTAVM_VARIANT_BARCODE_IS_PARENT", $"{name} varyantının barkodu ürün barkoduyla ({parent}) aynı; PttAVM'de varyant barkodu ürün barkodundan farklı olmalıdır.");
+        if (string.IsNullOrWhiteSpace(row.Color) || string.IsNullOrWhiteSpace(row.Size))
+            yield return Refuse("PTTAVM_VARIANT_OPTIONS_REQUIRED", $"PttAVM varyantı Renk ve Beden değeriyle tanır; {name} varyantında {(string.IsNullOrWhiteSpace(row.Color) ? "renk" : "beden")} seçeneği yok.");
+        else if (row.Color.Trim().Length > PttAvmProductPayloadRules.MaxVariantValueLength || row.Size.Trim().Length > PttAvmProductPayloadRules.MaxVariantValueLength)
+            yield return Refuse("PTTAVM_VARIANT_OPTIONS_INVALID", $"{name} varyantının renk veya beden değeri {PttAvmProductPayloadRules.MaxVariantValueLength} karakterden uzun.");
+        if (row.SalePrice is not { } price)
+            yield return Refuse("CHANNEL_OFFER_REQUIRED", $"PttAVM için her varyantta etkin fiyat teklifi gerekir; {name} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
+        else if (!string.Equals(row.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || price <= 1)
+            yield return Refuse("CHANNEL_OFFER_INVALID", $"{name} için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
+        // Without a price row the VAT rate and the quantity to send are not known either: the price is what is missing.
+        if (row.SalePrice is not null && PttAvmPriceInventoryRules.VatRate(row.VatRate) is null)
+            yield return Refuse("VAT_RATE_INVALID", $"{name} için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.");
+        if (!row.HasInventory || row.SalePrice is not null && row.Quantity is null)
+            yield return Refuse("INVENTORY_REQUIRED", $"PttAVM için her varyantta MAIN stok kaydı gerekir; {name} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
+        if (row.Desi is not > 0)
+            yield return Refuse("DESI_REQUIRED", $"{name} için PttAVM'nin istediği desi değeri girilmemiş.");
+    }
 
     // The family's variants as one PTT AVM product, or the first reason it cannot be sent. Pure, so it can be tested.
     // Rows carry the outbound sale price (null without an active offer) and the stock to send (null without a MAIN
     // stock record or an offer). The parent barcode is the code PTT AVM keeps the family by (a product link's
     // ExternalCode on this connection) or, before any import recorded one, the model code; the two must agree.
-    internal static (FamilyPlan? Plan, FamilyError? Error) PlanFamily(IReadOnlyList<FamilyVariantRow> rows, IReadOnlyCollection<string> externalCodes)
+    // found: a check's list of every variant's every broken rule; a send (null) ends at the first.
+    internal static (FamilyPlan? Plan, FamilyError? Error) PlanFamily(IReadOnlyList<FamilyVariantRow> rows, IReadOnlyCollection<string> externalCodes, List<FamilyError>? found = null)
     {
         static (FamilyPlan?, FamilyError?) Refuse(string code, string message, int status = 422) => (null, new(code, message, status));
         string Name(FamilyVariantRow row) => $"'{row.Sku.Trim()}' ({row.CardTitle})";
@@ -314,27 +344,11 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         // Every variant must be sendable: one left out would be deleted on PTT AVM.
         foreach (var row in rows)
         {
-            var barcode = row.Barcode?.Trim();
-            if (string.IsNullOrEmpty(barcode) || barcode.Length > PttAvmPriceInventoryRules.MaxBarcodeLength)
-                return Refuse("BARCODE_REQUIRED",
-                    $"PttAVM varyantı barkodla tanır; {Name(row)} varyantının barkodu yok (en fazla {PttAvmPriceInventoryRules.MaxBarcodeLength} karakter). Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
-            if (string.Equals(barcode, parent, StringComparison.OrdinalIgnoreCase))
-                return Refuse("PTTAVM_VARIANT_BARCODE_IS_PARENT", $"{Name(row)} varyantının barkodu ürün barkoduyla ({parent}) aynı; PttAVM'de varyant barkodu ürün barkodundan farklı olmalıdır.");
-            if (string.IsNullOrWhiteSpace(row.Color) || string.IsNullOrWhiteSpace(row.Size))
-                return Refuse("PTTAVM_VARIANT_OPTIONS_REQUIRED", $"PttAVM varyantı Renk ve Beden değeriyle tanır; {Name(row)} varyantında {(string.IsNullOrWhiteSpace(row.Color) ? "renk" : "beden")} seçeneği yok.");
-            if (row.Color.Trim().Length > PttAvmProductPayloadRules.MaxVariantValueLength || row.Size.Trim().Length > PttAvmProductPayloadRules.MaxVariantValueLength)
-                return Refuse("PTTAVM_VARIANT_OPTIONS_INVALID", $"{Name(row)} varyantının renk veya beden değeri {PttAvmProductPayloadRules.MaxVariantValueLength} karakterden uzun.");
-            if (row.SalePrice is not { } price)
-                return Refuse("CHANNEL_OFFER_REQUIRED", $"PttAVM için her varyantta etkin fiyat teklifi gerekir; {Name(row)} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
-            if (!string.Equals(row.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || price <= 1)
-                return Refuse("CHANNEL_OFFER_INVALID", $"{Name(row)} için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
-            if (PttAvmPriceInventoryRules.VatRate(row.VatRate) is null)
-                return Refuse("VAT_RATE_INVALID", $"{Name(row)} için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.");
-            if (!row.HasInventory || row.Quantity is null)
-                return Refuse("INVENTORY_REQUIRED", $"PttAVM için her varyantta MAIN stok kaydı gerekir; {Name(row)} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
-            if (row.Desi is not > 0)
-                return Refuse("DESI_REQUIRED", $"{Name(row)} için PttAVM'nin istediği desi değeri girilmemiş.");
+            if (RowErrors(row, parent, Name(row)).ToList() is not { Count: > 0 } errors) continue;
+            if (found is null) return (null, errors[0]);
+            found.AddRange(errors);
         }
+        if (found is { Count: > 0 }) return (null, found[0]);
         if (rows.GroupBy(row => row.Barcode!.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1) is { } sameBarcode)
             return Refuse("BARCODE_DUPLICATE", $"Model ailesinde '{sameBarcode.Key}' barkodu birden fazla varyantta var; PttAVM'de her varyantın barkodu ayrı olmalıdır.", 409);
         if (rows.GroupBy(row => $"{row.Color!.Trim().ToUpperInvariant()}/{row.Size!.Trim().ToUpperInvariant()}", StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } sameOptions)

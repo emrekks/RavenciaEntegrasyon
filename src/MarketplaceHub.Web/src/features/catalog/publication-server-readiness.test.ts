@@ -42,6 +42,19 @@ describe('what only the send refuses', () => {
     expect(withServerGaps([own], [{ ...value, externalAttributeId: '6', attributeName: 'Kalıp' }]).map(entry => entry.attribute)).toEqual(['Kol Tipi', 'Kalıp'])
   })
 
+  // A size the panel's list does not hold is fixed in the variants, the field's other values in its mappings: two chips, each with its own fix.
+  it('keeps an option value outside the panel list apart from the mapping of the same field', () => {
+    const outside = gap({ code: 'OPTION_VALUE_MAPPING_REQUIRED', scope: 'VARIANT', field: 'variants', title: 'Varyant Seçenekleri', message: "'Beden: 4XL' seçeneği panelin etkin değerleri arasında yok.", externalAttributeId: '9', attributeName: 'Beden', valueName: '4XL' })
+    const own = issue({ attribute: 'Beden', mappings: [{ attribute: 'Beden', detail: '', externalAttributeId: '9', fix: { externalAttributeId: '9', attributeName: 'Beden', localValueId: 'v1', valueLabel: 'M' } }] })
+    const merged = withServerGaps([own, issue({ attribute: 'Varyantlar', field: 'variants' })], [outside, { ...outside, valueName: '5XL', message: "'Beden: 5XL' seçeneği panelin etkin değerleri arasında yok." }])
+    expect(merged).toHaveLength(3)
+    expect([merged[2].attribute, merged[2].server?.field, merged[2].server?.fix]).toEqual(['Beden', 'variants', 'PRODUCT_FIELD'])
+    expect(merged[2].detail).toContain('4XL')
+    expect(merged[2].detail).toContain('5XL')
+    const unmapped = gap({ code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', field: 'attributeValues', fix: 'VALUE_MAPPING', externalAttributeId: '9', attributeName: 'Beden', localValueId: 'v2', valueName: 'L' })
+    expect(withServerGaps([], [outside, unmapped]).map(entry => entry.server?.fix)).toEqual(['PRODUCT_FIELD', 'VALUE_MAPPING'])
+  })
+
   it('joins several refusals of one subject and leaves warnings out', () => {
     const merged = withServerGaps([], [gap({ message: 'Bir.' }), gap({ message: 'İki.' }), gap({ severity: 'WARN', message: 'Üç.' })])
     expect(merged.map(entry => entry.detail)).toEqual(['Bir. İki.'])

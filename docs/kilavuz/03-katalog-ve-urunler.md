@@ -781,11 +781,15 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
     onları yeniden sorar, Yayınla onları göndermez (`bulk-publish-readiness.ts` › `summarizeConnectionReadiness`).
   - Her neden hangi pazaryeri alanı ve hangi panel değeri için olduğunu kimliği ve adıyla söyler (`PublicationRefusalTarget.cs`):
     pencerenin kendi kontrolünün de bulduğu eksik bir kez yazılır, çipi o alanı açar ("Kol Tipi"). Alana serbest metin yazılmışsa
-    eşlenecek değer yoktur, düzeltme ürünün formundadır.
+    eşlenecek değer yoktur, düzeltme ürünün formundadır. Varyant seçeneğinin (Beden: 4XL) panelin etkin değerleri arasında karşılığı
+    yoksa da eşlenecek değer yoktur: çip **Ürün Varyantları** adımını açar; panel değeri olup mağazada eşlenmemişse değer eşlemesini açar.
+    Aynı nedenden birkaç tane varsa (güncel listede kalmamış iki özellik eşlemesi, iki beden) her biri ayrı yazılır.
   - Her kart sunucuya bir kez sorulur. Toplu yayında istek başına 25 kayıt gider, aynı anda en çok 4 istek; ürünler de 25'er 25'er
     okunur (`POST /products/views`, yalnız okur).
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
-    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
+    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`). Yeni yanıt gelene kadar seçili kart
+    "Zorunlu alanlar kontrol ediliyor…" yazar ve **Yayınla** kapalıdır (`use-send-check.tsx`); yanıt alınamazsa eskisi geçerli sayılmaz,
+    kart "Durum Okunamadı" olur. Toplu yayında mağaza, onu soran son kontrol bitince açılır (`use-bulk-readiness.ts`).
   - Dış yazma kapalıyken Yayınla ve Platformlarda Güncelle aynı cümleyi yazar (`CatalogPublicationService.cs` › `WritesClosedMessage`).
   - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
     hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { onWriteEnded, writesEnded } from '../../../shared/api/writes'
 import { BrandMappingDialog } from '../BrandMappingDialog'
@@ -52,6 +52,7 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   const asked = unsaved ? [] : productIds
   const question = unsaved ? `brand:${brandId}` : asked.join(',')
   const writes = useSettledWrites()
+  const writesNow = useSyncExternalStore(onWriteEnded, writesEnded)
   const query = useQuery({
     queryKey: serverReadinessKey('store', connectionId, question, String(writes)),
     // The answer to the same question stays on screen while a save has it asked again.
@@ -68,6 +69,10 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   const answer = storeAnswer(enabled && !query.isError ? query.data ?? [] : [], unsaved ? [null] : asked)
   const { gaps, partial, blockedCards } = answer
   const failed = enabled && (query.isError || (query.isSuccess && answer.unread))
+  // The one rule of this window: Yayınla is enabled only when the readiness on screen was computed for exactly the current saved state
+  // and selection. What is shown is something else while a write is not in the question yet, while the answer is an earlier question's
+  // (placeholder data) and while it is being asked again; a failed answer is none (it says "Durum Okunamadı" and blocks).
+  const checking = enabled && (writes !== writesNow || query.isPending || query.isPlaceholderData || query.isFetching)
 
   // The window a reason of the send opens, over the publish window; null when the reason is one of the card's own checks.
   const fixOf = (issue: PublishGapIssue): PublishGapFix | null => {
@@ -92,7 +97,8 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   const dialog: ReactNode = brandFixId && <BrandMappingDialog connectionId={connectionId} platformName={card.name} brandId={brandFixId}
     onClose={() => setBrandFixId(null)} onSaved={message => onSaved('Marka Eşlemesi Kaydedildi', message)} />
   return {
-    pending: enabled && query.isPending,
+    // `pending`: there is nothing to show yet; `checking`: what is shown may not be chosen or sent by.
+    pending: enabled && query.isPending, checking,
     // The card's own gaps with what only the send refuses, or that the send could not be asked.
     withSendGaps: (own: readonly PublishGapIssue[]): PublishGapIssue[] => [
       ...withServerGaps(own, gaps), ...(failed ? [{ attribute: unreadTitle, detail: unreadDetail(card.name), mappings: [] }] : [])

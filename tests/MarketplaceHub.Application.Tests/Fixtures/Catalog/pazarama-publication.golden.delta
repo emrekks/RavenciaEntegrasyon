@@ -225,7 +225,7 @@
 =5
 @ 1089-1096 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı. externalAttributeId=[a1000000-0000-4000-8000-000000000099];attributeName=[Eski]",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: 'Eski' özelliğinin eşlendiği alan Pazarama kategorisinin güncel alan listesinde bulunamadı. externalAttributeId=[a1000000-0000-4000-8000-000000000099];attributeName=[Eski]",
 =5
 @ 1097-1104 "not in the snapshot"→"whose id is not a GUID"  [a mapping to a field whose id is not a GUID]
 =2
@@ -471,7 +471,7 @@
 =5
 @ 2374-2381 "without a mapped panel attribute"→"value without a panel value"  [option value without a panel value]
 =2
-~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Pazarama değer eşlemesi gerekir. externalAttributeId=[a1000000-0000-4000-8000-000000000003];attributeName=[Beden];valueName=[L]",
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000003];attributeName=[Beden];valueName=[L]",
 =5
 @ 2382-2389 "panel value"→"value mapping"  [option value without a value mapping]
 =2

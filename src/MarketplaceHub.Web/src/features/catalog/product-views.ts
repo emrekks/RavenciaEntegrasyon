@@ -21,8 +21,8 @@ export type ProductReader = ((productId: string) => Promise<Product>) & { prefet
 
 /** One run's reads: each record once, whoever asks for it. */
 export function productViewsReader(): ProductReader {
-  const batcher = recordBatcher(async productIds => {
-    const products = wholeProducts(await hubApi<ApiAnswer<'postProductsViews'>>('/products/views', { method: 'POST', read: true, body: JSON.stringify({ productIds }) }))
+  const batcher = recordBatcher(async (productIds, signal) => {
+    const products = wholeProducts(await hubApi<ApiAnswer<'postProductsViews'>>('/products/views', { method: 'POST', read: true, signal, body: JSON.stringify({ productIds }) }))
     return productId => products.get(productId) ?? null
   }, productViewsBatchSize, productViewsRequestsAtOnce)
   const known = new Map<string, Promise<Product>>()

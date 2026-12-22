@@ -160,13 +160,13 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                 ? Stop(twice) : StageOutcome.Continue();
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.OrdinalIgnoreCase);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
+        var staleNames = await AttributeFieldConflict.StaleNamesAsync(db, tenantId, attributeMappings, remoteById.ContainsKey, cancellationToken);
         foreach (var mapping in attributeMappings)
         {
             if (!remoteById.ContainsKey(mapping.ExternalId))
-                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.", status: 409)
-                    .On(mapping.ExternalId, (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [mapping.LocalId], cancellationToken))[0]), "") is { } refusal) return Stop(refusal);
+                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", AttributeFieldConflict.StaleMessage("Pazarama", staleNames[mapping.LocalId]), status: 409).On(mapping.ExternalId, staleNames[mapping.LocalId])) is { } refusal) return Stop(refusal);
             if (!Guid.TryParse(mapping.ExternalId, out _))
-                if (run.Stops(Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama özellik kimlikleri GUID olmalıdır."), "") is { } refusal) return Stop(refusal);
+                if (run.Stops(Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama özellik kimlikleri GUID olmalıdır.")) is { } refusal) return Stop(refusal);
         }
         var missingRequiredExternalIds = RequiredAttributeMappingPolicy.FindMissingExternalIds(
             categorySnapshot.Id,
@@ -328,7 +328,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         return ServiceResult<ProductPublicationDraft>.Ok(new(state.Profile.Id, state.CategoryMapping.ExternalId, state.BrandMapping.ExternalId, payloadHash, payloadJson, draftVariants));
     }
 
-    // The variant's attributes in order (assigned, options, defaults); the first refusal, or null when all are there.
+    // The variant's attributes in order (assigned, options, defaults); the first refusal, or null when all are there. A check notes every
+    // field's own refusal and goes on (PublicationDryRun): the field counts as filled then, so it is not called missing as well.
     private async Task<ServiceResult<ProductPublicationDraft>?> AddAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Answer;
@@ -339,24 +340,54 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
     // The card's (or the variant's own) attribute values, each by its mapped Pazarama value id.
     private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddAssignedAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
+        var run = state.Run;
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId, remoteById, localValues) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId, state.RemoteById, state.LocalValues);
         var attributes = state.Attributes = new List<PazaramaAttributeDraft>();
         var emittedIds = state.EmittedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in VariantAttributeAssignments.ForVariant(state.Assignments, variant.Id))
         {
-            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Stop(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Pazarama eşlemesi bulunamadı."));
+            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0)
+            {
+                if (run.StopsVariant(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Pazarama eşlemesi bulunamadı."), variant.Sku) is { } refusal) return Stop(refusal);
+                continue;
+            }
             // A panel attribute mapped to several fields of the category fills each through that field's own value mapping.
             var values = group.ToList();
             foreach (var mapping in mappings)
             {
                 var remote = remoteById[mapping.ExternalId];
-                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"Pazarama '{remote.Name}' özelliği için tek değer kabul eder.").On(remote));
-                if (values[0].ValueId is not Guid valueId) return Stop(Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"Pazarama '{remote.Name}' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı.").On(remote));
+                if (values.Count > 1)
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"Pazarama '{remote.Name}' özelliği için tek değer kabul eder.").On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(mapping.ExternalId);
+                    continue;
+                }
+                if (values[0].ValueId is not Guid valueId)
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"Pazarama '{remote.Name}' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı.")
+                        .On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(mapping.ExternalId);
+                    continue;
+                }
                 var localValue = localValues.FirstOrDefault(value => value.AttributeId == values[0].AttributeId && value.Id == valueId);
-                if (localValue is null) return Stop(Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen yerel değer bulunamadı.").On(remote));
+                if (localValue is null)
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen yerel değer bulunamadı.").On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(mapping.ExternalId);
+                    continue;
+                }
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, remote, valueId, localValue.Value, cancellationToken);
-                if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, remote.Name, mappings.Count > 1).On(remote));
-                if (!emittedIds.Add(mapping.ExternalId)) return Stop(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409).On(remote));
+                if (!mapped.Succeeded)
+                {
+                    if (run.StopsVariant(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, remote.Name, mappings.Count > 1).On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(mapping.ExternalId);
+                    continue;
+                }
+                if (!emittedIds.Add(mapping.ExternalId))
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' özelliğine birden fazla değer eşlenmiş.", status: 409).On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    continue;
+                }
                 attributes.Add(new(mapping.ExternalId, mapped.Value!));
             }
         }
@@ -366,23 +397,41 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
     // The variant's options (Renk, Beden), each by its mapped value id; an option replaces an assigned value of the field.
     private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddOptionAttributesAsync(PazaramaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
+        var run = state.Run;
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localAttributes, localValues, attributes, emittedIds) = (state.RemoteById, state.LocalAttributes, state.LocalValues, state.Attributes, state.EmittedIds);
         foreach (var option in state.OptionRows.Where(x => x.VariantId == variant.Id).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase))
         {
             var localAttribute = localAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
-            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Pazarama özellik eşlemesi gerekir.")
-                .On(null, option.Label));
+            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings))
+            {
+                if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Pazarama özellik eşlemesi gerekir.").On(null, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
+                emittedIds.UnionWith(state.RemoteAttributes.Where(x => Normalize(x.Name) == Normalize(option.Label)).Select(x => x.ExternalId));
+                continue;
+            }
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.")
-                    .On(optionMapping.ExternalId, option.Label));
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote))
+                {
+                    if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.").On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
+                    continue;
+                }
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
-                if (localValue is null) return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir.")
-                    .On(optionRemote, value: option.ValueLabel));
+                if (localValue is null)
+                {
+                    if (run.StopsVariant(Fail("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.OptionOutsideList(option.Label, option.ValueLabel, several ? optionRemote.Name : null))
+                        .On(optionRemote, value: option.ValueLabel), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(optionMapping.ExternalId);
+                    continue;
+                }
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionRemote, localValue.Id, localValue.Value, cancellationToken);
-                if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several).On(optionRemote));
+                if (!mapped.Succeeded)
+                {
+                    if (run.StopsVariant(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several).On(optionRemote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedIds.Add(optionMapping.ExternalId);
+                    continue;
+                }
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
                 if (!emittedIds.Add(optionMapping.ExternalId)) attributes.RemoveAll(attribute => string.Equals(attribute.AttributeId, optionMapping.ExternalId, StringComparison.OrdinalIgnoreCase));

@@ -98,7 +98,7 @@ public sealed partial class PublicationGapCatalogTests
             [PublicationGapFixes.AttributeMapping] = ["ATTRIBUTE_IMPORT_KEY_INVALID", "ATTRIBUTE_MAPPING_AMBIGUOUS", "ATTRIBUTE_MAPPING_REQUIRED", "ATTRIBUTE_MAPPING_STALE", "ATTRIBUTE_SNAPSHOT_REQUIRED",
                 "OPTION_MAPPING_REQUIRED", "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", "WEB_COLOR_MAPPING_REQUIRED"],
             // The same window, and the value of it: localValueId and valueName too.
-            [PublicationGapFixes.ValueMapping] = ["ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "ATTRIBUTE_VALUE_MAPPING_REQUIRED", "OPTION_VALUE_MAPPING_REQUIRED"],
+            [PublicationGapFixes.ValueMapping] = ["ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "ATTRIBUTE_VALUE_MAPPING_REQUIRED"],
             // The Varyant Görselleri step.
             [PublicationGapFixes.VariantImage] = ["NEW_COLOUR_PICTURES_REQUIRED"],
             // Entegrasyonlar.
@@ -119,7 +119,7 @@ public sealed partial class PublicationGapCatalogTests
     {
         // No field to name: the category's field list itself is not here, and a panel attribute without any mapping (its rows are left out before).
         string[] withoutField = ["ATTRIBUTE_SNAPSHOT_REQUIRED", "ATTRIBUTE_MAPPING_REQUIRED"];
-        var aboutFields = PublicationGapCatalog.Codes.Where(code => PublicationGapCatalog.Of(new(code, "x", 422), Guid.NewGuid(), Guid.NewGuid()).Field is "attributes" or "attributeValues").Except(withoutField).ToHashSet(StringComparer.Ordinal);
+        var aboutFields = PublicationGapCatalog.Codes.Where(code => PublicationGapCatalog.Of(new(code, "x", 422), Guid.NewGuid(), Guid.NewGuid()).Field is "attributes" or "attributeValues").Append("OPTION_VALUE_MAPPING_REQUIRED").Except(withoutField).ToHashSet(StringComparer.Ordinal);
         var seen = 0;
         var silent = new List<string>();
         foreach (var file in PublishPath.Where(file => file.EndsWith("Composer.cs", StringComparison.Ordinal)))

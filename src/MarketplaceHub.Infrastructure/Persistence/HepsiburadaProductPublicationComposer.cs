@@ -133,15 +133,15 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
                 ? Stop(twice) : StageOutcome.Continue();
         var remoteById = remoteAttributes.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
+        var staleNames = await AttributeFieldConflict.StaleNamesAsync(db, tenantId, attributeMappings, remoteById.ContainsKey, cancellationToken);
         foreach (var mapping in attributeMappings)
         {
             if (!remoteById.ContainsKey(mapping.ExternalId))
-                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi Hepsiburada kategorisinin güncel alan listesinde bulunamadı.", status: 409)
-                    .On(mapping.ExternalId, (await AttributeFieldConflict.AttributeNamesAsync(db, tenantId, [mapping.LocalId], cancellationToken))[0]), "") is { } refusal) return Stop(refusal);
+                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", AttributeFieldConflict.StaleMessage("Hepsiburada", staleNames[mapping.LocalId]), status: 409).On(mapping.ExternalId, staleNames[mapping.LocalId])) is { } refusal) return Stop(refusal);
             var propertyName = AttributeImportKey(mapping.ExternalId);
             if (propertyName is null || ReservedAttributeKeys.Contains(propertyName))
                 if (run.Stops(Fail("ATTRIBUTE_IMPORT_KEY_INVALID", "Hepsiburada kategori özelliğinin aktarım alanı anahtarı geçersiz veya standart alanla çakışıyor.")
-                    .On(mapping.ExternalId, remoteById.GetValueOrDefault(mapping.ExternalId)?.Name), "") is { } refusal) return Stop(refusal);
+                    .On(mapping.ExternalId, remoteById.GetValueOrDefault(mapping.ExternalId)?.Name)) is { } refusal) return Stop(refusal);
         }
         var missingRequiredExternalIds = RequiredAttributeMappingPolicy.FindMissingExternalIds(
             categorySnapshot.Id,
@@ -273,7 +273,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         return ServiceResult<ProductPublicationDraft>.Ok(new(state.Profile.Id, state.CategoryMapping.ExternalId, state.BrandName, payloadHash, payloadJson, draftVariants));
     }
 
-    // The variant's attributes in order (assigned, options, defaults); the first refusal, or null when all are there.
+    // The variant's attributes in order (assigned, options, defaults); the first refusal, or null when all are there. A check notes every
+    // field's own refusal and goes on (PublicationDryRun): the field counts as filled then, so it is not called missing as well.
     private async Task<ServiceResult<ProductPublicationDraft>?> AddAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
         if (await AddAssignedAttributesAsync(state, variant, cancellationToken) is { Stops: true } assigned) return assigned.Answer;
@@ -338,28 +339,43 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     // mapping, in field id order; one mapping builds exactly the item it always built.
     private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddAssignedAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
+        var run = state.Run;
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localValues, importAttributes) = (state.RemoteById, state.LocalValues, state.ImportAttributes);
         var effectiveAssignments = VariantAttributeAssignments.ForVariant(state.Assignments, variant.Id);
         var emittedKeys = state.EmittedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in effectiveAssignments)
         {
-            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0) return Stop(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Hepsiburada eşlemesi bulunamadı."));
+            if (!mappingsByLocalId.TryGetValue(group.Key, out var mappings) || mappings.Count == 0)
+            {
+                if (run.StopsVariant(Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan özellik için doğrulanmış Hepsiburada eşlemesi bulunamadı."), variant.Sku) is { } refusal) return Stop(refusal);
+                continue;
+            }
             var values = group.ToList();
             foreach (var mapping in mappings)
             {
                 var remote = remoteById[mapping.ExternalId];
                 var importKey = AttributeImportKey(remote.ExternalId)!;
-                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.").On(remote));
-                var payloadValues = new List<object?>();
-                foreach (var assignment in values)
+                if (values.Count > 1)
                 {
-                    var value = await ResolveAttributeValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, assignment, remote, localValues, cancellationToken);
-                    if (!value.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(value, remote.Name, mappings.Count > 1).On(remote));
-                    payloadValues.Add(value.Value);
+                    if (run.StopsVariant(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.")
+                        .On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedKeys.Add(importKey);
+                    continue;
                 }
-                if (!emittedKeys.Add(importKey)) return Stop(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409).On(remote));
-                importAttributes[importKey] = payloadValues[0];
+                var value = await ResolveAttributeValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, values[0], remote, localValues, cancellationToken);
+                if (!value.Succeeded)
+                {
+                    if (run.StopsVariant(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(value, remote.Name, mappings.Count > 1).On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedKeys.Add(importKey);
+                    continue;
+                }
+                if (!emittedKeys.Add(importKey))
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_MAPPING_AMBIGUOUS", $"'{remote.Name}' aktarım alanına birden fazla değer eşlenmiş.", status: 409).On(remote), variant.Sku) is { } refusal) return Stop(refusal);
+                    continue;
+                }
+                importAttributes[importKey] = value.Value;
             }
         }
         return StageOutcome.Continue();
@@ -369,29 +385,49 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     // option replaces an assigned value of the field.
     private async Task<StageOutcome<ServiceResult<ProductPublicationDraft>>> AddOptionAttributesAsync(HepsiburadaDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
     {
+        var run = state.Run;
         var (tenantId, connectionId, categoryMapping, mappingsByLocalId) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.MappingsByLocalId);
         var (remoteById, localAttributes, localValues, importAttributes, emittedKeys) = (state.RemoteById, state.LocalAttributes, state.LocalValues, state.ImportAttributes, state.EmittedKeys);
         foreach (var option in state.OptionRows.Where(x => x.VariantId == variant.Id).OrderBy(x => x.Label, StringComparer.OrdinalIgnoreCase))
         {
             var localAttribute = localAttributes.FirstOrDefault(x => Normalize(option.Label) == Normalize(x.Name));
-            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.")
-                .On(null, option.Label));
+            if (localAttribute is null || !mappingsByLocalId.TryGetValue(localAttribute.Id, out var optionMappings))
+            {
+                if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' varyant seçeneği için Hepsiburada özellik eşlemesi gerekir.").On(null, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
+                emittedKeys.UnionWith(state.RemoteAttributes.Where(x => Normalize(x.Name) == Normalize(option.Label)).Select(x => AttributeImportKey(x.ExternalId)!));
+                continue;
+            }
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı.")
-                    .On(optionMapping.ExternalId, option.Label));
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote))
+                {
+                    if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı.")
+                        .On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
+                    continue;
+                }
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 string optionValue;
                 if (localValue is not null)
                 {
                     var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, localValue.Id, localValue.Value, cancellationToken);
-                    if (!valueMapping.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several).On(optionRemote, localValue.Id, localValue.Value));
+                    if (!valueMapping.Succeeded)
+                    {
+                        if (run.StopsVariant(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several)
+                            .On(optionRemote, localValue.Id, localValue.Value), variant.Sku) is { } refusal) return Stop(refusal);
+                        emittedKeys.Add(AttributeImportKey(optionRemote.ExternalId)!);
+                        continue;
+                    }
                     optionValue = valueMapping.Value!;
                 }
                 else if (optionRemote.AllowsCustomValue == true) optionValue = option.ValueLabel.Trim();
-                else return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Hepsiburada değer eşlemesi gerekir.")
-                    .On(optionRemote, value: option.ValueLabel));
+                else
+                {
+                    if (run.StopsVariant(Fail("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.OptionOutsideList(option.Label, option.ValueLabel, several ? optionRemote.Name : null))
+                        .On(optionRemote, value: option.ValueLabel), variant.Sku) is { } refusal) return Stop(refusal);
+                    emittedKeys.Add(AttributeImportKey(optionRemote.ExternalId)!);
+                    continue;
+                }
                 var optionImportKey = AttributeImportKey(optionRemote.ExternalId)!;
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
@@ -405,6 +441,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     // The connection defaults and product fields fill what the item left empty; then every required field must be there.
     private StageOutcome<ServiceResult<ProductPublicationDraft>> AddFilledAttributes(HepsiburadaDraftState state, CatalogVariant variant)
     {
+        var run = state.Run;
         var (title, importAttributes, emittedKeys) = (state.Title, state.ImportAttributes, state.EmittedKeys);
         foreach (var (attributeId, defaultValue) in state.AttributeDefaults)
         {
@@ -416,14 +453,22 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         {
             var fieldKey = AttributeImportKey(field.ExternalAttributeId);
             if (fieldKey is null || ReservedAttributeKeys.Contains(fieldKey) || emittedKeys.Contains(fieldKey)) continue;
-            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue) return Stop(Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field))
-                .On(field.ExternalAttributeId, field.AttributeName));
+            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue)
+            {
+                if (run.StopsVariant(Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field)).On(field.ExternalAttributeId, field.AttributeName), variant.Sku) is { } refusal) return Stop(refusal);
+                emittedKeys.Add(fieldKey);
+                continue;
+            }
             emittedKeys.Add(fieldKey);
             importAttributes[fieldKey] = fieldValue;
         }
 
         foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true))
-            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!)) return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik.").On(required));
+            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!))
+            {
+                if (run.StopsVariant(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik.").On(required), variant.Sku) is { } refusal) return Stop(refusal);
+                continue;
+            }
         return StageOutcome.Continue();
     }
 

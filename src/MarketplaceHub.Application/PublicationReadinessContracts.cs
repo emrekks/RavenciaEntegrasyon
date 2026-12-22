@@ -164,7 +164,7 @@ public static class PublicationGapCatalog
         Add(mapping, "listingMapping", "Yayın Kaydı Eşlemesi", none, "LISTING_MAPPING_CONFLICT", "MAPPING_IDENTIFIER_INVALID");
         Add(mapping, "attributes", "Özellik Eşlemesi", PublicationGapFixes.AttributeMapping, "ATTRIBUTE_SNAPSHOT_REQUIRED", "ATTRIBUTE_MAPPING_REQUIRED", "ATTRIBUTE_MAPPING_STALE",
             "ATTRIBUTE_MAPPING_AMBIGUOUS", "ATTRIBUTE_IMPORT_KEY_INVALID", "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", "OPTION_MAPPING_REQUIRED", "WEB_COLOR_MAPPING_REQUIRED");
-        Add(mapping, "attributeValues", "Değer Eşlemesi", PublicationGapFixes.ValueMapping, "ATTRIBUTE_VALUE_MAPPING_REQUIRED", "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "OPTION_VALUE_MAPPING_REQUIRED");
+        Add(mapping, "attributeValues", "Değer Eşlemesi", PublicationGapFixes.ValueMapping, "ATTRIBUTE_VALUE_MAPPING_REQUIRED", "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS");
 
         Add(product, "attributes", "Kategori Özellikleri", inForm, "REQUIRED_ATTRIBUTE_MISSING", "ATTRIBUTE_VALUE_INVALID", "ATTRIBUTE_CUSTOM_VALUE_REQUIRED",
             "ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", "ATTRIBUTE_MULTIVALUE_UNSUPPORTED", "PRODUCT_FIELD_EMPTY");
@@ -184,6 +184,8 @@ public static class PublicationGapCatalog
         Add(variant, "variants", "Varyantlar", inForm, "PRODUCT_VARIANT_REQUIRED", "PRODUCT_BATCH_LIMIT_EXCEEDED", "PRODUCT_VARIANT_LIMIT_EXCEEDED", "PTTAVM_VARIANT_LIMIT_EXCEEDED",
             "PTTAVM_VARIANT_DELETION_RISK", "PTTAVM_VARIANT_OPTIONS_REQUIRED", "PTTAVM_VARIANT_OPTIONS_INVALID", "PTTAVM_VARIANT_OPTIONS_DUPLICATE",
             "SHOPIFY_OPTION_LIMIT_EXCEEDED", "SHOPIFY_VARIANT_OPTIONS_REQUIRED", "SHOPIFY_VARIANT_OPTIONS_DUPLICATE");
+        // An option value the panel's list does not hold (PublicationValueRefusal.OptionOutsideList); one that is in the list and has no store value is a value mapping.
+        Add(variant, "variants", "Varyant Seçenekleri", inForm, "OPTION_VALUE_MAPPING_REQUIRED");
         Add(variant, "variantImages", "Varyant Görselleri", PublicationGapFixes.VariantImage, "NEW_COLOUR_PICTURES_REQUIRED");
         Add(variant, "barcode", "Barkod", inForm, "BARCODE_REQUIRED", "BARCODE_INVALID", "BARCODE_DUPLICATE", "PTTAVM_VARIANT_BARCODE_IS_PARENT");
         Add(variant, "sku", "Stok Kodu", inForm, "STOCK_CODE_INVALID", "STOCK_CODE_DUPLICATE", "SKU_INVALID", "SKU_DUPLICATE", "MERCHANT_SKU_INVALID", "MERCHANT_SKU_DUPLICATE");

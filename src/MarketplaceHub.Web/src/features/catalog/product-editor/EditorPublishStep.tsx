@@ -1,4 +1,5 @@
 // The publish step: a card per marketplace connection and Yayınla.
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { UiIcon, StickyActionBar, useDockHost } from '../../../shared/components'
 import { publishCardVariantLinks } from './publish-card-variants'
@@ -36,6 +37,15 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     editorDirty
   } = editor
   const gapFixes = usePublishGapFixes(editor)
+  // The stores whose readiness is being worked out: Yayınla waits for the chosen ones (the rule is stated in use-send-check.tsx).
+  const [checkingCards, setCheckingCards] = useState<ReadonlySet<string>>(new Set())
+  const noteChecking = useCallback((connectionId: string, checking: boolean) => setCheckingCards(current => {
+    if (current.has(connectionId) === checking) return current
+    const next = new Set(current)
+    if (checking) next.add(connectionId); else next.delete(connectionId)
+    return next
+  }), [])
+  const selectionChecking = platformCards.some(card => checkingCards.has(card.connection.id) && selectedChannelIds.includes(card.connection.id))
   if (editor.windowField !== undefined) return null
   return <>
     {gapFixes.dialog}
@@ -61,6 +71,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               onSelect={() => updateChannel(card.connection.id)}
               onDeselect={() => setSelectedChannelIds(current => current.filter(id => id !== card.connection.id))}
               onBlockedChange={gaps => setBlockedPublishCards(current => (current[card.connection.id] ?? 0) === gaps ? current : { ...current, [card.connection.id]: gaps })}
+              onCheckingChange={checking => noteChecking(card.connection.id, checking)}
               onFeedback={setFeedback}
               fixGap={gapFixes.fixOf}
             />) : <div className="publish-connections-empty">
@@ -93,10 +104,10 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             <button type="submit"
               data-dock-primary
               disabled={
-              submitting || Boolean(modelCodeCreateBlock)
+              submitting || selectionChecking || Boolean(modelCodeCreateBlock)
             }
               title={
-              modelCodeCreateBlock || undefined
+              modelCodeCreateBlock || (selectionChecking ? 'Seçilen platformların yayın kontrolü sürüyor.' : undefined)
             }>
               {submitting ? (editProductId ? 'Yayınlanıyor…' : 'Ürün Oluşturuluyor…') : (editProductId ? 'Yayınla' : <><UiIcon name="sparkle" /> Ürünü Oluştur</>)}
             </button>

@@ -92,6 +92,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                                 where variantOption.TenantId == tenantId && variantIds.Contains(variantOption.VariantId) && memberIds.Contains(option.ProductId)
                                 select new { variantOption.VariantId, option.ProductId, option.Label, OptionSort = option.SortOrder, ValueLabel = optionValue.Label, ValueSort = optionValue.SortOrder })
             .ToListAsync(shared, cancellationToken);
+        List<ShopifyOptionPlanError>? broken = run is null ? null : [];
         var optionPlan = PlanOptions(variants.Select(variant =>
         {
             var values = optionRows.Where(row => row.VariantId == variant.Id && row.ProductId == variant.ProductId)
@@ -102,7 +103,9 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                 variant.Sku.Trim(),
                 memberIndex[variant.ProductId],
                 values.Count > 0 ? values : SignatureOptionValues(variant.OptionSignature, variant.SortOrder));
-        }).ToList());
+        }).ToList(), broken);
+        foreach (var each in broken ?? [])
+            if (run.StopsVariant(Fail(each.Code, each.Message, field: "variants"), each.Sku) is { } eachRefusal) return eachRefusal;
         if (optionPlan.Error is { } optionError && run.Stops(Fail(optionError.Code, optionError.Message, field: "variants")) is { } optionRefusal) return optionRefusal;
 
         var offers = await db.ChannelOffers.AsNoTracking()
@@ -272,7 +275,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
 
     // Shopify admin groups the variant list by the product's first option, so the colour option (Renk/Color, the
     // same names the option signature puts first) goes first; the other options keep the panel's order.
-    internal static ShopifyOptionPlanResult PlanOptions(IReadOnlyList<ShopifyVariantOptionRow> rows)
+    // found: a check's list of every variant's broken option; a send (null) ends at the first.
+    internal static ShopifyOptionPlanResult PlanOptions(IReadOnlyList<ShopifyVariantOptionRow> rows, List<ShopifyOptionPlanError>? found = null)
     {
         var names = rows.SelectMany(row => row.Values)
             .Where(value => !string.IsNullOrWhiteSpace(value.Option))
@@ -300,14 +304,25 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             {
                 var matches = row.Values.Where(value => string.Equals(value.Option.Trim(), name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value.Value)).ToList();
                 if (matches.Count != 1)
-                    return new(null, new("SHOPIFY_VARIANT_OPTIONS_REQUIRED", $"'{row.Sku}' için '{name}' seçeneğinde tek bir değer bulunmalıdır; model ailesinin tüm kartları aynı seçenekleri taşımalıdır."));
+                {
+                    var error = new ShopifyOptionPlanError("SHOPIFY_VARIANT_OPTIONS_REQUIRED", $"'{row.Sku}' için '{name}' seçeneğinde tek bir değer bulunmalıdır; model ailesinin tüm kartları aynı seçenekleri taşımalıdır.", row.Sku);
+                    if (found is null) return new(null, error);
+                    found.Add(error);
+                    continue;
+                }
                 values.Add((name, matches[0].Value.Trim()));
             }
+            if (values.Count < names.Count) continue;
             var combination = string.Join(" / ", values.Select(value => value.Value));
             if (!combinations.TryAdd(combination, row.Sku))
-                return new(null, new("SHOPIFY_VARIANT_OPTIONS_DUPLICATE", $"'{combinations[combination]}' ve '{row.Sku}' aynı seçenek değerlerini taşıyor ({combination}); Shopify bunları ayrı varyant olarak açamaz."));
+            {
+                var error = new ShopifyOptionPlanError("SHOPIFY_VARIANT_OPTIONS_DUPLICATE", $"'{combinations[combination]}' ve '{row.Sku}' aynı seçenek değerlerini taşıyor ({combination}); Shopify bunları ayrı varyant olarak açamaz.");
+                if (found is null) return new(null, error);
+                found.Add(error);
+            }
             variantValues[row.VariantId] = values;
         }
+        if (found is { Count: > 0 }) return new(null, found[0]);
 
         var options = names.Select(name => (Name: name, Values: (IReadOnlyList<string>)rows
             .SelectMany(row => row.Values
@@ -413,5 +428,5 @@ internal sealed record ShopifyMetafieldInput(string Namespace, string Key, strin
 internal sealed record ShopifyOptionValue(string Option, int OptionSort, string Value, int ValueSort);
 internal sealed record ShopifyVariantOptionRow(Guid VariantId, string Sku, int MemberIndex, IReadOnlyList<ShopifyOptionValue> Values);
 internal sealed record ShopifyOptionPlan(IReadOnlyList<(string Name, IReadOnlyList<string> Values)> Options, IReadOnlyDictionary<Guid, IReadOnlyList<(string OptionName, string Value)>> VariantValues);
-internal sealed record ShopifyOptionPlanError(string Code, string Message);
+internal sealed record ShopifyOptionPlanError(string Code, string Message, string Sku = "");
 internal sealed record ShopifyOptionPlanResult(ShopifyOptionPlan? Plan, ShopifyOptionPlanError? Error);

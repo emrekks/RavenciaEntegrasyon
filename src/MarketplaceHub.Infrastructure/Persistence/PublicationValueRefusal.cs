@@ -36,6 +36,11 @@ internal static class PublicationValueRefusal
         ? $"'{attribute}' serbest değer kabul etmiyor; doğrulanmış değer eşlemesi gerekir."
         : $"'{attribute}' serbest değer kabul etmiyor ('{typed.Trim()}'); listeden bir değer seçip eşleyin.";
 
+    // A variant's option whose text is no active value of the panel's list: there is nothing to map yet, so the variants are what is fixed.
+    // field: the store's field, named when the panel attribute feeds several.
+    public static string OptionOutsideList(string option, string value, string? field = null) =>
+        $"{(field is null ? "" : $"'{field}' alanı: ")}'{Label(option, value)}' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin.";
+
     // The refusal of a send that would delete values Trendyol may hold (PublicationLeftOutHistory): every one named, comma separated
     // (owner, 19 Dec 2026: the second, Koleksiyon, was not shown), and why it stops: the list the send writes replaces Trendyol's.
     public static string WouldDelete(string platform, IReadOnlyList<PublicationLeftOutValue> values)

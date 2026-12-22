@@ -117,6 +117,146 @@ public sealed class PublicationReadinessGapTargetsPostgreSqlTests(PostgreSqlTena
         Assert.Equal(("REQUIRED_ATTRIBUTE_MISSING", FieldId(platform), "Kumaş Tipi"), (gap.Code, gap.ExternalAttributeId, gap.AttributeName));
     }
 
+    // A panel attribute of the tenant mapped to a field of the store's category; `listed`: the category's current list still holds the field.
+    private async Task<Guid> AddMappedAttributeAsync(PublicationReadinessPostgreSqlTests.Store store, string name, string externalId, bool listed, params string[] values)
+    {
+        await using var db = fixture.CreateContext();
+        var fields = await db.ReferenceSnapshots.SingleAsync(x => x.ConnectionId == store.Connection.Id && x.ResourceType == "CATEGORY_ATTRIBUTES");
+        var attribute = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = store.TenantId, Code = name.ToUpperInvariant(), Name = name, DataType = AttributeDataType.SingleSelect, CreatedAt = Start, UpdatedAt = Start };
+        db.AttributeDefinitions.Add(attribute);
+        foreach (var value in values)
+            db.AttributeValues.Add(new AttributeValue { Id = Guid.CreateVersion7(), TenantId = store.TenantId, AttributeId = attribute.Id, Value = value, NormalizedValue = value.ToUpperInvariant() });
+        if (listed)
+            db.ReferenceItems.Add(new ReferenceItem
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = store.TenantId,
+                ConnectionId = store.Connection.Id,
+                SnapshotId = fields.Id,
+                ResourceType = "CATEGORY_ATTRIBUTES",
+                ExternalId = externalId,
+                Name = name,
+                NormalizedName = name.ToUpperInvariant(),
+                Path = name,
+                IsLeaf = true,
+                IsActive = true,
+                IsRequired = true,
+                AllowsCustomValue = false,
+                PayloadHash = "h"
+            });
+        db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, SnapshotId = fields.Id, LocalId = attribute.Id, ScopeExternalId = fields.ScopeExternalId, ExternalId = externalId, Status = "VERIFIED", VerifiedAt = Start, Version = 1 });
+        await db.SaveChangesAsync();
+        return attribute.Id;
+    }
+
+    // Each variant of the card with a size of its own from `sizes` (the last one for the rest).
+    private async Task AddSizesAsync(PublicationReadinessPostgreSqlTests.Store store, Guid cardId, params string[] sizes)
+    {
+        await using var db = fixture.CreateContext();
+        var variants = await db.ProductVariants.Where(x => x.ProductId == cardId && x.Status == ProductStatus.Active).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+        var option = new ProductOption { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ProductId = cardId, Label = "Beden", NormalizedKey = "BEDEN" };
+        var labels = sizes.Select((size, index) => new ProductOptionValue { Id = Guid.CreateVersion7(), TenantId = store.TenantId, OptionId = option.Id, Label = size, NormalizedKey = size, SortOrder = index }).ToList();
+        db.ProductOptions.Add(option);
+        db.ProductOptionValues.AddRange(labels);
+        foreach (var (variantId, index) in variants.Select((id, index) => (id, index)))
+            db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = store.TenantId, VariantId = variantId, OptionId = option.Id, OptionValueId = labels[Math.Min(index, labels.Count - 1)].Id });
+        await db.SaveChangesAsync();
+    }
+
+    private static string OtherFieldId(string platform, int number) => platform switch { "PAZARAMA" => $"9b0d6f5e-2f0a-4b3e-8f55-0c1d2e3f4a{number}", "HEPSIBURADA" => $"00005O{number}", _ => $"20{number}" };
+
+    // A size the panel's list does not hold has nothing to map: its gap names the option and the size and opens the variants, one for each
+    // size, beside the card's other findings; the field is not called missing as well.
+    [PostgreSqlTheory]
+    [MemberData(nameof(FieldPlatforms))]
+    public async Task ASizeOutsideThePanelListIsFixedInTheVariants(string platform)
+    {
+        var store = await ReadyStoreAsync(platform);
+        var (cottonId, _) = await AddFieldAsync(store, mapped: true, valued: false);
+        await AddMappedAttributeAsync(store, "Beden", OtherFieldId(platform, 71), listed: true, "M");
+        await AddSizesAsync(store, store.CardIds[0], "XXS", "4XL");
+        var gaps = Assert.Single(await ReadAsync(store, [store.CardIds[0]])).Gaps;
+        Assert.Equal([("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "Kumaş Tipi", "Pamuk", (Guid?)cottonId), ("OPTION_VALUE_MAPPING_REQUIRED", "Beden", "4XL", null), ("OPTION_VALUE_MAPPING_REQUIRED", "Beden", "XXS", null)],
+            gaps.Select(gap => (gap.Code, gap.AttributeName!, gap.ValueName!, gap.LocalValueId)).OrderBy(gap => gap.Item1, StringComparer.Ordinal).ThenBy(gap => gap.Item3, StringComparer.Ordinal));
+        Assert.All(gaps.Where(gap => gap.Code == "OPTION_VALUE_MAPPING_REQUIRED"), gap =>
+        {
+            Assert.Equal((PublicationGapScopes.Variant, "variants", PublicationGapFixes.ProductField, OtherFieldId(platform, 71)), (gap.Scope, gap.Field, gap.Fix, gap.ExternalAttributeId));
+            Assert.Contains($"'Beden: {gap.ValueName}' seçeneği panelin etkin değerleri arasında yok", gap.Message, StringComparison.Ordinal);
+        });
+    }
+
+    // A size that is in the panel's list and has no value of the store is mapped, in the value mapping window.
+    [PostgreSqlTheory]
+    [MemberData(nameof(FieldPlatforms))]
+    public async Task ASizeOfThePanelListWithoutAStoreValueIsMapped(string platform)
+    {
+        var store = await ReadyStoreAsync(platform);
+        await AddMappedAttributeAsync(store, "Beden", OtherFieldId(platform, 71), listed: true, "M", "L");
+        await AddSizesAsync(store, store.CardIds[0], "M", "L");
+        var gaps = Assert.Single(await ReadAsync(store, [store.CardIds[0]])).Gaps;
+        Assert.Equal(["L", "M"], gaps.Select(gap => gap.ValueName).Order(StringComparer.Ordinal));
+        Assert.All(gaps, gap => Assert.Equal((PublicationGapFixes.ValueMapping, "Beden", true), (gap.Fix, gap.AttributeName, gap.LocalValueId is not null)));
+    }
+
+    // Two mappings to fields the category no longer has: a gap for each, under the attribute's name; the send stops on the first in the same words.
+    [PostgreSqlTheory]
+    [MemberData(nameof(FieldPlatforms))]
+    public async Task EveryStaleMappingIsAGapOfItsOwn(string platform)
+    {
+        var store = await ReadyStoreAsync(platform);
+        foreach (var (name, number) in new[] { ("Yaka", 81), ("Desen", 82) })
+        {
+            var attributeId = await AddMappedAttributeAsync(store, name, OtherFieldId(platform, number), listed: false, "Düz");
+            await using var db = fixture.CreateContext();
+            var valueId = await db.AttributeValues.Where(x => x.AttributeId == attributeId).Select(x => x.Id).SingleAsync();
+            db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ProductId = store.CardIds[0], AttributeId = attributeId, ValueId = valueId, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        var gaps = Assert.Single(await ReadAsync(store, [store.CardIds[0]])).Gaps;
+        Assert.Equal([("Desen", OtherFieldId(platform, 82)), ("Yaka", OtherFieldId(platform, 81))], gaps.Select(gap => (gap.AttributeName!, gap.ExternalAttributeId!)).OrderBy(gap => gap.Item1, StringComparer.Ordinal));
+        Assert.All(gaps, gap =>
+        {
+            Assert.Equal((platform == "TRENDYOL" ? "ATTRIBUTE_MAPPING_REQUIRED" : "ATTRIBUTE_MAPPING_STALE", PublicationGapFixes.AttributeMapping), (gap.Code, gap.Fix));
+            Assert.Contains($"'{gap.AttributeName}'", gap.Message, StringComparison.Ordinal);
+        });
+    }
+
+    // What the cards of one request share is read once and handed to each: a card's answer is the same whichever cards were built before
+    // it, and alone. The cards lack different things, so a row one build changed would show in another's answer.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    [InlineData("SHOPIFY")]
+    public async Task TheOrderOfTheCardsChangesNoAnswer(string platform)
+    {
+        var store = await ReadyStoreAsync(platform);
+        if (platform is not ("PTTAVM" or "SHOPIFY")) { await AddFieldAsync(store, mapped: true, valued: true); await AddMappedAttributeAsync(store, "Beden", OtherFieldId(platform, 71), listed: true, "M"); }
+        var cards = await AddModelsAsync(store, 25);
+        for (var index = 0; index < cards.Count; index++) if (index % 5 == 0) await AddSizesAsync(store, cards[index], "XXS", "4XL"); else if (index % 5 == 1) await AddSizesAsync(store, cards[index], "M", $"{index}XL");
+        await using (var db = fixture.CreateContext())
+        {
+            List<Guid> Every(int rest) => [.. cards.Where((_, index) => index % 5 == rest)];
+            var (bare, untyped, light) = (Every(2), Every(3), Every(4));
+            await db.ProductMedia.Where(x => bare.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "REMOVED"));
+            await db.ProductAttributeAssignments.Where(x => untyped.Contains(x.ProductId)).ExecuteDeleteAsync();
+            await db.ProductVariants.Where(x => light.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Barcode, (string?)null).SetProperty(x => x.BarcodeNormalized, (string?)null));
+        }
+        async Task<Dictionary<Guid, string>> AnswersAsync(IReadOnlyList<Guid> ids) =>
+            (await ReadAsync(store, ids)).ToDictionary(item => item.ProductId!.Value, item => System.Text.Json.JsonSerializer.Serialize(new { item.State, item.Gaps }));
+        var forward = await AnswersAsync(cards);
+        var backward = await AnswersAsync([.. cards.AsEnumerable().Reverse()]);
+        Assert.True(forward.Values.Distinct().Count() >= (platform == "SHOPIFY" ? 2 : 3), // Shopify takes a card without a barcode or a category field
+            string.Join('\n', forward.Values.Distinct()));
+        foreach (var card in cards)
+        {
+            Assert.Equal(forward[card], backward[card]);
+            Assert.Equal(forward[card], (await AnswersAsync([card]))[card]);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------- cost
 
     private sealed class Statements : DbCommandInterceptor
