@@ -5,7 +5,8 @@ name: iOS
 #   - simulator: builds the app without signing, opens it in an iPhone simulator and keeps screenshots as an artifact. Nobody
 #     signs in: it sees what any visitor of the sign-in page sees.
 #   - archive: the release build testflight signs, without the signing: it needs no secret, so a broken one shows before main.
-#   - testflight: by hand on main with "upload" ticked; signs with the App Store Connect API key and uploads to TestFlight. It does
+#   - testflight: by hand with "upload" ticked, on main or on a codex/ios-sign-* branch (to try a change of the signing there);
+#     signs with the App Store Connect API key, checks the signature and uploads to TestFlight. It does
 #     not wait for the other two on purpose, and they do not run beside it: GitHub is short of xcode-27 runners.
 on:
   push:
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       upload:
-        description: "Build a release and upload it to TestFlight (main only)"
+        description: "Build a release and upload it to TestFlight (main or codex/ios-sign-*)"
         type: boolean
         default: false
 
@@ -149,7 +150,7 @@ jobs:
   # finished upload. The four secrets are repository secrets today. The environment protects nothing until the owner limits it to
   # main and moves them there (docs/CI-CD-DEPLOY.md "iOS Uygulaması"); GitHub creates it, open to every branch, on the first run.
   testflight:
-    if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    if: github.event_name == 'workflow_dispatch' && inputs.upload && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/ios-sign-')) && !github.event.repository.fork
     runs-on: xcode-27
     environment: testflight
     timeout-minutes: 60
@@ -200,6 +201,10 @@ jobs:
           plutil -insert signingStyle -string automatic "$options"
           plutil -insert teamID -string "$TEAM_ID" "$options"
           plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          app="$RUNNER_TEMP/Ravencia.xcarchive/Products/Applications/App.app"
+          requirement="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\""
+          for part in "$app"/Frameworks/*.framework; do codesign --force --sign - -r="designated => $requirement" "$part"; done
+          codesign --force --sign - --preserve-metadata=entitlements -r="designated => identifier \"com.ravencia.panel\" and $requirement" "$app"
           log="$RUNNER_TEMP/export.log"
           if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
@@ -209,11 +214,23 @@ jobs:
             fi
             exit 1
           fi
+          # Only the options of the export's codesign calls: the lines themselves name the certificate.
+          grep -rhoaE -- '--(preserve-metadata|requirements|generate-entitlement-der|strip-disallowed-xattrs|remove-signature)[=a-z,-]*' "${TMPDIR:-/tmp}"/*.xcdistributionlogs | sort | uniq -c || true
+
+      # Before the upload: Apple refuses a bad signature only after it, and an export reports success with one.
+      - name: Check the signature
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -Eeuo pipefail
+          plutil -convert json -o - "$RUNNER_TEMP/export/DistributionSummary.plist" |
+            jq 'map_values(map({name, certificate: .certificate.type, profile: .profile.name, embedded: [.embeddedBinaries[]? | {name, certificate: .certificate.type}]}))' || true
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          bash mobile/scripts/check-distribution-signature.sh "$RUNNER_TEMP/ipa/Payload/App.app"
 
       - name: Check the push entitlement
         run: |
           set -Eeuo pipefail
-          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
           bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/ipa/Payload/App.app"
 
       - name: Upload to TestFlight
