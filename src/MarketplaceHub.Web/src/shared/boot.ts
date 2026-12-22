@@ -175,6 +175,8 @@ export type KeptBlock = [space: number, height: number]
 type KeptLayout = { width: number; pinned: boolean; blocks: KeptBlock[] }
 const maxKeptBlocks = 12
 const maxBlockHeight = 4000
+/** The menu column's state the shell opens with (App.tsx Shell): the content area is narrower beside a pinned menu. */
+export const sidebarPinnedSetting = () => readStoredItem('ravencia.sidebarPinned') !== 'false'
 const tenth = (value: number) => Math.round(value * 10) / 10
 
 /** The blocks of a content area as the skeleton draws them; none while one of them still plays its entry (usePageEntryReveal's moving box). */

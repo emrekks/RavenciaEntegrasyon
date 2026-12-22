@@ -82,7 +82,8 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 
 **5.2.4 Entegrasyon Durumu.** Mağaza başına son 7 günün Sipariş, Ürün, Stok, Fiyat, İade, Fatura akışı (Güncel / Gecikiyor /
 Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N istek · Açıkta kalan: N tamamlanamayan · N karar bekleyen iş".
-5 dk'da bir okunur (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`).
+Bölüm ekrana 300 px yaklaşınca okunur (sayfa açılışında değil), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
+`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.
 Bir hücrenin son başarısı, mağaza × iş türü başına başarılı işlerin en yeni `CompletedAt`'ıdır (yoksa `CreatedAt`; birleştirilen okuma
 `SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). 21 Aralık 2026'dan beri her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
 bulunur; önce 14 günün bütün başarılı işleri gruplanıyordu (canlıda ortalama 70 ms, sayfa açılışında 200 ms'ye kadar). Sonuç aynıdır

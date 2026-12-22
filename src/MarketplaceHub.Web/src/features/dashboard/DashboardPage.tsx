@@ -18,6 +18,8 @@ import { formatIstanbul, istanbulDateKey } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
 import { periodTrend as trend, channelTotals, dataStartsOn, daySeries, hourSeries, istanbulHour, otherCurrencies, periodDays, periodFigures, prefetchInTurn, presetLabels, presetOrder, primaryCurrency, revenueReport, whenPageQuiet, type DayPoint, type Range } from './dashboard-performance'
 import { smoothPath } from './smooth-path'
+import { useNearViewport } from './use-near-viewport'
+import { lastPageLayout, sidebarPinnedSetting } from '../../shared/boot'
 import { ChangePill, previousHasData, trendChange } from '../../shared/components/ChangePill'
 import { useMetricSource } from '../marketplace/use-metric-source'
 import { IntegrationStatusPanel, knownCount, useIntegrationHealth } from './IntegrationStatusPanel'
@@ -212,7 +214,6 @@ export function DashboardPage() {
   const productSummary = useQuery({ queryKey: queryKeys.products('summary'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsSummary'>>('/products/summary', { ...poll, signal }), ...refresh })
   // The Hakediş tab's own read (same key, same reader, all marketplaces): the card and the tab show one figure.
   const payouts = useQuery({ queryKey: queryKeys.reportsPayouts(''), queryFn: async ({ signal }) => readPayouts(await hubApi<ApiAnswer<'getReportsPayouts'>>('/reports/payouts?', { ...poll, signal })), refetchInterval: 300_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, staleTime: 60_000 })
-  const integration = useIntegrationHealth()
   // No active connection (or not the chosen store) feeds the cards: their big numbers read a dash (shared rule, shared/metric-value.ts).
   const noSource = useMetricSource({ connectionId: channel }) === false
   // A custom range picked only halfway asks for nothing until its end is picked too.
@@ -238,6 +239,11 @@ export function DashboardPage() {
   }, [performanceReady, today])
 
   const metrics = bootstrap.data?.metrics
+  // Entegrasyon Durumu stands at the page's end: its stores, their webhooks (some ask the marketplace) and the nightly check
+  // are read when it comes near the screen, after the cards above it.
+  const integrationPanel = useRef<HTMLElement>(null)
+  const integration = useIntegrationHealth(useNearViewport(integrationPanel, performance.isFetched))
+  const [integrationHeight] = useState(() => lastPageLayout(window.location.pathname + window.location.search, sidebarPinnedSetting())?.at(-1)?.[1])
   // The report also names stores that are switched off or wait for new credentials; the live list wins where both have one.
   const channels = new Map([...(performance.data?.channels ?? []), ...(bootstrap.data?.channels ?? [])].map(item => [item.connectionId, item]))
   const data = performance.data
@@ -405,7 +411,7 @@ export function DashboardPage() {
         </div>
       </div>
     </section>
-    <IntegrationStatusPanel integration={integration} />
+    <IntegrationStatusPanel integration={integration} panelRef={integrationPanel} reservedHeight={integrationHeight} />
     {toast && <NoticeToast kind={toast.kind} title={toast.kind === 'error' ? 'Rapor İndirilemedi' : 'Rapor İndirildi'} message={toast.message} onClose={() => setToast(null)} durationMs={6000} />}
     {lightboxImage && <Suspense fallback={null}><ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} /></Suspense>}
   </section>
