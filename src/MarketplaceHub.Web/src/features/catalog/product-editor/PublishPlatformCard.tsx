@@ -188,11 +188,21 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     : publication.isError ? 'Yayın Durumu Alınamadı'
       : publicationStatusLabel(publication.data?.actualStatus, publication.data?.lastJobStatus, card.connection.platformCode, publication.data?.lastRejectionCode)
   const publicationTone = publicationStatusTone(publication.data?.actualStatus, publication.data?.lastJobStatus, publication.data?.lastRejectionCode)
+  const { allLinked, someLinked, noneFound } = publishCardVariantPresence(variantLinks)
+  const ownLive = isPublicationLive(publication.data?.actualStatus)
+  const ownRecorded = Boolean(publication.data?.profileId && publication.data.actualStatus && publication.data.actualStatus !== 'UNKNOWN')
+  const isPttAvm = card.connection.platformCode.trim().toUpperCase() === 'PTTAVM'
+  // The other colour cards' statuses are read only where the card's state rests on them: this card is live but no variant of the model
+  // is linked (then their count says "3/8 renk yayında"), or it has no PttAVM record of its own (pttAvmFamilySent). Everywhere else the
+  // variants' links, which the product carries, say it: a model of 17 colours on 6 stores was 96 reads as the window opened.
+  const familyDecides = card.mode === 'PUBLISH' && !pageSettling && publication.isFetchedAfterMount
+    && ((ownLive && !allLinked && !someLinked && !noneFound) || (isPttAvm && !ownRecorded))
   const familyStatuses = useQueries({
     queries: otherFamilyIds.map(id => ({
       queryKey: queryKeys.publicationStatus(id, card.connection.id),
       queryFn: ({ signal }) => hubPoll<PublicationStatus>(`/products/${id}/publication-status/${card.connection.id}`, { cache: 'no-store', signal }),
-      enabled: card.mode === 'PUBLISH',
+      // A refresh started here checks every card: they are followed until the last one ends (familyChecksRunning).
+      enabled: familyDecides || (card.mode === 'PUBLISH' && Boolean(refreshJobId)),
       // A sibling's own send or status check is followed until it ends, like this card's.
       refetchInterval: (query: { state: { data?: PublicationStatus } }) => isPublicationStatusJobRunning(query.state.data?.lastJobStatus) ? 3000 : false,
       refetchIntervalInBackground: true,
@@ -217,12 +227,11 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   // not only this card's own check.
   const familyChecksRunning = Boolean(refreshJobId) && [publication, ...familyStatuses].some(status => isPublicationStatusJobRunning(status.data?.lastJobStatus))
   const refreshBusy = refreshJob.running || familyChecksRunning || refreshPublication.isPending || lookupProduct.isPending
-  const ownLive = isPublicationLive(publication.data?.actualStatus)
   const familyLiveCount = (ownLive ? 1 : 0) + familyStatuses.filter(status => isPublicationLive(status.data?.actualStatus)).length
   const familyTotal = otherFamilyIds.length + 1
   // On PttAVM one request carries the whole family: a colour card the family's send carried has no record of its own
   // until the status refresh takes it into that send, so it refreshes (not looks up) once a sibling is out there.
-  const pttAvmFamilySent = card.mode === 'PUBLISH' && card.connection.platformCode.trim().toUpperCase() === 'PTTAVM'
+  const pttAvmFamilySent = card.mode === 'PUBLISH' && isPttAvm
     && familyStatuses.some(status => Boolean(status.data?.profileId) && Boolean(status.data?.actualStatus) && status.data?.actualStatus !== 'UNKNOWN')
   // Matched variants are the truth when they exist: every variant matched = live and not selectable; some = partly
   // live and selectable (Yayınla then sends only the cards none of whose variants is matched here).
@@ -231,7 +240,6 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const linkedTotal = variantLinks?.total ?? 0
   const linkedCount = variantLinks?.linked ?? 0
   const missingCount = variantLinks?.missing ?? 0
-  const { allLinked, someLinked, noneFound } = publishCardVariantPresence(variantLinks)
   // The sale state beside the publication, by the products list's rule (owner, 6 Nov 2026): a stock of 0 is never a
   // closure. A card whose every variant is there but closed for another reason reads "Satışa Kapalı, {reason}", one
   // with only some closed "Kısmen Satışta"; a blacklisted or locked variant is red. It never changes what Yayınla sends.
@@ -246,7 +254,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const partialLabel = someLinked ? `${linkedCount}/${linkedTotal} yayında` : `${familyLiveCount}/${familyTotal} renk yayında`
   // PttAVM keeps a product with variants as the whole model family under its model code: every colour card goes in
   // one request. The variant count is this card's when the family is this card alone.
-  const isPttAvmFamily = card.mode === 'PUBLISH' && card.connection.platformCode.trim().toUpperCase() === 'PTTAVM' && (familyTotal > 1 || linkedTotal > 1)
+  const isPttAvmFamily = card.mode === 'PUBLISH' && isPttAvm && (familyTotal > 1 || linkedTotal > 1)
   // A PttAVM family card waiting for an approval that never comes (or stopped) says "Tekrar Deneyin" and stays
   // selectable: Yayınla sends the family again.
   const pttAvmRetry = isPttAvmFamily && Boolean(productId) && isPttAvmFamilyRetryable(card.connection.platformCode, publication.data?.actualStatus, publication.data?.lastJobStatus)
@@ -254,7 +262,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   // Until the product is in and this open has read the card's own and its colour family's statuses, the card is masked:
   // a status cached from an earlier open, or a family not read yet, would show "Zaten yayında" or "Kısmen yayında, 1/8"
   // for a moment and then change ("değer flaşı yok").
-  const statusSettling = pageSettling || (card.mode === 'PUBLISH' && Boolean(productId) && (!publication.isFetchedAfterMount || familyStatuses.some(status => !status.isFetchedAfterMount)))
+  const statusSettling = pageSettling || (card.mode === 'PUBLISH' && Boolean(productId) && (!publication.isFetchedAfterMount || (familyDecides && familyStatuses.some(status => !status.isFetchedAfterMount))))
   const publicationCheckUnavailable = Boolean(card.mode === 'PUBLISH' && productId && publication.isError && !publication.data)
   const { capabilities: shopifyWriteCapabilities, pending: shopifyCapabilityCheckPending } = useShopifyWriteCapabilities(card)
   useEffect(() => {
@@ -418,7 +426,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   ].filter((reason): reason is { key: string; text: string; tone: string } => Boolean(reason))
   const leadTitle = familyPartial && someLinked ? `${linkedCount}/${linkedTotal} varyant yayında` : displayedPublicationLabel
   const statusLead = <><strong>{leadTitle}</strong>{leadReasons.map(reason => <span key={reason.key} className={`is-${reason.tone}`}>{reason.text}</span>)}</>
-  const statusRecorded = Boolean(publication.data?.profileId && publication.data.actualStatus && publication.data.actualStatus !== 'UNKNOWN') || pttAvmFamilySent
+  const statusRecorded = ownRecorded || pttAvmFamilySent
   const stopIcon = <i className="publish-issue-action-stop" aria-hidden="true" />
   // The card's refresh (a status check, or a store lookup while no record is there): a borderless icon in the header,
   // beside the selection toggle, never inside it.

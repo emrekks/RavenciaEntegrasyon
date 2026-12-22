@@ -267,7 +267,8 @@ describe('PublishPlatformCard status steps', () => {
   it('reads a card with nothing live and a required gap as Hazırlık failed', async () => {
     await render({ familyProductIds: ['p1', 'p2'], productChecks: gap })
     await answer('p1', { actualStatus: 'UNKNOWN' })
-    await answer('p2', { actualStatus: 'UNKNOWN' })
+    // This card is not out there: the sibling's status would change nothing, so it is not read.
+    expect(apiState.calls.some(path => path.startsWith('/products/p2/'))).toBe(false)
     expect(steps()).toEqual(['fail', 'idle', 'idle', 'idle'])
     expect(counts()).toEqual([])
     expect(chips()).toEqual(['red 1 Eksik'])
@@ -307,6 +308,20 @@ describe('PublishPlatformCard status steps', () => {
     for (let round = 0; round < 4 && [...apiState.pending.keys()].some(path => path.startsWith('/products/p1/publication-status/')); round++)
       await answer('p1', { actualStatus: 'APPROVAL_PENDING', profileId: 'pr1', lastJobId: 'j1', lastJobStatus: 'SUCCEEDED' })
     expect(onFeedback.mock.calls.map(([feedback]) => `${feedback.kind} ${feedback.title}`)).toEqual(['info Durum Sorgulanıyor', 'success Sorgu Tamamlandı'])
+  })
+
+  it('follows every colour card of a refresh started here, each read once, without masking the card', async () => {
+    apiState.accepted.set('/products/p1/publication-status/c1/refresh', { jobId: 'r1' })
+    apiState.jobs.set('/jobs/r1', { job: { id: 'r1', jobType: 'PRODUCT_APPROVAL_RECONCILE', status: 'RUNNING', progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null, lastErrorCode: null, lastErrorSummary: null } })
+    await render({ productChecks: ok, familyProductIds: ['p1', 'p2'] })
+    const waiting = { actualStatus: 'APPROVAL_PENDING', profileId: 'pr1', lastJobId: 'j1', lastJobStatus: 'SUCCEEDED' }
+    await answer('p1', waiting)
+    await act(async () => { container.querySelector<HTMLButtonElement>('button.publish-platform-card-refresh')!.click() })
+    await until(() => apiState.pending.has('/products/p2/publication-status/c1'), 'the sibling read of the refresh')
+    expect(article().classList.contains('is-settling')).toBe(false)
+    await answer('p1', waiting)
+    await answer('p2', { ...waiting, lastJobStatus: 'SUCCEEDED' })
+    expect(apiState.calls.filter(path => path === '/products/p2/publication-status/c1')).toHaveLength(1)
   })
 
   it('marks the step a failed job stopped at and moves its reason into the popover', async () => {
@@ -386,7 +401,6 @@ describe('PublishPlatformCard and the send\'s own answer', () => {
     apiState.readiness = [item('p1', [])]
     await render({ productChecks: ok, familyProductIds: ['p1', 'p2'] })
     await answer('p1', { actualStatus: 'UNKNOWN' })
-    await answer('p2', { actualStatus: 'UNKNOWN' })
     expect(head().disabled).toBe(true)
     apiState.readiness = [item('p1', []), item('p2', [])]
     await act(async () => { chipOf('Durum Okunamadı').click() })
@@ -409,7 +423,6 @@ describe('PublishPlatformCard and the send\'s own answer', () => {
     apiState.readiness = [item('p1', []), item('p2', [barcode])]
     await render({ productChecks: ok, familyProductIds: ['p1', 'p2'] })
     await answer('p1', { actualStatus: 'UNKNOWN' })
-    await answer('p2', { actualStatus: 'UNKNOWN' })
     expect(head().disabled).toBe(false)
     expect(chipOf('Barkod').getAttribute('aria-label')).toContain('1 renk kartı gönderilmez')
   })

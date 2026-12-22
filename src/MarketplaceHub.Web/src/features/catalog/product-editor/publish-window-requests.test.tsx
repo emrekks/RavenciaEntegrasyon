@@ -81,8 +81,20 @@ const checks = () => world.requests.filter(request => request.path === '/product
 describe('the requests of Platformlarda Yayınla as it opens', () => {
   it('asks the send once a store and drops no answer', async () => {
     await open()
-    console.log(checks().map(c => c.aborted + ' ' + c.body.slice(0, 60)).join('\n'), statusReads().length)
-    expect(checks().filter(check => check.aborted)).toHaveLength(0)
-    expect(checks()).toHaveLength(6)
+    expect(checks().map(check => [JSON.parse(check.body).connectionIds[0], JSON.parse(check.body).productIds.length, check.aborted])).toEqual(stores.map(code => [code, 17, false]))
+  })
+
+  it('reads the other colour cards only on the stores whose card rests on them', async () => {
+    // Trendyol holds every card, Hepsiburada two of them, n11 none; Pazarama has this card live without a link; PttAVM has no record of it.
+    world.linked = { TRENDYOL: colours, HEPSIBURADA: ['p0', 'p1'] }
+    for (const code of ['TRENDYOL', 'HEPSIBURADA', 'PAZARAMA']) world.status[`p0:${code}`] = { actualStatus: 'LIVE', profileId: 'l0' }
+    world.status['p3:PAZARAMA'] = { actualStatus: 'LIVE', profileId: 'l3' }
+    await open()
+    const reads = (code: string) => statusReads().filter(request => request.path.endsWith(`/${code}`)).length
+    expect(stores.map(code => [code, reads(code)])).toEqual([['TRENDYOL', 1], ['HEPSIBURADA', 1], ['N11', 1], ['PAZARAMA', 17], ['PTTAVM', 17], ['SHOPIFY', 1]])
+    expect(new Set(statusReads().map(request => request.path)).size).toBe(statusReads().length)
+    const card = (code: string) => [...document.querySelectorAll('article.publish-platform-card')].find(item => item.textContent?.includes(code))!.textContent
+    expect(card('HEPSIBURADA')).toContain('4/34')
+    expect(card('PAZARAMA')).toContain('2/17')
   })
 })
