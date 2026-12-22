@@ -13,7 +13,8 @@ set +x -Eeuo pipefail
 # A second run replaces what differs. api and worker read the key at their start, and Compose re-creates them only when a setting changed:
 # the fingerprint is one, so every change (another key under the same Key ID too) is effective with the next deploy.
 # Refused while a deploy runs (it holds ~/deploy-logs/.lock).
-# Prints "installed" or "removed" with the Key ID, and never the key.
+# Prints "installed" or "removed" with the Key ID, and never the key. Both files belong to the secrets escrow (secrets-escrow.sh): where it is
+# switched on, every run ends with its refresh and says so. A failed refresh keeps the change and exits 3; the same command tries again.
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="${RAVENCIA_REPOSITORY_ROOT:-$(cd -- "$script_dir/../.." && pwd -P)}"
@@ -36,6 +37,17 @@ write_settings() {
     | "${sudo_cmd[@]}" sh -c 'umask 077 && cat > "$1.new" && chown --reference="$1" "$1.new" && chmod --reference="$1" "$1.new" && mv -f -- "$1.new" "$1"' sh "$environment_file"
 }
 
+# The last step of both ways, under the deploy lock; the escrow itself takes no lock. As root, like its timer.
+refresh_escrow() {
+  local output
+  if ! "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enabled"; then echo "escrow is off"; return 0; fi
+  if ! output="$("${sudo_cmd[@]}" env RAVENCIA_ESCROW_SECRETS_DIR="$repository_root/deploy/secrets" bash "$script_dir/../backup/secrets-escrow.sh" 2>&1)"; then
+    echo "The change above is kept, but the secrets escrow was not refreshed: ${output##*$'\n'} Then run: sudo bash deploy/backup/secrets-escrow.sh" >&2
+    exit 3
+  fi
+  if [[ "$output" == *"Secrets escrow refreshed"* ]]; then echo "escrow refreshed"; else echo "escrow is fresh"; fi
+}
+
 if [[ "${1:-}" == --remove ]]; then
   (($# == 1)) || usage
 else
@@ -56,6 +68,7 @@ if [[ "$1" == --remove ]]; then
   if [[ "$installed_settings" != "  " ]]; then write_settings; fi
   if [[ "$installed_key" != "$apns_key_not_installed" ]]; then printf '%s\n' "$apns_key_not_installed" | write_app_secret "$key_file"; fi
   echo "removed${installed_id:+ $installed_id}"
+  refresh_escrow
   exit 0
 fi
 
@@ -80,3 +93,4 @@ fingerprint="$(openssl pkey -pubout -outform DER 2>/dev/null <<<"$key" | sha256s
 if [[ "$installed_key" != "$key" ]]; then printf '%s\n' "$key" | write_app_secret "$key_file"; fi
 if [[ "$installed_settings" != "$key_id $team_id $fingerprint" ]]; then write_settings "$key_id" "$team_id" "$fingerprint"; fi
 echo "installed $key_id"
+refresh_escrow

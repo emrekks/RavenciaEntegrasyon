@@ -1123,9 +1123,12 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   `lib.sh` `ensure_apns_key_file` deploy'da oluşturur.
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
-  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
+  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez; anahtarı hiç yazmaz, `installed <Key ID>` yazar. Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
+- **Yedeği:** anahtar kuruluyken `apns_key.txt` şifreli sır emanetine girer (RUNBOOK-GERI-ALMA.md bölüm 5). Betik kurmanın ve kaldırmanın
+  sonunda emaneti yeniler ve tek satır yazar: `escrow refreshed`, `escrow is fresh` (değişen yok) ya da `escrow is off` (emanet açık
+  değil). Yenileme düşerse değişiklik kalır, betik nedenini yazıp 3 ile çıkar; aynı komut yeniden dener.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
   kayıtlı parolasını önermez.
 - **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
@@ -1133,7 +1136,7 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
 - **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
   en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
-- Test: `tests/ops/test-install-apns-key.sh`.
+- Testler: `tests/ops/test-install-apns-key.sh`, emanet için `tests/ops/test-offsite-extras.sh`.
 
 ## Bulut oturumları
 

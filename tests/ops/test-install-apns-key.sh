@@ -91,7 +91,7 @@ release_lock
 assert_eq "$before" "$(state)" "a refused run changes nothing"
 
 # Installed, repeated, replaced.
-assert_eq "installed ABCDE12345" "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "prints only the Key ID"
+assert_eq "installed ABCDE12345"$'\nescrow is off' "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "prints only the Key ID, and that no escrow is kept here"
 assert_eq "$(cat "$work/first.p8")" "$(cat "$secrets/apns_key.txt")" "the key file holds the key"
 assert_contains "$(cat "$STUB_CHOWN_LOG")" "root:1654 $secrets/apns_key.txt.new" "the key file is root's, readable by the app's group"
 assert_eq "$(printf '%s\n' MARKETPLACEHUB_SITE_ADDRESS=https://panel.example "$kept_line" MARKETPLACEHUB_APNS_KEY_ID=ABCDE12345 MARKETPLACEHUB_APNS_TEAM_ID=TEAM567890 \
@@ -101,17 +101,17 @@ if [[ "$(uname -s)" == Linux ]]; then
   assert_eq "640 600" "$(stat -c %a "$secrets/apns_key.txt" "$secrets/production.env" | paste -sd' ')" "the modes are owner-only (and the app's group for the key)"
 fi
 : > "$STUB_CHOWN_LOG"
-assert_eq "installed ABCDE12345" "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "a second run says the same"
+assert_eq "installed ABCDE12345"$'\nescrow is off' "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "a second run says the same"
 assert_eq "" "$(cat "$STUB_CHOWN_LOG")" "a second run with the same values writes nothing"
 first_fingerprint="$(setting KEY_FINGERPRINT)"
-assert_eq "installed ABCDE12345" "$(run "$work/second.p8" ABCDE12345 TEAM567890)" "another key under the same Key ID"
+assert_eq "installed ABCDE12345"$'\nescrow is off' "$(run "$work/second.p8" ABCDE12345 TEAM567890)" "another key under the same Key ID"
 assert_eq "$(cat "$work/second.p8")" "$(cat "$secrets/apns_key.txt")" "it replaced the key"
 assert_eq "$(public_fingerprint second.p8)" "$(setting KEY_FINGERPRINT)" "it has its own fingerprint, so Compose sees a change"
 assert_eq "64" "${#first_fingerprint}" "a fingerprint is a SHA-256"
 if [[ "$first_fingerprint" != "$(setting KEY_FINGERPRINT)" ]]; then pass "two keys, two fingerprints"; else fail "two keys, two fingerprints"; fi
 run "$work/first.p8" ABCDE12345 TEAM567890 >/dev/null
 assert_eq "$first_fingerprint" "$(setting KEY_FINGERPRINT)" "the first key again has the first fingerprint"
-assert_eq "installed FGHIJ12345" "$(sed 's/$/\r/' "$work/second.p8" | run - FGHIJ12345 TEAM567890)" "the key is taken from stdin, Windows line ends too"
+assert_eq "installed FGHIJ12345"$'\nescrow is off' "$(sed 's/$/\r/' "$work/second.p8" | run - FGHIJ12345 TEAM567890)" "the key is taken from stdin, Windows line ends too"
 assert_eq "$(cat "$work/second.p8")" "$(cat "$secrets/apns_key.txt")" "the new key replaced the old one"
 assert_eq "1" "$(grep -c '^MARKETPLACEHUB_APNS_KEY_ID=' "$secrets/production.env")" "one Key ID line after a replacement"
 assert_eq "1" "$(grep -c '^MARKETPLACEHUB_APNS_KEY_FINGERPRINT=' "$secrets/production.env")" "one fingerprint line after a replacement"
@@ -119,11 +119,59 @@ assert_not_contains "$(bash -c 'export SHELLOPTS; set -x; "$@"' _ env "PATH=$wor
   "$(sed -n 2p "$work/first.p8")" "a traced shell shows no key"
 
 # Removed, twice; the placeholder keeps Compose's file there.
-assert_eq "removed ABCDE12345" "$(run --remove)" "--remove names the Key ID"
-assert_eq "removed" "$(run --remove)" "a second --remove finds nothing"
+assert_eq "removed ABCDE12345"$'\nescrow is off' "$(run --remove)" "--remove names the Key ID"
+assert_eq "removed"$'\nescrow is off' "$(run --remove)" "a second --remove finds nothing"
 assert_eq "not-configured" "$(cat "$secrets/apns_key.txt")" "the key file holds the placeholder"
 assert_not_contains "$(cat "$secrets/production.env")" "APNS" "the ids and the fingerprint are gone"
 assert_contains "$(cat "$secrets/production.env")" "$kept_line" "the other lines stay"
+
+# The secrets escrow, switched on: both ways end with a fresh one, made by the real secrets-escrow.sh with a stand-in for age.
+cat > "$work/bin/fake-age" <<'STUB'
+#!/usr/bin/env bash
+[[ -z "${STUB_AGE_FAILS:-}" ]] || { echo "age: no worker" >&2; exit 1; }
+printf 'age-encryption.org/v1\n'
+cat
+STUB
+cat > "$work/bin/chgrp" <<'STUB'
+#!/usr/bin/env bash
+STUB
+cat > "$work/bin/install" <<'STUB'
+#!/usr/bin/env bash
+# Without owner, group and mode: no group 1654 here.
+arguments=()
+while (($#)); do case "$1" in -o|-g|-m) shift 2 ;; *) arguments+=("$1"); shift ;; esac; done
+PATH="${PATH#*:}" exec install "${arguments[@]}"
+STUB
+chmod +x "$work/bin/fake-age" "$work/bin/chgrp" "$work/bin/install"
+mkdir -p "$work/backup"
+RAVENCIA_EXTRA_RECIPIENT="age1$(printf 'q%.0s' {1..58})"
+export RAVENCIA_EXTRA_RECIPIENT RAVENCIA_EXTRA_BACKUP_ROOT="$work/backup" RAVENCIA_EXTRA_ENCRYPT="$work/bin/fake-age"
+for name in credential_key.txt dp_certificate.pfx dp_certificate_password.txt; do echo "secret $name" > "$secrets/$name"; done
+: > "$secrets/secrets_escrow.enabled"
+escrow_check() { PATH="$work/bin:$PATH" RAVENCIA_ESCROW_SECRETS_DIR="$secrets" bash "$repository_root/deploy/backup/secrets-escrow.sh" --check >/dev/null 2>&1 && echo fresh || echo "stale"; }
+escrowed() { tail -c +23 "$work/backup/offsite-extra/escrow/ravencia-secrets.tar.age" | tar -xOf - "$1" 2>/dev/null; }
+assert_eq "installed ABCDE12345"$'\nescrow refreshed' "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "an install refreshes the escrow"
+assert_eq fresh "$(escrow_check)" "the escrow is fresh after an install"
+assert_eq "$(cat "$work/first.p8")" "$(escrowed apns_key.txt)" "it holds the installed key"
+assert_contains "$(escrowed production.env)" "MARKETPLACEHUB_APNS_KEY_ID=ABCDE12345" "and the changed production.env"
+assert_eq "installed ABCDE12345"$'\nescrow is fresh' "$(run "$work/first.p8" ABCDE12345 TEAM567890)" "nothing changed, nothing refreshed"
+status=0; output="$(STUB_AGE_FAILS=1 run "$work/second.p8" ABCDE12345 TEAM567890)" || status=$?
+assert_eq "3" "$status" "a failed refresh is a failure"
+assert_contains "$output" "installed ABCDE12345" "the key is installed all the same"
+assert_contains "$output" "The change above is kept, but the secrets escrow was not refreshed" "and the message says both"
+assert_not_contains "$output" "$(sed -n 2p "$work/second.p8")" "the message shows no key"
+assert_eq "$(cat "$work/second.p8")" "$(cat "$secrets/apns_key.txt")" "the new key stays"
+assert_eq "$(public_fingerprint second.p8)" "$(setting KEY_FINGERPRINT)" "its settings stay"
+assert_eq "stale" "$(escrow_check)" "the escrow is known to be old"
+assert_eq "installed ABCDE12345"$'\nescrow refreshed' "$(run "$work/second.p8" ABCDE12345 TEAM567890)" "the same command again refreshes it"
+assert_eq "$(cat "$work/second.p8")" "$(escrowed apns_key.txt)" "with the key that replaced the first under one Key ID"
+status=0; STUB_AGE_FAILS=1 run --remove >/dev/null || status=$?
+assert_eq "3" "$status" "a removal whose refresh fails says so"
+assert_eq "not-configured" "$(cat "$secrets/apns_key.txt")" "and stays removed"
+assert_eq "removed"$'\nescrow refreshed' "$(run --remove)" "a removal refreshes the escrow"
+assert_eq fresh "$(escrow_check)" "the escrow is fresh after a removal"
+assert_eq "" "$(escrowed apns_key.txt || true)" "it holds no key and no placeholder"
+rm -f -- "$secrets/secrets_escrow.enabled"
 
 # A deploy on a server without a key makes the placeholder and leaves an installed key alone.
 rm -f -- "$secrets/apns_key.txt"
