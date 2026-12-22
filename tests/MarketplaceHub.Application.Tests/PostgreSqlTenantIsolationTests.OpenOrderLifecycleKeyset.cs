@@ -27,6 +27,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 package.RawStatus = "New";
                 seedDb.ShipmentPackages.Add(package);
             }
+            // An earlier read of this order failed; the marketplace now answers that it does not know the order.
+            seedDb.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = $"order-lifecycle:{connection.Id}:k-00", Code = "SHOPIFY_REMOTE_ERROR", Summary = "Okunamadı.", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
             await seedDb.SaveChangesAsync();
         }
         var port = new KeysetLifecycleOrderPort(missingBelow: 25);
@@ -47,6 +49,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
 
             await using var check = fixture.CreateContext();
             Assert.Equal(25, await check.OperationalIssues.CountAsync(x => x.TenantId == tenant.Id && x.Code == "ORDER_NOT_FOUND_AT_MARKETPLACE" && x.ResolvedAt == null));
+            Assert.Equal(IssueStatus.Resolved, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == $"order-lifecycle:{connection.Id}:k-00")).Status);
             // A missing answer leaves the order's state as it was.
             Assert.All(await check.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync(), package => Assert.Equal(ShipmentPackageStatus.New, package.Status));
         }

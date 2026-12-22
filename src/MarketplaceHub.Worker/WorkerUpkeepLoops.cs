@@ -119,6 +119,9 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var issues = scope.ServiceProvider.GetRequiredService<OperationalIssueRetentionService>();
+            // Problems whose cause the panel can read: closed when it is over, kept (and dated today) while it stands.
+            var (ended, kept) = await issues.ReviewCausesAsync(staleAfter, token);
+            if (ended + kept > 0) logger.LogInformation("Issue retention read the cause of issues not seen for {Days} days again: {Ended} over and resolved, {Kept} still there and kept open", staleAfter.TotalDays, ended, kept);
             var resolved = await issues.ResolveStaleAsync(staleAfter, token);
             if (resolved > 0) logger.LogInformation("Issue retention resolved {Count} operational issue(s) not seen for {Days} days", resolved, staleAfter.TotalDays);
             // Trendyol quantity refusals of packages superseded by their split children, or no longer listed.

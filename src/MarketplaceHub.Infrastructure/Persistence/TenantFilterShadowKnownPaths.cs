@@ -104,7 +104,6 @@ internal static class TenantFilterShadowKnownPaths
         ["OperationalIssue@InstantNotificationService.ResolveQuietCallsRejectedAsync"] = (AllTenants, "A maintenance pass over every tenant's quiet webhook issues."),
         ["OperationalIssue@OperationalIssueAlerts.RaiseAsync"] = (IdBound, "Issues, connections and notices of the issues in hand, by their ids."),
         ["OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync"] = (AllTenants, "Retention resolves and deletes issues of every tenant."),
-        ["OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync"] = (AllTenants, "Retention resolves and deletes issues of every tenant."),
         ["Order@OrderBuyerTypes.BackfillAsync"] = (AllTenants, "A maintenance backfill over every tenant's orders."),
         ["Order@OrderCustomerSearchNames.BackfillAsync"] = (AllTenants, "A maintenance backfill over every tenant's orders."),
         ["Order@ReturnIngestionService.ReturnStateAsync"] = (IdBound, "The order of a return claim found with the tenant, joined by the claim's order id."),

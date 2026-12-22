@@ -448,6 +448,8 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         await Assert.ThrowsAsync<ArgumentException>(() => service.ListAsync(tenant.Id, shopify.Id, "all", 1, 50, CancellationToken.None));
     }
 
+    // Age closes only a record no row can tell more about (here a code nothing reads again). One whose cause the panel can read is
+    // judged by that cause (ReadableIssueCauses; PostgreSqlInvoicingDeepAuditTests.ReadableIssueCauses).
     [PostgreSqlFact]
     public async Task The_stale_pass_leaves_state_derived_issues_and_a_recorded_issue_reopens_unseen()
     {

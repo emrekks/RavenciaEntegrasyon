@@ -179,6 +179,12 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal((1, now), (again.OccurrenceCount, again.LastSeenAt));
             Assert.Single(await ReadAsync(read => read.PanelNotifications.AsNoTracking().Where(item => item.TenantId == world.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync()));
             Assert.Contains(await WatchJobsAsync(world, invoice.Id), job => job.JobDedupKey.EndsWith(":20261212", StringComparison.Ordinal));
+
+            // That day's read works: the next scan closes the record (owner rule, 2 Dec 2026: a later success drops it).
+            await ReadAsync(read => read.IntegrationJobs.Where(job => job.TenantId == world.Tenant.Id && job.Status == JobStatus.Pending).ExecuteUpdateAsync(setter => setter.SetProperty(job => job.Status, JobStatus.Succeeded)));
+            await ScanAsync(world, now.AddDays(2));
+            var recovered = await ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.DedupeKey == key));
+            Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (recovered.Status, recovered.ResolutionKind));
         }, db =>
         {
             db.Invoices.Add(invoice);

@@ -234,9 +234,15 @@ _Son doğrulama: 9 Aralık 2026._
      **Ayarlara Git**. Art arda başarısız okuma artık dikkat bildirimi değil, operasyonel sorundur (aşağıda). Neden ortadan kalkınca kendiliğinden kaybolur; temizlenen bildirim, sorun yeniden başlamadıkça çıkmaz.
 2. **Operasyonel sorunlar** (sunucuda kayıtlı sorunlar; Açık / Kabul Edildi / Çözüldü): zilin kendi geçmişinden ayrıdır; zil her sorunu açıldığında bir kez haber verir
    (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
-   ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
-   (sipariş aktarılamadı, Trendyol fiyat reddi ve eşitlemenin durumdan türettiği sorunlar hariç);
-   çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
+   ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun
+   **yalnız nedeni artık okunamıyorsa** (geçmişte kalmış bir olay) çözüldü sayılır (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`).
+   Nedeni panelden okunabilen sorun yaşla kapanmaz: 30 gün görülmemişse günlük bakım nedenine yeniden bakar; neden bittiyse kapatır,
+   sürüyorsa açık bırakıp "son görülme"yi o güne çeker, bilemiyorsa dokunmaz (`ReadableIssueCauses.cs` › `ReadableIssueCauses`):
+   fatura düzeltme (fatura iptal edilene kadar), iade belgesi, kaldırılacak fatura bağlantısı, stoğu yetmeyen sipariş satırı (sayım ya da
+   iptale kadar), pazaryerinde bulunamayan ya da reddedilen varyant kodu, siparişi panelde olmayan iade, sonucu kesinleşmeyen
+   pazaryeri işlemi (kaydı saklandığı sürece), incelemedeki paket çakışması, reddedilen paket durumu, sağlayıcının farklı fatura
+   numarası, reddedilen fiyat-stok satırı (aynı kodun sonraki kabulüne kadar), gönderilemeyen teklif, eşleşmeyen pazaryeri ürünü, aktarılamayan
+   sipariş, Trendyol fiyat reddi. Çözülmüş sorun 30 gün sonra silinir. (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün

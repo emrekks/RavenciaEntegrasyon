@@ -258,8 +258,8 @@ internal sealed partial class OrderIngestionService
         }
         if (issue.Status == IssueStatus.Resolved || !string.Equals(issue.Summary, summary, StringComparison.Ordinal))
         {
-            issue.Status = IssueStatus.Open;
-            issue.ResolvedAt = null;
+            // Opened again it is a regression: the old "Görüldü" goes (IssueRecorder.Reopen); while open the mark holds.
+            if (issue.Status == IssueStatus.Resolved) IssueRecorder.Reopen(issue, now);
             issue.Code = UnmatchedOrderLineIssueCode;
             issue.Summary = summary;
             issue.LastSeenAt = now;

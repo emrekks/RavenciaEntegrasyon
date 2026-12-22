@@ -38,10 +38,10 @@ public static class OrphanedOperationalIssues
     public const string DeleteActor = "sistem, silme sonrası";
 
     // A uuid in the D or N form (the writers use both), else NULL: the CASE keeps a key that does not hold one from the cast.
-    private static string Uuid(string text) =>
+    internal static string Uuid(string text) =>
         $$"""(CASE WHEN {{text}} ~ '^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$' THEN CAST({{text}} AS uuid) END)""";
 
-    private static string Part(int index) => $"""split_part(i."DedupeKey", ':', {index})""";
+    internal static string Part(int index) => $"""split_part(i."DedupeKey", ':', {index})""";
 
     // What follows "<prefix><connection>:" in a key: the marketplace id the writer put there (it may hold ':' itself).
     private static string AfterConnection(string prefix) => $"""substring(i."DedupeKey" from {prefix.Length + 2} + length({Part(2)}))""";
@@ -69,6 +69,14 @@ public static class OrphanedOperationalIssues
 
     // stock-order-consumption:{line:N}: the order line (the key's second part, nothing after it).
     private static readonly string ShortfallLine = $"""(CASE WHEN {Part(3)} = '' THEN {Uuid(Part(2))} END)""";
+
+    // The line is there and still carries units its stock could not give (what the notice asks the owner to count).
+    internal static readonly string ShortfallStands = $"""
+        EXISTS (SELECT 1 FROM sales.order_lines ol WHERE ol."TenantId" = i."TenantId" AND ol."Id" = {ShortfallLine})
+        AND COALESCE((SELECT sum(l."QuantityDelta") FROM inventory.stock_ledger_entries l
+            WHERE l."TenantId" = i."TenantId" AND l."SourceType" = 'ORDER_LINE' AND l."SourceId" = CAST({ShortfallLine} AS text)
+              AND l."MovementType" = '{OrderInventoryStockPolicy.ShortfallMovementType}'), 0) > 0
+        """;
 
     private static string KeyStarts(params string[] prefixes) => "(" + string.Join(" OR ", prefixes.Select(prefix => $"""i."DedupeKey" LIKE '{prefix}%'""")) + ")";
 

@@ -51,6 +51,9 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
                 .Take(InvoiceProviderRejectionPolicy.RejectedWatchUnreadableDays)
                 .ToListAsync(cancellationToken);
             if (recent.Count > 0 && recent[0] is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) continue;
+            // The daily read works again: the record of its failure closes.
+            if (recent.Count > 0 && recent[0] == JobStatus.Succeeded)
+                await new IssueRecorder(db).ResolveAsync(tenantId, UnreadableKey(candidate.Id), now, cancellationToken);
             if (recent.Count == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableDays && recent.All(status => status != JobStatus.Succeeded)
                 && await TellOwnerRejectedWatchUnreadable(tenantId, candidate.Id, candidate.OrderId, candidate.ExternalReference, now, cancellationToken) is { } notice)
                 notices.Add(notice);
@@ -63,17 +66,27 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
         return notices;
     }
 
+    internal static string UnreadableKey(Guid invoiceId) => $"invoice-rejected-watch-unreadable:{invoiceId:N}";
+
     // Once per record: its operational issue is the marker (and stays listed), the bell notice says it. The issue is only
     // tracked; the notice is returned for the scan to write after its save, so the marker is stored before the owner is told.
     private async Task<InvoiceProblemNotices.Change?> TellOwnerRejectedWatchUnreadable(Guid tenantId, Guid invoiceId, Guid orderId, string? externalReference, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var key = $"invoice-rejected-watch-unreadable:{invoiceId:N}";
+        var key = UnreadableKey(invoiceId);
         var notice = new InvoiceProblemNotices.Change(tenantId, invoiceId, orderId, InvoiceProblemNoticePolicy.State.ResultUnknown,
             InvoiceStatus.Rejected, InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, externalReference, []);
-        var marker = await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == key)
-            .Select(issue => new { issue.Status, issue.FirstSeenAt }).SingleOrDefaultAsync(cancellationToken);
+        var marker = await db.OperationalIssues.SingleOrDefaultAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == key, cancellationToken);
         if (marker is not null)
-            return await NoticeLostAsync(tenantId, invoiceId, marker.Status, marker.FirstSeenAt, now, cancellationToken) ? notice : null;
+        {
+            var lost = await NoticeLostAsync(tenantId, invoiceId, marker.Status, marker.FirstSeenAt, now, cancellationToken);
+            // Failing again after a read that worked closed it: the record opens again; the owner was told once already.
+            if (marker is { Status: IssueStatus.Resolved, ResolutionKind: OperationalIssueKinds.ResolvedAuto })
+            {
+                IssueRecorder.Reopen(marker, now);
+                marker.LastSeenAt = now;
+            }
+            return lost ? notice : null;
+        }
         db.OperationalIssues.Add(new OperationalIssue
         {
             Id = Guid.CreateVersion7(),

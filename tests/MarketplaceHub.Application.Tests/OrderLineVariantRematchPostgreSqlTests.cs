@@ -84,6 +84,17 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
             Assert.Equal(1, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).OccurrenceCount);
         }
 
+        // A notice the owner saw and that was closed since opens again as a new problem: unseen (IssueRecorder.Reopen).
+        await using (var db = fixture.CreateContext())
+        {
+            await db.OperationalIssues.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x
+                .SetProperty(i => i.Status, IssueStatus.Resolved).SetProperty(i => i.ResolutionKind, OperationalIssueKinds.ResolvedStale).SetProperty(i => i.AcknowledgedAt, DateTimeOffset.UtcNow));
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, hepsiburada.Id, CancellationToken.None);
+            var reopened = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Assert.Equal((IssueStatus.Open, null, null), (reopened.Status, reopened.AcknowledgedAt, reopened.ResolutionKind));
+            Assert.NotNull(reopened.ReopenedAt);
+        }
+
         // The owner maps the code: the next pass matches the line and resolves the issue.
         var (missingProduct, missingVariant) = NewVariant(tenant, "KRL44118", "KRL44118");
         await using (var seed = fixture.CreateContext())

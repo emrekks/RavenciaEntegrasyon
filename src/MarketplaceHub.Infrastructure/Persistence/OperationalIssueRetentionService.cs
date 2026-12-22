@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// An operational issue that has not been seen for a month no longer describes the live system (the
-// product mapping it named was fixed, the order it named was delivered), yet it stayed open and buried
-// the live ones. Such issues are resolved; the next occurrence reopens the same record.
+// An operational issue about a past event that has not been seen for a month is resolved: nothing will ever say more about
+// it, and it buried the live ones. The next occurrence reopens the same record. One whose cause can still be read is
+// judged by that cause, never by its age (ReviewCausesAsync).
 // A resolved issue is deleted once it was resolved, and last seen, longer ago than the retention: many
 // issue keys carry an event id or a timestamp, so they would otherwise pile up forever. An issue the stale
 // pass resolves today is therefore kept for the retention period instead of being deleted in the same pass.
@@ -16,24 +16,33 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // however long it waits; the import resolves it.
     public const string OrderNotImportedCode = "ORDER_NOT_IMPORTED";
 
-    // A refused Trendyol price (TrendyolPriceRefusal) is state, not a sighting: it is seen only when Trendyol refuses, and
-    // while it is open the row goes stock-only. Closed as stale, the refused price would go again with the stock and the
-    // stock would be refused with it; it closes when Trendyol takes a price or its subject is gone. Only resolved issues
-    // are ever deleted (DeleteResolvedAsync), so an open mark is never removed.
-    public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
+    // The records whose cause the panel can read (ReadableIssueCauses), not seen for staleAfter: closed when the cause is over,
+    // dated today when it is still there. Closed counts the first, Kept the second.
+    public async Task<(int Closed, int Kept)> ReviewCausesAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var cutoff = now - staleAfter;
-        // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
-        // missing listing, a failing sync) closes when its condition clears, however long that takes.
-        var derived = OperationalIssueKinds.StateDerived;
-        return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
-            .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
-                && (issue.Kind == null || !derived.Contains(issue.Kind)))
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(issue => issue.Status, IssueStatus.Resolved)
-                .SetProperty(issue => issue.ResolutionKind, OperationalIssueKinds.ResolvedStale)
-                .SetProperty(issue => issue.ResolvedAt, now), cancellationToken);
+        var (closed, kept) = (0, 0);
+        foreach (var cause in ReadableIssueCauses.All)
+        {
+            if (cause.Gone is not null) closed += await db.Database.ExecuteSqlRawAsync(ReadableIssueCauses.CloseSql(cause), ReadableIssueCauses.Times(now, cutoff), cancellationToken);
+            if (cause.Present is not null) kept += await db.Database.ExecuteSqlRawAsync(ReadableIssueCauses.KeepSql(cause), ReadableIssueCauses.Times(now, cutoff), cancellationToken);
+        }
+        return (closed, kept);
+    }
+
+    // Closes by age only what no row can tell more about: never a record of ReadableIssueCauses, nor one whose state the issue
+    // sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a missing listing, a failing sync), which
+    // closes when its condition clears, however long that takes. Only resolved issues are ever deleted (DeleteResolvedAsync).
+    public Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var derived = string.Join(", ", OperationalIssueKinds.StateDerived.Select(kind => $"'{kind}'"));
+        return db.Database.ExecuteSqlRawAsync(ReadableIssueCauses.Raw($"""
+            UPDATE ops.operational_issues i SET "Status" = 'Resolved', "ResolutionKind" = '{OperationalIssueKinds.ResolvedStale}', "ResolvedAt" = @now
+            WHERE i."Status" = 'Open' AND i."LastSeenAt" < @cutoff AND (i."Kind" IS NULL OR i."Kind" NOT IN ({derived}))
+              AND NOT ({ReadableIssueCauses.Covered})
+            """), ReadableIssueCauses.Times(now, now - staleAfter), cancellationToken);
     }
 
     public const string PackageQuantityRejectedCode = "PACKAGE_QUANTITY_INVARIANT_REJECTED";
