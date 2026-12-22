@@ -157,10 +157,15 @@ export function finishRecording() {
 }
 
 /**
- * The workspace opened for this person and tenant: reads another one's panel kept are dropped, so no later load asks for them.
+ * The workspace opened for this person and tenant: reads another one's panel kept, or is still recording, are dropped, so no
+ * later load asks for them.
  * (Signing out clears them already; a session that ran out followed by another person's sign-in did not.)
  */
 export function dropReadsOfOthers() {
+  if (recording && recording.owner !== currentStorageScope()) {
+    recording = null
+    if (recordTimer !== null) { clearTimeout(recordTimer); recordTimer = null }
+  }
   const stored = readStoredMap<unknown>(bootReadsKey)
   if (stored.reads && stored.owner !== currentStorageScope()) removeStoredItem(bootReadsKey)
 }

@@ -257,13 +257,25 @@ describe('a start at "/"', () => {
     expect(await start('/orders')).toEqual([])
   })
 
-  it('keeps a recording for the person it was made for, also when another one is signed in as it ends', async () => {
+  it('drops a recording still running for another person, and records the new one from the start', async () => {
     setStorageScope('t1', 'ayse')
     recordReadsFor(landingPath)
     noteRead('/api/v1/products/summary')
+    // The shell's order (App.tsx) when another person's workspace opens on the same page within the 2.5 s.
     setStorageScope('t1', 'mehmet')
-    finishRecording()
     dropReadsOfOthers()
+    recordReadsFor(landingPath)
+    noteRead('/api/v1/auth/invitations')
+    finishRecording()
+    expect(await start(landingPath)).toEqual(['/api/v1/auth/invitations'])
+    // Leaving for another page ends no old recording over the new person's list either.
+    setStorageScope('t1', 'ayse')
+    dropReadsOfOthers()
+    recordReadsFor('/orders')
+    noteRead('/api/v1/orders?limit=50')
+    setStorageScope('t1', 'mehmet')
+    dropReadsOfOthers()
+    recordReadsFor(landingPath)
     expect(localStorage.getItem(bootReadsKey)).toBeNull()
   })
 
