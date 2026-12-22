@@ -1321,9 +1321,11 @@ developer.apple.com → Certificates, IDs & Profiles'ta silinir:
 Hesapta üç dağıtım sertifikası varsa iş yenisini oluşturmaz, kimliklerini listeleyip durur; başkasının sertifikasını iptal etmez. Kullanılmayanı
 sahip aynı sayfada iptal eder ve yeni çalışma başlatılır.
 
-**Günlük herkese açıktır:** `codesign`, `xcodebuild` ve `security` çıktısı yalnız `mobile/scripts/apple-log.mjs` üzerinden yazılır; o, sertifika ve
-ekip adlarını gizler. Bunu, hangi paketin yüklendiğini ve sertifikanın iptalini Validate'in `ops` işinde
-`tests/ops/test-ios-signing.sh` sahte Apple araçlarıyla ve uydurma adlarla sınar.
+**Günlük herkese açıktır:** `codesign`, `xcodebuild`, `security` ve `altool` çıktısı yalnız `mobile/scripts/apple-log.mjs` üzerinden yazılır; o, sertifika ve
+ekip adlarını gizler. Validate'in `ops` işinde `tests/ops/test-ios-signing.sh` sahte Apple araçları, uydurma adlar ve kendi ürettiği
+sertifikalarla şunları sınar: günlükte ad kalmadığını, imza denetiminin (`check-distribution-signature.sh`) neyi geri çevirdiğini, hangi
+paketin yüklendiğini, ara sertifikanın imzalayanı gerçekten verdiğini ve sertifikanın iptalini. Apple araçlarının kendisi yalnız `testflight`
+işinde koşar.
 
 GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 

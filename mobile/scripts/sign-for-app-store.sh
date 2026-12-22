@@ -33,6 +33,7 @@ verify() {
   reason="the check did not finish"
   if ! bash "$scripts/check-distribution-signature.sh" "$app" 2>&1 | tee "$log"; then
     reason="$(sed -n 's/^FAILED: //p' "$log" | head -n 1)"
+    reason="${reason:-The check itself stopped.}"
     return 1
   fi
   bash "$scripts/check-push-entitlement.sh" "$app" || { reason="The app has no production push entitlement."; return 1; }
