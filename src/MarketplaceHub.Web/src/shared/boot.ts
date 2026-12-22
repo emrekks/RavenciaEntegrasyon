@@ -115,7 +115,7 @@ function readStoredMap<T>(key: string): Record<string, T> {
   } catch { return {} }
 }
 
-let recording: { address: string; until: number; urls: string[] } | null = null
+let recording: { address: string; owner: string | null; until: number; urls: string[] } | null = null
 let recordTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
@@ -127,7 +127,7 @@ export function recordReadsFor(opened: string, now = Date.now()) {
   if (recording?.address === address && now <= recording.until) return
   finishRecording()
   if (personalQuery.test(address)) return
-  recording = { address, until: now + recordWindowMs, urls: [] }
+  recording = { address, owner: currentStorageScope(), until: now + recordWindowMs, urls: [] }
   recordTimer = setTimeout(finishRecording, recordWindowMs)
 }
 
@@ -144,7 +144,8 @@ export function finishRecording() {
   if (!done || !done.urls.length) return
   // The reads kept under another list of boot reads are dropped, not carried over.
   const stored = readStoredMap<unknown>(bootReadsKey)
-  const owner = currentStorageScope()
+  // The owner is the person it was recorded for: the reads are theirs even when another one is signed in as it ends.
+  const owner = done.owner
   const reads = stored.v === bootReadsVersion() && stored.owner === owner && stored.reads && typeof stored.reads === 'object' && !Array.isArray(stored.reads) ? stored.reads as Record<string, string[]> : {}
   for (const address of done.address === landingPath ? [startPath, landingPath] : [done.address]) {
     delete reads[address]

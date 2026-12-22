@@ -14,7 +14,7 @@ import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
-import { touchSessionHint } from '../shared/boot'
+import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
@@ -163,7 +163,7 @@ export function Login({ notice }: { notice?: string }) {
       confirmQuerySnapshotScope(client, currentUser.tenantId, currentUser.id)
       client.setQueryData(queryKeys.me(), currentUser)
       if (currentUser.state === 'ACTIVE') touchSessionHint()
-      if (location.pathname === '/' || location.pathname === '') navigate('/dashboard', { replace: true })
+      if (location.pathname === '/' || location.pathname === '') navigate(landingPath, { replace: true })
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.code === 'TENANT_SELECTION_REQUIRED') { setTenantOptions(reason.tenants ?? []); setError('Bir çalışma alanı seçip girişe devam edin.') }
       else if (reason instanceof ApiRequestError && reason.status === 401) setError('E-posta veya parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.')

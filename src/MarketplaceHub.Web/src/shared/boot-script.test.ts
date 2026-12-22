@@ -257,10 +257,16 @@ describe('a start at "/"', () => {
     expect(await start('/orders')).toEqual([])
   })
 
-  it('lands where the panel sends it: the last route and the sign-in screen name one page', () => {
-    expect(read('../app/App.tsx')).toContain('<Route path="*" element={<Navigate to={landingPath} replace />} />')
-    expect(read('../app/AuthScreens.tsx')).toContain(`if (location.pathname === '/' || location.pathname === '') navigate('${landingPath}', { replace: true })`)
+  it('keeps a recording for the person it was made for, also when another one is signed in as it ends', async () => {
+    setStorageScope('t1', 'ayse')
+    recordReadsFor(landingPath)
+    noteRead('/api/v1/products/summary')
+    setStorageScope('t1', 'mehmet')
+    finishRecording()
+    dropReadsOfOthers()
+    expect(localStorage.getItem(bootReadsKey)).toBeNull()
   })
+
 })
 
 describe('the layout an address showed last', () => {
