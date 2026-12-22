@@ -38,7 +38,10 @@ final class RavenciaViewController: CAPBridgeViewController {
     private static let signInInset = """
         (() => {
           const sheet = new CSSStyleSheet()
-          sheet.replaceSync('html body .rv-auth-page { box-sizing: border-box; padding-top: env(safe-area-inset-top); }')
+          sheet.replaceSync(`
+            html body .rv-auth-page { box-sizing: border-box; padding-top: env(safe-area-inset-top); }
+            html body .rv-auth-page > .rv-auth-atmosphere { top: env(safe-area-inset-top); }
+          `)
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
         })()
         """

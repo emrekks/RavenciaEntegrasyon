@@ -9,6 +9,15 @@
         "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
         "version" : "2.0.1"
       }
+    },
+    {
+      "identity" : "osbarcodelib-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/OutSystems/OSBarcodeLib-iOS.git",
+      "state" : {
+        "revision" : "e842717f8dc0080c47e95f0558c9b3c699f1086b",
+        "version" : "3.1.0"
+      }
     }
   ],
   "version" : 3

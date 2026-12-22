@@ -126,6 +126,9 @@ final class AppLock: NSObject {
         let context = LAContext()
         context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { passed, error in
             let code = (error as? LAError)?.code
+            #if DEBUG
+            print("App lock: passed \(passed), \(error.map { "\($0)" } ?? "no error")")
+            #endif
             DispatchQueue.main.async {
                 context.invalidate()
                 answered(passed, code)

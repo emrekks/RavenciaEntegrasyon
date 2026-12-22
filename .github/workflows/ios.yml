@@ -82,17 +82,17 @@ jobs:
             exit 1
           fi
 
-      # The status bar over a light page, a printed document and the lock cover (the app argument stands for the saved setting).
-      - name: Light theme, print sheet and lock cover
+      # A printed document, the lock cover and the status bar over a light page (the app argument stands for the saved setting).
+      - name: Print sheet, lock cover and light theme
         timeout-minutes: 5
         env:
           UDID: ${{ steps.device.outputs.udid }}
         run: |
           set -Eeuo pipefail
           relaunch() { bash mobile/scripts/simulator-relaunch.sh "$UDID" "$RUNNER_TEMP/screenshots" "$@"; }
-          SIMCTL_CHILD_PANEL_SCRIPT="document.documentElement.dataset.theme = 'light'" relaunch light
           SIMCTL_CHILD_PANEL_SCRIPT="Capacitor.Plugins.RavenciaShell.printHtml({ html: '<h1>Etiket</h1><svg width=\"200\" height=\"80\"><rect width=\"200\" height=\"80\"/></svg><img src=\"https://panel.ravencia.com/favicon-32.png\" alt=\"Uzak görsel\">' })" relaunch print
           relaunch lock -AppLockEnabled YES
+          SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== 'light') { localStorage.setItem('ravencia.visualTheme', 'light'); location.reload() }" relaunch light
 
       - name: Upload the screenshots
         if: always()
