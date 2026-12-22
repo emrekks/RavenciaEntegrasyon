@@ -40,6 +40,22 @@ public sealed class ReportParcelDesiTests
         Assert.Null(ReportParcelDesi.Learned.None.For(Sweater, Knitwear));
     }
 
+    // B09: five parcels of 4 desi hold one sweater; the coat on the same orders was cancelled in full and never shipped.
+    [Fact]
+    public void ALineCancelledInFullLearnsNothingFromTheParcel_ForItsProductOrItsCategory()
+    {
+        var outerwear = Guid.CreateVersion7();
+        var learned = ReportParcelDesi.Learn(Enumerable.Repeat(Parcel(4m, (Sweater, Knitwear, 1m), (Coat, outerwear, 0m)), 5));
+
+        Assert.Equal((4m, 4m, 5), (learned.ByProduct[Sweater], learned.ByCategory[Knitwear], learned.Parcels));
+        Assert.False(learned.ByProduct.ContainsKey(Coat));
+        Assert.False(learned.ByCategory.ContainsKey(outerwear));
+        Assert.Equal(((decimal?)null, ReportParcelDesi.Default), ReportParcelDesi.ForOrder(null, [(null, Coat, outerwear, 1m)], learned));
+        // Cancelled in part: the units that shipped share the parcel; parcels billed as 0 desi still count.
+        var part = ReportParcelDesi.Learn(Enumerable.Repeat(Parcel(4m, (Sweater, null, 1m), (Coat, null, 1m)), 3).Concat(Enumerable.Repeat(Parcel(0m, (Coat, null, 1m), (Sweater, null, 0m)), 3)));
+        Assert.Equal((2m, 1m), (part.ByProduct[Sweater], part.ByProduct[Coat]));
+    }
+
     [Fact]
     public void TheOrdersDesiComesFromTheMarketplaceFirst_ThenTheEnteredDesi_ThenTheMeasuredOne()
     {
@@ -80,6 +96,7 @@ public sealed class ReportParcelDesiTests
     [Theory]
     [InlineData("{\"deci\":1,\"totalDeci\":2,\"quantity\":2}", "2")]
     [InlineData("{\"deci\":1.4,\"quantity\":2}", "2.8")]
+    [InlineData("{\"totalDeci\":\"1.5\"}", "1.5")]
     [InlineData("{\"deci\":\"1.1\",\"totalDeci\":\"1.1\",\"quantity\":1}", "1.1")]
     public void HepsiburadasLineDesiIsItsTotalDeci_ElseDeciTimesTheQuantity(string snapshot, string expected) =>
         Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), ReportParcelDesi.HepsiburadaLineDesi(snapshot));
@@ -91,6 +108,12 @@ public sealed class ReportParcelDesiTests
     [InlineData("{\"deci\":0,\"totalDeci\":0}")]
     [InlineData("{\"quantity\":1}")]
     [InlineData("{broken")]
+    // B10: a comma in a number written as text is never read (RemoteJson): "1,5" is unknown, not 15.
+    [InlineData("{\"totalDeci\":\"1,5\"}")]
+    [InlineData("{\"totalDeci\":\"1,50\"}")]
+    [InlineData("{\"totalDeci\":\"1.234,50\"}")]
+    [InlineData("{\"deci\":\"1,5\",\"quantity\":2}")]
+    [InlineData("{\"totalDeci\":\"\"}")]
     public void AHepsiburadaLineWithoutADesiHasNone(string? snapshot) =>
         Assert.Null(ReportParcelDesi.HepsiburadaLineDesi(snapshot));
 
