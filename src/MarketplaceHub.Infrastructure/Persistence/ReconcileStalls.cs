@@ -68,7 +68,7 @@ internal static class ReconcileStalls
             // A run that paused by itself waits for the owner now, or was ended by the sweep: a problem until a check completes.
             if (paused is not null && paused.PauseReason != FullStockReconcilePolicy.StoppedReason)
             {
-                var endsByItself = paused.PausedSeconds == 0
+                var endsByItself = !FullStockReconcileRuns.ResumedByOwner(paused.PausedSeconds)
                     && (paused.Cycle == FullStockReconcileCycles.Hourly || FullStockReconcileRuns.StartedBySchedule(paused.Trigger, paused.RequestedByUserId, paused.RequestKey));
                 judged.Add(new(connectionId, ReconcileStallPolicy.PausedSummary(paused.PauseReason, endsByItself ? endsAfter : null), paused.PausedAt ?? paused.UpdatedAt, trusted, false, true));
                 continue;

@@ -205,7 +205,10 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 issue.LastJobId = latest.Id;
             }
             // The issue is seen while every failure it lists carries a holding mark; a new unmarked one clears it (SeenMarks).
-            SeenMarks.FollowJobMarks(issue, [.. group.Select(job => job.Marked ? new SeenMarks.JobMark(job.MarkAt!.Value, job.MarkUserId, job.MarkName) : null)]);
+            // A send refused exactly as the one before it says nothing new and undoes no mark (KnownRefusals).
+            var unmarked = issue.AcknowledgedAt is null ? [] : group.Where(job => !job.Marked).Select(job => (job.Id, job.JobType, job.Code)).ToList();
+            var known = await KnownRefusals.JobsAsync(db, tenantId, unmarked, cancellationToken);
+            SeenMarks.FollowJobMarks(issue, [.. group.Where(job => !known.Contains(job.Id)).Select(job => job.Marked ? new SeenMarks.JobMark(job.MarkAt!.Value, job.MarkUserId, job.MarkName) : null)]);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }

@@ -134,8 +134,7 @@ internal sealed partial class PriceStockService
             await db.SaveChangesAsync(cancellationToken);
             return StageOutcome.Stop(JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Stok ve fiyat kontrolünün partisi henüz bitmedi; sonraki tur devam edecek."));
         }
-        var logged = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
-            .Select(x => new SentRow(x.VariantId, x.CreatedAt, new(x.Result, x.ErrorCode, x.ErrorMessage, x.Barcode, x.NewQuantity, x.NewSalePrice, x.NewListPrice))).ToListAsync(cancellationToken);
+        var logged = await KnownRefusals.Rows(db.PriceStockSendLogs.Where(x => x.TenantId == tenantId && x.JobId == previous)).ToListAsync(cancellationToken);
         int Count(params string[] results) => logged.Count(x => results.Contains(x.Row.Result));
         var sent = logged.Count;
         var applied = Count(PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded);
@@ -181,29 +180,12 @@ internal sealed partial class PriceStockService
         // The same rows refused for the same reason as at their last send are no evidence that the marketplace is broken: they
         // count in the run's figures, not in the share that pauses it. A run whose every row was refused so still pauses at the
         // first batch of rows not refused before.
-        var repeated = await RepeatedRefusalsAsync(tenantId, run.ConnectionId, previous, logged, now, cancellationToken);
+        var repeated = (await KnownRefusals.RepeatsAsync(db, tenantId, logged, cancellationToken)).Count;
         var (judged, refused) = (sent - repeated, rejected - repeated);
         if (FullStockReconcilePolicy.Paces(judged == 0 ? 0 : (refused + unknown) / (double)judged, judged, FullStockReconcileRuns.PauseShare(configuration)))
             return StageOutcome.Stop(await FullStockReconcileRuns.PauseAsync(db, run, connection, FullStockReconcilePolicy.RefusalPauseReason(judged, refused, unknown, repeated), now, cancellationToken,
                 FullStockReconcilePolicy.PausedMessage(judged, refused + unknown)));
         return StageOutcome.Continue();
-    }
-
-    private sealed record SentRow(Guid VariantId, DateTimeOffset CreatedAt, RefusedSendPolicy.Row Row);
-
-    // How many of the batch's refused rows repeat their variant's last send before it (any send of the connection: one taken or
-    // unclear in between makes the refusal new again).
-    private async Task<int> RepeatedRefusalsAsync(Guid tenantId, Guid connectionId, Guid jobId, List<SentRow> logged, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var refused = logged.Where(x => RefusedSendPolicy.IsExplicit(x.Row.Result, x.Row.ErrorCode, x.Row.ErrorMessage)).ToList();
-        if (refused.Count == 0) return 0;
-        var ids = refused.Select(x => x.VariantId).Distinct().ToArray();
-        var (from, until) = ((now - RefusedSendPolicy.RepeatLookback).ToUniversalTime(), refused.Min(x => x.CreatedAt));
-        var before = (await db.PriceStockSendLogs.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && ids.Contains(x.VariantId) && x.CreatedAt >= from && x.CreatedAt <= until)
-                .Select(x => new SentRow(x.VariantId, x.CreatedAt, new(x.Result, x.ErrorCode, x.ErrorMessage, x.Barcode, x.NewQuantity, x.NewSalePrice, x.NewListPrice))).ToListAsync(cancellationToken))
-            .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.MaxBy(x => x.CreatedAt)!.Row);
-        return refused.Count(x => RefusedSendPolicy.Repeats(x.Row, before.GetValueOrDefault(x.VariantId)));
     }
 
     private FullStockBatchSettings FullStockBatchSettingsOf(FullStockRound round)

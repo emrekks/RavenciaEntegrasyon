@@ -35,11 +35,16 @@ public static class JobFailureAlerts
         // the owner's settings or replaced by a newer job, not marked as seen, not recovered from by a later success of the
         // same target), read from that query, not copied here: the bell and the Sorun / Tamamlanamayan / Karar Bekleyen
         // counts cannot drift apart again. Only the jobs of this pass's windows are read.
-        var open = await OpenJobFailures.QueryAllTenants(db)
+        var failed = await OpenJobFailures.QueryAllTenants(db)
             .Where(x => (x.Status != JobStatus.Blocked && x.CompletedAt > since)
                 || (x.Status == JobStatus.Blocked && x.CompletedAt <= blockedBefore && x.CompletedAt > blockedSince))
-            .Select(x => x.Id)
-            .ToArrayAsync(cancellationToken);
+            .Select(x => new { x.Id, x.TenantId, x.JobType, x.LastErrorCode })
+            .ToListAsync(cancellationToken);
+        // A send refused exactly as the one before it was already told (KnownRefusals): the hourly check's repeat rings no more.
+        var known = new HashSet<Guid>();
+        foreach (var group in failed.GroupBy(x => x.TenantId))
+            known.UnionWith(await KnownRefusals.JobsAsync(db, group.Key, [.. group.Select(x => (x.Id, x.JobType, x.LastErrorCode))], cancellationToken));
+        var open = failed.Where(x => !known.Contains(x.Id)).Select(x => x.Id).ToArray();
         if (open.Length == 0) return 0;
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the

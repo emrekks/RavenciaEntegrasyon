@@ -567,7 +567,7 @@ internal static class FullStockReconcileRuns
             run.MissingCount = unsent.Count;
             // A tracked run's skipped offers are its exclusions; an older run counted failed batches as skipped too.
             run.SkippedCount = run.ExcludedJson is null ? Math.Max(0, run.SkippedCount - unsent.Count) : Excluded(run).Count;
-            return await IncompleteAsync(db, run, connection, now, cancellationToken);
+            return await IncompleteAsync(db, run, connection, unsent, now, cancellationToken);
         }
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
@@ -580,13 +580,16 @@ internal static class FullStockReconcileRuns
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Stok ve fiyat kontrolü tamamlandı.");
     }
 
-    private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, HashSet<Guid> unsent, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A check the schedule started that left only refusals already told rings nothing: it would ring every hour and every night.
+        var known = StartedBySchedule(run.Trigger, run.RequestedByUserId, run.RequestKey) && !ResumedByOwner(run.PausedSeconds) && await KnownRefusals.OnlyRepeatsAsync(db, run, unsent, cancellationToken);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
-        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
-            FullStockReconcilePolicy.IncompleteMessage(run.MissingCount), now, cancellationToken);
+        if (!known)
+            await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
+                FullStockReconcilePolicy.IncompleteMessage(run.MissingCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_INCOMPLETE", FullStockReconcilePolicy.IncompleteMessage(run.MissingCount));
     }
@@ -617,13 +620,14 @@ internal static class FullStockReconcileRuns
         // checks (22 Dec 2026: a deep run paused on refusals held Trendyol's hourly checks back for 26 hours).
         var stuckAfter = HourlyStuck(configuration);
         var stuckRule = StuckRule((now - stuckAfter).ToUniversalTime());
-        foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
-                     .Where(stuckRule).Select(x => x.Id).ToListAsync(cancellationToken))
+        foreach (var stuckId in (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
+                     .Where(stuckRule).Select(x => new { x.Id, x.PausedSeconds }).ToListAsync(cancellationToken)).Where(x => !ResumedByOwner(x.PausedSeconds)).Select(x => x.Id))
         {
             try
             {
                 // Read again by the same rule: a run the owner resumed or ended meanwhile is left alone.
-                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").Where(stuckRule).SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
+                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").Where(stuckRule)
+                        .SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck && !ResumedByOwner(stuck.PausedSeconds))
                 {
                     await EndStuckAsync(db, stuck, (int)stuckAfter.TotalMinutes, now, cancellationToken);
                     changed++;
@@ -688,15 +692,21 @@ internal static class FullStockReconcileRuns
     internal static bool StartedBySchedule(string trigger, Guid? requestedByUserId, string requestKey) =>
         trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
 
+    // Whether the owner pressed Devam Et on the run. The run keeps no such mark of its own; its paused time says it: only a run
+    // that left PAUSED has any (at least a second), and only Devam Et takes one out of it (FullStockReconcileService.ResumeAsync;
+    // Çalışmayı Bitir of a paused proof adds to it as well, but completes the run at once). A worker or sweep that ever resumes
+    // a run itself must not add to it, or this has to become a column.
+    internal static bool ResumedByOwner(int pausedSeconds) => pausedSeconds > 0;
+
     // The runs the sweep ends itself: an hourly cycle paused or running too long, and a deep run StartedBySchedule that paused
-    // by itself. A deep run the owner stopped (Durdur), every deep run he started and every run he resumed (PausedSeconds:
-    // only Devam Et adds to it) keep waiting for him.
+    // by itself. A deep run the owner stopped (Durdur), every deep run he started and every run he resumed (ResumedByOwner, read
+    // beside this rule) keep waiting for him.
     private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
-        x.PausedSeconds == 0 && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
+        x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
             && (x.Cycle == FullStockReconcileCycles.Hourly
                 || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
                     && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
-        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before);
+        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
 
     // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
     // for is kept in its own reason.

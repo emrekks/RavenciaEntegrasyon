@@ -546,7 +546,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (`RefusedSendPolicy.cs` › `IsExplicit`). Duraklayıp biten çalışmada böyle reddedilen teklif, farklı görünen alanları o istekte gitmiş ve
   paneldeki değerleri değişmemişse 24 saat saatlik turda tutulur; tur özetinde "N reddedilen bekliyor" yazar. **Stoğu düşüren gönderim hiç
   tutulmaz**: panel stoğu 0 ya da pazaryerindekinden azsa her saat yeniden gider. Aynı değerlerle, aynı nedenle yinelenen ret çalışmayı bir daha
-  duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Sonucu belirsiz satır 24 saate kadar
+  duraklatmaz (duraklatma oranına girmez, reddedilen sayısında görünür); yeni bir ret eskisi gibi duraklatır. Böyle yinelenen ret **bir kez haber verilir**:
+  zamanlanmış çalışma yalnız bunlarla eksik biterse "Eksik Bitti" bildirimi yazılmaz, işi zili yeniden çalmaz ve Görüldü işaretini bozmaz; Sorunlar'daki
+  tek kayıt açık kalır, son görülme zamanı ve sayısı işler. Değeri ya da nedeni değişen ret yeniden haber verir (`KnownRefusals.cs`). Sonucu belirsiz satır 24 saate kadar
   "Yolda" sayılır ve gönderilmez; yalnız hiç gönderim kaydı olmayan satır sonraki saatte gider. Reddedilen satırların gönderimi, bütün
   satırları sonradan kabul edilene, ilanlar kapalı okunana ya da sahip Görüldü diyene kadar Sorunlar'da ayrı kayıtta açık kalır.
 - **Duran Stok ve Fiyat Kontrolü** (Sorunlar, bağlantı başına tek kayıt): çalışma kendiliğinden duraklayınca ya da kapatılınca hemen; hangi

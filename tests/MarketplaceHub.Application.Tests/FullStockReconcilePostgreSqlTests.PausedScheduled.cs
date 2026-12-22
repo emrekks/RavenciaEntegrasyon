@@ -187,6 +187,102 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(!same, walked.Status == FullStockReconcilePolicy.Paused);
     }
 
+    // The same refused decrease goes every hour and every night: told once, one record that stays seen and counts it. A refusal
+    // for another reason rings as the first did, and undoes "Görüldü".
+    [PostgreSqlFact]
+    public async Task ARefusalAlreadyTold_RingsOnce_AndKeepsItsOneRecord_ANewOneRings()
+    {
+        var seed = await SixOffersAsync();
+        var script = new Scripted { RefuseAll = true, RefusalCode = SaleClosed };
+        var port = script.Port("TRENDYOL");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff, hour: 12);
+
+        // The night's check: both decreases refused for the first time. The run and its send ring.
+        var (first, _) = await RefusedCycleAsync(seed, port, script);
+        var opened = await RefusedSendsAsync(seed);
+        Assert.Equal((1, 1, 1), (first.Cycle is null ? 1 : 0, await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+        Assert.Equal(1, opened.OccurrenceCount);
+        await using (var db = fixture.CreateContext())
+        {
+            db.IntegrationJobAcknowledgements.Add(new IntegrationJobAcknowledgement { Id = Guid.CreateVersion7(), AcknowledgedByUserId = Guid.CreateVersion7(), JobId = opened.LastJobId!.Value, TenantId = seed.Run.Tenant.Id, AcknowledgedAt = seed.Run.Clock.GetUtcNow().ToUniversalTime() });
+            await db.SaveChangesAsync();
+        }
+        Assert.NotNull((await RefusedSendsAsync(seed)).AcknowledgedAt);
+
+        // Two hourly checks with the same refusal: sent again, no bell, the same record seen and counting.
+        for (var hour = 1; hour <= 2; hour++)
+        {
+            var (repeat, at) = await RefusedCycleAsync(seed, port, script, TimeSpan.FromHours(1));
+            Assert.Equal((FullStockReconcileCycles.Hourly, 2), (repeat.Cycle, repeat.MissingCount));
+            Assert.Equal((1, 1), (await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+            var record = await RefusedSendsAsync(seed);
+            Assert.Equal((opened.Id, 1 + hour, opened.OpenCount, true), (record.Id, record.OccurrenceCount, record.OpenCount, record.AcknowledgedAt is not null));
+            Assert.True(record.LastSeenAt >= at);
+        }
+
+        // Another reason is news: the run rings and the record counts as unseen (the send's own bell is one a day, as before).
+        script.RefusalCode = "Satışa kapatılmış ürün.";
+        await RefusedCycleAsync(seed, port, script, TimeSpan.FromHours(1));
+        Assert.Equal((2, 1), (await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+        var news = await RefusedSendsAsync(seed);
+        Assert.Equal((opened.Id, opened.OpenCount + 1, true), (news.Id, news.OpenCount, news.AcknowledgedAt is null));
+
+        // The next night with that same refusal is quiet, on a new day too; a changed value is a new refusal again.
+        var (night, _) = await RefusedCycleAsync(seed, port, script, Start.AddDays(1).AddMinutes(1) - seed.Run.Clock.GetUtcNow());
+        Assert.Null(night.Cycle);
+        Assert.Equal((2, 1), (await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+        await using (var db = fixture.CreateContext())
+            await db.InventoryItems.Where(x => x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 4).SetProperty(x => x.Available, 4));
+        await RefusedCycleAsync(seed, port, script, TimeSpan.FromHours(1), panelAm: 4);
+        Assert.Equal((3, 2), (await IncompleteBellsAsync(seed), await SendBellsAsync(seed)));
+    }
+
+    // One check whose two decreases are refused, its send ended as the queue ends it, then the bell's pass.
+    private async Task<(FullStockReconcileRun Run, DateTimeOffset At)> RefusedCycleAsync(Seed seed, GoldenMarketplace port, Scripted script, TimeSpan? after = null, decimal panelAm = 5)
+    {
+        if (after is { } wait) seed.Run.Clock.Advance(wait);
+        var at = seed.Run.Clock.GetUtcNow().ToUniversalTime();
+        script.TakenAt = at;
+        var started = await CycleAsync(seed);
+        ReadLine[] reads =
+            [new("A-S", 0, 4, List: 600), new("A-M", panelAm, 9, List: 600), new("B-S", 3, 3, List: 600), new("B-M", 1, 1, List: 600), new("B-L", 1, 1, List: 600), new("B-X", 1, 1, List: 600)];
+        await WalkAsync(seed, port, started!.Id, reads, "refused");
+        // The night's run proves its sends with a second read, which shows the refused lines unchanged.
+        for (var step = 0; step < 12 && (await RunRowAsync(started.Id)).Status == FullStockReconcilePolicy.Running; step++)
+        {
+            seed.Run.Clock.Advance(TimeSpan.FromMinutes(20));
+            await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+            await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"proof-{step}");
+            if ((await RunRowAsync(started.Id)).VerifyComparisonRunId is { } proof) await CompleteComparisonAsync(seed, proof, reads);
+        }
+        var now = seed.Run.Clock.GetUtcNow().ToUniversalTime();
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == db.IntegrationJobs.Where(job => job.TenantId == seed.Run.Tenant.Id && job.JobType == MarketplaceJobTypes.PriceInventorySync).OrderByDescending(job => job.CreatedAt).First().Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.ManualReview).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_PARTIAL_FAILURE").SetProperty(x => x.CompletedAt, now));
+        await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+        var run = await RunOfAsync(seed, started.Id);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 2), (run.Status, run.RejectedCount));
+        return (run, at);
+    }
+
+    private async Task<OperationalIssue> RefusedSendsAsync(Seed seed)
+    {
+        await using (var db = fixture.CreateContext())
+            await new OperationalIssueSync(db, new FrozenClock(seed.Run.Clock.GetUtcNow())).RunAsync(CancellationToken.None);
+        await using var check = fixture.CreateContext();
+        return await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && (x.Kind == OperationalIssueKinds.JobPartial || x.Kind == OperationalIssueKinds.JobFailed));
+    }
+
+    private Task<int> IncompleteBellsAsync(Seed seed) => BellsAsync(seed, x => x.ClientKey.EndsWith(":incomplete"));
+
+    private Task<int> SendBellsAsync(Seed seed) => BellsAsync(seed, x => x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix) && !x.ClientKey.StartsWith(FullStockReconcilePolicy.NoticeKeyPrefix));
+
+    private async Task<int> BellsAsync(Seed seed, System.Linq.Expressions.Expression<Func<PanelNotification, bool>> which)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).CountAsync(which);
+    }
+
     // Devam Et makes the run the owner's: paused by itself again, it waits for him however long.
     [PostgreSqlFact]
     public async Task ARunTheOwnerResumed_IsNotEnded_WhenItPausesAgain()
