@@ -4,7 +4,9 @@ name: iOS
 # a job of Validate: Deploy follows Validate only, and a web release needs no app release.
 #   - simulator: builds the app without signing, opens it in an iPhone simulator and keeps screenshots as an artifact. Nobody
 #     signs in: it sees what any visitor of the sign-in page sees.
-#   - testflight: by hand on main with "upload" ticked; signs with the App Store Connect API key and uploads to TestFlight.
+#   - archive: the release build testflight signs, without the signing: it needs no secret, so a broken one shows before main.
+#   - testflight: by hand on main with "upload" ticked; signs with the App Store Connect API key and uploads to TestFlight. It does
+#     not wait for the other two on purpose, and they do not run beside it: GitHub is short of xcode-27 runners.
 on:
   push:
     branches: ["codex/ios-*"]
@@ -29,8 +31,9 @@ concurrency:
 # Runner: Capacitor 9 needs Xcode 27, which only the xcode-27 image has (macos-26 stops at Xcode 26).
 jobs:
   simulator:
+    if: ${{ !inputs.upload }}
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,7 +61,7 @@ jobs:
 
       # .invalid never resolves (RFC 2606), so the app shows its own page.
       - name: Open the app without a connection
-        timeout-minutes: 12
+        timeout-minutes: 25
         env:
           UDID: ${{ steps.device.outputs.udid }}
           RAVENCIA_PANEL_URL: https://panel.invalid
@@ -66,10 +69,30 @@ jobs:
 
       # Last: the animated sign-in page is heavy for the simulator on a hosted runner.
       - name: Open the panel
-        timeout-minutes: 7
+        timeout-minutes: 10
         env:
           UDID: ${{ steps.device.outputs.udid }}
-        run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
+          SIMCTL_CHILD_PANEL_SCRIPT: "console.log('Plugins on the page: ' + Object.keys(Capacitor.Plugins).sort().join(', '))"
+        run: |
+          set -Eeuo pipefail
+          bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
+          grep "Plugins on the page:" "$RUNNER_TEMP/screenshots/sign-in.log"
+          if grep "Plugins on the page:" "$RUNNER_TEMP/screenshots/sign-in.log" | grep -E "CapacitorHttp|CapacitorCookies"; then
+            echo "The page can reach a plugin that must be off (mobile/capacitor.config.ts)." >&2
+            exit 1
+          fi
+
+      # The status bar over a light page, a printed document and the lock cover (the app argument stands for the saved setting).
+      - name: Light theme, print sheet and lock cover
+        timeout-minutes: 5
+        env:
+          UDID: ${{ steps.device.outputs.udid }}
+        run: |
+          set -Eeuo pipefail
+          relaunch() { bash mobile/scripts/simulator-relaunch.sh "$UDID" "$RUNNER_TEMP/screenshots" "$@"; }
+          SIMCTL_CHILD_PANEL_SCRIPT="document.documentElement.dataset.theme = 'light'" relaunch light
+          SIMCTL_CHILD_PANEL_SCRIPT="Capacitor.Plugins.RavenciaShell.printHtml({ html: '<h1>Etiket</h1><svg width=\"200\" height=\"80\"><rect width=\"200\" height=\"80\"/></svg><img src=\"https://panel.ravencia.com/favicon-32.png\" alt=\"Uzak görsel\">' })" relaunch print
+          relaunch lock -AppLockEnabled YES
 
       - name: Upload the screenshots
         if: always()
@@ -80,10 +103,54 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  archive:
+    if: ${{ !inputs.upload }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.18.1
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm ci --ignore-scripts
+
+      - name: Archive
+        timeout-minutes: 25
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
+
+      # The check testflight runs on the signed app: it passes here, and stops for the same app signed without the entitlement.
+      - name: Check the push entitlement check
+        run: |
+          set -Eeuo pipefail
+          app="$RUNNER_TEMP/Ravencia.xcarchive/Products/Applications/App.app"
+          bash mobile/scripts/check-push-entitlement.sh "$app"
+          cp -R "$app" "$RUNNER_TEMP/Without.app"
+          codesign --force --sign - "$RUNNER_TEMP/Without.app"
+          if bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/Without.app"; then
+            echo "The check let an app without the entitlement pass." >&2
+            exit 1
+          fi
+
+      # cap sync and Xcode write the package lists; a plugin added without them here would build from versions nobody pinned.
+      - name: The committed package files are current
+        run: git diff --exit-code -- mobile
+
+  # The build number is this workflow's run number and App Store Connect takes each number once: start a new run, never re-run a
+  # finished upload. The four secrets are repository secrets today. The environment protects nothing until the owner limits it to
+  # main and moves them there (docs/CI-CD-DEPLOY.md "iOS Uygulaması"); GitHub creates it, open to every branch, on the first run.
   testflight:
     if: github.event_name == 'workflow_dispatch' && inputs.upload && github.ref == 'refs/heads/main' && !github.event.repository.fork
     runs-on: xcode-27
-    # The four secrets live in this environment, which admits main only.
     environment: testflight
     timeout-minutes: 60
     steps:
@@ -101,20 +168,14 @@ jobs:
         working-directory: mobile
         run: npm ci --ignore-scripts
 
-      # Unsigned here, signed at the export: signing the archive too would ask for a development certificate and a registered
-      # device on every new runner.
       - name: Archive
-        working-directory: mobile
+        timeout-minutes: 25
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-        run: |
-          set -Eeuo pipefail
-          npx cap sync ios
-          xcodebuild archive -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO
+        run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
 
-      - name: Sign and upload to TestFlight
+      - name: Sign
+        timeout-minutes: 15
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -123,19 +184,44 @@ jobs:
         run: |
           set -Eeuo pipefail
           for name in KEY_ID ISSUER_ID PRIVATE_KEY TEAM_ID; do
-            [[ -n "${!name}" ]] || { echo "The secret behind $name is not set in the testflight environment." >&2; exit 1; }
+            [[ -n "${!name}" ]] || { echo "The secret behind $name is not set." >&2; exit 1; }
           done
           (umask 077 && printf '%s\n' "$PRIVATE_KEY" > "$RUNNER_TEMP/app-store-connect.p8")
           options="$RUNNER_TEMP/export-options.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
-          plutil -insert destination -string upload "$options"
+          plutil -insert destination -string export "$options"
           plutil -insert signingStyle -string automatic "$options"
           plutil -insert teamID -string "$TEAM_ID" "$options"
           plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
+          log="$RUNNER_TEMP/export.log"
+          if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
             -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/app-store-connect.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee "$log"; then
+            if grep -qiE "cloud signing permission|cloud.managed|not have (access|permission)|forbidden" "$log"; then
+              echo "::error::The App Store Connect API key may not create the distribution certificate: its role must be Admin."
+            fi
+            exit 1
+          fi
+
+      - name: Check the push entitlement
+        run: |
+          set -Eeuo pipefail
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/ipa/Payload/App.app"
+
+      - name: Upload to TestFlight
+        timeout-minutes: 20
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -Eeuo pipefail
+          log="$RUNNER_TEMP/upload.log"
+          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa --platform ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" \
+            --p8-file-path "$RUNNER_TEMP/app-store-connect.p8" 2>&1 | tee "$log"
+          # Not trusted to its exit code alone.
+          if grep -qE "ERROR|UPLOAD FAILED" "$log"; then exit 1; fi
 
       - name: Delete the key file
         if: always()

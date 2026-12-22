@@ -1257,25 +1257,45 @@ eylem) ile çalıştırır.
 yalnız `mobile/` değişince (yerel eklenti, ikon, izin metni, Capacitor sürümü) gerekir. Başka adreslere giden bağlantıları iOS sistem
 tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.html` görünür.
 
-`.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında iki işi vardır:
+Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
+açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: açık olsalar sayfadaki betik CSP'nin dışına çıkıp HttpOnly
+çerezleri okuyabilirdi.
+
+`.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
-  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası) `ios-screenshots` artefaktı olarak 14 gün saklar. Gizli
-  değer kullanmaz, oturum açmaz. GitHub `xcode-27` çalıştırıcısı veremezse iş hiç adım koşmadan
-  düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
-- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken (Actions → iOS → Run workflow). İmzasız arşivi dışa aktarırken
-  App Store Connect API anahtarıyla imzalar ve TestFlight'a yükler; derleme numarası çalışma numarasıdır. Anahtar dosyası her
-  durumda silinir.
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
+- `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
+  çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi App Store Connect API anahtarıyla imzalar (sertifikayı
+  ve profili Apple'da kendisi oluşturur), imzada `aps-environment` = `production` yoksa durur, sonra TestFlight'a yükler. Öteki iki işi
+  beklemez ve onlar bu çalışmada koşmaz: `xcode-27` çalıştırıcısı azdır. Anahtar dosyası her durumda silinir.
 
-Gizli değerler `testflight` environment'ındadır. Environment ilk çalışmadan önce yalnız `main`'e açık kurulur (Settings →
-Environments → New environment → Deployment branches and tags: `main`); değerleri sahip kendisi girer.
+GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 
-| Secret (`testflight` environment) | Değer |
+**TestFlight'a yükleme:** Actions → iOS → Run workflow, dal `main`, `upload` işaretli. Derleme numarası çalışma numarasıdır ve App Store
+Connect her numarayı bir kez alır: yeni yükleme için **yeni çalışma başlatılır, yüklemesi bitmiş çalışma yeniden koşulmaz**. Sürüm
+numarası (`1.0.0`) `App.xcodeproj` içindeki `MARKETING_VERSION`'dır.
+
+Yüklemeden sonra sahip, App Store Connect → Apps → Ravencia → TestFlight'ta derlemenin işlenmesini bekler, Internal Testing altında bir
+grup açıp kendini ve derlemeyi ekler, telefona Apple'ın TestFlight uygulamasını kurup daveti kabul eder.
+
+| Secret | Değer |
 | --- | --- |
 | `APP_STORE_CONNECT_KEY_ID` | App Store Connect API anahtarının kimliği (Users and Access → Integrations) |
 | `APP_STORE_CONNECT_ISSUER_ID` | Aynı sayfadaki Issuer ID |
 | `APP_STORE_CONNECT_PRIVATE_KEY` | İndirilen `.p8` dosyasının tüm içeriği; dağıtım sertifikasını Apple yönettiği için anahtarın rolü Admin olmalıdır |
 | `APPLE_TEAM_ID` | Apple Developer üyeliğinin Team ID'si |
+
+Dört değer depo secret'ıdır (Settings → Secrets and variables → Actions) ve sahibi kendisi girer. İş `testflight` environment'ını kullanır,
+ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi korumaz. Koruma, sahip şu üç adımı yapınca başlar; kod değişmez:
+
+1. Settings → Environments → `testflight` (yoksa New environment) → Deployment branches and tags → Selected branches: yalnız `main`.
+2. Aynı sayfada Environment secrets altına dört değeri girer.
+3. Settings → Secrets and variables → Actions'taki dört depo secret'ını siler.
 
 ## Hız
 
