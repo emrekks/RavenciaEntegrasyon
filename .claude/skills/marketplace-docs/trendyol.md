@@ -282,9 +282,26 @@ purpose (`TurkeyTime.cs`).
   read that sees the listing on sale (MarkSeen, sale state ON_SALE) lets it go again. Exception: "Satışa Aç" sends what the archived
   listing owes before unarchiving it (`PriceInventoryJobPayload.SaleOpening`). A send refused as "ürün bulunamadı" already queues a
   read-only single-code lookup per variant (`ListingVerificationService.QueueListingLookupsForRefusedCodes`, once per spacing, never
-  a blind retry count); a variant whose publication is in flight (MZ048: APPROVAL_PENDING) is not asked. The panel never says
+  a blind retry count); a variant whose publication is in flight (APPROVAL_PENDING) is not asked by it: its approval check asks (next
+  point). The panel never says
   "deleted": why Trendyol no longer knows a code is unknown. The other marketplaces keep only the blacklist rule: none names such a
   closure (live 21 Dec 2026: Hepsiburada and n11 links read only STOCK_ZERO/BY_SELLER, the rest ON_SALE or unread).
+- An imported card in review (from `products/unapproved`, no panel send): no product import is scheduled, so the nightly verification, which
+  reads the same lists, ends its wait too (`ImportedApprovalStates.SettleWaitingAsync`, only variants already APPROVAL_PENDING, 22 Dec 2026).
+- A removed product and the approval check (22 Dec 2026, live MZ048). Docs (offline `trendyol-api-son.md` ~2784, ~30620,
+  "Ürün Silme (deleteProducts)"): products waiting for approval and approved ones archived for more than a day can be deleted. No list,
+  field or status names a deleted product: it is only absent from `products/approved` and `products/unapproved`, which is also how
+  a barcode never sent looks, so the panel says "Bulunamadı", never "silindi". Rules:
+  - `GetPublicationStatusAsync` answers NOT_FOUND only after three reads by barcode: approved, unapproved, approved with
+    `status=archived` (whether the plain barcode read lists an archived product is still unverified). The single-code lookup
+    (`LookUpListing`) asks the archived ones the same way before it says not found.
+  - A variant approved before (a numeric variantId link, seen there) that no list names is asked twice, 15 minutes apart
+    (`ApprovedListingAnswers`): the first miss already holds its price and stock, the second marks the link NOT_FOUND; the card is not
+    reset to unpublished. Twice because Trendyol moves a product between its lists for some minutes (live 5 Nov 2026, MZ021Y-CD:
+    pending at 00:59, on neither list at 01:03). An archived one stays a listing, OFF_SALE/ARCHIVED.
+  - A link made by the approval check carries Trendyol's variantId and no barcode (152 of 3,795 links on 22 Dec 2026). `barcode=` takes a
+    barcode only, so a lookup uses the listing row's barcode; asked by the variantId it answered "not held" for a listing that is there.
+  - Not documented: how long after a deletion the lists still name the product, and whether a deleted barcode can be created again.
 
 ## Satışa Aç / Kapat = archive (owner, 17 Dec 2026)
 - Closing a listing from the panel archives its barcodes, opening unarchives them (`TrendyolArchiveState.cs`,

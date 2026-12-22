@@ -435,7 +435,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Hiçbir şey yazılmaz: sonraki katalog okuması ilanı görüp satışta okuyunca bir sonraki gönderim onu yine taşır (sahibin kaldırdığı bağ
   yalnız onun işlemiyle döner). İstisna: Satışa Aç, arşivdeki ilanın borçlu olduğu fiyat ve stoğu arşivden çıkarmadan önce gönderir
   (`PriceInventoryJobPayload.SaleOpening`). "Ürün bulunamadı" reddi varyant başına salt okunur tekil sorgu kuyruğa koyar (yayını süren
-  varyant sorulmaz); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
+  varyant bu sorguya girmez, onu kendi onay kontrolü sorar: 3.13); panel bunu hiçbir zaman "silindi" diye yazmaz. Neden: 20 Aralık 21:02 UTC gece uzlaştırması Trendyol'a 31 satır
   gönderdi, hepsi "ürün bulunamadı" ile döndü (24'ü sahibin Trendyol'dan kaldırdığı MZ048, 7'si arşivde); bu satırların hiçbiri artık gitmez.
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
@@ -519,8 +519,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `OfferWriteCreated.cs`). Yazılmayan durumlar, fiyat eskisi gibi tutulur: reddedilen ya da sonucu bilinmeyen varyant, mağazada
   zaten bulunan barkod, yayından sonra fiyatı panelde değişen varyant, yayından sonra fiyatı gönderilmiş teklif. Pazarama toplu
   sonucunda kabul edilen kodları tek tek saymaz: orada fiyat ancak onay okumasında aynı görünürse yazılır. Hepsiburada aralık dışı ya
-  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ilan ilk kez ürün doğrulama taramasında görülür ve
-  taramadaki fiyat aynı olursa yazılır; ürün aktarımı hiçbir fiyatı gönderilmiş saymaz (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
+  da biçimsiz fiyatı reddetmez, ürünü 0 fiyat ve 0 stokla açar: orada fiyat, ürün doğrulama taraması ilanı aynı fiyatla
+  gösterince yazılır; varyant o taramadan önce yayında sayılmış olsa da (takip numarasıyla ya da beş dakikalık bakım geçişiyle) böyledir. Taramada
+  fiyat 0, başka ya da boşsa yazılmaz, sonraki tarama yeniden bakar. Ürün aktarımı hiçbir fiyatı gönderilmiş saymaz (`VariantLinkBookkeeping.cs` › `MarkVariantLinksSeen`, `OwnCreatedListingLinks.cs`). PttAVM'de kanıt model
   ailesinin yanıtıdır: tek satırlık sonuç bütün renk ve bedenler için sayılır. Teklifin kaydı ile yazma modelinin satırı birlikte
   yazılır; biri yazılamazsa ikisi de yazılmaz ve fiyat tutulmaya devam eder.
 - **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**

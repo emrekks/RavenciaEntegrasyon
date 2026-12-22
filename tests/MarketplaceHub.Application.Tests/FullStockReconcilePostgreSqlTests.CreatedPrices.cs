@@ -340,8 +340,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using var after = fixture.CreateContext();
         Assert.Null((await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.VariantId == seed.Variants["A-M"])).HealthStatus);
         Assert.Equal(recorded ? 500m : null, (await OfferAsync(seed, "A-M")).LastSentSalePrice);
-        // A link that did not wait for its listing is not this read's to settle.
-        Assert.Null((await OfferAsync(seed, "A-S")).LastSentSalePrice);
+        // A link that no longer waited for its listing, of the same create, is recorded by the same rule.
+        Assert.Equal(recorded ? 500m : null, (await OfferAsync(seed, "A-S")).LastSentSalePrice);
         Assert.Equal(!recorded, (await RetryDraftAsync(seed)).Lines.Single(x => x.VariantId == seed.Variants["A-M"]).PriceHeld);
     }
 

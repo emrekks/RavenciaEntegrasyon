@@ -20,7 +20,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   shows the marketplace holding that price. A refused or already existing barcode is never recorded;
 // - Hepsiburada always needs a listing read that shows the price: it accepts a create whose price is out of its range or badly
 //   formatted and opens the listing at price 0, stock 0 (hepsiburada-api-son.md :548-558), and names no warning for the first
-//   case. The read that first sees the listing records it (RecordSeenAsync); until then the link takes no send anyway;
+//   case. The listing verification that shows it records it (RecordSeenAsync), whatever made the variant live before;
 // - PTT AVM's proof is the family's answer: its tracking result may hold one row under the model barcode and no row per variant
 //   (PttAvmProductPayloadRules.FamilyResultLines), and names none of them; the approval read then lists the variant itself;
 // - a read that shows a price shows this one;
@@ -70,7 +70,7 @@ internal static class CreatedOfferPrices
     {
         if (approved.Count == 0) return 0;
         // An approval check that follows an update finds no create job of its hash: nothing to record.
-        var dedup = $"product-create:{connectionId:N}:{productId:N}:{payloadHash}";
+        var dedup = CreateKey(connectionId, productId, payloadHash);
         var job = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup)
             .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Id, x.PayloadJson, x.CreatedAt }).FirstOrDefaultAsync(cancellationToken);
@@ -152,8 +152,11 @@ internal static class CreatedOfferPrices
 
     private const string Savepoint = "created_offer_prices";
 
-    // The links that waited for their Hepsiburada listing and that this read shows for the first time (VariantLinkBookkeeping): each
-    // with its variant and the listing's price, checked against the create its listing state names.
+    private static string CreateKey(Guid connectionId, Guid productId, string payloadHash) => $"product-create:{connectionId:N}:{productId:N}:{payloadHash}";
+
+    // The Hepsiburada links a listing verification shows whose offer has no price recorded (VariantLinkBookkeeping): each with its variant
+    // and the listing's price, checked against the create its listing state names. A variant whose last send was no create (imported, or
+    // updated since) has none and is left out by one query.
     public static async Task RecordSeenAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Approved> seen, CancellationToken cancellationToken)
     {
         var variantIds = seen.Select(x => x.VariantId).ToArray();
@@ -161,8 +164,13 @@ internal static class CreatedOfferPrices
                            join variant in db.ProductVariants.AsNoTracking() on new { state.TenantId, state.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                            where state.TenantId == tenantId && state.ConnectionId == connectionId && state.PayloadHash != null && variantIds.Contains(state.VariantId)
                            select new { variant.ProductId, PayloadHash = state.PayloadHash!, state.VariantId }).ToListAsync(cancellationToken);
+        if (sends.Count == 0) return;
+        var keys = sends.Select(x => CreateKey(connectionId, x.ProductId, x.PayloadHash)).Distinct().ToArray();
+        var creates = (await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && keys.Contains(x.JobDedupKey))
+            .Select(x => x.JobDedupKey).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         var reads = seen.ToLookup(x => x.VariantId);
-        foreach (var send in sends.GroupBy(x => (x.ProductId, x.PayloadHash)))
+        foreach (var send in sends.Where(x => creates.Contains(CreateKey(connectionId, x.ProductId, x.PayloadHash))).GroupBy(x => (x.ProductId, x.PayloadHash)))
             await RecordAsync(db, tenantId, connectionId, send.Key.ProductId, send.Key.PayloadHash, [.. send.Select(x => reads[x.VariantId].First())], cancellationToken);
     }
 

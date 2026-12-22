@@ -601,21 +601,9 @@ internal sealed partial class ProductJobService
 
     private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash,
         string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null,
-        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null)
-    {
-        var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}{keySuffix}";
-        var now = timeProvider.GetUtcNow();
-        var jobId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));
-        // J4 (KUYRUK-8): a check with this key in any state is the check.
-        await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductApprovalReconcile, payload, dedup, correlationId, now + (firstCheckDelay ?? TimeSpan.Zero))
-        {
-            Id = jobId,
-            Priority = JobPriorityPolicy.For(MarketplaceJobTypes.ProductApprovalReconcile, userInitiated: true),
-            MaxAttempts = ProductApprovalReconcileMaxAttempts,
-            CreatedAt = now
-        }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
-    }
+        IReadOnlyList<Guid>? notSentVariantIds = null, string? keySuffix = null) =>
+        await ApprovalCheckQueue.EnqueueAsync(db, tenantId, connectionId, ApprovalCheckQueue.NewCheck(productId, profileId, payloadHash, timeProvider.GetUtcNow(), externalOperationId, notSentVariantIds),
+            correlationId, cancellationToken, firstCheckDelay, keySuffix);
 
     // A batch whose result did not come in four hours was most likely processed: unknown stays unknown, so this send's
     // variants become "result unknown" and the approval check reads their state from the marketplace (by barcode or stock

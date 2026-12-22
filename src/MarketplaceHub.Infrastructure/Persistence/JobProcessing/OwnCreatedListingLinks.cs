@@ -16,7 +16,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // This is no matching by likeness, and nothing is sent: the variant goes by the normal price/stock rules from then on.
 // Only when everything is unambiguous:
 // - the listing row is the panel's own create on this connection: CREATE_ACCEPTED, or refused only with Hepsiburada's catalog
-//   process text (HepsiburadaListingPendingPolicy: the product is already in its matched or catalog process);
+//   process text (HepsiburadaListingPendingPolicy: the product is already in its matched or catalog process), or left in review
+//   by an approval check that ended without an answer (its deadline passed, or the send's trackingId was gone);
 // - the variant has no link on the connection, and no link of the connection holds the hbSku;
 // - exactly one such listing row of the connection carries the stock code, and the page names exactly one hbSku for it;
 // - the listing is approved (not on a pending-approval list) and its id looks like a Hepsiburada SKU.
@@ -31,6 +32,8 @@ internal static class OwnCreatedListingLinks
     // Whether a listing row is the panel's own create the marketplace took (or holds in its catalog process).
     public static bool IsOwnCreate(string? actualStatus, string? rejectionCode) =>
         actualStatus == "CREATE_ACCEPTED"
+        // Its approval check ended with no answer: the create is as unread as before, and a listing read may still show it.
+        || actualStatus == "MANUAL_REVIEW" && rejectionCode is "PRODUCT_APPROVAL_DEADLINE_EXPIRED" or "HEPSIBURADA_TRACKING_ID_REQUIRED"
         || actualStatus == "CREATE_REJECTED" && rejectionCode?.ToUpperInvariant().Contains(CatalogProcessText, StringComparison.Ordinal) == true;
 
     // The page's merchantSku → hbSku, only where the page names exactly one hbSku for the stock code.

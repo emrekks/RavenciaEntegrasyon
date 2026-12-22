@@ -99,6 +99,81 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Null(offers[seed.KeptVariantId].LastPriceHash);
     }
 
+    // The new size becomes LIVE before a listing verification shows its price: settled by its trackingId and read by a product import
+    // (which ends the link's wait), or settled by the five-minute pass, which reads the panel's own records only. Neither records a
+    // price; the next verification does, when it shows the create's price (0 is no proof, and a later read may still give it).
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewSizeSettledWithoutAPrice_HasItRecordedByTheNextVerificationThatShowsIt(bool byThePass)
+    {
+        var seed = await SeedCardAsync(byThePass ? "hb-late-pass" : "hb-late-track");
+        await using (var db = fixture.CreateContext())
+        {
+            db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = seed.NewVariantId, ListPrice = 1200m, SalePrice = 975.5m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
+            var job = await db.IntegrationJobs.SingleAsync(x => x.Id == seed.JobId);
+            var items = JsonSerializer.Serialize(new[] { new { categoryId = 1, attributes = new { merchantSku = seed.NewSku, price = "975,50", stock = "4" } } });
+            job.PayloadJson = JsonSerializer.Serialize(JsonSerializer.Deserialize<ProductPublicationJobPayload>(job.PayloadJson)! with { PayloadJson = items });
+            await db.SaveChangesAsync();
+        }
+        const string hbSku = "HBCV0000LATE1";
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, hbSku, null, false, "MATCHED")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        await using (var db = fixture.CreateContext())
+        {
+            var check = await db.IntegrationJobs.SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+            if (!byThePass) await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, check.Id);
+            else
+            {
+                // The check ended without its answer; the size stands accepted, linked and seen on sale.
+                await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CompletedAt, x => x.CreatedAt));
+                await db.IntegrationJobs.Where(x => x.Id == seed.JobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+                await db.IntegrationJobs.Where(x => x.Id == check.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = seed.NewVariantId, ExternalId = hbSku, ExternalSku = seed.NewSku, SaleState = ListingSaleState.OnSale, SaleStateReadAt = DateTimeOffset.UtcNow.AddHours(1), Version = 1 });
+                await db.SaveChangesAsync();
+                Assert.Equal("CREATE_ACCEPTED", await NewSizeStatusAsync(seed));
+                await using var pass = fixture.CreateContext();
+                await ApprovalCheckQueue.QueueMissingAsync(pass, DateTimeOffset.UtcNow, CancellationToken.None);
+            }
+        }
+        Assert.Equal("LIVE", await NewSizeStatusAsync(seed));
+        Assert.Null((await NewOfferAsync(seed)).LastSentSalePrice);
+
+        await ReadListingAsync(seed, hbSku, 975.5m, verification: false);
+        await using (var db = fixture.CreateContext())
+            Assert.Null((await db.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).HealthStatus);
+        Assert.Null((await NewOfferAsync(seed)).LastSentSalePrice);
+        await ReadListingAsync(seed, hbSku, 0m, verification: true);
+        Assert.Null((await NewOfferAsync(seed)).LastSentSalePrice);
+        Assert.Null((await NewOfferAsync(seed)).LastPriceHash);
+
+        await ReadListingAsync(seed, hbSku, 975.5m, verification: true);
+        var recorded = await NewOfferAsync(seed);
+        Assert.Equal((seed.NewSku, 975.5m), (recorded.LastSentCode, recorded.LastSentSalePrice));
+        Assert.Equal(PriceInventoryComposer.CurrentPriceHash("HEPSIBURADA", recorded), recorded.LastPriceHash);
+        await ReadListingAsync(seed, hbSku, 975.5m, verification: true);
+        Assert.Equal(recorded.Version, (await NewOfferAsync(seed)).Version);
+    }
+
+    private async Task<string> NewSizeStatusAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return (await db.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).ActualStatus;
+    }
+
+    private async Task<ChannelOffer> NewOfferAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId);
+    }
+
+    private async Task ReadListingAsync(Seed seed, string hbSku, decimal price, bool verification)
+    {
+        var listing = new RemoteCatalogProduct(hbSku, null, "Kazak", "", null, null, null, null, [], [new(hbSku, seed.NewSku, null, null, new Dictionary<string, string>(), false, price, price, 10m, 4m, "TRY", "{}")], "{}");
+        await using var db = fixture.CreateContext();
+        await new VariantLinkBookkeeping(db, TimeProvider.System, new ListingVerificationRules(db)).MarkVariantLinksSeen(seed.TenantId, seed.ConnectionId, [listing], CancellationToken.None, recordsCreated: verification);
+    }
+
     // Live 1 Dec 2026: Hepsiburada answered the file line FAILED with its documented "Can not update product in matched or
     // in catalog progress status": the product waits in Hepsiburada's catalog process. It is not refused, and its link that
     // a ListingNotFound refusal made SUSPECT waits for the listing instead (the repair the next check makes on live).
