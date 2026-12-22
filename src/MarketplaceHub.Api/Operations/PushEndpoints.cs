@@ -12,6 +12,7 @@ namespace MarketplaceHub.Api.Operations;
 // Phone notifications of the iOS app, for the signed-in person in the signed-in workspace. The switches and the phone are the
 // person's own, so every signed-in role writes them, READONLY included; the APNs key is the owner's alone.
 //   GET    /api/v1/notifications/push                the kinds offered to the caller with their switches, the caller's phones counted
+//   GET    /api/v1/notifications/push/badge          the number on the app's icon, the one a push carries
 //   PUT    /api/v1/notifications/push/kinds          turn kinds on or off
 //   PUT    /api/v1/notifications/push/device         this phone receives the notifications (the app calls it at every start)
 //   POST   /api/v1/notifications/push/device/remove  "Bildirimleri Kapat" on this phone
@@ -25,6 +26,8 @@ public static class PushEndpoints
         var push = endpoints.MapGroup("/api/v1/notifications/push").WithGates(ApiGate.SignedIn, ApiGate.SignedIn);
         push.MapGet("", async (HttpContext http, PushSettingsService service) =>
             Caller(http) is { } caller ? Results.Ok(await service.GetAsync(caller, http.RequestAborted)) : Unauthorized(http)).Produces<PushSettingsView>();
+        push.MapGet("/badge", async (HttpContext http, PushSettingsService service) =>
+            Caller(http) is { } caller ? Results.Ok(await service.BadgeAsync(caller, http.RequestAborted)) : Unauthorized(http)).Produces<PushBadgeView>();
         push.MapPut("/kinds", async (HttpContext http, PushSettingsService service, PushKindsRequest request) =>
             Caller(http) is not { } caller ? Unauthorized(http)
             : await service.SaveKindsAsync(caller, request.Kinds, http.RequestAborted) is { } error ? Problem(http, error)

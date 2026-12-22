@@ -4477,6 +4477,10 @@ export type PushApnsRequest = {
   privateKey: string
 }
 
+export type PushBadgeView = {
+  count: number
+}
+
 export type PushDeviceRequest = {
   token: string
   environment: string
@@ -8239,6 +8243,17 @@ export interface ApiOperations {
     body: never
     status: 200
     response: PushSettingsView
+    errorStatus: 400 | 401 | 429 | 500
+  }
+  getNotificationsPushBadge: {
+    method: "GET"
+    path: "/api/v1/notifications/push/badge"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: PushBadgeView
     errorStatus: 400 | 401 | 429 | 500
   }
   getNotificationsRunningSends: {

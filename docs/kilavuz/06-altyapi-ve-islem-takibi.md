@@ -684,7 +684,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim toplam sayıyla tek bildirim olur ("Trendyol Ravencia: 200 Yeni Sipariş"); bir turda
     telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`).
   - Metin tür, pazaryeri, mağaza ve sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
-    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir.
+    sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
+    `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
     5 dk sonra yeniden denenir, üçüncü denemede bırakılır. Anahtar reddedilirse telefonlar silinmez, o hesabın reddeden Apple sunucusuna
     (üretim ya da test) gönderimi 15 dk durur, öteki sürer ve günlüğe bir hata satırı düşer (`APNs refused the push key`). Bir hesabın turu

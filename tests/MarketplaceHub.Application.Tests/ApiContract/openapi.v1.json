@@ -17007,6 +17007,38 @@
         }
       }
     },
+    "/api/v1/notifications/push/badge": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "getNotificationsPushBadge",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushBadgeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/notifications/push/device": {
       "put": {
         "tags": [
@@ -51153,6 +51185,18 @@
           },
           "privateKey": {
             "type": "string"
+          }
+        }
+      },
+      "PushBadgeView": {
+        "required": [
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

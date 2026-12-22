@@ -5,9 +5,13 @@ using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Push;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -331,6 +335,59 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
             await Json(await Send(client, HttpMethod.Put, "/apns", csrf, new { keyId = "ABCDE12345", teamId = "TEAM567890", privateKey = PushApnsStorePostgreSqlTests.NewKey() }), HttpStatusCode.OK);
             foreach (var answer in await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Send(client, HttpMethod.Delete, "/apns", csrf)))) await NoContent(answer);
             await InScope(async db => Assert.Equal(round, await db.AuditLogs.CountAsync(x => x.ActorUserId == owner.Id && x.Action == "PUSH_APNS_KEY_REMOVED")));
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task TheBadgeIsTheNumberThePushCarries()
+    {
+        var (viewerUser, ownerUser) = (await NewUser(MembershipRole.ReadOnly), await NewUser(MembershipRole.Owner));
+        var (viewer, _) = await SignIn(viewerUser);
+        var (owner, _) = await SignIn(ownerUser);
+        using var __ = viewer;
+        using var ___ = owner;
+        var (viewerPhone, ownerPhone) = (PushDevicePostgreSqlTests.NewToken(), PushDevicePostgreSqlTests.NewToken());
+        await Register(fixture.TenantId, viewerUser.Id, viewerPhone);
+        await Register(fixture.TenantId, ownerUser.Id, ownerPhone);
+        var (viewerBefore, ownerBefore) = (await Badge(viewer), await Badge(owner));
+
+        var other = PushTestData.NewTenant();
+        await InScope(async db =>
+        {
+            db.Tenants.Add(other);
+            await db.SaveChangesAsync();
+            await Notice(db, other.Id, NewOrder());
+            await Notice(db, fixture.TenantId, NewOrder());
+            await Notice(db, fixture.TenantId, OrderQuarantinePolicy.NoticeKey(Guid.NewGuid()));
+            var (read, cleared, now) = (await Notice(db, fixture.TenantId, NewOrder()), await Notice(db, fixture.TenantId, NewOrder()), DateTimeOffset.UtcNow);
+            foreach (var user in new[] { viewerUser.Id, ownerUser.Id })
+            {
+                await PanelNotificationService.MarkSharedAsync(db, fixture.TenantId, user, [read], now, null, CancellationToken.None);
+                await PanelNotificationService.MarkSharedAsync(db, fixture.TenantId, user, [cleared], null, now, CancellationToken.None);
+            }
+        });
+        // The viewer does not see the unreadable order.
+        Assert.Equal((viewerBefore + 1, ownerBefore + 2), (await Badge(viewer), await Badge(owner)));
+
+        using var apns = new FakeApns();
+        using var clients = new ApnsClients(Options.Create(new ApnsOptions()), TimeProvider.System, () => apns);
+        var store = new PushApnsStore(new EphemeralDataProtectionProvider(), TimeProvider.System);
+        await InScope(async db =>
+        {
+            Assert.Null(await store.SaveAsync(db, fixture.TenantId, ownerUser.Id, "push-test", new("ABCDE12345", "TEAM567890", PushApnsStorePostgreSqlTests.NewKey()), CancellationToken.None));
+            await new PushSender(db, store, clients, TimeProvider.System, NullLogger<PushSender>.Instance).RunPassAsync(CancellationToken.None);
+            await store.RemoveAsync(db, fixture.TenantId, ownerUser.Id, "push-test", CancellationToken.None);
+        });
+        Assert.Equal([await Badge(viewer)], Sent(viewerPhone));
+        Assert.Equal([await Badge(owner)], Sent(ownerPhone));
+
+        IEnumerable<int> Sent(string token) => apns.Calls.Where(x => x.DeviceToken == token).Select(x => x.Payload.GetProperty("aps").GetProperty("badge").GetInt32()).Distinct();
+        static async Task<int> Badge(HttpClient client) => (await Json(await client.GetAsync(Push + "/badge"), HttpStatusCode.OK)).GetProperty("count").GetInt32();
+        static string NewOrder() => NewOrderNoticePolicy.ClientKey(Guid.NewGuid(), Guid.NewGuid());
+        static async Task<Guid> Notice(AppDbContext db, Guid tenant, string key)
+        {
+            await ServerNotices.WriteAsync(db, new(tenant, key, PanelNotificationSeverities.Info, "ORDER", "Bildirim", "Bildirim", PlatformCode: "TRENDYOL", StoreName: "Ravencia", At: DateTimeOffset.UtcNow), ServerNotices.Repeat.Refresh, CancellationToken.None);
+            return await db.PanelNotifications.Where(x => x.TenantId == tenant && x.ClientKey == key).Select(x => x.Id).SingleAsync();
         }
     }
 

@@ -20,6 +20,10 @@ public sealed class PushSettingsService(AppDbContext db, PushApnsStore apns, Tim
         return new(keyId is not null, devices, [.. Offered(caller).Select(kind => new PushKindView(kind.Code, kind.Label, chosen.GetValueOrDefault(kind.Code, kind.DefaultOn)))], caller.Owner ? keyId : null);
     }
 
+    // The same count a push carries (PushSender), so the icon does not jump when the app opens.
+    public async Task<PushBadgeView> BadgeAsync(PushCaller caller, CancellationToken cancellationToken) =>
+        new(await PanelNotificationService.UnreadInBellAsync(db, caller.TenantId, caller.UserId, caller.Elevated, timeProvider.GetUtcNow(), cancellationToken));
+
     // Only the kinds the request names change; one that is not offered to the caller refuses the whole request.
     public async Task<ServiceError?> SaveKindsAsync(PushCaller caller, IReadOnlyDictionary<string, bool>? kinds, CancellationToken cancellationToken)
     {

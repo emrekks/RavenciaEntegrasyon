@@ -53,6 +53,8 @@ public static class PushDeviceTokens
 /// <summary>Configured: the tenant's APNs credentials are stored. ApnsKeyId: their Key ID, for the owner only (null for everyone else).</summary>
 public sealed record PushSettingsView(bool Configured, int DeviceCount, IReadOnlyList<PushKindView> Kinds, string? ApnsKeyId);
 public sealed record PushKindView(string Kind, string Label, bool Enabled);
+// The number on the app's icon: the notices the person has neither read nor removed from the bell.
+public sealed record PushBadgeView(int Count);
 public sealed record PushKindsRequest(IReadOnlyDictionary<string, bool> Kinds);
 public sealed record PushDeviceRequest(string Token, string Environment)
 {
