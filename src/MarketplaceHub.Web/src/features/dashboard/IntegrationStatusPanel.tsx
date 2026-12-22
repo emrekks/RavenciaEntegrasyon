@@ -158,7 +158,10 @@ export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][n
 }
 
 /** `reservedHeight`: the panel's height on the last visit, held until its rows are read, so they do not make the page longer. */
-export function IntegrationStatusPanel({ integration, extras, headerAction, onProblemOpen, panelRef, reservedHeight }: { panelRef?: RefObject<HTMLElement | null>; reservedHeight?: number; integration?: IntegrationHealth; extras?: Record<string, StatusExtras>; headerAction?: ReactNode; onProblemOpen?: (connectionId: string) => void }) {
+export function IntegrationStatusPanel({ integration, extras, headerAction, onProblemOpen, panelRef, reservedHeight }: {
+  integration?: IntegrationHealth; extras?: Record<string, StatusExtras>; headerAction?: ReactNode
+  onProblemOpen?: (connectionId: string) => void; panelRef?: RefObject<HTMLElement | null>; reservedHeight?: number
+}) {
   const own = useIntegrationHealth(!integration)
   const { read, matrix, rows, health } = integration ?? own
   // The pill: the unseen open problems (the one count the Sorun cells, the menu badge and İşlem Takibi › Sorunlar read) plus
