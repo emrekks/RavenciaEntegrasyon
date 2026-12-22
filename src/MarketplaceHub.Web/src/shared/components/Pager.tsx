@@ -107,7 +107,8 @@ export function Pager({ page, totalPages, hasNext, openEnded = false, loading = 
   const go = (next: number) => { if (!held && next !== safePage) onPageChange(next) }
   const back = () => { if (held) return; if (onPrevious) onPrevious(); else go(safePage - 1) }
   const forward = () => { if (held) return; if (onNext) onNext(); else go(safePage + 1) }
-  const jump = () => { if (target !== null) go(target); setDraft('') }
+  // While held nothing is asked, so what was typed stays for when the list is here.
+  const jump = () => { if (held) return; if (target !== null) go(target); setDraft('') }
   return <nav ref={ref} className={['rr', 'rr-pager', className].filter(Boolean).join(' ')} aria-label={ariaLabel} aria-busy={loading || undefined}>
     {summary || loading ? <span className="rr-pager-sum">{summary}{loading ? <span className="rr-pager-busy" role="status"><UiIcon name="sync" size={14} className="rv-button-loading-icon" />Yükleniyor…</span> : null}</span> : null}
     {single ? null : <>

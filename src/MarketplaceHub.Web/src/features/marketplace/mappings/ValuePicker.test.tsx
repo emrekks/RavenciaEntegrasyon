@@ -109,4 +109,18 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
     click(host.querySelector<HTMLElement>('.vp-trigger')!)
     expect(document.querySelector('.vp-group')!.textContent).toBe('Seçili Kategori')
   })
+
+  it('names what it holds in every text, and says which row the arrow keys are on', () => {
+    const { host } = render(<ValuePicker value="9" options={options} label="Kategori" noun="kategori" onChange={() => undefined} suggest={() => [options[1]]} />)
+    expect(host.querySelector('.vp-trigger')!.textContent).toBe('Listede olmayan kategori')
+    click(host.querySelector<HTMLElement>('.vp-trigger')!)
+    expect(document.querySelector('.vp-group')!.textContent).toBe('Benzer Kategoriler')
+    expect(render(<ValuePicker value="" options={options} label="Boş" noun="kategori" onChange={() => undefined} />).host.textContent).toBe('Kategori Seçin')
+    const search = document.querySelector<HTMLInputElement>('.vp-menu input')!
+    const activeRow = () => document.getElementById(search.getAttribute('aria-activedescendant') ?? '')
+    expect(activeRow()!.textContent).toBe('Erkek > Gömlek')
+    act(() => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })) })
+    expect(activeRow()!.textContent).toBe('Kadın > Giyim > Bluz')
+    expect(activeRow()!.getAttribute('data-active')).toBe('true')
+  })
 })

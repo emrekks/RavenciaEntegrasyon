@@ -103,8 +103,10 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
   // The rows still shown while another period, platform, search, order or page is read are the previous list's: none of them
   // opens. A window already open stays until it is closed by hand.
   const stale = result.isPlaceholderData
-  // The open window reads the list's current figures of its order; once the list no longer holds it, what it last showed.
-  const shownOrder = open && (data?.items.find(item => item.orderId === open.orderId) ?? open)
+  // The open window keeps up with the list's figures of its order. They are kept as they arrive, so a list that no longer
+  // holds the order (or cannot be read) leaves the last figures shown, never the ones of the click.
+  const listedOpen = open ? data?.items.find(item => item.orderId === open.orderId) : undefined
+  if (listedOpen && listedOpen !== open) setOpen(listedOpen)
   // A header click orders by it, highest first; a second click turns the order round.
   const order = (key: Sort) => { if (sort === key) setDescending(value => !value); else { setSort(key); setDescending(true) } setPage(0) }
   const header = (key: Sort, label: string) => <th scope="col" aria-sort={sort === key ? descending ? 'descending' : 'ascending' : 'none'}>
@@ -178,7 +180,7 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
       </tr>)}</tbody>
     </table></div>}
     {pageCount > 1 && <div {...staleArea(stale, 'reports-order-pager')}><Pager page={page + 1} totalPages={pageCount} held={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
-    {shownOrder && <OrderProfitModal order={shownOrder} onClose={() => setOpen(null)} />}
+    {open && <OrderProfitModal order={open} onClose={() => setOpen(null)} />}
   </section>
 }
 

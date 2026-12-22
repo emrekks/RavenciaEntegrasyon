@@ -1,6 +1,7 @@
 import { type NoticeSetter } from './shared'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useState } from 'react'
+import { chosenFirst, showChosenRow } from '../../shared/chosen-row'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
 import { TitleHint, UiIcon, SearchInput } from '../../shared/components'
@@ -54,8 +55,8 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
     retry: false
   })
   const activeValues = (values.data?.items ?? []).filter(item => item.isActive)
-  const shownValues = search.trim() ? filterValueCandidates(search, activeValues) : activeValues.slice(0, 24)
   const chosenValue = activeValues.find(item => item.externalId === valueId)
+  const shownValues = search.trim() ? filterValueCandidates(search, activeValues) : chosenFirst(activeValues, 24, chosenValue).shown
 
   function reset() { setAttributeId(''); setSearch(''); setValueId(''); setCustomValue('') }
 
@@ -162,7 +163,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
         </div>
         {selected && !freeText && (values.isLoading ? <p className="attribute-defaults-state">Değer listesi yükleniyor…</p>
           : values.isError ? <p className="attribute-defaults-state">Bu özelliğin değer listesi henüz alınmamış; önce kategori alanlarını yenileyin.</p>
-            : <div className="attribute-defaults-values" role="listbox" aria-label={`${selected.name} değerleri`}>
+            : <div className="attribute-defaults-values" ref={showChosenRow} role="listbox" aria-label={`${selected.name} değerleri`}>
               {
                 shownValues.map(item => <button type="button"
                   role="option"

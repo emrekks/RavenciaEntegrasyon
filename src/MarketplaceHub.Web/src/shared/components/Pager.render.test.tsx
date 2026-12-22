@@ -108,6 +108,16 @@ describe('Pager', () => {
     expect(input(host).value).toBe('')
   })
 
+  it('keeps the typed page when Enter is pressed while the pager is held', () => {
+    const onPageChange = vi.fn()
+    const { host } = render(<Pager page={1} totalPages={12} held onPageChange={onPageChange} />)
+    type(input(host), '7')
+    act(() => { input(host).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    act(() => goButton(host).click())
+    expect(input(host).value).toBe('7')
+    expect(onPageChange).not.toHaveBeenCalled()
+  })
+
   it('a list of one page shows its summary only, and nothing without one', () => {
     const withSummary = render(<Pager page={1} totalPages={1} onPageChange={() => {}} summary="1–3 / 3 kayıt" />).host
     expect(nav(withSummary)!.textContent).toBe('1–3 / 3 kayıt')

@@ -346,6 +346,8 @@ main .rr, .rr-layer {
   border-color: color-mix(in srgb, var(--rr-primary) var(--rv-select-line), transparent); }
 :is(main, .rr-layer) .rr.rr-pager .rr-pages > button:hover:not(.rr-on, :disabled) { color: var(--rr-ink); }
 :is(main, .rr-layer) .rr.rr-pager .rr-pages > button:disabled:not(.rr-on) { background: none; opacity: .4; cursor: default; }
+/* A list dimmed while another is read already dims its disabled arrow or Git: not a second time. */
+:is(main, .rr-layer) .is-stale-data .rr.rr-pager button:disabled:not(.rr-on) { opacity: 1; }
 :is(main, .rr-layer) .rr.rr-pager :is(.rr-pages > button, .rr-jump .rr-btn):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 @layer legacy { :is(main, .rr-layer) .rr.rr-pager .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rr-subtle); user-select: none; }
 :is(main, .rr-layer) .rr.rr-pager .rr-jump { display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; border-left: 1px solid var(--rr-line); color: var(--rr-muted); white-space: nowrap; } }

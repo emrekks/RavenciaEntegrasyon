@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { focusOnMount } from '../../../shared/focus'
+import { chosenFirst } from '../../../shared/chosen-row'
 import { matchingKey } from '../../../shared/value-matching'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
 import './value-picker.css'
@@ -13,6 +14,9 @@ export type PickerOption = { value: string; label: string; key: string; short?: 
 // The whole list is shown when the picker opens (owner, 18 Dec: "değerleri bilmeden yazamam"); past this many rows it asks for letters.
 const shownLimit = 300
 const none: readonly PickerOption[] = []
+// The list's own texts name what it holds (`noun`), in the words' own places.
+const titled = (noun: string) => noun.split(' ').map(word => word.charAt(0).toLocaleUpperCase('tr') + word.slice(1)).join(' ')
+const plural = (noun: string) => `${titled(noun)}${/[aıou][^aeıioöuü]*$/.test(noun) ? 'lar' : 'ler'}`
 const byName = new Intl.Collator('tr-TR', { numeric: true, sensitivity: 'base' })
 const sortedLists = new WeakMap<readonly PickerOption[], readonly PickerOption[]>()
 // A–Z by name (2XL before 3XL), worked out once per list.
@@ -61,7 +65,7 @@ function optionsWidth(options: readonly PickerOption[]) {
 // The publish window's "Eksikleri Gider" adds: `onOpen` (the list is read when the cell is opened first) with `notice` in the
 // list's place until it is here; `valueLabel`, the choice's name while the list is not; `suggest`, the likely values listed
 // first under `suggestTitle` (never chosen for the user); `fitOptions`, a list as wide as the cell unless an option needs more.
-export function ValuePicker({ value, options, label, onChange, placeholder = 'Değer Seçin', valueLabel, noun = 'değer', onOpen, notice, suggest, suggestTitle = 'Benzer Değerler', fitOptions = false, disabled = false }: {
+export function ValuePicker({ value, options, label, onChange, placeholder, valueLabel, noun = 'değer', onOpen, notice, suggest, suggestTitle, fitOptions = false, disabled = false }: {
   value: string
   options: readonly PickerOption[]
   label: string
@@ -77,6 +81,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const listId = useId()
   const [query, setQuery] = useState('')
   // The row the pointer rests on; null until it is moved: the chosen value then, or the first row.
   const [moved, setActive] = useState<number | null>(null)
@@ -92,10 +97,8 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   const first = folded ? none : suggested
   const sorted = useMemo(() => open ? alphabetical(options) : none, [open, options])
   const matches = useMemo(() => folded ? rankPickerMatches(sorted, folded) : first.length ? sorted.filter(option => !first.includes(option)) : sorted, [first, folded, sorted])
-  const listed = open ? [...first, ...matches.slice(0, shownLimit)] : none
   // The chosen value is always in the list: one that the first 300 rows leave out stands on its own at the top.
-  const pinned = open && !folded && selected && !listed.includes(selected) ? selected : undefined
-  const shown = pinned ? [pinned, ...listed] : listed
+  const { shown, pinned } = chosenFirst(open ? [...first, ...matches.slice(0, shownLimit)] : none, first.length + shownLimit, open && !folded ? selected : undefined)
   const lead = pinned ? 1 : 0
   const active = moved ?? Math.max(0, shown.findIndex(option => option.value === value))
   const more = matches.length - shownLimit - lead
@@ -144,7 +147,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
   return <>
     <button ref={trigger} type="button" className={`vp-trigger${value ? '' : ' is-empty'}${open ? ' is-open' : ''}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled}
       onClick={() => open ? setOpen(false) : openMenu()} onKeyDown={triggerKeyDown}>
-      <span title={selected?.short ? selected.label : selected?.hint ? `${selected.label} (${selected.hint})` : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? 'Listede olmayan değer' : placeholder)}</span>
+      <span title={selected?.short ? selected.label : selected?.hint ? `${selected.label} (${selected.hint})` : undefined}>{selected?.short ?? selected?.label ?? (value ? valueLabel ?? `Listede olmayan ${noun}` : placeholder ?? `${titled(noun)} Seçin`)}</span>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
     {open && box && createPortal(<div ref={menu} className={`vp-menu${box.up ? ' is-up' : ''}`} style={{ left: box.left, top: box.top, width: box.width, maxHeight: box.maxHeight }}>
@@ -153,6 +156,10 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
       }
         className="vp-search"
         nativeClear
+        role="combobox"
+        aria-expanded
+        aria-controls={listId}
+        aria-activedescendant={!notice && shown[active] ? `${listId}-${active}` : undefined}
         value={
         query
       }
@@ -168,17 +175,18 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
         onKeyDown={
         keyDown
       } />
-      <div className="vp-list" role="listbox" aria-label={label}>
+      <div className="vp-list" id={listId} role="listbox" aria-label={label}>
         {value && <button type="button" className="vp-clear" onClick={() => choose('')}>Seçimi Kaldır</button>}
-        {!notice && pinned && <p className="vp-group" role="presentation">Seçili {noun.charAt(0).toLocaleUpperCase('tr') + noun.slice(1)}</p>}
-        {!folded && first.length > 0 && !pinned && <p className="vp-group" role="presentation">{suggestTitle}</p>}
+        {!notice && pinned && <p className="vp-group" role="presentation">Seçili {titled(noun)}</p>}
+        {!folded && first.length > 0 && !pinned && <p className="vp-group" role="presentation">{suggestTitle ?? `Benzer ${plural(noun)}`}</p>}
         {
           notice ?? (shown.length ? shown.map((
             option,
             index
           ) => <Fragment key={option.value}>
-          {pinned && index === lead && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle}</p>}
+          {pinned && index === lead && first.length > 0 && <p className="vp-group" role="presentation">{suggestTitle ?? `Benzer ${plural(noun)}`}</p>}
           <button type="button"
+            id={`${listId}-${index}`}
             role="option"
             aria-selected={
             option.value === value

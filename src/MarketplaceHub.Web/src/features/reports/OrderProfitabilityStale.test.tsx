@@ -173,5 +173,9 @@ describe('OrderProfitability while another list is read', () => {
     await settle()
     expect(host.querySelector('tbody')!.textContent).toContain('175')
     expect(result()).toContain('175')
+    // The order then leaves the list: the window keeps the last figures, not the ones it was opened with.
+    await draw('2026-12-01')
+    expect(host.querySelector('tbody')!.textContent).not.toContain('KASIM-1')
+    expect(result()).toContain('175')
   })
 })

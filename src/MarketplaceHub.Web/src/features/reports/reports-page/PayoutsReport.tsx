@@ -104,8 +104,8 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
       {extra?.children}
     </li>
   const clear = () => apply({ ...emptyPayoutFilters, platforms: [], search: '', sort: applied.sort })
-  const data = result.data
-  // With Hiçbiri nothing is asked, so what the screen shows (nothing) is not an older question's answer.
+  // With Hiçbiri nothing is asked: the query still holds the previous answer, and none of its figures are this filter's.
+  const data = none ? undefined : result.data
   const stale = !none && result.isPlaceholderData
   // With a marketplace picked the cards come from the unfiltered answer, which is current.
   const cardsStale = platforms.length === 0 && stale
@@ -167,7 +167,9 @@ ${otherText}` : ''}` },
   const activeCount = [platforms.length > 0, region !== 'ALL', applied.state !== 'ALL', Boolean(applied.from || applied.to), Boolean(applied.min || applied.max), Boolean(search.trim())].filter(Boolean).length
   // Temizle is grey while the applied filters and the card's typed edits are all at their defaults.
   const hasFiltersToClear = platforms.length > 0 || draft.platforms.length > 0 || Boolean(search.trim() || draft.search.trim()) || (Object.keys(emptyPayoutFilters) as Array<keyof typeof emptyPayoutFilters>).some(key => key !== 'sort' && (applied[key] !== emptyPayoutFilters[key] || draft[key] !== emptyPayoutFilters[key]))
-  const read = data?.coverage.filter(store => store.state === 'READ') ?? []
+  // Which stores are read does not depend on the filter: with Hiçbiri the unfiltered answer says it.
+  const coverage = (data ?? everything.data)?.coverage
+  const read = coverage?.filter(store => store.state === 'READ') ?? []
   const platformOptions = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA'].map(code => ({ value: code, label: platformName(code) }))
   const single = (label: string, value: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void, disabled = false, right = false) =>
     <div className="rr-fld"><small>{label}</small><RrAnchor trigger={(isOpen, toggle) => <button type="button" className={`rr-trigger${isOpen ? ' rr-on' : ''}`} onClick={toggle} disabled={disabled}>
@@ -298,8 +300,8 @@ ${otherText}` : ''}` },
         </>}
     </Panel></Deferred>
     <p className="reports-payout-coverage" role="note">
-      {read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)}: ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. '}
-      {data?.coverage.some(store => store.state === 'NOT_SUPPORTED') && `Henüz okunmayanlar: ${[...new Set(data.coverage.filter(store => store.state === 'NOT_SUPPORTED').map(store => platformName(store.platformCode)))].join(', ')}. `}
+      {coverage && (read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)}: ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. ')}
+      {coverage?.some(store => store.state === 'NOT_SUPPORTED') && `Henüz okunmayanlar: ${[...new Set(coverage.filter(store => store.state === 'NOT_SUPPORTED').map(store => platformName(store.platformCode)))].join(', ')}. `}
       Gelecek ödemeler tahminidir; kesin tutar ödeme günü pazaryeri panelinde görünür.
     </p>
   </div>
