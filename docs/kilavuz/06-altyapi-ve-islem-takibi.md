@@ -191,6 +191,14 @@ _Son doğrulama: 9 Aralık 2026._
 Her işin yönü: **Okuma** (platformdan okur), **Yazma** (platforma gönderir), **Bildirim** (platform itti), **Panel İçi**
 (dışarıya çağrı yok) (`job-presentation.ts` › `JobDirection`).
 
+**Arama indeksleri** (`IntegrationModelConfiguration.cs`): tekrar anahtarı (`IX_jobs_TenantId_JobType_JobDedupKey`,
+benzersiz), kuyruk sırası (`Status, Priority, AvailableAt, CreatedAt`), iş listesi (`TenantId, CreatedAt DESC, Id DESC`), akışın son
+başarısı (`IX_jobs_succeeded_flow`, yalnız `SUCCEEDED`) ve 21 Aralık 2026'dan beri (migration `AddJobLookupIndexes`, `CONCURRENTLY`) üç arama: dış etki
+anahtarının işleri (`TenantId, JobType, EffectIdempotencyKey`), tür içinde anahtar ön eki (`TenantId, JobType,
+JobDedupKey text_pattern_ops`: veritabanı sıralaması en_US olduğundan benzersiz indeks `LIKE 'önek%'` aramasını daraltamaz; aktivasyon
+aktarımları ve Tam Stok turları bunu kullanır) ve bir korelasyonun işleri (İş Detayı'nın ilgili işleri). Her biri canlıda bütün
+tabloyu taramaktaydı (19, 22 ve 47 ms); canlının 125 bin işlik bir kopyasında indeksle 1 ms'nin altına indi.
+
 **Durumlar** (`OperationalModels.cs` › `JobStatus`). Her durumun **tek adı** vardır; rozet, Durum süzgeci, ürün yayın iş penceresi ve
 bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.ts` › `jobStatusLabels`). Listede ayrıca bir de
 **Devam Ediyor** (`CONTINUING`) adı geçer: uzun bir işin bir dilimi bitip birkaç saniye içinde devam edecekse (`RETRY_SCHEDULED` +
