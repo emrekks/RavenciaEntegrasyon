@@ -29,16 +29,23 @@ plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
 # verify: prints the findings about the exported app; the first reason against it is in $reason.
 app="$folder/export/ipa/Payload/App.app"
 verify() {
-  local log="$folder/verify.log"
+  local check log="$folder/verify.log"
   reason="the check did not finish"
-  if ! bash "$scripts/check-distribution-signature.sh" "$app" 2>&1 | tee "$log"; then
-    reason="$(sed -n 's/^FAILED: //p' "$log" | head -n 1)"
-    reason="${reason:-The check itself stopped.}"
-    return 1
-  fi
-  bash "$scripts/check-push-entitlement.sh" "$app" || { reason="The app has no production push entitlement."; return 1; }
+  for check in check-distribution-signature check-entitlements; do
+    if ! bash "$scripts/$check.sh" "$app" 2>&1 | tee "$log"; then
+      reason="$(sed -n 's/^FAILED: //p' "$log" | head -n 1)"
+      reason="${reason:-The check itself stopped.}"
+      return 1
+    fi
+  done
 }
 export TEAM_ID
+
+# A profile carries only what the App ID has switched on; asked first, before anything is signed or made at Apple.
+capability="$(node "$scripts/temporary-certificate.mjs" capability "$folder" "$bundle")" ||
+  stop "Apple did not say whether $bundle has Associated Domains; what it answered is above. Nothing is uploaded."
+[[ "$capability" == on ]] ||
+  stop "Associated Domains is off for $bundle: tick it at developer.apple.com > Certificates, IDs & Profiles > Identifiers > $bundle, then start a new run. Nothing is uploaded."
 
 echo "== Xcode's export"
 log="$folder/export.log"

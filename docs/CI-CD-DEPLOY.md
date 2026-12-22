@@ -502,6 +502,10 @@ MaxRetentionSec=30day
   **Canlıda 3 Kasım 2026'dan beri `"userland-proxy": false`** (AAAA kaydı yok, ufw IPv6'da yalnız 22'yi açıyor):
   80/443 IPv6'da hiç dinlenmez; IPv4 istemcilerin adresi Caddy'de olduğu gibi görünür, sunucudaki loopback
   kontrolleri (`--resolve …:127.0.0.1`) köprü ağ geçidi adresiyle gelir ve `/health/ready` onlara 200 döner.
+- `/.well-known/apple-app-site-association`: iPhone uygulamasının (`com.ravencia.panel`) panelin kayıtlı parolasını kullanabilmesi için
+  Apple'ın okuduğu dosya; `application/json`, bir saat önbellek, içinde yalnız `webcredentials`. Team ID `production.env`'deki
+  `MARKETPLACEHUB_APNS_TEAM_ID`'den gelir; değer yoksa ya da biçimi bozuksa adres 404 döner, panelin sayfası dönmez.
+  `tests/ops/test-caddy-app-association.sh` metni, Validate'in `image-edge` işi derlenmiş imajın yanıtını sınar.
 - `/.well-known/security.txt` (RFC 9116): `Contact: mailto:destek@ravencia.com`, `Preferred-Languages: tr, en`,
   `Canonical`, `Expires` bir yıl ileri. Süre dolmadan 30 gün önce CI `ops` işi kırmızıya döner; o zaman
   `Caddyfile.production`'daki `Expires` satırı bir yıl ileri alınır.
@@ -1111,7 +1115,8 @@ Anahtar iOS uygulamasınındır (`com.ravencia.panel`): kurulumda bir tanedir, b
 panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış ve sağlık denetimleri aynıdır, yalnız telefon bildirimi gitmez.
 
 - **Nerede durur:** özel anahtar `deploy/secrets/apns_key.txt` (root:1654 0640; API ve Worker'ın `apns_key` Compose secret'ı), Key ID ile
-  Team ID `production.env`'de (`MARKETPLACEHUB_APNS_KEY_ID`, `MARKETPLACEHUB_APNS_TEAM_ID`; gizli değildir), yanlarında anahtarın parmak
+  Team ID `production.env`'de (`MARKETPLACEHUB_APNS_KEY_ID`, `MARKETPLACEHUB_APNS_TEAM_ID`; gizli değildir, Team ID'yi Caddy de
+  uygulamanın kayıtlı parola dosyasında yayımlar), yanlarında anahtarın parmak
   izi (`MARKETPLACEHUB_APNS_KEY_FINGERPRINT`: açık anahtarın SHA-256'sı, o da gizli değildir; uygulama okumaz). Ortamda yalnız dosyanın yolu
   görünür (`Push__Apns__PrivateKeyPath`). Bu bir `*_FILE` ayarı değildir: dosyayı uygulama kendisi okur, okuyamazsa kapanmaz
   (`src/MarketplaceHub.Infrastructure/Push/ApnsKey.cs` › `ApnsKey`). Anahtarsız sunucuda dosyada `not-configured` yazar; yoksa
@@ -1121,7 +1126,8 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
-- **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`.
+- **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
+  kayıtlı parolasını önermez.
 - **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
   sonraki deploy'da geçerli olur: Compose gizli dosyanın içeriğine bakmaz, ama parmak izi bir ayar olduğu için API ve Worker yeniden
   oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
@@ -1284,6 +1290,14 @@ tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.
 Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
 `PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+
+**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
+da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
+`/.well-known/apple-app-site-association` (yukarıda "Kenar"). Telefon dosyayı Apple'ın sunucusundan, uygulama kurulurken ve sonra haftada
+yaklaşık bir okur; Apple değişikliği 24 saat içinde alır. Bu yüzden önce panel yayınlanır,
+`https://app-site-association.cdn-apple.com/a/v1/panel.ravencia.com` dosyayı gösterince yeni derleme yüklenir. Apple Developer'da
+Identifiers → `com.ravencia.panel` → **Associated Domains** işaretli olmalıdır.
+
 Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: açık olsalar sayfadaki betik CSP'nin dışına çıkıp HttpOnly
 çerezleri okuyabilirdi.
 
@@ -1292,8 +1306,8 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
-- `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler, bildirim yetkisi denetiminin
-  çalıştığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+- `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
+  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
 - `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
@@ -1302,7 +1316,8 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 sertifika ise bileşik (NFC) tutar; baytlar tutmadığı için App Store Connect paketi 90035 ("Invalid Signature") ile reddeder. macOS'taki
 `codesign --verify` bu farkı görmez, bu yüzden `mobile/scripts/check-distribution-signature.sh` baytları da karşılaştırır; ayrıca her parçanın
 Apple Distribution sertifikası ve ekiple imzalandığına, profilin `com.ravencia.panel` App Store profili olduğuna, bildirim iznini ve imzalayan
-sertifikayı içerdiğine bakar. Uygulama eklentisi (`PlugIns/*.appex`) varsa iş durur: betik eklenti imzalamaz.
+sertifikayı içerdiğine bakar. `mobile/scripts/check-entitlements.sh` bildirim ve kayıtlı parola yetkilerini imzada, Associated Domains'i
+profilde de arar. App ID'de Associated Domains kapalıysa iş, imzadan ve geçici sertifikadan önce nereden açılacağını söyleyip durur. Uygulama eklentisi (`PlugIns/*.appex`) varsa iş durur: betik eklenti imzalamaz.
 
 **Geçici sertifika:** Xcode'un sertifikasının anahtarı Apple'da durduğu için o imza düzeltilemez. `temporary_certificate` işaretliyse ve
 Xcode'un imzası denetimden geçmezse iş, Apple hesabında o çalışmaya özel bir dağıtım sertifikası ve profil oluşturur
@@ -1323,9 +1338,9 @@ sahip aynı sayfada iptal eder ve yeni çalışma başlatılır.
 
 **Günlük herkese açıktır:** `codesign`, `xcodebuild`, `security` ve `altool` çıktısı yalnız `mobile/scripts/apple-log.mjs` üzerinden yazılır; o, sertifika ve
 ekip adlarını gizler. Validate'in `ops` işinde `tests/ops/test-ios-signing.sh` sahte Apple araçları, uydurma adlar ve kendi ürettiği
-sertifikalarla şunları sınar: günlükte ad kalmadığını, imza denetiminin (`check-distribution-signature.sh`) neyi geri çevirdiğini, hangi
-paketin yüklendiğini, ara sertifikanın imzalayanı gerçekten verdiğini ve sertifikanın iptalini. Apple araçlarının kendisi yalnız `testflight`
-işinde koşar.
+sertifikalarla şunları sınar: günlükte ad kalmadığını, imza denetiminin (`check-distribution-signature.sh`) ve yetki denetiminin neyi geri çevirdiğini, hangi
+paketin yüklendiğini, ara sertifikanın imzalayanı gerçekten verdiğini ve sertifikanın iptalini. App Store'a dışa aktarma ve App Store Connect'in kendisi yalnız
+`testflight` işinde koşar.
 
 GitHub çalıştırıcı veremezse iş hiç adım koşmadan düşer ("The job was not acquired by Runner"): çalışmayı yeniden başlatmak yeter.
 

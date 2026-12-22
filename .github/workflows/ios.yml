@@ -133,16 +133,16 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
 
-      # The check testflight runs on the signed app: it passes here, and stops for the same app signed without the entitlement.
-      - name: Check the push entitlement check
+      # The check testflight runs on the signed app: it passes here, and stops for the same app signed without the entitlements.
+      - name: Check the entitlements check
         run: |
           set -Eeuo pipefail
           app="$RUNNER_TEMP/Ravencia.xcarchive/Products/Applications/App.app"
-          bash mobile/scripts/check-push-entitlement.sh "$app"
+          bash mobile/scripts/check-entitlements.sh "$app"
           cp -R "$app" "$RUNNER_TEMP/Without.app"
           codesign --force --sign - "$RUNNER_TEMP/Without.app"
-          if bash mobile/scripts/check-push-entitlement.sh "$RUNNER_TEMP/Without.app"; then
-            echo "The check let an app without the entitlement pass." >&2
+          if bash mobile/scripts/check-entitlements.sh "$RUNNER_TEMP/Without.app"; then
+            echo "The check let an app without the entitlements pass." >&2
             exit 1
           fi
 

@@ -118,11 +118,13 @@ if [[ -n "${STUB_PLAIN_PASSES:-}" || ( -e "$STUB_SIGNED" && -z "${STUB_AGAIN_FAI
 [[ -n "${STUB_CHECK_DIES:-}" ]] || echo "FAILED: App.app: the name differs."
 exit 1
 STUB
-echo 'exit 0' > "$work/scripts/check-push-entitlement.sh"
+# shellcheck disable=SC2016
+echo 'if [[ -n "${STUB_NO_ENTITLEMENT:-}" ]]; then echo "FAILED: No entitlement."; exit 1; fi' > "$work/scripts/check-entitlements.sh"
 cat > "$work/scripts/temporary-certificate.mjs" <<'STUB'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 const [action, folder] = process.argv.slice(2)
 appendFileSync(process.env.STUB_CALLS, `certificate ${action}\n`)
+if (action === 'capability') { console.log(process.env.STUB_NO_CAPABILITY ? 'off' : 'on'); process.exit(process.env.STUB_NO_ANSWER ? 1 : 0) }
 if (action === 'issuer') process.exit(process.env.STUB_NO_ISSUER ? 1 : 0)
 mkdirSync(folder, { recursive: true })
 for (const name of ['key.pem', 'certificate.cer', 'profile.mobileprovision']) writeFileSync(`${folder}/${name}`, name)
@@ -166,6 +168,15 @@ done
 assert_contains "$output" "does not have permission to create" "a failed export says why"
 sign STUB_CHECK_DIES STUB_CHECK_DIES=1
 assert_contains "$output" "(The check itself stopped.)" "a check that dies without a finding still gives a reason"
+sign STUB_NO_ENTITLEMENT TEMPORARY_CERTIFICATE=true STUB_NO_ENTITLEMENT=1
+assert_eq "1 none 1" "$code $package $(errors)" "an app without the entitlements is not uploaded"
+assert_contains "$output" "did not pass the checks (No entitlement.)" "and the error says so"
+for failure in STUB_NO_ANSWER STUB_NO_CAPABILITY; do
+  sign "$failure" STUB_PLAIN_PASSES=1 TEMPORARY_CERTIFICATE=true "$failure=1"
+  assert_eq "1 none 1" "$code $package $(errors)" "$failure: red, no package, one error"
+  assert_eq "certificate capability" "$calls" "$failure: nothing is signed or made at Apple"
+done
+assert_contains "$output" "Associated Domains is off for com.ravencia.panel" "the error names the capability"
 mkdir -p "$work/extension/archive/Products/Applications/App.app/PlugIns/Share.appex"
 sign extension STUB_PLAIN_PASSES=1
 assert_eq "1 none" "$code $package" "an app extension stops the job"
@@ -247,6 +258,37 @@ good; echo ProvisionedDevices=1 >> "$STUB_TEXTS/profile"; check "a profile with 
 good; change profile com.ravencia.panel com.ravencia.other; check "a profile of another app" "The profile is not for com.ravencia.panel."
 good; change profile aps-environment=production aps-environment=development; check "a profile for development push" "The profile does not allow production push"
 
+# --- check-entitlements.sh, with what codesign and security print about an app.
+entitled="$work/entitled/App.app"
+mkdir -p "$entitled" "$work/entitled/bin"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ncat "$STUB_TEXTS/signature"\n' > "$work/entitled/bin/codesign"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ncat "$STUB_TEXTS/profile"\n' > "$work/entitled/bin/security"
+chmod +x "$work/entitled/bin/"*
+push='<key>aps-environment</key><string>production</string>'
+domains='<key>com.apple.developer.associated-domains</key>'
+panel="$domains<array><string>webcredentials:panel.ravencia.com</string></array>"
+# entitlements <signature> [profile]
+entitlements() {
+  rm -f "$entitled/embedded.mobileprovision"
+  printf '%s' "$1" > "$STUB_TEXTS/signature"
+  if (($# > 1)); then touch "$entitled/embedded.mobileprovision"; printf '%s' "$2" > "$STUB_TEXTS/profile"; fi
+  code=0
+  output="$(PATH="$work/entitled/bin:$PATH" bash "$scripts/check-entitlements.sh" "$entitled" 2>&1)" || code=$?
+}
+entitlements "$push$panel"
+assert_eq 0 "$code" "an archive with both entitlements passes"
+entitlements "$push"$'\n\t'"$panel" "$domains"$'\n\t<string>*</string>'
+assert_eq 0 "$code" "an exported app whose profile allows them passes"
+entitlements "$push$panel" "$push"
+assert_eq "1 FAILED: The provisioning profile does not allow Associated Domains." "$code $output" "a profile without the capability is refused"
+entitlements "$push"
+assert_eq "1 FAILED: The app's signature does not name webcredentials:panel.ravencia.com." "$code $output" "a signature without the domain is refused"
+entitlements "${push/production/development}$panel"
+assert_eq "1 FAILED: The app's signature has no production push entitlement." "$code $output" "a development push entitlement is refused"
+assert_contains "$(tr -d '[:space:]' < "$repository_root/mobile/ios/App/App/App.entitlements")" "$panel" "the app asks for the panel's saved passwords"
+
 # --- temporary-certificate.mjs against a stub of App Store Connect: the answers are "METHOD path-start status body" lines, each used
 # once; the last one of a kind stays.
 cat > "$work/fetch.mjs" <<'STUB'
@@ -263,7 +305,7 @@ globalThis.fetch = async (url, { method = 'GET' }) => {
 }
 STUB
 node -e "process.stdout.write(require('node:crypto').generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }))" > "$work/api.p8"
-# account <create|issuer|revoke> <folder>, with the answers on stdin.
+# account <capability|create|issuer|revoke> <folder>, with the answers on stdin.
 account() {
   local folder="$work/$2" stub="$work/fetch.mjs"
   cat > "$folder.answers"
@@ -286,6 +328,13 @@ POST profiles 201 {"data":{"id":"P9","attributes":{"name":"Ravencia iOS 5-2","pr
 ANSWERS
 assert_eq 0 "$code" "a certificate and a profile are made"
 assert_contains "$output" "::warning::Distribution certificates already in the account, perhaps left by an earlier run: C1." "a leftover certificate is shown"
+for answer in 'on ASSOCIATED_DOMAINS' 'off PUSH_NOTIFICATIONS'; do
+  account capability "asked-${answer%% *}" <<ANSWERS
+GET bundleIds/B1/bundleIdCapabilities 200 {"data":[{"id":"X","attributes":{"capabilityType":"${answer#* }"}}]}
+GET bundleIds? 200 {"data":[{"id":"B1","attributes":{"identifier":"com.ravencia.panel"}}]}
+ANSWERS
+  assert_eq "0 ${answer%% *}" "$code $output" "Associated Domains is ${answer%% *} with ${answer#* }"
+done
 cp -R "$work/made" "$work/stuck"
 account revoke made <<ANSWERS
 DELETE certificates/C9 500
