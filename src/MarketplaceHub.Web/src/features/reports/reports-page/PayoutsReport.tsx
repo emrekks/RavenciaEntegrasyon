@@ -21,7 +21,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { Deferred } from './Deferred'
 import { fixed } from './deferred-estimates'
 import { SubTabs, Panel, type Kpi, KpiStrip } from './report-parts'
-import { staleArea } from '../stale'
+import { staleArea, staleLock } from '../stale'
 
 // Hakediş: what the marketplaces will pay, by payout day, and what they paid; every figure from the stores' accounting
 // records as read. The balance matches Trendyol's own (Toplam Güncel Bakiye); the days to come are estimates.
@@ -105,7 +105,10 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
     </li>
   const clear = () => apply({ ...emptyPayoutFilters, platforms: [], search: '', sort: applied.sort })
   const data = result.data
-  const stale = result.isPlaceholderData
+  // With Hiçbiri nothing is asked, so what the screen shows (nothing) is not an older question's answer.
+  const stale = !none && result.isPlaceholderData
+  // With a marketplace picked the cards come from the unfiltered answer, which is current.
+  const cardsStale = platforms.length === 0 && stale
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data && !none) return <Busy text="Hakediş hazırlanıyor…" />
   const trendyol = platforms.length === 0 || platforms.includes('TRENDYOL')
@@ -179,7 +182,7 @@ ${otherText}` : ''}` },
     const estimate = estimateNote(group)
     return <li key={group.key} className={expanded ? 'is-open' : undefined}>
       {/* Names on the left, the money on the right, in line with the day's total. */}
-      <button type="button" className="reports-payout-row" aria-expanded={expanded} disabled={stale} onClick={() => setOpen(expanded ? null : group.key)}>
+      <button type="button" className="reports-payout-row" aria-expanded={expanded} {...staleLock(stale)} onClick={() => setOpen(expanded ? null : group.key)}>
         <span className="reports-payout-store"><PlatformSquareMark code={group.platformCode} name={platformName(group.platformCode)} /><span>{group.storeName}</span>
           {area && <em className="reports-payout-chip is-region">{area}</em>}</span>
         <span className="reports-payout-state">{applied.sort === 'amount' && <small>{shortDay(group.day, false)}</small>}
@@ -204,7 +207,7 @@ ${otherText}` : ''}` },
     <Deferred name="payoutList" estimate={fixed.payoutList}><Panel title="Ödeme Özeti" description="Kartlar pazaryeri ve bölge filtresine göre; durum, tarih ve tutar filtreleri yalnız listeyi süzer." className="reports-payout-list">
       {/* Every marketplace's total (a card sets the platform filter; the totals add up to the balance). Trendyol's card
           holds its payout regions in a list that opens under it; a region sets the region filter. */}
-      {!search.trim() && platformCards.length > 0 && <div {...staleArea(stale, 'reports-payout-regions is-platforms')} role="group" aria-label="Pazaryeri Toplamları">
+      {!search.trim() && platformCards.length > 0 && <div {...staleArea(cardsStale, 'reports-payout-regions is-platforms')} role="group" aria-label="Pazaryeri Toplamları">
         <ul>{platformCards.map(item => {
           const withRegions = item.platformCode === 'TRENDYOL' && regions.length > 0
           return summaryCard(item.platformCode, platformName(item.platformCode), item.platformCode, 'wallet', item,
@@ -335,6 +338,6 @@ function PayoutLinesTable({ platforms, group, search }: { platforms: string[] | 
       </tr>)}</tbody>
       <tfoot><tr><th scope="row" colSpan={searching ? 8 : 7}>{formatCount(data.totalCount)} kayıt</th><td className="is-num">{formatTl(data.net)}</td>{searching && <td />}</tr></tfoot>
     </table></div>
-    {pages > 1 && <div className="reports-order-pager"><Pager page={page + 1} totalPages={pages} disabled={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
+    {pages > 1 && <div {...staleArea(stale, 'reports-order-pager')}><Pager page={page + 1} totalPages={pages} held={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
   </>
 }

@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // While another period, platform, search, order or page is read, the rows on screen are the previous list's: they read as
 // loading and none of them opens (review B13, 22 Dec 2026).
-const api = vi.hoisted(() => ({ hold: false, held: [] as Array<{ path: string; resolve: () => void; reject: (error: Error) => void }>, empty: false }))
+const api = vi.hoisted(() => ({ hold: false, held: [] as Array<{ path: string; resolve: () => void; reject: (error: Error) => void }>, empty: false, profit: 300 }))
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const order = (no: string) => ({ orderId: no, orderNumber: no, orderedAt: '2026-11-05T10:00:00Z', platformCode: 'TRENDYOL', storeName: 'Mağaza', microExport: false, storeFront: null,
-    state: 'SOLD', unreadableLines: 0, amount: 1000, cost: 400, profit: 300, profitOnCost: 75, margin: 30, costs: [], lines: [] })
+    state: 'SOLD', unreadableLines: 0, amount: 1000, cost: 400, profit: api.profit, profitOnCost: 75, margin: 30, costs: [], lines: [] })
   return { ...original, hubApi: vi.fn(async (path: string) => {
     const december = path.includes('dateFrom=2026-12-01')
     const held = api.hold
@@ -42,7 +42,7 @@ const busy = (element: Element) => element.getAttribute('aria-busy') === 'true' 
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  api.hold = false; api.held = []; api.empty = false
+  api.hold = false; api.held = []; api.empty = false; api.profit = 300
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   host = document.createElement('div')
   document.body.append(host)
@@ -109,9 +109,17 @@ describe('OrderProfitability while another list is read', () => {
     api.hold = true
     await draw('2026-12-01')
     expect(pages().length).toBeGreaterThan(0)
-    expect(pages().every(item => item.disabled)).toBe(true)
+    // Held, not disabled: the focus stays where it was and a click asks for nothing.
+    const next = pages().find(item => item.getAttribute('aria-label') === 'Sonraki')!
+    expect(next.disabled).toBe(false)
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    expect(busy(next.closest('.reports-order-pager')!)).toBe(true)
+    next.focus()
+    await act(async () => { next.click() })
+    expect(document.activeElement).toBe(next)
+    expect(api.held).toHaveLength(1)
     await release()
-    expect(pages().some(item => !item.disabled)).toBe(true)
+    expect(next.getAttribute('aria-disabled')).toBeNull()
   })
 
   it('shows the error, not the previous rows dimmed for ever, when the new list cannot be read', async () => {
@@ -153,5 +161,17 @@ describe('OrderProfitability while another list is read', () => {
     await draw('2026-12-01')
     expect(host.querySelector('tbody')!.textContent).toContain('ARALIK-1')
     expect(modal()!.textContent).toContain('KASIM-1')
+  })
+
+  it('shows in the open window the figures the list has now, after it is read again', async () => {
+    await draw()
+    await act(async () => { detail().click() })
+    const result = () => modal()!.querySelector('.reports-order-result strong')!.textContent
+    expect(result()).toContain('300')
+    api.profit = 175
+    await act(async () => { await client.invalidateQueries() })
+    await settle()
+    expect(host.querySelector('tbody')!.textContent).toContain('175')
+    expect(result()).toContain('175')
   })
 })

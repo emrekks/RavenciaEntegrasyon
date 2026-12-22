@@ -13,7 +13,7 @@ import { KpiStrip, type Kpi } from './ReportsPage'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { cursorPageParams } from '../../shared/api/paging'
-import { staleArea } from './stale'
+import { staleArea, staleLock } from './stale'
 
 // Sipariş Kârlılık Analizi (ReportsContracts.cs, ReportOrderProfitView): each order of the period with what it leaves
 // after product cost, commission, cargo, the platform's fees, withholding tax and net VAT, and its items one by one.
@@ -103,6 +103,8 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
   // The rows still shown while another period, platform, search, order or page is read are the previous list's: none of them
   // opens. A window already open stays until it is closed by hand.
   const stale = result.isPlaceholderData
+  // The open window reads the list's current figures of its order; once the list no longer holds it, what it last showed.
+  const shownOrder = open && (data?.items.find(item => item.orderId === open.orderId) ?? open)
   // A header click orders by it, highest first; a second click turns the order round.
   const order = (key: Sort) => { if (sort === key) setDescending(value => !value); else { setSort(key); setDescending(true) } setPage(0) }
   const header = (key: Sort, label: string) => <th scope="col" aria-sort={sort === key ? descending ? 'descending' : 'ascending' : 'none'}>
@@ -172,11 +174,11 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
         <td className={`is-num ${tone(item.profit)}`} data-l="Kâr Tutarı">{item.profit === null ? unknownProfit(item) : money(item.profit)}</td>
         <td className={`is-num ${tone(item.profitOnCost)}`} data-l="Kâr Oranı">{percent(item.profitOnCost)}</td>
         <td className={`is-num ${tone(item.margin)}`} data-l="Kâr Marjı">{percent(item.margin)}</td>
-        <td className="reports-od-act"><button type="button" className="secondary reports-order-detail" disabled={stale} onClick={() => setOpen(item)}>Detaylar</button></td>
+        <td className="reports-od-act"><button type="button" className="secondary reports-order-detail" {...staleLock(stale)} onClick={() => setOpen(item)}>Detaylar</button></td>
       </tr>)}</tbody>
     </table></div>}
-    {pageCount > 1 && <div className="reports-order-pager"><Pager page={page + 1} totalPages={pageCount} disabled={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
-    {open && <OrderProfitModal order={open} onClose={() => setOpen(null)} />}
+    {pageCount > 1 && <div {...staleArea(stale, 'reports-order-pager')}><Pager page={page + 1} totalPages={pageCount} held={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
+    {shownOrder && <OrderProfitModal order={shownOrder} onClose={() => setOpen(null)} />}
   </section>
 }
 

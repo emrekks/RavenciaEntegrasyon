@@ -102,4 +102,11 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
       }
     } finally { Element.prototype.scrollIntoView = before }
   })
+
+  it('names the pinned value by what is being chosen', () => {
+    const many = pickerOptions(Array.from({ length: 400 }, (_, index) => ({ externalId: String(index), name: 'Kategori ' + String(index).padStart(3, '0') })))
+    const { host } = render(<ValuePicker value="399" options={many} label="Kategori" noun="kategori" onChange={() => undefined} />)
+    click(host.querySelector<HTMLElement>('.vp-trigger')!)
+    expect(document.querySelector('.vp-group')!.textContent).toBe('Seçili Kategori')
+  })
 })

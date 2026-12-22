@@ -170,7 +170,7 @@ public sealed class CostProfitVisibilityTests
         var summary = new ReportSummaryView(10, 1, 0.1m, 12m, 1m, 11m, 1, 0.08m, 10, 3000m, 250m, 2750m, 300m, 0, 0, 0, 3500m, 500m);
         var commission = new ReportCommissionView(2750m, 1m, 400m, 2350m, 0.145m);
         var cost = new ReportCostView(11m, 10m, 0.9m, 900m, 2500m, 1600m, 0.64m, 10m, 0.9m, 2500m, 900m, 360m, 1240m, 0.5m, 4, 2600m, 2750m);
-        var costs = new ReportCostsView("trendyol-finance", null, null, null, 10, 8, 0.8m, 700m, null, null, [new ReportCostLineView("COMMISSION", "Komisyon", true, 400m, 8, 400m)], [], [],
+        var costs = new ReportCostsView("trendyol-finance", null, null, null, 10, 8, 0.8m, 700m, null, null, [new ReportCostLineView("COMMISSION", "Komisyon", true, 400m, 8, 400m), new ReportCostLineView("SERVICE_FEE", "Platform hizmet bedeli", true, 30m, 2, 0m, 30m, 13.19m)], [], [],
             new ReportNetVatView(450m, 150m, 120m, 180m));
         var view = new ReportSalesView(new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), "day", false, DateTimeOffset.UtcNow,
             summary, summary, commission, cost, [], [], [], [], [], [], [], [], [], new ReportCancellationView(0, 0m, null, 0m, [], []), [], [], new ReportCustomerView(0, 0, 0, 0, null, null),
@@ -189,6 +189,8 @@ public sealed class CostProfitVisibilityTests
         Assert.Same(summary, masked.Summary);
         Assert.Same(commission, masked.Commission);
         Assert.Equal((700m, 400m), (masked.Costs.RealCostTotal!.Value, masked.Costs.Lines[0].Amount));
+        // OtherPlatforms is part of a charge (other marketplaces' tariffs), never of a cost: it stays with its Amount.
+        Assert.Equal((30m, 13.19m), (masked.Costs.Lines[1].Amount, masked.Costs.Lines[1].OtherPlatforms));
         Assert.Same(view, CostProfitVisibility.ForRole(view, "ACCOUNTING"));
     }
 

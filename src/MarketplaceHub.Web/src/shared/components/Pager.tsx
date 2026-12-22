@@ -49,7 +49,7 @@ export function jumpTarget(draft: string, totalPages: number, openEnded = false)
   return openEnded ? page : Math.min(Math.max(1, Math.floor(totalPages)), page)
 }
 
-function PagerNumbers({ page, totalPages, openEnded, disabled, onGo }: { page: number; totalPages: number; openEnded: boolean; disabled: boolean; onGo: (page: number) => void }) {
+function PagerNumbers({ page, totalPages, openEnded, disabled, held, onGo }: { page: number; totalPages: number; openEnded: boolean; disabled: boolean; held: boolean; onGo: (page: number) => void }) {
   const phone = useMediaQuery('(max-width: 760px)')
   const narrow = useMediaQuery('(max-width: 420px)')
   const items = pagerPages(page, totalPages, narrow ? 0 : phone ? 1 : 2)
@@ -64,6 +64,7 @@ function PagerNumbers({ page, totalPages, openEnded, disabled, onGo }: { page: n
       aria-current={value === page ? 'page' : undefined}
       aria-label={totalPages > 1 || openEnded ? edge(value) : undefined}
       disabled={disabled}
+      aria-disabled={held || undefined}
       onClick={() => { if (value !== page) onGo(value) }}>
       {value}
     </button>)}</>
@@ -83,6 +84,8 @@ export type PagerProps = {
   onPrevious?: () => void
   onNext?: () => void
   disabled?: boolean
+  // Clicks are ignored while what is listed is being read again; unlike disabled the buttons keep focus and look.
+  held?: boolean
   /** The record summary on the left, usually pagerSummary(…). */
   summary?: ReactNode
   className?: string
@@ -91,7 +94,7 @@ export type PagerProps = {
   ref?: Ref<HTMLElement>
 }
 
-export function Pager({ page, totalPages, hasNext, openEnded = false, loading = false, onPageChange, onPrevious, onNext, disabled = false, summary, className, ariaLabel = 'Sayfalama', ref }: PagerProps) {
+export function Pager({ page, totalPages, hasNext, openEnded = false, loading = false, onPageChange, onPrevious, onNext, disabled = false, held = false, summary, className, ariaLabel = 'Sayfalama', ref }: PagerProps) {
   const safeTotal = Math.max(1, Math.floor(totalPages))
   const safePage = openEnded ? Math.max(1, Math.floor(page)) : Math.min(Math.max(1, Math.floor(page)), safeTotal)
   const [draft, setDraft] = useState('')
@@ -101,15 +104,17 @@ export function Pager({ page, totalPages, hasNext, openEnded = false, loading = 
   if (single && !summary) return null
   const locked = disabled || loading
   const target = jumpTarget(draft, safeTotal, openEnded)
-  const go = (next: number) => { if (next !== safePage) onPageChange(next) }
+  const go = (next: number) => { if (!held && next !== safePage) onPageChange(next) }
+  const back = () => { if (held) return; if (onPrevious) onPrevious(); else go(safePage - 1) }
+  const forward = () => { if (held) return; if (onNext) onNext(); else go(safePage + 1) }
   const jump = () => { if (target !== null) go(target); setDraft('') }
   return <nav ref={ref} className={['rr', 'rr-pager', className].filter(Boolean).join(' ')} aria-label={ariaLabel} aria-busy={loading || undefined}>
     {summary || loading ? <span className="rr-pager-sum">{summary}{loading ? <span className="rr-pager-busy" role="status"><UiIcon name="sync" size={14} className="rv-button-loading-icon" />Yükleniyor…</span> : null}</span> : null}
     {single ? null : <>
       <div className="rr-pages">
-        <button type="button" aria-label="Önceki" disabled={locked || safePage <= 1} onClick={() => (onPrevious ? onPrevious() : go(safePage - 1))}><UiIcon name="chevronLeft" size={16} /></button>
-        <PagerNumbers page={safePage} totalPages={safeTotal} openEnded={openEnded} disabled={locked} onGo={go} />
-        <button type="button" aria-label="Sonraki" disabled={locked || !nextExists} onClick={() => (onNext ? onNext() : go(safePage + 1))}><UiIcon name="chevronRight" size={16} /></button>
+        <button type="button" aria-label="Önceki" disabled={locked || safePage <= 1} aria-disabled={held || undefined} onClick={back}><UiIcon name="chevronLeft" size={16} /></button>
+        <PagerNumbers page={safePage} totalPages={safeTotal} openEnded={openEnded} disabled={locked} held={held} onGo={go} />
+        <button type="button" aria-label="Sonraki" disabled={locked || !nextExists} aria-disabled={held || undefined} onClick={forward}><UiIcon name="chevronRight" size={16} /></button>
       </div>
       <label className="rr-jump">
         <span className="rr-jump-label">Sayfaya Git</span>
@@ -123,9 +128,10 @@ export function Pager({ page, totalPages, hasNext, openEnded = false, loading = 
           aria-invalid={draft.trim() !== '' && target === null ? true : undefined}
           value={draft}
           disabled={locked}
+          readOnly={held}
           onChange={event => setDraft(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); jump() } }} />
-        <button type="button" className="rr-btn" disabled={locked || target === null} onClick={jump}>Git</button>
+        <button type="button" className="rr-btn" disabled={locked || target === null} aria-disabled={held || undefined} onClick={jump}>Git</button>
       </label>
     </>}
   </nav>

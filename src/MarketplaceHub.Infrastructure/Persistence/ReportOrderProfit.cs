@@ -191,7 +191,7 @@ internal static class ReportOrderProfit
     private static string RecordSource(bool share) => share ? "Trendyol faturasının bu siparişe hesaplanan payı" : "Trendyol cari hesabından";
 
     // A share weighed at the regular fee because the package's hand-over was not known.
-    private const string UnknownDayShare = "Fatura payı; kargo günü bilinmeyen paket 10,99 ₺ + KDV";
+    private const string UnknownDayShare = "Bölüşümde kargo günü bilinmeyen paket 10,99 ₺ + KDV sayıldı";
 
     // What the estimate counted (ReportCosts.TrendyolServiceFee), package by package as TrendyolPlatformFee priced it.
     private static string EstimatedFeeSource(IReadOnlyList<TrendyolSameDay> packages, bool azerbaijan, bool abroad)

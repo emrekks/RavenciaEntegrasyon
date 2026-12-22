@@ -170,7 +170,7 @@ export function ValuePicker({ value, options, label, onChange, placeholder = 'De
       } />
       <div className="vp-list" role="listbox" aria-label={label}>
         {value && <button type="button" className="vp-clear" onClick={() => choose('')}>Seçimi Kaldır</button>}
-        {!notice && pinned && <p className="vp-group" role="presentation">Seçili Değer</p>}
+        {!notice && pinned && <p className="vp-group" role="presentation">Seçili {noun.charAt(0).toLocaleUpperCase('tr') + noun.slice(1)}</p>}
         {!folded && first.length > 0 && !pinned && <p className="vp-group" role="presentation">{suggestTitle}</p>}
         {
           notice ?? (shown.length ? shown.map((

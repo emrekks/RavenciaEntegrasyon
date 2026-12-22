@@ -93,7 +93,7 @@ export function CategoryMappingDialog({ connectionId, platformName, categoryId, 
           <div className="missing-value-mapping-target"><span>Panel kategorisi</span><strong>{categoryName}</strong></div>
           {references.isLoading || existing.isLoading ? <p className="missing-value-mapping-state">{platformName} kategori listesi yükleniyor…</p>
             : listMissing ? <p className="missing-value-mapping-state is-error">{platformName} kategori listesi henüz alınmamış. Eşleştirmeler sayfasından kategori listesini eşitleyin.</p>
-              : <ValuePicker value={chosen} options={options} label={`${categoryName} için ${platformName} kategorisi`} onChange={setExternalId} />}
+              : <ValuePicker value={chosen} options={options} label={`${categoryName} için ${platformName} kategorisi`} onChange={setExternalId} noun="kategori" />}
           {!references.isLoading && !existing.isLoading && existing.data && !externalId && (savedProblem
             ? <p className="missing-value-mapping-state is-error">{savedProblem}</p>
             : <p className="missing-value-mapping-state">Bu eşleme kayıtlı ve geçerli; değiştirmek için başka bir kategori seçin.</p>)}

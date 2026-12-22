@@ -69,7 +69,7 @@ describe('Raporlar while another list is read', () => {
     await click(pages().find(item => item.textContent === '2')!)
     await settleWhileBusy(null, 2, 15)
     expect(dimmed(page.querySelector('.reports-payout-lines-wrap'))).toBe(true)
-    expect(pages().every(item => item.disabled)).toBe(true)
+    expect(pages().every(item => item.getAttribute('aria-disabled') === 'true')).toBe(true)
     await release()
     expect(dimmed(page.querySelector('.reports-payout-lines-wrap'))).toBe(false)
 
@@ -77,13 +77,34 @@ describe('Raporlar while another list is read', () => {
     await click(all(page, '.is-platforms .reports-payout-region')[1])
     await settleWhileBusy(null, 2, 15)
     expect(dimmed(page.querySelector('.reports-payouts .reports-kpis-wrap'))).toBe(true)
-    expect(dimmed(page.querySelector('.reports-payout-regions.is-platforms'))).toBe(true)
     expect(dimmed(page.querySelector('.reports-payout-days'))).toBe(true)
     expect(rows().length).toBeGreaterThan(0)
     expect(rows().every(item => item.disabled)).toBe(true)
     await release()
     expect(page.querySelector('.reports-payouts .is-stale-data')).toBeNull()
     expect(rows().every(item => !item.disabled)).toBe(true)
+  })
+
+  // Nothing is asked with Hiçbiri, so no older answer is on its way: the screen must not stay dimmed.
+  it('does not dim the payouts when no marketplace is chosen', async () => {
+    const page = await open('?view=payouts')
+    await click(all(page, '.reports-payout-filterbar .rr-trigger')[0])
+    await click([...document.querySelectorAll<HTMLButtonElement>('.pf-pop .rr-link')][0])
+    await click(page.querySelector<HTMLButtonElement>('.reports-payout-filterbar .rr-primary')!)
+    await settleWhileBusy(client, 2, 15)
+    expect(page.querySelector('.reports-payouts .rv-empty-state')).not.toBeNull()
+    expect(page.querySelector('.reports-payouts .is-stale-data')).toBeNull()
+    expect(page.querySelector('.reports-payouts [aria-busy="true"]')).toBeNull()
+  })
+
+  // The cards come from the unfiltered answer while a marketplace is picked: current figures, not dimmed.
+  it('does not dim the marketplace cards while the picked marketplace is read', async () => {
+    const page = await open('?view=payouts')
+    gate.match = '/reports/payouts?platforms='
+    await click(all(page, '.is-platforms .reports-payout-region')[1])
+    await settleWhileBusy(null, 2, 15)
+    expect(dimmed(page.querySelector('.reports-payout-days'))).toBe(true)
+    expect(dimmed(page.querySelector('.reports-payout-regions.is-platforms'))).toBe(false)
   })
 
   it('dims the previous stock figures, out of reach, while another choice is read', async () => {

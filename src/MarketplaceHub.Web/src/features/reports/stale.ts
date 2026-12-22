@@ -4,3 +4,7 @@ export function staleArea(stale: boolean, className = '') {
   const classes = [className, stale ? 'is-stale-data' : ''].filter(Boolean).join(' ')
   return { className: classes || undefined, 'aria-busy': stale || undefined }
 }
+
+// A button that opens something of a stale row: off while stale, and marked so the area's dimming is its only dimming
+// (a button disabled for its own reason keeps the disabled look).
+export const staleLock = (stale: boolean) => ({ disabled: stale, 'data-stale-lock': stale || undefined })

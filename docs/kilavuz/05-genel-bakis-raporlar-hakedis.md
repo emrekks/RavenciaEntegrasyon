@@ -110,7 +110,8 @@ Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipari�
 Önbellek: bugüne değen dönem 60 sn, kapanmış dönem 1 saate kadar (o günlerin kaydı değişirse hemen düşer)
 (`ReportCache.cs` › `OpenLifetime`; `ReportCache.cs` › `ClosedLifetime`).
 Dönem, süzgeç ya da sayfa değişince Sipariş Kârlılığı, Hakediş ve Stok'ta yeni yanıt gelene kadar önceki rakamlar soluk
-durur, ayrıntı ve sayfa düğmeleri kapalıdır; açık bir sipariş penceresi kendiliğinden kapanmaz (`stale.ts` › `staleArea`).
+durur, ayrıntı ve sayfa düğmeleri iş görmez; açık bir sipariş penceresi kendiliğinden kapanmaz ve listedeki güncel
+rakamları gösterir (`stale.ts` › `staleArea`).
 
 **5.3.1 Raporlar › Genel Bakış (6 kart)**
 
@@ -153,7 +154,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
   ve fatura paylaştırması aynı kuralı kullanır. **5,99 TL** yalnız Türkiye vitrininde Trendyol'un açıkça "Bugün Kargoda" işaretlediği **ve** sipariş günü (İstanbul
   takvim günü) kargoya verilen pakettir; işaretli ama sonraki gün verilen paket **13,19 TL** öder. Kargoya veriliş günü bilinmiyorsa 13,19 TL
   sayılır, satırda "Tahmini" rozeti ve "Kargo günü belli değil…" açıklaması durur; fatura geldiyse
-  açıklama payın 10,99 ₺ + KDV üzerinden paylaştırıldığını söyler. Yurt dışı vitrinlerde 5,99 TL yoktur.
+  açıklama fatura bölüşümünde o paketin 10,99 ₺ + KDV ağırlıkla sayıldığını söyler (ödenen tutar
+  faturadan gelen paydır). Yurt dışı vitrinlerde 5,99 TL yoktur.
 - Birden çok pakete bölünen sipariş her paketi için ayrı bedel öder; Hakediş ve Kârlılık paketleri aynı satış kayıtlarından sayar
   (`TrendyolPlatformFee.cs` › `SalePackages`). İşaret yalnız kendi paketinindir, öteki paket 13,19 TL sayılır.
 - Trendyol faturada sipariş yazmaz: gerçek olan yalnız fatura toplamıdır. Sipariş Kârlılığı'nda Hizmet Bedeli ve Stopaj'ın altında
