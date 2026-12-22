@@ -177,9 +177,9 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
 4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu
    sha'yı zaten içeriyorsa bir şey yapmaz; geri alınmış ("hold") sha'yı ve atalarını deploy etmez.
-5. **fast-deploy.sh**: imajlar sunucuda (`nice`/`ionice` altında, isteğe bağlı cgroup sınırıyla) derlenir → **taze, doğrulanmış yedek** alınır → şema göçü değiştiyse yeni göç yedekten
+5. **fast-deploy.sh**: imajlar sunucuda (`nice`/`ionice` altında, isteğe bağlı cgroup sınırıyla) derlenir → **taze, doğrulanmış yedek** alınır → şema göçü ya da göçten sonra koşan bir C# veri onarımı değiştiyse (ya da çalışan sürüm bilinmiyorsa) yeni göç yedekten
    açılmış geçici kopyada **prova edilir** (20 dk; başarısızsa canlıya dokunulmaz, eski sürüm hizmete devam eder; disk %80
-   üstündeyse durur; neden geçici idiyse `gh workflow run deploy.yml --ref main` aynı sha'yı yeniden dener, göç hatalıysa
+   üstündeyse ya da doluluğu okunamıyorsa durur; neden geçici idiyse `gh workflow run deploy.yml --ref main` aynı sha'yı yeniden dener, göç hatalıysa
    düzeltme commit'i gelir) → göç canlıda
    çalışır (eski API/Worker hizmete devam eder) → yeni api/worker/caddy başlatılır ve doğrulanır → açılmazsa ve göç
    değişmediyse **önceki imajlara otomatik dönülür**, sha "hold" olur, alarm gider → son üç sürümün imajı tutulur → panel alarm
@@ -546,11 +546,13 @@ _Son doğrulama: 9 Aralık 2026._
   ayrı çalışır, biri düşerse diğerleri sürer:
   1. **Sahipsiz dosyalar**: bilinen türden, 24 saatten eski ve hiçbir kaydın göstermediği dosya silinmek üzere işaretlenir
      (`FileAssetReferences.cs` › `OrphanAge`, `MarkOrphansAsync`).
-  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, tur başına 200; silmeden
+  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, turda 200 dosya silinene kadar; silmeden
      önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`). Satır ancak dosyanın diskte
-     kalmadığı kesinleşince kapanır (`PrivateFileStorage.cs` › `DeleteAsync`): silinemeyen dosyanın (izin ya da disk hatası, okunamayan klasör)
-     satırı kalır, günlüğe uyarı yazılır, dosya sıranın sonuna geçip sonraki turda yeniden denenir; aynı turdaki öteki dosyalar silinmeye devam eder.
-     Hesap klasörünün dışını gösteren yol hiç silinmez, satırı uyarıyla kapanır.
+     kalmadığı kesinleşince kapanır (`PrivateFileStorage.cs` › `DeleteAsync`): silinemeyen dosyanın (izin ya da disk hatası, okunamayan ya da
+     yerinde olmayan hesap klasörü: dosyaları geri yüklenmemiş boş bir birim dosyanın silindiğini göstermez) satırı işaretlendiği tarihle kalır ve
+     her turda bir kez yeniden denenir; tur onu atlayıp ötekileri silmeye devam eder. Günlüğe dosyanın yolu (turda en çok 20 dosya) ve toplam satırı
+     yazılır; en eskisi 3 günü geçtiyse toplam satırı hata düzeyindedir (`LeftoverSweep.cs` › `StuckFileAge`). Panelde bir uyarı çıkmaz.
+     Hesap klasörünün dışını gösteren yol hiç silinmez, satırı, yolu günlüğe yazılarak kapanır.
   3. **Değiştirilmiş eski anahtarlar** silinir.
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).

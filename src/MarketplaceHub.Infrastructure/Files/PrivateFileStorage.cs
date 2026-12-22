@@ -145,15 +145,10 @@ public sealed class PrivateFileStorage(string root) : IPrivateFileStorage
         var full = ResolveForTenant(tenantId, storedPath);
         // Only for the answer: File.Exists also says "not there" for a file this process may not see.
         var seen = File.Exists(full);
-        try { File.Delete(full); }
-        catch (DirectoryNotFoundException)
-        {
-            // The file's folder is not there. That proves the file gone only while the storage root itself can be read (an
-            // unmounted or closed root throws here).
-            using var entries = Directory.EnumerateFileSystemEntries(_root).GetEnumerator();
-            entries.MoveNext();
-            return Task.FromResult(false);
-        }
+        // Returns when the file went, or when the system says it is not in a folder that is there. Every file lies in its tenant's own
+        // folder, made with the tenant's first upload and never removed: without it (DirectoryNotFoundException) this is not the
+        // storage the file was written to, such as a new, empty volume mounted before the files were restored, and nothing is proven.
+        File.Delete(full);
         return Task.FromResult(seen);
     }
 

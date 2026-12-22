@@ -5,7 +5,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// B06: PrivateFileStorage.DeleteAsync returns only when the file is not on disk any more. File.Exists cannot say so (it answers
+// B06: PrivateFileStorage.DeleteAsync returns only when the file is not in its tenant's folder any more. File.Exists cannot say so (it answers
 // "not there" for a file in a folder the process may not look into), so the delete itself is asked.
 public sealed class PrivateFileDeleteTests : IDisposable
 {
@@ -43,12 +43,13 @@ public sealed class PrivateFileDeleteTests : IDisposable
     }
 
     [Fact]
-    public async Task AMissingFileOrTenantFolderIsGone_ButAMissingStorageRootProvesNothing()
+    public async Task AMissingFileIsGoneOnlyWhileItsTenantFolderIsThere_AnEmptyOrMissingStorageProvesNothing()
     {
         Write("other.pdf");
         Assert.False(await DeleteAsync("never.pdf"));
+        // An empty volume mounted before the files were restored: readable, but not the storage the file was written to.
         Directory.Delete(Folder, recursive: true);
-        Assert.False(await DeleteAsync("other.pdf"));
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(() => DeleteAsync("other.pdf"));
         Directory.Delete(_root);
         await Assert.ThrowsAsync<DirectoryNotFoundException>(() => DeleteAsync("other.pdf"));
     }
