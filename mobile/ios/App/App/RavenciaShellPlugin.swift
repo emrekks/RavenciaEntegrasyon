@@ -1,10 +1,12 @@
+import AuthenticationServices
 import Capacitor
+import CryptoKit
 import UIKit
 import UserNotifications
 import WebKit
 
-/// What the panel asks of the app itself: printing (`window.print()` does nothing in a WKWebView), the app lock, and the parts of the
-/// phone notifications @capacitor/push-notifications does not have.
+/// What the panel asks of the app itself: printing (`window.print()` does nothing in a WKWebView), the app lock, iOS's question whether
+/// to save a password, and the parts of the phone notifications @capacitor/push-notifications does not have.
 @objc(RavenciaShellPlugin)
 final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "RavenciaShellPlugin"
@@ -17,7 +19,16 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeLaunchPush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pushEnvironment", returnType: CAPPluginReturnPromise)
-    ]
+    ] + RavenciaShellPlugin.passwordMethods
+
+    /// Not in a debug build: there Capacitor's bridge writes the options of every call to the console.
+    private static var passwordMethods: [CAPPluginMethod] {
+        #if DEBUG
+        return []
+        #else
+        return [CAPPluginMethod(name: "savePassword", returnType: CAPPluginReturnPromise)]
+        #endif
+    }
 
     /// The document `printHtml` prints; kept until its print sheet closes, because the sheet draws its pages from it.
     private var document: PrintDocument?
@@ -107,6 +118,48 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // MARK: The password
+
+    /// Hands the account and the password the panel has just accepted to iOS, which asks the person itself whether to save them in the
+    /// password app of their choice. The app keeps, logs and answers neither. Only for the panel's own address, which is also the
+    /// one address the app is associated with (App.entitlements); Capacitor passes on calls of the page itself only, never of a frame.
+    /// Before iOS 26.2 nothing happens: the older call, SecAddSharedWebCredential, does not ask for a new account.
+    @objc func savePassword(_ call: CAPPluginCall) {
+        guard let user = call.getString("user"), let password = call.getString("password"),
+              (1...256).contains(user.count), (1...256).contains(password.count) else {
+            call.reject("user and password are required.")
+            return
+        }
+        let changed = call.getBool("changed") ?? false
+        DispatchQueue.main.async {
+            guard let webView = self.bridge?.webView, let window = webView.window, let page = webView.url,
+                  page.scheme == "https", page.host == PasswordOffers.host, page.port == nil else {
+                call.reject("Only the panel can offer a password.")
+                return
+            }
+            guard #available(iOS 26.2, *), changed || PasswordOffers.isDue(for: user) else {
+                call.resolve()
+                return
+            }
+            Task { @MainActor in
+                do {
+                    try await ASCredentialDataManager().save(
+                        password: ASPasswordCredential(user: user, password: password),
+                        for: ASAutoFillURLScope(host: PasswordOffers.host),
+                        anchor: window
+                    )
+                } catch let error as ASAuthorizationError where error.code == .canceled {
+                    // An answer as well: noted below, so that the next sign-in does not ask again.
+                } catch {
+                    call.reject("iOS did not take the password.")
+                    return
+                }
+                PasswordOffers.note(user)
+                call.resolve()
+            }
+        }
+    }
+
     // MARK: Notifications
 
     @objc func setBadge(_ call: CAPPluginCall) {
@@ -140,6 +193,37 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
         #else
         call.resolve(["value": "PRODUCTION"])
         #endif
+    }
+}
+
+/// When iOS was last asked to save an account's password. iOS does not say what the person answered, so a sign-in asks once a month at
+/// most. Kept on this phone: a salted hash of the account's address and the time, nothing else.
+private enum PasswordOffers {
+    static let host = "panel.ravencia.com"
+
+    private static let offersKey = "PasswordOffers"
+    private static let saltKey = "PasswordOffersSalt"
+    private static let interval: TimeInterval = 30 * 24 * 60 * 60
+
+    static func isDue(for user: String) -> Bool {
+        guard let last = offers[key(user)] else { return true }
+        return Date().timeIntervalSince(last) >= interval
+    }
+
+    static func note(_ user: String) {
+        var noted = offers
+        noted[key(user)] = Date()
+        UserDefaults.standard.set(noted, forKey: offersKey)
+    }
+
+    private static var offers: [String: Date] {
+        UserDefaults.standard.dictionary(forKey: offersKey) as? [String: Date] ?? [:]
+    }
+
+    private static func key(_ user: String) -> String {
+        let salt = UserDefaults.standard.string(forKey: saltKey) ?? UUID().uuidString
+        UserDefaults.standard.set(salt, forKey: saltKey)
+        return SHA256.hash(data: Data((salt + user.lowercased()).utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
 

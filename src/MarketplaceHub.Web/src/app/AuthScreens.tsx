@@ -14,7 +14,7 @@ import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
-import { offerToSavePassword } from '../shared/save-password'
+import { offerPasswordToPhone, offerToSavePassword } from '../shared/save-password'
 import { touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 
@@ -146,8 +146,11 @@ export function Login({ notice }: { notice?: string }) {
     const form = event.currentTarget
     const data = new FormData(form)
     try {
-      await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
+      const { state } = await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: email.trim(), password: data.get('password'), tenantId: tenantId || null, rememberMe }) })
       offerToSavePassword(form)
+      // Also before the second factor: the server has accepted the password, and keeping it until the code is typed would hold it longer.
+      // Not a one-time password: the page that replaces it offers the new one.
+      if (state !== 'PASSWORD_CHANGE_REQUIRED') offerPasswordToPhone(email.trim(), String(data.get('password')))
       const currentUser = await api<Me>('/me')
       if (rememberMe) { writeStoredItem('ravencia.rememberedEmail', email.trim()); removeStoredItem('ravencia.rememberMe') }
       else { removeStoredItem('ravencia.rememberedEmail'); writeStoredItem('ravencia.rememberMe', '0') }
@@ -202,6 +205,7 @@ export function ChangePassword() {
     }
     try {
       await api('/change-password', { method: 'POST', body: JSON.stringify({ currentPassword: data.get('current'), newPassword: data.get('next') }) })
+      offerPasswordToPhone(client.getQueryData<Me>(queryKeys.me())?.email ?? '', String(data.get('next')), true)
       await client.invalidateQueries({ queryKey: queryKeys.me() })
     } catch (reason) {
       setError(passwordChangeErrorMessage(reason))
