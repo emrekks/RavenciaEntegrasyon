@@ -20,6 +20,9 @@ final class AppLock: NSObject {
     private var promptDue = false
     private var asking = false
     private var leftAt: ContinuousClock.Instant?
+    /// The app's own windows while the app is locked, and the one the keyboard belonged to.
+    private var blocked: [UIWindow] = []
+    private weak var formerKeyWindow: UIWindow?
 
     var isCovering: Bool { locked || window?.isHidden == false }
 
@@ -31,6 +34,9 @@ final class AppLock: NSObject {
         center.addObserver(self, selector: #selector(sceneDidEnterBackground), name: UIScene.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(sceneWillEnterForeground), name: UIScene.willEnterForegroundNotification, object: nil)
         center.addObserver(self, selector: #selector(sceneDidActivate), name: UIScene.didActivateNotification, object: nil)
+        // The app's window may come after the cover, and a page can focus a field without a tap.
+        center.addObserver(self, selector: #selector(inputMayReachTheApp), name: UIWindow.didBecomeKeyNotification, object: nil)
+        center.addObserver(self, selector: #selector(inputMayReachTheApp), name: UIResponder.keyboardWillShowNotification, object: nil)
         if isOn { lock() }
     }
 
@@ -138,13 +144,45 @@ final class AppLock: NSObject {
 
     private func showCover() {
         cover.asksToUnlock = locked
-        // The keyboard has a window of its own above this one.
-        if locked { window?.windowScene?.windows.forEach { $0.endEditing(true) } }
         window?.isHidden = false
+        if locked { blockInput() }
+    }
+
+    @objc private func inputMayReachTheApp() {
+        if locked { blockInput() }
+    }
+
+    /// Touches, keys and VoiceOver reach the cover only. Every other window counts: a sheet may have one of its own.
+    private func blockInput() {
+        guard let window, !window.isHidden, let scene = window.windowScene else { return }
+        for other in scene.windows where other !== window {
+            if !blocked.contains(other) {
+                blocked.append(other)
+                other.isUserInteractionEnabled = false
+                other.accessibilityElementsHidden = true
+            }
+            other.endEditing(true)
+        }
+        window.accessibilityViewIsModal = true
+        guard !window.isKeyWindow else { return }
+        if let key = scene.keyWindow { formerKeyWindow = key }
+        window.makeKey()
+    }
+
+    private func allowInput() {
+        let app = blocked.first
+        for other in blocked {
+            other.isUserInteractionEnabled = true
+            other.accessibilityElementsHidden = false
+        }
+        blocked = []
+        (formerKeyWindow ?? app)?.makeKey()
+        formerKeyWindow = nil
     }
 
     private func hideCover() {
         window?.isHidden = true
+        allowInput()
         PushTaps.shared.deliver()
     }
 }

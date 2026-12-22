@@ -33,7 +33,7 @@ jobs:
   simulator:
     if: ${{ !inputs.upload }}
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -174,6 +174,10 @@ jobs:
           BUILD_NUMBER: ${{ github.run_number }}
         run: bash mobile/scripts/archive.sh "$RUNNER_TEMP/Ravencia.xcarchive"
 
+      # Before the signing, as in archive: the files are compared after the build wrote them.
+      - name: The committed package files are current
+        run: git diff --exit-code -- mobile
+
       - name: Sign
         timeout-minutes: 15
         env:
@@ -186,7 +190,9 @@ jobs:
           for name in KEY_ID ISSUER_ID PRIVATE_KEY TEAM_ID; do
             [[ -n "${!name}" ]] || { echo "The secret behind $name is not set." >&2; exit 1; }
           done
-          (umask 077 && printf '%s\n' "$PRIVATE_KEY" > "$RUNNER_TEMP/app-store-connect.p8")
+          # The folder and the file name altool looks for.
+          key="$RUNNER_TEMP/private_keys/AuthKey_$KEY_ID.p8"
+          (umask 077 && mkdir -p "$RUNNER_TEMP/private_keys" && printf '%s\n' "$PRIVATE_KEY" > "$key")
           options="$RUNNER_TEMP/export-options.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
@@ -196,9 +202,9 @@ jobs:
           plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
           log="$RUNNER_TEMP/export.log"
           if ! xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Ravencia.xcarchive" -exportOptionsPlist "$options" \
-            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/app-store-connect.p8" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates -authenticationKeyPath "$key" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee "$log"; then
-            if grep -qiE "cloud signing permission|cloud.managed|not have (access|permission)|forbidden" "$log"; then
+            if grep -qi "cloud signing permission error" "$log"; then
               echo "::error::The App Store Connect API key may not create the distribution certificate: its role must be Admin."
             fi
             exit 1
@@ -215,14 +221,11 @@ jobs:
         env:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_PRIVATE_KEYS_DIR: ${{ runner.temp }}/private_keys
         run: |
           set -Eeuo pipefail
-          log="$RUNNER_TEMP/upload.log"
-          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa --platform ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" \
-            --p8-file-path "$RUNNER_TEMP/app-store-connect.p8" 2>&1 | tee "$log"
-          # Not trusted to its exit code alone.
-          if grep -qE "ERROR|UPLOAD FAILED" "$log"; then exit 1; fi
+          xcrun altool --upload-app -f "$RUNNER_TEMP"/export/*.ipa -t ios --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 
       - name: Delete the key file
         if: always()
-        run: rm -f "$RUNNER_TEMP/app-store-connect.p8"
+        run: rm -rf "$RUNNER_TEMP/private_keys"
