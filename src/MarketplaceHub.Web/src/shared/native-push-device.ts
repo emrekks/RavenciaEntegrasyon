@@ -1,13 +1,16 @@
 import { readStoredItem, removeStoredItem, writeStoredItem } from './local-storage'
 import { nativeCall, nativeHas } from './native-app'
-import { scopedStorageKey } from './storage-scope'
+import { currentStorageScope } from './storage-scope'
 
 // The part of the phone notifications every start needs: what sign-out must know and do, and the door to the rest
 // (native-push.ts), which only the iOS app loads. In a browser nothing here has an effect.
 
 /** This phone's APNs token, kept from before the server is told until notifications are off. Personal (storage-scope.ts). */
 const deviceTokenKey = 'rv-push-device'
-/** The token the server confirmed for this person. Only this makes the phone "on": a kept token may be unknown there. */
+/**
+ * Whom the server last accepted this phone for, and with which token (acceptedMark). One mark for the phone, not one per
+ * person: the server sends to the last person only. Only this makes the phone "on": a kept token may be unknown there.
+ */
 const confirmedTokenKey = 'rv-push-device-confirmed'
 
 // Counts every turning off: a registration still waiting for iOS then must not bring the phone back.
@@ -26,10 +29,12 @@ export function pushDeviceToken(): string | null {
   return nativeHas('push') ? readStoredItem(deviceTokenKey) : null
 }
 
+const acceptedMark = (token: string) => `${currentStorageScope()}|${token}`
+
 /** Whether the server has this phone for the signed-in person: only its answer makes that true, a kept token does not. */
 export function pushTurnedOn(): boolean {
   const token = pushDeviceToken()
-  return token !== null && readStoredItem(scopedStorageKey(confirmedTokenKey)) === token
+  return token !== null && readStoredItem(confirmedTokenKey) === acceptedMark(token)
 }
 
 export function keepDeviceToken(token: string): void {
@@ -37,7 +42,7 @@ export function keepDeviceToken(token: string): void {
 }
 
 export function confirmDeviceToken(token: string): void {
-  writeStoredItem(scopedStorageKey(confirmedTokenKey), token)
+  writeStoredItem(confirmedTokenKey, acceptedMark(token))
 }
 
 /** Sign-out begins: from here no registration reaches the server. forgetPushDevice ends it. */
@@ -47,7 +52,7 @@ export function stopPushRegistration(): void {
 
 export function forgetDeviceToken(): void {
   removeStoredItem(deviceTokenKey)
-  removeStoredItem(scopedStorageKey(confirmedTokenKey))
+  removeStoredItem(confirmedTokenKey)
 }
 
 /** Turns this phone off without the server (sign-out names the token in its own request). Nothing is waited for: the calls reach the shell at once. */

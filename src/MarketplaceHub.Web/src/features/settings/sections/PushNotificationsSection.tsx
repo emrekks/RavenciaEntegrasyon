@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiRequestError, hubApi } from '../../../shared/api'
+import { ApiRequestError, hubApi, isSignedOutProblem } from '../../../shared/api'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import type { PushApnsRequest, PushKindsRequest } from '../../../shared/api/generated/api-types'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { FieldHelp, LoadingState, Modal } from '../../../shared/components'
 import { isNativeApp } from '../../../shared/native-app'
@@ -8,20 +10,20 @@ import { disablePush, enablePush, pushPermission, PushRegistrationError, type Pu
 import { pushTurnedOn } from '../../../shared/native-push-device'
 import { SettingsGlyph, SettingsIcon, SettingsPaneHead, SettingsSwitch } from '../settings-ui'
 
-// Mirrors the server's PushKindView, PushSettingsView and PushApnsRequest (PushContracts.cs).
-type PushKindView = { kind: string; label: string; enabled: boolean }
 /** apnsKeyId: the stored key's id, sent to the owner only. The key itself never comes back. */
-type PushSettingsView = { configured: boolean; deviceCount: number; kinds: PushKindView[]; apnsKeyId?: string | null }
-type PushApnsRequest = { keyId: string; teamId: string; privateKey: string }
+type PushSettings = ApiAnswer<'getNotificationsPush'>
 
-/** The server's sentence or the panel's own; a dropped connection or the phone says why in English, so the fallback stands in. */
-const messageOf = (reason: unknown, fallback: string) => (reason instanceof ApiRequestError || reason instanceof PushRegistrationError) && reason.message ? reason.message : fallback
+/** The server's sentence or the panel's own; a dropped connection or the phone says why in English, so the fallback stands in. An ended session says nothing here: hubApi has opened the sign-in window. */
+function messageOf(reason: unknown, fallback: string) {
+  if (reason instanceof ApiRequestError && isSignedOutProblem(reason.status, reason.code)) return ''
+  return (reason instanceof ApiRequestError || reason instanceof PushRegistrationError) && reason.message ? reason.message : fallback
+}
 const Failure = ({ message }: { message: string }) => message ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{message}</span> : null
 
 // Ayarlar › Güvenlik ve Oturumlar › Telefon Bildirimleri, for every role: this phone (in the iOS app only), which kinds
 // the signed-in person's phones get, and for the owner the key the server sends with.
 export function PushNotificationsSection({ role }: { role: string | null | undefined }) {
-  const settings = useQuery({ queryKey: queryKeys.pushSettings(), queryFn: ({ signal }) => hubApi<PushSettingsView>('/notifications/push', { signal }) })
+  const settings = useQuery({ queryKey: queryKeys.pushSettings(), queryFn: ({ signal }) => hubApi<PushSettings>('/notifications/push', { signal }) })
   return <>
     <SettingsPaneHead section="push" description="Seçtiğiniz bildirimler, uygulama kapalıyken de iPhone’unuza gelir." />
     <div className="ss-body">
@@ -86,10 +88,10 @@ function PhoneCard({ configured }: { configured: boolean }) {
   </>
 }
 
-function KindSwitches({ kinds }: { kinds: PushKindView[] }) {
+function KindSwitches({ kinds }: { kinds: PushSettings['kinds'] }) {
   const client = useQueryClient()
   const save = useMutation({
-    mutationFn: ({ kind, enabled }: { kind: string; enabled: boolean }) => hubApi<PushSettingsView>('/notifications/push/kinds', { method: 'PUT', body: JSON.stringify({ kinds: { [kind]: enabled } }) }),
+    mutationFn: ({ kind, enabled }: { kind: string; enabled: boolean }) => hubApi<PushSettings>('/notifications/push/kinds', { method: 'PUT', body: JSON.stringify({ kinds: { [kind]: enabled } } satisfies PushKindsRequest) }),
     onSuccess: next => client.setQueryData(queryKeys.pushSettings(), next)
   })
   // The switch being saved shows its new value until the server answers; an error lets the old one show again.
@@ -105,7 +107,7 @@ function KindSwitches({ kinds }: { kinds: PushKindView[] }) {
 }
 
 /** The key Apple gives the owner for sending. The file is read only for the request: its text is never kept or shown. */
-function ApnsKeyBlock({ settings }: { settings: PushSettingsView }) {
+function ApnsKeyBlock({ settings }: { settings: PushSettings }) {
   const client = useQueryClient()
   const [keyId, setKeyId] = useState('')
   const [teamId, setTeamId] = useState('')
@@ -120,7 +122,7 @@ function ApnsKeyBlock({ settings }: { settings: PushSettingsView }) {
     setBusy(true); setError('')
     try {
       const body = JSON.stringify({ keyId: keyId.trim(), teamId: teamId.trim(), privateKey: await file.text() } satisfies PushApnsRequest)
-      const next = await hubApi<PushSettingsView>('/notifications/push/apns', { method: 'PUT', body })
+      const next = await hubApi<PushSettings>('/notifications/push/apns', { method: 'PUT', body })
       setKeyId(''); setTeamId(''); setFile(null)
       client.setQueryData(queryKeys.pushSettings(), next)
     } catch (reason) { setError(messageOf(reason, 'APNs anahtarı kaydedilemedi.')) } finally { setBusy(false) }

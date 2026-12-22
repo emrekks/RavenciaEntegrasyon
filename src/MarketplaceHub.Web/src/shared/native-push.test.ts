@@ -97,6 +97,32 @@ describe('turning the phone on and off', () => {
     await expect(refreshPush()).rejects.toThrow()
     expect(pushTurnedOn()).toBe(false)
   })
+  it('is on only for the person the server accepted last', async () => {
+    fakePushShell()
+    setStorageScope('t1', 'a')
+    await enablePush()
+    expect(pushTurnedOn()).toBe(true)
+    // A's session expires and B signs in on the same phone: the token stays, B's registration takes the phone.
+    setStorageScope('t1', 'b')
+    expect(pushTurnedOn()).toBe(false)
+    await refreshPush()
+    expect(pushTurnedOn()).toBe(true)
+    // A is back: the server still sends to B until it has accepted A again.
+    setStorageScope('t1', 'a')
+    expect(pushTurnedOn()).toBe(false)
+    hubApi.mockRejectedValueOnce(new TypeError('network'))
+    await expect(refreshPush()).rejects.toThrow()
+    expect(pushTurnedOn()).toBe(false)
+    await refreshPush()
+    expect(pushTurnedOn()).toBe(true)
+  })
+  it('keeps the token when the session turned out to be over: sign-out must still name the phone', async () => {
+    fakePushShell()
+    hubApi.mockRejectedValueOnce(new ApiRequestError('Oturumunuz sona erdi; yeniden giriş yapın.', 401, 'AUTHENTICATION_REQUIRED'))
+    await expect(enablePush()).rejects.toThrow()
+    expect(pushTurnedOn()).toBe(false)
+    expect(pushDeviceToken()).toBe(pushToken)
+  })
   it('disablePush removes the phone, unregisters it and clears the badge', async () => {
     const shell = fakePushShell()
     await enablePush()
@@ -153,13 +179,13 @@ describe('refreshPush', () => {
 
 describe('keepPushCurrent', () => {
   const paths = () => sent().map(([, path]) => path)
-  it('registers again and sets the unread count as the badge at the start and on every return to the app', async () => {
+  it('registers again and sets the server’s count as the badge at the start and on every return to the app', async () => {
     const shell = fakePushShell()
     await enablePush()
-    hubApi.mockClear().mockImplementation(async path => path === '/notifications/summary' ? { total: 9, unread: 4, errors: 1 } : undefined)
+    hubApi.mockClear().mockImplementation(async path => path === '/notifications/push/badge' ? { count: 4 } : undefined)
     const stop = keepPushCurrent()
     await vi.waitFor(() => expect(shell.setBadge).toHaveBeenLastCalledWith({ count: 4 }))
-    expect(paths().sort()).toEqual(['/notifications/push/device', '/notifications/summary'])
+    expect(paths().sort()).toEqual(['/notifications/push/badge', '/notifications/push/device'])
     hubApi.mockClear()
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.waitFor(() => expect(paths()).toHaveLength(2))

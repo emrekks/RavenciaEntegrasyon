@@ -21,7 +21,11 @@ vi.mock('../../../shared/api/client', async importOriginal => {
       await onWrite?.()
     }
     if (path === '/notifications/push/kinds') server.kinds = server.kinds.map(item => ({ ...item, enabled: (body!.kinds as Record<string, boolean>)[item.kind] ?? item.enabled }))
-    else if (path === '/notifications/push/apns') { server.configured = method === 'PUT'; server.keyId = method === 'PUT' ? body!.keyId as string : null }
+    else if (path === '/notifications/push/apns') {
+      server.configured = method === 'PUT'; server.keyId = method === 'PUT' ? body!.keyId as string : null
+      // 204 without a body: the screen reads the settings again.
+      if (method === 'DELETE') return undefined
+    }
     else if (path.startsWith('/notifications/push/device')) return undefined
     else if (path !== '/notifications/push') throw new Error(`Test API fixture does not handle ${path}`)
     return { configured: server.configured, deviceCount: 0, kinds: structuredClone(server.kinds), ...(server.keyId ? { apnsKeyId: server.keyId } : {}) }
@@ -142,6 +146,15 @@ describe('this phone', () => {
     expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Açık')
     expect(host.querySelector('[role="alert"]')).toBeNull()
   })
+  it('leaves an ended session to the sign-in screen instead of calling it a notification error', async () => {
+    fakePushShell()
+    const host = await open()
+    server.onWrite = async () => { throw new ApiRequestError('Oturumunuz sona erdi; yeniden giriş yapın.', 401, 'AUTHENTICATION_REQUIRED') }
+    click(button(host, 'Bildirimleri Aç')!)
+    await waitFor(() => server.calls.length === 1 && !button(host, 'Bildirimleri Aç')!.disabled)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Kapalı')
+  })
   it('asks for an app update in a build without phone notifications', async () => {
     vi.stubGlobal('Capacitor', { Plugins: {}, isNativePlatform: () => true })
     const host = await open()
@@ -205,5 +218,33 @@ describe('APNs Anahtarı', () => {
     click(byText(await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]')), 'button', 'Kaldır'))
     await waitFor(() => button(host, 'Kaydet'))
     expect(server.calls).toEqual([{ method: 'DELETE', path: '/notifications/push/apns', body: null }])
+  })
+})
+
+describe('an owner who must set up the authenticator first', () => {
+  const message = 'Yönetici rolleri için iki adımlı doğrulama zorunludur; değişiklik yapmadan önce Güvenlik ayarlarından kurun.'
+  const refuse = async () => { throw new ApiRequestError(message, 403, 'MFA_ENROLLMENT_REQUIRED') }
+  const alerts = (host: ParentNode) => Array.from(host.querySelectorAll('[role="alert"]')).map(item => item.textContent)
+
+  it('reads the server’s sentence for the phone, which stays off, and for a kind', async () => {
+    fakePushShell()
+    const host = await open('OWNER')
+    server.onWrite = refuse
+    click(button(host, 'Bildirimleri Aç')!)
+    await waitFor(() => expect(alerts(host)).toEqual([message]))
+    expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Kapalı')
+    server.onWrite = refuse
+    click(toggle(host, 'Yeni Siparişler'))
+    await waitFor(() => expect(alerts(host)).toEqual([message, message]))
+    expect(toggle(host, 'Yeni Siparişler').checked).toBe(true)
+  })
+  it('reads it for the APNs key', async () => {
+    Object.assign(server, { configured: true, keyId: 'ABC1234567' })
+    const host = await open('OWNER')
+    server.onWrite = refuse
+    click(button(host, 'Kaldır')!)
+    click(byText(await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]')), 'button', 'Kaldır'))
+    await waitFor(() => expect(alerts(host)).toEqual([message]))
+    expect(host.textContent).toContain('Kurulu')
   })
 })

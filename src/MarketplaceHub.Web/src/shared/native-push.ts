@@ -1,5 +1,6 @@
 import type { ApiAnswer } from './api/api-answer'
-import { ApiRequestError, hubApi, hubPoll } from './api/client'
+import { ApiRequestError, hubApi, hubPoll, isSignedOutProblem } from './api/client'
+import type { PushDeviceRequest } from './api/generated/api-types'
 import { nativeCall, nativeHas, nativeListen } from './native-app'
 import { confirmDeviceToken, forgetDeviceToken, forgetPushDevice, keepDeviceToken, pushDeviceToken, pushTurnedOn, registrationGuard } from './native-push-device'
 
@@ -9,9 +10,6 @@ import { confirmDeviceToken, forgetDeviceToken, forgetPushDevice, keepDeviceToke
 // native-push-device.ts) and with the settings page, so a browser's first load does not carry it.
 
 export type PushPermission = 'unavailable' | 'ask' | 'granted' | 'denied'
-
-/** Mirrors the server's PushDeviceRequest (PushContracts.cs), the body of PUT push/device and POST push/device/remove. */
-type PushDeviceRequest = { token: string; environment: string }
 
 const registrationTimeoutMs = 15_000
 /** The tap that launched the app may come twice, from the plugin's event and from takeLaunchPush. */
@@ -35,8 +33,9 @@ export async function enablePush(): Promise<PushPermission> {
   const permission = permissionOf(await nativeCall('PushNotifications', 'requestPermissions'))
   if (permission !== 'granted') return permission
   try { await registerPhone() } catch (reason) {
-    // Refused: the phone is not registered. After any other failure it may be, so sign-out must still name it.
-    if (reason instanceof ApiRequestError && reason.status >= 400 && reason.status < 500) forgetDeviceToken()
+    // Refused: the phone is not registered. After any other failure it may be, so sign-out must still name it; an ended
+    // session leaves the phone as it was (hubApi has already opened the sign-in window).
+    if (reason instanceof ApiRequestError && reason.status >= 400 && reason.status < 500 && !isSignedOutProblem(reason.status, reason.code)) forgetDeviceToken()
     throw reason
   }
   return 'granted'
@@ -90,11 +89,12 @@ async function apnsToken(): Promise<string> {
   }
 }
 
+/** The number a push would carry: the server counts it once for both. */
 async function updateBadge() {
   if (!pushTurnedOn()) return
-  const { unread } = await hubPoll<ApiAnswer<'getNotificationsSummary'>>('/notifications/summary')
+  const { count } = await hubPoll<ApiAnswer<'getNotificationsPushBadge'>>('/notifications/push/badge')
   // Turned off meanwhile: the badge was just cleared.
-  if (pushTurnedOn()) await nativeCall('RavenciaShell', 'setBadge', { count: unread })
+  if (pushTurnedOn()) await nativeCall('RavenciaShell', 'setBadge', { count })
 }
 
 /** While someone is signed in: registers this phone again and sets the badge now and on every return to the app. Returns the stop. */
@@ -104,8 +104,8 @@ export function keepPushCurrent(): () => void {
     if (document.visibilityState !== 'visible') return
     // Nobody asked for these: a failure is left to the next return.
     const ignore = () => undefined
-    refreshPush().catch(ignore)
-    updateBadge().catch(ignore)
+    // In this order: only a phone the server has accepted for this person gets the person's number.
+    refreshPush().catch(ignore).then(updateBadge).catch(ignore)
   }
   update()
   document.addEventListener('visibilitychange', update)

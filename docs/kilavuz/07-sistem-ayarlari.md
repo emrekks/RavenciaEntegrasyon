@@ -243,7 +243,10 @@ _Son doğrulama: 9 Aralık 2026._
      Ayarları'ndaki yeri gösterir. Tarayıcıda yalnız bildirim türleri seçilir.
    - **Bildirim Türleri** kullanıcıya aittir, bütün telefonlarında geçerlidir; her anahtar tek başına ve hemen kaydedilir.
    - Bildirime dokununca ilgili sayfa açılır; yalnız panelin kendi sayfaları açılır (`native-push.ts` › `pushHref`). Uygulama
-     simgesindeki sayı okunmamış bildirim sayısıdır; uygulama açılınca ve uygulamaya dönülünce yenilenir.
+     simgesindeki sayı, zilde okunmamış ve kaldırılmamış bildirimlerdir (gelen bildirimdeki sayıyla aynı hesap); uygulama açılınca
+     ve uygulamaya dönülünce yenilenir.
+   - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
+     ona geçer (`native-push-device.ts` › `pushTurnedOn`).
    - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
      bildirimleri kapatmaz.
    - **APNs Anahtarı** (yalnız Sahip): Apple'ın verdiği Key ID, Team ID ve .p8 dosyası; dosyanın içeriği ekranda gösterilmez ve
