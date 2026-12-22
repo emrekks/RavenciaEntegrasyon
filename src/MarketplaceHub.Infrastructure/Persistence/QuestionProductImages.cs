@@ -65,7 +65,7 @@ internal static class QuestionProductImages
         string[] keys = [id, $"n11:{id}"];
         var productIds = await db.MarketplaceProductLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && keys.Contains(link.ExternalId))
-            .Select(link => link.ProductId).Distinct().Take(2).ToListAsync(cancellationToken);
+            .Select(link => link.ProductId).Distinct().OrderBy(product => product).Take(2).ToListAsync(cancellationToken);
         if (productIds.Count != 1) return null;
         var variants = await db.ProductVariants.AsNoTracking().Where(variant => variant.TenantId == tenantId && variant.ProductId == productIds[0])
             .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => new { variant.Id, variant.ModelCode }).Take(100).ToListAsync(cancellationToken);

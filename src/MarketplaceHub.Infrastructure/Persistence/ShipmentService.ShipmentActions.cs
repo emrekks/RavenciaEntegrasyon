@@ -204,7 +204,7 @@ internal sealed partial class ShipmentService
             // in the user lane instead.
             if (error.Class == AdapterErrorClass.RateLimit)
                 return await QueueInsteadAsync<ShipmentView>(EnqueueShipmentActionAsync(tenantId, package.Id, package.Version, new ShipmentActionCommand(action, "{}"), normalizedKey, correlationId, cancellationToken));
-            return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
+            return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.InlineMessage(), error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 
         // The marketplace accepted the write: record that first and on its own,
@@ -379,7 +379,7 @@ internal sealed partial class ShipmentService
             if (error.Class == AdapterErrorClass.RateLimit)
                 return await QueueInsteadAsync<ShipmentView>(EnqueueShipmentActionAsync(tenantId, package.Id, package.Version, command, normalizedKey, correlationId, cancellationToken));
             var status = error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502;
-            return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_FAILED", error.SafeMessage, status);
+            return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_FAILED", error.InlineMessage(), status);
         }
 
         // Record the accepted write on its own first (see ProcessShipmentInstantAsync).

@@ -303,7 +303,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             return ServiceResult<MarketplaceQuestionView>.Fail(invalid.Code, invalid.Message, 422);
         var context = new AdapterContext(tenantId, question.ConnectionId, correlationId, idempotencyKey, timeProvider.GetUtcNow().AddMinutes(2), Operation: IntegrationOperation.Manual);
         var current = await port.GetQuestionAsync(context, question.ExternalQuestionId, question.Kind, cancellationToken);
-        if (!current.IsSuccess) return ServiceResult<MarketplaceQuestionView>.Fail(current.Error!.Code, current.Error.SafeMessage, current.Error.HttpStatus ?? 502);
+        if (!current.IsSuccess) return ServiceResult<MarketplaceQuestionView>.Fail(current.Error!.Code, current.Error.InlineMessage(), current.Error.HttpStatus ?? 502);
         if (reconcilingPriorSubmission)
         {
             await UpsertAsync(tenantId, question.ConnectionId, current.Value!, timeProvider.GetUtcNow(), cancellationToken);
@@ -378,7 +378,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             if (uncertain) question.Status = "ANSWER_SUBMITTED";
             question.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.SafeMessage, sent.Error.HttpStatus ?? 502);
+            return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.InlineMessage(uncertain), sent.Error.HttpStatus ?? 502);
         }
         question.AnswerSubmissionStatus = "SUBMITTED"; question.Status = "ANSWER_SUBMITTED";
         var history = ReadHistory(question.HistoryJson).ToList();
@@ -448,7 +448,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         // reported again, and the panel takes its current state.
         var context = new AdapterContext(tenantId, question.ConnectionId, correlationId, $"question-report:{keyHash}", now.AddMinutes(2), Operation: IntegrationOperation.Manual);
         var current = await port.GetQuestionAsync(context, question.ExternalQuestionId, question.Kind, cancellationToken);
-        if (!current.IsSuccess) return ServiceResult<MarketplaceQuestionView>.Fail(current.Error!.Code, current.Error.SafeMessage, current.Error.HttpStatus ?? 502);
+        if (!current.IsSuccess) return ServiceResult<MarketplaceQuestionView>.Fail(current.Error!.Code, current.Error.InlineMessage(), current.Error.HttpStatus ?? 502);
         if (!capability.AllowedStatuses.Contains(current.Value!.Status.ToUpperInvariant()))
         {
             var previousVersion = question.Version;

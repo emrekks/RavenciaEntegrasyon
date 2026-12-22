@@ -52,9 +52,9 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   lost, released), `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü) ve
   `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
   60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
-  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
-  dakikada en çok bir kez yazılır: iki kopyalı canlıda takipçi kopyada sürekli görünmesi normaldir; tek worker'da kilidi tutan
-  hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir. Canlıda doğrulama:
+  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa worker dakikada bir kilidi tutana bakar: çalışan bir
+  liderse (oturumu son 2 dakikada kilidini denetlemiş) bir kez `Another worker leads the scheduler` bilgisini yazar ve susar; değilse
+  (kaybolmuş lider, unutulmuş psql) `Scheduler lock held elsewhere for N min` uyarısını dakikada en çok bir kez yazar. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
@@ -457,6 +457,10 @@ _Son doğrulama: 9 Aralık 2026._
 
 - **Paylaşılan kova**: API ve Worker aynı jeton kovasını kullanır; kota satıcı başına bir kez sayılır (`SharedRateLimiter.cs` › `ISharedRateLimiter`).
 - Dakika başına istek sayıları tutulur, 30 günden eskisi silinir (`JobRetentionService.cs` › `RateLimitUsageRetention`).
+- Pazaryeri hatasının metni nerede okunduğuna göre biter: kuyruktaki iş kendisi yeniden çalıştığı için "yeniden denenecek" der;
+  panelde beklenen anlık işlemi (Bağlantıyı Test Et, İşleme Al, soru cevabı, anlık sipariş yenileme) kimse yinelemediği için "Şimdi
+  tamamlanamadı; birazdan yeniden deneyin." yazar, sonucu belirsiz kalan gönderimde önce güncel durumun kontrol edilmesini ister
+  (`InlineAdapterMessages.cs` › `InlineMessage`).
 - 429 ya da kimlik reddi gelince bağlantı + grup süre dolana kadar kiralanmaz (**bağlantı geri çekilmesi**).
 - **Kota farkındalıklı çalışma** (Kuyruk Faz 3, `Worker:QuotaAwareWork:Enabled`, worker'da açık): kotası onu slotta 10 sn
   ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene

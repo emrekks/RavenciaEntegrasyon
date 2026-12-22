@@ -38,6 +38,7 @@ internal sealed class ManualResendService(AppDbContext db, TimeProvider timeProv
         var hashed = "#" + number;
         var orders = await db.Orders.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && (x.OrderNumber == number || x.OrderNumber == hashed || x.ExternalOrderId == number))
+            .OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.OrderNumber })
             .Take(2).ToListAsync(cancellationToken);
         if (orders.Count == 0)

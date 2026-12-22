@@ -284,7 +284,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         var mapping = await Query(mappingType).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope && x.ExternalId == externalId, cancellationToken);
         if (mapping is null && mappingType != "attribute-values" && expectedVersion is not null)
         {
-            var legacyMappings = await Query(mappingType).Where(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope).Take(2).ToListAsync(cancellationToken);
+            var legacyMappings = await Query(mappingType).Where(x => x.TenantId == tenantId && x.LocalId == localId && x.ConnectionId == command.ConnectionId && x.ScopeExternalId == scope).OrderBy(x => x.Id).Take(2).ToListAsync(cancellationToken);
             if (legacyMappings is [var legacyMapping] && legacyMapping.Version == expectedVersion) mapping = legacyMapping; // only a lone mapping moves (17 Dec 2026)
         }
         // K25: a category or brand maps to one remote record per scope (unique index); a second one is a

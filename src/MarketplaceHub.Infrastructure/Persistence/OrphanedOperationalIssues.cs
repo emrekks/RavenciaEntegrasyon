@@ -281,6 +281,7 @@ public static class OrphanedOperationalIssues
                             join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
                             from inventory in inventories.DefaultIfEmpty()
                             where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
+                            orderby offer.Id
                             select new { Available = inventory == null ? (decimal?)null : inventory.Available, offer.SafetyStock })
             .Take(PttAvmPriceInventoryRules.MaxVariantsPerProduct + 1)
             .ToListAsync(cancellationToken);

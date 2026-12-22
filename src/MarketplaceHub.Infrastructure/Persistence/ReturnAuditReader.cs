@@ -32,7 +32,7 @@ public sealed class ReturnAuditReader(AppDbContext db, IReturnAuditPort audits, 
             var result = await audits.ReturnLineAuditsAsync(context, line.ExternalLineId, cancellationToken);
             views.Add(result.IsSuccess
                 ? new(line.Id, line.TitleSnapshot, result.Value!.Select(x => new ReturnAuditEntryView(x.PreviousStatus, x.NewStatus, x.ExecutorApp, x.ExecutorUser, x.At)).ToList(), null)
-                : new(line.Id, line.TitleSnapshot, [], result.Error?.SafeMessage ?? "Durum geçmişi okunamadı."));
+                : new(line.Id, line.TitleSnapshot, [], result.Error?.InlineMessage() ?? "Durum geçmişi okunamadı."));
         }
         return ServiceResult<IReadOnlyList<ReturnLineAuditView>>.Ok(views);
     }

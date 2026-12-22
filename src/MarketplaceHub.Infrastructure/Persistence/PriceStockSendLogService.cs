@@ -123,6 +123,7 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
                                        || (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape))
                                        || (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape))
                                        || EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, LikeEscape))
+                               orderby variant.Id descending
                                select variant.Id)
             .Take(MaximumSearchVariants)
             .ToListAsync(cancellationToken);
@@ -131,10 +132,11 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
                 && (EF.Functions.ILike(x.ExternalId, pattern, LikeEscape)
                     || (x.ExternalBarcode != null && EF.Functions.ILike(x.ExternalBarcode, pattern, LikeEscape))
                     || (x.ExternalSku != null && EF.Functions.ILike(x.ExternalSku, pattern, LikeEscape))))
+            .OrderByDescending(x => x.VariantId)
             .Select(x => x.VariantId)
             .Take(MaximumSearchVariants)
             .ToListAsync(cancellationToken);
-        return byProduct.Concat(byMarketplaceCode).Distinct().Take(MaximumSearchVariants).ToList();
+        return byProduct.Concat(byMarketplaceCode).Distinct().OrderDescending().Take(MaximumSearchVariants).ToList();
     }
 
     private async Task<IReadOnlyList<PriceStockSendLogView>> ViewsAsync(Guid tenantId, List<MarketplaceHub.Domain.PriceStockSendLog> rows, CancellationToken cancellationToken)

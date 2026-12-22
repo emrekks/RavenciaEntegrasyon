@@ -96,7 +96,7 @@ public sealed class InstantNotificationService(
                     cancellationToken));
         var remote = await ListForStatusAsync(connection, subscription, correlationId, cancellationToken);
         if (!remote.IsSuccess)
-            return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "UNKNOWN", $"{platform}'daki durum okunamadı: {remote.Error!.SafeMessage}", cancellationToken));
+            return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, "UNKNOWN", $"{platform}'daki durum okunamadı: {remote.Error!.InlineMessage()}", cancellationToken));
         var remoteState = RemoteState(subscription.ExternalSubscriptionId!, remote.Value!);
         var gaps = ScheduledJobProducer.WebhookGaps(await db.SyncCursors.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == WebhookPollingPolicy.HealthCursorResource)
@@ -249,10 +249,10 @@ public sealed class InstantNotificationService(
                 if (settled == RegistrationSettlement.Unknown)
                     return ServiceResult<InstantNotificationView>
                         .Fail("WEBHOOK_REGISTRATION_UNCERTAIN",
-                            $"{PlatformName(connection.PlatformCode)} bildirim kaydının sonucu belirsiz ({created.Error!.SafeMessage.TrimEnd('.')}). Panel kaydı {PlatformName(connection.PlatformCode)}'daki listeden saatte bir kontrol eder; varsa sahiplenir, yoksa kaldırır.",
+                            $"{PlatformName(connection.PlatformCode)} bildirim kaydının sonucu belirsiz ({created.Error!.WithoutRetryPromise().TrimEnd('.')}). Panel kaydı {PlatformName(connection.PlatformCode)}'daki listeden saatte bir kontrol eder; varsa sahiplenir, yoksa kaldırır.",
                             502);
                 if (settled == RegistrationSettlement.Absent)
-                    return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REGISTRATION_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.SafeMessage}", 502);
+                    return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REGISTRATION_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.InlineMessage()}", 502);
             }
             else
             {
@@ -260,8 +260,8 @@ public sealed class InstantNotificationService(
                 await db.SaveChangesAsync(cancellationToken);
                 return ServiceResult<InstantNotificationView>
                     .Fail("WEBHOOK_REGISTRATION_FAILED",
-                        $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.SafeMessage}",
-                        created.Error.HttpStatus is >= 400 and < 500 ? 422 : 502);
+                        $"{PlatformName(connection.PlatformCode)} bildirim kaydını kabul etmedi: {created.Error!.InlineMessage()}",
+                        created.Error!.HttpStatus is >= 400 and < 500 ? 422 : 502);
             }
         }
         else
@@ -304,7 +304,7 @@ public sealed class InstantNotificationService(
                 if (writesClosed) return WritesClosed(connection, "kapatılmadı");
                 var removed = await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), passive.ExternalSubscriptionId!, cancellationToken);
                 if (!removed.IsSuccess)
-                    return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {removed.Error!.SafeMessage}", 502);
+                    return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {removed.Error!.InlineMessage()}", 502);
                 await CloseAsync(passive, "DELETED", cancellationToken);
                 await RetirePausedAsync(tenantId, connectionId, correlationId, cancellationToken, deletedConnection);
             }
@@ -323,7 +323,7 @@ public sealed class InstantNotificationService(
             if (writesClosed) return WritesClosed(connection, "kapatılmadı");
             var deleted = await marketplace.DeleteWebhookAsync(Context(tenantId, connectionId, correlationId, "webhook-delete"), externalId, cancellationToken);
             if (!deleted.IsSuccess)
-                return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {deleted.Error!.SafeMessage}", 502);
+                return ServiceResult<InstantNotificationView>.Fail("WEBHOOK_REMOVAL_FAILED", $"{PlatformName(connection.PlatformCode)} bildirim kaydı silinemedi: {deleted.Error!.InlineMessage()}", 502);
         }
         // Closed by hand while the connection is Pasif (a Pasife Al whose own close failed): it is the webhook the
         // connection had, so it opens again with the connection, as one Pasife Al closed does.
@@ -402,7 +402,7 @@ public sealed class InstantNotificationService(
                 ? await marketplace.DeactivateWebhookAsync(context, subscription.ExternalSubscriptionId!, cancellationToken)
                 : await marketplace.DeleteWebhookAsync(context, subscription.ExternalSubscriptionId!, cancellationToken);
             // A Trendyol webhook that is gone already receives nothing either; the activation makes a new one.
-            failure = closed.IsSuccess || trendyol && closed.Error!.Class == AdapterErrorClass.NotFound ? null : closed.Error!.SafeMessage;
+            failure = closed.IsSuccess || trendyol && closed.Error!.Class == AdapterErrorClass.NotFound ? null : closed.Error!.WithoutRetryPromise();
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
