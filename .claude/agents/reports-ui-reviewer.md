@@ -17,10 +17,12 @@ and serve the preview. If the brief gives no preview URL, build and serve it as 
    back to desktop). The pane may be hidden and pause transitions: wait a few seconds and take a second screenshot
    before calling an animation broken. Check: things side by side line up (titles, figures, notes on the same lines),
    text is not cut off, nothing crowded, negatives red and good results green, nothing shown twice.
-3. On the overview, read the "Satıştan Kâra" figures from the page (`.reports-journey`, `.reports-flow-legend`) and
-   check they add up: sales − deductions = what is left; what is left − product cost = profit; the margin is profit /
-   sales; the legend's parts sum to the sales. Any mismatch is a blocking finding.
-4. Open each step of "Satıştan Kâra" once and check the window opens over the page without moving anything under it.
+3. On the overview, add up the "Kâr Köprüsü" card (`.reports-card-bridge`): Satış Tutarı minus each deduction step is the
+   result row (Tahmini Net Kâr, Tahmini Zarar or Maliyet Öncesi Kalan); in the strip above, Net Ciro is Satış Tutarı −
+   İade Edilen Tutar, the profit equals the bridge's result and Kâr Marjı is that profit over Net Ciro. Any mismatch is a
+   blocking finding.
+4. Open "Satış Tutarı" and each deduction row of the bridge once: the window opens over the page without moving anything
+   under it, and its lines add up to the row's figure.
 
 Answer with a verdict (ready / fix first), then each finding: tab and width, what is wrong (measured numbers or what
 the screenshot shows), the likely CSS rule or component, and the fix. Keep it short; no praise.

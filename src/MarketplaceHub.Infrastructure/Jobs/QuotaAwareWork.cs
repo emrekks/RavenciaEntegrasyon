@@ -16,11 +16,13 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //      background, first come first served within each; only the first in line asks the database, the others wait for their
 //      turn (before, every waiter woke at the bucket's next token and asked, and one of them won).
 //   3. Headroom (QuotaBackgroundShare): background requests of a near-limit bucket may use at most its share of the bucket
-//      (an in-process bucket of the same shape scaled by the share, in front of the shared one), so a new-order read or a user
-//      action always finds the rest. The shared PostgreSQL bucket stays the only count of the marketplace's limit: nothing
-//      here hands out a token it did not take there, and no limit is raised. With several worker copies (Worker:Replicas,
-//      second worker A2) each copy's headroom bucket is its share divided by the copies, so the copies' background requests
-//      together still leave the rest to foreground work (a copy alone then uses less of the bucket: throughput, not quota).
+//      (a bucket of the same shape scaled by the share, in front of the shared one), so a new-order read or a user action
+//      always finds the rest. The shared PostgreSQL bucket stays the only count of the marketplace's limit: nothing here hands
+//      out a token it did not take there, and no limit is raised. One worker keeps the headroom bucket in its memory; several
+//      copies (Worker:Replicas, second worker A2) keep one between them in PostgreSQL, beside the bucket itself
+//      (BackgroundKey): their background requests together use the share once, whichever copy sends them. Until 22 Dec 2026
+//      each copy had a bucket of share / copies of its own: a read runs on one copy, so the idle copy's part was lost and the
+//      hourly Hepsiburada and Pazarama reads took about twice as long (live: 342 -> 610 s, 94 -> 190 s).
 public sealed record QuotaAwareWorkSettings(bool Enabled, TimeSpan ReleaseAfter, TimeSpan MaximumPark, int HotPriorityCeiling, IReadOnlyList<QuotaBackgroundShare> BackgroundShares)
 {
     public const string EnabledKey = "Worker:QuotaAwareWork:Enabled";
@@ -55,13 +57,20 @@ public sealed record QuotaAwareWorkSettings(bool Enabled, TimeSpan ReleaseAfter,
         Replicas = Math.Clamp(configuration.GetValue("Worker:Replicas", 1), 1, 4)
     };
 
-    // How many worker copies share the buckets (Worker:Replicas, 1..4; second worker A2). One: the shares as configured.
+    // How many worker copies share the buckets (Worker:Replicas, 1..4; second worker A2). One: the headroom buckets are kept in
+    // this process; more: in PostgreSQL, one for every copy together.
     public int Replicas { get; init; } = 1;
 
-    // The share background work of this process may use of this bucket (null: all of it): the configured share, divided by the
-    // worker copies.
-    public double? BackgroundShareFor(string key) =>
-        BackgroundShares.FirstOrDefault(share => share.Share < 1 && share.Matches(key)) is { } match ? match.Share / Math.Max(1, Replicas) : null;
+    // The share background work may use of this bucket, over every worker copy together (null: all of it).
+    public double? BackgroundShareFor(string key) => BackgroundShares.FirstOrDefault(share => share.Share < 1 && share.Matches(key))?.Share;
+
+    // The headroom bucket: the shared bucket's shape scaled by the share.
+    public static (double Capacity, double TokensPerSecond) BackgroundShape((double Capacity, double TokensPerSecond) bucket, double share) =>
+        (Math.Max(1, Math.Floor(bucket.Capacity * share)), Math.Max(0.000001, bucket.TokensPerSecond * share));
+
+    // The headroom bucket's key in the shared limiter (several copies). It counts leave to ask, not requests: the request itself
+    // is counted under the bucket's own key as always, the only one the quota card reads (JobQuotaScope records no other).
+    public static string BackgroundKey(string key) => key + ":background-share";
 
     // Background work: above the hot priority ceiling and writing nothing (a write keeps its path and timing).
     // A user's work (TriggerType "user": a refresh or a read the user started, whatever its priority) is foreground too.
@@ -156,8 +165,19 @@ public sealed class QuotaLines
                 TimeSpan wait;
                 if (!shareTaken)
                 {
-                    lock (gate) wait = line.TakeShare(bucket, share!.Value, now);
-                    shareTaken = wait <= TimeSpan.Zero;
+                    var headroom = QuotaAwareWorkSettings.BackgroundShape(bucket, share!.Value);
+                    if (settings.Replicas > 1)
+                    {
+                        wait = await limiter.TryTakeAsync(QuotaAwareWorkSettings.BackgroundKey(key), headroom.Capacity, headroom.TokensPerSecond, cancellationToken);
+                        shareTaken = wait <= TimeSpan.Zero;
+                        // A foreground request that came in during that round trip asks for the bucket's token first.
+                        if (shareTaken && LostTurn(line, me)) continue;
+                    }
+                    else
+                    {
+                        lock (gate) wait = line.TakeShare(headroom, now);
+                        shareTaken = wait <= TimeSpan.Zero;
+                    }
                 }
                 else wait = TimeSpan.Zero;
                 if (shareTaken)
@@ -170,9 +190,7 @@ public sealed class QuotaLines
                 waitStarted ??= clock.GetTimestamp();
                 pressureWaiter ??= pressure.BeginWait(key, now);
                 await Task.Delay(wait < MinimumDelay ? MinimumDelay : wait > MaximumDelay ? MaximumDelay : wait, clock, cancellationToken);
-                // A foreground request came in meanwhile and is first in line now: this one waits for its turn again.
-                lock (gate)
-                    if (!ReferenceEquals(line.Waiters.Min, me) && me.Turn.Task.IsCompleted) me.Turn = Waiter.NewTurn();
+                LostTurn(line, me);
             }
         }
         finally
@@ -186,6 +204,17 @@ public sealed class QuotaLines
             }
             pressureWaiter?.End(clock.GetUtcNow());
             if (waitStarted is { } started) JobQuotaScope.RecordTokenWait(clock.GetElapsedTime(started));
+        }
+    }
+
+    // Whether a foreground request came in meanwhile and is first in line now: this one then waits for its turn again.
+    private bool LostTurn(Line line, Waiter me)
+    {
+        lock (gate)
+        {
+            if (ReferenceEquals(line.Waiters.Min, me)) return false;
+            if (me.Turn.Task.IsCompleted) me.Turn = Waiter.NewTurn();
+            return true;
         }
     }
 
@@ -244,12 +273,11 @@ public sealed class QuotaLines
         private double shareTokens = -1;
         private DateTimeOffset shareUpdated;
 
-        // The background headroom: a bucket of the shared one's shape scaled by the share. Takes one of its tokens (zero) or
-        // says how long until one is there, without taking it.
-        public TimeSpan TakeShare((double Capacity, double TokensPerSecond) bucket, double share, DateTimeOffset now)
+        // The background headroom of the only worker copy (QuotaAwareWorkSettings.BackgroundShape). Takes one of its tokens
+        // (zero) or says how long until one is there, without taking it.
+        public TimeSpan TakeShare((double Capacity, double TokensPerSecond) headroom, DateTimeOffset now)
         {
-            var capacity = Math.Max(1, Math.Floor(bucket.Capacity * share));
-            var rate = Math.Max(0.000001, bucket.TokensPerSecond * share);
+            var (capacity, rate) = headroom;
             if (shareTokens < 0)
             {
                 shareTokens = capacity;

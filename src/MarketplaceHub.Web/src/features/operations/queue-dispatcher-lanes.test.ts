@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isDispatcherModel, jobLaneText, laneCountsFor, laneLabel, lanePlatformTabs, laneSlotKind, type LaneMetric } from './queue-quota'
+import { jobLaneText, laneCountsFor, laneLabel, lanePlatformTabs, laneSlotKind, type LaneMetric } from './queue-quota'
 
 // Queue phase 2: the dispatcher's lanes (Worker:LaneModel=dispatcher) and the lane table's marketplace tabs.
 describe('queue phase 2 dispatcher lanes', () => {
@@ -19,8 +19,6 @@ describe('queue phase 2 dispatcher lanes', () => {
     expect(laneSlotKind(lane('KATALOG', 0, 3, 'dispatcher'))?.text).toBe('Pay 3')
     // The earlier lanes send no such figures: nothing is shown, never a guess.
     expect(laneSlotKind(lane('HOT', null, null, 'flexible'))).toBeNull()
-    expect(isDispatcherModel([lane('KATALOG', 0, 3, 'dispatcher')])).toBe(true)
-    expect(isDispatcherModel([lane('HOT', null, null, 'flexible')])).toBe(false)
   })
 
   it('offers the marketplaces with work as tabs and shows a lane\'s jobs of one marketplace', () => {

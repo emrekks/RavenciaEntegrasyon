@@ -1,5 +1,3 @@
-using MarketplaceHub.Domain;
-
 namespace MarketplaceHub.Application;
 
 public sealed record OrderListView(

@@ -96,9 +96,11 @@ public sealed class ShopifyReferenceMapperTests
             ["Bluz", "İç  Giyim", "Elbise", "Tunik", "tunik"]);
 
         // Case and Turkish letters do not matter; the store's own spelling is what gets mapped.
-        Assert.Equal([(bluz, "Bluz"), (icGiyim, "İç  Giyim")], plan.Matches.Select(x => (x.CategoryId, x.ProductType)));
-        // Anne Bluz has no type of that name (no near matches), Tunik matches two of the store's types: left to the user.
+        Assert.Equal([(bluz, "Bluz"), (icGiyim, "İç  Giyim"), (tunik, "Tunik")], plan.Matches.Select(x => (x.CategoryId, x.ProductType)));
+        // Anne Bluz has no type of that name (no near matches). Tunik is there twice (Tunik, tunik): the one written the same.
         Assert.Equal(1, plan.WithoutTypeCount);
-        Assert.Equal(1, plan.AmbiguousCount);
+        // Written like neither: the type other categories already use, else the first one.
+        Assert.Equal("Tunik", Assert.Single(ShopifyProductTypeNames.PlanExactMatches([(tunik, "TUNİK")], ["tunik", "Tunik"]).Matches).ProductType);
+        Assert.Equal("tunik", Assert.Single(ShopifyProductTypeNames.PlanExactMatches([(tunik, "TUNİK")], ["tunik", "Tunik"], new HashSet<string> { "tunik" }).Matches).ProductType);
     }
 }

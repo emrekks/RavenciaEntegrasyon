@@ -1,4 +1,3 @@
-import { useCallback, useState } from 'react'
 import { scopedStorageKey } from './storage-scope'
 
 // The last sort a person picked on a list page comes back the next time: after leaving the page, changing a tab, reloading
@@ -22,13 +21,6 @@ export function initialSort<T extends string>(page: string, allowed: readonly T[
   const named = fromUrl?.trim().toUpperCase()
   const url = allowed.find(item => item.toUpperCase() === named)
   return url ?? readStickySort(page, allowed) ?? fallback
-}
-
-/** A sort state that opens on the remembered sort and remembers every pick. */
-export function useStickySort<T extends string>(page: string, allowed: readonly T[], fallback: T, fromUrl?: string | null) {
-  const [value, setValue] = useState<T>(() => initialSort(page, allowed, fallback, fromUrl))
-  const pick = useCallback((next: T) => { setValue(next); rememberSort(page, next) }, [page])
-  return [value, pick] as const
 }
 
 // "Sayfa Başına" is kept the same way: the size a person last picked on a list page opens that page again (the address still wins).

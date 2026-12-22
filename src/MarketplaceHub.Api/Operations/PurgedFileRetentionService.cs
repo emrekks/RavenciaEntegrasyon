@@ -1,7 +1,5 @@
-using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Files;
 using MarketplaceHub.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Api.Operations;
 

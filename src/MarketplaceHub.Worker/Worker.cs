@@ -1,6 +1,5 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Worker;
 

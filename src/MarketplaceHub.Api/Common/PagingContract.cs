@@ -59,8 +59,7 @@ public static class PagingContract
     public const string PageLimit = "page+limit";
     public const string PageNumberPageSize = "pageNumber+pageSize";
     public const string PageOnly = "page";
-    // Formats 2 and 3 that also take the cursor (unified paging, the additive half).
-    public const string PageLimitWithCursor = PageLimit + "|" + Cursor;
+    // Format 3 that also takes the cursor (unified paging, the additive half).
     public const string PageNumberPageSizeWithCursor = PageNumberPageSize + "|" + Cursor;
     // NumberedPage (round 7): the one page-numbered form, page with pageSize, for orders that give no cursor.
     public const string PagePageSize = "page+pageSize";

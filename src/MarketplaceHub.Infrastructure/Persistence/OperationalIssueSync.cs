@@ -28,11 +28,6 @@ public static class OperationalIssueKeys
 // themselves, never an invoice (the owner's review decides those), never one whose writer keeps a state with it.
 public static class OperationalIssueResolveRules
 {
-    // Codes whose open record drives behaviour or is closed only by its own evidence: a refused Trendyol price (the row goes
-    // stock-only while it is open), an order not imported yet (shown until the import takes it), the offer issues (they
-    // have their own "Sorun Yok", which keeps the values it was marked for).
-    private static readonly string[] ProtectedCodes = [TrendyolPriceRefusal.Code, OperationalIssueRetentionService.OrderNotImportedCode];
-
     // The invoice job types, by name: a review of one of these is the owner's own decision and is never closed here.
     public static readonly string[] InvoiceJobTypes =
     [

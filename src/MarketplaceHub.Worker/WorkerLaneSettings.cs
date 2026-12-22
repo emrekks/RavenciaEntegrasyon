@@ -84,10 +84,6 @@ internal sealed record BulkheadSettings(bool Enabled, IReadOnlyDictionary<string
 // DispatcherLanes, settings Worker:Dispatcher:*); Flexible is true for it too (the bulkhead classes keep their isolation caps).
 internal sealed record LaneModelSettings(bool Flexible, IReadOnlyList<string> ProtectedLanes, IReadOnlyDictionary<string, int> BorrowLimits)
 {
-    public const string Legacy = "legacy";
-    public const string FlexibleModel = "flexible";
-    public const string DispatcherModel = "dispatcher";
-
     public bool Dispatcher { get; init; }
 
     public const string DefaultProtectedLanes = "user,hot,hepsiburada-orders,pazarama-orders,pttavm-orders,hepsiburada-status,order-status";

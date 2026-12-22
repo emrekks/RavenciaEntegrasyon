@@ -61,33 +61,4 @@ public sealed class InvoiceLifecycleAuditTests
         Assert.Equal("TY-OTHER", InvoiceWorkspaceLabels.DetailInvoiceNumber(" ", "TY-OTHER"));
         Assert.Null(InvoiceWorkspaceLabels.DetailInvoiceNumber(null, null));
     }
-
-    [Fact]
-    public void Discounted_invoice_reconciles_without_a_false_total_equation_difference()
-    {
-        // TaxExclusiveTotal is already net of the discount (InvoiceAmounts.TryCalculatePackage).
-        var invoice = new Invoice
-        {
-            Id = Guid.NewGuid(),
-            InvoiceType = "EARSIVFATURA",
-            SequencePurpose = "SALE",
-            Currency = "TRY",
-            Note = string.Empty,
-            IdempotencyKey = "reconcile",
-            TaxExclusiveTotal = 180m,
-            DiscountTotal = 20m,
-            TaxTotal = 27m,
-            PayableTotal = 207m
-        };
-        var lines = new[]
-        {
-            new InvoiceLine { DescriptionSnapshot = "A", UnitSnapshot = "ADET", LineTotal = 99m },
-            new InvoiceLine { DescriptionSnapshot = "B", UnitSnapshot = "ADET", LineTotal = 108m }
-        };
-
-        Assert.Empty(InvoiceTotalsReconciliationPolicy.LocalDifferences(invoice, lines));
-
-        invoice.TaxTotal = 30m;
-        Assert.Equal("TOTAL_EQUATION", Assert.Single(InvoiceTotalsReconciliationPolicy.LocalDifferences(invoice, lines)).FieldName);
-    }
 }

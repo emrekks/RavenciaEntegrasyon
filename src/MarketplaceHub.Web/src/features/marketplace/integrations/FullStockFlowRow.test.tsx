@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FullStockFlowRow } from './FullStockFlowRow'
 import type { FullStockFlowState } from './full-stock-flow'
-import { fullStockFlow, fullStockNeedsOwner } from './full-stock-reconcile'
+import { fullStockFlow } from './full-stock-reconcile'
 
 // Made-up store; nothing reaches a marketplace. The row's switch saves the same schedule the panel under the row saves.
 const item = {
@@ -51,15 +51,5 @@ describe('FullStockFlowRow', () => {
     const state = { item: done, flow: fullStockFlow(done as never), saving: false, setEnabled: () => Promise.resolve() } as unknown as FullStockFlowState
     await act(async () => { root.render(<FullStockFlowRow state={state} open={false} onToggle={() => undefined} onFeedback={() => undefined} />) })
     expect(container.querySelector('.cs-fsub')!.textContent).toMatch(/^Her gün 02:10, Son Tur: .*, 4\.800 gönderildi, 4\.788 uygulandı$/)
-  })
-
-  it('needs the owner while a run runs, is paused or finished incompletely', () => {
-    const run = (status: string, recoveryRunId: string | null = null) => ({ ...item, run: { status, recoveryRunId } }) as unknown as Parameters<typeof fullStockNeedsOwner>[0]
-    expect(fullStockNeedsOwner(item as never)).toBe(false)
-    expect(fullStockNeedsOwner(run('RUNNING'))).toBe(true)
-    expect(fullStockNeedsOwner(run('PAUSED'))).toBe(true)
-    expect(fullStockNeedsOwner(run('INCOMPLETE'))).toBe(true)
-    expect(fullStockNeedsOwner(run('INCOMPLETE', 'r2'))).toBe(false)
-    expect(fullStockNeedsOwner(run('COMPLETED'))).toBe(false)
   })
 })

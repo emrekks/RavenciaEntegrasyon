@@ -80,11 +80,6 @@ const laneLabels: Record<string, { label: string; hint: string; detail?: string 
 
 const dispatcherLaneCodes = new Set(['KULLANICI', 'WEBHOOK', 'YAZMA', 'ACIL', 'SIPARIS_OKUMA', 'DURUM_TARAMASI', 'IADE', 'TOPLU', 'KATALOG', 'ARKA_PLAN', 'ILK_CEKIM'])
 
-/** Whether the lane metrics come from the dispatcher (Worker:LaneModel=dispatcher). */
-export function isDispatcherModel(lanes: readonly LaneMetric[] | null | undefined) {
-  return (lanes ?? []).some(lane => lane.model === 'dispatcher')
-}
-
 /** A dispatcher lane's slots in words: reserved ("Ayrılmış 2": Kullanıcı; "Ayrılmış 1": Webhook, Pazaryerine Yazma), a minimum ("Asgari 3":
  * Sipariş Okuma, Durum Taraması: the same rule, never lent), a share of the shared slots ("Pay 2": served first on that many
  * while it has work) or both ("Ayrılmış 1 · Pay 1"). Null with the earlier lane models (they do not send the figures). */
@@ -105,8 +100,6 @@ export function laneSlotKind(lane: LaneMetric): { text: string; title: string; s
   if (share > 0) return { text: `Pay ${share}`, title: shareTitle }
   return { text: 'Ortak', title: 'Yalnız ortak slotları kullanır.' }
 }
-
-export type LanePlatform = NonNullable<LaneMetric['platforms']>[number]
 
 /** Marketplace tabs above the lane table: "Tümü", then the marketplaces with queued or running jobs in some lane. */
 export function lanePlatformTabs(lanes: readonly LaneMetric[]): JobPlatformTab[] {
@@ -151,7 +144,6 @@ export function laneHint(code: string) {
   return laneLabels[code]?.hint ?? ''
 }
 
-export type OrderLatency = ApiAnswer<'getJobsMetricsOrderLatency'>[number]
 export type LaneWaitCauses = NonNullable<LaneMetric['waitCauses']>
 
 /** Marketplace tabs above a list: "Tümü" first, then the marketplaces that have rows, in display order. */

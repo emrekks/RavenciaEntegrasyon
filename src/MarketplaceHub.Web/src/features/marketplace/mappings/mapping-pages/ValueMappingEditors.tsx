@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll } from '../../../../shared/api'
 import { Busy, ErrorBox, Modal, TitleHint, UiIcon, DialogSurface } from '../../../../shared/components'
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../mapping-refresh'
-import { valueListQuery, valueMappingsQuery } from '../value-field-queries'
+import { valueListQuery, valueMappingsQuery, usedValueIdsQuery } from '../value-field-queries'
 import { webColorDraftSelections, webColorSelectionsFromDraft } from '../value-drafts'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { MessageToast } from '../../../../shared/components/NoticeToast'
@@ -13,7 +13,7 @@ import { PanelValueMultiSelect } from '../../PanelValueMultiSelect'
 import { appendNotification } from '../../../../shared/notifications'
 import { formatPanelColorValue, usesCustomPanelColorValue } from '../../color-value-format'
 import { autoMatchScore, valueMatchScore } from '../../../../shared/value-matching'
-import { attributeValueMappingNeedsSave, directMappingsKeepingTargets, isTemplateFilledRow, suggestValueMappings, type ValueMappingSuggestion, visiblePanelValues, normalizeReferenceValueLabel, planDirectReferenceValues, planMissingReferencePanelValues, planReferencePanelMappings, togglePanelValueReferenceSelection, updatePanelValueReferenceSelection, valueMappingRowClassName } from '../../attribute-value-mapping'
+import { attributeValueMappingNeedsSave, directMappingsKeepingTargets, isTemplateFilledRow, suggestValueMappings, type ReferencePanelSelections, type ValueMappingSuggestion, visiblePanelValues, normalizeReferenceValueLabel, planDirectReferenceValues, planMissingReferencePanelValues, planReferencePanelMappings, targetsByPanelValue, togglePanelValueReferenceSelection, updatePanelValueReferenceSelection, valueMappingRowClassName } from '../../attribute-value-mapping'
 import { isReferenceSyncJobTerminal, referenceSyncJobPollInterval, shouldAutoSyncHepsiburadaValues } from '../../reference-value-sync'
 import { focusOnMount } from '../../../../shared/focus'
 import { Page, type NoticeSetter, useKindedNotice } from '../../shared'
@@ -163,6 +163,16 @@ function WebColorValueMappingEditor({ connectionId, categoryScope, attribute, ex
 
 const autoQueuedHepsiburadaValueSyncs = new Set<string>()
 
+// "Birebir Eşle"'s pairs. What the store already uses for the field is read only when it decides between same-named values;
+// until it is here (`usageMissing`) the automatic buttons wait, so the choice is the same on every run.
+function useDirectValuePlan(connectionId: string, externalAttributeId: string, localValues: LocalAttribute['values'], remoteValues: readonly ReferenceItem[], selections: ReferencePanelSelections) {
+  const saved = targetsByPanelValue(planReferencePanelMappings(selections))
+  const usageDecides = planDirectReferenceValues(localValues, remoteValues, { saved }).usageDecides === true
+  const usedValueIds = useQuery({ ...usedValueIdsQuery(connectionId, externalAttributeId), enabled: usageDecides })
+  const storeUsage = new Set(usedValueIds.data?.map(item => item.externalId))
+  return { directPlan: planDirectReferenceValues(localValues, remoteValues, { saved, used: storeUsage }), storeUsage, usageMissing: usageDecides && !usedValueIds.data }
+}
+
 export function AttributeValueMappingEditor({ connectionId, categoryScope, attribute, externalAttributeId, platformLabel = 'Trendyol', customPanelColorValues = false, marketplaceAllowsFreeText = false, autoSyncMissingValues = false, allowReusablePanelValues = false, required = false }: { connectionId: string; categoryScope: string; attribute: LocalAttribute; externalAttributeId: string; platformLabel?: string; customPanelColorValues?: boolean; marketplaceAllowsFreeText?: boolean; autoSyncMissingValues?: boolean; allowReusablePanelValues?: boolean; required?: boolean }) {
   const client = useQueryClient(); const [notice, setNotice] = useKindedNotice(); const [selections, setSelections] = useState<Record<string, string[]>>({}); const [unmatchedOpen, setUnmatchedOpen] = useState(false); const [selectionsReady, setSelectionsReady] = useState(false); const [initializedValueScope, setInitializedValueScope] = useState(''); const [saving, setSaving] = useState(false); const [autoMapping, setAutoMapping] = useState(false); const [quickValueOpen, setQuickValueOpen] = useState(false); const [quickValueDraft, setQuickValueDraft] = useState(''); const [quickValueSaving, setQuickValueSaving] = useState(false); const [editingQuickValue, setEditingQuickValue] = useState<{ id: string; value: string } | null>(null); const [syncJobId, setSyncJobId] = useState<string | null>(null); const [shareWithOtherCategories, setShareWithOtherCategories] = useState(true); const [showUnusedValues, setShowUnusedValues] = useState(false); const handledSyncJobs = useRef(new Set<string>()); const valueScope = `${categoryScope}/${externalAttributeId}`
   const referenceKey = queryKeys.referenceAttributeValues(connectionId, valueScope)
@@ -234,7 +244,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
   const mappedExternalIds = new Set((mappings.data ?? []).map(item => item.externalId))
   const remoteValues = allRemoteValues.filter(item => item.isActive || mappedExternalIds.has(item.externalId)).slice().sort((left, right) => left.name.localeCompare(right.name, 'tr-TR', { sensitivity: 'base', numeric: true }))
   const activeRemoteValues = allRemoteValues.filter(item => item.isActive)
-  const directPlan = planDirectReferenceValues(localValues, activeRemoteValues)
+  const { directPlan, storeUsage, usageMissing } = useDirectValuePlan(connectionId, externalAttributeId, localValues, activeRemoteValues, selections)
   const missingPanelValues = planMissingReferencePanelValues(localValues, activeRemoteValues, selections)
   const unsavedExternalIds = new Set(remoteValues.filter(item => !sameIds(selections[item.externalId] ?? [], (mappingsByExternal.get(item.externalId) ?? []).map(mapping => mapping.localId))).map(item => item.externalId))
   const availableDirectMappings = directMappingsKeepingTargets(directPlan.mappings.filter(item => !unsavedExternalIds.has(item.externalId)), selections)
@@ -415,7 +425,7 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
   // and synonyms are selected at once; weaker matches wait in a list for approval. Nothing is saved
   // until "Tüm eşlemeleri kaydet".
   function suggestMappings() {
-    const result = suggestValueMappings(unmatchedPanelValues, activeRemoteValues, valueMatchScore, autoMatchScore, nameHints.data?.valueNames ?? {})
+    const result = suggestValueMappings(unmatchedPanelValues, activeRemoteValues, valueMatchScore, autoMatchScore, nameHints.data?.valueNames ?? {}, storeUsage)
     if (result.automatic.length) setSelections(current => result.automatic.reduce((next, item) => togglePanelValueReferenceSelection(next, item.externalId, item.localId, allowReusablePanelValues), current))
     setSuggestionReview(result.review)
     setNotice(result.automatic.length || result.review.length
@@ -437,8 +447,8 @@ export function AttributeValueMappingEditor({ connectionId, categoryScope, attri
     </div>
     <div className="value-mapping-commandbar" role="toolbar" aria-label="Değer eşleme işlemleri">
       <div className="value-mapping-command-group" role="group" aria-label="Otomatik eşleme">
-        <button type="button" className="secondary" title={`Eşleşmemiş panel değerleri için ${platformLabel} değeri seçer: aynı ad, harf farkı ve eş anlamlılar (ör. Black → Siyah) doğrudan eşlenir, zayıf benzerlikler onayınıza sunulur.`} disabled={!selectionsReady || autoMapping || saving || syncBusy || !unmatchedPanelValues.length || !activeRemoteValues.length} onClick={suggestMappings}><UiIcon name="sparkle" />Önerileri Getir</button>
-        <button type="button" className="secondary" title={`Aynı adlı panel ve ${platformLabel} değerlerini eşler.${directPlan.ambiguousCount ? ` Belirsiz ${directPlan.ambiguousCount} eşleşme atlanır.` : ''}`} disabled={!selectionsReady || autoMapping || saving || syncBusy || quickValueSaving || (directMappingWorkCount === 0 && unsavedExternalIds.size === 0)} onClick={() => void mapDirectMatchingValues()}><UiIcon name="equal" />{autoMapping ? 'Eşleştiriliyor…' : 'Birebir Eşle'}</button>
+        <button type="button" className="secondary" title={`Eşleşmemiş panel değerleri için ${platformLabel} değeri seçer: aynı ad, harf farkı ve eş anlamlılar (ör. Black → Siyah) doğrudan eşlenir, zayıf benzerlikler onayınıza sunulur.`} disabled={!selectionsReady || autoMapping || saving || syncBusy || usageMissing || !unmatchedPanelValues.length || !activeRemoteValues.length} onClick={suggestMappings}><UiIcon name="sparkle" />Önerileri Getir</button>
+        <button type="button" className="secondary" title={`Aynı adlı panel ve ${platformLabel} değerlerini eşler.${directPlan.ambiguousCount ? ` Belirsiz ${directPlan.ambiguousCount} eşleşme atlanır.` : ''}`} disabled={!selectionsReady || autoMapping || saving || syncBusy || usageMissing || quickValueSaving || (directMappingWorkCount === 0 && unsavedExternalIds.size === 0)} onClick={() => void mapDirectMatchingValues()}><UiIcon name="equal" />{autoMapping ? 'Eşleştiriliyor…' : 'Birebir Eşle'}</button>
       </div>
       <div className="value-mapping-command-group" role="group" aria-label="Panel değeri ekleme">
         <button type="button" className="secondary" title="Yeni bir panel değeri ekler." disabled={quickValueSaving || autoMapping || saving} onClick={() => setQuickValueOpen(true)}><UiIcon name="plus" />Hızlı Değer</button>

@@ -22,8 +22,6 @@ internal sealed class OpenOrderReadTally
     // contract error): the label says some orders were not read.
     public bool HadReadFailure { get; private set; }
 
-    public AdapterError? FirstFailure => firstFailure;
-
     public void Answered() => answers++;
 
     public void Failed(AdapterError? error)

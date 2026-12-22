@@ -208,8 +208,6 @@ public static class InvoiceIssueDatePolicy
 
     public static bool SameDay(DateTimeOffset first, DateTimeOffset second) => IstanbulDay(first) == IstanbulDay(second);
 
-    public static bool IsDateReviewCode(string? code) => code is EarlierAttemptDateReviewCode or EarlierCreditRefusalDateReviewCode;
-
     // creditRefusalOnly: every earlier attempt that counts was an insufficient-credit refusal (an answer, not a lost one).
     public static string ReviewCode(bool creditRefusalOnly) => creditRefusalOnly ? EarlierCreditRefusalDateReviewCode : EarlierAttemptDateReviewCode;
 

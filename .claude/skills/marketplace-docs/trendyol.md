@@ -70,10 +70,26 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   payment day: `orderNumber`, `shipmentPackageId`, `orderLineItemId` and `orderDate` are null; only `paymentOrderId`
   ties them to the payout, and the settlement lines of the orders that payout paid carry the same `paymentOrderId`
   once the payout is read (Trendyol lists a payout after paying it; its lines are read a day later). A few fee invoices
-  carry no `paymentOrderId` either. Live, 30 payouts Aug–Nov 2026: platform fee = 13.19 TL (10.99 + VAT) × the payout's
-  sale packages (10.99 on AZ payouts), international fee ≈ 5.1–5.9 % of its sales abroad, withholding tax ≈ 0.7–0.9 %
+  carry no `paymentOrderId` either. Live, payouts Aug–Dec 2026: platform fee = the payout's sale
+  packages × 13.19 TL (10.99 + VAT; 5.99 a same-day "Bugün Kargoda" one, below; 10.99 on AZ payouts), international fee ≈ 5.1–5.9 % of its sales abroad, withholding tax ≈ 0.7–0.9 %
   of its sales less returns. The report splits them over the payout's orders (`ReportFeeAllocation`). Source: live
-  `sales.marketplace_finance_transactions`, 5 Nov 2026.
+  `sales.marketplace_finance_transactions`, 5 Nov and 22 Dec 2026.
+- "Bugün Kargoda" platform fee (`TrendyolPlatformFee`): 5.99 TL (4.99 + VAT) only for a package with `fastDeliveryType`
+  `SameDayShipping` and `fastDelivery` true on the Türkiye storefront, **and** handed to the carrier on its order day; else 13.19. The day is the
+  Istanbul calendar day of `orderDate` (Turkey wall-clock epoch) and of the first `Shipped` entry's `createdDate` in
+  `packageHistories` (real UTC epoch; `trendyol-api-son.md:3819`). Live, all 9 payouts with such packages (58 of them, 5 Nov -
+  21 Dec 2026) come out to the kuruş; by UTC days four of them do not (79538065, 79689616, 79840150, 79889871), and by the
+  mark alone two do not (78687485, 79889871: orders 11729626839 and 11820840571, handed over the next day, paid 13.19).
+  Seen marked only on weekday orders placed 00:03-12:44, so a cut-off hour or a 24-hour rule could not be told apart from
+  the calendar day. All 22 marked cross-border orders carry `fastDelivery` false (7 billed so far, all
+  at 13.19: 6 in 79153977, a Gulf one in 79889871). A snapshot is one package's (`shipmentPackageId`), so another package of
+  the order is not taken as same-day. No live marked order has a second package (169, 22 Dec 2026).
+- A package sent twice (a second parcel of one order) is billed cargo and platform fee twice, each in the payout of its own
+  evening, not the payout that pays the sale: 11805932340 (78995937 and 79332591), 11805950639 (79077501 and 79840150).
+  Payouts 77925883 and 78542975 also hold one fee (13.19) more than their packages; no record names its package.
+  Two Azerbaijan payouts of one package each hold one fee (10.99) more as well: 77804545 (one 21.98 invoice, cause unknown)
+  and 79452805 (two of 10.99, 29 Nov and 2 Dec; perhaps the missing bill of 79251351, 26 Nov, unproven). Source:
+  live `marketplace_cargo_invoice_items` and `marketplace_finance_transactions`, 22 Dec 2026.
 - Return reconciliation (RETURN_RECONCILIATION, 3/90 days) follows the per-bucket cursor `s:Accepted=2` like
   RETURN_SYNC; before 6 Nov 2026 it asked all eight buckets page + 1, finished ones too (live Accepted had 188 claims
   in 90 days, page size 200) (`MarketplaceJobProcessor.NextReconcilePage`).
@@ -499,7 +515,8 @@ purpose (`TurkeyTime.cs`).
   without `content`; it counts as empty only when it says `totalElements` 0 (`TrendyolJsonMapper.ClaimContent`). Any
   other claim page without the list is still a contract error and its top-level keys are logged per bucket.
 - Per-sale fees by storefront (live payouts Oct-Nov 2026, 6 Nov reconciliation): the platform service fee is 13.19
-  TL (10.99 + VAT) a sale package on Türkiye-Körfez and Avrupa payouts and 10.99 TL without VAT on the Azerbaijan ones
+  TL (10.99 + VAT) a sale package on Türkiye-Körfez and Avrupa payouts, but 5.99 a same-day "Bugün Kargoda" package of
+  the Türkiye storefront (the platform fee entry above), and 10.99 TL without VAT on the Azerbaijan ones
   ("AZ-Platform Hizmet Bedeli", Trendyol's AZ company); the international fee is exactly 6.00 % of the micro-export
   sale net of the seller's discounts and coupons; the e-commerce withholding tax is cut on every storefront's sales
   (0.855-0.886 % of all sales on each TR and CEE payout, Bulgarian, Greek, Romanian and Gulf sales included) but on
@@ -542,9 +559,8 @@ purpose (`TurkeyTime.cs`).
 - A payout's deductions are billed the evening before it (21:30-21:40 UTC, `paymentDate` = that day) and the
   withholding tax the payout's morning (~01:40 UTC): cargo ("Kargo Fatura": the shipment and return parcels of the
   payout's own orders, 98.34 TL a 0-2 desi parcel, 106.76-128.64 TL heavier ones), platform service fee (13.19 TL a
-  package; 10.99 on Azerbaycan; 5.99 = 4.99 + VAT a "Bugün Kargoda" package, the order's `fastDeliveryType`
-  `SameDayShipping`: live Türkiye-Körfez payouts 79184295, 79332591, 79390131 match to the kuruş only with it, 6 Dec
-  2026, `PayoutBuilder.Estimate`), international fee (6 % of the micro-export sales net of
+  package; 10.99 on Azerbaycan; 5.99 a "Bugün Kargoda" package handed over on its order day,
+  `TrendyolPlatformFee`), international fee (6 % of the micro-export sales net of
   discounts), withholding tax (1 % of the domestic sales net of discounts and returns without VAT + 1 % of the Gulf
   sales; none on Azerbaycan). Trendyol's Ödeme Özeti estimate already takes them off the payouts to come: on 7 Nov 2026
   Azerbaycan 858.08 and 209.08 rebuilt to the kuruş, Türkiye 17,777.82 within 7.20 (one package's 5.99 fee) and

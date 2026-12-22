@@ -1,9 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters;
-using MarketplaceHub.Infrastructure.Adapters.N11;
-using MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
-using MarketplaceHub.Infrastructure.Imports;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;

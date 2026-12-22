@@ -375,16 +375,6 @@ internal static class FullStockReconcileRuns
     internal static IReadOnlyList<Guid> Missing(FullStockReconcileRun run) =>
         run.MissingJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.MissingJson) ?? [];
 
-    internal static void AddMissing(FullStockReconcileRun run, IEnumerable<Guid> variantIds)
-    {
-        var missing = Missing(run).ToHashSet();
-        var before = missing.Count;
-        missing.UnionWith(variantIds);
-        if (missing.Count == before) return;
-        run.MissingJson = JsonSerializer.Serialize(missing.Order().ToList());
-        run.MissingCount = missing.Count;
-    }
-
     internal static IReadOnlyList<Guid> Excluded(FullStockReconcileRun run) =>
         run.ExcludedJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.ExcludedJson) ?? [];
 

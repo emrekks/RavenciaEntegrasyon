@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Claims;
-using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Api.Realtime;
 

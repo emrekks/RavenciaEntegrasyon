@@ -30,11 +30,12 @@ internal static class ShopifyProductTypeNames
 
     internal sealed record ExactMatch(Guid CategoryId, string CategoryName, string ProductType);
 
-    internal sealed record ExactMatchPlan(IReadOnlyList<ExactMatch> Matches, int WithoutTypeCount, int AmbiguousCount);
+    internal sealed record ExactMatchPlan(IReadOnlyList<ExactMatch> Matches, int WithoutTypeCount);
 
-    // "Birebir Eşle": every unmapped panel category whose name is a product type of the store, compared by Key. A name
-    // that two of the store's types share (Bluz and bluz) is left to the user; nothing new is created.
-    internal static ExactMatchPlan PlanExactMatches(IEnumerable<(Guid Id, string Name)> unmappedCategories, IEnumerable<string> productTypes)
+    // "Birebir Eşle": every unmapped panel category whose name is a product type of the store, compared by Key. Of
+    // two types that share a name (Bluz and bluz) SameNamedReference chooses; `usedTypes` are the types the store's
+    // categories are mapped to already. Nothing new is created.
+    internal static ExactMatchPlan PlanExactMatches(IEnumerable<(Guid Id, string Name)> unmappedCategories, IEnumerable<string> productTypes, IReadOnlySet<string>? usedTypes = null)
     {
         var typesByKey = productTypes
             .Where(type => !string.IsNullOrWhiteSpace(type))
@@ -42,13 +43,11 @@ internal static class ShopifyProductTypeNames
             .ToDictionary(group => group.Key, group => group.Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
         var matches = new List<ExactMatch>();
         var withoutType = 0;
-        var ambiguous = 0;
         foreach (var (id, name) in unmappedCategories)
         {
             if (!typesByKey.TryGetValue(Key(name), out var types)) withoutType++;
-            else if (types.Count > 1) ambiguous++;
-            else matches.Add(new(id, name.Trim(), types[0]));
+            else matches.Add(new(id, name.Trim(), SameNamedReference.Choose(name, types, type => type, type => type, usedTypes)));
         }
-        return new(matches.OrderBy(match => match.CategoryName, StringComparer.Create(Turkish, true)).ToList(), withoutType, ambiguous);
+        return new(matches.OrderBy(match => match.CategoryName, StringComparer.Create(Turkish, true)).ToList(), withoutType);
     }
 }

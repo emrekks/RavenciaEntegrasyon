@@ -188,6 +188,7 @@ public static class DependencyInjection
         services.AddScoped<IVariantCostService, VariantCostService>();
         // The "Platformlarda Güncelle" summary (read only) and its marketplace values (MarketplaceKnownListingValueStore).
         services.AddScoped<IProductUpdatePreviewService, ProductUpdatePreviewService>();
+        services.AddScoped<IPublicationReadinessService, PublicationReadinessService>();
         services.AddScoped<IMarketplaceKnownListingValues, MarketplaceKnownListingValuesReader>();
         services.AddScoped<IImportService, ImportService>();
         services.AddScoped<IImportJobProcessor, ImportJobProcessor>();

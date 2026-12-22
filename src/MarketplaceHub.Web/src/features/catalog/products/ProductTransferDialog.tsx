@@ -18,7 +18,6 @@ import { PanelPriceFillPanel } from './PanelPriceFillPanel'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { READONLY_EXPORT_NOTE, useIsReadOnlyRole, useLacksElevatedRole } from '../../elevated-role'
 
-export type ProductTransferSummary = { variantCount: number; missingCostCount: number; missingDesiCount: number }
 export type ProductTransferField = 'TITLE' | 'DESCRIPTION' | 'BRAND' | 'BARCODE' | 'MODEL_CODE' | 'PANEL_PRICES' | 'VAT' | 'COST' | 'DESI' | 'STOCK' | 'PRICES'
 export type ProductTransferOutcome = 'UPDATE' | 'UNCHANGED' | 'SKIPPED' | 'UNMATCHED' | 'AMBIGUOUS' | 'ERROR'
 export type ProductTransferFieldChange = 'SET' | 'CLEAR' | null

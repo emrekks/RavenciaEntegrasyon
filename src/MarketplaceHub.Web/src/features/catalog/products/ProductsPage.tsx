@@ -244,7 +244,7 @@ function ProductDeleteConfirmModal({ request, deleting, onClose, onConfirm }: { 
     queryFn: async ({ signal }) => {
       let pendingJobCount = 0
       for (let index = 0; index < request.productIds.length; index += 500)
-        pendingJobCount += (await hubApi<ApiAnswer<'postProductsDeletePreview'>>('/products/delete-preview', { method: 'POST', body: JSON.stringify({ productIds: request.productIds.slice(index, index + 500) }), signal })).pendingJobCount
+        pendingJobCount += (await hubApi<ApiAnswer<'postProductsDeletePreview'>>('/products/delete-preview', { method: 'POST', read: true, body: JSON.stringify({ productIds: request.productIds.slice(index, index + 500) }), signal })).pendingJobCount
       return pendingJobCount
     },
     staleTime: 0

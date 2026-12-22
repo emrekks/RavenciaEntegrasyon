@@ -93,6 +93,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const { state } = fixture
   const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     state.requests++
     const method = init?.method ?? 'GET'
     const headers = new Headers(init?.headers)

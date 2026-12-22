@@ -26,7 +26,6 @@ import {
   quickPriceColumns,
   quickInlinePrices,
   quickPriceBody,
-  quickPriceChoiceHelp,
   quickPriceTarget,
   rebasedPriceDraft
 } from './quick-price-edit'
@@ -73,13 +72,6 @@ describe('panel price choice', () => {
     expect(quickInlinePrices('conn-1', variant, product)).toEqual({ listPrice: 500, salePrice: 450 })
     expect(quickInlinePrices('conn-2', variant, product)).toEqual({ listPrice: null, salePrice: null })
     expect(quickInlinePrices('', variant, product)).toEqual({ listPrice: null, salePrice: null })
-  })
-
-  it('says what each choice changes', () => {
-    expect(quickPriceChoiceHelp(PANEL_PRICE_CHOICE)).toContain('pazaryerlerindeki fiyatlar değişmez')
-    // With marketplaces following the panel price, the help names them and says their price changes too.
-    expect(quickPriceChoiceHelp(PANEL_PRICE_CHOICE, null, ['Trendyol', 'N11'])).toContain('Özel Fiyat işaretli olmayan pazaryerleri (Trendyol, N11) ana fiyatla satılır')
-    expect(quickPriceChoiceHelp('conn-1', 'Trendyol')).toBe('Yalnız Trendyol fiyatı değişir; panel ana fiyatı ve diğer kanalların fiyatı değişmez. Bu kanalda fiyatı olmayan varyantın ilk fiyatı oluşturulur.')
   })
 
   it('writes the panel price at the loaded variant version, and refuses without one', () => {

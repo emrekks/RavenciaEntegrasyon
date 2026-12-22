@@ -20,10 +20,7 @@ export function typedProductTypeOption(search: string, productTypes: ReadonlyArr
 }
 
 function skippedParts(view: ShopifyExactMatchView) {
-  return [
-    view.withoutTypeCount ? `${view.withoutTypeCount.toLocaleString('tr-TR')} kategorinin Shopify'da aynı adlı türü yok` : '',
-    view.ambiguousCount ? `${view.ambiguousCount.toLocaleString('tr-TR')} kategori için birden fazla aynı adlı tür var` : ''
-  ].filter(Boolean)
+  return view.withoutTypeCount ? [`${view.withoutTypeCount.toLocaleString('tr-TR')} kategorinin Shopify'da aynı adlı türü yok`] : []
 }
 
 // The confirmation before "Birebir Eşle" saves anything; null when there is nothing to map.

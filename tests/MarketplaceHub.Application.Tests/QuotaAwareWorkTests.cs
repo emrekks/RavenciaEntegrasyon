@@ -141,6 +141,194 @@ public sealed class QuotaAwareWorkTests
         });
     }
 
+    // The buckets of integration.take_rate_token on the simulated clock: one per key, of the shape each call asks for. Every
+    // worker copy (its own QuotaLines) asks the same ones, as the copies do in PostgreSQL.
+    private sealed class KeyedBuckets(ReplayClock clock) : ISharedRateLimiter
+    {
+        private readonly Dictionary<string, (double Tokens, DateTimeOffset Updated)> buckets = new(StringComparer.Ordinal);
+        public List<string> Asked { get; } = [];
+        public List<(string Key, DateTimeOffset At)> Granted { get; } = [];
+        public List<DateTimeOffset> GrantedOf(string key) => [.. Granted.Where(item => item.Key == key).Select(item => item.At)];
+
+        public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            Asked.Add(key);
+            var now = clock.UtcNow;
+            var (tokens, updated) = buckets.TryGetValue(key, out var bucket) ? bucket : (capacity, now);
+            tokens = Math.Min(capacity, tokens + (now - updated).TotalSeconds * tokensPerSecond);
+            var taken = tokens >= 1;
+            buckets[key] = (taken ? tokens - 1 : tokens, now);
+            if (!taken) return ValueTask.FromResult(TimeSpan.FromSeconds((1 - tokens) / tokensPerSecond));
+            Granted.Add((key, now));
+            return ValueTask.FromResult(TimeSpan.Zero);
+        }
+    }
+
+    private const string PazaramaReads = "pazarama:seller:reads";
+    private static readonly (double Capacity, double TokensPerSecond) PazaramaBucket = SharedRateLimits.ForWindow(30, TimeSpan.FromMinutes(1));
+
+    private static void AssertNeverMoreThan(int limit, List<DateTimeOffset> granted)
+    {
+        foreach (var at in granted)
+            Assert.True(granted.Count(other => other >= at && other < at + TimeSpan.FromMinutes(1)) <= limit, $"more than {limit} in the minute from {at:O}");
+    }
+
+    // One job's reads, one after another, on one worker copy; completes with the moment its last request got its token.
+    private static async Task<DateTimeOffset> ReadAsync(QuotaLines copy, KeyedBuckets limiter, ReplayClock clock, int requests, bool background = true)
+    {
+        using var scope = JobQuotaScope.Enter(Guid.NewGuid(), background);
+        for (var request = 0; request < requests; request++)
+            await SharedRateLimits.WaitAsync(limiter, PazaramaReads, PazaramaBucket, clock, new QuotaPressure(), CancellationToken.None, copy);
+        return clock.UtcNow;
+    }
+
+    private static QuotaLines[] Copies(int count) => [.. Enumerable.Range(0, count).Select(_ => new QuotaLines { Settings = On with { Replicas = count } })];
+
+    // Live, 21 Dec 2026: with two copies each held 0.4 of the bucket, so the ten-minutely question read (four requests) waited
+    // 12.3 s instead of none and the hourly comparison (34 pages) took 190 s instead of 94. The read runs on one copy; the
+    // others are idle and strand nothing: it takes exactly as long as with one worker.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void AReadOnOneCopyWhileTheOthersAreIdleTakesAsLongAsWithOneWorker(int copies)
+    {
+        Pumped((pump, clock) =>
+        {
+            var limiter = new KeyedBuckets(clock);
+            var workers = Copies(copies);
+            var questions = ReadAsync(workers[0], limiter, clock, 4);
+            pump.Drain();
+            Assert.True(questions.IsCompletedSuccessfully);
+            Assert.Equal(Start, questions.Result);
+
+            Task<DateTimeOffset>? comparison = null;
+            var from = Start.AddMinutes(2);
+            clock.Schedule(from, () => comparison = ReadAsync(workers[^1], limiter, clock, 34));
+            RunUntil(pump, clock, () => comparison?.IsCompleted == true, TimeSpan.FromHours(1));
+
+            // Four at once, then thirty at 0.8 of the bucket's 0.4 a second.
+            Assert.InRange((comparison!.Result - from).TotalSeconds, 93.7, 94.5);
+            AssertNeverMoreThan(23, limiter.GrantedOf(PazaramaReads));
+        });
+    }
+
+    // Both copies busy: their background requests together use the share once (at most 23 a minute of the 30, as one worker's),
+    // neither starves, and a foreground request on either copy is served at the bucket's next token.
+    [Fact]
+    public void TwoBusyCopiesTogetherUseTheShareOnceAndLeaveTheHeadroomToForeground()
+    {
+        Pumped((pump, clock) =>
+        {
+            var limiter = new KeyedBuckets(clock);
+            var copies = Copies(2);
+            var pressure = new QuotaPressure();
+            var served = new List<(int Id, bool Background, DateTimeOffset At)>();
+            for (var id = 0; id < 80; id++) _ = RequestAsync(copies[id % 2], limiter, PazaramaReads, PazaramaBucket, clock, pressure, background: true, served, id);
+            clock.Schedule(Start.AddSeconds(90), () => _ = RequestAsync(copies[0], limiter, PazaramaReads, PazaramaBucket, clock, pressure, background: false, served, 100));
+            clock.Schedule(Start.AddSeconds(150), () => _ = RequestAsync(copies[1], limiter, PazaramaReads, PazaramaBucket, clock, pressure, background: false, served, 101));
+
+            RunUntil(pump, clock, () => served.Count == 82, TimeSpan.FromHours(1));
+
+            Assert.Equal(82, served.Count);
+            AssertNeverMoreThan(30, limiter.GrantedOf(PazaramaReads));
+            var background = served.Where(item => item.Background).ToList();
+            AssertNeverMoreThan(23, [.. background.Select(item => item.At)]);
+            // The share is used, not only kept: 80 requests at four at once and 0.32 a second.
+            Assert.InRange((background.Max(item => item.At) - Start).TotalSeconds, 237, 240);
+            foreach (var (id, asked) in new[] { (100, 90), (101, 150) })
+                Assert.InRange((served.Single(item => item.Id == id).At - Start.AddSeconds(asked)).TotalSeconds, 0, 1 / PazaramaBucket.TokensPerSecond + 0.02);
+            var halfway = background.Where(item => item.At < Start.AddSeconds(120)).ToList();
+            Assert.All(new[] { 0, 1 }, copy => Assert.True(halfway.Count(item => item.Id % 2 == copy) >= halfway.Count / 4, $"copy {copy} starved"));
+        });
+    }
+
+    // The bucket itself is the limit: while foreground work uses all of it, neither copy's leave from the share gets a request
+    // past it, and the background goes on once there is room.
+    [Fact]
+    public void AFullBucketHoldsBothCopiesWhateverTheShareLeaves()
+    {
+        Pumped((pump, clock) =>
+        {
+            var limiter = new KeyedBuckets(clock);
+            var copies = Copies(2);
+            var pressure = new QuotaPressure();
+            var served = new List<(int Id, bool Background, DateTimeOffset At)>();
+            for (var id = 0; id < 40; id++) _ = RequestAsync(copies[id % 2], limiter, PazaramaReads, PazaramaBucket, clock, pressure, background: false, served, id);
+            for (var id = 100; id < 110; id++) _ = RequestAsync(copies[id % 2], limiter, PazaramaReads, PazaramaBucket, clock, pressure, background: true, served, id);
+
+            RunUntil(pump, clock, () => served.Count == 50, TimeSpan.FromHours(1));
+
+            Assert.Equal(50, served.Count);
+            Assert.Equal(50, limiter.GrantedOf(PazaramaReads).Count);
+            AssertNeverMoreThan(30, limiter.GrantedOf(PazaramaReads));
+            // On each copy the waiting foreground requests went first.
+            foreach (var copy in new[] { 0, 1 })
+                Assert.True(served.Where(item => !item.Background && item.Id % 2 == copy).Max(item => item.At) <= served.Where(item => item.Background && item.Id % 2 == copy).Min(item => item.At));
+        });
+    }
+
+    // One worker keeps its headroom bucket in memory, as before the second worker: the shared limiter is asked for the bucket
+    // itself only. Several copies ask it for the headroom bucket too, for background requests of a near-limit bucket alone.
+    [Fact]
+    public void OnlySeveralCopiesAskTheSharedLimiterForTheHeadroomBucket()
+    {
+        Pumped((pump, clock) =>
+        {
+            var background = QuotaAwareWorkSettings.BackgroundKey(PazaramaReads);
+            var alone = new KeyedBuckets(clock);
+            _ = ReadAsync(Copies(1)[0], alone, clock, 4);
+            var shared = new KeyedBuckets(clock);
+            _ = ReadAsync(Copies(2)[0], shared, clock, 2);
+            _ = ReadAsync(Copies(2)[0], shared, clock, 1, background: false);
+            pump.Drain();
+
+            Assert.Equal([PazaramaReads, PazaramaReads, PazaramaReads, PazaramaReads], alone.Asked);
+            Assert.Equal([background, PazaramaReads, background, PazaramaReads, PazaramaReads], shared.Asked);
+        });
+    }
+
+    // A limiter whose answers come later, as over the network; the test gives them one by one.
+    private sealed class HeldAnswers : ISharedRateLimiter
+    {
+        public List<(string Key, TaskCompletionSource<TimeSpan> Answer)> Asks { get; } = [];
+
+        public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            var answer = new TaskCompletionSource<TimeSpan>();
+            Asks.Add((key, answer));
+            return new ValueTask<TimeSpan>(answer.Task);
+        }
+    }
+
+    // A foreground request that comes in while a background one asks for its share goes first; the share is not asked for twice.
+    [Fact]
+    public void AForegroundRequestDuringTheShareRoundTripIsServedFirst()
+    {
+        Pumped((pump, clock) =>
+        {
+            var limiter = new HeldAnswers();
+            var copy = Copies(2)[0];
+            var served = new List<(int Id, bool Background, DateTimeOffset At)>();
+            _ = RequestAsync(copy, limiter, PazaramaReads, PazaramaBucket, clock, new QuotaPressure(), background: true, served, 1);
+            _ = RequestAsync(copy, limiter, PazaramaReads, PazaramaBucket, clock, new QuotaPressure(), background: false, served, 2);
+            pump.Drain();
+            Assert.Equal([QuotaAwareWorkSettings.BackgroundKey(PazaramaReads), PazaramaReads], limiter.Asks.Select(ask => ask.Key));
+
+            limiter.Asks[0].Answer.SetResult(TimeSpan.Zero);
+            pump.Drain();
+            Assert.Equal(2, limiter.Asks.Count);
+            limiter.Asks[1].Answer.SetResult(TimeSpan.Zero);
+            pump.Drain();
+            Assert.Equal([2], served.Select(item => item.Id));
+            Assert.Equal(PazaramaReads, limiter.Asks[2].Key);
+            limiter.Asks[2].Answer.SetResult(TimeSpan.Zero);
+            pump.Drain();
+            Assert.Equal([2, 1], served.Select(item => item.Id));
+            Assert.Equal(3, limiter.Asks.Count);
+        });
+    }
+
     [Fact]
     public void ABackgroundShareMatchesOnlyItsBuckets()
     {

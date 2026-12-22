@@ -9,8 +9,6 @@ export type JobChangesSummary = ApiAnswer<'getJobsByIdChangesSummary'>
 export type JobChangesPage = ApiAnswer<'getJobsByIdChanges'>
 export type JobChangeLine = JobChangesPage['items'][number]
 
-export const jobChangesPageSize = 50
-
 export { isProductImportJob, jobHasChanges } from './job-changes-applies'
 
 const outcomes: Record<string, string> = {
@@ -123,16 +121,6 @@ export function jobChangeDifference(previous: number | null | undefined, next: n
 
 export function jobChangeVariant(line: Pick<JobChangeLine, 'optionText'>) {
   return activityVariantText(line.optionText)
-}
-
-/** ?limit=50&search=…&after=… */
-export function jobChangesQueryString(search: string, after: string | null = null, limit = jobChangesPageSize) {
-  const params = new URLSearchParams()
-  params.set('limit', String(Math.min(Math.max(1, limit), 50)))
-  const term = search.trim().slice(0, 100)
-  if (term) params.set('search', term)
-  if (after) params.set('after', after)
-  return `?${params.toString()}`
 }
 
 const spawnedStatus: Record<string, string> = {

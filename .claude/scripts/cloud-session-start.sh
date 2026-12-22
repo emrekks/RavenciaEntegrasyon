@@ -9,7 +9,7 @@
 #     it the PostgreSQL tests skip instead of failing;
 #   - .NET: dotnet restore --locked-mode and dotnet tool restore, skipped while the restore inputs keep their hash; a missing
 #     SDK, or one global.json does not accept, is a warning naming the command that installs the right one;
-#   - a pre-push hook in the clone that refuses a push to main (CLAUDE.md "Cloud sessions").
+#   - a pre-push hook in the clone that refuses a push to main (docs/CI-CD-DEPLOY.md "Bulut oturumları").
 # The three slow steps run side by side. The variables reach the session's commands through CLAUDE_ENV_FILE (else a file
 # to source, named in the output). Every step is best effort: a failure is reported in the output Claude reads at session
 # start and never stops the session (exit 0). The cloud environment's setup script, kept in the owner's notes and not in
@@ -175,10 +175,10 @@ guard_step() {
   mkdir -p -- "$hooks" && cat >"$hook" <<'HOOK' && chmod +x "$hook" && echo "pre-push hook refuses a push to main"
 #!/usr/bin/env bash
 # ravencia-cloud-push-guard, written by .claude/scripts/cloud-session-start.sh in a Claude Code cloud session's clone: that
-# session never pushes main; it pushes its own codex/<topic> branch and the local manager ships it (CLAUDE.md "Cloud sessions").
+# session never pushes main; it pushes its own codex/<topic> branch and the local manager ships it (docs/CI-CD-DEPLOY.md "Bulut oturumları").
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
-    echo "Refused: a cloud session never pushes main. Push your own codex/<topic> branch (CLAUDE.md, Cloud sessions)." >&2
+    echo "Refused: a cloud session never pushes main. Push your own codex/<topic> branch (docs/CI-CD-DEPLOY.md, Bulut oturumları)." >&2
     exit 1
   fi
 done
@@ -225,5 +225,5 @@ echo "- .NET: $(status_of dotnet)"
 echo "- Push guard: $guard_status"
 echo "- Playwright: $playwright"
 echo "- Variables: $env_note"
-echo "Rules: CLAUDE.md \"Cloud sessions\" (push only your own codex/<topic> branch, never main or ship.sh; no live access)."
+echo "Rules: docs/CI-CD-DEPLOY.md \"Bulut oturumları\" (push only your own codex/<topic> branch, never main or ship.sh; no live access)."
 exit 0
