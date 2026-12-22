@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 # Starts the app simulator-screenshots.sh installed once more and saves <name>.png and the app's log (macOS only):
-#   [SIMCTL_CHILD_PANEL_SCRIPT=<script for the page>] bash scripts/simulator-relaunch.sh <simulator udid> <output folder> <name> [<app argument>...]
+# once the log has the line WAIT_FOR names (default: a page has loaded) and the page has had time to draw.
+#   [WAIT_FOR=<log line>] [SIMCTL_CHILD_PANEL_SCRIPT=<script for the page>] bash scripts/simulator-relaunch.sh <simulator udid> <output folder> <name> [<app argument>...]
 set -Eeuo pipefail
 
 device="$1" out="$2" name="$3"
 shift 3
 xcrun simctl launch --terminate-running-process --console-pty "$device" com.ravencia.panel "$@" < /dev/null > "$out/$name.log" 2>&1 &
 trap 'kill %1 2>/dev/null || true' EXIT
-sleep 20 # the page's load, its own drawing and the script's effect
+expected="${WAIT_FOR:-WebView loaded}" deadline=$((SECONDS + 90))
+until grep -qF -- "$expected" "$out/$name.log"; do
+  if ((SECONDS >= deadline)); then
+    echo "$name: no \"$expected\" in the app's log within 90 seconds:" >&2
+    tail -n 40 "$out/$name.log" >&2
+    xcrun simctl io "$device" screenshot "$out/$name-failed.png" || true
+    exit 1
+  fi
+  sleep 1
+done
+sleep 12 # the page's own drawing and the script's effect
 xcrun simctl io "$device" screenshot "$out/$name.png"
