@@ -27,7 +27,7 @@ import { DashboardPage } from './DashboardPage'
 
 const panelReads = () => hub.calls.filter(path => /integration-matrix|instant-notifications|nightly/.test(path)).sort()
 const allPanelReads = ['/connections/full-stock-reconcile/nightly', '/connections/hb/instant-notifications', '/connections/ty/instant-notifications', '/dashboard/integration-matrix']
-let observed: Array<{ element: Element; margin?: string; notify: (near: boolean) => void }> = []
+let observed: Array<{ element: Element; root?: Element | Document | null; margin?: string; notify: (near: boolean) => void }> = []
 
 const open = async (page = <DashboardPage />) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -41,7 +41,7 @@ beforeEach(() => {
   hub.calls = []; hub.performance = null; observed = []
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void, private readonly options?: IntersectionObserverInit) {}
-    observe(element: Element) { observed.push({ element, margin: this.options?.rootMargin, notify: near => this.callback([{ isIntersecting: near }]) }) }
+    observe(element: Element) { observed.push({ element, root: this.options?.root, margin: this.options?.rootMargin, notify: near => this.callback([{ isIntersecting: near }]) }) }
     unobserve() {}
     disconnect() {}
   })
@@ -58,14 +58,23 @@ describe('Entegrasyon Durumu on the overview', () => {
     expect(panel().querySelector('.rr-hpill')?.textContent).toBe('Kontrol ediliyor…')
     const watch = observed.find(item => item.element === panel())!
     expect(watch.margin).toBe('300px 0px')
+    expect(watch.root).toBeNull()
+    expect(panel().hasAttribute('data-waits-near')).toBe(true)
     act(() => watch.notify(false))
     await settle()
     expect(panelReads()).toEqual([])
     act(() => watch.notify(true))
     await settle()
     expect(panelReads()).toEqual(allPanelReads)
+    expect(panel().hasAttribute('data-waits-near')).toBe(false)
     expect(panel().textContent).toContain('Mağaza ty')
     expect(panel().querySelector('.rr-hpill')?.textContent).toBe('Her şey yolunda')
+  })
+
+  it('looks ahead from the element that scrolls: the window\'s margin does not reach into a scrolling content area', async () => {
+    const { panel, settle } = await open(<main style={{ overflowY: 'auto' }}><DashboardPage /></main>)
+    await settle()
+    expect((observed.find(item => item.element === panel())!.root as Element).tagName).toBe('MAIN')
   })
 
   it('is not looked at while the performance card above it still waits for its figures', async () => {

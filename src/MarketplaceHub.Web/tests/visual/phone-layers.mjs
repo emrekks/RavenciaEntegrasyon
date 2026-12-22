@@ -14,6 +14,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
+import { readWaitingPanels } from './settle.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -224,6 +225,7 @@ async function load(page, path) {
   await page.goto(server.origin + path)
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
+  await readWaitingPanels(page)
   await page.waitForTimeout(500)
 }
 

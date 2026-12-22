@@ -23,7 +23,7 @@ import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
 import { longProductList, pagerAudit, pagerCardInsetAudit, pagerPath, pagerReady } from './layout-pager.mjs'
 import { installWriteHold, judgeStability, runStability, singleScrollCheck, stabilityCases } from './layout-stability.mjs'
-import { settle } from './settle.mjs'
+import { readWaitingPanels, settle } from './settle.mjs'
 import { compareWithBaseline, nextBaseline, readBaseline, writeBaseline } from './layout-baseline.mjs'
 import { missingFixtureReporter } from './fixture-coverage.mjs'
 
@@ -80,6 +80,7 @@ async function openPage({ path, width, theme, ready = [], overrides = [] }) {
     await page.locator(`html[data-theme="${theme}"]`).waitFor({ timeout: 5000 }).catch(() => problems.push(`tema ${theme} uygulanmadı`))
     for (const selector of ready) await page.locator(selector).first().waitFor({ timeout: 10000 }).catch(() => problems.push(`hazır değil: ${selector} görünmedi`))
     await page.waitForLoadState('networkidle').catch(() => undefined)
+    await readWaitingPanels(page).catch(error => problems.push(error.message))
     await page.waitForFunction(() => !document.querySelector('[data-deferred], [aria-busy="true"]'), null, { timeout: 10000 }).catch(() => problems.push('bekleyen blok ([data-deferred]/[aria-busy]) 10 sn içinde bitmedi'))
     await settle(page)
     if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) problems.push(`hata ekranı: ${(await page.locator('.rv-state.is-error, [role="alert"].rv-state').first().innerText()).replace(/\s+/g, ' ').slice(0, 120)}`)

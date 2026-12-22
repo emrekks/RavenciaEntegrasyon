@@ -173,7 +173,8 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   const bootstrap = useQuery(dashboardBootstrapQuery)
   const metrics = bootstrap.data?.metrics
   const loadingValue = (value: number | undefined) => { const known = knownCount(bootstrap.isLoading, value); return known === null ? '—' : known.toLocaleString('tr-TR') }
-  return <section className="rr-panel" ref={panelRef} style={matrix.isPending && reservedHeight ? { minHeight: reservedHeight } : undefined}>
+  // data-waits-near: nothing is read yet; the visual tools scroll here first (tests/visual/settle.mjs readWaitingPanels).
+  return <section className="rr-panel" ref={panelRef} data-waits-near={read ? undefined : ''} style={matrix.isPending && reservedHeight ? { minHeight: reservedHeight } : undefined}>
     <div className="rr-panel-h">
       <div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>
       {
