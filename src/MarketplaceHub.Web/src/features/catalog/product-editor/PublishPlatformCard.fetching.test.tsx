@@ -12,7 +12,8 @@ const state = vi.hoisted(() => ({ mapped: false, listReady: false, attributeCall
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const respond = async (path: string) => {
+  const respond = async (path: string, init?: RequestInit) => {
+    if (path === '/products/publication-readiness') return (await import('../../../test/publication-readiness-answers')).everyCardReady(init)
     if (path.startsWith('/mappings/categories/')) return state.mapped ? { status: 'VERIFIED', externalId: 'X1', snapshotId: 's1', version: 1 } : null
     if (path.startsWith('/reference-data/categories?')) return { snapshotId: 's1', items: [{ externalId: 'X1', isActive: true, isLeaf: true }] }
     if (path.startsWith('/mappings/attributes')) return []

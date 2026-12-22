@@ -1,9 +1,7 @@
 using System.Data;
-using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using static MarketplaceHub.Infrastructure.Persistence.ProductEditorRules;
 
 namespace MarketplaceHub.Infrastructure.Persistence;

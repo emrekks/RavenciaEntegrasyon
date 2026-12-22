@@ -4,9 +4,6 @@ using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using Microsoft.EntityFrameworkCore;
 
-using CategoryAttributeContext = MarketplaceHub.Infrastructure.Persistence.CatalogAttributeService.CategoryAttributeContext;
-using LocalCategoryAttribute = MarketplaceHub.Infrastructure.Persistence.CatalogAttributeService.LocalCategoryAttribute;
-
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class CatalogImportService

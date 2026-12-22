@@ -1,7 +1,5 @@
 using MarketplaceHub.Application;
-using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using static MarketplaceHub.Infrastructure.Persistence.JobOperationsService;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 

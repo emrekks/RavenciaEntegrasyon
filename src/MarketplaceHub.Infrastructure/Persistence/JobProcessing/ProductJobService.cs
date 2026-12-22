@@ -13,7 +13,6 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // one run of one job (run) on the job's AppDbContext.
 internal sealed partial class ProductJobService(
     AppDbContext db,
-    IssueRecorder issues,
     IProductPort products,
     IReferenceDataPort references,
     IConfiguration configuration,
@@ -37,9 +36,6 @@ internal sealed partial class ProductJobService(
     private ProductApprovalReconciler Approvals => approvals ??= new(this, db, products, timeProvider, errorMask);
 
     // What the moved code used from the processor: the same classes and helpers the processor calls.
-    private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
-        issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
-
     internal AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
 
     internal void TrackRequest() => run.TrackRequest();

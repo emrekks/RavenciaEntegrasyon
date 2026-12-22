@@ -16,8 +16,6 @@ internal static partial class TurkeyTime
     internal static DateTimeOffset FromLocal(DateTime local) =>
         new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Offset).ToUniversalTime();
 
-    internal static DateTimeOffset ToLocal(DateTimeOffset instant) => instant.ToOffset(Offset);
-
     internal static DateTime LocalDate(DateTimeOffset instant) => instant.ToOffset(Offset).Date;
 
     internal static DateOnly Day(DateTimeOffset instant) => DateOnly.FromDateTime(instant.ToOffset(Offset).DateTime);

@@ -3,14 +3,6 @@
 // DRAFT/ARCHIVED). The sale state sits beside the publication status ("Yayında") and never replaces it: a closed
 // listing reads "Satışa Kapalı", one the marketplace did not say anything about stays unknown ("Bilinmiyor").
 
-export type SaleState = 'ON_SALE' | 'OFF_SALE'
-
-const saleStateLabels: Record<string, string> = { ON_SALE: 'Satışta', OFF_SALE: 'Satışa Kapalı' }
-
-export function saleStateLabel(state?: string | null) {
-  return saleStateLabels[state?.trim().toUpperCase() ?? ''] ?? 'Bilinmiyor'
-}
-
 const saleReasonLabels: Record<string, string> = {
   PRICE_ZERO: 'Fiyat 0',
   BY_SELLER: 'Satıcı Kapattı',

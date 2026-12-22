@@ -1,6 +1,5 @@
 import { Fragment, useId, type ReactNode } from 'react'
 import { UiIcon } from '../../../../shared/components'
-import { PlatformSquareMark } from '../../../../shared/platform-square-mark'
 import { RrThumb } from '../../../../shared/ui/rr-components'
 import type { LightboxImage } from '../../shared'
 import { count, pathParts } from './gap-texts'
@@ -9,10 +8,6 @@ import type { StepState } from './gap-steps'
 
 // A store as the tab names it: its platform, or the store's own name where two stores share one.
 export type GapStore = { id: string; platformCode: string; name: string }
-
-export function StoreName({ store }: { store: GapStore | undefined }) {
-  return store ? <span className="pg-store"><PlatformSquareMark code={store.platformCode} name={store.name} size="sm" />{store.name}</span> : <span className="pg-store">Panel</span>
-}
 
 // What a save refused, or why a kept mapping asks again: one line under its row.
 export function GapNote({ store, tone, children }: { store?: string; tone: 'error' | 'info'; children: ReactNode }) {

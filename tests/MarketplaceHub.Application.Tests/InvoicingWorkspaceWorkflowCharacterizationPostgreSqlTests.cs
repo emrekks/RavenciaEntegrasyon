@@ -38,7 +38,6 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         public PlatformCredential? Credential { get; set; }
         // One protector for every service of the test, so a receiver snapshot one service froze is readable by the next.
         public IDataProtectionProvider Protection { get; } = new EphemeralDataProtectionProvider();
-        public List<Guid> ExtraTenants { get; } = [];
     }
 
     // An individual Trendyol buyer, one delivered package of 120 TRY (one line, 1 x 120, VAT 20 reported by the

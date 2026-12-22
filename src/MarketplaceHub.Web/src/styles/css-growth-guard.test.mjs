@@ -209,6 +209,13 @@ describe('the cascade layer order', () => {
   it('holds no rule yet in the layers kept for the old stylesheets and for the rules that must beat them', () => {
     // P0 only declares them: `pages` and `responsive` moved above `utilities` and `reference-typography`, which changes nothing
     // while they are empty. A rule put into one of them is a deliberate later step, taken with its own proof.
-    for (const [name, text] of Object.entries(files)) expect(text.replace(/\/\*[\s\S]*?\*\//g, ''), name).not.toMatch(/@layer\s+(legacy|pages|responsive)\b[^;{]*\{|\slayer\((legacy|pages|responsive)\b/)
+    // The first deliberate step (ARC-015, 21 Dec 2026): the shared rr-components.css puts its plain rules into `legacy`, the layer above
+    // every layer they already beat, with a computed-style proof (tests/visual/cascade-allow.json, rule layer-rr-components). Nothing else may.
+    const legacyAllowed = new Set(['src/styles/components/rr-components.css'])
+    for (const [name, text] of Object.entries(files)) {
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '')
+      expect(code, name).not.toMatch(/@layer\s+(pages|responsive)\b[^;{]*\{|\slayer\((pages|responsive)\b/)
+      if (!legacyAllowed.has(name)) expect(code, name).not.toMatch(/@layer\s+legacy\b[^;{]*\{|\slayer\(legacy\b/)
+    }
   })
 })

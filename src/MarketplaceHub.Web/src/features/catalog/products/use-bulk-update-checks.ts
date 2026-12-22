@@ -34,7 +34,7 @@ export function useBulkUpdateChecks(productIds: readonly string[], modelOf: (id:
         const ids = productIds.slice(start, start + readinessChunkSize)
         const found = new Map<string, CardCheck>(ids.map(id => [id, 'failed']))
         try {
-          const answer = await hubApi<ApiAnswer<'postProductsUpdateReadiness'>>('/products/update-readiness', { method: 'POST', body: JSON.stringify({ productIds: ids }) })
+          const answer = await hubApi<ApiAnswer<'postProductsUpdateReadiness'>>('/products/update-readiness', { method: 'POST', read: true, body: JSON.stringify({ productIds: ids }) })
           for (const item of answer?.items ?? []) found.set(item.productId, { status: item.status, gaps: item.gaps })
         } catch { /* the chunk's cards stay failed: they are not sent */ }
         if (current) setCards(known => new Map([...known, ...found]))

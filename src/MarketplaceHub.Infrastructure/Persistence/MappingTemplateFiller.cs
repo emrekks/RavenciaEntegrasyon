@@ -245,11 +245,6 @@ internal static class MappingTemplateFiller
         db.MappingTemplateDismissals.Add(new MappingTemplateDismissal { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Kind = kind, ScopeExternalId = scope, LocalId = localId, CreatedAt = now });
     }
 
-    public static Task ClearDismissalAsync(AppDbContext db, Guid tenantId, Guid connectionId, string kind, string scope, Guid localId, CancellationToken cancellationToken) =>
-        db.MappingTemplateDismissals
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Kind == kind && x.ScopeExternalId == scope && x.LocalId == localId)
-            .ExecuteDeleteAsync(cancellationToken);
-
     // The same as part of the caller's save, so it goes with that save or not at all (a manual mapping refused after its
     // checks keeps the user's earlier removal; scan, 13 Nov 2026). Nothing is saved here.
     public static async Task RemoveDismissalAsync(AppDbContext db, Guid tenantId, Guid connectionId, string kind, string scope, Guid localId, CancellationToken cancellationToken) =>

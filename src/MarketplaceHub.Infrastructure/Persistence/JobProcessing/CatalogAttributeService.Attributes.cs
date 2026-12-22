@@ -340,9 +340,7 @@ internal sealed partial class CatalogAttributeService
                 .Where(x => x.TenantId == tenantId && x.AttributeId == localAttribute.Id && x.IsActive && !trackedLocalValueIds.Contains(x.Id))
                 .ToListAsync(cancellationToken))
             .ToList();
-        var remoteByValue = remoteValues
-            .GroupBy(x => NormalizeCatalogKey(x.Name, 320), StringComparer.Ordinal)
-            .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
+        var remoteByValue = await SameNamedReference.ReadAsync(db, tenantId, connectionId, remoteAttribute.ExternalId, remoteValues, name => NormalizeCatalogKey(name, 320), cancellationToken);
 
         categoryContext.ExactWebColorInitializedAttributeIds.Add(localAttribute.Id);
         // The scope's stored mappings, read once for every value below (nothing here saves, so they stay as read).
@@ -353,7 +351,7 @@ internal sealed partial class CatalogAttributeService
             .ToHashSet();
         foreach (var localValue in localValues.Where(x => categoryContext.ExactWebColorValueIds.Add(x.Id)))
         {
-            if (!remoteByValue.TryGetValue(localValue.NormalizedValue, out var remoteValue)) continue;
+            if (remoteByValue.Find(localValue.NormalizedValue, localValue.Value) is not { } remoteValue) continue;
 
             // A saved custom mapping takes precedence over the exact-name
             // default and is intentionally never overwritten by a sync. A value

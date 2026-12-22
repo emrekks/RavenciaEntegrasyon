@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Offer write model, phase F1 (the mirror, OfferWriteModel.InTransaction.cs): the save of a polled answer (the offers' LastSent* and

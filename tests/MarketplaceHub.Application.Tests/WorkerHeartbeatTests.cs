@@ -45,7 +45,8 @@ public sealed class WorkerHeartbeatTests : IDisposable
     {
         var heartbeat = new WorkerHeartbeat(Config(("Worker:HealthFile", Path.Combine(root, "beat"))), new ListLogger(), new StubLifetime());
         var first = heartbeat.LastDatabaseContact;
-        Thread.Sleep(20);
+        // The contact is kept in whole milliseconds of the wall clock: wait until it has moved on instead of guessing a sleep.
+        SpinWait.SpinUntil(() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > first.ToUnixTimeMilliseconds());
 
         heartbeat.Touch();
 
@@ -61,7 +62,8 @@ public sealed class WorkerHeartbeatTests : IDisposable
         var logger = new ListLogger();
         var heartbeat = new WorkerHeartbeat(Config(("Worker:HealthFile", Path.Combine(blocker, "beat"))), logger, new StubLifetime());
         var first = heartbeat.LastDatabaseContact;
-        Thread.Sleep(20);
+        // The contact is kept in whole milliseconds of the wall clock: wait until it has moved on instead of guessing a sleep.
+        SpinWait.SpinUntil(() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > first.ToUnixTimeMilliseconds());
 
         heartbeat.Touch();
 

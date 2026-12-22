@@ -39,7 +39,7 @@ export function useTakenVariantCodes(rows: readonly CodeRow[], ownVariantIds: re
   }, [request])
   const taken = useQuery({
     queryKey: queryKeys.variantCodesTaken(settled),
-    queryFn: ({ signal }) => hubApi<ApiAnswer<'postCatalogVariantCodesTaken'>>('/catalog/variant-codes/taken', { method: 'POST', body: settled, signal }),
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'postCatalogVariantCodesTaken'>>('/catalog/variant-codes/taken', { method: 'POST', read: true, body: settled, signal }),
     enabled: codes.length > 0 && settled === request,
     staleTime: 30_000
   })

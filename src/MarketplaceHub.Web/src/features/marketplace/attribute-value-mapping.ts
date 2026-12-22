@@ -1,14 +1,26 @@
 import { canonicalKey, matchingKey } from '../../shared/value-matching'
+import { compareSameNamed, pickSameNamed, type SameNameContext } from './same-named-value'
 
 // The same name however its separators are spaced: "S / M" is "S/M", "Lacivert - Kahve" is "Lacivert-Kahve".
 export function normalizeReferenceValueLabel(value: string) {
   return value.trim().toLocaleLowerCase('tr-TR').replace(/\s*([/-])\s*/g, '$1').replace(/\s+/g, ' ')
 }
 
+export type DirectValuePlan = {
+  mappings: Array<{ localId: string; externalId: string }>
+  /** Marketplace names left open because several panel values carry them. */
+  ambiguousCount: number
+  /** A name is listed more than once and which one the store already uses decides; see planWithStoreUsage. */
+  usageDecides?: true
+}
+
+// Each panel value with the marketplace value of the same name. A name the marketplace lists more than once is mapped
+// too: pickSameNamed chooses, the same one on every run.
 export function planDirectReferenceValues(
   localValues: readonly { id: string; value: string }[],
-  remoteValues: readonly { externalId: string; name: string }[]
-) {
+  remoteValues: readonly { externalId: string; name: string }[],
+  context: SameNameContext = {}
+): DirectValuePlan {
   const localByName = new Map<string, typeof localValues[number][]>()
   for (const local of localValues) {
     const normalized = normalizeReferenceValueLabel(local.value)
@@ -24,23 +36,26 @@ export function planDirectReferenceValues(
     remoteByName.set(normalized, group)
   }
 
-  const mappings: Array<{ localId: string; externalId: string }> = []
+  const mappings: DirectValuePlan['mappings'] = []
   let ambiguousCount = 0
+  let usageDecides = false
+  const pick = (local: { id: string; value: string }, candidates: readonly { externalId: string; name: string }[]) => {
+    const picked = pickSameNamed(local.value, candidates, context.saved?.get(local.id), context.used)
+    if (picked.usageDecides) usageDecides = true
+    return picked.value
+  }
   for (const [normalized, remotes] of remoteByName) {
     const locals = localByName.get(normalized) ?? []
     if (!locals.length) continue
-    const remote = soleRemote(remotes)
-    if (!remote) {
-      ambiguousCount += remotes.length
-      continue
-    }
-    if (locals.length > 1) ambiguousCount++
-    else if (locals[0]) mappings.push({ localId: locals[0].id, externalId: remote.externalId })
+    const remote = locals.length === 1 ? pick(locals[0], remotes) : undefined
+    if (remote) mappings.push({ localId: locals[0].id, externalId: remote.externalId })
+    else ambiguousCount++
   }
 
   // Second pass over what the exact names left: the same words once spacing, punctuation and Turkish letters are
   // folded, synonyms read alike and a filler word dropped ("Lacivert-Kahve" = "Lacivert - Kahverengi", "Hardal Rengi" =
-  // "Hardal", "SIYAH/BEYAZ" = "Siyah / Beyaz"). Still one to one: a key shared by two values on either side is skipped.
+  // "Hardal", "SIYAH/BEYAZ" = "Siyah / Beyaz"). Still one to one: a key shared by two panel values or by two different
+  // marketplace names is skipped; one name listed twice ("MINT", "Mint") is not two names.
   // The words in their own order first ("Beyaz-Mavi" = "Beyaz - Mavi" even though "Mavi - Beyaz" exists too), then in
   // any order for what is still open ("Kahve Lacivert" = "Lacivert - Kahverengi").
   const matchedLocals = new Set(mappings.map(item => item.localId))
@@ -50,8 +65,8 @@ export function planDirectReferenceValues(
     const looseLocals = groupByLooseKey(localValues.filter(local => !matchedLocals.has(local.id) && !exactRemoteNames.has(normalizeReferenceValueLabel(local.value))), local => local.value, ordered)
     const looseRemotes = groupByLooseKey(remoteValues, remote => remote.name, ordered)
     for (const [key, locals] of looseLocals) {
-      const remote = soleRemote(looseRemotes.get(key) ?? [])
-      if (locals.length === 1 && remote && !matchedRemotes.has(remote.externalId)) {
+      const remote = locals.length === 1 ? pick(locals[0], sameNamedOf(locals[0].value, looseRemotes.get(key) ?? [])) : undefined
+      if (remote && !matchedRemotes.has(remote.externalId)) {
         mappings.push({ localId: locals[0].id, externalId: remote.externalId })
         matchedLocals.add(locals[0].id)
         matchedRemotes.add(remote.externalId)
@@ -59,18 +74,34 @@ export function planDirectReferenceValues(
     }
   }
 
-  return { mappings, ambiguousCount }
+  return { mappings, ambiguousCount, ...(usageDecides ? { usageDecides } : {}) }
 }
 
-// The one marketplace value a name stands for. Hepsiburada lists some names twice, once with stray spaces ("Turuncu" and
-// "Turuncu        ", "Sarı" twice; live 26 Oct 2026): when exactly one of them is written cleanly that one is meant;
-// otherwise the name is ambiguous and left open.
-// The panel's API client drops invisible control characters, so a twin like "Sarı" + U+008D arrives with the very same
-// code as "Sarı": entries sharing one code are one value.
-function soleRemote<T extends { name: string; externalId: string }>(remotes: readonly T[]): T | undefined {
-  if (remotes.length === 1 || new Set(remotes.map(remote => remote.externalId)).size === 1) return remotes[0]
-  const clean = remotes.filter(remote => remote.name === remote.name.trim() && !/\s{2,}/.test(remote.name))
-  return clean.length === 1 ? clean[0] : undefined
+// The plan, with the store's own use of the field read only when it decides between same-named values.
+export async function planWithStoreUsage(
+  localValues: readonly { id: string; value: string }[],
+  remoteValues: readonly { externalId: string; name: string }[],
+  saved: SameNameContext['saved'],
+  readUsed: () => Promise<ReadonlySet<string>>
+) {
+  const plan = planDirectReferenceValues(localValues, remoteValues, { saved })
+  return plan.usageDecides ? planDirectReferenceValues(localValues, remoteValues, { saved, used: await readUsed() }) : plan
+}
+
+// The marketplace values each panel value is mapped to, for SameNameContext.saved.
+export function targetsByPanelValue(pairs: readonly { localId: string; externalId: string }[]) {
+  const targets = new Map<string, Set<string>>()
+  for (const { localId, externalId } of pairs) targets.set(localId, (targets.get(localId) ?? new Set()).add(externalId))
+  return targets
+}
+
+// Of the values under one loose key, those with the panel value's own words; without any, all of them when they are one
+// name written differently, none when they are different names ("Lacivert - Kahve", "Lacivert - Kahverengi").
+function sameNamedOf<T extends { name: string }>(label: string, remotes: readonly T[]): readonly T[] {
+  const key = matchingKey(label)
+  const own = remotes.filter(remote => matchingKey(remote.name) === key)
+  if (own.length) return own
+  return new Set(remotes.map(remote => matchingKey(remote.name))).size === 1 ? remotes : []
 }
 
 // Words that only say what kind of value it is ("Hardal Rengi"); dropped unless the value is nothing else.
@@ -143,8 +174,7 @@ export function updatePanelValueReferenceSelection(
 // whose save is stale). A panel value mapped to another marketplace value keeps it: the same-name match never adds a
 // second target beside the one the user chose (scan 25 Nov 2026, D-4; the value table's guard in FieldDetail).
 export function directMappingsKeepingTargets<T extends { localId: string; externalId: string }>(planned: readonly T[], selections: ReferencePanelSelections): T[] {
-  const targets = new Map<string, Set<string>>()
-  for (const [externalId, localIds] of Object.entries(selections)) for (const localId of localIds) targets.set(localId, (targets.get(localId) ?? new Set()).add(externalId))
+  const targets = targetsByPanelValue(planReferencePanelMappings(selections))
   return planned.filter(item => { const current = targets.get(item.localId); return !current || current.has(item.externalId) })
 }
 
@@ -185,18 +215,24 @@ export function suggestValueMappings(
   remoteValues: readonly { externalId: string; name: string }[],
   score: (panelLabel: string, remoteName: string) => number,
   autoScore: number,
-  aliases: Readonly<Record<string, readonly string[]>> = {}
+  aliases: Readonly<Record<string, readonly string[]>> = {},
+  used?: ReadonlySet<string>
 ) {
   const automatic: ValueMappingSuggestion[] = []
   const review: ValueMappingSuggestion[] = []
   for (const local of unmatched) {
     let best: ValueMappingSuggestion | null = null
+    const compare = compareSameNamed(local.value, undefined, used)
+    // Between two equally likely values: one name listed twice by the shared rule, else the shorter name.
+    const isBetter = (remote: { externalId: string; name: string }, current: ValueMappingSuggestion) => matchingKey(remote.name) === matchingKey(current.remoteName)
+      ? compare(remote, { externalId: current.externalId, name: current.remoteName }) < 0
+      : remote.name.length < current.remoteName.length
     for (const remote of remoteValues) {
       const direct = score(local.value, remote.name)
       const bridged = Math.max(0, ...(aliases[local.id] ?? []).map(alias => { const value = score(alias, remote.name); return value === 100 ? bridgedNameScore : value - 5 }))
       const value = Math.max(direct, bridged)
       if (value < 50) continue
-      if (!best || value > best.score || (value === best.score && remote.name.length < best.remoteName.length))
+      if (!best || value > best.score || (value === best.score && isBetter(remote, best)))
         best = { localId: local.id, localLabel: local.value, externalId: remote.externalId, remoteName: remote.name, score: value }
     }
     if (!best) continue

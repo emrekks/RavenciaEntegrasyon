@@ -5,7 +5,6 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 export type ConflictScope = { scopeExternalId: string; categoryName: string; version: number }
 export type ConflictOption = { externalId: string; name: string; version: number; verifiedAt: string | null; categories: number; scopes?: ConflictScope[] | null }
 export type Conflict = { scopeExternalId: string; categoryName: string; attributeName: string; localValueId: string; localValueName: string; options: ConflictOption[]; templateExternalId: string | null }
-export type Conflicts = { sameCategory: Conflict[]; crossCategory: Conflict[] }
 
 export type ValueList = ApiAnswer<'getReferenceDataCategoriesByCategoryIdAttributesByAttributeIdValues'>
 

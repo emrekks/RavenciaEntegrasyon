@@ -90,8 +90,3 @@ export function readToastReport(value: unknown): ToastReport | undefined {
   const notes = Array.isArray(raw.notes) ? raw.notes.flatMap(note => text(note, 600) ?? []).slice(0, 10) : []
   return { notes, blocks }
 }
-
-/** One line for a list: each marketplace with its status ("Trendyol: Gönderiliyor · Shopify: Gönderilmedi"). */
-export function toastReportSummary(report: ToastReport) {
-  return report.blocks.map(block => block.status ? `${block.name}: ${toastReportStatusLabels[block.status]}` : block.name).join(', ')
-}

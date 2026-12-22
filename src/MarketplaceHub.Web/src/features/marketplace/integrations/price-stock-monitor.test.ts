@@ -5,7 +5,6 @@ import {
   automaticWritesBaselineWarning,
   orderSourceHint,
   orderSourceState,
-  priceStockMetricTone,
   priceStockMonitorSummary,
   priceStockNeedsAttention,
   priceStockWriteState,
@@ -23,15 +22,6 @@ function connection(overrides: Partial<PriceStockConnectionMonitor> = {}): Price
 }
 
 describe('price/stock monitor summary and tones', () => {
-  it('mutes zero counts, makes failures bad and other counts a warning', () => {
-    expect(priceStockMetricTone(0, 'failed')).toBe('muted')
-    expect(priceStockMetricTone(0, 'queue')).toBe('muted')
-    expect(priceStockMetricTone(2, 'failed')).toBe('bad')
-    expect(priceStockMetricTone(1, 'queue')).toBe('warn')
-    expect(priceStockMetricTone(3, 'invalid')).toBe('warn')
-    expect(priceStockMetricTone(48, 'lost')).toBe('warn')
-  })
-
   it('flags a connection with failures, held offers, lost listings or an unhealthy webhook, not a plain queue', () => {
     expect(priceStockNeedsAttention(connection())).toBe(false)
     expect(priceStockNeedsAttention(connection({ queuedJobs: 4 }))).toBe(false)

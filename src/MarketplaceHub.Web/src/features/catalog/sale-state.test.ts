@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, type ProductPlatformSaleCounts } from './product-platform-status'
 import { publishStatusSteps } from './product-editor/publish-status-steps'
-import { isOffSale, offSaleSummary, saleReasonLabel, saleStateLabel } from './sale-state'
+import { isOffSale, offSaleSummary, saleReasonLabel } from './sale-state'
 
 const platforms = ['Trendyol', 'Hepsiburada', 'N11', 'Pazarama', 'PTT AVM', 'Shopify']
 
@@ -16,11 +16,7 @@ const counts = (matched: number, values: Partial<ProductPlatformSaleCounts> = {}
   ({ matched, variantCount: matched, onSale: 0, offSale: 0, offSaleStockZero: 0, reasons: {}, ...values })
 
 describe('sale state', () => {
-  it('names the three states, unknown included, and never names a stock of 0 as a reason', () => {
-    expect(saleStateLabel('ON_SALE')).toBe('Satışta')
-    expect(saleStateLabel('OFF_SALE')).toBe('Satışa Kapalı')
-    expect(saleStateLabel(null)).toBe('Bilinmiyor')
-    expect(saleStateLabel('SOMETHING')).toBe('Bilinmiyor')
+  it('names the reasons, tells an off-sale state apart and never names a stock of 0 as a reason', () => {
     expect(saleReasonLabel('BLACKLISTED')).toBe('Kara Listede')
     expect(saleReasonLabel('PRICE_ZERO')).toBe('Fiyat 0')
     expect(saleReasonLabel('STOCK_ZERO')).toBeNull()

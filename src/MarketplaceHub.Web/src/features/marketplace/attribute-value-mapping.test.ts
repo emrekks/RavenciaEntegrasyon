@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { autoMatchScore, valueMatchScore } from '../../shared/value-matching'
 import {
   attributeValueMappingNeedsSave,
@@ -7,6 +7,8 @@ import {
   suggestValueMappings,
   visiblePanelValues,
   planDirectReferenceValues,
+  planWithStoreUsage,
+  targetsByPanelValue,
   looseReferenceValueKey,
   planMissingReferencePanelValues,
   planReferencePanelMappings,
@@ -50,12 +52,13 @@ describe('attribute value reference mappings', () => {
   })
 
   // 26 Oct 2026 (live, Hepsiburada Renk): "Turuncu" stayed open; the list has "Turuncu" and "Turuncu        ".
+  // 22 Dec 2026: a name listed twice with different ids ("Sarı") used to stay open; it now takes the lowest id.
   it('takes the cleanly written one of two same-named marketplace values', () => {
     const plan = planDirectReferenceValues(
       [{ id: 'l-tur', value: 'Turuncu' }, { id: 'l-sari', value: 'Sarı' }],
       [{ externalId: 'r-tur-spaced', name: 'Turuncu        ' }, { externalId: 'r-tur', name: 'Turuncu' }, { externalId: 'r-sari-1', name: 'Sarı' }, { externalId: 'r-sari-2', name: 'Sarı' }])
-    expect(plan.mappings).toEqual([{ localId: 'l-tur', externalId: 'r-tur' }])
-    expect(plan.ambiguousCount).toBe(2)
+    expect(plan.mappings).toEqual([{ localId: 'l-tur', externalId: 'r-tur' }, { localId: 'l-sari', externalId: 'r-sari-1' }])
+    expect(plan.ambiguousCount).toBe(0)
     // "Sarı" + U+008D arrives as "Sarı" with the same code once the API client drops the control character: one value.
     expect(planDirectReferenceValues([{ id: 'l-sari', value: 'Sarı' }], [{ externalId: 'Sarı', name: 'Sarı' }, { externalId: 'Sarı', name: 'Sarı' }]).mappings).toEqual([{ localId: 'l-sari', externalId: 'Sarı' }])
   })
@@ -66,9 +69,9 @@ describe('attribute value reference mappings', () => {
     expect(planDirectReferenceValues([{ id: 'l2', value: 'Krem  -  Lacivert' }], [{ externalId: 'kl', name: 'Krem-Lacivert' }]).mappings).toEqual([{ localId: 'l2', externalId: 'kl' }])
   })
 
-  it('leaves a loose match alone when two values share its key', () => {
-    const plan = planDirectReferenceValues([{ id: 'l1', value: 'Siyah-Beyaz' }], [{ externalId: 'a', name: 'Siyah / Beyaz' }, { externalId: 'b', name: 'SIYAH BEYAZ' }])
-    expect(plan.mappings).toEqual([])
+  it('leaves a loose match alone when two different names share its key, not when one name is written twice', () => {
+    expect(planDirectReferenceValues([{ id: 'l1', value: 'Kahve Rengi Lacivert' }], [{ externalId: 'a', name: 'Kahverengi - Lacivert' }, { externalId: 'b', name: 'Kahve - Lacivert' }]).mappings).toEqual([])
+    expect(planDirectReferenceValues([{ id: 'l1', value: 'Siyah-Beyaz' }], [{ externalId: 'b', name: 'SIYAH BEYAZ' }, { externalId: 'a', name: 'Siyah / Beyaz' }]).mappings).toEqual([{ localId: 'l1', externalId: 'a' }])
     expect(planDirectReferenceValues([{ id: 'l1', value: 'Kahve Lacivert' }], [{ externalId: 'a', name: 'Lacivert - Kahverengi' }, { externalId: 'b', name: 'Kahverengi Lacivert Gri' }]).mappings).toEqual([{ localId: 'l1', externalId: 'a' }])
     expect(looseReferenceValueKey('Hardal Rengi')).toBe(looseReferenceValueKey('hardal'))
     expect(looseReferenceValueKey('36')).not.toBe(looseReferenceValueKey('36-38'))
@@ -86,7 +89,7 @@ describe('attribute value reference mappings', () => {
     expect(attributeValueMappingNeedsSave({ localId: 'panel-winter', externalId: 'winter', snapshotId: 'new' }, 'panel-winter', '', 'new')).toBe(false)
   })
 
-  it('maps exact-name panel values to unique Trendyol values while skipping ambiguous reference labels', () => {
+  it('maps a name the marketplace lists twice to the value written exactly like the panel value', () => {
     expect(planDirectReferenceValues(
       [
         { id: 'spring', value: 'İlkbahar / Sonbahar' },
@@ -98,8 +101,8 @@ describe('attribute value reference mappings', () => {
         { externalId: 'winter-2', name: 'Sonbahar/Kış' }
       ]
     )).toEqual({
-      mappings: [{ localId: 'spring', externalId: 'spring' }],
-      ambiguousCount: 2
+      mappings: [{ localId: 'spring', externalId: 'spring' }, { localId: 'winter', externalId: 'winter' }],
+      ambiguousCount: 0
     })
   })
 
@@ -222,5 +225,64 @@ describe('platform bridge suggestions', () => {
 
     expect(withoutBridge.automatic).toEqual([])
     expect(withBridge.automatic.map(item => [item.externalId, item.score])).toEqual([['hb-1', 92]])
+  })
+})
+
+// 22 Dec 2026 (live, N11 Kadın Gömlek › Kol Tipi): the list has "Uzun Kol" 4258418 and "Uzun kol" 8855331, and both
+// "Tüm Değerleri Eşle" and "Aynı Adlıları Seç" left the panel's "Uzun Kol" open.
+describe('a name the marketplace lists more than once', () => {
+  const uzunKol = [{ externalId: '8855331', name: 'Uzun kol' }, { externalId: '4258418', name: 'Uzun Kol' }]
+  const target = (value: string, remotes: readonly { externalId: string; name: string }[], context = {}) =>
+    planDirectReferenceValues([{ id: 'l', value }], remotes, context).mappings[0]?.externalId
+
+  it('takes the one written exactly like the panel value', () => {
+    expect(target('Uzun Kol', uzunKol)).toBe('4258418')
+    expect(target('Uzun kol', uzunKol)).toBe('8855331')
+    expect(target(' Uzun kol ', uzunKol, { used: new Set(['4258418']) })).toBe('8855331')
+  })
+
+  it('takes the one the store already uses when none is written the same', () => {
+    expect(target('UZUN KOL', uzunKol)).toBe('4258418')
+    expect(target('UZUN KOL', uzunKol, { used: new Set(['8855331']) })).toBe('8855331')
+  })
+
+  it('takes the lowest id otherwise, by number, whatever the order of the list', () => {
+    const twins = [{ externalId: '20000090', name: 'Pembe' }, { externalId: '9000008', name: 'Pembe' }, { externalId: '20000009', name: 'Pembe' }]
+    expect(target('Pembe', twins)).toBe('9000008')
+    expect(target('Pembe', [...twins].reverse())).toBe('9000008')
+    expect(target('Pembe', twins, { used: new Set(['20000090']) })).toBe('20000090')
+  })
+
+  it('takes the clean name over one with a leading space, though its id sorts first', () => {
+    const twins = [{ externalId: ' Siyah', name: ' Siyah' }, { externalId: 'Siyah', name: 'Siyah' }]
+    expect(target('Siyah', twins)).toBe('Siyah')
+    expect(target('SİYAH', twins)).toBe('Siyah')
+    expect(target('Siyah', [twins[0]])).toBe(' Siyah')
+  })
+
+  it('matches names whose dotted and dotless i differ by case (MINT, Usa Indigo)', () => {
+    expect(target('Mint', [{ externalId: 'b', name: 'MINT' }, { externalId: 'a', name: 'Mint' }])).toBe('a')
+    expect(target('usa ındigo', [{ externalId: 'Usa indigo', name: 'Usa indigo' }, { externalId: 'Usa Indigo', name: 'Usa Indigo' }])).toBe('Usa Indigo')
+  })
+
+  it('keeps the twin a panel value is already mapped to', () => {
+    const plan = planDirectReferenceValues([{ id: 'l', value: 'Uzun Kol' }], uzunKol, { saved: targetsByPanelValue([{ localId: 'l', externalId: '8855331' }]) })
+    expect(plan).toEqual({ mappings: [{ localId: 'l', externalId: '8855331' }], ambiguousCount: 0 })
+  })
+
+  it('leaves a value without a same-named counterpart open', () => {
+    expect(target('3/4 kol', uzunKol)).toBeUndefined()
+  })
+
+  it('reads what the store uses only when that decides', async () => {
+    const readUsed = vi.fn(async () => new Set(['8855331']))
+    expect((await planWithStoreUsage([{ id: 'l', value: 'Uzun Kol' }], uzunKol, undefined, readUsed)).mappings[0].externalId).toBe('4258418')
+    expect(readUsed).not.toHaveBeenCalled()
+    expect((await planWithStoreUsage([{ id: 'l', value: 'UZUN KOL' }], uzunKol, undefined, readUsed)).mappings[0].externalId).toBe('8855331')
+    expect(readUsed).toHaveBeenCalledOnce()
+  })
+
+  it('is suggested by the same rule', () => {
+    expect(suggestValueMappings([{ id: 'l', value: 'Uzun Kol' }], uzunKol, valueMatchScore, autoMatchScore).automatic[0].externalId).toBe('4258418')
   })
 })
