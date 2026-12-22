@@ -134,7 +134,7 @@ UTC, ISO with Z.
   server fault is looked up in `webhookSubscriptions` (topic + uri) and kept when Shopify made it; otherwise the topics
   made so far are removed (`ShopifyHttpClient.CreateWebhookAsync`, 13 Nov 2026). The panel settles an address left
   unclear against the list: every topic there is adopted, an incomplete set is removed.
-- No passive state for webhook subscriptions: Pasife Al removes them and activation makes them again (with the secret
+- No passive state for webhook subscriptions: with the external writes on, Pasife Al removes them and activation makes them again (with the secret
   they were signed with). Because 8 failed deliveries in a row remove a subscription, activation and the hourly upkeep
   check the panel's open registration against `webhookSubscriptions`: missing topics are made again, and when none is
   listed (`SHOPIFY_WEBHOOKS_REMOVED`) the row is closed and the registration opened anew, so the panel never shows as
@@ -163,13 +163,13 @@ UTC, ISO with Z.
   report item 17). The webhook card asks for the secret key on a route-only subscription.
 
 - Webhook writes (`webhookSubscriptionCreate`, `webhookSubscriptionDelete`) obey the external write switches as
-  Trendyol's do (22 Dec 2026): with the server flag or the connection's switch off nothing is created or removed, the
+  Trendyol's do: with the server flag or the connection's switch off nothing is created or removed, the
   buttons answer `EXTERNAL_WRITES_DISABLED`, the hourly check only reads `webhookSubscriptions` and leaves a note. Only
   Bağlantıyı Sil removes with the switches off (`InstantNotificationService.WebhookWritesClosed`).
 - Order export CSV (help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders, read 22 Dec 2026): 71
   documented columns, "Phone" listed twice (2nd and 67th); an order's further line items are on rows of their own with most
   columns blank. The decimal format is not stated by Shopify, and no real export file was checked. The panel takes only
-  digits with a decimal point (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`.
+  digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`.
 
 ## Job types
 SHOPIFY_CONNECTION_TEST, _PRODUCT_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORDER_STATUS_SYNC, _ORDER_RECONCILIATION,

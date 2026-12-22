@@ -53,8 +53,86 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
         finally { await DeleteAsync(order.TenantId); }
     }
 
-    // The exception: an invoiced order whose amounts were never read takes the file's amounts and prices, which then stand in
-    // for a read without amounts; its SKU and name stay (the invoice's line is matched by them).
+    // The file first, the invoice later: uninvoiced import 180, a right read 110/10/100, an invoice, the file again, then the
+    // order is cancelled and reads 0/0/0. It ends where an order that never saw a file ends.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFileBeforeTheInvoice_LeavesNothingForAReadAfterIt(bool withFile)
+    {
+        var (order, line) = await SeedAsync(invoiced: false);
+        try
+        {
+            var csv = $"{Header}#S1,TRY,180.00,0.00,Elbise,180.00,SKU-1,Ada Kaya,Ankara\r\n";
+            var at = DateTimeOffset.UtcNow;
+            if (withFile)
+            {
+                await ImportAsync(order, csv);
+                Assert.Equal((180m, 0m, 180m, 180m), await AmountsAsync(order));
+            }
+            Assert.Equal((110m, 10m, 100m, 110m), await SyncAsync(order, line, at, 110m, 10m, 100m, 110m));
+            Assert.Equal((false, false), await KeepsAsync(order));
+            await InvoiceAsync(order);
+            if (withFile) await ImportAsync(order, csv);
+            Assert.Equal((110m, 10m, 100m, 110m), await AmountsAsync(order));
+            Assert.Equal((0m, 0m, 0m, 0m), await SyncAsync(order, line, at.AddMinutes(1), 0m, 0m, 0m, 0m));
+        }
+        finally { await DeleteAsync(order.TenantId); }
+    }
+
+    // Kept amounts that are still there when the invoice is cut (no right read came between) are not used either.
+    [PostgreSqlFact]
+    public async Task AnInvoice_EndsTheKeptAmounts()
+    {
+        var (order, line) = await SeedAsync(invoiced: false, amounts: false);
+        try
+        {
+            await ImportAsync(order, $"{Header}#S1,TRY,180.00,0.00,Elbise,180.00,SKU-1,Ada Kaya,Ankara\r\n");
+            Assert.Equal((true, true), await KeepsAsync(order));
+            await InvoiceAsync(order);
+            Assert.Equal((0m, 0m, 0m, 0m), await SyncAsync(order, line, DateTimeOffset.UtcNow, 0m, 0m, 0m, 0m));
+            Assert.Equal((false, false), await KeepsAsync(order));
+        }
+        finally { await DeleteAsync(order.TenantId); }
+    }
+
+    // One rule for the order and its line, without an invoice: the kept price is used only where the kept amounts are, both only
+    // in the read's currency, and a newer file with a part of the amounts drops both.
+    [PostgreSqlTheory]
+    [InlineData("TRY", 0, 180)]
+    [InlineData("USD", 0, 0)]
+    [InlineData("TRY", 100, 0)]
+    public async Task TheLinesKeptPrice_FollowsTheOrdersKeptAmounts(string currency, int remoteNet, int price)
+    {
+        var (order, line) = await SeedAsync(invoiced: false, amounts: false);
+        try
+        {
+            await ImportAsync(order, $"{Header}#S1,{currency},180.00,0.00,Elbise,180.00,SKU-1,Ada Kaya,Ankara\r\n");
+            var expected = remoteNet == 0 ? price : remoteNet;
+            Assert.Equal(((decimal)expected, 0m, (decimal)expected, (decimal)price), await SyncAsync(order, line, DateTimeOffset.UtcNow, remoteNet, 0m, remoteNet, 0m));
+        }
+        finally { await DeleteAsync(order.TenantId); }
+    }
+
+    [PostgreSqlFact]
+    public async Task APartOfTheAmounts_DropsTheOrdersAndTheLinesKeptOnes()
+    {
+        var (order, line) = await SeedAsync(invoiced: false, amounts: false);
+        try
+        {
+            await ImportAsync(order, $"{Header}#S1,TRY,180.00,0.00,Elbise,180.00,SKU-1,Ada Kaya,Ankara\r\n");
+            // A file that says nothing about money leaves them.
+            await ImportAsync(order, "Name,Lineitem name,Lineitem sku\r\n#S1,Elbise,SKU-1\r\n");
+            Assert.Equal((true, true), await KeepsAsync(order));
+            await ImportAsync(order, "Name,Lineitem name,Lineitem sku,Total\r\n#S1,Elbise,SKU-1,170.00\r\n");
+            Assert.Equal((false, false), await KeepsAsync(order));
+            Assert.Equal((0m, 0m, 0m, 0m), await SyncAsync(order, line, DateTimeOffset.UtcNow, 0m, 0m, 0m, 0m));
+        }
+        finally { await DeleteAsync(order.TenantId); }
+    }
+
+    // The exception: an invoiced order whose amounts were never read takes the file's amounts and prices; they are not kept, so
+    // the next read says what it says. Its SKU and name stay (the invoice's line is matched by them).
     [PostgreSqlFact]
     public async Task AnInvoicedOrderWithoutAmounts_TakesTheFilesAmountsAndKeepsItsLineIdentity()
     {
@@ -66,7 +144,8 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
             Assert.Equal((110m, 10m, 100m, 110m), await AmountsAsync(order));
             await using (var db = fixture.CreateContext())
                 Assert.Equal("SKU-1", (await db.OrderLines.AsNoTracking().SingleAsync(x => x.OrderId == order.Id)).Sku);
-            Assert.Equal((110m, 10m, 100m, 110m), await SyncAsync(order, line, DateTimeOffset.UtcNow, 0m, 0m, 0m, 0m));
+            Assert.Equal((false, false), await KeepsAsync(order));
+            Assert.Equal((0m, 0m, 0m, 0m), await SyncAsync(order, line, DateTimeOffset.UtcNow, 0m, 0m, 0m, 0m));
         }
         finally { await DeleteAsync(order.TenantId); }
     }
@@ -134,10 +213,29 @@ public sealed class ShopifyOrderCsvAmountsPostgreSqlTests(PostgreSqlTenantIsolat
         await using var db = fixture.CreateContext();
         db.AddRange(tenant, connection, order, line);
         if (invoiced)
-            db.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = "order:1:remainder", Status = ShipmentPackageStatus.New, RawStatus = "UNFULFILLED", ManualInvoiceStatus = "UPLOADED", StatusOccurredAt = at, CreatedAt = now, UpdatedAt = now, Version = 1 });
+            db.Add(InvoicedPackage(order, now));
         await db.SaveChangesAsync();
         return (order, line);
     }
+
+    // The package carries an invoice uploaded by hand; a read may have made it already.
+    private async Task InvoiceAsync(Order order)
+    {
+        await using var db = fixture.CreateContext();
+        if (await db.ShipmentPackages.Where(x => x.OrderId == order.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ManualInvoiceStatus, "UPLOADED")) > 0) return;
+        db.Add(InvoicedPackage(order, DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync();
+    }
+
+    // Whether the order's and the line's snapshot still keep the file's amounts.
+    private async Task<(bool Order, bool Line)> KeepsAsync(Order order)
+    {
+        await using var db = fixture.CreateContext();
+        return (ShopifyOrderCsvSnapshotPolicy.ImportedAmount((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == order.Id)).CustomerSnapshotJson, "netTotal") is not null,
+            ShopifyOrderCsvSnapshotPolicy.ImportedAmount((await db.OrderLines.AsNoTracking().SingleAsync(x => x.OrderId == order.Id)).SourceSnapshotJson, "unitPrice") is not null);
+    }
+
+    private static ShipmentPackage InvoicedPackage(Order order, DateTimeOffset now) => new() { Id = Guid.CreateVersion7(), TenantId = order.TenantId, ConnectionId = order.ConnectionId, OrderId = order.Id, ExternalPackageId = "order:1:remainder", Status = ShipmentPackageStatus.New, RawStatus = "UNFULFILLED", ManualInvoiceStatus = "UPLOADED", StatusOccurredAt = order.OrderedAt, CreatedAt = now, UpdatedAt = now, Version = 1 };
 
     private async Task<(ShopifyOrderCsvImportResult? Result, ServiceError? Error)> TryImportAsync(Order order, string csv)
     {

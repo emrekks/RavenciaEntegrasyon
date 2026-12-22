@@ -23,6 +23,7 @@ export function testConnection(overrides: Partial<Connection> & Pick<Connection,
     disabledAt: null,
     lastErrorAt: null,
     webhookNotice: null,
+    webhookNoticeCode: null,
     ...overrides
   }
 }

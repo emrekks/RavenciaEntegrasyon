@@ -103,8 +103,8 @@ public sealed class ShopifyOrderCsvImportPostgreSqlTests(PostgreSqlTenantIsolati
                 no-orders|refused|SHOPIFY_CSV_NO_ORDERS|CSV dosyasında sipariş numarası olan bir sipariş satırı bulunamadı.|422
                 other-connection|refused|SHOPIFY_CONNECTION_INVALID|Seçilen bağlantı bu işletmeye ait bir Shopify bağlantısı değil.|422
                 no-connection|refused|SHOPIFY_CONNECTION_NOT_FOUND|Bu işletmeye ait Shopify bağlantısı bulunamadı.|404
-                mixed|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":1,"UpdatedOrders":1,"UpdatedLines":1,"UnmatchedOrders":2,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9","#CSV2"],"Issues":["#CSV2: CSV 4. satır, 'Total' sütunu: 'abc' tutar olarak okunamadı. Beklenen biçim 1250.50: ondalık ayırıcı nokta, binlik ayırıcı ve para simgesi yok.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."]}
-                mixed-again|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":1,"UpdatedOrders":0,"UpdatedLines":0,"UnmatchedOrders":2,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9","#CSV2"],"Issues":["#CSV2: CSV 4. satır, 'Total' sütunu: 'abc' tutar olarak okunamadı. Beklenen biçim 1250.50: ondalık ayırıcı nokta, binlik ayırıcı ve para simgesi yok.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."]}
+                mixed|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":2,"UpdatedOrders":2,"UpdatedLines":1,"UnmatchedOrders":1,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9"],"Issues":["1 faturalanmış siparişin tutarları, ürün satırları ve birim fiyatları korundu; yalnız alıcı ve adres bilgileri aktarıldı.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."],"RefusedOrders":0}
+                mixed-again|ok|{"FileRows":5,"FileOrders":3,"MatchedOrders":2,"UpdatedOrders":0,"UpdatedLines":0,"UnmatchedOrders":1,"AmbiguousOrders":0,"UnmatchedLines":1,"UnmatchedOrderNumbers":["#CSV9"],"Issues":["1 faturalanmış siparişin tutarları, ürün satırları ve birim fiyatları korundu; yalnız alıcı ve adres bilgileri aktarıldı.","1 boş veya sipariş numarası olmayan satır atlandı.","1 ürün satırı mevcut sipariş satırlarıyla güvenle eşleşmedi."],"RefusedOrders":0}
                 """".Split('\n').Select(line => line.TrimEnd('\r')).ToList();
             Assert.Equal(expected, actual);
         }
@@ -112,6 +112,49 @@ public sealed class ShopifyOrderCsvImportPostgreSqlTests(PostgreSqlTenantIsolati
         {
             await CleanupAsync(tenantId);
         }
+    }
+
+    // Forty refused orders: the answer names every one of them, keeps its notes, and the audit record is written though nothing
+    // was updated. #CSV2 has an invoice, so its bad amounts and long SKU are not written and do not stop its address.
+    [PostgreSqlFact]
+    public async Task RefusedOrdersAreAllNamedAndAudited()
+    {
+        var (tenantId, userId, connectionId, _, invoicedId, _) = await SeedAsync();
+        try
+        {
+            const string header = "Name,Currency,Total,Discount Amount,Lineitem name,Lineitem price,Lineitem sku,Billing City\r\n";
+            await using (var db = fixture.CreateContext())
+            {
+                for (var number = 100; number < 140; number++) db.Orders.Add(ShopifyOrderCsvSeed.Order(tenantId, connectionId, $"#R{number}", 0m, 0m, 0m, DateTimeOffset.UtcNow));
+                await db.SaveChangesAsync();
+            }
+            var bad = string.Concat(Enumerable.Range(100, 40).Select(number => $"#R{number},TRY,\"12,50\",0.00,Elbise,1.00,S,\r\n"));
+            async Task<ServiceResult<ShopifyOrderCsvImportResult>> RunAsync(string rows, string id)
+            {
+                await using var db = fixture.CreateContext();
+                return await new ShopifyOrderCsvImportService(db, TimeProvider.System).ImportAsync(tenantId, userId, connectionId, new MemoryStream(Encoding.UTF8.GetBytes(header + rows)), id, CancellationToken.None);
+            }
+
+            var some = (await RunAsync($"{bad}#CSV1,TRY,140.00,,Elbise,150.00,SKU-A,\r\n#CSV2,₺,\"9,99\",,Elbise,abc,{new string('s', 200)},Bursa\r\n#CSV9,TRY,1.00,0.00,Elbise,1.00,S,\r\n", "some")).Value!;
+            Assert.Equal((40, 1, 2), (some.RefusedOrders, some.UnmatchedOrders, some.MatchedOrders));
+            Assert.Equal(["#CSV9"], some.UnmatchedOrderNumbers);
+            foreach (var number in Enumerable.Range(100, 40)) Assert.Contains(some.Issues, issue => issue.Contains($"#R{number}", StringComparison.Ordinal));
+            Assert.Contains(some.Issues, issue => issue.StartsWith("15 sipariş daha reddedildi: #R125, ", StringComparison.Ordinal));
+            Assert.Contains(some.Issues, issue => issue.Contains("birim fiyatları korundu", StringComparison.Ordinal));
+            Assert.Contains(some.Issues, issue => issue.Contains("değiştirilmedi: #CSV1.", StringComparison.Ordinal));
+
+            var none = await RunAsync(bad, "none");
+            Assert.Equal(("SHOPIFY_CSV_INVALID", 422), (none.Error!.Code, none.Error.Status));
+            Assert.Contains("15 sipariş daha reddedildi: #R125, ", none.Error.Message);
+
+            await using var verify = fixture.CreateContext();
+            Assert.Contains("Bursa", (await verify.Orders.AsNoTracking().SingleAsync(x => x.Id == invoicedId)).InvoiceAddressSnapshotJson, StringComparison.Ordinal);
+            var audits = await verify.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.CorrelationId!, x => x.Reason);
+            Assert.StartsWith("orders=43;matched=2;updated=", audits["some"]);
+            Assert.Contains(";unmatched=1;ambiguous=0;refused=40:#R100,#R101", audits["some"]);
+            Assert.Contains("updated=0;lines=0;unmatched=0;ambiguous=0;refused=40:#R100", audits["none"]);
+        }
+        finally { await CleanupAsync(tenantId); }
     }
 
     private async Task<(Guid TenantId, Guid UserId, Guid ConnectionId, Guid PlainId, Guid InvoicedId, Guid EmptyId)> SeedAsync()

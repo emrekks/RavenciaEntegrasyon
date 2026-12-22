@@ -125,7 +125,7 @@ public sealed class OrderDerivedColumnsWritersCharacterizationPostgreSqlTests(Po
         var (_, after) = await RunAsync("""{"name":"Existing buyer"}""", "{}", "{}", (db, order) =>
         {
             var empty = new ShopifyOrderCsvAddress(null, null, null, null, null, null, null, null, null, null);
-            var imported = new ShopifyOrderCsvOrder("#1001", Modified, "TRY", 100m, 0m, 0m, 100m, 0m, "buyer@example.test", "5550000000", "paid", "fulfilled", "manual",
+            var imported = new ShopifyOrderCsvOrder("#1001", Modified, "TRY", 100m, 0m, "buyer@example.test", "5550000000", "paid", "fulfilled", "manual",
                 empty with { Name = "Mehmet Demir", City = "Ankara" }, empty with { Name = "Mehmet Demir", City = "Ankara" }, [], null);
             Assert.True(ShopifyOrderCsvImportService.ApplyOrder(order, imported, Modified.AddHours(1)));
             return Task.CompletedTask;

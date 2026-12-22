@@ -8,10 +8,11 @@ namespace MarketplaceHub.Infrastructure.Imports;
 internal static class ShopifyOrderCsvSnapshotPolicy
 {
     private const string ImportKey = "shopifyCsvImport";
+    private static readonly string[] AmountKeys = ["grossTotal", "netTotal", "discountAmount", "currency", "unitPrice"];
 
     // The file's amounts are kept as a fallback for a read without amounts, as one set (gross = net + discount) with their
-    // currency: a complete set replaces the kept one, clearAmounts drops it (a newer file gave only a part), and otherwise
-    // the kept one stays (an invoiced order, or a file that says nothing about amounts).
+    // currency: a complete set replaces the kept one, clearAmounts drops it (a newer file gave only a part, or the order has
+    // an invoice), and otherwise the kept one stays (a file that says nothing about amounts).
     public static string ImportCustomer(
         string currentJson,
         string? customerName,
@@ -39,7 +40,7 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         Set(marker, "paymentMethod", paymentMethod);
         var complete = grossTotal is not null && netTotal is not null && discountAmount is not null;
         if (complete || clearAmounts)
-            foreach (var key in new[] { "grossTotal", "netTotal", "discountAmount", "currency" }) marker.Remove(key);
+            foreach (var key in AmountKeys) marker.Remove(key);
         if (complete)
         {
             Set(marker, "grossTotal", grossTotal);
@@ -49,6 +50,17 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         }
         root[ImportKey] = marker;
         return root.ToJsonString();
+    }
+
+    // The snapshot without the amounts a file kept in it (an order's set or a line's unit price); its other marks stay.
+    public static string WithoutAmounts(string snapshotJson)
+    {
+        if (!HasImport(snapshotJson)) return snapshotJson;
+        var root = ParseObject(snapshotJson);
+        var marker = (JsonObject)root[ImportKey]!;
+        var dropped = false;
+        foreach (var key in AmountKeys) dropped |= marker.Remove(key);
+        return dropped ? root.ToJsonString() : snapshotJson;
     }
 
     // Two snapshots that differ only in the import marker's time say the same thing.
@@ -80,7 +92,8 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         return root.ToJsonString();
     }
 
-    public static string ImportLine(string? currentJson, ShopifyOrderCsvLine imported, DateTimeOffset importedAt)
+    // keepStoredPrice: the file says nothing about money, so the unit price an earlier file kept stays.
+    public static string ImportLine(string? currentJson, ShopifyOrderCsvLine imported, DateTimeOffset importedAt, bool keepStoredPrice = false)
     {
         var root = ParseObject(currentJson);
         var marker = new JsonObject
@@ -90,7 +103,7 @@ internal static class ShopifyOrderCsvSnapshotPolicy
             ["title"] = imported.Title
         };
         Set(marker, "sku", imported.Sku);
-        Set(marker, "unitPrice", imported.UnitPrice);
+        Set(marker, "unitPrice", imported.UnitPrice ?? (keepStoredPrice ? ImportedAmount(currentJson, "unitPrice") : null));
         root[ImportKey] = marker;
         return root.ToJsonString();
     }
@@ -147,27 +160,23 @@ internal static class ShopifyOrderCsvSnapshotPolicy
         return null;
     }
 
-    // The kept amounts stand in only for a read without amounts (all 0), or for one that does not add up and names the same
-    // sale. A read that adds up (gross = net + discount) is the marketplace's own answer and always wins; a kept set that is
-    // incomplete or does not add up is never used.
-    public static (decimal GrossAmount, decimal DiscountAmount, decimal NetAmount) MergeRemoteAmounts(
-        string? importedSnapshot,
-        decimal remoteGrossAmount,
-        decimal remoteDiscountAmount,
-        decimal remoteNetAmount)
+    // The kept amounts where they stand in for a read's, else null. They do only for a read without amounts (all 0), or for one
+    // that does not add up and names the same sale. A read that adds up (gross = net + discount) is the marketplace's own
+    // answer and always wins; a kept set that is incomplete, does not add up or is not in the read's currency is never used.
+    public static (decimal Gross, decimal Discount, decimal Net)? StandInAmounts(string? importedSnapshot, string remoteCurrency, decimal remoteGross, decimal remoteDiscount, decimal remoteNet)
     {
-        var remote = (remoteGrossAmount, remoteDiscountAmount, remoteNetAmount);
         if (!HasImport(importedSnapshot)
             || ImportedAmount(importedSnapshot, "grossTotal") is not { } gross
             || ImportedAmount(importedSnapshot, "discountAmount") is not { } discount
             || ImportedAmount(importedSnapshot, "netTotal") is not { } net
-            || gross != net + discount)
-            return remote;
-        var remoteMissing = remoteGrossAmount == 0 && remoteDiscountAmount == 0 && remoteNetAmount == 0;
-        var remoteIncomplete = remoteGrossAmount != remoteNetAmount + remoteDiscountAmount
-            && (remoteNetAmount == net || remoteGrossAmount == net)
-            && remoteDiscountAmount == discount;
-        return remoteMissing || remoteIncomplete ? (gross, discount, net) : remote;
+            || gross != net + discount
+            || !string.Equals(ImportedText(importedSnapshot, "currency"), remoteCurrency, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var remoteMissing = remoteGross == 0 && remoteDiscount == 0 && remoteNet == 0;
+        var remoteIncomplete = remoteGross != remoteNet + remoteDiscount
+            && (remoteNet == net || remoteGross == net)
+            && remoteDiscount == discount;
+        return remoteMissing || remoteIncomplete ? (gross, discount, net) : null;
     }
 
     public static string? PreserveRemoteSku(string remoteValue, OrderLine existing) =>

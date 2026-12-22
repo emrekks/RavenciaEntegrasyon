@@ -107,7 +107,7 @@ public sealed class InstantNotificationService(
         var state = RegisteredState(remoteState, subscription.LastReceivedAt, healthy);
         // While the notifications count as healthy the order read is only the safety net; otherwise it runs at its own cadence.
         var readMinutes = healthy ? WebhookPollingPolicy.SafetyNetSeconds / 60 : await OrderReadMinutesAsync(tenantId, connectionId, cancellationToken);
-        return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, state, RegisteredMessage(connection.PlatformCode, state, healthy, readMinutes, WebhookWritesClosed(connection)), cancellationToken));
+        return ServiceResult<InstantNotificationView>.Ok(await ViewAsync(connection, subscription, state, RegisteredMessage(connection.PlatformCode, state, healthy, readMinutes, ClosedSwitch(connection)), cancellationToken));
     }
 
     // The marketplace's webhook list for the status: a successful answer is kept for a minute (WebhookStatusCache),
@@ -155,9 +155,9 @@ public sealed class InstantNotificationService(
         : healthy ? "ACTIVE"
         : "QUIET";
 
-    // writesClosed: a webhook that is missing or stopped is not opened again while the external writes are off, and is not promised to be.
-    internal static string RegisteredMessage(string platformCode, string state, bool healthy, int readMinutes, bool writesClosed = false) =>
-        InstantNotificationTexts.Registered(PlatformName(platformCode), removesSubscriptions: platformCode == PlatformCodes.Shopify, state, healthy, readMinutes, writesClosed);
+    // closedSwitch (ClosedSwitch): a webhook that is missing or stopped is not opened again while the external writes are off, and is not promised to be.
+    internal static string RegisteredMessage(string platformCode, string state, bool healthy, int readMinutes, string? closedSwitch = null) =>
+        InstantNotificationTexts.Registered(PlatformName(platformCode), removesSubscriptions: platformCode == PlatformCodes.Shopify, state, healthy, readMinutes, closedSwitch);
 
     // The cadence of the connection's own order read (the fallback while notifications are not coming), in whole minutes.
     private async Task<int> OrderReadMinutesAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -387,9 +387,9 @@ public sealed class InstantNotificationService(
         // the activation; Shopify has no passive state, so its subscriptions are removed and made again on activation.
         var trendyol = connection.PlatformCode == PlatformCodes.Trendyol;
         // External writes off: nothing goes to the marketplace; the close stays pending (a note the hourly upkeep tries again from).
-        if (WebhookWritesClosed(connection))
+        if (ClosedSwitch(connection) is { } closedSwitch)
         {
-            var closedNote = InstantNotificationTexts.NotPaused(platform, trendyol);
+            var closedNote = InstantNotificationTexts.NotPaused(platform, trendyol, closedSwitch);
             await NotePendingAsync(tenantId, PausePendingKey(connectionId), "WEBHOOK_PAUSE_FAILED", $"{connection.DisplayName}: {closedNote}", cancellationToken);
             logger.LogWarning("Order webhook of passive connection {ConnectionId} was not closed at {Platform}: external writes are off", connectionId, connection.PlatformCode);
             return closedNote;
@@ -468,7 +468,7 @@ public sealed class InstantNotificationService(
             return null;
         }
         // External writes off: the closed webhook is neither activated nor made anew; the opening stays pending.
-        if (WebhookWritesClosed(connection)) return await ResumeFailedAsync(connection, WritesClosedReason, cancellationToken);
+        if (WebhookWritesClosed(connection)) return await ResumeFailedAsync(connection, failure: null, cancellationToken);
         // Trendyol: the webhook Pasife Al set passive is activated again (same id and address). One Trendyol no longer has,
         // or that refuses to activate, is removed and a new one is made, as Webhook'u Aç does. A quota wait, a network or
         // server fault leaves the passive webhook as it is: the hourly upkeep activates the same one again.
@@ -496,9 +496,10 @@ public sealed class InstantNotificationService(
         return null;
     }
 
-    private async Task<string> ResumeFailedAsync(PlatformConnection connection, string failure, CancellationToken cancellationToken)
+    // failure: null when a write switch that is off stopped the opening.
+    private async Task<string> ResumeFailedAsync(PlatformConnection connection, string? failure, CancellationToken cancellationToken)
     {
-        var note = InstantNotificationTexts.NotResumed(PlatformName(connection.PlatformCode), failure == WritesClosedReason ? null : failure);
+        var note = InstantNotificationTexts.NotResumed(PlatformName(connection.PlatformCode), failure, ClosedSwitch(connection));
         await NotePendingAsync(connection.TenantId, ResumePendingKey(connection.Id), "WEBHOOK_RESUME_FAILED", $"{connection.DisplayName}: {note}", cancellationToken);
         logger.LogWarning("Order webhook of reactivated connection {ConnectionId} could not be opened again at {Platform}", connection.Id, connection.PlatformCode);
         return note;
@@ -569,11 +570,11 @@ public sealed class InstantNotificationService(
         var subscription = await db.WebhookSubscriptions.SingleAsync(x => x.TenantId == tenantId && x.Id == subscriptionId, cancellationToken);
         if (await ConnectionAsync(tenantId, connectionId, cancellationToken) is { } owner && WebhookWritesClosed(owner))
             return await CheckShopifyWithWritesClosedAsync(owner, subscription, correlationId, cancellationToken);
-        // The switches are on: the "not opened again, writes off" note has no subject any more.
-        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         var restored = await marketplace.RestoreMissingWebhooksAsync(Context(tenantId, connectionId, correlationId, "webhook-check"), subscription.ExternalSubscriptionId!, cancellationToken);
         if (restored.IsSuccess)
         {
+            // Closed only now, as Trendyol's: a restore that failed keeps the "not opened again" note until a pass goes through.
+            await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
             if (restored.Value is not { } ids) return (ShopifyRegistrationCheck.Unchanged, null);
             subscription.ExternalSubscriptionId = ids;
             subscription.BumpVersion();
@@ -594,6 +595,7 @@ public sealed class InstantNotificationService(
                 await ResumeFailedAsync(connection, enabled.Error!.Message, cancellationToken);
             return (ShopifyRegistrationCheck.Failed, enabled.Error!.Message);
         }
+        await ResolvePendingAsync(tenantId, WritesOffPendingKey(connectionId), cancellationToken);
         logger.LogInformation("Shopify had removed every order webhook of connection {ConnectionId}; they were made again", connectionId);
         return (ShopifyRegistrationCheck.Recreated, null);
     }
@@ -608,7 +610,7 @@ public sealed class InstantNotificationService(
         var plan = MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.PlanWebhookRestore(subscription.ExternalSubscriptionId!, listed.Value!);
         if (plan.Url is null || plan.MissingTopics.Count > 0)
         {
-            var note = InstantNotificationTexts.NotReopened(PlatformName(connection.PlatformCode), missing: plan.Url is null, retried: true);
+            var note = InstantNotificationTexts.NotReopened(PlatformName(connection.PlatformCode), missing: plan.Url is null, retried: true, ClosedSwitch(connection)!);
             await NotePendingAsync(connection.TenantId, WritesOffPendingKey(connection.Id), WritesClosedCode, $"{connection.DisplayName}: {note}", cancellationToken);
             logger.LogWarning("Shopify order webhooks of connection {ConnectionId} are missing and were not made again: external writes are off", connection.Id);
             return (ShopifyRegistrationCheck.WritesClosed, note);
@@ -772,8 +774,8 @@ public sealed class InstantNotificationService(
         return hooks < 0 || hooks + 2 >= segments.Length ? null : tokenHasher.Hash(Uri.UnescapeDataString(segments[hooks + 2]));
     }
 
-    // OWNER DECISION (11 Dec 2026 for Trendyol; the same rule for Shopify since 22 Dec 2026, as the general write rule covers
-    // every marketplace): every call that creates, activates, sets passive or removes a webhook obeys the
+    // The write rule of every marketplace, for the webhooks of Trendyol (owner decision, 11 Dec 2026) and Shopify: every call
+    // that creates, activates, sets passive or removes a webhook obeys the
     // external write switches (FeatureFlags:ExternalWrites and the connection's own ExternalWritesEnabled), like every other
     // marketplace write: with either off no such call goes to the marketplace. The user's buttons are refused with
     // EXTERNAL_WRITES_DISABLED; the automatic paths (Pasife Al and activation, the hourly upkeep and reactivation) leave a
@@ -783,20 +785,22 @@ public sealed class InstantNotificationService(
     // The one exception is Bağlantıyı Sil (RemoveForDeletedConnectionAsync): the deleted connection's webhook is removed at
     // the marketplace with the switches off too, or it would go on calling an address no connection owns. Hepsiburada's webhook
     // is registered by hand and never reaches this check.
-    internal bool WebhookWritesClosed(PlatformConnection? connection) =>
-        connection is not null
-        && !(MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.GlobalWritesEnabled(configuration)
-            && MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.ConnectionWritesEnabled(connection.SettingsJson));
+    internal bool WebhookWritesClosed(PlatformConnection? connection) => ClosedSwitch(connection) is not null;
+
+    // The switch that is off, as the texts name it, or null with both on. The server's comes first: while it is off the
+    // connection's own cannot be turned on in Entegrasyonlar.
+    private string? ClosedSwitch(PlatformConnection? connection) =>
+        connection is null ? null
+        : !MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.GlobalWritesEnabled(configuration) ? InstantNotificationTexts.ServerSwitch
+        : MarketplaceHub.Infrastructure.Adapters.ExternalWriteGate.ConnectionWritesEnabled(connection.SettingsJson) ? null : InstantNotificationTexts.ConnectionSwitch;
 
     internal const string WritesClosedCode = "EXTERNAL_WRITES_DISABLED";
-    // The failure reason the activation passes on when the switches stopped it (ResumeFailedAsync words its own note).
-    private const string WritesClosedReason = "Bağlantıda dış yazma kapalı";
     internal const string WritesOffPendingPrefix = "webhook-writes-off:";
     internal static string WritesOffPendingKey(Guid connectionId) => $"{WritesOffPendingPrefix}{connectionId:N}";
 
     // action: what did not happen at the marketplace ("açılmadı", "kapatılmadı").
-    private static ServiceResult<InstantNotificationView> WritesClosed(PlatformConnection connection, string action) =>
-        ServiceResult<InstantNotificationView>.Fail(WritesClosedCode, InstantNotificationTexts.Refused(PlatformName(connection.PlatformCode), action), 422);
+    private ServiceResult<InstantNotificationView> WritesClosed(PlatformConnection connection, string action) =>
+        ServiceResult<InstantNotificationView>.Fail(WritesClosedCode, InstantNotificationTexts.Refused(PlatformName(connection.PlatformCode), action, ClosedSwitch(connection)!), 422);
 
     internal const string PausedStatus = "PAUSED";
     // The marketplace calls a definition the panel has closed (its calls are refused).
@@ -808,7 +812,7 @@ public sealed class InstantNotificationService(
     internal const string HepsiburadaPauseNote = "Hepsiburada webhook'u elle tanımlandığı için kapatılmadı. Bağlantı pasifken gelen bildirimler işlenmez; bağlantı etkinleşince yeniden alınır.";
 
     private string PausedMessage(PlatformConnection connection) =>
-        InstantNotificationTexts.Paused(PlatformName(connection.PlatformCode), connection.Status is "ACTIVE" or "VERIFIED", WebhookWritesClosed(connection));
+        InstantNotificationTexts.Paused(PlatformName(connection.PlatformCode), connection.Status is "ACTIVE" or "VERIFIED", ClosedSwitch(connection));
 
     // Retires the definitions Pasife Al closed once another webhook is open. A Trendyol one is still registered there
     // (passive): it is removed at Trendyol first (a 404 counts as removed), so no ownerless passive webhook is left
@@ -934,11 +938,10 @@ public sealed class InstantNotificationService(
                 if (!await StillOpenAsync(subscription.TenantId, subscription.ConnectionId, subscription.Id, cancellationToken)) continue;
                 // External writes off: not activated, and said so (a note on the connection, open until a later pass finds the
                 // webhook active again or activates it), never skipped without a trace.
-                if (WebhookWritesClosed(subscription.Connection))
+                if (ClosedSwitch(subscription.Connection) is { } closedSwitch)
                 {
                     await NotePendingAsync(subscription.TenantId, WritesOffPendingKey(subscription.ConnectionId), WritesClosedCode,
-                        $"{subscription.Connection.DisplayName}: Trendyol webhook'u Trendyol'da pasif; bağlantıda dış yazma kapalı olduğu için panel yeniden açmadı. "
-                        + "Dış yazma açılınca panel saatte bir yeniden dener, siparişler bu sürede düzenli kontrolle gelir.",
+                        $"{subscription.Connection.DisplayName}: {InstantNotificationTexts.NotReopened("Trendyol", missing: false, retried: true, closedSwitch)}",
                         cancellationToken);
                     logger.LogWarning("Trendyol order webhook {WebhookId} is passive and was not reactivated: external writes are off", subscription.ExternalSubscriptionId);
                     continue;

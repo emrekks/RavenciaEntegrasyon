@@ -44,19 +44,20 @@ public sealed class ShopifyMoneyStringTests
         Assert.Equal("PARTIALLY_REFUNDED", order.RefundStatus);
     }
 
-    // The CSV-completed orders: an API read that now parses the same totals keeps the CSV values, so the next sync
+    // The CSV-completed orders: an API read that now parses the same totals is used as it is, so the next sync
     // changes nothing on them.
     [Fact]
-    public void ACsvImportedOrderKeepsItsTotalsWhenTheApiReadAgrees()
+    public void ACsvImportedOrderTakesTheApiReadThatAgrees()
     {
         using var json = JsonDocument.Parse(Order);
         var order = ShopifyHttpClient.MapOrder(json.RootElement);
         var snapshot = ShopifyOrderCsvSnapshotPolicy.ImportCustomer("{}", null, null, null, "paid", "fulfilled", null,
             grossTotal: 1350m, netTotal: 1282.5m, discountAmount: 67.5m, "TRY", DateTimeOffset.UnixEpoch);
 
-        var merged = ShopifyOrderCsvSnapshotPolicy.MergeRemoteAmounts(snapshot, order.GrossAmount, order.DiscountAmount, order.NetAmount);
+        var standIn = ShopifyOrderCsvSnapshotPolicy.StandInAmounts(snapshot, order.Currency, order.GrossAmount, order.DiscountAmount, order.NetAmount);
 
-        Assert.Equal((1350m, 67.5m, 1282.5m), merged);
+        Assert.Equal((1350m, 67.5m, 1282.5m), (order.GrossAmount, order.DiscountAmount, order.NetAmount));
+        Assert.Null(standIn);
     }
 
     [Theory]

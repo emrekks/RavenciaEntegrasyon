@@ -33089,6 +33089,12 @@
               "null",
               "string"
             ]
+          },
+          "webhookNoticeCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -56180,7 +56186,8 @@
           "ambiguousOrders",
           "unmatchedLines",
           "unmatchedOrderNumbers",
-          "issues"
+          "issues",
+          "refusedOrders"
         ],
         "type": "object",
         "properties": {
@@ -56227,6 +56234,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "refusedOrders": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

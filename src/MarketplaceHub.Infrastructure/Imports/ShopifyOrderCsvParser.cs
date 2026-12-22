@@ -23,9 +23,6 @@ public sealed record ShopifyOrderCsvOrder(
     string OrderNumber,
     DateTimeOffset? CreatedAt,
     string? Currency,
-    decimal? Subtotal,
-    decimal? Shipping,
-    decimal? Taxes,
     decimal? Total,
     decimal? DiscountAmount,
     string? Email,
@@ -36,7 +33,22 @@ public sealed record ShopifyOrderCsvOrder(
     ShopifyOrderCsvAddress BillingAddress,
     ShopifyOrderCsvAddress ShippingAddress,
     IReadOnlyList<ShopifyOrderCsvLine> Lines,
-    string? ValidationIssue = null);
+    IReadOnlyList<ShopifyOrderCsvCellIssue>? Issues = null)
+{
+    private const int MaximumReportedCells = 3;
+
+    // Why the order cannot be imported, or null: only the cells that would be written for it count. money: its amounts, unit
+    // prices and currency; identity: its lines' SKU and name.
+    public string? Refusal(bool money, bool identity)
+    {
+        var bad = (Issues ?? []).Where(issue => issue.Money ? money : identity).Select(issue => issue.Text).ToArray();
+        return bad.Length == 0 ? null
+            : string.Join(" ", bad.Take(MaximumReportedCells)) + (bad.Length > MaximumReportedCells ? $" Aynı siparişte {bad.Length - MaximumReportedCells} hücre daha hatalı." : "");
+    }
+}
+
+// Money: an amount, a unit price or the currency; otherwise a line's SKU or name.
+public sealed record ShopifyOrderCsvCellIssue(bool Money, string Text);
 
 public sealed record ShopifyOrderCsvParseResult(int FileRows, int SkippedRows, IReadOnlyList<ShopifyOrderCsvOrder> Orders);
 
@@ -47,7 +59,6 @@ public static partial class ShopifyOrderCsvParser
     private const int MaximumCellCharacters = 65_536;
     private const int MaximumSkuCharacters = 160;
     private const int MaximumTitleCharacters = 512;
-    private const int MaximumReportedCells = 3;
     private static readonly string[] RequiredHeaders = ["Name", "Lineitem name"];
 
     // Columns that decide which order or line a row belongs to, or carry money or a quantity: named twice, the file does not
@@ -99,8 +110,11 @@ public static partial class ShopifyOrderCsvParser
         {
             var record = records[rowIndex];
             if (record.All(string.IsNullOrWhiteSpace)) continue;
-            if (record.Length > records[0].Length && record.Skip(records[0].Length).Any(value => !string.IsNullOrWhiteSpace(value)))
-                throw new FormatException($"CSV {rowIndex + 1}. satırında başlıklarla eşleşmeyen ek alan var.");
+            // A row longer than the header is read under the wrong columns: "12,50" without quotes is Total 12 and Discount
+            // 50, and the empty cells it pushes past the header are the only sign of it. So no extra cell is tolerated,
+            // empty or not; a file whose rows all end in a comma has that comma in its header too.
+            if (record.Length > records[0].Length)
+                throw new FormatException($"CSV {rowIndex + 1}. satırında {record.Length} hücre var, başlıkta {records[0].Length}. Virgül içeren değer tırnak içinde olmalı; tutarda ondalık ayırıcı nokta olmalı (1250.50).");
 
             string Get(string name)
             {
@@ -127,9 +141,6 @@ public static partial class ShopifyOrderCsvParser
             order.SetText("Fulfillment Status", Get("Fulfillment Status"));
             order.SetText("Payment Method", Get("Payment Method"));
             order.SetCreatedAt(Get("Created at"));
-            order.SetAmount("Subtotal", Get("Subtotal"));
-            order.SetAmount("Shipping", Get("Shipping"));
-            order.SetAmount("Taxes", Get("Taxes"));
             order.SetAmount("Total", Get("Total"));
             order.SetAmount("Discount Amount", Get("Discount Amount"));
             order.SetAddress("Billing", Address(Get, "Billing"));
@@ -138,8 +149,8 @@ public static partial class ShopifyOrderCsvParser
             var title = Get("Lineitem name");
             if (title.Length == 0) continue;
             var sku = NullIfEmpty(Get("Lineitem sku"));
-            if (sku?.Length > MaximumSkuCharacters) order.AddCellIssue("Lineitem sku", $"en çok {MaximumSkuCharacters} karakter olabilir.");
-            if (title.Length > MaximumTitleCharacters) order.AddCellIssue("Lineitem name", $"en çok {MaximumTitleCharacters} karakter olabilir.");
+            if (sku?.Length > MaximumSkuCharacters) order.AddIdentityIssue("Lineitem sku", $"en çok {MaximumSkuCharacters} karakter olabilir.");
+            if (title.Length > MaximumTitleCharacters) order.AddIdentityIssue("Lineitem name", $"en çok {MaximumTitleCharacters} karakter olabilir.");
             var price = ParseOptionalAmount(Get("Lineitem price"), order, "Lineitem price");
             order.Lines.Add(new(sku, title, price));
         }
@@ -179,7 +190,7 @@ public static partial class ShopifyOrderCsvParser
         var match = PlainAmount().Match(value);
         if (match.Success && FitsCurrency(match.Groups["decimals"].Value, order.Currency) && RemoteJson.TryParseDecimal(value, out var amount)) return amount;
         var shown = value.Length > 30 ? $"{value[..30]}…" : value;
-        order.AddCellIssue(field, value.StartsWith('-')
+        order.AddMoneyIssue(field, value.StartsWith('-')
             ? $"'{shown}' eksi tutar; tutar sıfır ya da artı olmalı."
             : $"'{shown}' tutar olarak okunamadı. Beklenen biçim 1250.50: ondalık ayırıcı nokta, binlik ayırıcı ve para simgesi yok.");
         return null;
@@ -259,7 +270,7 @@ public static partial class ShopifyOrderCsvParser
         private readonly Dictionary<string, string> text = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, decimal?> amounts = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ShopifyOrderCsvAddress> addresses = new(StringComparer.OrdinalIgnoreCase);
-        private readonly List<string> issues = [];
+        private readonly List<ShopifyOrderCsvCellIssue> issues = [];
         // The file's row being read, as a spreadsheet numbers it (the header is row 1).
         public int Row { get; set; }
         public string? Currency { get; private set; }
@@ -277,8 +288,8 @@ public static partial class ShopifyOrderCsvParser
             if (string.IsNullOrWhiteSpace(value)) return;
             var code = value.ToUpperInvariant();
             if (code.Length != 3 || !code.All(char.IsAsciiLetterUpper))
-                AddCellIssue("Currency", $"'{(value.Length > 30 ? $"{value[..30]}…" : value)}' para birimi kodu değil; üç harfli kod beklenir (örnek TRY).");
-            else if (Currency is not null && Currency != code) AddCellIssue("Currency", "para birimi siparişin önceki satırıyla tutarsız.");
+                AddMoneyIssue("Currency", $"'{(value.Length > 30 ? $"{value[..30]}…" : value)}' para birimi kodu değil; üç harfli kod beklenir (örnek TRY).");
+            else if (Currency is not null && Currency != code) AddMoneyIssue("Currency", "para birimi siparişin önceki satırıyla tutarsız.");
             else Currency = code;
         }
 
@@ -294,7 +305,7 @@ public static partial class ShopifyOrderCsvParser
             if (parsed is null) return;
             if (amounts.TryGetValue(field, out var existing) && existing != parsed)
             {
-                AddCellIssue(field, "tutar siparişin önceki satırıyla tutarsız.");
+                AddMoneyIssue(field, "tutar siparişin önceki satırıyla tutarsız.");
                 return;
             }
             amounts.TryAdd(field, parsed);
@@ -310,21 +321,19 @@ public static partial class ShopifyOrderCsvParser
                 existing.Phone ?? address.Phone);
         }
 
-        public void AddCellIssue(string field, string issue) => issues.Add($"CSV {Row}. satır, '{field}' sütunu: {issue}");
-
-        private string? Issue() => issues.Count == 0 ? null
-            : string.Join(" ", issues.Take(MaximumReportedCells)) + (issues.Count > MaximumReportedCells ? $" Aynı siparişte {issues.Count - MaximumReportedCells} hücre daha hatalı." : "");
+        public void AddMoneyIssue(string field, string issue) => issues.Add(new(Money: true, Cell(field, issue)));
+        public void AddIdentityIssue(string field, string issue) => issues.Add(new(Money: false, Cell(field, issue)));
+        private string Cell(string field, string issue) => $"CSV {Row}. satır, '{field}' sütunu: {issue}";
 
         public ShopifyOrderCsvOrder ToOrder() => new(
             orderNumber,
             CreatedAt,
             Currency,
-            amounts.GetValueOrDefault("Subtotal"), amounts.GetValueOrDefault("Shipping"), amounts.GetValueOrDefault("Taxes"),
             amounts.GetValueOrDefault("Total"), amounts.GetValueOrDefault("Discount Amount"),
             text.GetValueOrDefault("Email"), text.GetValueOrDefault("Phone"), text.GetValueOrDefault("Financial Status"),
             text.GetValueOrDefault("Fulfillment Status"), text.GetValueOrDefault("Payment Method"),
             addresses.GetValueOrDefault("Billing") ?? new(null, null, null, null, null, null, null, null, null, null),
             addresses.GetValueOrDefault("Shipping") ?? new(null, null, null, null, null, null, null, null, null, null),
-            Lines, Issue());
+            Lines, issues);
     }
 }

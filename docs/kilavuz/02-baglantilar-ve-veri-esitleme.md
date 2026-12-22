@@ -44,11 +44,13 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   bağlantıda anahtar bilerek açılır; anahtarlar kapalıyken bu işlemler `EXTERNAL_WRITES_DISABLED` ile reddedilir ve karşı tarafa
   çağrı gitmez (`IntegrationRuntimePolicy.cs` › `AllowsManualWrite`). Anahtarlar açıkken test ortamına özgü davranış değişmez
   (test adresleri, ithal edilmiş tekliflerden fiyat-stok yükleme, test siparişi, sertifikasyon akışı).
-- **Trendyol ve Shopify webhook kaydı da dış yazmaya bağlıdır** (sahip kararı, 11 Aralık 2026). Webhook'u Aç / Kapat, Pasife Al ve
+- **Trendyol ve Shopify webhook kaydı da dış yazmaya bağlıdır** (Trendyol için sahip kararı, 11 Aralık 2026; Shopify'da genel
+  dış yazma kuralı): dış yazma kapalıyken webhook kaydı açılmaz, değiştirilmez, kaldırılmaz. Webhook'u Aç / Kapat, Pasife Al ve
   aktifleştirmedeki kapatma ve yeniden açma, saatlik bakımın yeniden etkinleştirmesi (Shopify'da eksik aboneliği yeniden kurması) ve eski kayıt temizliği pazaryerine ancak
   iki anahtar da açıkken gider. Kapalıyken düğmeler `EXTERNAL_WRITES_DISABLED` ile reddedilir ("dış yazma kapalı olduğu için
-  webhook Trendyol'da / Shopify'da açılmadı / kapatılmadı"); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
-  anahtar açılınca saatte bir yeniden dener. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
+  webhook Trendyol'da / Shopify'da açılmadı / kapatılmadı"; metin kapalı olanın sunucu anahtarı mı bağlantı anahtarı mı olduğunu
+  söyler, sunucununki Entegrasyonlar'dan açılamaz); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
+  anahtar açılınca saatte bir yeniden dener; not, webhook pazaryerinde açık görülünce kapanır. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
   **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de pazaryerinden kaldırılır, yoksa pazaryeri sahipsiz
   adrese bildirim göndermeye devam eder. Bildirim almak ve pazaryerindeki listeyi okumak yazma sayılmaz
   (`InstantNotificationService.cs` › `WebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
@@ -600,15 +602,17 @@ _Son doğrulama: 9 Aralık 2026._
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
   webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
-- **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da açık webhook'u pazaryerinde de kapatır
+- **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u
-  (**Webhook'u Aç**'ın çağrısıyla; Shopify'da aynı imza anahtarıyla) yeniden açar ve etkinleştirme açılışı aradaki siparişleri
-  okur. **Hepsiburada**'da kayıt elle yapıldığı için panelden kapatılmaz: pasifken gelen bildirimler işlenmez, bağlantı
+  (**Webhook'u Aç**'ın çağrısıyla; Shopify'da aynı imza anahtarıyla) yeniden açar. Dış yazma
+  kapalıysa ikisi de pazaryerine gitmez: kayıt orada olduğu gibi kalır, pasifken gelen bildirimler işlenmez, ekran notla uyarır.
+  Etkinleştirme açılışı her durumda aradaki siparişleri okur. **Hepsiburada**'da kayıt elle yapıldığı için panelden kapatılmaz: pasifken gelen bildirimler işlenmez, bağlantı
   aktifleşince yeniden alınır; pencere bunu söyler (`InstantNotificationService.cs` › `PauseForInactiveConnectionAsync`, `ResumeAfterActivationAsync`;
   `MarketplaceConnectionService.cs` › `ConnectionWebhookAsync`; pencere metni `integration-helpers.ts` › `disconnectDialogDescription`). Kapatma ya da açma pazaryerinde
   başarısız olursa bağlantı değişikliği yine yapılır, ekran notla uyarır ("Webhook'u Kapat/Aç'a basın") ve Worker kaydı
   saatte bir yeniden dener; bağlantı durumu değişirse kayıt kapanır (`InstantNotificationService.cs` › `RetryConnectionWebhooksAsync`; `WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`;
-  `MarketplaceConnectionContracts.cs` › `WebhookNotice`).
+  `MarketplaceConnectionContracts.cs` › `WebhookNotice`). Bildirimin başlığı bağlantının gerçek durumundan ve `WebhookNoticeCode`'dan
+  gelir (`integration-helpers.ts` › `connectionActiveFeedback`).
 - **Bağlantıyı Sil** ise silmeden önce Trendyol ve Shopify aboneliğini aynı **Webhook'u Kapat** çağrısıyla kapatır;
   çağrı olmazsa silme yine yapılır ve "webhook kaydını pazaryeri tarafında silin" notu gösterilir; Hepsiburada'da kayıt
   elle yapıldığı için panelden kaldırılamaz, notu aynı şekilde söyler (`OperationalDataMaintenanceService.cs` ›

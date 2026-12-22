@@ -34,9 +34,16 @@ describe('Shopify Siparişlerini Aktar', () => {
   })
 
   it('lists the notes of an imported file one per line', async () => {
-    await send(200, { fileRows: 3, fileOrders: 3, matchedOrders: 1, updatedOrders: 1, updatedLines: 1, unmatchedOrders: 2, ambiguousOrders: 0, unmatchedLines: 0, unmatchedOrderNumbers: [], issues: [rowError(3), rowError(4)] })
+    await send(200, { fileRows: 3, fileOrders: 3, matchedOrders: 1, updatedOrders: 1, updatedLines: 1, unmatchedOrders: 0, refusedOrders: 2, ambiguousOrders: 0, unmatchedLines: 0, unmatchedOrderNumbers: [], issues: [rowError(3), rowError(4)] })
 
     expect(await lines('.rr-kv dd > div')).toEqual([rowError(3), rowError(4)])
+    expect(document.body.textContent).toContain('0 eşleşmeyen, 2 reddedilen')
     expect(document.body.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('says how many unmatched orders are not listed', async () => {
+    await send(200, { fileRows: 27, fileOrders: 27, matchedOrders: 0, updatedOrders: 0, updatedLines: 0, unmatchedOrders: 27, refusedOrders: 0, ambiguousOrders: 0, unmatchedLines: 0, unmatchedOrderNumbers: Array.from({ length: 25 }, (_, index) => `#${index + 1}`), issues: [] })
+
+    expect(document.body.textContent).toContain('#25 ve 2 sipariş daha')
   })
 })

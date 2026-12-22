@@ -73,6 +73,27 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
         finally { await world.DeleteAsync(); }
     }
 
+    // The switch is on again but Shopify refuses the missing topic: the note stays until a pass goes through.
+    [PostgreSqlFact]
+    public async Task TheWritesOffNote_ClosesOnlyWhenTheTopicIsMade()
+    {
+        var world = await OpenedAsync();
+        try
+        {
+            world.Shop.Subscriptions.RemoveAll(x => x.Topic == "ORDERS_CANCELLED");
+            await world.SwitchAsync(true, false);
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            await world.SwitchAsync(true, true);
+            world.Shop.RefusesCreation = true;
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            Assert.Equal(IssueStatus.Open, (await world.WritesOffNoteAsync())!.Status);
+            world.Shop.RefusesCreation = false;
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            Assert.Equal(IssueStatus.Resolved, (await world.WritesOffNoteAsync())!.Status);
+        }
+        finally { await world.DeleteAsync(); }
+    }
+
     // Webhook'u Aç and Webhook'u Kapat are refused as on Trendyol; Bağlantıyı Sil still removes the subscriptions.
     [PostgreSqlTheory]
     [MemberData(nameof(Switches))]
@@ -89,7 +110,9 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             if (!open)
             {
                 Assert.Equal(422, enabled.Error!.Status);
-                Assert.Contains("Shopify bağlantısında dış yazma kapalı olduğu için webhook Shopify'da açılmadı", enabled.Error.Message);
+                // The server's switch cannot be turned on in Entegrasyonlar, so it is not sent there.
+                Assert.StartsWith((server ? "Shopify bağlantısında" : "Sunucuda") + " dış yazma kapalı olduğu için webhook Shopify'da açılmadı", enabled.Error.Message);
+                Assert.Equal(server, enabled.Error.Message.Contains("sayfasından dış yazma anahtarını açıp", StringComparison.Ordinal));
                 Assert.Empty(await world.RowsAsync());
                 await world.SwitchAsync(true, true);
                 Assert.Null((await world.RunAsync(service => service.EnableAsync(world.TenantId, world.ConnectionId, "enable", CancellationToken.None))).Error);
@@ -124,7 +147,7 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             Assert.Equal(open ? ShopifyHttpClient.WebhookTopics.Length : 0, world.Shop.Deleted);
             if (open) { Assert.Null(notice); return; }
 
-            Assert.Contains("Shopify webhook'u kapatılmadı: bağlantıda dış yazma kapalı", notice);
+            Assert.Contains($"Shopify webhook'u kapatılmadı: {(server ? "bağlantıda" : "sunucuda")} dış yazma kapalı", notice);
             await world.RunAsync(service => service.RetryConnectionWebhooksAsync(CancellationToken.None));
             Assert.Equal(0, world.Shop.Deleted);
             await world.SwitchAsync(true, true);
@@ -272,6 +295,7 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             var result = await connections.SetActiveAsync(TenantId, ConnectionId, version, active, CancellationToken.None);
             Assert.Null(result.Error);
             Assert.Equal(active ? "ACTIVE" : "DISABLED", result.Value!.Status);
+            Assert.Equal(result.Value.WebhookNotice is null ? null : active ? WebhookNoticeCodes.NotOpened : WebhookNoticeCodes.NotClosed, result.Value.WebhookNoticeCode);
             return result.Value.WebhookNotice;
         }
 
@@ -324,6 +348,7 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
     {
         public List<Subscription> Subscriptions { get; } = [];
         public int Created { get; private set; }
+        public bool RefusesCreation { get; set; }
         public int Deleted { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -331,7 +356,9 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
             var query = body["query"]!.GetValue<string>();
             JsonObject data;
-            if (query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal))
+            if (query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal) && RefusesCreation)
+                data = new() { ["webhookSubscriptionCreate"] = new JsonObject { ["webhookSubscription"] = null, ["userErrors"] = new JsonArray(new JsonObject { ["field"] = new JsonArray("topic"), ["message"] = "Access denied" }) } };
+            else if (query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal))
             {
                 var id = (100 + ++Created).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 Subscriptions.Add(new(id, body["variables"]!["topic"]!.GetValue<string>(), body["variables"]!["webhookSubscription"]!["uri"]!.GetValue<string>()));

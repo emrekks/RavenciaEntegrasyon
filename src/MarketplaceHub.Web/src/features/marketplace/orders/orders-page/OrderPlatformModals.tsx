@@ -202,6 +202,7 @@ type ShopifyOrderCsvImportResult = {
   updatedLines: number;
   unmatchedOrders: number;
   ambiguousOrders: number;
+  refusedOrders: number;
   unmatchedLines: number;
   unmatchedOrderNumbers: string[];
   issues: string[]
@@ -222,7 +223,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
     },
     onSuccess: async value => {
       setResult(value)
-      onFeedback(`${value.updatedOrders} Shopify siparişi ve ${value.updatedLines} ürün satırı CSV dışa aktarımından güncellendi.`, value.unmatchedOrders || value.issues.length ? 'info' : 'success')
+      onFeedback(`${value.updatedOrders} Shopify siparişi ve ${value.updatedLines} ürün satırı CSV dışa aktarımından güncellendi.`, value.unmatchedOrders || value.refusedOrders || value.issues.length ? 'info' : 'success')
       await client.invalidateQueries({ queryKey: queryKeys.orders() })
       await client.invalidateQueries({ queryKey: queryKeys.orders('summary') })
     },
@@ -294,7 +295,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
         aria-live="polite">
         <header>
           <div className="rr-h3">Aktarım Sonucu</div>
-          <p>{result.fileRows} CSV satırı / {result.fileOrders} sipariş, {result.unmatchedOrders} eşleşmeyen, {result.ambiguousOrders} belirsiz, {result.unmatchedLines} eşleşmeyen ürün satırı</p>
+          <p>{result.fileRows} CSV satırı / {result.fileOrders} sipariş, {result.unmatchedOrders} eşleşmeyen, {result.refusedOrders} reddedilen, {result.ambiguousOrders} belirsiz, {result.unmatchedLines} eşleşmeyen ürün satırı</p>
         </header>
         <div className="rr-facts">
           <div><small>Eşleşen Sipariş</small><b className="rr-num">{result.matchedOrders}</b></div>
@@ -305,7 +306,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
           (
             result.unmatchedOrderNumbers.length > 0 || result.issues.length > 0
           ) && <dl className="rr-kv">
-            {result.unmatchedOrderNumbers.length > 0 && <><dt>Eşleşmeyen Siparişler</dt><dd className="rr-num">{result.unmatchedOrderNumbers.join(', ')}</dd></>}
+            {result.unmatchedOrderNumbers.length > 0 && <><dt>Eşleşmeyen Siparişler</dt><dd className="rr-num">{result.unmatchedOrderNumbers.join(', ')}{result.unmatchedOrders > result.unmatchedOrderNumbers.length && ` ve ${result.unmatchedOrders - result.unmatchedOrderNumbers.length} sipariş daha`}</dd></>}
             {result.issues.length > 0 && <><dt>Notlar</dt><dd>{result.issues.map((issue, index) => <div key={index}>{issue}</div>)}</dd></>}
           </dl>
         }
