@@ -8,7 +8,7 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 
 | Grup | Bölüm (`tab`) | Kim görür / değiştirir |
 |---|---|---|
-| Güvenlik ve Oturumlar | Authenticator (`auth`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
+| Güvenlik ve Oturumlar | Authenticator (`auth`), Parola (`password`), Oturumlar (`sessions`), Alarm Bildirimleri (`alerts`), Telefon Bildirimleri (`push`) | Authenticator, Parola, Oturumlar ve Telefon Bildirimleri: herkes, kendi hesabı için. Alarm Bildirimleri: Sahip ve Yönetici. |
 | Kullanıcılar | Kullanıcılar (`users`) | Yalnız Sahip ve Yönetici (okuma dahil) |
 | Veri | Veritabanı Temizliği (`database`), Google Drive Yedeği (`offsite`) | Veritabanı Temizliği: Sahip ve Yönetici. Google Drive Yedeği: okuma Sahip ve Yönetici, hedefi değiştirme yalnız Sahip (7.5) |
 | Yapay Zekâ | Yapay Zekâ (`ai`) | Sahip ve Yönetici |
@@ -38,6 +38,16 @@ tamamlanmamış.)
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
 panel oturumunun kuralları değişmez.
+
+**Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
+Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
+paroladan farklıdır; yaygın, ardışık ya da adı veya e-postayı içeren parola kabul edilmez (`PasswordPolicy.cs` › `IsAcceptable`). Yanlış
+geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`):
+
+- Kişinin diğer bütün oturumları kapanır, bu cihazdaki oturum sürer. Doğrulama açıksa ve bu oturumda henüz kod girilmediyse panel
+  önce iki adımlı doğrulama ekranını gösterir.
+- Bütün telefonlarının bildirim kaydı silinir. Değişiklik iPhone uygulamasında yapıldıysa ve bildirimler açıksa o telefon sorulmadan
+  yeniden kaydolur; diğer telefonlar yeniden giriş ister.
 
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi

@@ -13,7 +13,7 @@ const deviceTokenKey = 'rv-push-device'
  */
 const confirmedTokenKey = 'rv-push-device-confirmed'
 
-// Counts every turning off: a registration still waiting for iOS then must not bring the phone back.
+// Counts every turning off, here or by the server: a registration still under way then must not make the phone count as on.
 let turnedOffCount = 0
 // While the sign-out request waits, a registration that starts meanwhile is held back too.
 let signingOut = false
@@ -49,6 +49,12 @@ export function dropOtherMark(mark: string): void {
 
 export function confirmMark(mark: string): void {
   writeStoredItem(confirmedTokenKey, mark)
+}
+
+/** The server took this phone off its list (a changed password): off here too until it is accepted again. A registration already under way does not count. */
+export function dropPushConfirmation(): void {
+  turnedOffCount += 1
+  removeStoredItem(confirmedTokenKey)
 }
 
 /** Sign-out begins: from here no registration reaches the server. forgetPushDevice ends it. */

@@ -14,6 +14,7 @@ import { focusOnMount } from '../shared/focus'
 import { PanelSelect } from '../shared/PanelSelect'
 import { signOut } from '../shared/sign-out'
 import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/query-snapshot'
+import { offerToSavePassword } from '../shared/save-password'
 import { touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
 
@@ -121,14 +122,6 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
       <span className="auth-notification-count">3 yeni</span>
     </div>
   </main>
-}
-
-// A sign-in sent with fetch is not a form post, so Chrome may not offer to save the password; the Credential
-// Management API asks it outright. The form is read before it leaves the page; other browsers skip this.
-function offerToSavePassword(form: HTMLFormElement) {
-  const PasswordCredential = (window as { PasswordCredential?: new (form: HTMLFormElement) => Credential }).PasswordCredential
-  if (!PasswordCredential || !navigator.credentials) return
-  try { void navigator.credentials.store(new PasswordCredential(form)).catch(() => undefined) } catch { /* nothing to save */ }
 }
 
 export function Login({ notice }: { notice?: string }) {
