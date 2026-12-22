@@ -1111,18 +1111,20 @@ Anahtar iOS uygulamasınındır (`com.ravencia.panel`): kurulumda bir tanedir, b
 panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış ve sağlık denetimleri aynıdır, yalnız telefon bildirimi gitmez.
 
 - **Nerede durur:** özel anahtar `deploy/secrets/apns_key.txt` (root:1654 0640; API ve Worker'ın `apns_key` Compose secret'ı), Key ID ile
-  Team ID `production.env`'de (`MARKETPLACEHUB_APNS_KEY_ID`, `MARKETPLACEHUB_APNS_TEAM_ID`; gizli değildir). Ortamda yalnız dosyanın yolu
+  Team ID `production.env`'de (`MARKETPLACEHUB_APNS_KEY_ID`, `MARKETPLACEHUB_APNS_TEAM_ID`; gizli değildir), yanlarında anahtarın parmak
+  izi (`MARKETPLACEHUB_APNS_KEY_FINGERPRINT`: açık anahtarın SHA-256'sı, o da gizli değildir; uygulama okumaz). Ortamda yalnız dosyanın yolu
   görünür (`Push__Apns__PrivateKeyPath`). Bu bir `*_FILE` ayarı değildir: dosyayı uygulama kendisi okur, okuyamazsa kapanmaz
   (`src/MarketplaceHub.Infrastructure/Push/ApnsKey.cs` › `ApnsKey`). Anahtarsız sunucuda dosyada `not-configured` yazar; yoksa
   `lib.sh` `ensure_apns_key_file` deploy'da oluşturur.
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
-  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Sonra kopyalanan `.p8`
+  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
+  çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`.
-- **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Yeni bir Key ID ve kaldırma sonraki deploy'da geçerli olur (Compose ayarı
-  değiştiği için yalnız web sürümü bile tam deploy olur); beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`. Aynı Key
-  ID ile başka bir dosya kurulduysa `redeploy` gerekir.
+- **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
+  sonraki deploy'da geçerli olur: Compose gizli dosyanın içeriğine bakmaz, ama parmak izi bir ayar olduğu için API ve Worker yeniden
+  oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
 - **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
   en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
 - Test: `tests/ops/test-install-apns-key.sh`.

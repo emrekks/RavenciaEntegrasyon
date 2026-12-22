@@ -100,10 +100,11 @@ services:
       References__SharedStore__ConnectionWrites: "${MARKETPLACEHUB_SHARED_REFERENCE_CONNECTION_WRITES:-}"
       # Phone notifications: the installation's one APNs key (ApnsKey), put on the server by deploy/scripts/install-apns-key.sh. Not set: push
       # is off. The key itself is only in the secret file that api and worker mount: here are its two ids, which are no secret, and the file's
-      # path (no *_FILE setting: a missing or empty one stops the start). A new Key ID re-creates api and worker at the next deploy; another
-      # key under the same Key ID needs a redeploy.
+      # path (no *_FILE setting: a missing or empty one stops the start). The app does not read the fingerprint (SHA-256 of the public key):
+      # Compose does not see a changed secret file, and this value makes the next deploy re-create api and worker after any key change.
       Push__Apns__KeyId: "${MARKETPLACEHUB_APNS_KEY_ID:-}"
       Push__Apns__TeamId: "${MARKETPLACEHUB_APNS_TEAM_ID:-}"
+      Push__Apns__KeyFingerprint: "${MARKETPLACEHUB_APNS_KEY_FINGERPRINT:-}"
       Push__Apns__PrivateKeyPath: /run/secrets/apns_key
       DataProtection__CertificatePath: /run/secrets/dp_certificate
       DataProtection__CertificatePassword_FILE: /run/secrets/dp_certificate_password
