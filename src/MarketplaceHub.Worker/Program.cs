@@ -55,6 +55,7 @@ builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteWalDelta
 builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Backups.OffsiteWalDeltaWorkerService>();
 // Phone notifications: the tenant's APNs key, entered by the owner in the panel.
 builder.Services.AddSingleton<MarketplaceHub.Infrastructure.Persistence.PushApnsStore>();
+builder.Services.AddPushSender(builder.Configuration);
 var host = builder.Build();
 
 if (args is [EfaturamConnectionTest.Command, var publicIdText]

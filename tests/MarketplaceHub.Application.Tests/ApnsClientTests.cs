@@ -1,7 +1,11 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using MarketplaceHub.Infrastructure;
 using MarketplaceHub.Infrastructure.Push;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -183,6 +187,17 @@ public sealed class ApnsClientTests : IDisposable
             Assert.False(new ApnsTokenSource("ABC123DEFG", "DEF123GHIJ", pem, clock).IsConfigured);
         Assert.False(new ApnsTokenSource("SHORT", "DEF123GHIJ", key.Pem, clock).IsConfigured);
         Assert.False(new ApnsTokenSource("ABC123DEFG", "", key.Pem, clock).IsConfigured);
+    }
+
+    [Theory]
+    [InlineData(null, "com.ravencia.panel")]
+    [InlineData("com.example.app", "com.example.app")]
+    public void TheTopicIsPlainConfiguration(string? configured, string expected)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Push:Apns:Topic"] = configured }.Where(x => x.Value is not null)).Build();
+        using var services = new ServiceCollection().AddSingleton<TimeProvider>(clock).AddPushSender(configuration).BuildServiceProvider();
+        Assert.NotNull(services.GetRequiredService<ApnsClients>());
+        Assert.Equal(expected, services.GetRequiredService<IOptions<ApnsOptions>>().Value.Topic);
     }
 
     // The request's path is the device token, so the real handler must take part in no trace.

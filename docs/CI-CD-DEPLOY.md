@@ -1105,6 +1105,12 @@ yoksa, boşsa ya da 64 KB'tan büyükse uygulama açılmaz. Ortamın öteki `*_F
 `NIX_SSL_CERT_FILE`, `FONTCONFIG_FILE` gibi) gizli değer sayılmaz, okunmaz. `deploy/`'a yeni bir gizli dosya eklenirse liste de
 aynı committe güncellenir: `tests/MarketplaceHub.Application.Tests/FileBackedSecretsTests.cs` ikisinin aynı olduğunu denetler.
 
+Telefon bildirimlerinin APNs anahtarı bir gizli dosya ya da ortam değeri değildir, sunucuda adımı yoktur: Sahip onu panelde
+girer (Ayarlar › Telefon Bildirimleri › APNs Anahtarı: Key ID, Team ID, `.p8` dosyası). `ops.push_apns_credentials` tablosunda
+Data Protection ile şifreli ve kiracıya bağlı durur (`src/MarketplaceHub.Infrastructure/Persistence/PushApnsStore.cs` ›
+`PushApnsStore`). Yenilemek için Apple Developer'da yeni anahtar üretilir, panelde aynı yere girilir, sonra eskisi Apple'da iptal
+edilir; Worker yeni anahtarı en geç 5 dakikada kullanır, yeniden başlatılmaz.
+
 ## Bulut oturumları
 
 Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Çalışan bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar) ve canlı sunucuya erişmez; dalı inceletip `ship.yml` ile yayınlayan ve `live-check.yml` ile doğrulayan yönetici oturumudur (ortak bulut yönetici oturumu ya da yereldeki). GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".

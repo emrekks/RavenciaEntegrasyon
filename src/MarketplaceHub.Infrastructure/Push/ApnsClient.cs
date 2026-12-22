@@ -78,7 +78,12 @@ public sealed class ApnsClient : IDisposable
         {
             return new(ApnsOutcome.Retry, TimeoutReason, null);
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException)
+        catch (HttpRequestException)
+        {
+            return new(ApnsOutcome.Retry, NetworkReason, null);
+        }
+        // The connection broke while the answer was read.
+        catch (IOException)
         {
             return new(ApnsOutcome.Retry, NetworkReason, null);
         }

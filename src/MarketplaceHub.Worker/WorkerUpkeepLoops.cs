@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Push;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Worker.WorkerPeriodic;
 
@@ -271,4 +272,16 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             if (raised > 0) logger.LogInformation("Job failure alerts: {Raised} bell notification(s) raised", raised);
         }, exception => logger.LogError(exception, "Job failure alert pass failed"), stoppingToken, "job-failure-alerts");
     }
+
+    // Phone notifications: every 15 seconds the server's new notices of the pushed kinds go to the phones of the people who see
+    // them in the bell, once each (PushSender). Without an APNs key in the panel it does nothing. Worker:Push:Enabled false stops
+    // it (read at worker start).
+    internal Task RunPushNotificationsAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), async token =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<PushSender>().RunPassAsync(token);
+            if (result.Queued + result.Sent + result.Dropped > 0)
+                logger.LogInformation("Push notifications: {Claimed} new notice(s), {Queued} push(es) made, {Sent} sent, {Dropped} given up", result.Claimed, result.Queued, result.Sent, result.Dropped);
+        }, exception => logger.LogError(exception, "Push notification pass failed"), stoppingToken, "push-notifications");
 }

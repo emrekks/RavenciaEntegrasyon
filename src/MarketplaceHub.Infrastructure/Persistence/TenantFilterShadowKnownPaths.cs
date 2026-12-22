@@ -136,6 +136,7 @@ internal static class TenantFilterShadowKnownPaths
         ["ProductModel@ProductModelScan.TenantsAsync"] = (AllTenants, "The scan lists the tenants that have cards or models."),
         ["ProductModel@ProductModelValues.AlignStaleAsync"] = (AllTenants, "A maintenance pass lists the tenants that have models, then reconciles each tenant on its own."),
         ["ProductModel@ProductModelValues.RefreshAllAsync"] = (AllTenants, "A maintenance pass over every tenant that has models."),
+        ["PushApnsCredential@PushSender.RunPassAsync"] = (AllTenants, "The push sender lists the tenants that have an APNs key; every other read of a pass carries the tenant."),
         ["ReturnClaim@ReturnCardColumns.RefreshAsync"] = (AllTenants, "A maintenance backfill over every tenant's return claims."),
         ["ReturnClaim@ReturnCardColumns.StaleTenantsAsync"] = (AllTenants, "A maintenance pass lists the tenants that have return claims, then reads each tenant's lines with its condition."),
         ["ReturnClaim@ReturnDecisionService.SettleInstantDecisionAsync"] = (IdBound, "Entry(claim).ReloadAsync in the retry: the claim this request read with the tenant (CheckInstantDecisionAsync), re-read by its key."),

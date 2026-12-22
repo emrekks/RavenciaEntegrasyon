@@ -80,7 +80,13 @@ public sealed class ApnsTokenSource
         {
             return Sign(pem, [1]).Length == SignatureLength;
         }
-        catch (Exception exception) when (exception is ArgumentException or CryptographicException or InvalidOperationException or NotSupportedException)
+        // No key in the text.
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        // A broken key, or one that is no private key of this kind.
+        catch (CryptographicException)
         {
             return false;
         }
