@@ -195,7 +195,7 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
   göre birkaç dakika); bu yüzden varsayılan `auto` yalnız `migrate` komutunun çalıştırdığı bir şey çalışan sürümden beri
   değiştiyse (ya da çalışan sürüm bilinmiyorsa) prova yapar: migration klasörü **ya da** migration'lardan sonra koşan C# veri
   onarımları. Onarımların dosyaları `src/MarketplaceHub.Infrastructure/Persistence/DatabaseMigrator.paths.txt` listesindedir; listeyi
-  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun ve kullandığı sabitlerin dosyası), eksik ya da fazla
+  `DeployDataPathsArchitectureTests` derlenmiş koddan çıkarır (`DatabaseMigrator`'ın çağırdığı her metodun, bir arayüz üzerinden çağrılanın hangi projede olursa olsun bütün uygulamalarının ve kullandığı sabitlerin dosyası), eksik ya da fazla
   satırda düşer ve eklenecek satırı yazar. Görmedikleri: Entity Framework'ün kendi kodu üzerinden çalışan model ayarı (kolon ya da tablo
   değişikliği zaten migration getirir; yalnız değer dönüşümünü değiştiren bir ayar görülmez), enum üyeleri, yansıma ve SQL'in çağırdığı
   veritabanı işlevleri. Kayıt kancaları kapsam dışıdır, çünkü hiçbir onarım `SaveChanges` çağırmaz (aynı sınıf bunu da denetler). Başka kod değişiklikleri provayı başlatmaz. Onarımların çoğu hatasını uyarıya çevirir: provada

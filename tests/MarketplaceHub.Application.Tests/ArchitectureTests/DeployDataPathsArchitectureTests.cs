@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // The deploy's `migrate` command runs C# data repairs after the EF migrations (DatabaseMigrator). fast-deploy.sh rehearses a deploy
 // against a restored backup when a migration OR one of those repairs changed, and reads which files the repairs are from
 // DatabaseMigrator.paths.txt. This test works the list out from the compiled code, so it cannot go stale: from DatabaseMigrator it
-// follows every call (async bodies, lambdas and overrides included) through the product's assemblies and asks the debug symbols which
+// follows every call (async bodies, lambdas, overrides and interface implementations in any product assembly included) through the product's assemblies and asks the debug symbols which
 // file each method was compiled from. A static field's initialiser runs with its type and is followed the same way; a constant leaves
 // no trace in the compiled code, so the constants a reached method's source lines name are looked up and their files added. A repair
 // added to the migrator, or a helper or constant a repair starts to use, fails here until its file is listed.
@@ -28,8 +28,8 @@ public sealed class DeployDataPathsArchitectureTests
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null)!).ToDictionary(opCode => opCode.Value);
 
-    private static bool IsProduct(Type? type) => type?.Assembly.GetName().Name?.StartsWith("MarketplaceHub.", StringComparison.Ordinal) == true
-        && type.Assembly != typeof(DeployDataPathsArchitectureTests).Assembly;
+    private static readonly Assembly[] Product = [typeof(MarketplaceHub.Domain.Tenant).Assembly, typeof(InvoiceIssuePolicy).Assembly, typeof(DatabaseMigrator).Assembly,
+        typeof(MarketplaceHub.Api.Operations.PurgedFileRetentionService).Assembly, typeof(MarketplaceHub.Worker.SchedulerLeadership).Assembly];
 
     [Fact]
     public void Every_source_file_the_migrate_command_runs_is_in_the_list_the_deploy_reads()
@@ -55,9 +55,50 @@ public sealed class DeployDataPathsArchitectureTests
             .Where(method => Calls(method).Any(called => called.Name.StartsWith("SaveChanges", StringComparison.Ordinal)))
             .Select(method => $"{method.DeclaringType!.FullName}.{method.Name}"));
 
-    // Every product method the type's methods call, directly or not.
-    internal static HashSet<MethodBase> Reachable(Type start)
+    // The scan itself: a call through an interface of one assembly reaches the class of another that implements it, by its own
+    // name, explicitly or through a base class, and an abstract class's method reaches the override there.
+    [Fact]
+    public void A_call_through_an_interface_or_a_base_class_reaches_the_implementations_of_other_assemblies()
     {
+        var reached = Reachable(typeof(FixtureCaller), typeof(FixtureCaller).Assembly);
+        Assert.Contains(reached, method => method.DeclaringType == typeof(FixtureExplicit) && method.Name.EndsWith(".RunAsync", StringComparison.Ordinal));
+        Assert.Contains(reached, method => method.DeclaringType == typeof(FixtureBase) && method.Name == nameof(FixtureBase.RunAsync));
+        Assert.Contains(reached, method => Calls(method).Any(called => called.Name == nameof(AppDbContext.SaveChanges)));
+        Assert.Contains(reached, method => method.DeclaringType == typeof(FixtureStorage) && method.Name == nameof(Stream.Flush));
+    }
+
+    private static class FixtureCaller
+    {
+        public static Task<JobExecutionResult> Run(IConnectionTestInlineRunner runner) => runner.RunAsync(Guid.Empty, Guid.Empty, "", true, "", CancellationToken.None);
+        public static void Close(FixtureStream stream) => stream.Flush();
+    }
+
+    private abstract class FixtureStream { public abstract void Flush(); }
+    private sealed class FixtureStorage : FixtureStream { public override void Flush() { } }
+
+    private sealed class FixtureExplicit(AppDbContext db) : IConnectionTestInlineRunner
+    {
+        Task<JobExecutionResult> IConnectionTestInlineRunner.RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken)
+        {
+            db.SaveChanges();
+            return Task.FromResult(JobExecutionResult.Success());
+        }
+    }
+
+    // Does not name the interface; the class made from it does.
+    private abstract class FixtureBase
+    {
+        public Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, bool marketplace, string correlationId, CancellationToken cancellationToken) => Task.FromResult(JobExecutionResult.Success());
+    }
+
+    private sealed class FixtureInherited : FixtureBase, IConnectionTestInlineRunner;
+
+    // Every product method the type's methods call, directly or not (also: further assemblies to treat as the product's).
+    internal static HashSet<MethodBase> Reachable(Type start, params Assembly[] also)
+    {
+        Assembly[] assemblies = [.. Product, .. also];
+        var types = assemblies.SelectMany(assembly => assembly.GetTypes()).Where(type => !type.IsInterface).ToList();
+        bool IsProduct(Type? type) => type is not null && assemblies.Contains(type.Assembly);
         var seen = new HashSet<MethodBase>();
         var open = new Queue<MethodBase>(start.GetMembers(Declared).OfType<MethodBase>());
         while (open.TryDequeue(out var method))
@@ -70,17 +111,37 @@ public sealed class DeployDataPathsArchitectureTests
             {
                 open.Enqueue(called);
                 if (called is MethodInfo { IsVirtual: true, IsFinal: false } overridable && IsProduct(overridable.DeclaringType))
-                    foreach (var implementation in Implementations(overridable)) open.Enqueue(implementation);
+                    foreach (var implementation in Implementations(overridable, types)) open.Enqueue(implementation);
             }
         }
         return seen;
     }
 
-    private static IEnumerable<MethodBase> Implementations(MethodInfo called)
+    private static IEnumerable<MethodBase> Implementations(MethodInfo called, IReadOnlyCollection<Type> types)
     {
         var declaring = called.DeclaringType!;
-        foreach (var type in declaring.Assembly.GetTypes().Where(type => type != declaring && declaring.IsAssignableFrom(type) && !type.IsInterface))
-            foreach (var method in type.GetMethods(Declared).Where(method => method.IsVirtual && method.Name == called.Name)) yield return method;
+        // A generic type is matched by its definition, whatever it is made of.
+        var definition = declaring.IsGenericType ? declaring.GetGenericTypeDefinition() : declaring;
+        bool IsDeclaring(Type type) => (type.IsGenericType ? type.GetGenericTypeDefinition() : type) == definition;
+        if (!declaring.IsInterface)
+        {
+            foreach (var type in types.Where(type => !IsDeclaring(type) && Bases(type).Any(IsDeclaring)))
+                foreach (var method in type.GetMethods(Declared).Where(method => method.IsVirtual && method.Name == called.Name)) yield return method;
+            yield break;
+        }
+        // The map names the method that runs whatever it is called (an explicit implementation) and wherever it stands (a base class).
+        foreach (var type in types)
+            foreach (var implemented in type.GetInterfaces().Where(IsDeclaring))
+            {
+                var map = type.GetInterfaceMap(implemented);
+                for (var i = 0; i < map.InterfaceMethods.Length; i++)
+                    if (map.InterfaceMethods[i].HasSameMetadataDefinitionAs(called) && map.TargetMethods[i] is { } target) yield return target;
+            }
+    }
+
+    private static IEnumerable<Type> Bases(Type type)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType) yield return current;
     }
 
     private static IEnumerable<MethodBase> Calls(MethodBase method)
