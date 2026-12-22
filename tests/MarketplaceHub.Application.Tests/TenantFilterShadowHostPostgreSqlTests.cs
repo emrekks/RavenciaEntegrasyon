@@ -105,7 +105,7 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
             await sweep.RemoveReplacedKeysAsync(CancellationToken.None);
             await sweep.RemoveDeletedConnectionsAsync(LongAgo, CancellationToken.None);
             await sweep.SweepStagedAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
-            await sweep.RemoveArchiveOrphansAsync(CancellationToken.None);
+            await sweep.RemoveArchiveOrphansAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
         },
         ["DatabaseRoleCheck"] = null,
         ["CategoryRequirementsChangeListener"] = null,

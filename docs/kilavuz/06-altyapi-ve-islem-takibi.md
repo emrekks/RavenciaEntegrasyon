@@ -546,17 +546,23 @@ _Son doğrulama: 9 Aralık 2026._
   ayrı çalışır, biri düşerse diğerleri sürer:
   1. **Sahipsiz dosyalar**: bilinen türden, 24 saatten eski ve hiçbir kaydın göstermediği dosya silinmek üzere işaretlenir
      (`FileAssetReferences.cs` › `OrphanAge`, `MarkOrphansAsync`).
-  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, turda 200 dosya silinene kadar; silmeden
+  2. **Silinmek üzere işaretli dosyalar** diskten ve satırıyla birlikte kaldırılır; 15 dk güvenlik payı, turda en çok 200 dosya silinir ve en çok 4 sayfa (800 dosya) okunur; silmeden
      önce başka sahibi olup olmadığı yeniden denetlenir (`PurgedFileRetention.cs` › `Grace`, `SweepAsync`). Satır ancak dosyanın diskte
      kalmadığı kesinleşince kapanır (`PrivateFileStorage.cs` › `DeleteAsync`): silinemeyen dosyanın (izin ya da disk hatası, okunamayan ya da
      yerinde olmayan hesap klasörü: dosyaları geri yüklenmemiş boş bir birim dosyanın silindiğini göstermez) satırı işaretlendiği tarihle kalır ve
-     her turda bir kez yeniden denenir; tur onu atlayıp ötekileri silmeye devam eder. Günlüğe dosyanın yolu (turda en çok 20 dosya) ve toplam satırı
-     yazılır; en eskisi 3 günü geçtiyse toplam satırı hata düzeyindedir (`LeftoverSweep.cs` › `StuckFileAge`). Panelde bir uyarı çıkmaz.
+     yeniden denenir (aynı turda ikinci kez sorulmaz); tur onu atlayıp ötekileri silmeye devam eder. Önce en uzun bekleyenler okunur, turun
+     son sayfası kalanlardan rastgele seçilir: silinemeyen dosya ne kadar çok olursa olsun arkadaki dosyalara da sıra gelir (`PagesPerPass`). Günlüğe dosyanın yolu (turda en çok 20 dosya) ve toplam satırı
+     yazılır; en eskisi 3 günü geçtiyse toplam satırı hata düzeyindedir ve İşlem Takibi › Sorunlar'da hesap başına tek bir `STORED_FILE_DELETE_STUCK` kaydı
+     açılır; 3 günden uzun süredir silinemeyen dosya kalmayınca kayıt kendiliğinden kapanır (`StuckFileIssue.cs` › `Age`, `ReviewAsync`).
      Hesap klasörünün dışını gösteren yol hiç silinmez, satırı, yolu günlüğe yazılarak kapanır.
   3. **Değiştirilmiş eski anahtarlar** silinir.
   4. **Silinmiş bağlantıların** kalan ayarları ve satırı kaldırılır (2.7).
   5. **Tamamlanmamış yüklemeler**: bir günden eski geçici (`.staged`) dosyalardan satırı kayıtlı olanın adı düzeltilir, kaydı olmayan silinir (`PrivateFileStorage.cs` › `StagedMaximumAge`).
-  6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt).
+  6. **Görsel arşivinin sahipsiz kopyaları**: satırı silinmiş görsellerin arşiv kopyaları kaldırılır (saatte en çok 20.000 kayıt). Kayıt ancak dosyası silinince
+     kalkar: diskin silmediği dosyanın kaydı kalır (`DELETE_REFUSED`), günlüğe yazılır, her turda bir kez, hiç reddedilmemişlerden sonra denenir
+     ve 3 günü geçince 2. maddedeki sorun kaydını açar (`ProductMediaArchiveService.cs` › `RemoveOrphansAsync`).
+  - Tur bir anda yalnız bir API kopyasında koşar: yayında eski ve yeni kopya bir süre yan yana çalışır, kilidi (`RVLEFTOV`) dolu bulan kopya o
+    turu atlar (`SingleCopyWork.cs` › `LeftoverSweep`).
 - Worker'ın saatlik iş temizliği **bildirim merkezinin** 7 günden eski satırlarını da siler (`JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `WorkerUpkeepLoops.cs` › `RunJobRetentionAsync`; `PanelNotificationPolicy.Retention`; 6.10).
 - Silinen ürünlerin görselleri ve beden tabloları, Tam Sıfırlama ve panel sıfırlamasının bıraktığı dosyalar da bu yolla gider.
 

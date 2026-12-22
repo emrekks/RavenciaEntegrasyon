@@ -293,13 +293,14 @@ public sealed class ProductMediaArchiveService(
     public async Task<VerifyRun> VerifyAsync(Guid tenantId, Guid? jobId, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
+        var started = timeProvider.GetUtcNow();
         // Every record of a removed picture goes, batch after batch, within the run's budget.
         var orphans = 0;
         while (watch.Elapsed < options.RunBudget)
         {
-            var removed = await RemoveOrphansAsync(db, store, tenantId, OrphanBatch, cancellationToken);
-            orphans += removed;
-            if (removed < OrphanBatch) break;
+            var pass = await RemoveOrphansAsync(db, store, tenantId, OrphanBatch, started, _log, cancellationToken);
+            orphans += pass.Removed;
+            if (pass.Removed + pass.Refused < OrphanBatch) break;
         }
         if (orphans > 0) _log.LogInformation("Picture archive removed {Count} records (and their files) of pictures that no longer exist", orphans);
 
@@ -455,23 +456,47 @@ public sealed class ProductMediaArchiveService(
 
     // Records (and their files) of pictures whose asset row is gone: purged, or dropped by a reset. Also run by the API's
     // hourly leftover sweep for every tenant, whether the archive is switched on or not, so a reset removes them in any case.
-    // The tenant filter is null there. Returns how many records went.
-    public static async Task<int> RemoveOrphansAsync(AppDbContext db, ProductMediaArchiveStore store, Guid? tenantId, int max, CancellationToken cancellationToken)
+    // The tenant filter is null there. A record goes only once its file is gone: one the disk would not delete stays, marked
+    // DeleteRefused with the time of the first refusal (UpdatedAt) and of the last try (LastAttemptAt), and is asked once a pass
+    // (passStart), after the records never refused, so refused ones never hold the others back.
+    public static async Task<OrphanPass> RemoveOrphansAsync(AppDbContext db, ProductMediaArchiveStore store, Guid? tenantId, int max, DateTimeOffset passStart, ILogger logger, CancellationToken cancellationToken)
     {
+        var refused = new Dictionary<Guid, DateTimeOffset>();
+        var refusals = 0;
         var orphans = await db.FileAssetArchives.AcrossTenants("FileAssetArchive@ProductMediaArchiveService.RemoveOrphansAsync", "FileAsset@ProductMediaArchiveService.RemoveOrphansAsync")
-            .Where(x => (tenantId == null || x.TenantId == tenantId) && !db.FileAssets.Any(asset => asset.Id == x.AssetRef))
-            .OrderBy(x => x.Id).Take(max).ToListAsync(cancellationToken);
+            .Where(x => (tenantId == null || x.TenantId == tenantId) && !db.FileAssets.Any(asset => asset.Id == x.AssetRef)
+                && (x.FailureReason != DeleteRefused || x.LastAttemptAt == null || x.LastAttemptAt < passStart))
+            .OrderBy(x => x.FailureReason == DeleteRefused).ThenBy(x => x.FailureReason == DeleteRefused ? x.LastAttemptAt : null).ThenBy(x => x.Id).Take(max).ToListAsync(cancellationToken);
         foreach (var orphan in orphans)
         {
-            // A path outside the tenant's archive folder is never deleted; its record still goes.
             try { if (orphan.ArchivePath is { } path) store.Delete(orphan.TenantId, path); }
-            catch (UnauthorizedAccessException) { }
+            catch (PrivateFileBoundaryException exception)
+            {
+                // A path outside the tenant's archive folder is never deleted; its record still goes, so the path is logged.
+                logger.LogWarning(exception, "Archived picture {ArchiveId} of tenant {TenantId} names a path outside its folder ({Path}); nothing was deleted and its record is removed.", orphan.Id, orphan.TenantId, orphan.ArchivePath);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                if (refusals++ < PurgedFileRetention.LoggedFailures)
+                    logger.LogWarning(exception, "Archived picture {ArchiveId} of tenant {TenantId} ({Path}) could not be deleted; its record stays for the next pass.", orphan.Id, orphan.TenantId, orphan.ArchivePath);
+                if (orphan.FailureReason != DeleteRefused) orphan.UpdatedAt = passStart;
+                orphan.FailureReason = DeleteRefused;
+                orphan.LastAttemptAt = passStart;
+                if (!refused.TryGetValue(orphan.TenantId, out var since) || orphan.UpdatedAt < since) refused[orphan.TenantId] = orphan.UpdatedAt;
+                continue;
+            }
             db.FileAssetArchives.Remove(orphan);
         }
         if (orphans.Count > 0) await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
-        return orphans.Count;
+        return new(orphans.Count - refusals, refusals, refused);
     }
+
+    // FailureReason of an orphan record whose file the disk would not delete.
+    internal const string DeleteRefused = "DELETE_REFUSED";
+
+    // RefusedByTenant: when the longest refused file of each tenant was refused first.
+    public sealed record OrphanPass(int Removed, int Refused, IReadOnlyDictionary<Guid, DateTimeOffset> RefusedByTenant);
 
     public async Task<ProductMediaArchiveSummary> SummaryAsync(Guid tenantId, CancellationToken cancellationToken)
     {
