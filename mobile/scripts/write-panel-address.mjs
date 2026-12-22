@@ -5,7 +5,8 @@ import { join } from 'node:path'
 
 const { CAPACITOR_CONFIG, CAPACITOR_ROOT_DIR } = process.env
 const page = join(CAPACITOR_ROOT_DIR, 'ios/App/App/public/offline.html')
-const address = new URL(JSON.parse(CAPACITOR_CONFIG).server.url).href
+const { href: address, protocol } = new URL(JSON.parse(CAPACITOR_CONFIG).server.url)
+if (protocol !== 'https:') throw new Error(`The panel address must be https: ${address}`)
 
 const html = readFileSync(page, 'utf8')
 const linked = html.replace(/(<a role="button" href=")[^"]*(")/, (_, before, after) => before + address + after)

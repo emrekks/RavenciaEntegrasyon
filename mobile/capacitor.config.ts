@@ -11,9 +11,15 @@ const config: CapacitorConfig = {
     url: process.env.RAVENCIA_PANEL_URL || 'https://panel.ravencia.com',
     errorPath: 'offline.html',
   },
+  // PushTaps.swift is the notification delegate and passes on to Capacitor's.
+  ios: { handleApplicationNotifications: false },
   plugins: {
-    // Light text on the dark shell.
+    // Off, not only unused: native requests would pass by the panel's CSP and hand its HttpOnly cookies to scripts.
+    CapacitorHttp: { disabled: true },
+    CapacitorCookies: { disabled: true },
+    // Light text on the launch screen; RavenciaViewController.swift follows the page from then on.
     SystemBars: { style: 'DARK' },
+    PushNotifications: { presentationOptions: ['badge', 'sound', 'banner', 'list'] },
   },
 };
 

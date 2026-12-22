@@ -75,6 +75,16 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
+  # The iOS app's Capacitor shell; a merged update reaches phones only with a new TestFlight build.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Europe/Istanbul }
+    open-pull-requests-limit: 3
+    groups:
+      mobile-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   # Central package management (Directory.Packages.props) with packages.lock.json files.
   - package-ecosystem: nuget
     directory: /

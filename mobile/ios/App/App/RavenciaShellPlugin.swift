@@ -18,6 +18,11 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Prints the page the web view shows.
     @objc(print:) func printPage(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            // Both kinds of printing use the one shared print controller.
+            guard self.document == nil else {
+                call.reject("Another document is being printed.")
+                return
+            }
             guard let webView = self.bridge?.webView else {
                 call.reject("The web view is not available.")
                 return
@@ -79,10 +84,15 @@ final class RavenciaShellPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// An HTML document in an off-screen web view: no scripts, no stored data, no base address.
+/// An HTML document in an off-screen web view: no scripts, no stored data, no base address, nothing from the network and no way to
+/// another page. What it shows has to be inside the document.
 private final class PrintDocument: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     private var finished: ((Error?) -> Void)?
+    private var opened = false
+
+    private static let loadLimit: TimeInterval = 15
+    private static let blockNetwork = #"[{"trigger": {"url-filter": "^https?:"}, "action": {"type": "block"}}]"#
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -96,12 +106,28 @@ private final class PrintDocument: NSObject, WKNavigationDelegate {
 
     func load(_ html: String, finished: @escaping (Error?) -> Void) {
         self.finished = finished
-        webView.loadHTMLString(html, baseURL: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.loadLimit) { [weak self] in
+            self?.finish(URLError(.timedOut))
+        }
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "print", encodedContentRuleList: Self.blockNetwork) { rules, error in
+            guard let rules else {
+                self.finish(error ?? URLError(.unknown))
+                return
+            }
+            self.webView.configuration.userContentController.add(rules)
+            self.webView.loadHTMLString(html, baseURL: nil)
+        }
     }
 
     private func finish(_ error: Error?) {
         finished?(error)
         finished = nil
+    }
+
+    /// The document itself, and nothing after it: a meta refresh, a frame or a link goes nowhere.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(opened ? .cancel : .allow)
+        opened = true
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
