@@ -2,15 +2,11 @@ import { useEffect } from 'react'
 import { useQueryClient, type Query } from '@tanstack/react-query'
 import type { HubConnection } from '@microsoft/signalr'
 import { RecentOperationEventIds } from '../operations-event-deduplication'
-import { RealtimeInvalidationThrottle, realtimeInvalidationsFor, realtimeReconnectQueryKeys, skipsRealtimeRefetch, type RealtimeEvent } from '../realtime-query-keys'
+import { RealtimeInvalidationThrottle, realtimeInvalidationsFor, skipsRealtimeRefetch, type RealtimeEvent } from '../realtime-query-keys'
 import { onUnauthorized } from '../../shared/api/client'
 import { queryKeys } from '../../shared/api/query-keys'
 import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
-import { menuBadgeKeys } from '../menu-badge-refresh'
-
-// The polls that run as a backup while the connection is up (pollUnlessRealtime): the menu counts a realtime announcement
-// refreshes and the bell. The problem counts poll on their own interval whatever the connection does.
-export const realtimeBackedPollKeys: readonly (readonly string[])[] = [menuBadgeKeys.orders, menuBadgeKeys.returns, menuBadgeKeys.invoices, menuBadgeKeys.questions, queryKeys.newOrderNotices()]
+import { installRealtimeCatchUp } from '../realtime-catch-up'
 
 /** How long after an order change the bell looks again for its "Yeni Sipariş" notice (written when the read ends). */
 export const newOrderNoticeDelayMs = 1500
@@ -56,20 +52,15 @@ export function useOperationsRealtime(enabled: boolean) {
       for (const invalidation of realtimeInvalidationsFor(resources, events, isWatchedJob)) throttle.request(invalidation)
       if (resources.some(resource => resource.toLowerCase() === 'orders')) refreshNewOrderNoticesSoon()
     }
-    // After the connection comes back, by SignalR's own reconnect or by a new start, anything may have changed meanwhile.
+    // After the connection comes back, by SignalR's own reconnect or by a new start, anything may have changed meanwhile:
+    // what is read again then, on a drop and when the panel comes back from the background is one rule (realtime-catch-up.ts).
     let hadConnection = false
-    const refreshAfterGap = () => {
-      for (const queryKey of realtimeReconnectQueryKeys) void client.invalidateQueries({ queryKey, predicate: refetchable })
-    }
-    // While the connection is up the menu counts and the bell poll only as a backup (shared/realtime-connection.ts). When
-    // it drops they are read at once, which also puts their polls back on their own short intervals (a query recomputes
-    // its interval on every change); a hidden tab only marks them old and reads them when it is shown again.
+    const catchUp = installRealtimeCatchUp(client, () => hadConnection)
     const connectedNow = () => setRealtimeConnected(true)
     const dropped = () => {
       if (!isRealtimeConnected()) return
       setRealtimeConnected(false)
-      const refetchType = document.visibilityState === 'hidden' ? 'none' : 'active'
-      for (const queryKey of realtimeBackedPollKeys) void client.invalidateQueries({ queryKey, exact: true, refetchType })
+      catchUp.dropped()
     }
     const scheduleStart = () => {
       if (stopped || retryTimer !== null) return
@@ -91,7 +82,7 @@ export function useOperationsRealtime(enabled: boolean) {
         if (flushTimer === null) flushTimer = window.setTimeout(flush, 250)
       })
       built.onreconnecting(dropped)
-      built.onreconnected(() => { connectedNow(); refreshAfterGap() })
+      built.onreconnected(() => { connectedNow(); catchUp.returned() })
       built.onclose(() => { dropped(); scheduleStart() })
       return built
     }
@@ -105,7 +96,7 @@ export function useOperationsRealtime(enabled: boolean) {
         connectedNow()
         // Started again after the connection closed (a gap longer than the automatic reconnect: a deploy, sleep, a
         // network change): changes announced meanwhile were missed, as after an automatic reconnect.
-        if (hadConnection) refreshAfterGap()
+        if (hadConnection) catchUp.returned()
         hadConnection = true
       } catch (error) {
         // The session is gone: trying again cannot help; the app shows the sign-in screen and a new sign-in starts over.
@@ -131,6 +122,7 @@ export function useOperationsRealtime(enabled: boolean) {
       if (flushTimer !== null) window.clearTimeout(flushTimer)
       if (noticeTimer !== null) window.clearTimeout(noticeTimer)
       throttle.dispose()
+      catchUp.dispose()
       void connection?.stop()
     }
   }, [client, enabled])
