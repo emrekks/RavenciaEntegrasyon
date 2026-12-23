@@ -16,7 +16,7 @@ public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? requ
 {
     private Guid? tenantId;
 
-    // Database:TenantFilter:Enforce, read at start-up: whether the model carries the filter at all. Off (the default), the model has no
+    // Database:TenantFilter:Enforce, read at start-up: whether the model carries the filter at all (on by default, EnforcedByDefault). Off, the model has no
     // query filter: the model, the SQL and every result are those of before F2.
     public bool Enforced { get; } = enforced;
 

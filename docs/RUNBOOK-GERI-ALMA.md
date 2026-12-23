@@ -886,8 +886,9 @@ dek (~10-20 sn), eski worker da o kadar daha uzun çalışır.
 **İki kopya birlikteyken (~5-10 sn) bilinen küçük etkiler:**
 
 - Bellek sınırı 2 × 1,5 GB. İkinci API kopyası kendi havuzlarını getirir (ana 25 + hız sınırlayıcı 5 + devre deposu 3 + `LISTEN` 1
-  ≈ 34): havuz üst sınırlarının toplamı iki worker'la ≈121'den (§17) ≈155'e çıkar, `max_connections` ise 150'dir. Havuzlar üst
-  sınırdır, ancak hepsi aynı anda dolarsa sınır aşılır; o zaman yeni bağlantı "too many clients" hatası alır.
+  = 34): bağlantı üst sınırlarının toplamı tek worker'la 104'ten 138'e, iki worker'la 120'den (§17) 154'e çıkar. `max_connections`
+  150'dir, yani iki worker'la üst sınır onu 4 aşar. Havuzlar üst sınırdır: aşım ancak hepsi aynı anda dolarsa olur; o zaman yeni
+  bağlantı "too many clients" hatası alır.
 - Bellek içi sayaçlar kopya başınadır (giriş kısıtı, hız sınırı, yapay zekâ eşzamanlılık kapısı): birkaç saniye iki katı.
 - Canlı yayın (SignalR) ortak yayıncısızdır: outbox'ı her saniye kilidi alan kopya kendi istemcilerine gönderir. Geçişte
   yeni kopyaya bağlanan bir sekme eski kopyanın gönderdiği olayları kaçırabilir; liste sonraki olayda ya da yedek
@@ -1197,10 +1198,13 @@ hiçbiri devreye girmez. Kopyalar arasında ne paylaşılır, ne bilerek süreç
 kılavuz §6.1 "İkinci worker". İki kopya aynı işi iki kez kiralamaz, aynı yazmayı ya da faturayı iki kez göndermez
 (`MultiWorkerWriteSafetyPostgreSqlTests`, `PostgreSqlInvoicingDeepAuditTests.TwoWorkers*`, `SecondWorkerReadinessPostgreSqlTests`).
 
-**Bağlantı hesabı:** tek kopya ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
-~70, API ~35. İkinci kopya aynı ayarla toplamı ~175'e çıkarırdı (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
-yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (eskiden 55), yuvalar şerit şerit yarıya, yukarı yuvarlanır
-(kopya başına 12). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır. İki kopyanın birlikte çalıştırdığı iş yine
+**Bağlantı hesabı (üst sınırlar):** tek worker ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + `LISTEN` 1 +
+lider kilidi 1 = 70 (lider olmayan kopya da kilit bağlantısını açık tutar); API 25 + 5 + 3 + `LISTEN` 1 = 34; toplam 104. Havuz
+bölünmeseydi iki kopya toplamı 174'e çıkarırdı (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
+yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28, yuvalar şerit şerit yarıya, yukarı yuvarlanır
+(kopya başına 12). Toplam 2 × 43 + 34 = 120 bağlantı; healthwatch %80'de (120) uyarır. Tam yayında ikinci API kopyası 34 daha
+ekler: 154, `max_connections`'ın 4 üstü (bölüm 10, "İki kopya birlikteyken"). Hesaba girmeyenler: tek kopya geçişlerinin ve Drive
+kopyasının iş süresince tuttuğu birer havuz dışı kilit bağlantısı, migrate, `pg_dump`, `psql` ve salt okunur rol (en çok 3). İki kopyanın birlikte çalıştırdığı iş yine
 en çok 20'dir, şerit şerit tek worker'daki gibi: her kiralama bütün kopyaların şeritlerini veritabanından sayar (G1, kılavuz §6.1
 "Yuvalar kopyalar arası"). Bir kopyanın dolu bulduğu kota kovası öbür kopyanın arka plan işlerini de tutar (G3, "Dolu kova bilgisi
 kopyalar arası"). Yakın sınırdaki kovaların arka plan payı (0,8) kopyalar arasında bölünmez, PostgreSQL'de tek hesaptır ("Arka plan

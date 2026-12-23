@@ -169,6 +169,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         // it would queue for connections other tests left behind are never committed (as in the policy test above).
         await using var db = fixture.CreateStrictContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await PostgreSqlSharedDatabaseRaces.HoldTenantsAndConnectionsAsync(db);
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
         db.ConnectionSyncPolicies.Add(policy);

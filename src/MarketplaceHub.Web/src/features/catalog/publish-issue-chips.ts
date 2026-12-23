@@ -11,11 +11,14 @@ export type PublishIssueRow = { key: string; title: string; detail: string; href
 export function publishIssueChips(rows: readonly PublishIssueRow[], optionalRows: readonly PublishIssueRow[]) {
   const group = (items: readonly PublishIssueRow[], skip: ReadonlySet<string>) => {
     const chips = new Map<string, PublishIssueRow>()
+    // What each chip already says, so a finding is joined once: after a sentence a space, else a comma.
+    const details = new Map<PublishIssueRow, Set<string>>()
+    const said = (chip: PublishIssueRow) => { const seen = details.get(chip) ?? new Set(chip.detail ? [chip.detail] : []); details.set(chip, seen); return seen }
     for (const row of items) {
       if (skip.has(row.title)) continue
       const chip = chips.get(row.title)
       if (!chip) { chips.set(row.title, { ...row, values: row.values ? [...row.values] : undefined, tip: row.tip ? [...row.tip] : undefined }); continue }
-      if (row.detail && !`, ${chip.detail}, `.includes(`, ${row.detail}, `)) chip.detail = chip.detail ? `${chip.detail}, ${row.detail}` : row.detail
+      if (row.detail && !said(chip).has(row.detail)) chip.detail = chip.detail ? `${chip.detail}${/[.!?]$/.test(chip.detail) ? ' ' : ', '}${row.detail}` : row.detail
       for (const value of row.values ?? []) if (!chip.values?.includes(value)) chip.values = [...(chip.values ?? []), value]
       for (const line of row.tip ?? []) if (!chip.tip?.includes(line)) chip.tip = [...(chip.tip ?? []), line]
       if (!chip.onRun && !chip.href) { chip.onRun = row.onRun; chip.href = row.href }

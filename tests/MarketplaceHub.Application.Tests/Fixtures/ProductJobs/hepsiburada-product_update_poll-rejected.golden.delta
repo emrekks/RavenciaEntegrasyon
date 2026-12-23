@@ -6,7 +6,7 @@
 =6  Runs[update-1].Result.Kind
 ~        "Kind": "ManualReview",
 ~        "ErrorCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
-~        "ErrorSummary": "Ürün güncelleme batch servisi tanınmayan durum döndürdü.",
+~        "ErrorSummary": "Ürün güncelleme servisi tanınmayan durum döndürdü.",
 =1  Runs[update-1].Result.RemoteRequestId
 ~        "RemoteRequestId": "product-op-1",
 =6  Runs[update-1].Calls[0]

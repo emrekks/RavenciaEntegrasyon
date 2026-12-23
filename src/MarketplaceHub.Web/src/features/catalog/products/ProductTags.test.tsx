@@ -48,6 +48,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { TagAssignPopover } from './TagAssignPopover'
+import { ToastStackContext } from '../../../shared/components/toast-stack-context'
 import { ProductSelectionMega } from './ProductSelectionBar'
 import type { BulkContext } from './bulk-actions'
 import { TagAssignPartialError, assignProductTags } from './product-tag-edits'
@@ -128,6 +129,17 @@ describe('TagAssignPopover', () => {
     expect(assignments[0].body).toEqual({ productIds: ['a1', 'b1'], addTagIds: ['t3'], removeTagIds: ['t1'] })
     expect(onDone).toHaveBeenCalledWith({ added: 1, removed: 1, modelCount: 2 })
     expect(close).toHaveBeenCalled()
+  })
+
+  it('says in the toast how many models were changed and which tags', async () => {
+    const show = vi.fn()
+    apiState.assign = () => ({ modelCount: 1200, addedCount: 1200, removedCount: 1200 })
+    await render(<ToastStackContext.Provider value={{ show, dismiss: vi.fn(), dismissKey: vi.fn(), dismissWhere: vi.fn() }}><TagAssignPopover productIds={['a1', 'b1']} cards={cards} rowCount={2} close={vi.fn()} /></ToastStackContext.Provider>)
+    await act(async () => { box('Penye Bluz').click() })
+    await act(async () => { box('İndirim').click() })
+    await act(async () => { button('Uygula').click() })
+    await settle()
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Etiketler Güncellendi', message: '1.200 model. Eklendi: İndirim, Kaldırıldı: Penye Bluz' }))
   })
 
   it('opens a typed name as a new tag on Enter and ticks it; an existing name in another case is picked, not opened again', async () => {

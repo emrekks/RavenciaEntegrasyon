@@ -180,7 +180,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
       <DialogSurface as="section" onClose={close} className="workspace-modal bulk-publish-window" aria-labelledby="bulk-publish-title" onMouseDown={event => event.stopPropagation()}>
         <header>
-          <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
+          <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili modellerin renk kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olan renk kartları atlanır.</TitleHint></h2>
           <button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
           <small title={models || undefined}>{models || `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ${cardCount.toLocaleString('tr-TR')} model (${productIds.length.toLocaleString('tr-TR')} renk kartı)`}</small>
           {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gapSummary?.total ?? null : null} onChange={setTab} />}

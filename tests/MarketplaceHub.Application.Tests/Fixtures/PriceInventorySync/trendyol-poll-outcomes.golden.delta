@@ -91,7 +91,7 @@
 =3
 ~        "Kind": "ManualReview",
 ~        "ErrorCode": "PRICE_INVENTORY_BATCH_STATUS_UNKNOWN",
-~        "ErrorSummary": "Fiyat-stok batch servisi tanınmayan durum döndürdü.",
+~        "ErrorSummary": "Fiyat-stok servisi tanınmayan durum döndürdü.",
 =9
 ~        "products.GetOperation key=price-inventory:job-4:poll \"batch-golden-1\""
 =7
@@ -640,7 +640,7 @@
 ~          "CreatedAt": "T+00:02:43",
 =1
 ~          "ErrorCode": "PRICE_INVENTORY_BATCH_STATUS_UNKNOWN",
-~          "ErrorMessage": "Fiyat-stok batch servisi tanınmayan durum döndürdü.",
+~          "ErrorMessage": "Fiyat-stok servisi tanınmayan durum döndürdü.",
 =1
 ~          "Id": "id13",
 ~          "JobId": "job-4",
@@ -722,7 +722,7 @@
 ~          "CreatedAt": "T+00:02:43",
 =1
 ~          "ErrorCode": "PRICE_INVENTORY_BATCH_STATUS_UNKNOWN",
-~          "ErrorMessage": "Fiyat-stok batch servisi tanınmayan durum döndürdü.",
+~          "ErrorMessage": "Fiyat-stok servisi tanınmayan durum döndürdü.",
 =1
 ~          "Id": "id21",
 ~          "JobId": "job-4",

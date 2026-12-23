@@ -27,7 +27,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     }
 
     [PostgreSqlFact]
-    public async Task BulkField_WritesOnlyTheChosenFieldToEveryColourCardOfTheModel()
+    public async Task BulkField_WritesTheChosenFieldToEveryColourCardOfTheModel_TodayTheOffersVatStays()
     {
         var tenant = NewTenant("bulk-field");
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "STAGE", DisplayName = "Bulk field test", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V2", Version = 1 };

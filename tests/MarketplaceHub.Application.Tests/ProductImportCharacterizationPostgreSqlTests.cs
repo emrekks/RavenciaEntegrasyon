@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
+using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -29,7 +30,7 @@ namespace MarketplaceHub.Application.Tests;
 //     and a hash.
 // The whole story is compared with its golden file under Fixtures/ProductImportCharacterization. The goldens were written
 // by the code before the split: the same file after the split is the proof that the database ends the same and the same
-// statements ran in the same order. MARKETPLACEHUB_WRITE_IMPORT_GOLDEN=1 rewrites them (only for an intended change);
+// statements ran in the same order. MARKETPLACEHUB_WRITE_IMPORT_GOLDEN=1 rewrites them (only for an intended change, refused on CI);
 // MARKETPLACEHUB_IMPORT_TRACE_DIR=<dir> also writes each story's full rows and statement list there, to diff two versions.
 [Collection("postgres-integration")]
 public sealed partial class ProductImportCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
@@ -541,7 +542,12 @@ public sealed partial class ProductImportCharacterizationPostgreSqlTests(Postgre
                 await File.WriteAllTextAsync(Path.Combine(traceDirectory, $"{name}.txt"), actual, new UTF8Encoding(false));
                 await File.WriteAllTextAsync(Path.Combine(traceDirectory, $"{name}.rows.txt"), full.ToString(), new UTF8Encoding(false));
             }
-            if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_IMPORT_GOLDEN") == "1")
+            // The switch names this story's own golden; GoldenUpdatePolicy refuses the rewrite on CI, where a rewrite would
+            // pass without comparing anything.
+            var golden = $"ProductImportCharacterization/{name}.txt";
+            var update = GoldenUpdatePolicy.Decide(golden, Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_IMPORT_GOLDEN") == "1" ? golden : null, null, Environment.GetEnvironmentVariable("CI"));
+            Assert.True(update.Refusal is null, update.Refusal);
+            if (update.Rewrite)
             {
                 Directory.CreateDirectory(directory);
                 await File.WriteAllTextAsync(path, actual, new UTF8Encoding(false));

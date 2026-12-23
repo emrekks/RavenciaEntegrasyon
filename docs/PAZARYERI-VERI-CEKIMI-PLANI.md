@@ -4,6 +4,7 @@
 - **İlk çekim:** her veri türü platformun izin verdiği kadar, **en çok 3 ay** (Trendyol sipariş akışının azamisi).
   Sınırı belgelenmemiş veya 3 aydan uzun olan türler 3 ay okunur. Platform 3 aydan kısa izin veriyorsa (HB siparişleri 1 ay,
   Shopify `read_orders` 60 gün) o sınır geçerli. **Hepsiburada istisnası:** iade ve sorular da 1 ay (siparişle aynı).
+  **Shopify iade istisnası:** iadeler 180 gün geriden okunur (5.1).
 - **Webhook:** her platformda dış kaydı kullanıcı onaylar. Yoklama yedek olarak kalır; bildirimler sağlıklıyken
   seyrekleşir.
 - **Anlık işlemler:** istek içinde doğrudan çalışır; zaman aşımı veya belirsiz sonuçta otomatik olarak kuyruğa düşer.

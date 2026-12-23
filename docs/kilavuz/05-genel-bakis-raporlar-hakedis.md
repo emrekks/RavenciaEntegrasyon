@@ -39,6 +39,9 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | Düşük Stok, Aktif Ürün | Canlı (ürün özeti) | 60 sn |
 | Performans (Satış, Toplam Sipariş, Ortalama Sepet, grafik, Kanallara Göre Ciro) | **Canlı sorgu**, özet tablo değil | 60 sn; diğer hazır dönemler düğmesine basılınca, ya da sayfaya 5 sn dokunulmayınca sırayla okunur (`dashboard-performance.ts` › `whenPageQuiet`) |
 
+Performans sorgusu yanıt vermezse Satış, Toplam Sipariş ve Ortalama Sepet "—" gösterir (0 değil); grafik yerinde
+"Gelir Verisi Okunamadı", Kanallara Göre Ciro yerinde "Kanal Dağılımı Okunamadı" yazar (`DashboardPage.tsx` › `unreadFigures`).
+
 **5.2.2 Operasyon kartları** (üzerine gelince — dokunmatikte "?" ile — mağaza dökümü; bilinmeyen değer "—", asla 0 değil):
 
 | Kart | Sayı | Kural |
@@ -78,7 +81,9 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N iş, Açıkta kalan: N tamamlanamayan, N karar bekleyen iş".
 Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca okunur (geniş masaüstünde açılışta, telefonda
 kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
-`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.
+`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur. Bağlantı listesi okunamazsa başlıktaki rozet
+"Bağlantılar okunamadı", tablo "Pazar yeri bağlantıları okunamadı." yazar; "Aktif pazar yeri bağlantısı bulunmuyor." yalnız liste
+okunup boş geldiğinde görünür (`IntegrationStatusPanel.tsx` › `matrixUnread`).
 Bir hücrenin son başarısı, mağaza × iş türü başına başarılı işlerin en yeni `CompletedAt`'ıdır (yoksa `CreatedAt`; birleştirilen okuma
 `SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). Her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
 bulunur (`DashboardIntegrationMatrix.cs` › `SuccessQuery`).

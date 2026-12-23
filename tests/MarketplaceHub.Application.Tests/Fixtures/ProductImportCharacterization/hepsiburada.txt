@@ -62,7 +62,7 @@ statements 238 sha 476B4E2F5C63EEEF
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 0788893EED666894
-"ops"."operational_issues" rows 5 sha FB8AD2C59887AA99
+"ops"."operational_issues" rows 5 sha 032C4A105FCD9C36
 
 ## 04 existing only
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
@@ -84,7 +84,7 @@ statements 131 sha 694D0E61A3E574C9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 04BE8DB48739DD60
-"ops"."operational_issues" rows 5 sha 198D4142CCEDE46D
+"ops"."operational_issues" rows 5 sha 9329C36D01530DA6
 
 ## 05 mapping only
 payload {"mappingOnly":true}
@@ -109,7 +109,7 @@ statements 108 sha 349CBAFE1FB2B00F
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 1E81765D6CFD205F
-"ops"."operational_issues" rows 5 sha 198D4142CCEDE46D
+"ops"."operational_issues" rows 5 sha 9329C36D01530DA6
 
 ## 06 options only
 payload {"optionsOnly":true}
@@ -134,5 +134,5 @@ statements 81 sha 1ECA820FC3B77C4C
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 3 sha 4AC75F966B95832F
-"ops"."operational_issues" rows 5 sha 198D4142CCEDE46D
+"ops"."operational_issues" rows 5 sha 9329C36D01530DA6
 

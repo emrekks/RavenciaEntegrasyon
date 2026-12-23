@@ -132,7 +132,7 @@ public static class JobFailureAlerts
             var severity = JobFailureAlertPolicy.Severity(kind);
             var jobName = JobFailureAlertPolicy.JobName(job.JobType, job.JobDedupKey);
             // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike.
-            var payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İş Takibi", href,
+            var payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İşlem Takibi", href,
                 JobFailureAlertPolicy.ActionLabel, platformCode, job.ConnectionId?.ToString("D"), storeName, new AlertSubject("job", job.Id.ToString("D"), jobName, href), key, true, "Otomatik", job.LastErrorCode), PayloadJson);
             added += await ServerNotices.WriteAsync(db, new ServerNotices.Notice(job.TenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
                 href, JobFailureAlertPolicy.ActionLabel, platformCode, storeName, Payload: payload, At: utcNow), ServerNotices.Repeat.Keep, cancellationToken);
@@ -166,7 +166,7 @@ public static class JobFailureAlerts
         var count = counted.Count;
         var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count) : JobFailureAlertPolicy.SummaryMessage(count);
         var title = invoices ? JobFailureAlertPolicy.InvoiceSummaryTitle : JobFailureAlertPolicy.SummaryTitle;
-        var payload = JsonSerializer.Serialize(new { operation = "İş Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
+        var payload = JsonSerializer.Serialize(new { operation = "İşlem Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
         return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, title, message,
             JobFailureAlertPolicy.SummaryHref, JobFailureAlertPolicy.SummaryActionLabel, Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.Grow, cancellationToken) > 0 && existing is null ? 1 : 0;
     }

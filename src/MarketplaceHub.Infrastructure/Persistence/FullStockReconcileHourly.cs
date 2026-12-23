@@ -111,12 +111,13 @@ internal static class FullStockReconcileHourly
         if (HourlyReconcilePolicy.ListingsDropped(comparison.ListingsRead, lastListings))
         {
             breaker = HourlyBreakers.ListingsDrop;
-            breakerNote = $"Okunan ilan {comparison.ListingsRead:N0}, son güvenilir okumada {lastListings:N0}.";
+            breakerNote = $"Okunan ilan {TurkishNumber.Count(comparison.ListingsRead)}, son güvenilir okumada {(lastListings is { } last ? TurkishNumber.Count(last) : "")}.";
         }
         else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {
             breaker = HourlyBreakers.DiffCap;
-            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.";
+            var cap = HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration));
+            breakerNote = $"{TurkishNumber.Count(different.Count)} teklifte fark bulundu; tavan {TurkishNumber.Count(cap)}. Sonraki tur yeniden ölçer.";
         }
         // K9: only a read that tripped no breaker is the proof of what the previous cycle sent; otherwise the proof waits for
         // the next one.

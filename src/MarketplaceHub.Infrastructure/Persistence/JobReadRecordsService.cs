@@ -37,7 +37,7 @@ public sealed class JobReadRecordsService(AppDbContext db) : IJobReadRecordsServ
         var matching = Filtered(value.Records, query).ToList();
         if (matching.Count > JobReadRecordsQuery.MaximumExportRows)
             return ServiceResult<JobExportFile>.Fail("JOB_EXPORT_TOO_LARGE",
-                $"Liste {matching.Count:N0} satır; Excel en çok {JobReadRecordsQuery.MaximumExportRows:N0} satır alır. Arama ya da sorun süzgeciyle daraltıp tekrar deneyin.", 422);
+                $"Liste {TurkishNumber.Count(matching.Count)} satır; Excel en çok {TurkishNumber.Count(JobReadRecordsQuery.MaximumExportRows)} satır alır. Arama ya da sorun süzgeciyle daraltıp tekrar deneyin.", 422);
         var file = await JobExportWorkbook.WriteAsync("Çekilen Kayıtlar", Header, Widths, Rows(matching), cancellationToken);
         return ServiceResult<JobExportFile>.Ok(new(JobExportWorkbook.FileName(value.Job, "cekilen-kayitlar"), file));
     }

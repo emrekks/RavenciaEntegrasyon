@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Files;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -223,6 +226,76 @@ public sealed class ProductMediaWriteMovePostgreSqlTests(ApiEndToEndFixture fixt
             Assert.Equal((2, "ORDERED_GALLERY"), (orderedBody.GetProperty("sortOrder").GetInt32(), orderedBody.GetProperty("mediaRole").GetString()));
             Assert.Equal(6, await VersionAsync(card));
         }
+        await AssertStoredFileThenRowsAsync((await NewCardAsync(family, "Yazma sırası")).Product);
+    }
+
+    // The order of the writes, which the answer and the rows cannot show: the bytes are staged, the file row is saved, only
+    // then does the file get its final name, and the picture row comes last. The service is run directly with a storage
+    // and a context that note each step.
+    private async Task AssertStoredFileThenRowsAsync(Product card)
+    {
+        var steps = new List<string>();
+        var services = fixture.Host!.Services;
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(new SavedRows(steps)).Options;
+        await using var db = new AppDbContext(options);
+        var service = new ProductMediaWriteService(db, new NotedStorage(services.GetRequiredService<IPrivateFileStorage>(), steps), services.GetRequiredService<ProductMediaRenditions>(), TimeProvider.System);
+
+        await service.AddUploadAsync(fixture.TenantId, card.Id, null, Png(), "image/png", "foto.png", 0, null, null, CancellationToken.None);
+
+        Assert.Equal(["file staged", "saved FileAsset", "file committed", "saved ProductMedia"], steps);
+    }
+
+    // Which file and picture rows each successful save added.
+    private sealed class SavedRows(List<string> steps) : SaveChangesInterceptor
+    {
+        private string[] adding = [];
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            adding = [.. eventData.Context!.ChangeTracker.Entries().Where(x => x.State == EntityState.Added && x.Entity is FileAsset or ProductMedia).Select(x => x.Entity.GetType().Name)];
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            steps.AddRange(adding.Select(name => $"saved {name}"));
+            adding = [];
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // The real storage, noting when a file is staged and when it gets its final name.
+    private sealed class NotedStorage(IPrivateFileStorage inner, List<string> steps) : IPrivateFileStorage
+    {
+        public Task<string> SaveAsync(Guid tenantId, string relativeName, string mimeType, Stream content, long maximumBytes, CancellationToken cancellationToken)
+        {
+            steps.Add("file written under its final name");
+            return inner.SaveAsync(tenantId, relativeName, mimeType, content, maximumBytes, cancellationToken);
+        }
+
+        public async Task<IStagedPrivateFile> StageAsync(Guid tenantId, string relativeName, string mimeType, Stream content, long maximumBytes, CancellationToken cancellationToken)
+        {
+            var staged = await inner.StageAsync(tenantId, relativeName, mimeType, content, maximumBytes, cancellationToken);
+            steps.Add("file staged");
+            return new NotedFile(staged, steps);
+        }
+
+        public Task<Stream> OpenReadAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken) => inner.OpenReadAsync(tenantId, storedPath, cancellationToken);
+
+        public Task<bool> DeleteAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken) => inner.DeleteAsync(tenantId, storedPath, cancellationToken);
+    }
+
+    private sealed class NotedFile(IStagedPrivateFile inner, List<string> steps) : IStagedPrivateFile
+    {
+        public string RelativePath => inner.RelativePath;
+
+        public void Commit()
+        {
+            inner.Commit();
+            steps.Add("file committed");
+        }
+
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
     // K11: parallel uploads of one image (to different cards) end with one file row and one stored file; a loser's staged file goes.

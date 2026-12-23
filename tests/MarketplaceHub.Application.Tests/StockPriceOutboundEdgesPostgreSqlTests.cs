@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
@@ -128,13 +129,14 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     // A cancellation reaches the provider only with both write switches on (the server's flag and the connection's own), as a
-    // submission does. The handler answers every request itself; nothing leaves the computer.
+    // submission does: then it signs in and asks for that invoice of that company to be cancelled. The handler answers every
+    // request itself; nothing leaves the computer.
     [PostgreSqlTheory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public async Task AnInvoiceCancellation_AsksTheProviderNothingWithAWriteSwitchOff(bool global, bool connectionSwitch)
+    public async Task AnInvoiceCancellation_ReachesTheProviderOnlyWithBothWriteSwitchesOn(bool global, bool connectionSwitch)
     {
         var now = DateTimeOffset.UtcNow;
         var protection = new EphemeralDataProtectionProvider();
@@ -160,34 +162,49 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
         }
 
         await using var db = fixture.CreateContext();
-        using var handler = new RefusingHandler();
+        using var handler = new EFaturamHandler();
         var options = Options.Create(new TrendyolEFaturamOptions());
         var clock = new FrozenClock(now);
         var client = new TrendyolEFaturamHttpClient(new Factory(handler), new TrendyolEFaturamAuthenticationHandler(db, protection, options),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = global ? "true" : "false" }).Build(),
             options, null!, clock, NullLogger<TrendyolEFaturamHttpClient>.Instance, new TrendyolEFaturamTokenCache(clock), new TrendyolEFaturamTaxpayerCache(clock));
 
+        var ettn = Guid.NewGuid().ToString();
         var cancelled = await client.CancelAsync(new AdapterContext(tenant.Id, eFaturam.Id, "cancel-switches", "cancel-switches", now.AddMinutes(1)),
-            new InvoiceCancellation("ref-1", Guid.NewGuid().ToString(), "test"), CancellationToken.None);
+            new InvoiceCancellation("ref-1", ettn, "test"), CancellationToken.None);
 
-        // The sign-in is refused, so a cancellation that passes the switches still ends as a failure, after asking.
-        Assert.False(cancelled.IsSuccess);
-        if (global && connectionSwitch) Assert.True(handler.Requests >= 1, "both switches on: the cancellation must reach the provider's sign-in");
-        else
+        if (!global || !connectionSwitch)
         {
-            Assert.Equal(0, handler.Requests);
+            Assert.Empty(handler.Requests);
             Assert.Equal("CAPABILITY_NOT_VERIFIED", cancelled.Error!.Code);
+            return;
         }
+        Assert.True(cancelled.IsSuccess, cancelled.Error?.SafeMessage);
+        Assert.Equal(("ref-1", "CANCELLATION_SUBMITTED"), (cancelled.Value!.ExternalReference, cancelled.Value.RawStatus));
+        Assert.Equal(["POST /api/auth/signin", "POST /api/invoice/documents/earchive/cancel"], handler.Requests.Select(x => x.Line));
+        var (_, authorization, body) = handler.Requests[1];
+        Assert.Equal($"Bearer {EFaturamHandler.Token}", authorization);
+        using var sent = JsonDocument.Parse(body);
+        Assert.Equal(["companyId", "invoiceUuid"], sent.RootElement.EnumerateObject().Select(x => x.Name).Order(StringComparer.Ordinal));
+        Assert.Equal((ettn, 41L), (sent.RootElement.GetProperty("invoiceUuid").GetString(), sent.RootElement.GetProperty("companyId").GetInt64()));
     }
 
-    private sealed class RefusingHandler : HttpMessageHandler
+    // Signs in as user 7 of company 41 and accepts what follows.
+    private sealed class EFaturamHandler : HttpMessageHandler
     {
-        public int Requests { get; private set; }
+        public static readonly string Token = $"{Segment("""{"alg":"none"}""")}.{Segment("""{"companyId":41,"userId":7}""")}.signature";
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public List<(string Line, string? Authorization, string Body)> Requests { get; } = [];
+
+        private static string Segment(string json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") });
+            var path = request.RequestUri!.AbsolutePath;
+            Requests.Add(($"{request.Method} {path}", request.Headers.Authorization?.ToString(), request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            if (path == "/api/auth/signin") response.Headers.TryAddWithoutValidation("x-access-token", Token);
+            return response;
         }
     }
 

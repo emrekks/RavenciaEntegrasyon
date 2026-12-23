@@ -19,7 +19,7 @@ const changes: Record<string, JobChange> = {
   TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION: { label: 'Tarama Türü', value: 'Trendyol kargo bilgisi taraması', detail: 'Teslim edilmiş paketlerin kargo bilgileri ayrı, salt okunur bir taramada yenilenir.' },
   ORDER_RECONCILIATION: { label: 'Tarama Türü', value: 'Kapsamlı sipariş taraması', detail: 'Yerel siparişler ile pazaryeri kayıtları karşılaştırılır; durum ve paket farklılıkları düzeltilir.' },
   ORDER_INVOICE_RECONCILIATION: { label: 'Tarama Türü', value: 'Paket fatura taraması', detail: 'Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edilir.' },
-  TRENDYOL_ORDER_RECOVERY_SYNC: { label: 'Tarama Türü', value: 'Tam sipariş taraması', detail: 'Erişilebilen sipariş pencereleri taranarak eksik yerel kayıtlar tamamlanır.' },
+  TRENDYOL_ORDER_RECOVERY_SYNC: { label: 'Tarama Türü', value: 'Sipariş geçmişi taraması', detail: 'Sipariş geçmişi okunur; panelde eksik kalan siparişler tamamlanır.' },
   TRENDYOL_ORDER_SYNC: { label: 'Yapılan Değişiklik', value: 'Sipariş senkronizasyonu', detail: 'Sipariş bilgileri pazaryerinden eşitlendi.' },
   PRODUCT_CREATE: { label: 'Yapılan Değişiklik', value: 'Ürün yayını', detail: 'Ürün pazaryerine gönderildi.' },
   PRODUCT_UPDATE: { label: 'Yapılan Değişiklik', value: 'Ürün güncellemesi', detail: 'Ürün değişiklikleri pazaryerine gönderildi.' },

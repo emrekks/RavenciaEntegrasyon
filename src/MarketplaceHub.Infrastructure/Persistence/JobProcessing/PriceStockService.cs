@@ -205,7 +205,7 @@ internal sealed partial class PriceStockService(
     internal static JobExecutionResult RefusedBatchResult(int refused, int stockOnlyApplied, string? operationId) =>
         stockOnlyApplied > 0 && refused == stockOnlyApplied
             ? JobExecutionResult.Blocked(StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti.", operationId)
-            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", operationId);
+            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", operationId);
 
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
         : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_LINES_NOT_SENT", $"Gönderim yarıda kesildi; {notSent} satırın fiyatı veya stoğu gönderilmedi ve sonraki gönderimde yeniden gidecek.");
@@ -299,7 +299,7 @@ internal sealed partial class PriceStockService(
         await QueueListingLookupsForRefusedCodes(tenantId, connectionId, unknownCodes.Keys.ToArray(), cancellationToken);
         if (uncertain > 0) return UncertainLinesResult(uncertain, failed, payload.ExternalOperationId);
         if (failed == 0) return SupersededNote(superseded) ?? JobExecutionResult.Success();
-        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
     }
 
     // Lines the answer did not name are uncertain: the job asks for a look, saying how many, beside any refusals.
@@ -716,7 +716,7 @@ internal sealed partial class PriceStockService(
         {
             var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
             await RecordIssue(tenantId, $"variant-link-rejected:{connectionId}", "VARIANT_LINK_REJECTED",
-                $"{MarketplacePlatformName(platformCode)}: {broken:N0} varyantın kodu fiyat-stok gönderiminde art arda iki kez pazaryerinde bulunamadı; bu varyantlara toplu fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden düzeltin.", cancellationToken);
+                $"{MarketplacePlatformName(platformCode)}: {TurkishNumber.Count(broken)} varyantın kodu fiyat-stok gönderiminde art arda iki kez pazaryerinde bulunamadı; bu varyantlara toplu fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden düzeltin.", cancellationToken);
         }
     }
 }

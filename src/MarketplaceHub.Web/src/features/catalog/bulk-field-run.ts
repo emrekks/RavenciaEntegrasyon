@@ -72,7 +72,7 @@ export function bulkFieldIssue(field: BulkFieldKey, value: string): string | nul
     case 'deliveryDays': return isProductDeliveryDays(text) ? null : `Teslimat süresi 1-${maxProductDeliveryDays} gün arasında tam sayı olmalıdır.`
     case 'safetyStock': {
       const stock = countNumber(text)
-      return stock != null && stock <= bulkMaxSafetyStock ? null : 'Güvenlik stoğu 0 veya daha büyük bir tam sayı olmalıdır.'
+      return stock != null && stock <= bulkMaxSafetyStock ? null : `Güvenlik stoğu 0-${bulkMaxSafetyStock.toLocaleString('tr-TR')} arasında tam sayı olmalıdır.`
     }
     case 'description': {
       const html = sanitizeRichText(value)
