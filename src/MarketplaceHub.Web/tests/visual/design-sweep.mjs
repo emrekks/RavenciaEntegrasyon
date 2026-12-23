@@ -382,7 +382,12 @@ async function job({ route: [name, path], size: [width, height] }) {
         await page.waitForTimeout(180)
         // A reload before the next opener when anything stayed open or the openers changed (their indices were taken on the fresh page).
         dirty = (await page.evaluate(findLayers)).length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
-      } catch (error) { capture.layers.push({ opener: opener.text || opener.kind, error: String(error.message).split(/\r?\n/)[0] }); dirty = true }
+      } catch (error) {
+        const message = String(error.message).split(/\r?\n/)[0]
+        capture.layers.push({ opener: opener.text || opener.kind, error: message })
+        findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: `ölçülemedi: ${message}`, sev: 'high', count: 1 })
+        dirty = true
+      }
     }
   } catch (error) {
     unreachable.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`)
