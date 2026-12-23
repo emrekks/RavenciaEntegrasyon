@@ -13,6 +13,7 @@ import { withoutCopyRemovedMedia, withoutCopyRemovedMediaRefs } from '../product
 import { editorCustomChannelPrices, panelPrices, priceFieldText } from '../quick-price-edit'
 import { trNumberInput } from '../../../shared/tr-number'
 import { resetSeededFields, seedChannelFields, seedField } from './seeded-fields'
+import { sameSavedFormFields } from '../product-save-version'
 import { editorDataStamp, editorSeedKey, editorOpenedDesi, editorVat } from '../product-editor-state'
 import { baselineWithWebColor } from './editor-reducer'
 import { channelPricingAfterRefill, copiedChannelPricing } from './marketplace-channel-pricing'
@@ -228,6 +229,9 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
   // own write another operation's change.
   function adoptOwnProductWrite(product: Product | undefined) {
     if (!product || !editProductId || product.id !== editProductId) return
+    // Another tab's change is in that product too: the form does not show it, so it keeps the version it was filled from and
+    // the banner. Taking the new version here let the next Kaydet write the old name back unnoticed (L41-2).
+    if (editorDirtyRef.current && seededProduct.current && !sameSavedFormFields(seededProduct.current, product)) { setStaleProductVersion(product.version); return }
     seededProduct.current = product
     if (!editorDirtyRef.current) { setReseedRequest(value => value + 1); return }
     standOnOwnWrite(editorSeedKey('edit', product.id, product.version, editorDataStamp(product.variants)))
