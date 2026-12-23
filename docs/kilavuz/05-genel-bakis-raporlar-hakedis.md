@@ -285,7 +285,9 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 **Ürün Komisyon Tarifesi**
 
 - Trendyol satıcı panelinden indirilen .xlsx (en çok 10 MiB) yüklenir; geçerli günler seçilir. Her satır için bantlar, her
-  bandın komisyonu ve kalan kâr, en çok kâr bırakan bant gösterilir.
+  bandın komisyonu ve kalan kâr, en çok kâr bırakan bant gösterilir. Metin olarak yazılmış, yalnız noktalı ve noktadan sonra
+  üç haneli sayı ("1.250") belirsizdir: satır alınmaz ve nedeni uyarıda yazar; Plus, Avantajlı Ürün Etiketi ve Flash dosyalarında
+  yalnız o değer bilinmiyor sayılır (`ImportFileReader.cs` › `AmbiguousNumber`).
 - **Yeni dosya eskisini değiştirir**: günleri yeni dosyayla **çakışan** ve **tüm günleri geçmiş** dosyalar aynı kayıtta
   silinir (satırları, seçimleri, dosyasıyla). Yürürlükte olup yeni dosyanın kapsamadığı günleri olan dosya bitene kadar
   kalır. Yükleme başarısızsa eskiler korunur. Ekranda: "Yeni dosya yüklenince önceki dosya ve satırları silinir; yürürlükteki

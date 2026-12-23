@@ -120,6 +120,8 @@ public static partial class CommissionTariffFileParser
                     var index = period.Columns.TryGetValue(column, out var own) ? own : shared.TryGetValue(column, out var common) ? common : -1;
                     var text = index < 0 ? null : Cell(index);
                     if (text is null) { numbers[column] = null; continue; }
+                    // As in the other file imports (ImportFileReader): "1.250" kept as text is refused, not read as 1,25.
+                    if (row.AmbiguousNumber(index)) { unreadable = $"{table.Headers[index]}{(period.Columns.ContainsKey(column) ? name : string.Empty)} değeri belirsiz ({text}): {ProductTransferFileParser.AmbiguousThousandsAdvice}"; break; }
                     if (!TryParseNumber(text, out var number) || number < 0) { unreadable = $"{table.Headers[index]}{(period.Columns.ContainsKey(column) ? name : string.Empty)} değeri sayı değil ({text})."; break; }
                     numbers[column] = number;
                 }
@@ -163,7 +165,7 @@ public static partial class CommissionTariffFileParser
                     Category = Short(Text(Column.Category), 160),
                     Brand = Short(Text(Column.Brand), 160),
                     // A stock that does not read is left unknown; it does not make the row unreadable.
-                    Stock = Text(Column.Stock) is { } stock && TryParseNumber(stock, out var units) && units >= 0 ? units : null
+                    Stock = Text(Column.Stock) is { } stock && !row.AmbiguousNumber(shared[Column.Stock]) && TryParseNumber(stock, out var units) && units >= 0 ? units : null
                 });
             }
             if (duplicate) Skip($"{barcode} barkodu dosyada birden çok kez var; ilki alındı.");

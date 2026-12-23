@@ -6,7 +6,13 @@ using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Imports;
 
-public sealed record XlsxTableRow(int RowNumber, IReadOnlyList<string> Cells, IReadOnlyList<int> FormulaColumns);
+// TextColumns: the columns whose cell is a text in the file (a number cell holds the number itself).
+public sealed record XlsxTableRow(int RowNumber, IReadOnlyList<string> Cells, IReadOnlyList<int> FormulaColumns, IReadOnlySet<int> TextColumns)
+{
+    // A price typed as the text "1.250": one thousand two hundred fifty or a little over one, nobody can tell.
+    public bool AmbiguousNumber(int column) => TextColumns.Contains(column) && column < Cells.Count
+        && ProductTransferFileParser.IsAmbiguousThousands(string.Concat(Cells[column].Where(character => !char.IsWhiteSpace(character) && character is not ('₺' or '%'))));
+}
 public sealed record XlsxTable(IReadOnlyList<string> Headers, IReadOnlyList<XlsxTableRow> Rows);
 
 public static class ImportFileReader
@@ -29,7 +35,8 @@ public static class ImportFileReader
             if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "row") continue; rowNumber = RowNumber(reader, rowNumber, budget); var cells = ReadXlsxRow(reader.ReadSubtree(), sharedStrings, budget);
             if (headers is null) { headers = Dense(cells, budget); continue; }
             if (cells.Values.All(cell => string.IsNullOrWhiteSpace(cell.Value))) continue;
-            rows.Add(new XlsxTableRow(rowNumber, Dense(cells, budget), cells.Where(cell => cell.Value.IsFormula).Select(cell => cell.Key).ToArray()));
+            rows.Add(new XlsxTableRow(rowNumber, Dense(cells, budget), cells.Where(cell => cell.Value.IsFormula).Select(cell => cell.Key).ToArray(),
+                cells.Where(cell => cell.Value.IsText).Select(cell => cell.Key).ToHashSet()));
         }
         return new XlsxTable(headers ?? [], rows);
     }

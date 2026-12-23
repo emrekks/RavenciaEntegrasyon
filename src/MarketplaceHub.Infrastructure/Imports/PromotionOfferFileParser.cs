@@ -40,6 +40,11 @@ public static class PromotionOfferFileParser
             {
                 var text = Text(column);
                 if (text is null) return null;
+                if (row.AmbiguousNumber(columns[column]))
+                {
+                    Warn($"{table.Headers[columns[column]]} değeri belirsiz ({text}): {ProductTransferFileParser.AmbiguousThousandsAdvice} Bilinmiyor sayıldı.");
+                    return null;
+                }
                 if (CommissionTariffFileParser.TryParseNumber(text, out var value) && value >= 0) return value;
                 Warn($"{table.Headers[columns[column]]} değeri sayı değil ({text}); bilinmiyor sayıldı.");
                 return null;
