@@ -319,7 +319,8 @@ public sealed class QuotaLines
 // The jobs this worker parked for their quota, each until the moment its token is expected (see QuotaAwareWorkSettings, item
 // 1). The lease reads Now (JobQuotaPark); Ended fires once a park ran out, so the lanes lease the job without waiting for a poll.
 // Process-wide memory like QuotaPressure: a restart forgets the parks, and the jobs are simply leased again (and parked again
-// if their quota is still full). At most MaximumParked jobs at once; past it a job is not parked and runs in its slot.
+// if their quota is still full). With more than one worker copy a park is also recorded in integration.job_quota_parks
+// (JobQuotaParks), which every copy's lease keeps off until the park ends, a restarted copy's too. At most MaximumParked jobs at once; past it a job is not parked and runs in its slot.
 public sealed class QuotaParking(TimeProvider clock)
 {
     internal const int MaximumParked = 10_000;
