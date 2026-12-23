@@ -176,7 +176,7 @@ async function expireSession(page) {
 }
 
 // A state that a width does not have (a table that is cards on a phone has no sort header) is taken as it stands: the step is
-// tried for 12 s, and both snapshots of a comparison see the same page.
+// tried for 12 s and its name is printed when it does not open, and both snapshots of a comparison see the same page.
 // A panel that takes the focus when it opens, and a tab strip whose edge fade follows its scroll, differ between two runs of one build:
 // the page is put at rest (nothing focused, every strip at its start) before it is read. Focus scenarios keep their focus.
 const calm = async page => {
@@ -188,7 +188,8 @@ const soft = scenario => ({
   ...(scenario.hover ? { hoverOptional: true } : {}),
   act: async page => {
     page.setDefaultTimeout(12000)
-    try { await scenario.act?.(page) } catch { /* the state is not there at this width */ } finally { page.setDefaultTimeout(30000) }
+    try { await scenario.act?.(page) } catch (error) { console.log(`state not opened, taken as it stands: ${scenario.name}@${page.viewportSize()?.width} (${String(error.message).split('\n')[0]})`) } finally { page.setDefaultTimeout(30000) }
+    if (scenario.hover && !await page.locator(scenario.hover).first().isVisible()) console.log(`nothing to hover, taken as it stands: ${scenario.name}@${page.viewportSize()?.width} (${scenario.hover})`)
     if (!/focus/.test(scenario.name)) await calm(page)
     // Tooltips mount into <body> in the order their effects ran (it differs between two runs): the portaled spans are put in a fixed order.
     await page.evaluate(() => { const tips = [...document.body.children].filter(element => element.tagName === 'SPAN' && /-tip\b/.test(element.className)); const key = element => `${element.className}|${element.textContent}`; for (const element of tips.sort((a, b) => (key(a) < key(b) ? -1 : 1))) document.body.append(element) })
