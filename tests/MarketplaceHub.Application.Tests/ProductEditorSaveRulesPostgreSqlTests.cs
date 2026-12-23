@@ -129,6 +129,22 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal("1. varyant için kategori zorunlu özellikleri eksik: Menşei, Kumaş Tipi.", row.Error?.Message);
     }
 
+    // L20-01: a draft without the category's required attributes takes a new size and stays a draft; on sale it does not.
+    [PostgreSqlFact]
+    public async Task ADraftWithoutItsRequiredAttributes_TakesANewSize()
+    {
+        var seed = await SeedAsync();
+        await RequireAttributesAsync(seed, "Menşei");
+        var card = await CreateAsync(seed, "DRAFT", "M");
+
+        var opened = await UpdateAsync(seed, card, Save(seed) with { VariantsToCreate = [NewRow(seed, "L")] });
+        Assert.Equal("REQUIRED_ATTRIBUTE_MISSING", opened.Error?.Code);
+
+        var kept = await UpdateAsync(seed, card, Save(seed, "DRAFT") with { VariantsToCreate = [NewRow(seed, "L")] });
+        Assert.True(kept.Succeeded, kept.Error?.Message);
+        Assert.Equal(("DRAFT", 2), (kept.Value!.Status, kept.Value.Variants.Count));
+    }
+
     private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
     {
         public bool Ran { get; private set; }
