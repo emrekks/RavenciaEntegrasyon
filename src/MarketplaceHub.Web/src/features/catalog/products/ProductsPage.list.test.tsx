@@ -131,7 +131,7 @@ describe('ProductsPage on the slim list answer', () => {
     // The one action stays in its place, disabled while there is nothing it could change.
     expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', true]])
     act(() => root.unmount())
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
   })
 
@@ -144,7 +144,7 @@ describe('ProductsPage on the slim list answer', () => {
     await render('OWNER')
     expect(item().disabled).toBe(false)
     act(() => root.unmount())
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(item().disabled).toBe(true)
   })
 
@@ -176,7 +176,7 @@ describe('ProductsPage on the slim list answer', () => {
     })
 
     it('is off with the bar reason while no store takes an update, whatever the role', async () => {
-      await render('OPERATOR')
+      await render('OPERATIONS')
       openMenu()
       const update = menuItems().find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!
       expect(update.disabled).toBe(true)
@@ -206,8 +206,8 @@ describe('ProductsPage on the slim list answer', () => {
       expect(logo().getAttribute('aria-describedby')).toBe(tip().id)
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {
-      await render('OPERATOR')
-      // A mark without the sale menu (an operator's): to the owner a tap on a marketplace mark opens that menu instead.
+      await render('OPERATIONS')
+      // A mark without the sale menu (the operations role's): to the owner a tap on a marketplace mark opens that menu instead.
       const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Hepsiburada"]')!
       const tip = () => document.getElementById(logo().getAttribute('aria-describedby')!)!
       vi.spyOn(logo(), 'matches').mockReturnValue(true) // :focus-visible
