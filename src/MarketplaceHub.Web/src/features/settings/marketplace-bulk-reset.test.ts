@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ApiRequestError } from '../../shared/api'
 import type { ConnectionFullResetView } from '../marketplace/connection-data-reset'
 import { isReauthRefusal, marketplaceResetCount, marketplaceResetTotal, partialResetMessage, progressText, runMarketplaceResets, type BulkResetProgress } from './marketplace-bulk-reset'
 
@@ -77,9 +78,36 @@ describe('marketplace bulk reset', () => {
   })
 })
 
+describe('the start of a marketplace reset', () => {
+  const start = async (reason: Error) => {
+    const requested: string[] = []
+    const progress: Record<string, BulkResetProgress> = {}
+    const ok = await runMarketplaceResets([{ id: 'a', displayName: 'A', version: 1 }, { id: 'b', displayName: 'B', version: 1 }], {
+      request: async item => { requested.push(item.id); throw reason }, poll: async () => view('SUCCEEDED'), sleep: async () => undefined,
+      onProgress: (id, state) => { progress[id] = state }
+    })
+    expect(ok).toBe(false)
+    expect(requested).toEqual(['a'])
+    expect(progress.b).toEqual({ state: 'waiting' })
+    return progress.a
+  }
+
+  it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['the time limit of the panel', new ApiRequestError('Sunucu 90 saniye içinde yanıt vermedi.', 0, 'CLIENT_TIMEOUT')]
+  ])('without an answer (%s) may be running on the server', async (_name, reason) => {
+    const state = await start(reason)
+    expect(state.state).toBe('unknown')
+    expect(progressText(state)).toBe('Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.')
+  })
+
+  it.each([[403, 'PERMISSION_DENIED'], [412, 'CONCURRENCY_CONFLICT'], [500, 'INTERNAL']])('answered with %i stays a failed one with the server reason', async (status, code) => {
+    expect(await start(new ApiRequestError('Sunucunun nedeni.', status, code))).toEqual({ state: 'failed', message: 'Sunucunun nedeni.' })
+  })
+})
+
 describe('a reset run that stopped part-way', () => {
-  it('names what was reset and what was not, and asks for a fresh code after a refused one', async () => {
-    const { ApiRequestError } = await import('../../shared/api')
+  it('names what was reset and what was not, and asks for a fresh code after a refused one', () => {
     const refused = new ApiRequestError('İkinci doğrulama kodu kabul edilmedi.', 401, 'SECOND_FACTOR_FAILED')
     expect(isReauthRefusal(refused)).toBe(true)
     expect(isReauthRefusal(new ApiRequestError('Sunucu hatası.', 500, 'INTERNAL'))).toBe(false)

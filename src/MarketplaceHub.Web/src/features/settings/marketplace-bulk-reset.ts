@@ -1,5 +1,6 @@
 // Ayarlar › Veri › Pazaryerleri: several marketplace connections get their Tam Sıfırlama one after the other, with the
 // page's own "Verileri sil" confirmation as the gate. The server runs each reset as a job; this follows the job.
+import { ApiRequestError } from '../../shared/api'
 import { connectionFullResetRunning, type ConnectionFullResetView } from '../marketplace/connection-data-reset'
 
 export type BulkResetConnection = { id: string; displayName: string; version: number }
@@ -8,10 +9,14 @@ export type BulkResetProgress =
   | { state: 'running'; label: string | null; percent: number | null }
   | { state: 'done' }
   | { state: 'failed'; message: string }
-  // The job was started but its state could not be read: it may still be running (or done) on the server.
+  // The job was started but its state could not be read, or the start itself got no answer: the reset may be running (or done) on the server.
   | { state: 'unknown'; message: string }
 
 export const resetUnwatchedText = 'Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.'
+
+// A start that got no answer at all (a network error, or the panel's own time limit: status 0). The server may have taken
+// it; an answered refusal (any HTTP status) is a reset that did not start.
+const startUnanswered = (reason: unknown) => reason instanceof TypeError || (reason instanceof ApiRequestError && reason.status === 0)
 
 // What a connection's full reset removes: the counts of its view; product links name products that are already
 // counted (removed) or kept, so they are not added.
@@ -48,14 +53,15 @@ export type BulkResetDeps = {
 }
 
 // One request at a time, each followed until its job ends. A connection whose reset fails stops the run: whatever
-// would follow (the other connections, the catalog cleanup) is left alone; so does one whose state can no longer be
-// read, reported as unknown rather than failed. Returns whether every reset succeeded.
+// would follow (the other connections, the catalog cleanup) is left alone; so does one whose start was not answered or
+// whose state can no longer be read, reported as unknown rather than failed. Returns whether every reset succeeded.
 export async function runMarketplaceResets(connections: BulkResetConnection[], deps: BulkResetDeps) {
   for (const connection of connections) deps.onProgress(connection.id, { state: 'waiting' })
   for (const connection of connections) {
-    let watchFailed = false
+    let outcomeUnknown = false
     try {
-      let view = await deps.request(connection)
+      let view: ConnectionFullResetView
+      try { view = await deps.request(connection) } catch (reason) { outcomeUnknown = startUnanswered(reason); throw reason }
       const jobId = view.job?.jobId
       if (!jobId) throw new Error('Sıfırlama işi başlatılamadı.')
       for (;;) {
@@ -70,11 +76,11 @@ export async function runMarketplaceResets(connections: BulkResetConnection[], d
         if (deps.isCancelled?.()) return false
         await deps.sleep(deps.pollMs ?? 2500)
         if (deps.isCancelled?.()) return false
-        try { view = await deps.poll(connection) } catch (reason) { watchFailed = true; throw reason }
+        try { view = await deps.poll(connection) } catch (reason) { outcomeUnknown = true; throw reason }
       }
     } catch (reason) {
-      // A read that failed says nothing about the reset itself.
-      if (watchFailed) deps.onProgress(connection.id, { state: 'unknown', message: resetUnwatchedText })
+      // A read that failed, or a start without an answer, says nothing about the reset itself.
+      if (outcomeUnknown) deps.onProgress(connection.id, { state: 'unknown', message: resetUnwatchedText })
       else deps.onProgress(connection.id, { state: 'failed', message: reason instanceof Error ? reason.message : 'Sıfırlama tamamlanamadı.' })
       return false
     }
@@ -92,8 +98,8 @@ export function isReauthRefusal(reason: unknown) {
 /**
  * What a run that stopped part-way did and did not reset, in one notice. An authenticator code works once, so when a
  * later step of the run is refused for it the person is asked for a fresh code; pressing the button again resets only
- * what is left (the reset ones are taken off the choice). A connection whose job started but could not be watched is
- * neither: its reset may still be running.
+ * what is left (the reset ones are taken off the choice). A connection whose start was not answered, or whose
+ * job could not be watched, is neither: its reset may still be running.
  */
 export function partialResetMessage({ reset, notReset, unwatched = [], panelLeft, reason }: { reset: string[]; notReset: string[]; unwatched?: string[]; panelLeft: boolean; reason: unknown }) {
   const list = (names: string[]) => names.join(', ')

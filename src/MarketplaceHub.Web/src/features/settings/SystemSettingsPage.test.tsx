@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null, unreadableReset: null as string | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null, unreadableReset: null as string | null, unansweredStart: null as string | null }))
 
 const offsiteView = vi.hoisted(() => ({
   enabled: true, ageRecipient: 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p', folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 12,
@@ -82,6 +82,7 @@ vi.mock('../../shared/api', async importOriginal => {
     ], nextCursor: null, hasMore: false, totalCount: null, supportedFilters: null } satisfies ApiAnswer<'getConnections'>
     const fullReset = path.match(/^\/connections\/([^/]+)\/full-reset$/)
     if (fullReset) {
+      if (method === 'POST' && fullReset[1] === apiState.unansweredStart) throw new TypeError('Failed to fetch')
       // The reset starts and keeps running, and the read that follows it fails.
       if (fullReset[1] === apiState.unreadableReset && apiState.calls.some(call => call.method === 'POST' && call.path === path)) {
         if (method === 'GET') throw new actual.ApiRequestError('Sunucuya ulaşılamadı.', 503, 'UNAVAILABLE')
@@ -151,7 +152,7 @@ beforeEach(() => {
   apiState.resetForbidden = false
   apiState.resetRunning = false
   apiState.refuseCodeOnce = null
-  apiState.unreadableReset = null
+  Object.assign(apiState, { unreadableReset: null, unansweredStart: null })
   apiState.aiVersion = 1
   localStorage.clear()
   container = document.createElement('div')
@@ -776,8 +777,8 @@ describe('SystemSettingsPage › marketplace reset texts', () => {
     expect(container.querySelector('.ss-dr-note [role="alert"]')?.textContent).toContain('Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.')
   })
 
-  it('says a reset whose state could not be read may still be running, not that it was not reset', async () => {
-    apiState.unreadableReset = 'c-ty'
+  it.each(['unreadableReset', 'unansweredStart'] as const)('says a reset of unknown outcome (%s) may still be running, not that it was not reset', async fault => {
+    apiState[fault] = 'c-ty'
     await renderPage('/settings?tab=database')
     await settle()
     const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
