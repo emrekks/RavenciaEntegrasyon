@@ -41,7 +41,7 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         var settings = DispatcherSettings.Default;
         var cap = DispatcherLanes.ConnectionCap(settings);
         string[] types = [.. MarketplaceJobTypes.ProcessorJobTypes, InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch,
-            InvoicingJobTypes.MarketplaceDelivery, PanelJobTypes.FactoryReset, "IMPORT_PREVIEW", "IMPORT_APPLY", "UNKNOWN_TYPE"];
+            InvoicingJobTypes.MarketplaceDelivery, PanelJobTypes.FactoryReset, "UNKNOWN_TYPE"];
         foreach (var type in types)
             for (var priority = -4; priority <= 7; priority++)
             {
@@ -55,7 +55,6 @@ public sealed class DispatcherCoreTests(ITestOutputHelper output)
         Assert.Equal(DispatcherLanes.Webhooks, DispatcherLanes.LaneFor(MarketplaceJobTypes.WebhookIngest, 0));
         Assert.Equal(DispatcherLanes.Writes, DispatcherLanes.LaneFor(MarketplaceJobTypes.PriceInventorySync, 1));
         Assert.Equal(DispatcherLanes.Writes, DispatcherLanes.LaneFor(MarketplaceJobTypes.ProductUpdate, 2));
-        Assert.Equal(DispatcherLanes.Bulk, DispatcherLanes.LaneFor("IMPORT_APPLY", 0));
         Assert.Equal(DispatcherLanes.Bulk, DispatcherLanes.LaneFor(InvoicingJobTypes.InvoiceSubmit, JobPriorityPolicy.BulkUserAction));
         Assert.Equal(DispatcherLanes.User, DispatcherLanes.LaneFor(InvoicingJobTypes.InvoiceSubmit, JobPriorityPolicy.UserAction));
         // Second correctness review: -3 work no user waits on as a single click leaves kullanici (priority unchanged).

@@ -393,7 +393,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         await using (var db = fixture.CreateContext())
         {
             await db.PlatformConnections.Where(x => x.TenantId == world.Tenant.Id && x.Id == world.Connection.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.Status, ConnectionLeftovers.DeletedStatus));
-            Assert.True(await ConnectionLeftovers.PurgeAsync(db, world.Tenant.Id, world.Connection.Id, fixture.Now, CancellationToken.None));
+            Assert.True(await ConnectionLeftovers.PurgeAsync(db, world.Tenant.Id, world.Connection.Id, CancellationToken.None));
         }
         await AssertResetLeftTheStoreAsync(world);
     }

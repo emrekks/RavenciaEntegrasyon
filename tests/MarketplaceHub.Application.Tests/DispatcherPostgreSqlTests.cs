@@ -597,7 +597,7 @@ public sealed class DispatcherPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Contains("CASE WHEN a.\"Lane\"", workType, StringComparison.Ordinal);
         string[] types = [.. MarketplaceJobTypes.ProcessorJobTypes, InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch,
             InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.InvoiceCancellation, InvoicingJobTypes.ManualOrderInvoiceDelivery, InvoicingJobTypes.StageCapabilityProbe,
-            PanelJobTypes.FactoryReset, "IMPORT_PREVIEW", "IMPORT_APPLY", "UNKNOWN_TYPE"];
+            PanelJobTypes.FactoryReset, "UNKNOWN_TYPE"];
         var pairs = types.Distinct(StringComparer.Ordinal).SelectMany(type => Enumerable.Range(-4, 12).Select(priority => (Type: type, Priority: priority))).ToList();
         await using var connection = new Npgsql.NpgsqlConnection(PostgreSqlTenantIsolationFixture.ConnectionString());
         await connection.OpenAsync();

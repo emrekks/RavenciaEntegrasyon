@@ -49,6 +49,18 @@ internal static class PriceInventoryOfferIssues
         Name(db.OperationalIssues.Local.First(x => x.TenantId == tenantId && x.DedupeKey == key), connectionId, variantId);
     }
 
+    // The offers a send carries can be sent again: their open issues close (saved by the caller).
+    public static async Task ResolveAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (variantIds.Count == 0) return;
+        var keys = variantIds.Select(variantId => Key(connectionId, variantId)).ToArray();
+        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
+        {
+            issue.Status = IssueStatus.Resolved;
+            issue.ResolvedAt = now;
+        }
+    }
+
     // The problem kind, connection and variant where the record has none yet.
     public static void Name(OperationalIssue issue, Guid connectionId, Guid variantId)
     {

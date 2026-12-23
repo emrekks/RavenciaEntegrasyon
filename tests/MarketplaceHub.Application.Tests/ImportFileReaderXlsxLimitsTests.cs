@@ -76,12 +76,9 @@ public sealed class ImportFileReaderXlsxLimitsTests
         using var table = Workbook(WithFarCell(reference));
         Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsxTable(table, MaximumBytes));
 
-        // The import reader (header and data rows) and the product-transfer parser, whose service callers map
-        // InvalidDataException to 422.
+        // The header row, and the product-transfer parser, whose service callers map InvalidDataException to 422.
         using var header = Workbook($"<row r=\"1\">{Cell(reference, "SKU")}</row>");
-        Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsx(header, new Dictionary<string, string>(), MaximumBytes).ToList());
-        using var data = Workbook($"<row r=\"1\">{Cell("A1", "SKU")}{Cell("B1", "title")}</row><row r=\"2\">{Cell(reference, "x")}</row>");
-        Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsx(data, new Dictionary<string, string> { ["SKU"] = "sku", ["title"] = "title" }, MaximumBytes).ToList());
+        Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsxTable(header, MaximumBytes));
         using var transfer = Workbook(WithFarCell(reference));
         Assert.Throws<InvalidDataException>(() => ProductTransferFileParser.ParseXlsx(transfer, MaximumBytes));
     }

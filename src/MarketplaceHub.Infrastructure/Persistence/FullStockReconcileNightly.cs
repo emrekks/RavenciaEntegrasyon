@@ -308,6 +308,7 @@ internal static class FullStockReconcileNightly
         run.ListingsRead = comparison.ListingsRead;
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         var different = selection.Choices.Where(choice => choice.Kind == NightlyReadKinds.Different).ToList();
+        await FullStockReconcileRuns.RecordRefusedAsync(db, tenantId, connection.Id, sending, different.Select(choice => choice.VariantId), now, cancellationToken);
         run.DiffCount = different.Count;
         run.DiffStockCount = different.Count(choice => choice.StockDiff);
         run.DiffPriceCount = different.Count(choice => choice.PriceDiff);

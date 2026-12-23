@@ -227,7 +227,7 @@ internal sealed partial class PriceStockService
             await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, null, correlationId, trigger, cancellationToken, resendVariantIds: variantIds, tier: tier);
             return "";
         }
-        foreach (var invalid in composer.InvalidOffers)
+        foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return $" Bütün gönderim hazırlanamadı: {build.Error!.Message}";

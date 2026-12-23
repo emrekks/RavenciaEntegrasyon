@@ -231,7 +231,7 @@ public sealed class MarketplaceKnownListingValuesPostgreSqlTests(PostgreSqlTenan
         await using var db = fixture.CreateContext();
         await WriteBothStoresAsync(db, seed);
         await db.PlatformConnections.Where(x => x.Id == seed.Hepsiburada.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.Status, ConnectionLeftovers.DeletedStatus));
-        await ConnectionLeftovers.PurgeAsync(db, seed.Data.Tenant.Id, seed.Hepsiburada.Id, seed.Data.Now, CancellationToken.None);
+        await ConnectionLeftovers.PurgeAsync(db, seed.Data.Tenant.Id, seed.Hepsiburada.Id, CancellationToken.None);
         Assert.Equal((seed.Variants.Count, 0), (await RowsAsync(db, seed.Trendyol.Id), await RowsAsync(db, seed.Hepsiburada.Id)));
     }
 

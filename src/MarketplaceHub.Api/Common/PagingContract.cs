@@ -6,7 +6,7 @@ namespace MarketplaceHub.Api.Common;
 // API onto it together. Today four formats are on the wire; none may change while an open browser tab still sends
 // the old parameters, so existing endpoints keep theirs:
 //   1. Cursor: ?limit=&after= → { items, nextCursor, hasMore, totalCount? } (Application.PageResult<T>): products,
-//      catalog lists, connections, orders, returns, shipments, invoices, imports, jobs/page, price-stock-send-log,
+//      catalog lists, connections, orders, returns, shipments, invoices, jobs/page, price-stock-send-log,
 //      product-activity, notifications. limit 1-200, default 50 (EndpointHelpers.PageSize); jobs/page, the send log,
 //      the activity log and the notifications take limit unchecked here and clamp it in their services (1000, 100, 100,
 //      100). Orders and returns also take a 1-based ?page= next to the cursor ("cursor+page").
@@ -85,8 +85,6 @@ public static class PagingContract
         ["/api/v1/catalog/brands"] = Format(Cursor, ("limit", CheckedLimit)),
         ["/api/v1/catalog/categories"] = Format(Cursor, ("limit", CheckedLimit)),
         ["/api/v1/connections"] = Format(Cursor, ("limit", CheckedLimit)),
-        ["/api/v1/imports"] = Format(Cursor, ("limit", CheckedLimit)),
-        ["/api/v1/imports/{id}/candidates"] = Format(Cursor, ("limit", CheckedLimit)),
         ["/api/v1/inventory"] = Format(Cursor, ("limit", CheckedLimit)),
         ["/api/v1/invoices"] = Format(Cursor, ("limit", CheckedLimit)),
         ["/api/v1/products"] = Format(Cursor, ("limit", CheckedLimit)),
