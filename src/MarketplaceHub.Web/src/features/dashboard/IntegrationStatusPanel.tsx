@@ -208,7 +208,8 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           </tr>
         </thead>
         <tbody>
-      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isPending ? 'Bağlantılar yükleniyor…' : matrixUnread ? 'Pazar yeri bağlantıları okunamadı.' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
+      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}>
+        <span className="rr-lead">{matrix.isPending ? 'Bağlantılar yükleniyor…' : matrixUnread ? 'Pazar yeri bağlantıları okunamadı.' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
       {
         health.map(item => {
           const { row, auth, webhook, attention: rowAttention } = item;

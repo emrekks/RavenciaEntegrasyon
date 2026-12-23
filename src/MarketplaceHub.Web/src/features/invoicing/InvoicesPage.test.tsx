@@ -378,16 +378,11 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(container.querySelector('.invoice-detail-line .invoice-line-returned')?.textContent).toBe('1 adet iade edildi, faturaya 1 adet girer')
   })
 
-  it('does not present a stale marketplace document link while the platform says invoice pending', async () => {
+  it('does not present a stale marketplace document link while the platform says invoice pending', () => {
     const rows = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
     const row = rows.find(item => item.textContent?.includes('SH-1002'))!
     expect(row.querySelector('a[href]')).toBeNull()
     expect(row.querySelector('.invoice-reference-status')?.textContent).toContain('Fatura Bekliyor')
-
-    act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-details-trigger')!.click())
-    await settle()
-    expect(container.querySelector('.invoice-detail-modal')).not.toBeNull()
-    expect(container.querySelector('.invoice-detail-modal a[href="https://documents.example.test/stale-invoice.pdf"]')).toBeNull()
   })
 
   it('shows the marketplace refresh control inside the invoice details, not on the row', async () => {

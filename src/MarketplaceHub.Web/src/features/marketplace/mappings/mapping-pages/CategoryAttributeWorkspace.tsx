@@ -49,6 +49,15 @@ function isSizeAttribute(attribute: Pick<LocalAttribute, 'name' | 'code'>) { ret
 
 // The "Kategori Alanları ve Değerleri" window: the Eşleştirmeler page opens it from its category list, a product's publish
 // card from a gap of its badge.
+// A failed read is not "no conflicts": the header shows a dash and the window says it could not be read.
+function useMappingConflicts(connectionId: string) {
+  const query = useQuery({ queryKey: queryKeys.mappingConflicts(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsConflicts'>>(`/mappings/conflicts?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 30_000, enabled: !!connectionId })
+  return { data: query.data, unread: query.isError && !query.data }
+}
+const conflictsEmptyState = (unread: boolean) => unread
+  ? <EmptyState icon="alert" title="Eşlemeler Okunamadı">Gözden geçirilecek eşleme olup olmadığı bilinmiyor.</EmptyState>
+  : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>
+
 export function CategoryAttributeWorkspaceModal({ onClose, description = 'Pazaryeri alanlarını panel özellikleriyle eşleyin ve değer eşlemelerini tamamlayın.', children }: { onClose: () => void; description?: string; children: ReactNode }) {
   return <div className="workspace-modal-backdrop mapping-advanced-backdrop" role="presentation" onMouseDown={onClose}><DialogSurface as="section" onClose={onClose} className="workspace-modal mapping-advanced-modal" aria-labelledby="mapping-advanced-title" onMouseDown={event => event.stopPropagation()}><header><div><p className="eyebrow">Kategori Çalışma Alanı</p><h2 id="mapping-advanced-title">Kategori Alanları ve Değerleri{description && <TitleHint label="Kategori Alanları ve Değerleri">{description}</TitleHint>}</h2></div><button type="button" className="modal-close" onClick={onClose} aria-label="Kategori çalışma alanını kapat"><UiIcon name="close" /></button></header><div className="mapping-advanced-modal-body"><section className="mapping-popup-content">{children}</section></div></DialogSurface></div>
 }
@@ -363,10 +372,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
   const attributeDefaultsCount = attributeDefaults ? attributeDefaults.length : '—'
   // Fields filled from the product itself (Kombin ID = Model Kodu), connection wide.
   const fieldDefaultByExternal = new Map((attributeDefaults ?? []).filter(item => item.sourceField).map(item => [item.externalAttributeId, item]))
-  const mappingConflicts = useQuery({ queryKey: queryKeys.mappingConflicts(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsConflicts'>>(`/mappings/conflicts?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 30_000, enabled: !!connectionId })
-  const mappingConflictData = mappingConflicts.data
-  // A failed read is not "no conflicts": the header shows a dash and the window says it could not be read.
-  const mappingConflictsUnread = mappingConflicts.isError && !mappingConflictData
+  const { data: mappingConflictData, unread: mappingConflictsUnread } = useMappingConflicts(connectionId)
   const mappingConflictCount = (mappingConflictData?.sameCategory?.length ?? 0) + (mappingConflictData?.crossCategory?.length ?? 0)
   // Value progress of every mapped field: one read for the whole category (it was one value list per field, 31 requests
   // and 350 KB for Elbise on 7 Nov 2026). A field whose own list is in the cache (opened, saved) counts from that list;
@@ -664,7 +670,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
       {categoryScope && references.data && <AttributeDefaultsPanel connectionId={connectionId} categoryScope={categoryScope} platformLabel={platformLabel} remoteAttributes={platformCode === 'N11' ? references.data.items.filter(item => item.externalId !== n11BrandAttributeId) : references.data.items} onNotice={onNotice} expanded />}
     </RrModal>}
     <Modal open={extraPanel === 'conflicts'} title="Gözden Geçirilecek Eşlemeler" hint={`Aynı panel değeri birden fazla ${platformLabel} değerine bağlanmış eşlemeler.`} onClose={() => setExtraPanel('')} className="cm-extra-modal">
-      {mappingConflictCount ? <MappingConflictsPanel connectionId={connectionId} platformLabel={platformLabel} onNotice={onNotice} expanded /> : mappingConflictsUnread ? <EmptyState icon="alert" title="Eşlemeler Okunamadı">Gözden geçirilecek eşleme olup olmadığı bilinmiyor.</EmptyState> : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>}
+      {mappingConflictCount ? <MappingConflictsPanel connectionId={connectionId} platformLabel={platformLabel} onNotice={onNotice} expanded /> : conflictsEmptyState(mappingConflictsUnread)}
     </Modal>
   </article>
 }

@@ -171,7 +171,8 @@ export function SettingsDataReset({
       </section>}
       <div className="ss-callout ss-dr-note">
         <p className="is-warn"><SettingsIcon name="alert" /><span><b>Geri alınamaz.</b> Yetkili işlemi: bağlı alt kayıtlar güvenli sırayla temizlenir.</span></p>
-        {goingMarketplaces.length > 0 && <p className="is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Seçilen pazaryerlerinin kesilmiş faturaları da silinir.</b> Faturalar E-Faturam’da ve GİB’de geçerli kalır. Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.</span></p>}
+        {goingMarketplaces.length > 0 && <p className="is-warn" role="alert"><SettingsIcon name="alert" />
+          <span><b>Seçilen pazaryerlerinin kesilmiş faturaları da silinir.</b> Faturalar E-Faturam’da ve GİB’de geçerli kalır. Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.</span></p>}
         <p>
           <SettingsIcon name="info" />
           <span>Denetim kaydı (kim, ne zaman, ne yaptı) hiçbir sıfırlamada silinmez; her sıfırlama oraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır. <b>Loglar</b>'ı{
