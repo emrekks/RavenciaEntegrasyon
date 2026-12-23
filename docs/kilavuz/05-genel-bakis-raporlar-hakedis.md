@@ -2,9 +2,6 @@
 
 # 5. Genel Bakış, Raporlar, Hakediş ve Promosyon
 
-> (canlı, 12 Kas 2026 18:45Z) Sipariş, ürün, finans ve ödeme tabloları boş (aynı günün sıfırlaması). Rakam kuralları
-> koddan okundu, canlı tutarlarla karşılaştırılamadı. Hesabın saat dilimi `Europe/Istanbul`.
-
 Sık geçen dosyalar: `DashboardReadService.cs` (ana sayfa), `ReportsService.cs`, `ReportBuilder.cs`, `ReportCosts.cs`,
 `PayoutsService.cs` (Hakediş), `DashboardPage.tsx`, `ReportsPage.tsx` (+ `reports-page/`).
 
@@ -34,16 +31,13 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 
 | Kısım | Kaynak | Yenilenme |
 |---|---|---|
-| Bekleyen Siparişler | **Canlı sorgu** (Siparişler › Bekleyen İşler ve menü rozetiyle aynı) | Sekme ekrandayken: gerçek zamanlı kanal kapalıysa 15 sn'de bir; açıkken sipariş değişince hemen, yedek olarak 2 dk'da bir (`order-navigation-count.ts` › `pendingOrdersQuery`). 6 Kas'ta özet tablodan okumayı bıraktı (rozet 13, kart 12 farkı). |
+| Bekleyen Siparişler | **Canlı sorgu** (Siparişler › Bekleyen İşler ve menü rozetiyle aynı) | Sekme ekrandayken: gerçek zamanlı kanal kapalıysa 15 sn'de bir; açıkken sipariş değişince hemen, yedek olarak 2 dk'da bir (`order-navigation-count.ts` › `pendingOrdersQuery`). |
 | Geciken Siparişler, Entegrasyon Durumu'ndaki "Son 24 saatte N istek" sayısı | **Pano özet tablosu** (`dashboard.snapshot`) | Worker 15 sn'de bir bakar; değişiklikten en erken 30 sn sonra, değişiklik olmasa da 5 dk'da bir yeniden kurar; panel 60 sn'de bir okur (`DashboardSnapshotRefresher.cs` › `Tick`; `DashboardSnapshotRefresher.cs` › `DashboardSnapshotRefreshPolicy`) |
 | Bekleyen İadeler, Tamamlanamayan ve Karar Bekleyen iş sayıları | Canlı: özet tablodan değil, istek anında sayılır (`DashboardReadService.cs` › `BootstrapAsync`) | 60 sn |
 | Faturalar | Canlı (fatura çalışma alanı özeti) | 60 sn |
 | İptal | Canlı (bugünün iptalleri) | 60 sn |
 | Düşük Stok, Aktif Ürün | Canlı (ürün özeti) | 60 sn |
 | Performans (Satış, Toplam Sipariş, Ortalama Sepet, grafik, Kanallara Göre Ciro) | **Canlı sorgu**, özet tablo değil | 60 sn; diğer hazır dönemler düğmesine basılınca, ya da sayfaya 5 sn dokunulmayınca sırayla okunur (`dashboard-performance.ts` › `whenPageQuiet`) |
-
-Özet tablodaki eski `TodayOrders`, `MonthOrders` gibi sütunlar 12 Kas'ta **tablodan kaldırıldı** (göç
-`20261112200733_DropDeadDashboardSnapshotColumns`; `DashboardModels.cs` › `DashboardSnapshot`); hiçbir ekran rakamı bunlardan gelmezdi.
 
 **5.2.2 Operasyon kartları** (üzerine gelince — dokunmatikte "?" ile — mağaza dökümü; bilinmeyen değer "—", asla 0 değil):
 
@@ -86,16 +80,15 @@ Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca oku
 kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
 `use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.
 Bir hücrenin son başarısı, mağaza × iş türü başına başarılı işlerin en yeni `CompletedAt`'ıdır (yoksa `CreatedAt`; birleştirilen okuma
-`SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). 21 Aralık 2026'dan beri her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
-bulunur; önce 14 günün bütün başarılı işleri gruplanıyordu (canlıda ortalama 70 ms, sayfa açılışında 200 ms'ye kadar). Sonuç aynıdır
-(`DashboardIntegrationMatrix.cs` › `SuccessQuery`; `DashboardIntegrationMatrixPostgreSqlTests` eski gruplamayla karşılaştırır).
+`SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). Her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
+bulunur (`DashboardIntegrationMatrix.cs` › `SuccessQuery`).
 
 **5.2.5 Genel Bakış ile Raporlar neden farklı sayı gösterebilir**
 
 1. **Toplam Sipariş (ana sayfa) ≠ Sipariş (Raporlar)**: ana sayfa yalnız tutarı > 0 ve ana para birimindeki siparişleri sayar;
    Raporlar tutarsız ve döviz siparişler dahil hepsini (`ReportBuilder.cs` › `Summary`). İki ekranın ipucu da bunu söyler
-   (`DashboardPage.tsx` Toplam Sipariş; `OverviewTab.tsx` Sipariş). **Sahip kararı (13 Kas 2026): değişmedi**; döviz siparişi
-   yok ve tutarsız sipariş geçmişi sıfırlama yüzünden kontrol edilemedi, sayılar bilerek ayrı kalır.
+   (`DashboardPage.tsx` Toplam Sipariş; `OverviewTab.tsx` Sipariş). Sayılar bilerek
+   ayrıdır (sahip kararı, 13 Kas 2026).
 2. **Satış = Toplam Ciro** yalnız şu durumda kesin tutar: aynı dönem, Raporlar'da platform süzgeci yok, ana sayfada mağaza
    seçili değil, TRY dışı satış yok. Ana sayfa başlık tutarı 0 olan siparişi almaz; Raporlar alır. Satış kartının ipucu bu
    üç koşulu yazar.
@@ -128,8 +121,7 @@ satılan adet (iptaller hariç), özette, her platform, mağaza, il, marka, kate
 
 **5.3.2 Kârlılık sekmesi.** Üstte **beş kart**: Net Ciro, Maliyeti Olan Ciro, Net Kâr, Net Kâr / Satış Fiyatı Oranı, Net
 Kâr / Ürün Maliyeti Oranı. Altında Kâr Hesabı, Komisyon ve Trendyol Kargo, Platformlara Göre Net Ciro, Reklam ve Diğer
-Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip aynı gün kaldırıldı. Koddaki ölü "Tahmini Brüt Kâr" adımı da
-12 Kas'ta silindi; döküm yalnız Net Kâr'ı gösterir (`ProfitBridge.tsx` › `ProfitLedger`).
+Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net Kâr'ı gösterir (`ProfitBridge.tsx` › `ProfitLedger`).
 
 | Ekrandaki ad | Tanım | İade | Kaynak |
 |---|---|---|---|
@@ -139,7 +131,7 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
 | **Maliyeti Olan Ciro** | Maliyeti girili (>0) satırların müşteride kalan adetlerinin satış tutarı, Net Ciro gibi (iadeler düşülmüş; `CostedRevenue`, sahip 14 Kas 2026) | düşülmüş | `ReportBuilder.cs` › `CostView` |
 | **Ürün Maliyeti** | Σ maliyet × **müşteride kalan adet**; yalnız maliyeti girili satırlar | iade adedi hariç | `ReportBuilder.cs` › `CostView` |
 | **Komisyon** | Trendyol: hesap kesiminde gerçek, kesinleşmeyende satırdaki orandan tahmin. HB, N11, Pazarama: finans kaydı okunan siparişte gerçek, diğerlerinde tahmin. Oran yoksa mağazanın dönem ortalaması; o da yoksa **bilinmiyor** (0 sayılmaz, "N siparişin komisyonu bilinmiyor"). Shopify: komisyon yok. | kalan adet üzerinden | `ReportBuilder.cs` › `Facts`; `ReportCosts.cs` › `LineCommission` |
-| **Kargo** | Trendyol: kargo faturası gelende gerçek; gelmeyende mağazanın güncel tarifesi (kargo faturalarının son 30 gününde, o aralıkta fatura yoksa son 60 gününde en sık faturalanan tutar, Eki 2026: 98,34 TL), iadede dönüş kargosu da. Diğerleri: 2026 sözleşme tarifeleri (desi ve kargo firmasına göre, KDV dahil; desi yoksa 1 desi; tamamen iade edilen siparişte iki yön). Shopify: sipariş başı 120 TL. | dönüş kargosu eklenir | `ReportCosts.cs` › `ReportCargoSample`; `ReportsService.cs` › `CargoTariffAsync`; `ReportPlatformCosts.cs` › `ReportPlatformCosts.For` |
+| **Kargo** | Trendyol: kargo faturası gelende gerçek; gelmeyende mağazanın güncel tarifesi (kargo faturalarının son 30 gününde, o aralıkta fatura yoksa son 60 gününde en sık faturalanan tutar), iadede dönüş kargosu da. Diğerleri: 2026 sözleşme tarifeleri (desi ve kargo firmasına göre, KDV dahil; desi yoksa 1 desi; tamamen iade edilen siparişte iki yön). Shopify: sipariş başı 120 TL. | dönüş kargosu eklenir | `ReportCosts.cs` › `ReportCargoSample`; `ReportsService.cs` › `CargoTariffAsync`; `ReportPlatformCosts.cs` › `ReportPlatformCosts.For` |
 | **Kesintiler** (Hizmet Bedeli, Ödeme Komisyonu, Stopaj) | Trendyol: ödeme günü faturası siparişlere paylaştırılır; yoksa tahmin — hizmet bedeli 13,19 TL, aynı gün kargoya verilen "Bugün Kargoda" siparişinde 5,99 TL (Azerbaycan 10,99 KDV'siz), yurt dışında +%6 uluslararası hizmet bedeli, stopaj KDV'siz satışın %1'i. HB 10,99+KDV; N11 %1,67+KDV; Pazarama 6,90+KDV; PttAVM %1,5; Shopify iyzico %4,29+0,25 TL ve %2. | — | `TrendyolPlatformFee.cs` › `PerPackage`; `ReportCosts.cs` › `PlatformServiceFeePerOrder`; `ReportPlatformCosts.cs` › `ServiceFee` |
 | **Masraflar Sonrası** | Toplam Ciro − (İade + Komisyon + Kargo + Kesintiler) | — | `report-parts.tsx` › `moneyBreakdown` |
 | **Maliyet Öncesi Kalan** (Kâr Köprüsü, maliyet girilmemişken) | Masraflar Sonrası − Net KDV − Reklam ve Diğer Kesintiler; ürün maliyeti düşülmeden. "Masraflar Sonrası" adı yalnız KDV öncesi tutardır (iki farklı tutar aynı adı taşımaz). | — | `ProfitBridge.tsx` › `ProfitLedger` |
@@ -164,7 +156,7 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
   stopaj, reklam, ceza düşülmez ve açıklamada yazılır.
 - Masraf Kalemleri (halka) ile Kâr Köprüsü aynı rakamları kullanır; her kategori bir kez sayılır.
 - İki dönemden biri Trendyol cari hesabını okumuş, diğeri okumamışsa kârlar karşılaştırılmaz ("—").
-- **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026; önceki "tek adet bile eksikse gizli" kural kalktı):
+- **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026):
   kesintiler tüm satışlardan düşüldüğü için maliyetin küçük bir kısmıyla hesaplanan kâr olduğundan yüksek çıkardı. Müşteride kalan
   adetlerin **en az %95'inin maliyeti girili** ise kâr hesaplanır; **eksik adetlerin maliyeti satış payına göre tahmin edilir**
   (girili maliyetin, o adetlerin cirosuna oranı × maliyetsiz adetlerin cirosu; ciro bilgisi yoksa adet başına ortalama maliyet) ve
@@ -189,8 +181,7 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**: 9 Kas'ta eklenip ayn
 
 **5.3.4 Hakediş sekmesi (Ödeme Özeti dahil)**
 
-_Son doğrulama: 9 Aralık 2026; her formül ve kural kodla satır satır karşılaştırıldı, son tamamlanmış dönemler canlı veriyle
-yeniden hesaplandı (aşağıda "Canlı sınama")._
+_Son doğrulama: 9 Aralık 2026; her formül ve kural kodla satır satır karşılaştırıldı._
 
 Kapsam: **Trendyol, Hepsiburada, N11, Pazarama**; PttAVM ve Shopify "desteklenmez" olarak listelenir. Kaynak: pazaryerlerinin
 muhasebe kayıtları ve ödeme emirleri. Dönem süzgecine bağlı değildir; geçmiş ödemeler ve Erken Ödeme son **90 gün**
@@ -204,14 +195,14 @@ deductionAmount komisyon, reklam ve hizmet bedelleri ile KDV'leri, stopaj ve sat
 (Trendyol kesinti faturaları, stopaj, virman; Hepsiburada'nın tüm kayıtları) **alacak − borç**.
 
 **Sayılmayan kayıtlar** (`PayoutsService.cs` › `Counts`): Trendyol **komisyon faturaları** (komisyon satış satırının satıcı
-gelirinden zaten düşülü; sayılınca Kasım 2026'da ~288 bin TL fazla düşüyordu); para hareketleri (ödeme emri; yalnız iki
+gelirinden zaten düşülü; sayılsa iki kez düşerdi); para hareketleri (ödeme emri; yalnız iki
 bölge bakiyesi arasındaki **Virman Ödemesi** sayılır, her zaman sıfırlanan bir çifttir); Hepsiburada'nın **TotalPayment**
 kaydı (haftalık ödemenin kendi toplamı, bir kayıt daha değil; `PayoutBuilder.cs` › `IsHepsiburadaTotal`); Pazarama'nın
 son tam cevabının artık listelemediği hareket (NOT_LISTED; `PayoutBuilder.cs` › `IsPazaramaNotListed`).
 
 | Kart | Formül |
 |---|---|
-| **Toplam Güncel Bakiye** | Ödenmemiş (Tahmini ya da Vadesi Geçti) ve sayılan **tüm** TL kayıtların tutar toplamı, vadesi geçmişler ve tarihsizler dahil. Ödenmiş ama kayıtları henüz okunmamış son Trendyol ödemesinin satış ve iade satırları bakiyeden çıkar, ipucunda ayrıca yazılır (`PayoutsService.cs` › `AwaitsRead`; `PayoutsService.cs` › `PaidUnread`). Henüz kesilmemiş kesinti faturaları (aşağıdaki tahminler) dahil değil; Pazarama'nın tahmini iade kargo borcu dahil. 4 Kas 2026'da Trendyol'un "Toplam Güncel Bakiye"siyle kuruşu kuruşuna aynıydı (295.540,76 TL) (`PayoutsService.cs` › `PayoutBuilder.Build`). |
+| **Toplam Güncel Bakiye** | Ödenmemiş (Tahmini ya da Vadesi Geçti) ve sayılan **tüm** TL kayıtların tutar toplamı, vadesi geçmişler ve tarihsizler dahil. Ödenmiş ama kayıtları henüz okunmamış son Trendyol ödemesinin satış ve iade satırları bakiyeden çıkar, ipucunda ayrıca yazılır (`PayoutsService.cs` › `AwaitsRead`; `PayoutsService.cs` › `PaidUnread`). Henüz kesilmemiş kesinti faturaları (aşağıdaki tahminler) dahil değil; Pazarama'nın tahmini iade kargo borcu dahil (`PayoutsService.cs` › `PayoutBuilder.Build`). |
 | **Teslim Bekleyen Sipariş** | NEW, PROCESSING, READY_TO_SHIP, SHIPPED durumundaki **TRY** siparişlerin net tutarı (`PayoutsService.cs` › `PendingDeliveryStatuses`); bakiyede yok, teslimden sonra girer. Kısmi iptal ve inceleme durumları dahil değil; bir aydan eski, paketsiz, hâlâ açık görünen Hepsiburada siparişi Genel Bakış'taki gibi girmez (`PayoutsService.cs` › `ExcludeStaleUnpackaged`). |
 | **Sıradaki Ödeme** | Vadesi geçmemiş açık kayıtların ödeme günlerinden ödeyeceği tutar > 0 olan **ilk gün**. Günler mağaza ve bölge başına sırayla yürür: toplamı sıfır ya da eksi olan gün ödeme yapmaz, eksisi aynı mağazanın aynı bölgedeki **sonraki gününden düşülür** ("devreden kesinti", ipucunda yazılır; `PayoutBuilder.cs` › `Carry`). Trendyol ödeme gününde tutar, kayıtlar eksi tahmini kesintilerdir. Vadesi geçmiş ve tarihsiz kayıtlar girmez. |
 | **Son Ödeme** | Son 90 gündeki en yeni, tutarı > 0 ödeme (yoksa en yenisi). Trendyol'da ödeme emrinin kendi tutarı; Hepsiburada'da o salının TotalPayment tutarı; n11 ve Pazarama'da pazaryeri ayrı bir ödeme tutarı vermediği için o gün ödendi sayılan kayıtların toplamı (`PayoutsService.cs` › `PayoutBuilder.Build`). Bölge seçiliyken o bölgenin son pozitif ödemesi (`payouts.ts` › `lastPayout`). |
@@ -236,9 +227,9 @@ gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzge
 | Pazaryeri | Kural |
 |---|---|
 | Trendyol Türkiye-Körfez ve Azerbaycan | **Pazartesi** ödemesi o haftanın Pzt–Çar vadelerini, **perşembe** ödemesi Per–Paz vadelerini öder: satış kaydı vadesindeki ya da önceki ilk Pzt/Per'e, kesinti o gün ya da sonraki ilk Pzt/Per'e düşer (`PayoutBuilder.cs` › `PayoutDayOnOrBefore`; `PayoutBuilder.cs` › `PayoutDayOnOrAfter`). Ödeme günü geçmiş ama vadesi gelmemiş satış sonraki ödeme gününe kayar. Salı/Cuma "Erken Ödeme" günüdür, düzenli ödeme günü değildir. Kodda tatil takvimi yoktur: resmî tatil ödemeyi kaydırır ama tahmin kaydırmaz, gün tahminidir. |
-| Trendyol Avrupa | Ayın **4. pazartesisi** (22–28'i arası); o güne kadar vadesi gelen her şey (`PayoutBuilder.cs` › `EuropePayoutDayOnOrAfter`). Vadesi ödeme gününün kendisi olan kayıt, o ödeme okunduğu hâlde alınmamışsa sonraki 4. pazartesiye kayar (26 Eki emsali; `PayoutBuilder.cs` › `EuropePayoutDay`). Kayıt o pazartesi geçmeden "Vadesi Geçti" olmaz. |
+| Trendyol Avrupa | Ayın **4. pazartesisi** (22–28'i arası); o güne kadar vadesi gelen her şey (`PayoutBuilder.cs` › `EuropePayoutDayOnOrAfter`). Vadesi ödeme gününün kendisi olan kayıt, o ödeme okunduğu hâlde alınmamışsa sonraki 4. pazartesiye kayar (`PayoutBuilder.cs` › `EuropePayoutDay`). Kayıt o pazartesi geçmeden "Vadesi Geçti" olmaz. |
 | Hepsiburada | Her **salı**: vadeden (paymentDate, yoksa dueDate) sonraki ilk salı, vade salıysa o gün; o salı geçmeden kayıt "Vadesi Geçti" olmaz. |
-| N11 | Gönderilmiş kayıt **havale tarihinde** (remittanceDate; canlıda perşembe, 30 Eki 2026 tatil yüzünden cuma); durumu "wait" içeren bekleyen kayıt havale gününde ya da sonraki ilk **perşembe** (`PayoutsService.cs` › `DueDay`). Panelin ipucu yalnız "havale tarihinde öder" yazar (`payouts.ts` › `payoutRuleText`). |
+| N11 | Gönderilmiş kayıt **havale tarihinde** (remittanceDate; canlıda perşembe, tatil yüzünden cumaya kaydığı görüldü); durumu "wait" içeren bekleyen kayıt havale gününde ya da sonraki ilk **perşembe** (`PayoutsService.cs` › `DueDay`). Panelin ipucu yalnız "havale tarihinde öder" yazar (`payouts.ts` › `payoutRuleText`). |
 | Pazarama | Aktarım tarihinde (TransferredDate); tarihi geçmiş ve ödenmemiş kayıt "Vadesi Geçti". **İade kargo borcu**: iade hareketinin merchantCargoDebt'i ödeneğe girmez; panel onu ayrı bir "İade Kargo Borcu" kaydı yapar ve iadeden en az **14 gün** sonraki ilk Pazarama ödeme gününe koyar; o gün ödendiyse Ödendi (`PayoutsService.cs` › `WithPazaramaCargoDebts`; `PayoutBuilder.cs` › `CargoDebtLagDays`). Gün de tutar da tahmindir. |
 
 Trendyol gelecek ödeme tutarı = kayıtlar − **ödemeden önceki akşam kesilecek** tahmini kesintiler; o ödeme için faturası zaten
@@ -257,32 +248,18 @@ tarih, tutar, Sıralama), "Gelecek Ödemeler" / "Geçmiş Ödemeler". Geçmiş T
 tutarından farklıysa fark yazılır (`payouts.ts` › `payoutGap`); kayıtlar ödemeden bir gün sonra okunduğu için o gün "henüz
 okunmadı" yazar. Hepsiburada, n11 ve Pazarama'da ödenmiş gün bir grup olarak durur ("Ödendi"); Hepsiburada grubunun tutarı
 TotalPayment'tır, kayıtlarının toplamı Hepsiburada'nın kendi yuvarlamasıyla haftada ±0,04 TL'ye kadar farklıdır ve ekranda
-yazılmaz. Trendyol tahmini ile Trendyol'un kendi ekranı arasında açıklanamayan küçük farklar kaldı (11 Kas: 26 Kas ödemesinde
-−2.761,83 TL; desi/kargo kademesi farkı; canlıda yeniden ölçülemedi).
+yazılmaz. Trendyol tahmini Trendyol'un kendi ekranındaki tutardan farklı çıkabilir; farkın nedeni kesin bilinmez.
 
-**Canlı sınama** (9 Ara 2026, salt okunur SQL; servisin kuralı SQL'de yeniden kuruldu, ham alanlarla ayrıca hesaplandı):
-
-| Pazaryeri, dönem | Servisin değeri | Bağımsız hesap | Fark |
-|---|---|---|---|
-| Trendyol TR-Körfez, 7 Ara 2026 (ödeme 24.826,09) | 24.826,09 | satış 53.619,56 − iade 11.360,78 − indirim/kupon 1.377,05 − net komisyon 8.466,83 − kargo 6.708,78 − hizmet bedeli 705,06 − stopaj 371,65 + virman 196,68 | 0,00 |
-| Trendyol AZ 7 Ara (1.311,35), TR 3 Ara (19.008,39), AZ 3 Ara (80,07), Avrupa 23 Kas (32.535,37) | ödeme tutarı | kayıtların toplamı | 0,00 |
-| Hepsiburada, 8 Ara 2026 salı | 3.270,70 (TotalPayment) | satış 3.869,30 + kampanya katkısı 982,74 − komisyon 809,89 − kargo 698,24 − stopaj 35,17 − diğer 38,05 = 3.270,69 | 0,01 (12 haftada −0,03…+0,04) |
-| n11, 3 Ara 2026 perşembe | 1.553,61 | paymentAmount 2.300,00 − deductionAmount 534,74 − cargoPrice 211,65 | 0,00 |
-| Pazarama, 3 Ara 2026 | 331,42 | ödenek 556,08 (799 − 115,05 − 7,26 − 8,28 − 112,33) − tahmini iade kargo borcu 224,66 | 0,00 |
-
-**n11 komisyonu** (9 Ara 2026): n11 komisyon oranını paymentAmount'a değil, **paymentAmount − satıcı indirimi** tutarına uygular
-(canlıda 28 n11 satırının 27'sinde deductionAmount kuruşuna kadar tutar). Hakediş satır listesi ve Raporlar'daki n11 komisyonu bu yüzden
-oran × (ödenen − satıcı indirimi) olarak, okunurken satırın kayıtlı `sellerDiscount`'undan hesaplanır; eski satırlar veri
-değişikliği olmadan doğru rakamı gösterir, senkron aynı rakamı yazar ve günü yeniden okununca eski tutarlı satırı yeniden yazar. Kupon
+**n11 komisyonu** (9 Ara 2026): n11 komisyon oranını paymentAmount'a değil, **paymentAmount − satıcı indirimi** tutarına uygular.
+Hakediş satır listesi ve Raporlar'daki n11 komisyonu bu yüzden
+oran × (ödenen − satıcı indirimi) olarak, okunurken satırın kayıtlı `sellerDiscount`'undan hesaplanır; senkron da aynı
+rakamı yazar. Kupon
 indirimi olan, indirimi okunamayan ya da indirimi ödenenden büyük satırın komisyonu **bilinmez** (Hakediş göstermez, Raporlar
-siparişin tahminini korur), tahmin yürütülmez. Eskiden indirimli üç satırda toplam 21,06 TL fazla gösteriliyordu; hakediş tutarı
-(settlementAmount) hiç etkilenmedi (`N11SettlementSyncJobHandler.cs` › `Commission`; `PayoutsService.cs` › `Commission`;
+siparişin tahminini korur), tahmin yürütülmez (`N11SettlementSyncJobHandler.cs` › `Commission`; `PayoutsService.cs` › `Commission`;
 `ReportMarketplaceCommissions.cs` › `N11`).
 
-Bilinen sapma (9 Ara 2026): Pazarama iade kargo
-borcunun 224,66'sı aynı siparişin satış ödeneğinde zaten düşülen 112,33 gidiş kargosunu da içeriyor olabilir: 3 Ara'daki
-331,42 "iki iadenin 112,33'er TL dönüş kargosu" ile de açıklanır. Hangisinin doğru olduğunu 10 Ara 2026 Pazarama ödemesi
-gösterecek (panel 221,59 bekliyor; ikinci açıklamaya göre 446,25).
+**Bilinmeyen**: Pazarama'nın tahmini iade kargo borcu, aynı siparişin satış ödeneğinde zaten düşülen gidiş kargosunu da
+içeriyor olabilir; içeriyorsa panel o ödemeyi olduğundan düşük gösterir.
 
 **5.3.5 Reklam raporu** (Raporlar'da, Promosyon'da değil). Raporlar › Genel Bakış'taki "Reklam · Trendyol" kartı ve "ROAS
 (kampanya)" satırı **Trendyol Reklam Raporu** penceresini açar. Satıcı Trendyol Reklam Yönetimi'nden indirdiği "Ürün
@@ -313,9 +290,8 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 - Kâr = fiyat − komisyon − maliyet (güncel) − mağazanın kargo tarifesi − 13,19 TL hizmet bedeli − %1 stopaj − Net KDV.
   Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
   Panelin ipucu bunu aynen söyler (`PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
-- Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir (ipucu da böyle yazar,
-  `CommissionTariffsPanel.tsx`). Satışın tarifedeki komisyonunu bulan `CommissionTariffLookup` sınıfı **silindi**
-  (sahip kararı, 13 Kas 2026: siparişin kendi komisyonu var); kodda artık yoktur.
+- Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir (sahip kararı, 13 Kas 2026; ipucu da böyle yazar,
+  `CommissionTariffsPanel.tsx`).
 
 **Plus Komisyon Tarifesi, Avantajlı Ürün Etiketi, Flash Ürünler**
 
