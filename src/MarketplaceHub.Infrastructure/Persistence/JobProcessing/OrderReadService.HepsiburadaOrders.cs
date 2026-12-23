@@ -118,14 +118,15 @@ internal sealed partial class OrderReadService
             foreach (var _ in page.Value!.Items) TrackReceived();
             // A paid-order line the list could not map stops neither the page nor the job: its order was read by number
             // instead, or is named here and read again later (HepsiburadaHttpClient.PollAsync).
-            foreach (var issue in page.Value.Issues ?? [])
+            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd)).ToList();
+            foreach (var issue in pageIssues)
                 await RecordIssue(tenantId, $"order-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
-            NoteRefusedOrders(page.Value.Issues);
+            NoteRefusedOrders(pageIssues);
             var importableOrders = page.Value.Items
                 .Where(order => HepsiburadaOrderHistoryPolicy.ShouldImportPaidOrder(order, state.AnchorEnd))
                 .ToArray();
             await UpsertOrders(tenantId, connectionId, importableOrders, cancellationToken);
-            await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Value.Issues, cancellationToken);
+            await QuarantineRefusedOrdersAsync(tenantId, connectionId, pageIssues, cancellationToken);
 
             // ISLEYICI-9 round 10: a list that names the offset just read as the next one, or never ends, stops here with its
             // own code. The position saved after the previous page stays, the watermark does not move, and the next run
@@ -146,6 +147,17 @@ internal sealed partial class OrderReadService
                 throw new JobProcessingException(JobExecutionResult.Continue("Hepsiburada sipariş okumasının sonraki günü birkaç saniye içinde okunacak."));
         }
     }
+
+    // The paid-order list carries Open and Unpacked orders only; an item that names no status at all is unknown, not another
+    // status, so it is not passed over in silence: its order is named in an issue and read by its number, whose answer says
+    // what it is (without a status there either it is stored as İnceleme Gerekli). An item older than the import window stays out.
+    internal static IReadOnlyList<AdapterPageIssue> HepsiburadaOrdersWithoutStatus(IReadOnlyList<RemoteOrder> items, DateTimeOffset anchor) =>
+        items.Where(order => string.IsNullOrWhiteSpace(order.LifecycleStatus) && order.OrderedAt >= HepsiburadaOrderHistoryPolicy.InitialWindowStart(anchor)
+                && order.Lines.Any(line => string.IsNullOrWhiteSpace(line.RawStatus)))
+            .Select(order => order.ExternalOrderId)
+            .Distinct(StringComparer.Ordinal)
+            .Select(orderNumber => Adapters.RefusedOrders.Issue(orderNumber, $"Hepsiburada {orderNumber} numaralı siparişi durum bilgisi olmadan listeledi; sipariş numarasıyla yeniden okunacak.", orderNumber))
+            .ToList();
 
     private const string HepsiburadaOrderSyncStateVersion = "hepsiburada-orders-v2";
     // PageTotal: the totalCount the window's first page gave; Moved: a later page gave another one; Rereads: how many times
