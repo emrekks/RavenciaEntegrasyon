@@ -36,7 +36,7 @@ public static class ProductImportFailureReasonPolicy
             return new(
                 "database-transaction-already-open",
                 "Açık veritabanı işlemi üzerine ikinci işlem başlatıldı",
-                "Ürün kaydı işlenirken kategori ve özellik referansı yenilemesi aynı bağlantıda açık bir işlem varken ikinci işlemi başlatmaya çalıştı. Ürün çekimi bu nedenle ilgili ürün grubunu kaydedemedi. Transaction yönetimi düzeltildi; bu kayıtlar sonraki ürün senkronizasyonunda yeniden işlenecek.",
+                "Ürün kaydı işlenirken kategori ve özellik referansı yenilemesi aynı bağlantıda açık bir işlem varken ikinci işlemi başlatmaya çalıştı. Ürün çekimi bu nedenle ilgili ürün grubunu kaydedemedi. Ürünü yeniden okumak için tekil ürün çekimi ya da Tam Katalog Taraması çalıştırın.",
                 technicalDetail);
         }
 
@@ -45,7 +45,7 @@ public static class ProductImportFailureReasonPolicy
             return new(
                 "multiple-mapped-attributes",
                 "Bir panel özelliği birden fazla kategori alanıyla eşleşti",
-                "Kategori içindeki farklı pazaryeri alanları aynı panel özelliğine bağlanmış. Ürün çekimi bunlardan tek bir alan bulmayı beklediği için kayıt hata verdi. Eşleşmeler artık panel özelliği kimliğine göre tekilleştiriliyor; bu kayıtlar sonraki ürün senkronizasyonunda yeniden işlenecek.",
+                "Kategori içindeki farklı pazaryeri alanları aynı panel özelliğine bağlanmış. Ürün çekimi bunlardan tek bir alan bulmayı beklediği için kayıt hata verdi. Ürünü yeniden okumak için tekil ürün çekimi ya da Tam Katalog Taraması çalıştırın.",
                 technicalDetail);
         }
 
