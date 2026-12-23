@@ -54,6 +54,29 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         Assert.NotNull((await StateAsync(run))!.LastSuccessAt);
     }
 
+    // L04-4: n11 may leave its page count out (0). A full history page then has a page after it; a short one ends the walk.
+    [PostgreSqlFact]
+    public async Task AFullHistoryPageWithoutAPageCountIsFollowedByTheNextPage()
+    {
+        var run = new GoldenRun(fixture, "N11");
+        await run.SeedAsync();
+        var first = PlatformProfile.Of("N11").Questions!.FirstPage;
+        var port = new QuestionPort
+        {
+            Answer = request => new(request.Page == first
+                ? Enumerable.Range(0, request.Size).Select(index => new RemoteMarketplaceQuestion($"Q-{index}", "PRODUCT", "WAITING_FOR_ANSWER", "Soru", null, null, null, null, null, null, null, JobGolden.Start, null, JobGolden.Start, [], null, null)).ToArray()
+                : [], request.Page, 0, 0)
+        };
+
+        // n11 reads one history page a run: the second run asks for the page after the full one.
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        Assert.DoesNotContain(port.Requests, request => request.Page != first);
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+
+        var status = port.Requests[0].Status;
+        Assert.Equal(status, Assert.Single(port.Requests, request => request.Page == first + 1).Status);
+    }
+
     // L11-07: a page number past any offset answers an empty page, not an error.
     [PostgreSqlFact]
     public async Task AHugePageNumberListsAnEmptyPage()

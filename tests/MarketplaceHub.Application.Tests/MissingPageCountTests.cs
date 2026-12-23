@@ -44,6 +44,24 @@ public sealed class MissingPageCountTests
         Assert.Null(HepsiburadaFinanceMapper.Page(json.RootElement).Count);
     }
 
+    // L04-4: the settlement handler reads on while the count is past the page it has just read.
+    [Theory]
+    [InlineData(100, null, 0, 2)]
+    [InlineData(99, null, 0, 1)]
+    [InlineData(100, null, 1, 3)]
+    [InlineData(0, null, 1, 2)]
+    [InlineData(100, 1, 0, 1)]
+    public void N11_settlement_page_without_pageCount_continues_while_full(int rows, int? pageCount, int page, int expected)
+    {
+        var paging = pageCount is null ? "" : $"<pagingData><pageCount>{pageCount}</pageCount></pagingData>";
+        var line = "<orderItemSettlement><orderItemId>1</orderItemId><paymentAmount>10</paymentAmount><settlementAmount>9</settlementAmount></orderItemSettlement>";
+        var items = System.Xml.Linq.XElement.Parse($"<r><settlementDetail><orderItemSettlementDataList>{string.Concat(Enumerable.Repeat(line, rows))}{paging}</orderItemSettlementDataList></settlementDetail></r>");
+        var days = System.Xml.Linq.XElement.Parse($"<r><settlementListData>{string.Concat(Enumerable.Repeat("<settlementList/>", rows))}{paging}</settlementListData></r>");
+
+        Assert.Equal(expected, N11SettlementMapper.Items(items, page).PageCount);
+        Assert.Equal(expected, N11SettlementMapper.Days(days, page).PageCount);
+    }
+
     [Fact]
     public void N11_product_page_without_totalPages_continues_while_full()
     {

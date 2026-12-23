@@ -229,7 +229,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 var page = Math.Max(pageBase, state.HistoryPageIndex);
                 var request = new QuestionPollRequest(questionKind, statuses[statusIndex], window.Item1, window.Item2, page, pageSize);
                 var result = await FetchAndSavePageAsync(request, $"history:{statusIndex}:{kindIndex}:{windowIndex}:{page}", countForHistory: true);
-                var lastPage = result.Items.Count == 0 || result.Items.Count < request.Size || page >= result.TotalPages;
+                // No page count (0, n11 without pageCount) is not "last page": a full page goes on, as in the live pass.
+                var lastPage = result.Items.Count == 0 || result.Items.Count < request.Size || (result.TotalPages > 0 && page >= result.TotalPages);
                 if (lastPage)
                 {
                     state.HistoryPageIndex = pageBase;
