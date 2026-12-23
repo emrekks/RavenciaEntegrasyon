@@ -417,7 +417,8 @@ Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş say
   `production.env` içindeki `MARKETPLACEHUB_INVOICE_LINK_SOURCE` ve yeniden deploy ile değişir. `Panel` dışındaki her değer
   varsayılan sayılır.
 
-Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Link bir anahtar gibidir (oturum
+Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Mağazanın pasif olması ya da E-Faturam
+bağlantı testinin geçmemesi alıcıdaki linki kapatmaz (`InvoiceDocumentReadService.cs` › `OpenPublicAsync`). Link bir anahtar gibidir (oturum
 açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (`InvoiceDocumentLink.cs` › `IsWithdrawnAsync`;
 `InvoiceLinkVisibility.cs` › `InvoiceLinkVisibility`).
 
