@@ -437,7 +437,9 @@ Akış:
    değer yuvarlanmaz, fazla ondalık reddedilir (`SizeChartRules.cs` › `SizeChartRules`). **Kolon Ekle**.
 2. **Oluştur**: ölçüler çağrıdan önce saklanır. Beceri dosyası yüklenmişse Claude bir **SVG** çizer ve panel bunu **1200×1800
    PNG**'ye çevirir (`SizeChartRasterizer.cs` › `SizeChartRasterizer`); yüklenmiş dosya yoksa panelle gelen kopya tabloyu aynen çizer ve
-   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`).
+   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`);
+   süresinde bitmeyen ya da bağlantısı kopan çağrı ücretlenmiş olabileceği için kendiliğinden yinelenmez, yalnız Claude'un sunucu
+   hatası ya da hız sınırı cevabında bir kez yinelenir (`ClaudeClient.cs` › `SendPaidRunAsync`).
 3. Önizleme; **Yeniden Oluştur** ya da **Kullan**. Kullan görseli son görsel olarak ekler; karta yalnız **Kaydet** ile bağlanır.
    **Kaydet pazaryerine bir şey göndermez**; pencere metni de böyle der. Pazaryerine ayrı bir gönderim gerekir (Hızlı Güncelle /
    Platformlarda Güncelle › Görseller ya da Yayınla).

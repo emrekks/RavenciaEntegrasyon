@@ -5,8 +5,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// How often one paid skill run may reach the Claude API: a server fault is asked again once and no more, a refusal and an
-// answered (billed) run never. Every request goes to a fake handler; nothing reaches the real API.
+// How often one paid skill run may reach the Claude API: a server fault is asked again once and no more; a refusal, an
+// answered (billed) run and a run whose answer never came (it may have been billed) never. Every request goes to a fake handler; nothing reaches the real API.
 public sealed class ClaudePaidCallRetryTests
 {
     private const string Answered = """
@@ -32,8 +32,44 @@ public sealed class ClaudePaidCallRetryTests
         }
     }
 
-    private static Task<ClaudeSkillResult> RunAsync(Answers api) => new ClaudeClient(api).RunSkillAsync(
-        new ClaudeSkillRequest("sk-ant-api03-test-key", "claude-sonnet-5-5", "skill_1", "v1", "system", "prompt", "low", 8000, TimeSpan.FromSeconds(30)), CancellationToken.None);
+    // Each request is lost: the connection breaks, or (null) no answer comes in time.
+    private sealed class Lost(HttpRequestException? broken) : HttpMessageHandler, IHttpClientFactory
+    {
+        public int Requests { get; private set; }
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            if (broken is not null) throw broken;
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("unreachable");
+        }
+    }
+
+    private static Task<ClaudeSkillResult> RunAsync(IHttpClientFactory api, TimeSpan? timeout = null) => new ClaudeClient(api).RunSkillAsync(
+        new ClaudeSkillRequest("sk-ant-api03-test-key", "claude-sonnet-5-5", "skill_1", "v1", "system", "prompt", "low", 8000, timeout ?? TimeSpan.FromSeconds(30)), CancellationToken.None);
+
+    [Fact]
+    public async Task A_run_that_timed_out_is_not_sent_again()
+    {
+        var api = new Lost(null);
+
+        var failure = await Assert.ThrowsAsync<ClaudeException>(() => RunAsync(api, TimeSpan.FromMilliseconds(200)));
+
+        Assert.Equal(("AI_TIMEOUT", 1), (failure.Code, api.Requests));
+    }
+
+    [Fact]
+    public async Task A_run_whose_connection_broke_is_not_sent_again()
+    {
+        var api = new Lost(new HttpRequestException("reset"));
+
+        var failure = await Assert.ThrowsAsync<ClaudeException>(() => RunAsync(api));
+
+        Assert.Equal(("AI_CONNECTION_FAILED", 1), (failure.Code, api.Requests));
+    }
 
     [Fact]
     public async Task An_answered_run_is_sent_once()
