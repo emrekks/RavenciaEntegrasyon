@@ -351,7 +351,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
         var markedIssue = await IssueAsync();
         Assert.Equal(IssueStatus.Resolved, markedIssue.Status);
-        Assert.Contains("Sorun Yok olarak işaretlendi", markedIssue.Summary, StringComparison.Ordinal);
+        Assert.Contains(" Sorun Yok olarak işaretlendi", markedIssue.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain(" · ", markedIssue.Summary, StringComparison.Ordinal);
 
         // The send refuses the same values again: the issue stays closed and is only seen again.
         await ReconcileAsync();

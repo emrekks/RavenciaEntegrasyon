@@ -16,8 +16,8 @@ public sealed class TenantQueryScope(bool enforced, ITenantContextAccessor? requ
 {
     private Guid? tenantId;
 
-    // Database:TenantFilter:Enforce, read at start-up: whether the model carries the filter at all. Off (the default), the model has no
-    // query filter: the model, the SQL and every result are those of before F2.
+    // Database:TenantFilter:Enforce, read at start-up: whether the model carries the filter at all. Off (on is the default,
+    // TenantQueryFilter.EnforcedByDefault), the model has no query filter: the model, the SQL and every result are those of before F2.
     public bool Enforced { get; } = enforced;
 
     // The scope's tenant, null for none. A request's tenant is kept once known (its claims do not change within the request).

@@ -71,7 +71,8 @@ internal static class PriceInventoryOfferIssues
 internal static class OfferIssueNoProblem
 {
     public const string AuditAction = "OFFER_ISSUE_MARKED_NO_PROBLEM";
-    public const string MarkStart = " · Sorun Yok olarak işaretlendi [değerler: ";
+    // Marks written before 23 Dec 2026 have a middle dot before it; both are read.
+    public const string MarkStart = "Sorun Yok olarak işaretlendi [değerler: ";
 
     // codes: for a reason other than the price check, the marketplace codes that check looked at (CheckedCodesAsync).
     public static string Fingerprint(string code, string? currency, decimal? listPrice, decimal? salePrice, string? codes = null) =>
@@ -142,7 +143,7 @@ internal static class OfferIssueNoProblem
 
     private static string Price(decimal? value) => value?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
 
-    public static string Mark(string fingerprint) => $"{MarkStart}{fingerprint}]";
+    public static string Mark(string fingerprint) => $" {MarkStart}{fingerprint}]";
 
     // The fingerprint a "Sorun Yok" mark left in the summary; null when the summary carries none.
     public static string? FingerprintOf(string summary)

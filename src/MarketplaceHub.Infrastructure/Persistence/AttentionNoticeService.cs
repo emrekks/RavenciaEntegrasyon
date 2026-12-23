@@ -202,7 +202,4 @@ public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeSe
             null,
             []);
     }
-
-    internal static string FailingRevision(DateTimeOffset? lastSuccessAt) =>
-        lastSuccessAt is { } success ? success.UtcTicks.ToString(CultureInfo.InvariantCulture) : "never";
 }
