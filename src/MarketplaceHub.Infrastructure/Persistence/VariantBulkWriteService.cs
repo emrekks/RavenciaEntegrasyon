@@ -62,7 +62,8 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         var clock = Stopwatch.StartNew();
         var answers = new Answers(new VariantBulkWriteResult?[rows.Count], new VariantBulkWriteResult?[rows.Count], [.. rows.Select(_ => new List<VariantBulkWriteResult>())]);
         var stockRows = rows.Select((row, index) => (row, index)).Where(x => x.row.Stock is not null)
-            .Select(x => new StockRow(x.index, x.row.VariantId, new StockSetCommand(x.row.Stock!.OnHand, x.row.Stock.ExpectedOnHand, command.Reason ?? "", StockKey(userId, idempotencyKey, x.index), x.row.Stock.Relative), StockKey(userId, idempotencyKey, x.index)))
+            .Select(x => new StockRow(x.index, x.row.VariantId,
+                new StockSetCommand(x.row.Stock!.OnHand, x.row.Stock.ExpectedOnHand, command.Reason ?? "", StockKey(userId, idempotencyKey, x.index), x.row.Stock.Relative), StockKey(userId, idempotencyKey, x.index)))
             .ToList();
         foreach (var refused in stockRows.Where(row => ManualStockSets.Refusal(row.Command) is not null).ToList())
         {
