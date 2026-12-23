@@ -390,7 +390,8 @@ _Son doğrulama: 9 Aralık 2026._
   kesin değilse (belirsiz sonuç, "Sağlayıcıda Fatura Yok" beyanı, kontör yetersizliği) baştan kurulmaz ve eski hâliyle de gönderilmez;
   onay "Önceki gönderimin sonucu kesin olmadığı için…" diyerek durur (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`).
   Bu durumda alıcısı değişen faturanın son kontroldeki yazısı da yeniden onay istemez, faturanın İncelenecekler'de beklediğini söyler
-  (`InvoicePreIssueCheck.cs` › `CheckReceiverAsync`).
+  (`InvoicePreIssueCheck.cs` › `CheckReceiverAsync`). Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
+  (`InvoiceProblemNotices.cs` › `ProvenNotIssued`).
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
 yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).
