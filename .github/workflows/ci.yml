@@ -56,8 +56,13 @@ jobs:
           source deploy/scripts/release-scope.sh
           backend="$(backend_inputs_hash HEAD)"
           frontend="$(frontend_inputs_hash HEAD)"
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          # The files a side's tests read outside those lists are the second half of its key.
+          # shellcheck source=.github/scripts/validate-scope.sh
+          source .github/scripts/validate-scope.sh
+          backend_tests="$(backend_test_inputs_hash HEAD)"
+          frontend_tests="$(frontend_test_inputs_hash HEAD)"
+          echo "backend=$backend-$backend_tests" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend-$frontend_tests" >> "$GITHUB_OUTPUT"
           echo "docs=$(doc_inputs_hash HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Look up backend marker

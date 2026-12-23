@@ -1403,7 +1403,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
 - Backend ve frontend işleri, **aynı içerik** (git tree hash) daha önce geçtiyse atlanır; geçen içerik
   için Actions cache'ine `validated-backend-*` / `validated-frontend-*` işareti yazılır. Hash'ler
-  Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz.
+  Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz. Anahtarın ikinci yarısı, bir tarafın testlerinin kendi
+  girdileri dışında okuduğu dosyalardır (`.github/scripts/validate-scope.sh` › `shared_files`, backend için ayrıca `backend_test_files`:
+  `deploy/compose/` ve üç dağıtım betiği); bunlar değişince o tarafın işleri koşar. Yalnız-web yayını kararına girmezler.
 - **Değişen yollara göre iş seçimi** (20 Aralık 2026; `plan` › "Choose the jobs from the changed paths",
   `.github/scripts/validate-scope.sh`): işaret aynı kararı ancak doğru önbellekte bulunduğunda verir (dal yalnız kendi ve `main`'in
   önbelleğini okur; `main`'in işareti main koşusu bitince yazılır), bu yüzden ship.sh'in main ile birleştirdiği commit çoğu kez her şeyi

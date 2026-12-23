@@ -68,6 +68,45 @@ web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'Market
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other three read one.
 assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
   "$web_readers" "the web tests that read C# files are the known ones"
+# The marker keys: a changed cross-read file changes the key of the side whose tests read it, so the marker of the unchanged inputs is
+# never found for it. Run on the real files with a scratch index, so HEAD and the work tree stay as they are.
+# <changes the backend key> <changes the frontend key> <path>
+expect_keys() {
+  local tree index
+  index="$(mktemp -u)"
+  tree="$(
+    cd "$repository_root"
+    export GIT_INDEX_FILE="$index"
+    git read-tree HEAD
+    git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin <<<"changed for the marker key test"),$3"
+    git write-tree
+  )"
+  rm -f -- "$index"
+  assert_eq "backend=$1 frontend=$2" "$(
+    cd "$repository_root"
+    b=false f=false
+    [[ "$(backend_inputs_hash HEAD)-$(backend_test_inputs_hash HEAD)" == "$(backend_inputs_hash "$tree")-$(backend_test_inputs_hash "$tree")" ]] || b=true
+    [[ "$(frontend_inputs_hash HEAD)-$(frontend_test_inputs_hash HEAD)" == "$(frontend_inputs_hash "$tree")-$(frontend_test_inputs_hash "$tree")" ]] || f=true
+    echo "backend=$b frontend=$f"
+  )" "marker keys: a change to $3"
+}
+for file in "${shared_files[@]}"; do expect_keys true true "$file"; done
+for file in "${backend_test_files[@]}"; do
+  if [[ -e "$repository_root/$file" ]]; then pass "deployment file $file exists"; else fail "deployment file $file is listed but missing"; fi
+done
+expect_keys true false deploy/compose/compose.production.yaml
+expect_keys true false deploy/backup/restore-drill.sh
+expect_keys true false deploy/scripts/initialize-deployment.sh
+expect_keys true false deploy/scripts/install-readonly-db-role.sh
+expect_keys false true "$web"
+expect_keys true false "$cs"
+expect_keys false false docs/ISLEYIS-KILAVUZU.md
+expect_keys false false deploy/scripts/lib.sh
+# The C# tests that read deploy/ outside doc-tests and the backup-chain job: a new one fails here until its file is in
+# backend_test_files. The release decision stays apart: none of these files makes the app image.
+deploy_readers="$(cd "$repository_root" && grep -rlE '"deploy[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
+assert_eq "BackupChainEndToEndTests.cs FileBackedSecretsTests.cs GuideBehaviourTests.cs HistoryRetentionPostgreSqlTests.cs ProductionLogLevelsShadowArchitectureTests.cs QueuePhase4ResilienceTests.cs ReadOnlyRoleSecretColumnsTests.cs RunbookReferenceTests.cs " \
+  "$deploy_readers" "the C# tests that read deploy/ are the known ones"
 docs_job="$(awk '/^  doc-tests:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/doc-tests/ { exit } inside { print }' "$ci")"
 for class in GuideStructureTests GuideBehaviourTests DocReferenceTests RunbookReferenceTests; do
   assert_contains "$docs_job" "FullyQualifiedName~.$class." "doc-tests runs $class (it reads the whole tree)"
@@ -78,6 +117,10 @@ plan="$(awk '/^  plan:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/plan:/ { ex
 assert_contains "$plan" "steps.backend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.backend != 'false'" "the backend runs unless a marker or the paths say it passed"
 assert_contains "$plan" "steps.frontend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.frontend != 'false'" "the frontend runs unless a marker or the paths say it passed"
 assert_contains "$plan" "(steps.backend-marker.outputs.cache-hit == 'true' || steps.scope.outputs.backend == 'false') && steps.docs-marker.outputs.cache-hit != 'true'" "doc-tests runs when the paths skip the backend"
+# shellcheck disable=SC2016 # the literal lines of ci.yml
+assert_contains "$plan" 'echo "backend=$backend-$backend_tests" >> "$GITHUB_OUTPUT"' "the backend marker key holds the files its tests read elsewhere"
+# shellcheck disable=SC2016 # the literal lines of ci.yml
+assert_contains "$plan" 'echo "frontend=$frontend-$frontend_tests" >> "$GITHUB_OUTPUT"' "the frontend marker key holds the files its tests read elsewhere"
 assert_contains "$plan" "fetch-depth: 0" "the plan has the history for the merge base"
 assert_contains "$plan" "continue-on-error: true" "the scope step cannot fail the plan (everything runs then)"
 assert_contains "$plan" "if: steps.prior-run.outputs.validated != 'true'" "a commit that already passed needs no scope"

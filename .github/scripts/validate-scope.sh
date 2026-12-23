@@ -36,6 +36,25 @@ shared_files=(
   src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetInventory.cs
 )
 
+# The deployment files C# tests outside doc-tests read. Not backend inputs of release-scope.sh: that list also decides whether a
+# release is web-only, and the app image is not built from them (tests/ops/test-ci-validate-scope.sh keeps the list complete).
+backend_test_files=(
+  deploy/compose
+  deploy/backup/restore-drill.sh
+  deploy/scripts/initialize-deployment.sh
+  deploy/scripts/install-readonly-db-role.sh
+)
+
+# The second half of the validated-* marker keys at <rev> (HEAD by default): the files a side's tests read outside its inputs in
+# release-scope.sh. Without it a change to one of them alone finds the marker of the unchanged inputs and skips those tests.
+backend_test_inputs_hash() {
+  git ls-tree -r "${1:-HEAD}" -- "${shared_files[@]}" "${backend_test_files[@]}" | sha256sum | cut -d' ' -f1
+}
+
+frontend_test_inputs_hash() {
+  git ls-tree -r "${1:-HEAD}" -- "${shared_files[@]}" | sha256sum | cut -d' ' -f1
+}
+
 # True when <file> is one of the frontend inputs of release-scope.sh.
 frontend_input_file() {
   local file="$1" path
