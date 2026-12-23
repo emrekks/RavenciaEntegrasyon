@@ -45,7 +45,9 @@ const fixture = vi.hoisted(() => {
     // (c) Trendyol on its own price (Özel Fiyat) stored with three decimals (631.104) on every variant.
     ownPrice631: false,
     log: [] as Array<Record<string, unknown>>,
-    toasts: [] as Array<Record<string, unknown>>
+    toasts: [] as Array<Record<string, unknown>>,
+    // How long the toast of each title stays (ms), null: until it is closed.
+    stays: {} as Record<string, number | null>
   })
   const state = initial()
   const statusFor = (connectionId: string, platformCode: string, offerId: string, price: number) => ({ connectionId, platformCode, platform: platformCode === 'N11' ? 'N11' : 'Trendyol', isLinked: state.liveTy && platformCode !== 'N11', isMatched: state.liveTy && platformCode !== 'N11', status: 'ACTIVE', offerId, offerVersion: 3, listPrice: price, salePrice: price, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, offerStatus: 'ACTIVE', followsPanelPrice: true })
@@ -178,7 +180,7 @@ import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const toastStack: ToastStackApi = {
-  show: input => { fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
+  show: input => { fixture.state.stays[input.title ?? ''] = input.durationMs ?? null; fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
   dismiss: () => undefined,
   dismissKey: key => { fixture.state.toasts.push({ dismissed: key }) },
   dismissWhere: () => undefined
@@ -734,6 +736,7 @@ describe('a card on sale with an empty required attribute', () => {
     await submit('save')
     expect(sent()).toContain('PATCH /products/p1')
     expect(fixture.state.toasts.at(-1)).toMatchObject({ kind: 'warning', title: 'Ürün Kaydedildi' })
+    expect(fixture.state.stays['Ürün Kaydedildi']).toBe(12_000)
     expect(toasts()).toContain('Kumaş zorunlu ve boş.')
   })
 
@@ -750,6 +753,8 @@ describe('a card on sale with an empty required attribute', () => {
     expect(toasts()).toContain('Kumaş zorunlu ve boş olduğu için gönderilmedi')
     expect(toasts()).toContain('Aktarım Kısmen Başladı')
     expect(toasts()).not.toContain('ürün adı gönderiliyor')
+    // The refusal must be read: the hint beside it does not make the toast close by itself.
+    expect(fixture.state.stays['Aktarım Kısmen Başladı']).toBeNull()
   })
 
   it('names the picked fields that stayed behind and calls the rest by what went', async ({ expect }) => {

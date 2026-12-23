@@ -275,8 +275,9 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
   // Something asked failed: "Ürün Kaydedildi" would say the opposite of the icon.
   if (refused && title === 'Ürün Kaydedildi') title = 'Ürün Kısmen Kaydedildi'
   if (refused) return { title, lines, report, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
-  // The product was saved and nothing asked failed, only a hint follows: a warning, not an error. It stays until closed.
-  if (hints.length) return { title, lines, report, kind: 'warning', persistent: true, record: true }
+  // The product was saved and nothing asked failed, only a hint follows: a warning, not an error, read for a while and kept in the
+  // history. The jobs it started report in a slot of their own (use-editor-submit), so it never waits for them.
+  if (hints.length) return { title, lines, report, kind: 'warning', persistent: false, durationMs: 12_000, record: true }
   // Something went to a marketplace: it is on its way, not done. The toast stays as work in progress until the followed
   // jobs say how it ended (shared/job-outcome); a success never shows before that (owner, 7 Nov 2026: RYP003T).
   const sending = outcome.updates
