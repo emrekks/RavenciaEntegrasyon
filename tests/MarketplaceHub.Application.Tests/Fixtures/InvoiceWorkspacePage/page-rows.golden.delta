@@ -109,9 +109,10 @@
 +          "TaxpayerTitle": null,
 +          "StopCode": "EFATURAM_RECIPIENT_CITY_REQUIRED",
 +          "FromIssuedInvoice": false
-+        }
++        },
++        "CanUseOldInvoice": false
 +      },
-@ 4-112 "020000000006"→"020000000100"  All.Items[1]
+@ 4-113 "020000000006"→"020000000100"  All.Items[1]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000101",
 ~        "OrderNumber": "wf-page-plain",
@@ -127,7 +128,7 @@
 =37
 ~        "ExternalOrderId": "wf-page-plain",
 ~        "ExternalPackageNumber": "wf-page-plain-package",
-=43
+=44
 +      {
 +        "OrderId": "6f1e0000-0000-7000-8000-020000000103",
 +        "PackageId": "6f1e0000-0000-7000-8000-020000000104",
@@ -150,7 +151,7 @@
 +        "CanCreateInvoice": false,
 +        "ShipmentAddressJson": {},
 +        "InvoiceAddressJson": {},
-@ 135-147 "plain"→"linked-by-document"  All.Items[2].Lines
+@ 136-148 "plain"→"linked-by-document"  All.Items[2].Lines
 =4
 ~            "Description": "Belgeli ürün",
 =8
@@ -204,9 +205,10 @@
 +          "Kind": "Individual",
 +          "Reason": "Bilgi yok, bireysel sayıldı"
 +        },
-+        "Recipient": null
++        "Recipient": null,
++        "CanUseOldInvoice": false
 +      },
-@ 222-308 "020000000103"→"020000000114"  All.Items[3]
+@ 224-311 "020000000103"→"020000000114"  All.Items[3]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000115",
 ~        "OrderNumber": "wf-page-linked-by-state",
@@ -232,8 +234,8 @@
 =7
 ~        "ExternalOrderId": "wf-page-linked-by-state",
 ~        "ExternalPackageNumber": "wf-page-linked-by-state-package",
-=21
-@ 309-395 "020000000114"→"020000000122"  All.Items[4]
+=22
+@ 312-399 "020000000114"→"020000000122"  All.Items[4]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000123",
 ~        "OrderNumber": "wf-page-attempts-only",
@@ -282,8 +284,8 @@
 =1
 ~        "ReviewKey": "delivery-failed:HEPSIBURADA_REMOTE_ERROR",
 ~        "ReviewReasonHelp": "Fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Ne yapmalı: pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız Çözüldü Olarak İşaretle'yi seçin; yoksa İşlemler menüsündeki Tekrar Gönder ile yeniden iletin. Yeni fatura kesilmez.",
-=11
-@ 113-221 "020000000100"→"020000000128"  All.Items[5]
+=12
+@ 114-223 "020000000100"→"020000000128"  All.Items[5]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000129",
 ~        "OrderNumber": "wf-page-manual-delivered",
@@ -314,8 +316,8 @@
 =3
 ~        "ExternalOrderId": "wf-page-manual-delivered",
 ~        "ExternalPackageNumber": "wf-page-manual-delivered-package",
-=43
-@ 113-221 "020000000100"→"020000000132"  All.Items[6]
+=44
+@ 114-223 "020000000100"→"020000000132"  All.Items[6]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000133",
 ~        "OrderNumber": "wf-page-manual-and-remote",
@@ -368,8 +370,8 @@
 =1
 ~        "ExternalOrderId": "wf-page-manual-and-remote",
 ~        "ExternalPackageNumber": "wf-page-manual-and-remote-package",
-=43
-@ 113-221 "020000000100"→"020000000136"  All.Items[7]
+=44
+@ 114-223 "020000000100"→"020000000136"  All.Items[7]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000137",
 ~        "OrderNumber": "wf-page-package-read-issue",
@@ -391,8 +393,8 @@
 =3
 ~        "ExternalOrderId": "wf-page-package-read-issue",
 ~        "ExternalPackageNumber": "wf-page-package-read-issue-package",
-=43
-@ 719-826 "020000000136"→"020000000140"  All.Items[8]
+=44
+@ 726-834 "020000000136"→"020000000140"  All.Items[8]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000141",
 ~        "OrderNumber": "wf-page-order-reconciliation-issue",
@@ -411,8 +413,8 @@
 =19
 ~        "ExternalOrderId": "wf-page-order-reconciliation-issue",
 ~        "ExternalPackageNumber": "wf-page-order-reconciliation-issue-package",
-=43
-@ 827-934 "020000000140"→"020000000144"  All.Items[9]
+=44
+@ 835-943 "020000000140"→"020000000144"  All.Items[9]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000145",
 ~        "OrderNumber": "wf-page-hidden-read-issue",
@@ -431,8 +433,8 @@
 =19
 ~        "ExternalOrderId": "wf-page-hidden-read-issue",
 ~        "ExternalPackageNumber": "wf-page-hidden-read-issue-package",
-=43
-@ 113-221 "020000000100"→"020000000148"  All.Items[10]
+=44
+@ 114-223 "020000000100"→"020000000148"  All.Items[10]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000149",
 ~        "OrderNumber": "wf-page-resolved-read-issue",
@@ -448,8 +450,8 @@
 =37
 ~        "ExternalOrderId": "wf-page-resolved-read-issue",
 ~        "ExternalPackageNumber": "wf-page-resolved-read-issue-package",
-=43
-@ 1043-1151 "020000000148"→"020000000152"  All.Items[11]
+=44
+@ 1053-1162 "020000000148"→"020000000152"  All.Items[11]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000153",
 ~        "OrderNumber": "wf-page-line-cancelled",
@@ -481,8 +483,8 @@
 =31
 ~        "ExternalOrderId": "wf-page-line-cancelled",
 ~        "ExternalPackageNumber": "wf-page-line-cancelled-package",
-=43
-@ 1152-1271 "020000000152"→"020000000156"  All.Items[12]
+=44
+@ 1163-1283 "020000000152"→"020000000156"  All.Items[12]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000157",
 ~        "OrderNumber": "wf-page-line-returned",
@@ -514,8 +516,8 @@
 ~        "SaleReturnNote": "İade edilen ürünler faturaya girmez: İade edilen ürün (1 adet).",
 =6
 ~        "ReturnChip": "KISMI_IPTAL",
-=31
-@ 1152-1271 "020000000152"→"020000000161"  All.Items[13]
+=32
+@ 1163-1283 "020000000152"→"020000000161"  All.Items[13]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000162",
 ~        "OrderNumber": "wf-page-two-packages",
@@ -541,15 +543,15 @@
 =31
 ~        "ExternalOrderId": "wf-page-two-packages",
 ~        "ExternalPackageNumber": "wf-page-two-packages-package",
-=43
-@ 1392-1511 "020000000162"→"020000000165"  All.Items[14]
+=44
+@ 1405-1525 "020000000162"→"020000000165"  All.Items[14]
 =7
 ~        "DeliveredAt": "2026-11-18T19:50:00+00:00",
 ~        "InvoiceDueAt": "2026-11-25T19:50:00+00:00",
 =67
 ~        "ExternalPackageNumber": "wf-page-two-packages-second",
-=43
-@ 935-1042 "020000000144"→"020000000168"  All.Items[15]
+=44
+@ 944-1052 "020000000144"→"020000000168"  All.Items[15]
 =2
 ~        "PackageId": "6f1e0000-0000-7000-8000-020000000169",
 ~        "OrderNumber": "wf-page-remote-only",
@@ -574,7 +576,7 @@
 =7
 ~        "ExternalOrderId": "wf-page-remote-only",
 ~        "ExternalPackageNumber": "wf-page-remote-only-package",
-=42
+=43
 ~      }
 +    ],
 +    "TotalCount": 16,
@@ -611,10 +613,10 @@
 +  },
 +  "Invoiced": {
 +    "Items": [
-@ 598-718  Invoiced.Items[0]
-=121
-@ 1632-1739  Invoiced.Items[1]
-=108
+@ 604-725  Invoiced.Items[0]
+=122
+@ 1647-1755  Invoiced.Items[1]
+=109
 +    ],
 +    "TotalCount": 2,
 +    "PageNumber": 1,

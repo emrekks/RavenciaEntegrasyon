@@ -404,6 +404,7 @@ public static class DependencyInjection
         services.AddScoped<InvoiceDraftService>();
         services.AddScoped<InvoiceWorkspaceWorkflow>();
         services.AddScoped<InvoiceOwnerStatements>();
+        services.AddScoped<InvoiceOldInvoiceAdoption>();
     }
 
     private static IDataProtector CreateInvoiceProtector(IServiceProvider provider, object? purpose) =>

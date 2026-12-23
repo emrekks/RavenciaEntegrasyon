@@ -104,6 +104,8 @@ public static partial class InvoicingEndpoints
             .Produces<ManualInvoiceDeliveryConfirmedView>().Produces<ManualInvoiceDeliveryQueuedView>(StatusCodes.Status202Accepted);
         api.MapGet("/invoice-workspace/manual-documents/{id:guid}/content", OpenManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Working).ProducesFile("application/pdf");
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-no-remote-invoice", ConfirmNoRemoteInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        api.MapGet("/invoice-workspace/orders/{orderId:guid}/old-invoice", CompareOldInvoiceAsync).RequireGate(ApiGate.Elevated).Produces<OldInvoiceComparisonView>();
+        api.MapPost("/invoice-workspace/orders/{orderId:guid}/use-old-invoice", UseOldInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<OldInvoiceUsedView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-marketplace-delivered", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -321,5 +323,26 @@ public static partial class InvoicingEndpoints
             return Problem(http, new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir.", 400));
         var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, statement.SearchedByOrderNumber, tenant.UserId);
         return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
+    }
+
+    // "Eski Faturayı Kullan": the difference the owner reads (it names the buyer: the owner and administrators only), then his decision.
+    // Confirmed is the box he ticked; the two ids are those of the comparison he saw, so another pair is refused.
+    public sealed record OldInvoiceDecision(bool Confirmed, Guid OldInvoiceId, Guid NewInvoiceId);
+
+    public static async Task<IResult> CompareOldInvoiceAsync(Guid orderId, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        var result = await service.CompareOldInvoiceAsync(tenant.TenantId, orderId, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+    }
+
+    public static async Task<IResult> UseOldInvoiceAsync(Guid orderId, OldInvoiceDecision? decision, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        if (decision is not { Confirmed: true })
+            return Problem(http, new("OLD_INVOICE_CONFIRMATION_REQUIRED", "Eski faturanın bu siparişin faturası olmasını onaylamanız gerekir.", 400));
+        var result = await service.UseOldInvoiceAsync(tenant.TenantId, tenant.UserId, orderId, decision.OldInvoiceId, decision.NewInvoiceId, http.TraceIdentifier, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
     }
 }

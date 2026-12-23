@@ -317,10 +317,33 @@ public sealed class InvoicingDeepAuditTests
         Assert.Equal(confirmed is true ? [(orderId, true)] : [], service.NoRemoteStatements);
     }
 
+    // "Eski Faturayı Kullan": the same explicit box; the two ids are those of the comparison he saw.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_old_invoice_is_used_only_with_the_owners_explicit_confirmation(bool? confirmed)
+    {
+        using var client = new CancellationTokenSource();
+        var service = new SlowConfirmService(new ManualTime(), client);
+        var http = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddSingleton<ITenantContextAccessor>(new TenantAccessor(new(Guid.NewGuid(), Guid.NewGuid(), "OWNER"))).BuildServiceProvider()
+        };
+        http.Request.Headers["Idempotency-Key"] = "use-old-1";
+        var (orderId, old, draft) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        var result = await InvoicingEndpoints.UseOldInvoiceAsync(orderId, confirmed is { } ticked ? new(ticked, old, draft) : null, http, service);
+
+        Assert.Equal(confirmed is true ? 200 : 400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal(confirmed is true ? [(orderId, old, draft)] : [], service.OldInvoicesUsed);
+    }
+
     private sealed class SlowConfirmService(ManualTime time, CancellationTokenSource client) : IInvoicingBillingService
     {
         public CancellationToken TokenSeen { get; private set; }
         public List<(Guid OrderId, bool SearchedByOrderNumber)> NoRemoteStatements { get; } = [];
+        public List<(Guid OrderId, Guid Old, Guid New)> OldInvoicesUsed { get; } = [];
 
         public Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
         {
@@ -345,6 +368,12 @@ public sealed class InvoicingDeepAuditTests
         {
             NoRemoteStatements.Add((orderId, searchedByOrderNumber));
             return Task.FromResult(ServiceResult<bool>.Ok(true));
+        }
+        public Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string correlationId, CancellationToken cancellationToken)
+        {
+            OldInvoicesUsed.Add((orderId, oldInvoiceId, newInvoiceId));
+            return Task.FromResult(ServiceResult<OldInvoiceUsedView>.Ok(new(true, "ok")));
         }
         public Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();

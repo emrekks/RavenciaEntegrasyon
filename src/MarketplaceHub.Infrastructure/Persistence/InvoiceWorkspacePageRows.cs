@@ -365,7 +365,9 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
                 ? InvoiceSaleReturnPolicy.DiscountNotAllocatableCode : null,
             InvoiceType: candidate.Invoice?.InvoiceType,
             BuyerType: buyerType,
-            Recipient: recipient);
+            Recipient: recipient,
+            CanUseOldInvoice: candidate.ReplacedInvoiceFound && candidate.Invoice is { } stopped
+                && InvoiceOldInvoiceAdoption.StoppedForOldInvoice(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference));
     }
 
     // The row's "Fatura Alıcısı" (InvoiceRecipientSummaries): an invoice already issued or past redrafting shows the receiver it

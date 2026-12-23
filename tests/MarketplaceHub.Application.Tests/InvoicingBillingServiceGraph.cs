@@ -32,6 +32,7 @@ internal static class InvoicingBillingServiceGraph
         var drafts = new InvoiceDraftService(db, timeProvider, invoiceProvider, partyProtector, lineResolver, jobCommands, linkRevocation, workspaceReader);
         var workflow = new InvoiceWorkspaceWorkflow(db, timeProvider, invoiceProvider, partyProtector, jobCommands, drafts, workspaceReader);
         var ownerStatements = new InvoiceOwnerStatements(db, timeProvider, invoiceProvider, jobCommands);
-        return new InvoicingBillingService(db, cursors, jobCommands, linkRevocation, workspaceReader, reviewMarks, returnMoves, drafts, workflow, ownerStatements);
+        return new InvoicingBillingService(db, cursors, jobCommands, linkRevocation, workspaceReader, reviewMarks, returnMoves, drafts, workflow, ownerStatements,
+            new InvoiceOldInvoiceAdoption(db, timeProvider, invoiceProvider, partyProtector, jobCommands));
     }
 }

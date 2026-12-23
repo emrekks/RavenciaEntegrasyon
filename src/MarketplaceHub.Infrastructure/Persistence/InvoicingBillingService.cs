@@ -23,6 +23,7 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly InvoiceReturnMoveService _returnMoves;
     private readonly InvoiceWorkspaceWorkflow _workflow;
     private readonly InvoiceOwnerStatements _ownerStatements;
+    private readonly InvoiceOldInvoiceAdoption _oldInvoice;
     private readonly InvoiceWorkspaceReader _workspaceReader;
     private readonly InvoiceDraftService _drafts;
 
@@ -36,7 +37,8 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
         InvoiceReturnMoveService returnMoves,
         InvoiceDraftService drafts,
         InvoiceWorkspaceWorkflow workflow,
-        InvoiceOwnerStatements ownerStatements)
+        InvoiceOwnerStatements ownerStatements,
+        InvoiceOldInvoiceAdoption oldInvoice)
     {
         this.db = db;
         this.cursors = cursors;
@@ -48,6 +50,7 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
         _drafts = drafts;
         _workflow = workflow;
         _ownerStatements = ownerStatements;
+        _oldInvoice = oldInvoice;
     }
 
     public Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken) =>
@@ -82,6 +85,12 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
 
     public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null) =>
         _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber, actorUserId);
+
+    public Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
+        _oldInvoice.CompareAsync(tenantId, orderId, cancellationToken);
+
+    public Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string correlationId, CancellationToken cancellationToken) =>
+        _oldInvoice.UseAsync(tenantId, actorUserId, orderId, oldInvoiceId, newInvoiceId, correlationId, cancellationToken);
 
     public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);

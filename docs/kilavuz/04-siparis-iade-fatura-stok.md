@@ -403,7 +403,7 @@ _Son doğrulama: 9 Aralık 2026._
   bakılmaz; panel eski taslağı onaydan sonra kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
   bulunursa yeni fatura hazırlanmaz, eski kayıt kesilmiş fatura olarak sürer. Göndermeden önce bulunursa yeni fatura gönderilmez, ikisi de
   incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`, satırda **Fatura Sonucu Belirsiz**); eskisi portalda iptal edilince **Tekrar Dene**
-  yenisini gönderir. Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal (305) demesi
+  yenisini gönderir, eskisi işinizi görüyorsa **Eski Faturayı Kullan** onu siparişin faturası yapar (aşağıda). Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal (305) demesi
   ya da e-Fatura'da hatalı (29, 405) demesi açar; e-Arşivde 29 ve 405 yolu açmaz, fatura bulunmuş sayılır. Eski kayıt o okumada kapanır
   (`OpensTheWay`, `CloseFoundAsync`). Hatalı dendiği için kapanan eski kayıt da yeni fatura gönderilmeden hemen önce yeniden okunur
   (`ReadBeforeTheNewInvoice`). Sonradan bulunursa eski kayıt incelemeye
@@ -411,8 +411,19 @@ _Son doğrulama: 9 Aralık 2026._
   Görünüyor** uyarısını taşır (`InvoiceReviewContracts.cs` › `ReplacedInvoiceFound`). Satırın kendi sorunu da varsa açıklaması ikisini
   birden söyler. Uyarı eski fatura iptal okununca ya da **Çözüldü Olarak İşaretle** ile kalkar. Bulunan eski fatura, bulunduğu günden sonra 30 gün daha günde bir okunur; iptal
   okununca kaydı ve zili kapanır. 30 gün dolunca günlük okuma durur ama uyarı açık kalır; bundan sonra portalda yapılan iptali panel
-  kendiliğinden görmez, uyarıyı **Çözüldü Olarak İşaretle** kaldırır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
+  kendiliğinden görmez, uyarıyı **Çözüldü Olarak İşaretle** ya da, yeni fatura
+  gönderilmediyse, **Eski Faturayı Kullan** kaldırır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
   yapılamazsa sahip bir kez uyarılır.
+- **Eski Faturayı Kullan** (sahip kararı, 23 Ara 2026; `InvoiceOldInvoiceAdoption.cs` › `InvoiceOldInvoiceAdoption`): yalnız eski faturası
+  bulunduğu için duran yeni taslağın satırında, İşlemler menüsünde çıkar (sahip ve yöneticiler). Pencere eski fatura ile yeni taslağın
+  farkını gösterir (tür, alıcı, tutar, KDV, indirim, ürün satırları; fark yoksa "aynı" der). Kutu işaretlenip onaylanınca eski fatura
+  E-Faturam'dan yeniden okunur; kesilmiş (205) değilse, bulunamaz ya da okunamazsa hiçbir şey değişmez ve nedeni yazılır. Geçerliyse
+  yeni taslak gönderilmeden kapanır (`INVOICE_CLOSED_FOR_OLD_INVOICE`; bir daha gönderilemez), eski kayıt siparişin tek satış faturası olur ve
+  her kesilmiş fatura gibi ilerler: durum okuması, belge, pazaryeri bağlantısı (`MarketplaceInvoiceLinkPolicy`). Uyarı ve ziller kapanır; kim, ne
+  zaman ve hangi alanların farklı olduğu denetim kaydına yazılır (`INVOICE_OLD_INVOICE_USED`, müşteri bilgisi olmadan). Yeni fatura kesilmez;
+  iki kez basmak bir şey değiştirmez. Eski faturanın tarihi kesin değilse (gönderimler farklı günlerde) ya da siparişte elle eklenmiş fatura
+  varsa fatura yine siparişe bağlanır ama incelemede kalır, pazaryerine kendiliğinden gitmez. Alıcı bilgisi okunamayan ya da birden fazla
+  bulunan eski fatura buradan kullanılamaz.
 - **E-Faturam'ın kendi kimliğini kullandığı bağlantı** (`INVOICE_PROVIDER_UUID_MISMATCH` uyarısı): orada panelin "bulunamadı" okuması kanıt
   değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;
   uyarıdan önce verilmiş düz beyan yetmez; onayda ve gönderimden hemen önce yeniden istenir (`InvoiceReplacedDraftRead.cs` ›
@@ -483,6 +494,7 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
 | **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Kutunun onayı istekle birlikte gider; onaysız istek kabul edilmez (400). Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Eski Faturayı Kullan** | Yalnız eski faturası bulunduğu için duran satırda: farkı gösterir, onayla E-Faturam'daki eski faturayı siparişin faturası yapar, yeni taslağı kapatır; fatura kesmez |
 
 **"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
 
