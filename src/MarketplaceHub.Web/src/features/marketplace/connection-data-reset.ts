@@ -16,9 +16,22 @@ export const connectionFullResetItems: ConnectionFullResetItem[] = [
   { scope: 'REFERENCES', label: 'Kategori ve Marka Listeleri', description: 'İndirilen kategori, özellik, değer ve marka listeleri.', unit: 'kayıt' },
   { scope: 'MAPPINGS', label: 'Eşleştirmeler', description: 'Kategori, marka, özellik ve değer eşleştirmeleri; eşleme şablonları ve varsayılan özellik değerleri dahil.', unit: 'eşleştirme' },
   { scope: 'COMMISSION_TARIFFS', label: 'Komisyon Tarifeleri', description: 'Yüklenen tarife dosyaları ve satırları.', unit: 'dosya' },
-  { scope: 'PROMOTION_OFFERS', label: 'Promosyon Teklifleri', description: 'Promosyonlar sayfasına yüklenen dosyalar.', unit: 'dosya' },
+  { scope: 'PROMOTION_OFFERS', label: 'Promosyon ve Reklam Dosyaları', description: 'Yüklenen promosyon teklif dosyaları ve Trendyol reklam raporları.', unit: 'dosya' },
   { scope: 'JOBS', label: 'İşlem Takibi Kayıtları', description: 'Bu bağlantının İşlem Takibi’ndeki iş geçmişi, içe aktarma oturumları ve okuma konumları silinir; bekleyen işler iptal edilir, çalışan iş kalır.', unit: 'iş' }
 ]
+
+// Tam Sıfırlama in one sentence, for the places that cannot show the list above (Ayarlar › Veri › Pazaryerleri, the job's
+// description in İşlem Takibi). It names every scope of that list, so a kind the reset removes cannot go unsaid, and the
+// records no scope counts (OperationalDataMaintenanceService.DeleteFullResetRecordsAsync).
+const removedTextOverrides: Partial<Record<ConnectionFullResetScope, string>> = {
+  PRODUCTS: 'yalnız bu bağlantıdan çekilen ve başka mağazada kullanılmayan ürünler (stok kayıtları ve görselleriyle)',
+  MAPPINGS: 'eşleştirmeler (eşleme şablonları ve varsayılan özellik değerleri dahil)',
+  JOBS: 'İşlem Takibi’ndeki iş geçmişi'
+}
+export const connectionFullResetRemovedText = [
+  ...connectionFullResetItems.map(item => removedTextOverrides[item.scope] ?? item.label.toLocaleLowerCase('tr-TR')),
+  'bu bağlantının sorun kayıtları', 'fiyat-stok gönderim kayıtları', 'Stok ve Fiyat Kontrolü turları', 'pazaryeri karşılaştırmaları'
+].join(', ')
 
 // An e-invoice connection's records are its invoices, which the selective reset and the delete cover.
 export function connectionFullResetSupported(platformCode: string) {

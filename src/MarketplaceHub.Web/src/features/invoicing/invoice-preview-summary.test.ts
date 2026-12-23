@@ -11,6 +11,12 @@ describe('invoicePreviewSummary', () => {
     ])
     expect(text).toBe(`3 sipariş okundu, 2 sipariş faturalanacak, Fatura Toplamı ${formatMoney(100.3, 'TRY')}, 1 sipariş faturalanamaz`)
   })
+  it('does not count a delivery-only order as one to invoice, nor in the total', () => {
+    const delivery = { canConfirm: true, payableTotal: 50, currency: 'TRY', nextAction: 'DELIVERY_ONLY' }
+    expect(invoicePreviewSummary([{ canConfirm: true, payableTotal: 10, currency: 'TRY', nextAction: 'CREATE_AND_SUBMIT' }, delivery]))
+      .toBe(`2 sipariş okundu, 1 sipariş faturalanacak, Fatura Toplamı ${formatMoney(10, 'TRY')}, 1 siparişin mevcut faturası yalnız pazaryerine iletilecek`)
+    expect(invoicePreviewSummary([delivery])).toBe('1 sipariş okundu, 1 siparişin mevcut faturası yalnız pazaryerine iletilecek')
+  })
   it('keeps currencies apart and names no total when nothing can be invoiced', () => {
     expect(invoicePreviewSummary([{ canConfirm: true, payableTotal: 10, currency: 'TRY' }, { canConfirm: true, payableTotal: 5, currency: 'EUR' }]))
       .toBe(`2 sipariş okundu, 2 sipariş faturalanacak, Fatura Toplamı ${formatMoney(10, 'TRY')} + ${formatMoney(5, 'EUR')}`)

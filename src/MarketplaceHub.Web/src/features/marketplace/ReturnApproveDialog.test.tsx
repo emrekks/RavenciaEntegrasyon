@@ -136,7 +136,7 @@ describe('ReturnApproveDialog', () => {
     </QueryClientProvider>))
     expect(productBox('Gömlek').disabled).toBe(true)
     expect(productBox('Pantolon').checked).toBe(true)
-    expect(document.querySelector('.rr-finalized select')).toBeNull()
+    expect(document.querySelector('.rr-finalized')).toBeNull()
     expect(document.body.textContent).toContain('Shopify kararı bu talepteki tüm ürün satırlarına uygulanır.')
     expect(approveButton().disabled).toBe(false)
   })

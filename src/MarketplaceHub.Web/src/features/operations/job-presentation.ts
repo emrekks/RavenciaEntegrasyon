@@ -1,4 +1,5 @@
 import { knownJobTypes } from './job-categories'
+import { connectionFullResetRemovedText } from '../marketplace/connection-data-reset'
 import { platformDisplayName, platformDisplayNames, platformDisplayOrder } from '../../shared/platform-names'
 // How İşlem Takibi names a job. The title is the platform and what the job does ("N11 Yeni Siparişler"); the line under it says
 // which way the data goes and what is done ("Okuma · Yeni Sipariş Çekme"); the tooltip explains it.
@@ -119,7 +120,7 @@ const catalogue: Record<string, JobPresentation> = {
     'connection',
     PANEL,
     'Tam Sıfırlama',
-    'Bağlantının sipariş, iade, fatura, ürün bağı, finans ve liste kayıtları panelden silinir; bağlantı ayarları korunur. Pazaryerine ve E-Faturam’a hiçbir şey gönderilmez.'
+    `Bağlantının şu kayıtları panelden silinir: ${connectionFullResetRemovedText}. Bağlantı ayarları korunur. Pazaryerine ve E-Faturam’a hiçbir şey gönderilmez.`
   )
 }
 
