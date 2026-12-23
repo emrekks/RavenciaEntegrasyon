@@ -281,6 +281,28 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update_poll-{scenario}.golden.json");
     }
 
+    // A finished answer that names the products by a code the panel did not send (here the barcode instead of the stock code) is
+    // no acceptance: Hepsiburada's and n11's go to review, and Shopify's, whose answer carries the whole family, waits for the
+    // card's own lines.
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA", true, JobCompletionKind.ManualReview, "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID")]
+    [InlineData("N11", false, JobCompletionKind.ManualReview, "PRODUCT_BATCH_CONTRACT_INVALID")]
+    [InlineData("SHOPIFY", false, JobCompletionKind.Retry, "PRODUCT_BATCH_PENDING")]
+    public async Task AnAnswerThatNamesOtherCodesIsNoAcceptance(string platform, bool update, JobCompletionKind kind, string code)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var run = new ProductRun(fixture);
+        await run.SeedAsync(platform);
+        var card = run.Seeded.Cards[0];
+        await (update ? MakeLiveAsync(run) : MakeUnpublishedAsync(run));
+        var jobId = await QueueAsync(run, card.Id, update, "golden-other-codes");
+        run.Known[jobId] = update ? "update-job" : "create-job";
+        var port = Port(platform, "accepted", await ListingBarcodes(run, card.Id));
+        var ended = await run.RunUntilDoneAsync(update ? "update" : "create", jobId, port);
+        Assert.Equal((kind, code), (ended.Kind, ended.ErrorCode));
+        await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_{(update ? "update" : "create")}-other-codes.golden.json");
+    }
+
     [PostgreSqlTheory]
     [InlineData("accepted")]
     [InlineData("refused")]
@@ -330,22 +352,7 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         await run.SeedAsync(platform);
         var card = run.Seeded.Cards[0];
         await (update ? MakeLiveAsync(run) : MakeUnpublishedAsync(run));
-        Guid jobId;
-        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
-        {
-            if (update)
-            {
-                var queued = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "doubt", "golden", CancellationToken.None);
-                Assert.True(queued.Succeeded, queued.Error?.Code);
-                jobId = queued.Value!.JobId;
-            }
-            else
-            {
-                var queued = await run.Catalog(db).EnqueuePublicationAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "doubt", "golden", CancellationToken.None);
-                Assert.True(queued.Succeeded, queued.Error?.Code);
-                jobId = queued.Value;
-            }
-        }
+        var jobId = await QueueAsync(run, card.Id, update, "doubt");
         var port = Port(platform, "accepted", await ResultKeys(run, card.Id));
         var writes = 0;
         foreach (var method in WriteMethods)
@@ -361,6 +368,21 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         run.Clock.Advance(TimeSpan.FromMinutes(5));
         var again = await run.RunAsync("doubt-again", await run.JobAsync(jobId), port);
         Assert.Equal((JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", 1), (again.Kind, again.ErrorCode, writes));
+    }
+
+    // The card's create or update, queued as the panel queues it.
+    private async Task<Guid> QueueAsync(ProductRun run, Guid cardId, bool update, string key)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(Start));
+        if (update)
+        {
+            var updated = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, cardId, run.Connection.Id, key, "golden", CancellationToken.None);
+            Assert.True(updated.Succeeded, updated.Error?.Code);
+            return updated.Value!.JobId;
+        }
+        var published = await run.Catalog(db).EnqueuePublicationAsync(run.Seeded.Tenant.Id, cardId, run.Connection.Id, key, "golden", CancellationToken.None);
+        Assert.True(published.Succeeded, published.Error?.Code);
+        return published.Value;
     }
 
     // Not on the marketplace yet: the card's listing rows are drafts, and no variant is linked (the seed links Hepsiburada's and n11's).
