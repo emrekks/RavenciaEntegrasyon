@@ -80,21 +80,21 @@ describe('Ürün Bilgilerini Güncelle over a filter', () => {
     expect(document.querySelector('#bulk-platform-update-products-title')?.textContent).toBe('Filtredeki Ürünler')
     expect(stateOf('Ürün b')).toBe('Hazır, 1 Mağazada Yayında')
     expect(stateOf('Ürün c')).toBe('Zorunlu eksik: Desi')
-    expect(document.querySelector('.bulk-platform-update-products header small')?.textContent).toBe('1 hazır, 1 görseli eşlenmemiş, 1 gönderilmez')
+    expect(document.querySelector('.bulk-platform-update-products header small')?.textContent).toBe('1 model hazır, 1 görseli eşlenmemiş, 1 gönderilmez')
 
     await act(async () => { button('Gönder')!.click() })
     await until(() => Boolean(document.querySelector('.rv-confirm-dialog')))
     expect(Array.from(document.querySelectorAll('.rv-confirm-message p')).map(line => line.textContent)).toEqual([
-      'Filtredeki 1 ürünün seçili bilgileri 1 mağazaya gönderilecek.',
-      '1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: M-A.',
-      '1 ürün zorunlu eksik ya da taslak olduğu için gönderilmeyecek.'
+      'Filtredeki 1 modelin seçili bilgileri 1 mağazaya gönderilecek.',
+      '1 modelin görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: M-A.',
+      '1 model zorunlu eksik ya da taslak olduğu için gönderilmeyecek.'
     ])
     expect(sent).toEqual([])
-    await act(async () => { button('1 Ürünü Gönder')!.click() })
+    await act(async () => { button('1 Modeli Gönder')!.click() })
     await until(() => onDone.mock.calls.length > 0)
     expect(sent).toEqual([{ productId: 'b', connectionId: 'ty', kind: 'PRODUCT', fields: ['TITLE', 'IMAGES'] }])
     expect(hubApi.mock.calls.filter(([path]) => path === '/products/bulk-update-jobs')).toHaveLength(1)
-    expect(onDone.mock.calls[0][0].lines).toContain('1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.')
+    expect(onDone.mock.calls[0][0].lines).toContain('1 renk kartının görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.')
   })
 })
 
@@ -143,8 +143,8 @@ describe('Ürün Bilgilerini Güncelle over a selection', () => {
     // a waits on Hepsiburada (its pictures go there with every update), c is held back, b's job is refused: one job queued.
     expect(notice.lines).toEqual([
       '1 güncelleme işi kuyruğa alındı (1 model, 1 mağaza).',
-      '1 ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.',
-      '1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.',
+      '1 renk kartı zorunlu eksik ya da taslak olduğu için gönderilmedi.',
+      '1 renk kartının görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.',
       '1 iş oluşturulamadı; nedenleri bildirimlerde.'
     ])
     expect(JSON.stringify(notice.details)).toContain('Bu ürün için güncelleme zaten sürüyor.')

@@ -216,6 +216,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Excel"), **Platformdan Ürün Çek** ("Ürün Çek"),
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
+Kartların ve sekmelerin ipucu neyin sayıldığını söyler: Toplam (Tüm Ürünler), Aktif (Satışa Açık), Stoksuz ve Düşük Stok
+renk kartı; Taslak ve Satışa Kapalı model sayar.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
 iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kodu alana yazıp arar (`ProductSearchField.tsx` › `ProductSearchField`).
@@ -236,14 +238,14 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   işlem kapalı görünür ve sınırı söyler: Stok ve Fiyatı Gönder en çok 50 model ve 500 kayıt, Satış Durumunu Güncelle 250 model ve
   1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.
 - **Liste başlığındaki Toplu İşlemler** (sahip, 19 Ara 2026; `ProductSelectionBar.tsx` › `ProductFilterBulk`, `FilterBulkPanel.tsx` ›
-  `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N ürün"
-  (model). Düğme hep açıktır. Panelin üst satırı sayfanın filtresidir (`FilterBulkFilters.tsx`): Durum, Stok Durumu, Etiket
+  `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N model"
+  yazısındaki sayıdır. Düğme hep açıktır. Panelin üst satırı sayfanın filtresidir (`FilterBulkFilters.tsx`): Durum, Stok Durumu, Etiket
   (Etiketsiz dahil; ayar simgesi yok), Platform ve kısa Ürün Ara. Tek filtre vardır: panelde seçilen filtre listeyi de süzer,
   sayfada seçilen panelde dolu gelir. Filtre yokken (sayılanlar arama, durum, platform, stok durumu, etiket; sıralama sayılmaz)
   işlemler kapalıdır ve alt satır "Önce Filtre Seçin" der. Filtre seçilince filtredeki bütün ürünler 200'lük sayfalarla okunur ve
   kimlikleri o an sabitlenir: onayda yazan sayı işlemin uygulandığı sayıdır, arada eklenen ürün dahil olmaz. Filtre değişince
   okuma baştan yapılır, yeni okuma bitene kadar işlemler kapalı kalır ("Filtredeki ürünler okunuyor"); filtre boşsa "Filtrede ürün
-  yok". Panel ilk basışta yüklenir; metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N ürün için 12 işlem". Seçime
+  yok". Panel ilk basışta yüklenir; metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N model için 12 işlem". Seçime
   dokunmaz. Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir; filtre alanları alt sayfada alt alta, gruplar altında
   açılır. Filtrede açık işlemler: Fiyat Düzenle ve Stok Düzenle (kısa pencere, `FilterPriceStockWindow.tsx`: bir kural bütün
   varyantlara; fiyatta Değeri Yaz, Yüzde ve Tutar Artır / Azalt, Panel Fiyatı ya da bir mağaza; stokta Değeri Yaz, Artır, Azalt;
@@ -923,7 +925,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   bilgisi), rengine ait görseli olmayan varyantı bulunan kart o mağazaya gönderilmez, ne ürün bilgisi ne fiyat-stok işi; diğer
   mağazalara gider. Penceredeki listede "Görseli eşlenmemiş: N varyant" diye en üstte durur. Denetim için her model bir kez okunur
   (`use-bulk-update-checks.ts` › `useBulkUpdateChecks`; kural `variant-pictures.ts` › `savedVariantsWithoutPicture`). Filtre
-  kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 ürünün seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
+  kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 modelin seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
   ürünler model koduyla ve tutulanlar ayrı satırda; `bulk-platform-update.ts` › `bulkUpdateConfirmation`); sonuç bildirimi görsel
   yüzünden gönderilmeyenleri de yazar.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar

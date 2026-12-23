@@ -120,6 +120,17 @@ describe('ProductsPage on the slim list answer', () => {
     expect(row.querySelector('img')?.getAttribute('src')).toBe('/api/v1/files/product-media/a/content')
   })
 
+  // The summary counts colour cards, the list's totals count models: each number's tip says which.
+  it('says beside each count whether it counts colour cards or models', async () => {
+    await render()
+    const tips = Array.from(container.querySelectorAll('.product-status-tabs [role="tab"] .rv-tab-text')).map(item => [item.textContent, item.getAttribute('title')])
+    expect(tips).toEqual([['Tüm Ürünler', 'Renk kartı sayısı'], ['Satışa Açık', 'Renk kartı sayısı'], ['Taslak', 'Model sayısı'], ['Satışa Kapalı', 'Model sayısı']])
+    expect(Array.from(container.querySelectorAll('.rr-metrics > *')).map(item => item.getAttribute('title'))).toEqual([
+      'Katalogdaki renk kartı sayısı', 'Tüm varyantların stok toplamı', 'Satışa açık renk kartı sayısı', 'Taslak kartı olan model sayısı', 'Tüm varyantları tükenen renk kartı sayısı', 'Stoğu azalan renk kartı sayısı'
+    ])
+    expect(container.querySelector('.rr-panel-h p')?.textContent).toContain('Toplam 2 model')
+  })
+
   // Only PttAVM and Pazarama take it, and only from the owner and administrators (the server refuses the others too).
   it('opens the sale menu on every marketplace mark, to the owner and administrators only', async () => {
     await render('OWNER')
@@ -344,10 +355,10 @@ describe('ProductsPage on the slim list answer', () => {
     await render()
     const bar = () => container.querySelector('.rr-pbulk .rr-bulk-count')?.textContent ?? ''
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    expect(bar()).toContain('1 ürün kartı seçildi')
+    expect(bar()).toContain('1 model seçildi')
     act(() => container.querySelector<HTMLButtonElement>('.rr-pager button[aria-label="Sonraki"]')!.click())
     await until(() => nextPageRequests().length > 0 && !container.textContent?.includes('Triko Kazak'))
-    expect(bar()).toContain('1 ürün kartı seçildi')
+    expect(bar()).toContain('1 model seçildi')
     act(() => container.querySelector<HTMLButtonElement>('.rr-pager button[aria-label="Önceki"]')!.click())
     await until(() => Boolean(container.textContent?.includes('Triko Kazak')))
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.checked).toBe(true)

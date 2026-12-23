@@ -103,7 +103,7 @@ function megaColumns(sections: readonly BulkMenuGroup[]) {
 // The foot's line: what the panel works on and how many actions it lists (the list head's phone sheet says it under its filter).
 export function megaFootText(context: BulkContext, total: number) {
   const count = context.cardCount.toLocaleString('tr-TR')
-  return context.scope === 'filter' ? `Filtredeki ${count} ürün için ${total} işlem` : `${count} ürün kartı için ${total} işlem`
+  return context.scope === 'filter' ? `Filtredeki ${count} model için ${total} işlem` : `${count} model için ${total} işlem`
 }
 
 // The selection bar's panel state: Esc, a press outside, a chosen action and an emptied selection close it.
@@ -217,7 +217,7 @@ export function ProductSelectionPhone({ context, actions = bulkActions, groups =
 }
 
 const sheetLabel = (context: BulkContext) => context.scope !== 'filter' ? 'Toplu işlemler'
-  : context.ids.length ? `Filtredeki ${context.cardCount.toLocaleString('tr-TR')} ürün için toplu işlemler` : 'Filtredeki ürünler için toplu işlemler'
+  : context.ids.length ? `Filtredeki ${context.cardCount.toLocaleString('tr-TR')} model için toplu işlemler` : 'Filtredeki ürünler için toplu işlemler'
 export function PhoneSheet({ context, sections, trigger, close, head }: { context: BulkContext; sections: readonly BulkMenuGroup[]; trigger: RefObject<HTMLButtonElement | null>; close: () => void; head?: ReactNode }) {
   const menu = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLSpanElement>(null)
