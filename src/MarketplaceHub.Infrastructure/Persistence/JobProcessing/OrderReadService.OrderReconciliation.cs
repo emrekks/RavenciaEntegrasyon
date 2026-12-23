@@ -142,6 +142,8 @@ internal sealed partial class OrderReadService
                 && x.ConnectionId == connectionId
                 && x.OrderedAt >= start
                 && x.OrderedAt <= end);
+        var startPosition = cursor.OpaqueCursor;
+        var tally = new OpenOrderReadTally();
         var after = OrderReconcilePosition(cursor.OpaqueCursor);
         // A tier keeps the start of the window its rotation began with beside the position. A rotation begun on a later
         // start (the window grew back to an older coverage) or saved without one starts again at the window's start, so
@@ -204,15 +206,20 @@ internal sealed partial class OrderReadService
                     // A failed read is counted (the run's failed count shows the flow as a partial failure) and keeps its
                     // issue; the walk goes past it, so one order that keeps failing does not hold the rotation back.
                     TrackResultFailure(result.Error);
+                    tally.Failed(result.Error);
                     await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
                         $"Sipariş kontrolü yapılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
                     continue;
                 }
 
                 TrackReceived();
+                tally.Answered();
                 await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: isShopify);
                 await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
             }
+            // No order was read because the connection itself does not work (OpenOrderReadTally's rule A): the run fails, the
+            // position goes back to where it began and the window is not reported covered.
+            await FailWhenNothingRead(tally, cursor, startPosition, cancellationToken);
             batches++;
             // A job that names no tier reads one batch, as before. A tier carries on batch after batch until its rotation
             // ends (bounded by OrderReconcileMaxBatches and OrderReconcileRunBudget), so a window larger than a batch is

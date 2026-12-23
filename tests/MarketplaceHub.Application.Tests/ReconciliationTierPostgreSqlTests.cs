@@ -259,6 +259,37 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.True(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.Code == "FAKE_UNAVAILABLE" && x.ResolvedAt == null));
     }
 
+    // The connection does not work: not one order was read, so the window is not covered and the next pass reads it.
+    [PostgreSqlFact]
+    public async Task AnOrderByOrderTierThatReadsNoOrderFailsAndLeavesItsWindowUncovered()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("N11");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        string[] numbers = ["TIER-DOWN-0001", "TIER-DOWN-0002"];
+        await using (var db = fixture.CreateContext())
+        {
+            for (var i = 0; i < numbers.Length; i++) db.Orders.Add(StoredOrder(tenantId, connectionId, numbers[i], Start.AddHours(i + 1)));
+            await db.SaveChangesAsync();
+        }
+        clock.Advance(TimeSpan.FromHours(6));
+        ports.FailingOrderIds.UnionWith(numbers);
+        var failed = await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock);
+        Assert.Equal((false, "FAKE_UNAVAILABLE"), (failed.Succeeded, failed.ErrorCode));
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        ports.FailingOrderIds.Clear();
+        ports.OrderReads.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(numbers, ports.OrderReads);
+        Assert.Equal(Start.AddHours(6), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+        // 86-2: the marketplace answered "not found" for both, so their "could not be checked" issues are over.
+        await using var check = fixture.CreateContext();
+        Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.Code == "FAKE_UNAVAILABLE" && x.Status != IssueStatus.Resolved));
+    }
+
     [PostgreSqlFact]
     public async Task AWindowThatGrowsBackRestartsTheRotationInsteadOfReportingUnreadDaysCovered()
     {
