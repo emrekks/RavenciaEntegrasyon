@@ -55,6 +55,10 @@ internal sealed class InvoiceOldInvoiceAdoption(
             return Fail("OLD_INVOICE_NUMBER_REQUIRED", "Eski faturanın numarası panelde yok. E-Faturam portalındaki fatura numarasını yazın; hiçbir şey değişmedi.", 422);
         if (typed is not null && !InvoiceIssuePolicy.IsGibInvoiceNumber(typed))
             return Fail("OLD_INVOICE_NUMBER_INVALID", "Fatura numarası 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam (örnek: ABC2026000000001). Hiçbir şey değişmedi.", 422);
+        // The typed number may be the only one there is, and it goes to the marketplace: its year must at least be the invoice's own.
+        if (typed is not null && comparison.Value is { IssueDateCertain: true, OldIssuedAt: { } issuedAt } && issuedAt.ToOffset(TurkeyClock.Offset) is var day
+            && typed[3..7] != day.Year.ToString("0000", CultureInfo.InvariantCulture))
+            return Fail("OLD_INVOICE_NUMBER_YEAR", $"Yazdığınız numaradaki yıl {typed[3..7]}, eski faturanın tarihi ise {day:dd.MM.yyyy}; hiçbir şey değişmedi. Numarayı E-Faturam portalından yeniden kopyalayın.", 422);
         var (refusal, readNumber) = await ReadAtProviderAsync(seen.Old, correlationId, cancellationToken);
         if (refusal is not null) return refusal;
         // E-Faturam's own number stands before the stored and the typed one; any two that differ stop it: it may be another invoice.

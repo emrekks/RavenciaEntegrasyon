@@ -310,7 +310,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
     {
         var (tenantId, invoice) = (run.TenantId, run.Invoice);
         if (invoice.SequencePurpose != "SALE" || invoice.OriginalInvoiceId is not null) return;
-        await CheckOwnEarlierSends(invoice, cancellationToken);
+        var sentBefore = await CheckOwnEarlierSends(invoice, cancellationToken);
         var replaced = await db.Invoices.Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId).Where(InvoiceReplacedDraftRead.ReadBeforeTheNewInvoice).ToListAsync(cancellationToken);
         foreach (var old in replaced)
         {
@@ -330,18 +330,21 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
                 await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.UnreadCode, InvoiceReplacedDraftRead.UnreadMessage, cancellationToken);
             if (!found) await InvoiceReplacedDraftRead.RecordFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
             await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.FoundCode,
-                answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere ? InvoiceReplacedDraftRead.VanishedMessage : InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
+                answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere ? InvoiceReplacedDraftRead.VanishedMessage
+                    : sentBefore ? InvoiceReplacedDraftRead.FoundBesideASentOneMessage : InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
         }
     }
 
     // The same word is needed for this invoice's own earlier send of unknown result: where the provider keeps its own ids, the UUID sent again
     // need not be recognised as the same invoice. A credit refusal is such a send too (InvoiceBillingRules.MayHaveIssued).
-    private async Task CheckOwnEarlierSends(Invoice invoice, CancellationToken cancellationToken)
+    // Answers whether there is such a send.
+    private async Task<bool> CheckOwnEarlierSends(Invoice invoice, CancellationToken cancellationToken)
     {
         var uncertain = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id)
             .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
         if (uncertain && await InvoiceReplacedDraftRead.SearchMissingAsync(db, invoice.TenantId, invoice.ProviderConnectionId, [invoice.Id], cancellationToken))
             await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.SearchRequiredCode, InvoiceReplacedDraftRead.SearchRequiredMessage, cancellationToken);
+        return uncertain;
     }
 
     // The date and time the invoice is issued with, or a stop when an earlier day's attempt may have issued it.

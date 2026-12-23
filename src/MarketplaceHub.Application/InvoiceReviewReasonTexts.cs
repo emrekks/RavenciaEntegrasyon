@@ -18,21 +18,21 @@ public static class InvoiceReviewReasonTexts
     /// <summary>
     /// The explanation of a reason; null for none. canResend: the row's menu offers "Tekrar Gönder". replacedInvoiceFound: the
     /// order's old invoice was found too (InvoiceReviewPolicy.ReplacedInvoiceFound), whatever the row's own reason is. canUseOldInvoice:
-    /// the row's menu offers "Eski Faturayı Kullan".
+    /// the row's menu offers "Eski Faturayı Kullan". newInvoiceMayExist: the new invoice's own earlier send may have issued it.
     /// </summary>
-    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool replacedInvoiceFound = false, bool canUseOldInvoice = true) =>
-        OwnHelp(reason, status, lastErrorCode, externalReference, canResend, canUseOldInvoice) is { } own
+    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool replacedInvoiceFound = false, bool canUseOldInvoice = true, bool newInvoiceMayExist = false) =>
+        OwnHelp(reason, status, lastErrorCode, externalReference, canResend, canUseOldInvoice, newInvoiceMayExist) is { } own
             ? replacedInvoiceFound && reason != InvoiceReviewPolicy.ReplacedInvoiceFound && lastErrorCode != InvoiceReplacedDraftPolicy.FoundCode ? own + AlsoOldInvoice : own
             : null;
 
-    private static string? OwnHelp(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool canUseOldInvoice)
+    private static string? OwnHelp(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist)
     {
         if (reason is null) return null;
         foreach (var state in Enum.GetValues<State>())
         {
             if (InvoiceProblemNoticePolicy.StateCode(state) != reason || status is not { } invoiceStatus) continue;
             var why = Sentence(InvoiceProblemNoticePolicy.Why(state, invoiceStatus, lastErrorCode, externalReference, PlainReason(lastErrorCode)));
-            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend, canUseOldInvoice)}";
+            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend, canUseOldInvoice, newInvoiceMayExist)}";
         }
         return reason switch
         {
@@ -50,7 +50,7 @@ public static class InvoiceReviewReasonTexts
         };
     }
 
-    private static string Next(State state, string? lastErrorCode, bool canResend, bool canUseOldInvoice) => state switch
+    private static string Next(State state, string? lastErrorCode, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist) => state switch
     {
         State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
             $"nedeni giderin. Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse elle göndermeniz gerekir. Yeni fatura kesilmez.",
@@ -59,8 +59,11 @@ public static class InvoiceReviewReasonTexts
         State.RetriesStopped =>
             $"pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız {Mark}'yi seçin{(canResend ? "; yoksa İşlemler menüsündeki Tekrar Gönder ile iletin" : "; yoksa nedenini giderin")}.",
         // The new invoice was sent once too and its result is not known either: which of the two stands is not the panel's guess.
-        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.FoundCode && !canUseOldInvoice =>
+        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.FoundCode && newInvoiceMayExist =>
             "yeni fatura da gönderilmiş olabilir; önce E-Faturam portalında iki faturaya bakın. Fazla olanı portalda iptal edin, sonra Tekrar Dene'yi seçin. Eski fatura iptal görünmeden yenisi gönderilmez.",
+        // The old invoice is no longer the one found (cancelled since): nothing to use, the panel reads it again before the send.
+        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.FoundCode && !canUseOldInvoice =>
+            "Tekrar Dene'yi seçin; panel göndermeden önce eski faturaya yeniden bakar. Eski fatura iptal görünmeden yenisi gönderilmez.",
         State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.FoundCode =>
             "eski fatura işinizi görüyorsa İşlemler menüsündeki Eski Faturayı Kullan'ı seçin; geçersizse E-Faturam portalında iptal edip Tekrar Dene'yi seçin. Eski fatura iptal görünmeden yenisi gönderilmez.",
         State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.UnreadCode =>

@@ -418,7 +418,8 @@ _Son doğrulama: 9 Aralık 2026._
   bulunduğu için duran yeni taslağın satırında, İşlemler menüsünde çıkar (sahip ve yöneticiler). Pencere eski fatura ile yeni taslağın
   farkını gösterir (tür, alıcı, tutar, KDV, indirim, ürün satırları; fark yoksa "aynı" der). Bu bilgiler
   panelin o gün gönderdikleridir, E-Faturam'dan okunmaz. Eski faturanın numarası panelde yoksa (yanıtı kaybolduğu için olağan durumdur) pencere
-  portaldaki 16 karakterlik numarayı zorunlu sorar; E-Faturam okumada başka bir numara verirse ya da numara başka bir faturada kayıtlıysa
+  portaldaki 16 karakterlik numarayı zorunlu sorar (tarihi kesin faturada numaradaki yıl fatura yılı olmalıdır; başka denetim yoktur ve bu
+  numara pazaryerine gider); E-Faturam okumada başka bir numara verirse ya da numara başka bir faturada kayıtlıysa
   işlem durur. Kutu işaretlenip onaylanınca eski fatura E-Faturam'dan yeniden okunur; kesilmiş (205) değilse, bulunamaz ya da okunamazsa hiçbir şey değişmez ve nedeni yazılır. Geçerliyse
   yeni taslak gönderilmeden kapanır (`INVOICE_CLOSED_FOR_OLD_INVOICE`; bir daha gönderilemez), eski kayıt siparişin tek satış faturası olur ve
   her kesilmiş fatura gibi ilerler: durum okuması, belge, sonra pazaryeri bağlantısının gönderilmesi denenir (`MarketplaceInvoiceLinkPolicy`; yazma

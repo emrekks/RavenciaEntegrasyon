@@ -26,6 +26,9 @@ internal static class InvoiceReplacedDraftRead
 
     internal const string FoundMessage = "Bu siparişin eski faturası E-Faturam'da kesilmiş görünüyor. İki fatura oluşmasın diye yeni fatura gönderilmedi. "
         + "Eski fatura işinizi görüyorsa Faturalar'da Eski Faturayı Kullan'ı seçin; geçersizse E-Faturam portalında iptal edip Tekrar Dene'yi seçin.";
+    // The new invoice was sent once too: "Eski Faturayı Kullan" is not offered (InvoiceOldInvoiceAdoption).
+    internal const string FoundBesideASentOneMessage = "Bu siparişin eski faturası E-Faturam'da kesilmiş görünüyor ve yeni fatura da gönderilmiş olabilir. Yeni fatura yeniden gönderilmedi. "
+        + "E-Faturam portalında iki faturaya bakın; fazla olanı portalda iptal edin, sonra Tekrar Dene'yi seçin.";
     internal const string UnreadMessage = "Bu siparişin eski faturasının E-Faturam'da olup olmadığı okunamadı; yeni fatura gönderilmedi. Birkaç dakika sonra Tekrar Dene'yi seçin.";
 
     internal const string VanishedMessage = "Bu siparişin eski faturası daha önce E-Faturam'da görünmüştü, şimdi bulunamıyor. İptal edildiği okunmadığı için yeni fatura gönderilmedi. "

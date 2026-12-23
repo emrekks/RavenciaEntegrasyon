@@ -356,7 +356,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             InvoiceReviewReasonTexts.Help(WorkspaceReviewReason(candidate), candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode, candidate.Invoice?.ExternalReference,
                 canResend: !string.Equals(candidate.Connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && candidate.Invoice is not null
                     && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" },
-                candidate.ReplacedInvoiceFound, CanUseOldInvoice(candidate)),
+                candidate.ReplacedInvoiceFound, CanUseOldInvoice(candidate), candidate.Invoice is { AttemptMayHaveIssued: true }),
             InvoiceNoInvoiceDuePolicy.Wire(candidate.NoInvoiceDue),
             candidate.OrderClass.ReturnChip,
             candidate.OrderClass.MovedToReturns,
