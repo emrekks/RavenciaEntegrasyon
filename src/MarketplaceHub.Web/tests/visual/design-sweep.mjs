@@ -364,7 +364,7 @@ async function job({ route: [name, path], size: [width, height] }) {
         if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
         const { at, at2, layers } = press
         if (!at) continue
-        if (press.covered) covered.push(`${name}@${width}x${height} "${opener.text || opener.kind}"`)
+        if (press.covered && !layers?.length) covered.push(`${name}@${width}x${height} "${opener.text || opener.kind}"`)
         if (press.shut) findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: 'basıldı, hiçbir şey açılmadı', sev: 'high', count: 1 })
         if (press.left || !layers.length) { dirty = true; continue }
         opened += 1

@@ -468,8 +468,8 @@ async function worker() {
           if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
           const { at } = press
           if (!at) continue
-          if (press.covered) covered.push(`${name}@${width}x${height} "${opener.text || opener.kind}"`)
-          if (press.left) { dirty = true; continue }
+          const label = `${name}@${width}x${height} "${opener.text || opener.kind}"`
+          if (press.left) { if (press.covered) covered.push(label); dirty = true; continue }
           if (press.shut) failures.push(`${name}@${width} "${opener.text || opener.kind}": nothing opened`)
           await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
           const windows = await page.evaluate(measureWindows, { phone })
@@ -483,6 +483,7 @@ async function worker() {
             }
           }
           const filterSheets = phone ? await page.evaluate(measureFilterSheets) : []
+          if (press.covered && !windows.length && !filterSheets.length) covered.push(label)
           for (const sheet of filterSheets) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
             for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
