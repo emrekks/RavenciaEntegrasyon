@@ -42,7 +42,9 @@ curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/healt
 bash deploy/scripts/rollback.sh <önceki-sürümün-SHA'sı>     # 12+ karakter, ör. releases.tsv'den
 ```
 
-Betik:
+Betik önce yayın kilidini alır (`~/deploy-logs/.lock`): süren bir deploy ya da aylık bakım varsa bunu yazıp bitmesini bekler
+(en çok 1 saat, `RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS`; dolarsa hiçbir şey değiştirmeden çıkış 75), o sırada gelen deploy da onu
+bekler. Sonra:
 
 1. SHA'nın checkout edilmiş `main` geçmişinde olduğunu doğrular.
 2. O sürümden bu yana `src/MarketplaceHub.Infrastructure/Persistence/Migrations` değiştiyse **durur**.
@@ -56,7 +58,8 @@ Betik:
    OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
    ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
-5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`).
+5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`). Aradaki sürümler
+   yalnız web ise (api ve worker zaten o imajı çalıştırıyorsa) yalnız `caddy` değişir, api ve worker durmaz.
 6. Readiness, Worker sağlığı ve ön yüzü doğrular; `releases.tsv`'ye `rollback` satırı yazar,
    `.last-success`'i geri alınan SHA'ya çeker ve önceki HEAD'i `~/deploy-logs/.hold`'a yazar.
 
