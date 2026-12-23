@@ -385,6 +385,10 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 - Kategori değişince seçilen özellikler ve (yeni kartta) varyant satırları sıfırlanır.
 - Varyantlı kartta 2. bölümün Liste/Satış Fiyatı **sonra eklenecek** satırların ilk fiyatıdır; var olan satırlar değişmez.
   Yeni satırın stoğu 0 başlar.
+- **Oluşan Varyantları Temizle** kayıtlı varyant varsa önce sorar: kaç varyantın, kaç pazaryeri bağlantısının ve kaç adet stoğun
+  Kaydet'te silineceğini yazar. Temizlenen ya da çöp simgesiyle kaldırılan kayıtlı varyantlar tablonun üstünde "N Kayıtlı Varyant
+  Kaydet'te Silinecek" diye durur; **Geri Getir** hepsini stok ve bağlantılarıyla yerine koyar. **Ürünleri Ekle** kaldırılmış bir
+  varyantın seçeneklerini yeniden üretirse yeni satır açmaz, kayıtlı varyantı geri getirir (`use-variant-actions.ts` › `useVariantActions`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,
   eşitle/artır/azalt, **Uygula**; sonuç 0'ın altına inmez; kalıcı olması için Kaydet gerekir.
 - Ürün Seçenekleri'nde yazılan değer grupta yoksa ekleme düğmesi çıkar; bu yalnız panel değeri ekler, pazaryeri eşlemesi

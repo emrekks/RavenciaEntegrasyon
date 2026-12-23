@@ -33,6 +33,18 @@ export function variantRemovalConfirmText(row: RemovableRow) {
   return ['Bu varyant Kaydet’te silinir.', ...ties, 'Siparişi veya stok hareketi olan varyantı sunucu silmez; o zaman satır geri gelir ve nedeni gösterilir.'].join(' ')
 }
 
+// "Oluşan Varyantları Temizle" over saved variants: how many go, and what goes with them.
+export function variantClearConfirmText(rows: readonly RemovableRow[]) {
+  const linked = rows.filter(row => row.platformStatuses?.some(item => item.isLinked || item.isMatched)).length
+  const stock = rows.reduce((sum, row) => sum + (row.loadedStock ?? row.stock ?? 0), 0)
+  return [
+    `${rows.length.toLocaleString('tr-TR')} kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir.`,
+    linked ? `${linked.toLocaleString('tr-TR')} varyantın pazaryeri bağlantısı da silinir; pazaryerindeki ilanlara dokunulmaz.` : '',
+    stock > 0 ? `Paneldeki ${stock.toLocaleString('tr-TR')} adet stok da silinir.` : '',
+    'Kaydet’e basana kadar Geri Getir ile geri alabilirsiniz.'
+  ].filter(Boolean).join(' ')
+}
+
 export const isVariantDeleteRefusal = (reason: unknown) => reason instanceof ApiRequestError && reason.code === 'VARIANT_DELETE_BLOCKED'
 
 // The server refused the delete: the rows go back where they stood, unless the form holds them again.

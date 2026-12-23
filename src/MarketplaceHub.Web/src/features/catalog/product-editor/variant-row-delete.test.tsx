@@ -109,7 +109,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ToastStackProvider } from '../../../shared/components/ToastStack'
 import { NewProductPage } from './ProductEditorPages'
-import { restoreRemovedVariantRows, variantRemovalConfirmText, variantRemovalTies } from '../variant-row-removal'
+import { restoreRemovedVariantRows, variantClearConfirmText, variantRemovalConfirmText, variantRemovalTies } from '../variant-row-removal'
 import { settleWhileBusy, until } from '../../../test/render'
 
 let busyClient: QueryClient | null = null
@@ -184,7 +184,64 @@ describe('the variant row trash button', () => {
 
 })
 
+// L40-2, V8b-3: "Oluşan Varyantları Temizle" marked every saved variant for deletion without asking, and "Ürünleri Ekle" then
+// made new rows of the same options, so Kaydet deleted the saved ones with their stock and links.
+describe('Oluşan Varyantları Temizle', () => {
+  const button = (label: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === label)
+  const press = async (item: HTMLButtonElement | undefined) => { expect(item).toBeTruthy(); await act(async () => { item!.click() }) }
+  const question = () => document.querySelector<HTMLElement>('.rv-confirm-dialog')
+  async function openEditor() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    await act(async () => { root.render(<QueryClientProvider client={client}><ToastStackProvider><MemoryRouter><main><NewProductPage editProductId="p1" /></main></MemoryRouter></ToastStackProvider></QueryClientProvider>) })
+    await waitFor(() => rowKeys().includes('v1') && rowKeys().includes('v2'))
+  }
+  async function clear() {
+    await press(button('Oluşan Varyantları Temizle'))
+    expect(question()?.textContent).toContain('2 kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir.')
+    expect(rowKeys()).toEqual(['v1', 'v2'])
+    await press(button('Varyantları Temizle', question()!))
+    expect(rowKeys()).toEqual([])
+  }
+
+  it('asks first, and Vazgeç keeps every row', async () => {
+    await openEditor()
+    await press(button('Oluşan Varyantları Temizle'))
+    await press(button('Vazgeç', question()!))
+    expect(rowKeys()).toEqual(['v1', 'v2'])
+    expect(button('Geri Getir')).toBeUndefined()
+  }, 30000)
+
+  it('Geri Getir puts the saved variants back and Kaydet deletes nothing', async () => {
+    await openEditor(); await clear()
+    expect(document.body.textContent).toContain('2 Kayıtlı Varyant Kaydet’te Silinecek')
+    await press(button('Geri Getir'))
+    expect(rowKeys()).toEqual(['v1', 'v2'])
+    expect(button('Geri Getir')).toBeUndefined()
+    const patch = await saveDraft()
+    expect(patch.variantIdsToDelete).toEqual([])
+    expect(patch.variantUpdates.map(update => update.id)).toEqual(['v1', 'v2'])
+  }, 30000)
+
+  it('Ürünleri Ekle brings a saved variant of the same options back as itself, not as a new row', async () => {
+    await openEditor(); await clear()
+    await press(button('Ürünleri Ekle'))
+    expect(rowKeys()).toEqual(['v2'])
+    const patch = await saveDraft() as { variantIdsToDelete: string[]; variantUpdates: Array<{ id: string }>; variantsToCreate?: unknown[] }
+    expect(patch.variantIdsToDelete).toEqual(['v1'])
+    expect(patch.variantUpdates.map(update => update.id)).toEqual(['v2'])
+    expect(patch.variantsToCreate).toEqual([])
+  }, 30000)
+})
+
 describe('variant row removal helpers', () => {
+  it('counts what a clear takes with it', () => {
+    expect(variantClearConfirmText([
+      { key: 'v1', loadedStock: 3, platformStatuses: [{ platform: 'Trendyol', isLinked: true }] },
+      { key: 'v2', loadedStock: 1000, stock: 5, platformStatuses: [] }
+    ])).toBe('2 kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir. 1 varyantın pazaryeri bağlantısı da silinir; pazaryerindeki ilanlara dokunulmaz. Paneldeki 1.003 adet stok da silinir. Kaydet’e basana kadar Geri Getir ile geri alabilirsiniz.')
+  })
+
   it('names what the panel knows is tied to the variant', () => {
     expect(variantRemovalConfirmText({ key: 'v1' })).toMatch(/^Bu varyant Kaydet’te silinir\./)
     expect(variantRemovalTies({ key: 'v1', loadedStock: 3, platformStatuses: [{ platform: 'Trendyol', isLinked: true }, { platform: 'Hepsiburada', isLinked: false, offerId: 'o1' }] }))

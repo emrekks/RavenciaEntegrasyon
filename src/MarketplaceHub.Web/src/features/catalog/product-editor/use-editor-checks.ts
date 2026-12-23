@@ -68,7 +68,7 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
   function rowsForSubmit(requireCompleteCatalog = true) {
     if (requireCompleteCatalog && variantAttributeIds.length && !variantRows.length) throw new Error('Varyant özellikleri seçili. Önce “Ürünleri Ekle” ile varyantları oluşturun.')
     if (editProductId && !variantRows.length) {
-      if (removedVariantIds.length) throw new Error('Tüm kayıtlı varyantlar temizlendi. Kaydetmeden önce “Ürünleri Ekle” ile yeni varyant satırları oluşturun; ürünün en az bir varyantı kalmalıdır.')
+      if (removedVariantIds.length) throw new Error('Tüm kayıtlı varyantlar temizlendi. Eski varyantları stok ve bağlantılarıyla geri almak için Ürün Varyantları adımında “Geri Getir”e basın; ürünün en az bir varyantı kalmalıdır.')
       return []
     }
     if (variantRows.length) return variantRows
