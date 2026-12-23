@@ -363,7 +363,9 @@ _Son doğrulama: 9 Aralık 2026._
   erişilemezse, süre dolarsa ya da sunucu cevap vermezse de öyle (`invoice-bulk-outcome.ts` › `confirmOutcomeUnknown`). İş, kirası
   dolunca Worker'da sürer ve faturayı kendi kimliğiyle okur; ikinci kez göndermez. Cevabı kaybolan ve kimliğiyle okunan faturada satır ve
   ayrıntı "kontrol bitmeden yeniden kesmeyin" der; yalnız kimliği saklanmamış eski kayıt portala yönlendirir
-  (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`).
+  (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`). Toplu kesimde her sipariş kendi sonucunu alır: biri o sırada başka bir işlemle
+  çakışırsa yalnız o sipariş "bu onayla fatura kesilmedi" diye adıyla yazılır, ötekiler kesilir ve özet "Toplu Fatura Kısmen Kesildi" der
+  (`InvoiceWorkspaceWorkflow.cs` › `ConfirmOneAsync`).
 
 **e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
 
