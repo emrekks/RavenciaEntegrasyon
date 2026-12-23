@@ -131,9 +131,9 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Null(view.Variants.Single(x => x.Id == second.Id).PlatformStatuses!.Single(x => x.ConnectionId == trendyol.Id).FollowsPanelPrice);
     }
 
-    // K1: a manual adjustment reaches every connection with an ACTIVE offer for the variant.
+    // K1: a stock count set by hand reaches every connection with an ACTIVE offer for the variant.
     [PostgreSqlFact]
-    public async Task ManualStockAdjustment_QueuesADispatchForEveryConnectionSellingTheVariant()
+    public async Task ManualStockCount_QueuesADispatchForEveryConnectionSellingTheVariant()
     {
         var tenant = NewTenant("stock-fan-out");
         var trendyol = NewConnection(tenant, "TRENDYOL", writesEnabled: true);
@@ -165,7 +165,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
 
         await using var db = fixture.CreateContext();
         var service = new InventoryService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), fixture.TimeProvider, new ConfigurationBuilder().Build());
-        var result = await service.AdjustAsync(tenant.Id, Guid.CreateVersion7(), variant.Id, new StockAdjustmentCommand(3m, "Sayım farkı", "count-1"), $"adjust-{Guid.NewGuid():N}", "stock-fan-out", CancellationToken.None);
+        var result = await service.SetOnHandAsync(tenant.Id, Guid.CreateVersion7(), variant.Id, new StockSetCommand(8m, 5m, "Sayım farkı", "count-1"), $"count-{Guid.NewGuid():N}", "stock-fan-out", CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error?.Message);
         var dispatchConnections = await db.IntegrationJobs.AsNoTracking()

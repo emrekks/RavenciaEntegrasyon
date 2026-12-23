@@ -124,10 +124,10 @@ public sealed class StockPricePublishingPolicyTests
         Assert.Equal((5m, 6m), (restock.AvailableBefore, restock.AvailableAfter));
         var count = StockMovementWriter.SetOnHand(db, Item(5m, 0m), 2m, Source());
         Assert.Equal((5m, 2m), (count.AvailableBefore, count.AvailableAfter));
-        // A caller that counts the reserved units again first (a manual adjustment): one more on hand, three newly reserved.
+        // A caller that counts the reserved units again first: one more on hand, three newly reserved.
         var recounted = Item(5m, 0m);
         recounted.Reserved = 3m;
-        var adjusted = StockMovementWriter.Move(db, recounted, 1m, StockMovementRounding.OnHandAndLedger, Source());
+        var adjusted = StockMovementWriter.Move(db, recounted, 1m, StockMovementRounding.OnHand, Source());
         Assert.Equal((5m, 3m), (adjusted.AvailableBefore, adjusted.AvailableAfter));
         var released = StockMovementWriter.ReleaseReserved(Item(5m, 2m), 2m, "release");
         Assert.Equal((3m, 5m), (released.AvailableBefore, released.AvailableAfter));
@@ -194,28 +194,6 @@ public sealed class StockPricePublishingPolicyTests
         Assert.False(ChannelOfferPricePolicy.IsKnownVatInclusion("NET"));
         Assert.True(ChannelOfferPricePolicy.IsKnownRoundingMode("half_up"));
         Assert.False(ChannelOfferPricePolicy.IsKnownRoundingMode("BANKERS"));
-    }
-
-    // K6: the order shortfall stays reserved whatever the connection's (never applied) reservation
-    // policy says; releasing it would raise available stock and oversell on the other marketplaces.
-    [Fact]
-    public void OrderShortfall_IsReservedEvenWhenThePolicyIsDisabledOrMissing()
-    {
-        var disabled = new ConnectionInventoryPolicy
-        {
-            AuthorityMode = InventoryAuthorityPolicy.Central,
-            ReservationMode = "DISABLED",
-            ReserveOnStatuses = "",
-            ReleaseOnStatuses = ""
-        };
-        Assert.False(OrderInventoryReservationPolicy.IsReservationEnabled(disabled, "Created"));
-        Assert.False(OrderInventoryReservationPolicy.IsReservationEnabled(null, "Created"));
-
-        Assert.Equal(2m, OrderInventoryReservationPolicy.ReservedQuantity(2m));
-        Assert.Equal(0m, OrderInventoryReservationPolicy.ReservedQuantity(0m));
-        Assert.Equal(0m, OrderInventoryReservationPolicy.ReservedQuantity(-1m));
-        var at = DateTimeOffset.Parse("2026-10-20T10:00:00Z");
-        Assert.Equal(at.AddDays(14), OrderInventoryReservationPolicy.ExpiresAt(at));
     }
 
     // K7: outbound prices have two decimals and the sent-price marker is taken over them; a price that

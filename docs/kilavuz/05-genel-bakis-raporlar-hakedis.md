@@ -32,12 +32,15 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | Kısım | Kaynak | Yenilenme |
 |---|---|---|
 | Bekleyen Siparişler | **Canlı sorgu** (Siparişler › Bekleyen İşler ve menü rozetiyle aynı) | Sekme ekrandayken: gerçek zamanlı kanal kapalıysa 15 sn'de bir; açıkken sipariş değişince hemen, yedek olarak 2 dk'da bir (`order-navigation-count.ts` › `pendingOrdersQuery`). |
-| Geciken Siparişler, Entegrasyon Durumu'ndaki "Son 24 saatte N istek" sayısı | **Pano özet tablosu** (`dashboard.snapshot`) | Worker 15 sn'de bir bakar; değişiklikten en erken 30 sn sonra, değişiklik olmasa da 5 dk'da bir yeniden kurar; panel 60 sn'de bir okur (`DashboardSnapshotRefresher.cs` › `Tick`; `DashboardSnapshotRefresher.cs` › `DashboardSnapshotRefreshPolicy`) |
+| Geciken Siparişler, Entegrasyon Durumu'ndaki "Son 24 saatte N iş" sayısı | **Pano özet tablosu** (`dashboard.snapshot`) | Worker 15 sn'de bir bakar; değişiklikten en erken 30 sn sonra, değişiklik olmasa da 5 dk'da bir yeniden kurar; panel 60 sn'de bir okur (`DashboardSnapshotRefresher.cs` › `Tick`; `DashboardSnapshotRefresher.cs` › `DashboardSnapshotRefreshPolicy`) |
 | Bekleyen İadeler, Tamamlanamayan ve Karar Bekleyen iş sayıları | Canlı: özet tablodan değil, istek anında sayılır (`DashboardReadService.cs` › `BootstrapAsync`) | 60 sn |
 | Faturalar | Canlı (fatura çalışma alanı özeti) | 60 sn |
 | İptal | Canlı (bugünün iptalleri) | 60 sn |
 | Düşük Stok, Aktif Ürün | Canlı (ürün özeti) | 60 sn |
 | Performans (Satış, Toplam Sipariş, Ortalama Sepet, grafik, Kanallara Göre Ciro) | **Canlı sorgu**, özet tablo değil | 60 sn; diğer hazır dönemler düğmesine basılınca, ya da sayfaya 5 sn dokunulmayınca sırayla okunur (`dashboard-performance.ts` › `whenPageQuiet`) |
+
+Performans sorgusu yanıt vermezse Satış, Toplam Sipariş ve Ortalama Sepet "—" gösterir (0 değil); grafik yerinde
+"Gelir Verisi Okunamadı", Kanallara Göre Ciro yerinde "Kanal Dağılımı Okunamadı" yazar (`DashboardPage.tsx` › `unreadFigures`).
 
 **5.2.2 Operasyon kartları** (üzerine gelince — dokunmatikte "?" ile — mağaza dökümü; bilinmeyen değer "—", asla 0 değil):
 
@@ -75,10 +78,12 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
   Tarih, Para Birimi, Ciro (İadeler Dahil), Sipariş (İadeler Dahil), Ürün Adedi, Paket, İade Tutarı, İade Sipariş.
 
 **5.2.4 Entegrasyon Durumu.** Mağaza başına son 7 günün Sipariş, Ürün, Stok, Fiyat, İade, Fatura akışı (Güncel / Gecikiyor /
-Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N istek · Açıkta kalan: N tamamlanamayan · N karar bekleyen iş".
+Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N iş, Açıkta kalan: N tamamlanamayan, N karar bekleyen iş".
 Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca okunur (geniş masaüstünde açılışta, telefonda
 kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
-`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.
+`use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur. Bağlantı listesi okunamazsa başlıktaki rozet
+"Bağlantılar okunamadı", tablo "Pazar yeri bağlantıları okunamadı." yazar; "Aktif pazar yeri bağlantısı bulunmuyor." yalnız liste
+okunup boş geldiğinde görünür (`IntegrationStatusPanel.tsx` › `matrixUnread`).
 Bir hücrenin son başarısı, mağaza × iş türü başına başarılı işlerin en yeni `CompletedAt`'ıdır (yoksa `CreatedAt`; birleştirilen okuma
 `SYNC_COALESCED` ve sahibin tek tık işleri sayılmaz). Her çift `IX_jobs_succeeded_flow` indeksinden tek okumayla
 bulunur (`DashboardIntegrationMatrix.cs` › `SuccessQuery`).

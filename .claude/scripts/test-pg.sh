@@ -11,9 +11,11 @@
 # otherwise run nothing and still exit 0. A --filter that matches no test fails the same way. PG_KEEP=1 keeps the
 # cluster folder for inspection (it is still stopped), with the run's TRX (per-test times) under results/; its path is
 # printed. Extra loggers after -- work, a trx one too. Works in Git Bash on Windows and in bash 3.2+ on Linux/macOS.
+# As root (a cloud container) the cluster runs as the "postgres" user, because PostgreSQL refuses to run as root; the
+# temporary folder must then be one that user can reach (TMPDIR). The migrations need PostgreSQL 18 (uuidv7()).
 set -Eeuo pipefail
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 filter=""
 classes=()
 extra=()
@@ -49,6 +51,17 @@ top="$(git rev-parse --show-toplevel)"
 tmp_root="${TMPDIR:-${TEMP:-/tmp}}"
 work="$(mktemp -d "$tmp_root/marketplacehub-pg.XXXXXX")"
 data="$work/data"
+# PostgreSQL refuses to run as root: root runs its binaries as the unprivileged "postgres" user, which owns the folder.
+if ! command -v cygpath >/dev/null 2>&1 && [[ "$(id -u)" == 0 ]]; then
+  as_postgres() { runuser -u postgres -- "$@"; }
+  refuse() { echo "test-pg: running as root, and $1" >&2; rm -rf -- "$work"; exit 1; }
+  command -v runuser >/dev/null 2>&1 || refuse "runuser (util-linux) is missing; run it as an ordinary user instead."
+  id -u postgres >/dev/null 2>&1 || refuse "there is no \"postgres\" user to run the cluster as; create it (useradd --system postgres) or run as an ordinary user."
+  chown postgres "$work"
+  as_postgres test -w "$work" || refuse "the postgres user cannot reach $work; set TMPDIR to a folder it can (e.g. /tmp)."
+  as_postgres test -x "$bin/initdb" || refuse "the postgres user cannot run $bin/initdb; set PG_BIN to a folder it can read."
+  pg() { as_postgres "$bin/$1" "${@:2}"; }
+fi
 # A free port: ask the OS for one (node is on every machine that builds the web panel; python3 as a fallback).
 port="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' 2>/dev/null \
   || python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"

@@ -10,27 +10,10 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class MandatorySynchronizationScenariosTests
 {
     [Fact]
-    public void Scenario01_NormalOrder_ReservesImmediately()
-    {
-        Assert.Equal(2m, OrderInventoryReservationPolicy.DesiredQuantity(2m, 0m));
-    }
-
-    [Fact]
     public void Scenario02_SameOrderTenTimes_ProducesStableEventIdentity()
     {
         var occurredAt = DateTimeOffset.Parse("2026-08-26T12:00:00Z");
         Assert.Single(Enumerable.Range(0, 10).Select(_ => PackageIngestionSafety.EventId("package-1", occurredAt)).Distinct());
-    }
-
-    [Fact]
-    public void Scenario05_PartialCancel_ReleasesOnlyCancelledLine()
-    {
-        Assert.Equal(new[] { 1m, 0m, 1m }, new[]
-        {
-            OrderInventoryReservationPolicy.DesiredQuantity(1m, 0m),
-            OrderInventoryReservationPolicy.DesiredQuantity(1m, 1m),
-            OrderInventoryReservationPolicy.DesiredQuantity(1m, 0m)
-        });
     }
 
     [Fact]

@@ -33,20 +33,6 @@ public sealed class StockShortfallNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.NotEqual(itemId, otherItemId);
     }
 
-    [PostgreSqlFact]
-    public async Task Adjust_ClosesTheShortfallNotice()
-    {
-        var (tenantId, variantId, _, lineId) = await SeedAsync("shortfall-adjust");
-        await using var db = fixture.CreateContext();
-        var service = new InventoryService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), fixture.TimeProvider, new ConfigurationBuilder().Build());
-
-        var result = await service.AdjustAsync(tenantId, Guid.CreateVersion7(), variantId, new StockAdjustmentCommand(3m, "Sayım", "shortfall-adjust"), $"shortfall-adjust-{Guid.NewGuid():N}", "shortfall", CancellationToken.None);
-
-        Assert.True(result.Succeeded, result.Error?.Message);
-        await using var read = fixture.CreateContext();
-        Assert.Equal(IssueStatus.Resolved, (await read.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.DedupeKey == StockShortfallNotices.DedupeKey(lineId))).Status);
-    }
-
     // A stock item at 0 whose order line could not take 2 units: the shortfall marker row and its open notice.
     private async Task<(Guid TenantId, Guid VariantId, Guid ItemId, Guid LineId)> SeedAsync(string code, Guid? existingTenantId = null)
     {

@@ -300,8 +300,13 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             var leaseA = Task.Run(() => LeaseAsync("a", clock, onlyJobType: seed.JobType, laneSlots: oneSlot, interceptor: pause));
             await pause.Reached.Task.WaitAsync(Wait);
             var leaseB = Task.Run(() => LeaseAsync("b", clock, onlyJobType: seed.JobType, laneSlots: oneSlot));
-            Assert.NotSame(leaseB, await Task.WhenAny(leaseB, Task.Delay(TimeSpan.FromMilliseconds(500))));
-            pause.Release.TrySetResult();
+            try { await WaitUntilBlockedAsync("b", leaseB); }
+            finally
+            {
+                pause.Release.TrySetResult();
+                // Ended before the clean-up also when the wait failed (WhenAny does not throw).
+                await Task.WhenAny(leaseA);
+            }
             var second = await leaseA.WaitAsync(Wait) ?? throw new InvalidOperationException("A did not lease again.");
             Assert.Null(await leaseB.WaitAsync(Wait));
             Assert.Equal(1, await LeasedCountAsync(seed));
@@ -323,6 +328,21 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         {
             await CleanupAsync(seed);
         }
+    }
+
+    // Returns once a session of the process waits for a lock another session holds; a run that ends first did not wait.
+    private async Task WaitUntilBlockedAsync(string process, Task run)
+    {
+        var name = new NpgsqlConnectionStringBuilder(ConnectionString(process)).ApplicationName;
+        await using var db = fixture.CreateContext();
+        var deadline = DateTime.UtcNow + Wait;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE application_name = {name} AND cardinality(pg_blocking_pids(pid)) > 0").SingleAsync() > 0) return;
+            Assert.False(run.IsCompleted, $"worker {process} ended without waiting for the other's lock");
+            await Task.Delay(20);
+        }
+        throw new TimeoutException($"Worker {process} neither waited for the other's lock nor ended.");
     }
 
     private async Task<int> LeasedCountAsync(Seed seed)
@@ -547,10 +567,19 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         try
         {
             var taken = 0;
-            Task[] Requests(NpgsqlDataSource source, int count, bool background)
+            // What the bucket itself gave and refused, seen where each copy asks PostgreSQL. The buckets do not refill within the
+            // test, so once a copy's first in line is refused, nothing more goes through on that copy: no waiting to see.
+            var limiterA = new RecordingLimiter(new PostgresSharedRateLimiter(sourceA));
+            var limiterB = new RecordingLimiter(new PostgresSharedRateLimiter(sourceB));
+            int Granted() => limiterA.Granted(key) + limiterB.Granted(key);
+            async Task RefusedAsync(string process, RecordingLimiter limiter, string bucketKey)
+            {
+                await Task.WhenAny(limiter.Refused(bucketKey), Task.Delay(Wait));
+                Assert.True(limiter.Refused(bucketKey).IsCompleted, $"worker {process} was never refused by {bucketKey}; the marketplace bucket gave {Granted()} tokens");
+            }
+            Task[] Requests(RecordingLimiter limiter, int count, bool background)
             {
                 var lines = new QuotaLines { Settings = settings };
-                var limiter = new PostgresSharedRateLimiter(source);
                 var pressure = new QuotaPressure();
                 return [.. Enumerable.Range(0, count).Select(_ => Task.Run(async () =>
                 {
@@ -564,25 +593,21 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
                 }))];
             }
 
-            async Task SettleAsync(int expected)
-            {
-                var until = DateTime.UtcNow.AddSeconds(3);
-                while (Volatile.Read(ref taken) < expected && DateTime.UtcNow < until) await Task.Delay(20);
-                await Task.Delay(500);
-            }
-
             // Worker B is idle: worker A's six background requests all find leave in the share (eight of the ten tokens).
-            var byA = Requests(sourceA, 6, background: true);
-            await SettleAsync(6);
-            Assert.Equal(6, Volatile.Read(ref taken));
+            var byA = Requests(limiterA, 6, background: true);
+            await Task.WhenAll(byA).WaitAsync(Wait);
+            Assert.Equal(6, Granted());
             // Both busy: only the share's last two go through, whichever copy asks.
-            byA = [.. byA, .. Requests(sourceA, 4, background: true)];
-            var byB = Requests(sourceB, 4, background: true);
-            await SettleAsync(8);
-            Assert.Equal(8, Volatile.Read(ref taken));
+            var share = QuotaAwareWorkSettings.BackgroundKey(key);
+            byA = [.. byA, .. Requests(limiterA, 4, background: true)];
+            var byB = Requests(limiterB, 4, background: true);
+            await RefusedAsync("a", limiterA, share);
+            await RefusedAsync("b", limiterB, share);
+            Assert.Equal(8, Granted());
             // The two tokens left are the foreground's, on either copy; a third request finds the bucket empty.
-            var foreground = Requests(sourceB, 3, background: false);
-            await SettleAsync(10);
+            var foreground = Requests(limiterB, 3, background: false);
+            await RefusedAsync("b", limiterB, key);
+            Assert.Equal(10, Granted());
             giveUp.Cancel();
             await Task.WhenAll(byA.Concat(byB).Concat(foreground)).WaitAsync(Wait);
 
@@ -594,6 +619,26 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             await using var db = fixture.CreateContext();
             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.rate_limit_buckets WHERE \"Key\" IN ({key}, {QuotaAwareWorkSettings.BackgroundKey(key)})");
         }
+    }
+
+    // The shared limiter, with its answers per bucket: how many tokens it gave, and a task that ends at the first refusal.
+    private sealed class RecordingLimiter(ISharedRateLimiter inner) : ISharedRateLimiter
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> granted = new(StringComparer.Ordinal);
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource> refused = new(StringComparer.Ordinal);
+
+        public int Granted(string key) => granted.GetValueOrDefault(key);
+        public Task Refused(string key) => RefusalOf(key).Task;
+
+        public async ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            var wait = await inner.TryTakeAsync(key, capacity, tokensPerSecond, cancellationToken);
+            if (wait <= TimeSpan.Zero) granted.AddOrUpdate(key, 1, (_, count) => count + 1);
+            else RefusalOf(key).TrySetResult();
+            return wait;
+        }
+
+        private TaskCompletionSource RefusalOf(string key) => refused.GetOrAdd(key, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
     private async Task<List<IntegrationJob>> JobsAsync(IReadOnlyCollection<Guid> ids)

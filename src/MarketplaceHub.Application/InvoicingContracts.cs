@@ -448,8 +448,8 @@ public interface IHepsiburadaInvoiceStatusPort
 public sealed record RemoteCancelledOrderLine(string OrderNumber, string? LineItemId, DateTimeOffset? CancelledAt);
 
 // AcknowledgeNoInvoiceDue: the owner confirmed "Yine de Kes" on the warning "Bu Sipariş İçin Fatura Gerekmiyor"
-// (InvoiceNoInvoiceDuePolicy). Without it an order whose every unit was returned is refused (INVOICE_ORDER_FULLY_RETURNED);
-// a fully cancelled order is refused either way (INVOICE_ORDER_FULLY_CANCELLED).
+// (InvoiceNoInvoiceDuePolicy). Without it an order whose every unit was returned (INVOICE_ORDER_FULLY_RETURNED)
+// or cancelled (INVOICE_ORDER_FULLY_CANCELLED) is refused; with it the whole original sale is invoiced.
 public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false, bool AcknowledgeNoInvoiceDue = false);
 public sealed record InvoiceWorkspacePreviewRequest(IReadOnlyList<InvoiceWorkspacePreviewTarget> Items, bool IncludeInternetSalesInfo = false);
 public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false);

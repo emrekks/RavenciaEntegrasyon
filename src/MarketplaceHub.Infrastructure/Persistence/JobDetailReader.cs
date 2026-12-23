@@ -437,6 +437,23 @@ internal sealed class JobDetailReader(AppDbContext db)
         return ProductImportFailureReasonPolicy.Build(issues);
     }
 
+    // How each marketplace's order history read splits its period: the window its reader walks (OrderReadService); Shopify
+    // pages through one query.
+    private static readonly Dictionary<string, string> OrderScanWindows = new(StringComparer.Ordinal)
+    {
+        [PlatformCodes.Trendyol] = DayWindows(OrderReadService.OrderStreamWindowSpan),
+        [PlatformCodes.N11] = DayWindows(N11OrderHistoryPolicy.MaxWindow),
+        [PlatformCodes.Pazarama] = DayWindows(PazaramaOrderHistoryPolicy.MaxWindow),
+        [PlatformCodes.PttAvm] = DayWindows(PttAvmOrderHistoryPolicy.MaxWindow),
+        [PlatformCodes.Hepsiburada] = "24 saatlik dönemler",
+        [PlatformCodes.Shopify] = "Dönemlere bölünmeden"
+    };
+
+    private static string DayWindows(TimeSpan window) => $"En çok {window.Days} günlük dönemler";
+
+    // An order read's type starts with its marketplace's code; one that names none of them says no window.
+    private static string? OrderScanWindow(string jobType) => OrderScanWindows.GetValueOrDefault(jobType.Split('_')[0]);
+
     private async Task<JobScanView> ScanAsync(IntegrationJob job, CancellationToken cancellationToken)
     {
         var type = job.JobType.ToUpperInvariant();
@@ -473,7 +490,7 @@ internal sealed class JobDetailReader(AppDbContext db)
                 mode = "FULL";
                 label = "Tam sipariş taraması";
                 detail = "Erişilebilen sipariş geçmişi baştan taranır ve yerel kayıtlarla uzlaştırılır.";
-                window = "Trendyol Stream sınırı nedeniyle 14 günlük güvenli pencereler";
+                window = OrderScanWindow(type);
             }
             else
             {
@@ -488,7 +505,7 @@ internal sealed class JobDetailReader(AppDbContext db)
             mode = "FULL";
             label = "Tam sipariş taraması";
             detail = "Sipariş geçmişindeki erişilebilir pencereler sırayla taranarak eksik yerel kayıtlar tamamlanır.";
-            window = "14 günlük güvenli pencereler";
+            window = OrderScanWindow(type);
         }
         else if (type.Contains("ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal))
         {

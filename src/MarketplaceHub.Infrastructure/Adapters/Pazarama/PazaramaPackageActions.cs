@@ -115,21 +115,21 @@ public sealed partial class PazaramaHttpClient
             orderNumber
         }));
         if (!listed.IsSuccess) return AdapterResult<PackageActionResult>.Failure(listed.Error!, listed.RateLimit);
-        IReadOnlyList<string> refundIds;
+        (IReadOnlyList<string> Waiting, string NoneWaitingText) requests;
         using (var document = listed.Value!)
         {
-            try { refundIds = PazaramaPackageActionMapper.WaitingCancelRequests(document.RootElement, orderNumber); }
+            try { requests = PazaramaPackageActionMapper.CancelRequests(document.RootElement, orderNumber); }
             catch (JsonException)
             {
                 return Failure<PackageActionResult>(AdapterErrorClass.ContractViolation, "PAZARAMA_CANCEL_CONTRACT_INVALID", "Pazarama iptal talebi yanıtı beklenen yapıda değil.", HttpStatusCode.BadGateway);
             }
         }
-        if (refundIds.Count == 0)
-            return Failure<PackageActionResult>(AdapterErrorClass.Validation, "PAZARAMA_NO_WAITING_CANCEL_REQUEST", "Bu sipariş için karar bekleyen bir iptal talebi bulunamadı.", HttpStatusCode.UnprocessableEntity);
+        if (requests.Waiting.Count == 0)
+            return Failure<PackageActionResult>(AdapterErrorClass.Validation, "PAZARAMA_NO_WAITING_CANCEL_REQUEST", requests.NoneWaitingText, HttpStatusCode.UnprocessableEntity);
 
         RateLimitMetadata? last = listed.RateLimit;
         var done = 0;
-        foreach (var refundId in refundIds)
+        foreach (var refundId in requests.Waiting)
         {
             var result = await SendAsync(account, HttpMethod.Put, CancelDecision, cancellationToken, Json(new { refundId, status = decision }));
             last = result.RateLimit ?? last;
@@ -276,6 +276,21 @@ public static class PazaramaPackageActionMapper
         }
         return ids;
     }
+
+    // The order's waiting requests, and what to say when there is none.
+    public static (IReadOnlyList<string> Waiting, string NoneWaitingText) CancelRequests(JsonElement root, long orderNumber) =>
+        (WaitingCancelRequests(root, orderNumber), HasDecidedCancelRequest(root, orderNumber)
+            ? "Bu siparişin iptal talebi artık karar beklemiyor; daha önce gönderilen karar uygulanmış olabilir. Bu kez karar gönderilmedi; talebin sonucunu Pazarama satıcı panelinden kontrol edin."
+            : "Bu sipariş için karar bekleyen bir iptal talebi bulunamadı.");
+
+    // The order's list holds a request that is past waiting (a refundStatus other than 1). A decision whose answer was lost
+    // may be the one that settled it, so "no request found" would mislead. A request without a status says nothing.
+    public static bool HasDecidedCancelRequest(JsonElement root, long orderNumber) =>
+        root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+        && data.TryGetProperty("refundList", out var list) && list.ValueKind == JsonValueKind.Array
+        && list.EnumerateArray().Any(row => row.ValueKind == JsonValueKind.Object
+            && row.TryGetProperty("orderNumber", out var number) && number.ValueKind == JsonValueKind.Number && number.TryGetInt64(out var id) && id == orderNumber
+            && row.TryGetProperty("refundStatus", out var status) && status.ValueKind == JsonValueKind.Number && status.TryGetInt32(out var state) && state > 1);
 
     private static string? Guid(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) && System.Guid.TryParse(text, out var id) ? id.ToString() : null;

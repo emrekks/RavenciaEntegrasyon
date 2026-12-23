@@ -10,7 +10,7 @@ public sealed class ExternalEffectReconcilePolicyTests
     [InlineData(EffectVerdict.NotApplied, 180, 0, 0, ExternalEffectOutcome.NotApplied)]
     [InlineData(EffectVerdict.Unknown, 600, 20, 600, ExternalEffectOutcome.Wait)]
     [InlineData(EffectVerdict.Unknown, 1800, 60, 1800, ExternalEffectOutcome.Unresolved)]
-    // The first unclear read after a night's stop: old, but barely verified.
+    // Old, but read too few times: a single unclear read, then enough counted time with one read short of the minimum.
     [InlineData(EffectVerdict.Unknown, 36_000, 1, 0, ExternalEffectOutcome.Wait)]
     [InlineData(EffectVerdict.Unknown, 36_000, 4, 2400, ExternalEffectOutcome.Wait)]
     // Reads that always came more than five minutes apart: closed a day after the action, not never.
@@ -26,7 +26,7 @@ public sealed class ExternalEffectReconcilePolicyTests
 
         Assert.Equal((1, 0), ExternalEffectReconcilePolicy.RecordUnclearCheck(0, 0, null, now));
         Assert.Equal((2, 30), ExternalEffectReconcilePolicy.RecordUnclearCheck(1, 0, now.AddSeconds(-30), now));
-        // The worker was stopped overnight between the two reads.
+        // Eight hours between the two reads: the worker was not running, so the pause is not counted.
         Assert.Equal((3, 30), ExternalEffectReconcilePolicy.RecordUnclearCheck(2, 30, now.AddHours(-8), now));
     }
 }

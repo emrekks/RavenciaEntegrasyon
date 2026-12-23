@@ -169,14 +169,21 @@ internal static class ReplayStreams
 
     // Six and a half hours of twenty stores with a worker restart every three hours (45 restarts a week on live), each with work
     // running and queued.
-    public static ReplayStream Restarts(int seed)
+    public static ReplayStream Restarts(int seed) =>
+        WithRestarts(seed, "Her 3 Saatte Yeniden Başlatma", 6.5, [TimeSpan.FromHours(3), TimeSpan.FromHours(6)]);
+
+    // The same stores for an hour, restarted twice.
+    public static ReplayStream TwoRestartsInAnHour(int seed) =>
+        WithRestarts(seed, "Bir Saatte İki Yeniden Başlatma", 1, [TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(40)]);
+
+    private static ReplayStream WithRestarts(int seed, string name, double hours, IReadOnlyList<TimeSpan> restarts)
     {
         var builder = new Builder(seed);
-        Steady(builder, 20, TimeSpan.FromHours(6.5), tenants: 4, writes: true);
-        for (var hour = 0.5; hour < 6.5; hour += 1)
+        Steady(builder, 20, TimeSpan.FromHours(hours), tenants: 4, writes: true);
+        for (var hour = 0.5; hour < hours; hour += 1)
             for (var store = 0; store < 20; store += 4)
                 builder.Add(TimeSpan.FromHours(hour) + TimeSpan.FromSeconds(store), MarketplaceJobTypes.OrderReconciliation, 4, $"t{store % 4}", $"c{store}", Platforms[store % Platforms.Length].Platform, builder.Seconds(5, 40));
-        return new ReplayStream("Her 3 Saatte Yeniden Başlatma", builder.Jobs) { Restarts = [TimeSpan.FromHours(3), TimeSpan.FromHours(6)] };
+        return new ReplayStream(name, builder.Jobs) { Restarts = restarts };
     }
 
     // A marketplace outage (PttAVM, 27 Nov): for twenty minutes every request of two PttAVM stores fails at once; the reads
@@ -308,6 +315,23 @@ internal static class ReplayStreams
                 builder.Add(TimeSpan.FromMinutes(5 + (burst * 8)) + TimeSpan.FromMilliseconds(store + 20), MarketplaceJobTypes.ProductUpdate, 2, $"t{store % 2}", $"c{store}", Platforms[store % 6].Platform, builder.Seconds(2, 6));
             }
         return new ReplayStream("Pazaryerine Yazma Dalgası", builder.Jobs);
+    }
+
+    // Thirty long jobs in each of nine lanes at once, each of a store and tenant of its own (no lock group, cap or bulkhead holds
+    // any of them): only the slots limit what runs.
+    public static ReplayStream EveryLaneFull()
+    {
+        var builder = new Builder(Seeds[0]);
+        (string JobType, int Priority)[] lanes =
+        [
+            (MarketplaceJobTypes.ShipmentAction, -3), (InvoicingJobTypes.InvoiceSubmit, -2), (MarketplaceJobTypes.WebhookIngest, 0),
+            (MarketplaceJobTypes.PriceInventorySync, 1), (MarketplaceJobTypes.OrderSync, 0), (MarketplaceJobTypes.OrderStatusSync, 0),
+            (MarketplaceJobTypes.ReturnSync, 2), (MarketplaceJobTypes.ProductSync, 5), (MarketplaceJobTypes.OrderReconciliation, 4)
+        ];
+        foreach (var (jobType, priority) in lanes)
+            for (var store = 0; store < 30; store++)
+                builder.Add(TimeSpan.FromSeconds(1), jobType, priority, $"t-{jobType}-{store}", $"c-{jobType}-{store}", "TRENDYOL", TimeSpan.FromMinutes(5));
+        return new ReplayStream("Her Şerit Dolu", builder.Jobs);
     }
 
     // Nothing to do: how often each model reads the queue while idle.

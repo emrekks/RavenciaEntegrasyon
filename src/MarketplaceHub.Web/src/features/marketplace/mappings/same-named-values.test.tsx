@@ -6,7 +6,7 @@ import { cleanup, render, waitFor, settleWhileBusy } from '../../../test/render'
 // 22 Dec 2026 (live, N11 Kadın Gömlek › Kol Tipi): the marketplace lists "Uzun Kol" (4258418) and "Uzun kol" (8855331). Both
 // buttons left the panel's "Uzun Kol" open, and the two looked alike in the list.
 type ValueMapping = { id: string; localId: string; externalId: string; version: number; snapshotId: string; status: string; scopeExternalId: string; connectionId: string }
-const state = vi.hoisted(() => ({ valueMappings: [] as ValueMapping[], elsewhere: [] as string[], usageReads: 0, writes: [] as string[] }))
+const state = vi.hoisted(() => ({ valueMappings: [] as ValueMapping[], elsewhere: [] as string[], usageReads: 0, writes: [] as string[], conflictsFail: false }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -38,6 +38,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/mappings/attribute-values')) return state.valueMappings.map(item => ({ ...item }))
     if (path.startsWith('/mappings/attributes')) return [{ id: 'am', connectionId: 'n11', localId: 'kol', externalId: '6791', scopeExternalId: '1209211', status: 'VERIFIED', snapshotId: 'attrs', version: 1 }]
     if (path.startsWith('/mappings/attribute-name-hints')) return {}
+    if (path.startsWith('/mappings/conflicts') && state.conflictsFail) throw new Error('okunamadı')
     if (path.startsWith('/mappings/conflicts')) return { sameCategory: [], crossCategory: [] }
     if (path.includes('/attribute-defaults')) return []
     return null
@@ -54,7 +55,7 @@ import { ProductCategoryFieldsDialog } from './MappingPages'
 Element.prototype.scrollIntoView ??= () => undefined // jsdom has none
 
 let client: QueryClient
-beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); state.valueMappings = []; state.elsewhere = []; state.usageReads = 0; state.writes = [] })
+beforeEach(() => { client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); state.valueMappings = []; state.elsewhere = []; state.usageReads = 0; state.writes = []; state.conflictsFail = false })
 afterEach(cleanup)
 
 const settle = async () => { await settleWhileBusy(client, 6, 5) }
@@ -115,5 +116,17 @@ describe('marketplace values listed twice under one name', () => {
     state.writes = []
     await click(button('Tüm Değerleri Eşle'))
     expect(state.writes.filter(write => write.startsWith('v-uzun'))).toEqual([])
+  })
+})
+
+describe('the header count of mappings to review', () => {
+  it('is a dash, and the window says so, when the list could not be read', async () => {
+    state.conflictsFail = true
+    await openKolTipi()
+    const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.startsWith('Gözden Geçirilecek'))!
+    expect(review.querySelector('.cm-count')?.textContent).toBe('—')
+    await click(review)
+    expect(document.body.textContent).toContain('Eşlemeler Okunamadı')
+    expect(document.body.textContent).not.toContain('Gözden geçirilecek eşleme yok.')
   })
 })

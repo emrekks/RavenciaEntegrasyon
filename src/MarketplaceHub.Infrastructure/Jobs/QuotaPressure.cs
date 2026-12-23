@@ -5,7 +5,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 
 // Worker lanes step 1 (19 Nov 2026), quota-aware leasing. A job waiting for a marketplace quota token used to wait inside its
 // worker slot (SharedRateLimits.WaitAsync), so a full quota of one marketplace kept other marketplaces' jobs of the same lane
-// queued behind it. This registry knows, in the worker process, which quota buckets are full right now and which jobs use
+// queued behind it. This registry knows, in each worker process, which quota buckets are full right now and which jobs use
 // them:
 //   - a bucket is full while a request has been waiting for its token for at least the saturation time (a short wait is the
 //     ordinary spacing between requests, not a full quota);
@@ -17,7 +17,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //     and the held jobs are leased without delay (a job past the maximum hold is taken at its lane's next poll);
 //   - at most MaximumLearnedPairs pairs are kept; past it the least recently learned tenth is dropped (PairsTrimmed).
 // The running job that found the quota full keeps its slot and its place (nothing is cut off mid-run), the quota itself is
-// still counted only by the shared limiter, so no request goes out faster than before. Process-wide (one worker process);
+// still counted only by the shared limiter, so no request goes out faster than before. Process-wide (each worker copy has its own);
 // the API's instant actions take tokens too but never register here, so they are never held. With more than one worker copy
 // the full buckets are shared (second worker G3, QuotaFullBuckets and SharedBucket below): a bucket one copy finds full holds
 // the other copy's background jobs of it too, until the finding copy's last waiter ends or its record runs out.

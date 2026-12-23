@@ -114,4 +114,12 @@ public sealed class BulkProductFieldsTests
         Assert.Null(BulkProductFields.Known(null));
         Assert.False(new BulkProductFieldCommand([Guid.NewGuid()], "desi", "1").Overwrite);
     }
+
+    // L31-8: a value above the limit is refused with the limit, not with "0 veya daha büyük".
+    [Fact]
+    public void SafetyStockAboveTheLimit_IsRefusedWithTheLimit()
+    {
+        Assert.Null(BulkProductFields.Parse("safetyStock", "100000").Error);
+        Assert.Equal("Güvenlik stoğu 0-100.000 arasında tam sayı olmalıdır.", BulkProductFields.Parse("safetyStock", "100001").Error);
+    }
 }

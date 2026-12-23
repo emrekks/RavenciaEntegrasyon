@@ -52,23 +52,6 @@ public sealed class InventorySerializableRetryPostgreSqlTests(PostgreSqlTenantIs
     }
 
     [PostgreSqlFact]
-    public async Task Adjust_WhenAConcurrentWorkerWriteAbortsTheFirstAttempt_IsRetriedAndSaved()
-    {
-        var (tenant, variant, item) = await SeedAsync("k6-adjust-retry", 5m);
-        var collide = new ConcurrentStockWrite(item.Id, times: 1);
-        await using var db = CreateContext(collide);
-        var service = NewService(db);
-
-        var result = await service.AdjustAsync(tenant.Id, Guid.CreateVersion7(), variant.Id, new StockAdjustmentCommand(-2m, "Sayım", "k6-adjust"), $"k6-adjust-{Guid.NewGuid():N}", "k6", CancellationToken.None);
-
-        Assert.True(result.Succeeded, result.Error?.Message);
-        Assert.Equal(1, collide.Fired);
-        await using var read = fixture.CreateContext();
-        Assert.Equal(3m, (await read.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == item.Id)).OnHand);
-        Assert.Single(await read.StockLedgerEntries.AsNoTracking().Where(x => x.InventoryItemId == item.Id).ToListAsync());
-    }
-
-    [PostgreSqlFact]
     public async Task SetOnHand_WhenEveryAttemptCollides_AnswersStockChangedAndWritesNothing()
     {
         var (tenant, variant, item) = await SeedAsync("k6-set-exhausted", 5m);

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null, unreadableReset: null as string | null }))
 
 const offsiteView = vi.hoisted(() => ({
   enabled: true, ageRecipient: 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p', folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 12,
@@ -80,6 +80,11 @@ vi.mock('../../shared/api', async importOriginal => {
     ], nextCursor: null, hasMore: false }
     const fullReset = path.match(/^\/connections\/([^/]+)\/full-reset$/)
     if (fullReset) {
+      // The reset starts and keeps running, and the read that follows it fails.
+      if (fullReset[1] === apiState.unreadableReset && apiState.calls.some(call => call.method === 'POST' && call.path === path)) {
+        if (method === 'GET') throw new actual.ApiRequestError('Sunucuya ulaşılamadı.', 503, 'UNAVAILABLE')
+        return { items: [], keptProducts: 0, job: { jobId: 'job-' + fullReset[1], status: 'PENDING', progressLabel: null, progressPercent: null, createdAt: '2026-11-12T10:00:00Z' } }
+      }
       const counts = fullReset[1] === 'c-ty' ? [{ scope: 'ORDERS', count: 100 }, { scope: 'PRODUCT_LINKS', count: 50 }, { scope: 'FINANCE', count: 20 }] : [{ scope: 'ORDERS', count: 7 }]
       return { items: counts, keptProducts: 0, job: method === 'POST' ? { jobId: 'job-' + fullReset[1], status: 'SUCCEEDED', progressLabel: null, progressPercent: 100, createdAt: '2026-11-12T10:00:00Z' } : null }
     }
@@ -144,6 +149,7 @@ beforeEach(() => {
   apiState.resetForbidden = false
   apiState.resetRunning = false
   apiState.refuseCodeOnce = null
+  apiState.unreadableReset = null
   apiState.aiVersion = 1
   localStorage.clear()
   container = document.createElement('div')
@@ -753,5 +759,33 @@ describe('the key file of the Google Drive setup', () => {
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('Dosya kaydedilemedi.')
       expect(document.querySelector('#ss-offsite-confirm')).toBeNull()
     } finally { Object.assign(offsiteView, saved) }
+  })
+})
+
+describe('SystemSettingsPage › marketplace reset texts', () => {
+  it('says what a marketplace reset removes, and warns of a second invoice once one is chosen', async () => {
+    await renderPage('/settings?tab=database')
+    await settle()
+    const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
+    expect(group.querySelector('header p')?.textContent).toBe('Tam Sıfırlama bağlantının şu kayıtlarını siler: siparişler, iadeler, faturalar, müşteri soruları, yalnız bu bağlantıdan çekilen ve başka mağazada kullanılmayan ürünler (stok kayıtları ve görselleriyle), ürün bağları, finans kayıtları, kategori ve marka listeleri, eşleştirmeler (eşleme şablonları ve varsayılan özellik değerleri dahil), komisyon tarifeleri, promosyon ve reklam dosyaları, İşlem Takibi’ndeki iş geçmişi, bu bağlantının sorun kayıtları, fiyat-stok gönderim kayıtları, Stok ve Fiyat Kontrolü turları, pazaryeri karşılaştırmaları. Kimlik bilgileri ve bağlantı ayarları korunur.')
+    expect(group.querySelector('.ss-dr-opt small')?.textContent).toBe('Yukarıda sayılan bütün kayıtları silinir; kimlik bilgileri ve bağlantı ayarları korunur.')
+    expect(container.textContent).not.toContain('ikinci fatura kesmeyin')
+    click(group.querySelector<HTMLInputElement>('.ss-dr-opt input')!)
+    expect(container.querySelector('.ss-dr-note [role="alert"]')?.textContent).toContain('Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.')
+  })
+
+  it('says a reset whose state could not be read may still be running, not that it was not reset', async () => {
+    apiState.unreadableReset = 'c-ty'
+    await renderPage('/settings?tab=database')
+    await settle()
+    const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
+    click(group.querySelector<HTMLInputElement>('.ss-dr-opt input')!)
+    input(container.querySelector<HTMLInputElement>('#settings-reset-password')!, 'Owner-Password#1')
+    input(container.querySelector<HTMLInputElement>('#settings-reset-confirm')!, 'Verileri sil')
+    click(container.querySelector<HTMLButtonElement>('.ss-dr-go')!)
+    await vi.waitFor(() => expect(group.querySelector('.ss-dr-prog')?.textContent).toContain('silme arka planda sürüyor olabilir'), { timeout: 4000 })
+    await settle()
+    expect(container.textContent).toMatch(/Trendyol [Ss]ıfırlamasının [Dd]urumu [Oo]kunamadı/u)
+    expect(container.textContent).not.toMatch(/[Ss]ıfırlanmadı/u)
   })
 })

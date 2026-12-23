@@ -28,6 +28,8 @@ npm run dev
 PostgreSQL'e dayanan testler `MARKETPLACEHUB_TEST_CONNECTION` ortam değişkeni (yerel, tek kullanımlık bir test veritabanının
 bağlantı dizisi) verilmediğinde atlanır. Yerelde `bash .claude/scripts/test-pg.sh <Sınıf> [...]` (ya da `--filter "<ifade>"`)
 kurulu PostgreSQL ikilileriyle boş bir 127.0.0.1 portunda geçici bir küme açar, o sınıfların testlerini koşar ve kümeyi siler.
+Linux'ta root olarak koşunca küme `postgres` kullanıcısıyla çalışır; geçici klasörü (`TMPDIR`) o kullanıcı da görebilmelidir.
+Göçler PostgreSQL 18 ister (`uuidv7()`); ikilileri başka yerdeyse `PG_BIN` ile gösterilir.
 
 ## Kontroller
 

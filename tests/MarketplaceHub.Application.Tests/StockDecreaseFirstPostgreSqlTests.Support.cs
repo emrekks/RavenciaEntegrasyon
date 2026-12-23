@@ -209,13 +209,6 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
     private static InventoryService Inventory(AppDbContext db) => new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), TimeProvider.System, WritesOn());
 
-    private async Task AdjustAsync(Store store, decimal delta)
-    {
-        await using var db = database.CreateContext();
-        var result = await Inventory(db).AdjustAsync(store.Tenant.Id, Actor, store.Variant.Id, new StockAdjustmentCommand(delta, "Sayım farkı", $"adjust-{Guid.NewGuid():N}"), $"key-{Guid.NewGuid():N}", "test", CancellationToken.None);
-        Assert.True(result.Succeeded, result.Error?.Message);
-    }
-
     private async Task CountAsync(Store store, decimal onHand)
     {
         await using var db = database.CreateContext();

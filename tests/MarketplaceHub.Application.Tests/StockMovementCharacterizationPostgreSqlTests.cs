@@ -17,36 +17,6 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
 {
     private static readonly Guid Actor = Guid.Parse("0196f000-0000-7000-8000-000000000001");
 
-    // Manual adjustment: the new on-hand and the ledger delta are both rounded to 4 places (to even), the open shortfall
-    // notice of the item closes, and the same key again changes nothing.
-    [PostgreSqlFact]
-    public async Task ManualAdjust_RoundsOnHandAndLedgerToEven_ClosesTheShortfallNotice_AndARepeatedKeyChangesNothing()
-    {
-        var seed = await SeedAsync("sm-adjust");
-        try
-        {
-            var key = $"sm-adjust-{Guid.NewGuid():N}";
-            for (var attempt = 0; attempt < 2; attempt++)
-            {
-                await using var db = fixture.CreateContext();
-                var result = await Inventory(db).AdjustAsync(seed.TenantId, Actor, seed.VariantId, new StockAdjustmentCommand(1.00005m, " Sayım ", " ev-1 "), key, "corr-adjust", CancellationToken.None);
-                Assert.True(result.Succeeded, result.Error?.Message);
-                Assert.Equal(6m, result.Value!.OnHand);
-            }
-            await using var verify = fixture.CreateContext();
-            var item = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId);
-            Assert.Equal((6.0000m, 0m, 6.0000m, 2L, 2L), (item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.Version));
-            var row = Assert.Single(await MovementsAsync(verify, seed));
-            Assert.Equal(("MANUAL_ADJUSTMENT", 1.0000m, "MANUAL", "Sayım", "ev-1", key, (Guid?)Actor, "corr-adjust"),
-                (row.MovementType, row.QuantityDelta, row.SourceType, row.SourceId, row.SourceEventId, row.IdempotencyKey, row.ActorUserId, row.CorrelationId));
-            Assert.Equal(IssueStatus.Resolved, (await ShortfallIssueAsync(verify, seed)).Status);
-        }
-        finally
-        {
-            await CleanupAsync(seed.TenantId);
-        }
-    }
-
     // Stock count set by hand: the ledger takes the difference, the reserved units are recounted from the active
     // reservations, the shortfall notice closes, and the same key again changes nothing.
     [PostgreSqlFact]
@@ -282,8 +252,6 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
                 var set = await Inventory(db).SetOnHandAsync(seed.TenantId, Actor, seed.VariantId, new StockSetCommand(10m, 6m, "Sayım", "ev-reuse"), key, "corr", CancellationToken.None);
                 Assert.Equal("IDEMPOTENCY_KEY_REUSED", set.Error?.Code);
                 Assert.Equal(409, set.Error!.Status);
-                var adjust = await Inventory(db).AdjustAsync(seed.TenantId, Actor, seed.VariantId, new StockAdjustmentCommand(4m, "Sayım", "ev-reuse"), key, "corr", CancellationToken.None);
-                Assert.Equal("IDEMPOTENCY_KEY_REUSED", adjust.Error?.Code);
             }
             await using var verify = fixture.CreateContext();
             Assert.Equal(6m, (await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId)).OnHand);

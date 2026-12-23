@@ -10,7 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 // What AddMarketplaceInfrastructure registers: every service descriptor's service type (and key), lifetime and how it is made
 // (implementation type, instance type with its option name, or factory), for the default settings and for the switches that
 // change the list (tenant filter shadow off, shared circuits on). A restructuring of the method keeps every line; a deliberate
-// change updates the snapshot file (set MARKETPLACEHUB_UPDATE_SERVICE_SNAPSHOT=1 and run this test once).
+// change updates the snapshot file (set MARKETPLACEHUB_UPDATE_SERVICE_SNAPSHOT=1 and run this test once; refused on CI).
 // The lines carry no position: they are sorted by service type, so a new registration adds one line and two branches that each
 // add a service merge without renumbering each other. The only order DI acts on is kept: the registrations of one service type
 // (and key) stay in registration order, since the last one wins a single resolution and IEnumerable<T> (hosted services,
@@ -34,6 +34,9 @@ public sealed class ServiceRegistrationSnapshotTests
         var path = Path.Combine(TestRepository.TestProject(), SnapshotFile);
         if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_SERVICE_SNAPSHOT") == "1")
         {
+            // As for the goldens (GoldenUpdatePolicy): nobody reads a file rewritten on CI, and writing compares nothing.
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase),
+                $"{SnapshotFile} is not rewritten on CI (CI=true): write it locally, read the diff, commit it.");
             File.WriteAllLines(path, actual);
             return;
         }

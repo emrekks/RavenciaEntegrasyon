@@ -109,6 +109,20 @@ describe('commission tariff rows for READONLY', () => {
     expect(container.querySelectorAll('thead th button.commission-sort')).toHaveLength(6)
   })
 
+  it('says a typed price was not read as a price, not that it is in no band', async () => {
+    await show('OPERATIONS', false)
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="Tek Ürün için kendi fiyatın"]')!
+    const type = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const said = () => field.closest('.commission-own')!.querySelector('small')?.textContent
+    type('1.25')
+    expect(said()).toBe('Geçerli bir fiyat değil; 1.250,50 gibi yazın')
+    type('500')
+    expect(said()).toContain('3. fiyat aralığı')
+  })
+
   it('still shows the product cost on a phone card to a working role', async () => {
     await show('ACCOUNTING', true)
     expect(container.querySelector('.commission-card .technical-text')?.textContent).toBe('B1, Maliyet 154,00 ₺')

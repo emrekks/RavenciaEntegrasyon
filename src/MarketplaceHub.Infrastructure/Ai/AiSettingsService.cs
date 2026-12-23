@@ -24,7 +24,7 @@ public sealed record AiSettingsSaveResult(AiSettingsView? Settings, string? Erro
 public sealed record AiCredentials(string ApiKey, string DefaultModel, IReadOnlyDictionary<string, AiUploadedSkillView> Skills);
 
 // Ayarlar › Yapay Zekâ, stored per tenant in tenant_settings under "ai": the Claude API key (encrypted with Data
-// Protection, bound to the tenant, like the alert e-mail password), the default model, and the skills uploaded with
+// Protection and bound to the tenant; the alert e-mail password is encrypted but not bound), the default model, and the skills uploaded with
 // "Beceriyi Yükle". Shared by every AI feature; only the owner and administrators reach it (RoleAuthorizationMiddleware).
 public sealed class AiSettingsService(AppDbContext db, IDataProtectionProvider dataProtection, TimeProvider timeProvider)
 {

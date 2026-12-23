@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { backgroundPollHeaders, hubApi, hubPoll } from '../../shared/api'
@@ -157,7 +157,7 @@ function KpiCell({ icon: cardIcon, label, hint, tip, value: readValue, noSource,
   const value = noSource ? '—' : readValue
   return <div className={`rr-kc${on ? ' rr-on' : ''}${onPick ? ' rr-pick' : ''}${loading ? ' rr-kc-wait' : ''}`} title={tip} role={onPick ? 'tab' : undefined} aria-selected={onPick ? Boolean(on) : undefined} tabIndex={onPick ? 0 : undefined} onClick={onPick} onKeyDown={event => { if (onPick && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onPick() } }}>
     <CardBackgroundIcon name={cardIcon} />
-    <small>{label}{hint && <span className="rr-kc-hint">, {hint}</span>}</small><strong className={value === '—' ? 'rr-num rr-op-empty' : 'rr-num'}>{loading ? <span className="rr-kc-skel" role="status" aria-label="Yükleniyor" /> : <>{value}{unit && <span className="rr-op-x">{unit}</span>}</>}</strong>
+    <small>{label}{hint && <span className="rr-kc-hint">, {hint}</span>}</small><strong className={value === '—' ? 'rr-num rr-op-empty' : 'rr-num'}>{loading ? <span className="rr-kc-skel" role="status" aria-label="Yükleniyor" /> : <>{value}{unit && value !== '—' && <span className="rr-op-x">{unit}</span>}</>}</strong>
     {noPrevious ? <span className="rr-trend"><ChangePill change={null} noData /></span>
       : delta ? <span className="rr-trend"><ChangePill change={trendChange(delta)} title="Önceki döneme göre" /></span>
       : note !== undefined ? <span className="rr-trend"><em>{note}</em></span> : <span className="rr-trend"><ChangePill change={null} /><em>önceki dönem</em></span>}
@@ -166,16 +166,14 @@ function KpiCell({ icon: cardIcon, label, hint, tip, value: readValue, noSource,
   </div>
 }
 
+// What a cell shows while its figures are not read: no average, no range, no change against the previous period.
+const unreadFigures = { value: '—', delta: null, note: '—', avg: '—', min: '—', max: '—' }
+
 function dailyStats(values: number[], format: (value: number) => string, average: number) {
   if (!values.length) return { avg: format(0), min: format(0), max: format(0), position: 0.5 }
   const low = Math.min(...values), high = Math.max(...values), today = values[values.length - 1]
   return { avg: format(average), min: format(low), max: format(high), position: high > low ? (today - low) / (high - low) : 0.5 }
 }
-
-
-// The products page's low stock window, loaded only when the card is opened.
-// A product picture opens enlarged over the page, as on Ürünler (it opened in a new tab).
-const ImageLightboxModal = lazy(() => import('../catalog/shared').then(module => ({ default: module.ImageLightboxModal })))
 
 export function DashboardPage() {
   // Periods are Istanbul calendar days, whatever the browser's clock says.
@@ -185,7 +183,6 @@ export function DashboardPage() {
   const [custom, setCustom] = useState({ from: today, to: today })
   // The store picked in the channel list filters the whole performance card; the metric picks what the chart draws.
   const [channel, setChannel] = useState('ALL')
-  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; modelCode?: string } | null>(null)
   // Touch screens: the operation card whose store breakdown is open from its "?" (a tap on the card itself opens its list).
   const [breakdownOpen, setBreakdownOpen] = useState<string | null>(null)
   useEffect(() => {
@@ -249,6 +246,8 @@ export function DashboardPage() {
   const data = performance.data
   // The previous period's figures, kept on screen while a new period loads, would show under the new period's name.
   const loading = performance.isLoading || performance.isPlaceholderData
+  // Not read (the request failed): the figures are unknown and read a dash, never 0 (shared/metric-value.ts).
+  const unread = !loading && !data
   const currency = primaryCurrency(data?.current ?? [])
   // A one-day period is drawn and measured hour by hour, up to the hour the day has reached.
   const hourly = Boolean(data && data.from === data.to && data.currentHours)
@@ -274,7 +273,7 @@ export function DashboardPage() {
     [point => point.orderCount, value => count(value), hourly ? 'Saatlik Sipariş' : 'Günlük Sipariş'],
     [point => point.orderCount ? point.amount / point.orderCount : 0, value => axisLabel(value, currency), hourly ? 'Saatlik Ortalama Sepet' : 'Günlük Ortalama Sepet'],
   ]
-  const errors = [bootstrap.error, pendingSummary.error, invoiceSummary.error, cancellations.error, productSummary.error, performance.error, integration.matrix.error].filter(Boolean)
+  const errors = [bootstrap.error, pendingSummary.error, invoiceSummary.error, cancellations.error, resentSummary.error, payouts.error, productSummary.error, performance.error, integration.matrix.error].filter(Boolean)
   const loadingValue = (busy: boolean, value: number | undefined) => { const known = knownCount(busy, value); return known === null ? '—' : count(known) }
   // The bar places the latest finished day (or hour) between the weakest and strongest ones. The day still running
   // is left out: just after midnight it is near zero, which pinned the low end to 0 and the dot to the left.
@@ -386,9 +385,9 @@ export function DashboardPage() {
       </div></div>
       {days === null && <p className="rr-pf-note" role="status">Raporu görmek için bitiş tarihini de seçin.</p>}
       <div className="rr-kgrid" role="tablist" aria-label="Grafikte gösterilecek metrik">
-        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="lira" loading={loading} label="Satış" tip={'Dönemde satılan her şey, iadeler dahil; iptaller hariç.\nRaporlar’daki Net Ciro bu tutardan iadeleri düşer; Kâr Hesabı’ndaki Satış Tutarı ile aynı kuralla hesaplanır (mağaza seçiliyken, Raporlar’da platform süzgeci varken ya da TL dışında satış olduğunda iki tutar farklıdır).'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loading ? '—' : money(total, currency)} delta={trend(total, previousTotal)} {...revenueStats} on={metric === 0} onPick={() => setMetric(0)} />
-        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="orders" loading={loading} unit={<><span className="rr-op-unit">Sipariş</span>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}{count(units)} Net Adet</>} label="Toplam Sipariş" tip={'Tutarı olan siparişler, iade edilenler dahil; iptaller hariç.\nNet Adet: müşteride kalan ürün adedi (iptaller ve iadeler düşülür), Raporlar’daki Net Satılan Adet gibi.\nRaporlar’daki Sipariş tutarı okunmayan ve TL dışındaki siparişleri de sayar.'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loadingValue(loading, orders)} delta={trend(orders, previousOrders)} {...orderStats} on={metric === 1} onPick={() => setMetric(1)} />
-        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="bag" loading={loading} label="Ortalama Sepet" tip={'Ciro ÷ Toplam Sipariş, ikisi de iadeler dahil.'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loading || !basket ? '—' : money(basket, currency)} delta={trend(basket, previousBasket)} {...basketStats} on={metric === 2} onPick={() => setMetric(2)} />
+        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="lira" loading={loading} label="Satış" tip={'Dönemde satılan her şey, iadeler dahil; iptaller hariç.\nRaporlar’daki Net Ciro bu tutardan iadeleri düşer; Kâr Hesabı’ndaki Satış Tutarı ile aynı kuralla hesaplanır (mağaza seçiliyken, Raporlar’da platform süzgeci varken ya da TL dışında satış olduğunda iki tutar farklıdır).'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loading ? '—' : money(total, currency)} delta={trend(total, previousTotal)} {...revenueStats} {...(unread ? unreadFigures : {})} on={metric === 0} onPick={() => setMetric(0)} />
+        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="orders" loading={loading} unit={<><span className="rr-op-unit">Sipariş</span>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}{count(units)} Net Adet</>} label="Toplam Sipariş" tip={'Tutarı olan siparişler, iade edilenler dahil; iptaller hariç.\nNet Adet: müşteride kalan ürün adedi (iptaller ve iadeler düşülür), Raporlar’daki Net Satılan Adet gibi.\nRaporlar’daki Sipariş tutarı okunmayan ve TL dışındaki siparişleri de sayar.'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loadingValue(loading, orders)} delta={trend(orders, previousOrders)} {...orderStats} {...(unread ? unreadFigures : {})} on={metric === 1} onPick={() => setMetric(1)} />
+        <KpiCell noSource={noSource} noPrevious={noPrevious} icon="bag" loading={loading} label="Ortalama Sepet" tip={'Ciro ÷ Toplam Sipariş, ikisi de iadeler dahil.'} avgLabel={hourly ? 'Saatlik Ortalama' : 'Günlük Ortalama'} value={loading || !basket ? '—' : money(basket, currency)} delta={trend(basket, previousBasket)} {...basketStats} {...(unread ? unreadFigures : {})} on={metric === 2} onPick={() => setMetric(2)} />
         <KpiCell noSource={noSource} noPrevious={noPrevious} icon="products" loading={productSummary.isLoading} label="Aktif Ürün" value={loadingValue(productSummary.isLoading, products?.activeCount)} delta={null} note={channel === 'ALL' ? 'Katalogdaki güncel durum' : 'Tüm platformlar'} avgLabel="Stoksuz ürün" avg={loadingValue(productSummary.isLoading, products?.outOfStockCount)} min={`Düşük stok ${loadingValue(productSummary.isLoading, products?.lowStockCount)}`} max={`Toplam ${loadingValue(productSummary.isLoading, products?.totalCount)}`} position={products?.totalCount ? products.activeCount / products.totalCount : 0} />
       </div>
       {!loading && foreign.length > 0 && <p className="rr-pf-note">
@@ -399,20 +398,19 @@ export function DashboardPage() {
       </p>}
       <div className="rr-pf-body">
         <div className="rr-pf-chart"><b className="rr-pf-label">{chartValues[metric][2]}{channel === 'ALL' ? '' : `: ${selectedName}`}</b>
-          {loading ? <div className="rr-chart rr-chart-wait" aria-hidden="true" style={{ aspectRatio: '760 / 260' }} /> : series.some(point => chartValues[metric][0](point) > 0) ? <RevenueChart key={metric} hourly={hourly} points={series} previous={previousSeries} currency={currency} value={chartValues[metric][0]} axis={chartValues[metric][1]} /> : <EmptyState icon="chart" title="Gelir Verisi Yok">Bu dönem için gelir verisi bulunmuyor.</EmptyState>}
+          {loading ? <div className="rr-chart rr-chart-wait" aria-hidden="true" style={{ aspectRatio: '760 / 260' }} /> : series.some(point => chartValues[metric][0](point) > 0) ? <RevenueChart key={metric} hourly={hourly} points={series} previous={previousSeries} currency={currency} value={chartValues[metric][0]} axis={chartValues[metric][1]} /> : unread ? <EmptyState icon="chart" title="Gelir Verisi Okunamadı">Bu dönemin gelir verisi okunamadı.</EmptyState> : <EmptyState icon="chart" title="Gelir Verisi Yok">Bu dönem için gelir verisi bulunmuyor.</EmptyState>}
           <div className="rr-legend"><span><i className="rr-lg-cur" />Bu Dönem</span><span><i className="rr-lg-prev" />Önceki Dönem</span></div></div>
         <div className="rr-pf-chan">
           <div className="rr-pf-chan-h"><b>Kanallara Göre Ciro</b>{selected && <span className="rr-ftag"><RrLogo code={selected.platformCode} />{selectedName}<button type="button" onClick={() => setChannel('ALL')} aria-label="Mağaza süzgecini kaldır"><RrIcon name="close" /></button></span>}</div>
           {channelShares.length ? <>
             <span className="rr-stack" aria-hidden="true">{channelShares.map(item => <i key={item.connectionId} style={{ width: `${item.share}%`, background: item.color }} />)}</span>
             <div className={`rr-crows${performance.isPlaceholderData ? ' rr-crows-wait' : ''}`}>{channelShares.map(item => { const on = channel === item.connectionId; const delta = trend(item.amount, item.previousAmount); return <button key={item.connectionId} type="button" className={`rr-crow${on ? ' rr-on' : channel !== 'ALL' ? ' rr-dim' : ''}`} aria-pressed={on} onClick={() => setChannel(on ? 'ALL' : item.connectionId)}><RrLogo code={item.platformCode} /><span className="rr-ct"><span><b>{item.name}</b><small className="rr-num">{money(item.amount, currency)}</small></span><span className="rr-cbar"><i style={{ width: `${item.share}%`, background: item.color }} /></span></span><span className="rr-cv"><b className="rr-num">%{item.share.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}</b>{data && !previousHasData(data.previousFrom, dataStartsOn(data, item.connectionId)) ? <ChangePill change={null} noData /> : delta ? <ChangePill change={trendChange(delta)} title="Önceki döneme göre" /> : <ChangePill change={null} />}</span></button> })}</div>
-          </> : <EmptyState icon="platforms" title="Kanal Dağılımı Yok">Bu dönem için kanal dağılımı bulunmuyor.</EmptyState>}
+          </> : unread ? <EmptyState icon="platforms" title="Kanal Dağılımı Okunamadı">Bu dönemin kanal dağılımı okunamadı.</EmptyState> : <EmptyState icon="platforms" title="Kanal Dağılımı Yok">Bu dönem için kanal dağılımı bulunmuyor.</EmptyState>}
           <Link className="rr-btn rr-link" to="/integrations">Kanalları Yönet <RrIcon name="arrowR" /></Link>
         </div>
       </div>
     </section>
     <IntegrationStatusPanel integration={integration} panelRef={integrationPanel} reservedHeight={integrationHeight} />
     {toast && <NoticeToast kind={toast.kind} title={toast.kind === 'error' ? 'Rapor İndirilemedi' : 'Rapor İndirildi'} message={toast.message} onClose={() => setToast(null)} durationMs={6000} />}
-    {lightboxImage && <Suspense fallback={null}><ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} /></Suspense>}
   </section>
 }

@@ -120,20 +120,25 @@ public sealed class TrendyolResilienceHandlerTests
             OrderRequestInterval = TimeSpan.FromMinutes(1),
             OrderRequestMinimumInterval = TimeSpan.FromMilliseconds(120)
         });
+        var clock = NewSteppingClock();
         using var downstream = new SequenceHandler(HttpStatusCode.OK, HttpStatusCode.OK);
-        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, new TrendyolResilienceState(options)) { InnerHandler = downstream };
+        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options)) { InnerHandler = downstream };
         using var invoker = new HttpMessageInvoker(resilience);
         using var first = new HttpRequestMessage(HttpMethod.Get, "https://unit.test/integration/order/sellers/seller-42/orders/stream?nextCursor=a");
         using var second = new HttpRequestMessage(HttpMethod.Get, "https://unit.test/integration/order/sellers/seller-42/orders/stream?nextCursor=b");
-        var released = DateTimeOffset.MinValue;
-        second.Options.Set(TrendyolResilienceHandler.QuotaAcquiredKey, () => released = DateTimeOffset.UtcNow);
+        var released = new List<(DateTimeOffset At, int SentBefore)>();
+        second.Options.Set(TrendyolResilienceHandler.QuotaAcquiredKey, () => released.Add((clock.GetUtcNow(), downstream.RequestCount)));
 
         using var firstResponse = await invoker.SendAsync(first, CancellationToken.None);
-        var queuedAt = DateTimeOffset.UtcNow;
+        var queuedAt = clock.GetUtcNow();
         using var secondResponse = await invoker.SendAsync(second, CancellationToken.None);
 
-        // The second read waited for the 120 ms spacing; the timeout clock only starts after that.
-        Assert.True(released - queuedAt >= TimeSpan.FromMilliseconds(90));
+        // The second read waited for the 120 ms spacing on the handler's clock; the timeout clock only starts after that, once,
+        // while only the first read had been sent.
+        var (at, sentBefore) = Assert.Single(released);
+        Assert.True(at - queuedAt >= TimeSpan.FromMilliseconds(120), (at - queuedAt).ToString());
+        Assert.Equal(1, sentBefore);
+        Assert.Equal(2, downstream.RequestCount);
     }
 
     [Fact]

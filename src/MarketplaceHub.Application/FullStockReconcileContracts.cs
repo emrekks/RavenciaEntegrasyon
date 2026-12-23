@@ -250,7 +250,7 @@ public static class FullStockReconcilePolicy
     public const string AlreadyRunningMessage = "Bu bağlantıda süren bir stok ve fiyat kontrolü var; yenisini o bitince ya da durdurulunca başlatın.";
     public const string NothingToSendCode = "FULL_STOCK_RECONCILE_NOTHING_TO_SEND";
 
-    private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    private static string Tr(int value) => TurkishNumber.Count(value);
 
     public static string ConfirmText(int offers, int zero, int priceChanges = 0) =>
         $"Gönder: {Tr(offers)} teklif, {Tr(zero)} tanesi 0 stok{(priceChanges > 0 ? $", {Tr(priceChanges)} fiyat değişiyor" : "")}";

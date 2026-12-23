@@ -398,14 +398,14 @@ public static class SettingsEndpoints
         var value = http.Request.Headers.IfMatch.ToString();
         if (string.IsNullOrWhiteSpace(value)) return setting is { Version: > 0 } ? PreconditionRequired(http) : null;
         if (value.Length < 4 || !value.StartsWith("\"v", StringComparison.Ordinal) || !value.EndsWith('"') || !long.TryParse(value[2..^1], out var expected) || expected <= 0)
-            return Problem(http, new("INVALID_ETAG", "If-Match güçlü ETag biçiminde olmalıdır: \"v{version}\".", 400));
+            return Problem(http, new("INVALID_ETAG", "İstekteki kayıt sürümü okunamadı; sayfayı yenileyip yeniden deneyin.", 400));
         return setting is not null && setting.Version == expected
             ? null
             : Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
     }
 
     internal static IResult PreconditionRequired(HttpContext http) =>
-        Problem(http, new("PRECONDITION_REQUIRED", "Ayarlar kayıtlı sürümü belirtilmeden değiştirilemez (If-Match gerekli); sayfayı yenileyip yeniden kaydedin.", 428));
+        Problem(http, new("PRECONDITION_REQUIRED", "Ayarlar kayıtlı sürümü belirtilmeden değiştirilemez; sayfayı yenileyip yeniden kaydedin.", 428));
 
     // A save that lost to another one (TenantSettingStore.TrySaveAsync) is answered like a stale If-Match instead of a 500.
     private static IResult Stale(HttpContext http) =>

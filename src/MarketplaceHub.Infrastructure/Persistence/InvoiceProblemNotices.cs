@@ -179,8 +179,8 @@ internal static class InvoiceProblemNotices
                 RETURNING "TenantId", "PackageId", "ReasonKey", "MarkedByName", "MarkedAt")
             INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
             SELECT removed."TenantId", NULL, {MarkExpiredAction}, 'ShipmentPackage', removed."PackageId"::text,
-                left(removed."ReasonKey" || ' · işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
-                    || ' (' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || ') · ' || {cause}, 512),
+                left(removed."ReasonKey" || ' (işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
+                    || ', ' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || '); ' || {cause}, 512),
                 'invoice-review-mark-expiry', now()
             FROM removed
             """, cancellationToken);
@@ -196,8 +196,8 @@ internal static class InvoiceProblemNotices
                 RETURNING m."TenantId", m."PackageId", m."ReasonKey", m."MarkedByName", m."MarkedAt")
             INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
             SELECT removed."TenantId", NULL, {MarkExpiredAction}, 'ShipmentPackage', removed."PackageId"::text,
-                left(removed."ReasonKey" || ' · işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
-                    || ' (' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || ') · ' || {ProblemExpiryCause}, 512),
+                left(removed."ReasonKey" || ' (işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
+                    || ', ' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || '); ' || {ProblemExpiryCause}, 512),
                 'invoice-review-mark-expiry', now()
             FROM removed
             """, CancellationToken.None);

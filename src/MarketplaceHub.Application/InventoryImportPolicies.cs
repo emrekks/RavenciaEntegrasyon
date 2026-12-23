@@ -2,62 +2,6 @@ using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Application;
 
-public static class OrderInventoryReservationPolicy
-{
-    public static decimal DesiredQuantity(decimal orderedQuantity, decimal cancelledQuantity)
-        => DesiredQuantity(orderedQuantity, cancelledQuantity, 0m, true);
-
-    public static decimal DesiredQuantity(
-        decimal orderedQuantity,
-        decimal cancelledQuantity,
-        decimal shippedQuantity,
-        bool reservationEnabled)
-    {
-        if (orderedQuantity < 0 || cancelledQuantity < 0 || shippedQuantity < 0)
-            throw new ArgumentOutOfRangeException(nameof(orderedQuantity));
-        if (!reservationEnabled) return 0m;
-
-        var afterCancellation = Math.Max(0m, orderedQuantity - Math.Min(orderedQuantity, cancelledQuantity));
-        var consumed = Math.Min(afterCancellation, shippedQuantity);
-        return Math.Max(0m, afterCancellation - consumed);
-    }
-
-    // NOT APPLIED, intentionally: order projection does not call this. ReservationMode,
-    // ReserveOnStatuses and ReleaseOnStatuses are stored but have no effect; order-line reservations
-    // are unconditional (ReservedQuantity). Live connections hold reservations under a DISABLED or
-    // missing policy that was never applied, and wiring this in would release them and oversell.
-    public static bool IsReservationEnabled(ConnectionInventoryPolicy? policy, string? rawStatus)
-    {
-        if (policy is null) return false;
-        if (string.Equals(policy.ReservationMode?.Trim(), "NONE", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(policy.ReservationMode?.Trim(), "DISABLED", StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        var status = rawStatus?.Trim() ?? string.Empty;
-        if (ContainsStatus(policy.ReleaseOnStatuses, status)) return false;
-        return string.IsNullOrWhiteSpace(policy.ReserveOnStatuses)
-            || ContainsStatus(policy.ReserveOnStatuses, status);
-    }
-
-    // An order-line reservation holds the units an order could not take from physical stock.
-    // ExpiresAt is set when the reservation is created or its quantity changes, and cleared on release.
-    // It is informational: nothing expires a reservation on its own.
-    public static readonly TimeSpan ReservationLifetime = TimeSpan.FromDays(14);
-
-    public static DateTimeOffset ExpiresAt(DateTimeOffset refreshedAt) => refreshedAt.Add(ReservationLifetime);
-
-    // The whole shortfall stays reserved, independent of the connection's inventory policy.
-    public static decimal ReservedQuantity(decimal shortfall) => Math.Max(0m, shortfall);
-
-    private static bool ContainsStatus(string? configuredStatuses, string rawStatus)
-    {
-        if (string.IsNullOrWhiteSpace(configuredStatuses) || string.IsNullOrWhiteSpace(rawStatus)) return false;
-        return configuredStatuses
-            .Split([',', ';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(status => string.Equals(status, rawStatus, StringComparison.OrdinalIgnoreCase));
-    }
-}
-
 public static class OrderInventoryStockPolicy
 {
     public static decimal TargetCommittedQuantity(decimal orderedQuantity, decimal cancelledQuantity, decimal shippedQuantity)

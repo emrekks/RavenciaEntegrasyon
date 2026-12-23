@@ -208,6 +208,24 @@ describe('the editor window with marketplace prices', () => {
     ])
   })
 
+  // The option is off for a new product, so the list is picked first and the editor then says the product is unsaved.
+  it('says in the cell tip of a new product that the marketplace price is written after saving', async () => {
+    const view = (isNewProduct: boolean) => <QueryClientProvider client={client}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined, channelPrice: key => offers[key] ?? null, channels: channels(true), isNewProduct }} /></MemoryRouter></QueryClientProvider>
+    const client = new QueryClient()
+    root = createRoot(container)
+    await act(async () => { root.render(view(false)) })
+    await pickValue('Trendyol')
+    await act(async () => { root.render(view(true)) })
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-row .rr-mx-follow')).map(item => item.getAttribute('title'))).toContain('Önce ürünü kaydedin: pazaryeri fiyatı kayıttan sonra yazılır. SKU-b-s')
+  })
+
+  it('says of a following variant of a mixed marketplace that its Özel Fiyat is off', async () => {
+    await mount({ channels: channels(true), channelPrice: key => offers[key] ? { ...offers[key], follows: key === 'b-s' } : null })
+    await pickValue('Trendyol')
+    expect(Array.from(document.body.querySelectorAll('.rr-pc-row [title^="Trendyol: bu varyantın Özel"]')).map(item => item.getAttribute('title')))
+      .toEqual(['Trendyol: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. SKU-b-s'])
+  })
+
   it('switches the marketplace off for a new product, saying to save first', async () => {
     await mount({ channels: channels(true), isNewProduct: true })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })

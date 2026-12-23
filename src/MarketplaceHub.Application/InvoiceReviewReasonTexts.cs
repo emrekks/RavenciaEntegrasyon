@@ -47,8 +47,10 @@ public static class InvoiceReviewReasonTexts
             $"E-Faturam portalında faturayı arayın. Kesilmişse {Mark}'yi seçin; kesilmemişse yeniden gönderim yalnız sizin onayınızla açılır.",
         State.ReviewRequired =>
             $"faturayı ve nedenini kontrol edin; gerekeni yaptıysanız {Mark}'yi seçin. Yeni fatura kesilmez.",
+        // The panel cancels an e-Arşiv only (InvoiceJobCommands.AllowedActions: CANCEL, the invoice page's button).
         State.AdjustmentRequired =>
-            $"E-Faturam portalında faturayı iptal edin ya da iade belgesini düzenleyin, ardından {Mark}'yi seçin.",
+            "e-Arşiv faturayı fatura ayrıntısındaki E-Arşiv İptal İsteği Gönder ile panelden iptal edin. "
+            + $"Fatura e-Fatura ise ya da bu düğme görünmüyorsa E-Faturam portalında faturayı iptal edin ya da iade belgesini düzenleyin, ardından {Mark}'yi seçin.",
         State.CreationRefused when lastErrorCode == InvoiceProblemNoticePolicy.BuyerRejectedCode =>
             char.ToLower(InvoiceProblemNoticePolicy.BuyerRejectedNext[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + InvoiceProblemNoticePolicy.BuyerRejectedNext[1..],
         _ =>
