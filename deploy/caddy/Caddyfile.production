@@ -221,8 +221,8 @@ http://127.0.0.1:8081 {
 		try_files {path} /index.html
 		file_server
 	}
-	# The access log keeps no request secrets: the CSRF token and idempotency keys are dropped and query
-	# strings (search terms, cursors) are cut. Caddy already leaves cookies and Authorization out.
+	# The access log keeps no request secrets: the CSRF token, idempotency keys and the host's alert token are dropped
+	# and query strings (search terms, cursors) are cut. Caddy already leaves cookies and Authorization out.
 	log {
 		output stdout
 		format filter {
@@ -231,6 +231,7 @@ http://127.0.0.1:8081 {
 				request>headers>X-Csrf-Token delete
 				request>headers>Idempotency-Key delete
 				request>headers>X-Idempotency-Key delete
+				request>headers>X-Ravencia-Host-Token delete
 				request>uri regexp \?.*$ ?redacted
 			}
 		}
