@@ -108,7 +108,9 @@ const unknownInvoiceFailureReason = (code: string) => `Fatura işlemi tamamlanam
 export function hasInvoiceFailureReason(code: string | null | undefined) {
   return Boolean(code?.trim()) && invoiceFailureReason(code!) !== unknownInvoiceFailureReason(code!)
 }
-export function invoiceFailureGuidance(code: string | null) {
+/** canUseOldInvoice: the row offers "Eski Faturayı Kullan"; without it the guidance does not name that button. */
+export function invoiceFailureGuidance(code: string | null, canUseOldInvoice = false) {
+  if (canUseOldInvoice && code === 'INVOICE_REPLACED_DRAFT_AT_PROVIDER') return 'Eski fatura işinizi görüyorsa İşlemler menüsündeki Eski Faturayı Kullan’ı seçin; geçersizse E-Faturam portalında iptal edip Tekrar Dene’yi seçin.'
   const labels: Record<string, string> = {
     EFATURAM_FISCAL_PAYLOAD_INVALID: 'Fatura detaylarını açıp satır, tutar, vergi ve adres bilgilerini kontrol edin.',
     EFATURAM_REQUEST_REJECTED: 'Fatura sağlayıcısının yanıtını kontrol edin; bilgiler düzeltildikten sonra Tekrar Dene seçeneğini kullanın.',
@@ -140,7 +142,7 @@ export function invoiceFailureGuidance(code: string | null) {
     ORDER_LINE_UNREADABLE: 'Sipariş pazaryerinden yeniden okunuyor; satır gelince önizlemeyi yeniden açın. Gelmezse faturayı E-Faturam portalında düzenleyip siparişe manuel belge olarak ekleyin.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Güncel önizlemeyi açın, değişikliği kontrol edin ve faturayı yeniden onaylayın.',
     INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'E-Faturam portalında bu faturayı arayın; yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin, fatura yeni bilgilerle onayınıza gelir.',
-    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında iki faturayı karşılaştırın; fazla olanı portalda iptal edin. Yeni fatura gönderilmediyse Eski Faturayı Kullan’ı seçebilir ya da eskisini iptal edip Tekrar Dene’yi seçebilirsiniz.',
+    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında bu siparişin faturalarına bakın; yeni fatura da gönderilmiş olabilir. Fazla olanı portalda iptal edin. Eski fatura iptal görünmeden yenisi gönderilmez.',
     INVOICE_REPLACED_DRAFT_UNREAD: 'Birkaç dakika sonra Tekrar Dene’yi seçin.',
     INVOICE_SEARCH_REQUIRED_BEFORE_SEND: 'E-Faturam portalında sipariş numarasıyla arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i, ardından Tekrar Dene’yi seçin.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada satıcı panelinde siparişin faturasını kontrol edin; fatura yoksa Tekrar Gönder ile yeniden gönderin.',

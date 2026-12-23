@@ -67,7 +67,7 @@ export function OldInvoiceModal({ item, onClose, onDone }: { item: InvoiceWorksp
       <p className="invoice-confirm-note">Bu bilgiler panelin o gün gönderdiği bilgilerdir; E-Faturam’dan okunmaz.</p>
       {needsNumber && <label className="invoice-old-number">E-Faturam Portalındaki Fatura Numarası
         <input value={number} maxLength={20} required autoComplete="off" placeholder="ABC2026000000001" aria-invalid={typedNumber !== '' && !numberReady} onChange={event => setNumber(event.target.value)} />
-        <small>{typedNumber !== '' && !numberReady ? 'Numara 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam.' : 'Panelde bu numara yok. Portalda eski faturayı açıp numarasını buraya yazın.'}</small>
+        <small>{typedNumber !== '' && !numberReady ? 'Numara 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam.' : 'Portalda eski faturayı açıp numarasını kopyalayın ve buraya yapıştırın. Bu numara pazaryerine gider; panel doğru olup olmadığını denetleyemez.'}</small>
       </label>}
       <p className={`invoice-confirm-note${seen.deliveryHold ? ' is-warn' : ''}`}><UiIcon name={seen.deliveryHold ? 'alert' : 'truck'} />{deliveryText(seen.deliveryHold, item.platformDisplayName)}</p>
       <p className="invoice-confirm-note is-warn"><UiIcon name="alert" />Onaylarsanız eski fatura E-Faturam’dan yeniden okunur. Geçerliyse siparişin faturası olur, yeni taslak gönderilmeden kapanır ve bir daha gönderilemez. Yeni fatura kesilmez.</p>
