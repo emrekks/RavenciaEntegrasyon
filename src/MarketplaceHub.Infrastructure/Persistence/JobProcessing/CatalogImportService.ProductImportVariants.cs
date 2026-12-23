@@ -326,8 +326,7 @@ internal sealed partial class CatalogImportService
         var currency = NormalizeCurrency(remote.Currency);
         var offer = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id)
             ?? await db.ChannelOffers.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id, cancellationToken);
-        var cardVatRate = offer is null && remote.VatRate is null ? await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken) : null;
-        var (vatRate, vatUnknown) = CatalogOfferVatRate(remote.VatRate, offer?.VatRate, cardVatRate);
+        var vatRate = CatalogOfferVatRate(await CardOrModelVatRateAsync(tenantId, variant.ProductId, variant.ModelCode, cancellationToken), remote.VatRate, offer?.VatRate);
         var importPlatformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         var status = await SaleStatusScope.PulledOfferStatusAsync(db, tenantId, connectionId, variant.Id, importPlatformCode, offer?.Status, remote.Archived, cancellationToken);
         var observationSource = CatalogImportSource(importPlatformCode, observeOnly);
@@ -354,7 +353,7 @@ internal sealed partial class CatalogImportService
         var panel = offer?.FollowsPanelPrice == false ? null : await SavedPanelPriceAsync(tenantId, variant, importPlatformCode, cancellationToken);
         if (offer is null)
         {
-            if (vatUnknown) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
+            if (vatRate is null) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
             offer = new ChannelOffer
             {
                 Id = Guid.CreateVersion7(),
@@ -384,8 +383,9 @@ internal sealed partial class CatalogImportService
         }
 
         // The marketplace reports VAT-inclusive prices; an offer kept without VAT stores the net
-        // amount that grosses up to the same price again.
-        if (panel is { } panelPrice)
+        // amount that grosses up to the same price again. With no rate known the net is unknown: the stored price stays.
+        if (vatRate is null && ChannelOfferPricePolicy.IsVatExcluded(offer.VatInclusion)) (salePrice, listPrice) = (offer.SalePrice, offer.ListPrice);
+        else if (panel is { } panelPrice)
         {
             // The marketplace's (gross) price is the known one; the stored price stays (or becomes) the panel price.
             (offer.LastSentSalePrice, offer.LastSentListPrice) = (salePrice, listPrice);
@@ -397,9 +397,13 @@ internal sealed partial class CatalogImportService
             salePrice = ChannelOfferPricePolicy.StoredFromGross(salePrice, vatRate, offer.VatInclusion, offer.RoundingMode);
             listPrice = Math.Max(salePrice, ChannelOfferPricePolicy.StoredFromGross(listPrice, vatRate, offer.VatInclusion, offer.RoundingMode));
         }
-        var priceChanged = offer.ListPrice != listPrice || offer.SalePrice != salePrice || !string.Equals(offer.Currency, currency, StringComparison.OrdinalIgnoreCase) || offer.VatRate != vatRate;
+        var priceChanged = offer.ListPrice != listPrice || offer.SalePrice != salePrice || !string.Equals(offer.Currency, currency, StringComparison.OrdinalIgnoreCase);
+        var vatChanged = offer.VatRate != vatRate;
         var statusChanged = offer.Status != status;
-        if (!priceChanged && !statusChanged) return;
+        if (!priceChanged && !statusChanged && !vatChanged) return;
+        // A new rate alone is no new price: no price version, and a price still waiting to be sent keeps waiting. Only a mark
+        // that was current stays current (PttAVM's carries the row's rate), so nothing is queued for it.
+        var markCurrent = offer.LastPriceHash is not null && offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
         offer.ListPrice = listPrice;
         offer.SalePrice = salePrice;
         offer.Currency = currency;
@@ -415,6 +419,7 @@ internal sealed partial class CatalogImportService
             offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
             db.ChannelPriceHistory.Add(CatalogImportPriceHistory.Entry(tenantId, offer, observationSource, now));
         }
+        else if (vatChanged && markCurrent) offer.LastPriceHash = PriceInventoryComposer.CurrentPriceHash(importPlatformCode ?? "", offer);
     }
 
     // The source a catalog import writes on the price history (Reason "<source>_CATALOG_IMPORT", ActorSource
@@ -423,26 +428,21 @@ internal sealed partial class CatalogImportService
     internal static string CatalogImportSource(string? platformCode, bool observeOnly) =>
         string.IsNullOrWhiteSpace(platformCode) ? observeOnly ? PlatformCodes.Shopify : PlatformCodes.Trendyol : platformCode.Trim().ToUpperInvariant();
 
-    // The VAT a catalog import gives an offer (ISLEYICI-2, 15 Nov 2026). A marketplace that does not report it (Shopify
-    // never does; a Hepsiburada listing without vatRate) leaves an existing offer's VAT as it was, and a new offer takes the
-    // card's VAT; 0 only when neither is known, and Unknown says so. Before, a missing VAT was written as 0.
-    internal static (decimal Rate, bool Unknown) CatalogOfferVatRate(decimal? remote, decimal? offer, decimal? card)
-    {
-        if (remote is { } remoteRate) return (decimal.Round(Math.Max(0m, remoteRate), 4, MidpointRounding.ToEven), false);
-        if (offer is { } offerRate) return (offerRate, false);
-        if (card is { } cardRate) return (decimal.Round(Math.Max(0m, cardRate), 4, MidpointRounding.ToEven), false);
-        return (0m, true);
-    }
+    // The VAT a catalog import gives an offer: the model's (the rate every send carries, OfferModelVat), whatever the listing or
+    // the row says. For a model that holds none: the marketplace's (Shopify never reports one; a Hepsiburada listing may leave
+    // it out), else the row's as it was, else null: unknown, never 0.
+    internal static decimal? CatalogOfferVatRate(decimal? model, decimal? remote, decimal? offer) =>
+        (model ?? remote) is { } rate ? decimal.Round(Math.Max(0m, rate), 4, MidpointRounding.ToEven) : offer;
 
     private Task RecordOfferVatUnknownAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         RecordIssue(tenantId, $"offer-vat-unknown:{connectionId:N}", "OFFER_VAT_UNKNOWN",
-            "Pazar yeri ürün çekiminde KDV oranı bildirmedi ve ürünün modelinde de KDV yok; yeni açılan tekliflerin KDV oranı %0 yazıldı. Modelin KDV oranını girin ve tekliflerin KDV oranını kontrol edin.", cancellationToken);
+            "Pazar yeri ürün çekiminde KDV oranı bildirmedi ve ürünün modelinde de KDV yok; yeni açılan tekliflerin KDV oranı bilinmiyor olarak kaldı. Stok gönderilmeye devam eder; KDV isteyen gönderimler modelin KDV oranı girilene kadar durur. Ürünü açıp KDV Oranı seçip kaydedin.", cancellationToken);
 
     // The VAT an offer of a card takes when the marketplace reports none (review, 17 Nov 2026): the card's as every reader
     // reads it (EffectiveCatalog: its model's), and for a new colour card this import has not saved yet (whose copy is
     // still empty, the model's VAT reaching it only at the save, ModelMirror) its brand's model of its code (a model is its
     // brand and its code; a card without a brand yet: the code's one branded model, as the reconcile links it). Before, such a colour
-    // of a model with a VAT got a %0 offer and an OFFER_VAT_UNKNOWN warning.
+    // of a model with a VAT got an offer without its VAT and an OFFER_VAT_UNKNOWN warning.
     // The panel prices the product's variants took (Fiyat ve Stokları Güncelle) reach the offers without Özel Fiyat on the
     // other connections in one query: their previous price stays known, their send marks move, nothing is queued.
     private async Task FlushPanelRepricesAsync(Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -467,35 +467,42 @@ internal sealed partial class CatalogImportService
         return PanelPriceOfferPolicy.PanelPrices(platformCode, variant.DefaultSalePrice, card.Item1, variant.DefaultListPrice, card.Item2);
     }
 
+    // Asked once per card and run: an import never changes the rate of a model that holds one.
+    private readonly Dictionary<Guid, decimal> cardVatRates = [];
+
     private async Task<decimal?> CardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
     {
+        if (cardVatRates.TryGetValue(productId, out var known)) return known;
+        var rate = await ReadCardOrModelVatRateAsync(tenantId, productId, modelCode, cancellationToken);
+        if (rate is { } value) cardVatRates[productId] = value;
+        return rate;
+    }
+
+    private async Task<decimal?> ReadCardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
+    {
         var local = db.Products.Local.FirstOrDefault(x => x.Id == productId);
-        // KATALOG-14 phase D5 B2: only a card this import is adding has a VAT of its own yet (the listing's); a stored card's
-        // VAT is its model's (EffectiveCatalog below), never its copy column.
-        if (local is not null && db.Entry(local).State == EntityState.Added && (db.GivenTo(local.Id) is { Vat: true } gift ? gift.VatRate : Product.OpeningOf(local).VatRate) is { } localRate) return localRate;
+        // KATALOG-14 phase D5 B2: only a card this import is adding has a VAT of its own yet (the listing's), and it opens the model
+        // with it only where the model holds none; a stored card's VAT is its model's (EffectiveCatalog below).
+        var opening = local is not null && db.Entry(local).State == EntityState.Added ? db.GivenTo(local.Id) is { Vat: true } gift ? gift.VatRate : Product.OpeningOf(local).VatRate : null;
         if (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.VatRate).SingleOrDefaultAsync(cancellationToken) is { } stored) return stored;
-        if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return null;
+        if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return opening;
         var brandId = local is not null ? local.BrandId : await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.BrandId).SingleOrDefaultAsync(cancellationToken);
         var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCodeKey == key).Select(x => new { x.BrandId, x.VatRate }).ToListAsync(cancellationToken);
         var branded = models.Where(x => x.BrandId is not null).ToList();
-        return (models.FirstOrDefault(x => x.BrandId == brandId) ?? (brandId is null && branded.Count == 1 ? branded[0] : null))?.VatRate;
+        return (models.FirstOrDefault(x => x.BrandId == brandId) ?? (brandId is null && branded.Count == 1 ? branded[0] : null))?.VatRate ?? opening;
     }
 
     // The VAT of an offer the raw import / mapping path opens (SeedChannelOfferAsync): the same rule as the catalog import
-    // (CatalogOfferVatRate) — the marketplace's value, else the product card's VAT, else 0 with the single
+    // (CatalogOfferVatRate): the model's VAT, else the marketplace's value, else null (unknown) with the single
     // OFFER_VAT_UNKNOWN issue of the connection (ISLEYICI-2).
-    internal async Task<decimal> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken)
+    internal async Task<decimal?> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken)
     {
-        decimal? cardVatRate = null;
-        if (remoteVatRate is null)
-        {
-            var local = db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
-            var card = local is not null ? new { local.ProductId, local.ModelCode }
-                : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
-            if (card is not null) cardVatRate = await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
-        }
-        var (vatRate, vatUnknown) = CatalogOfferVatRate(remoteVatRate, null, cardVatRate);
-        if (vatUnknown) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
+        var local = db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
+        var card = local is not null ? new { local.ProductId, local.ModelCode }
+            : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
+        var modelVatRate = card is null ? null : await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
+        var vatRate = CatalogOfferVatRate(modelVatRate, remoteVatRate, null);
+        if (vatRate is null) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
         return vatRate;
     }
 

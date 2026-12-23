@@ -49,7 +49,9 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   Yeni Ürün alanı ("Kullanımda: …"), editör/Excel kod değişikliği ve pazaryeri çekiminin kod değişikliği aynı kuralı sorar
   (`ModelCodeOwnership.cs`).
 - **Pazaryerinden ürün çekimi** var olan modeli değiştirmez: farklı değerle gelen renk modelin değerini alır (kopyası geri
-  yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Fark yalnız **KDV** içinse
+  yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Çekimin mağaza kaydına (teklife) yazdığı KDV modelinkidir;
+  modelde yoksa pazaryerinin bildirdiği, o da yoksa kaydın eskisi kalır. Hiçbiri yoksa kayıt KDV'si **bilinmiyor** olarak açılır (%0
+  yazılmaz) ve `OFFER_VAT_UNKNOWN` uyarısı modelin KDV'sini ister (`CatalogImportService.CatalogOfferVatRate`). Fark yalnız **KDV** içinse
   `PRODUCT_MODEL_VALUES_DIFFER` uyarısı açılır (model, renk, iki değer; fatura modelin KDV'siyle kesilir); ad, açıklama, desi,
   kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz.
 - **Yeni model** değerlerini **ilk getirilen karttan** alır; o kartın bilmediği alan, onu bilen sonraki karttan gelir; oylama
