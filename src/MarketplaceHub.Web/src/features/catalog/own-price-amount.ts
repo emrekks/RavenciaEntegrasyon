@@ -17,6 +17,10 @@ export function ownPriceDue(variant: OfferedVariant, connectionId: string, switc
 export const offerPriceTexts = (variant: OfferedVariant, connectionId: string, switched: boolean | 'mixed' | undefined, shown: { listPrice: number | null; salePrice: number | null }) =>
   ownPriceDue(variant, connectionId, switched) ? { list: '', sale: '' } : { list: priceFieldText(shown.listPrice), sale: priceFieldText(shown.salePrice) }
 
+/** The editor's Toplu Düzenle: such a cell while the switch is newly on, empty for the same reason. */
+export const emptyOwnPriceCell = { list: '', sale: '', follows: true, values: { list: null, sale: null } }
+export const openedOwnPriceCell = <Cell extends { follows?: boolean }>(stored: Cell | null, switchedOn: boolean) => stored?.follows === true && switchedOn ? emptyOwnPriceCell : stored
+
 /** The switches turned on whose cells were all written: each write carried the choice with its price. */
 export const ownPriceSwitchesWritten = (switched: Readonly<Record<string, boolean>>, errors: Readonly<Record<string, string>>) =>
   Object.keys(switched).filter(id => switched[id] && !Object.keys(errors).some(key => key.startsWith('p:') && key.endsWith(`|${id}`)))
