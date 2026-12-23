@@ -521,7 +521,7 @@ async function worker() {
   }
 }
 // Windows the fixtures cannot reach (they need a selection, a publish flow...) are rebuilt from the real classes and measured in a real
-// page: footers of one to four buttons, short and long labels, with and without a status note. Runs with --synthetic or without --only.
+// page: footers of one to four buttons, short and long labels, with and without a status note. Runs every time, with --only too (CI always passes it): it is the check's own test.
 const filler = '<p>Satır satır uzun içerik.</p>'.repeat(60)
 const synthetic = {
   'rv-modal, three choices, long labels': '<div class="rv-overlay" role="presentation"><section class="rv-modal invoice-confirm-modal invoice-no-due-modal rv-modal-stacked" role="dialog" aria-modal="true"><header><div><h2>Fatura Gerekmeyen Siparişler</h2></div></header><div class="rv-modal-body"><p>Seçimde iptal edilmiş siparişler var.</p></div><footer><button type="button" class="secondary">Vazgeç</button><button type="button" class="secondary rv-button-danger">Hepsini Kes</button><button type="button" class="primary">Bunları Atla ve Diğerlerini Kes</button></footer></section></div>',
@@ -559,6 +559,7 @@ async function runSynthetic() {
 }
 // Above 760 px the phone sheet rules must not leak: the order detail stays the full-screen sheet recorded on main (a box as big as the
 // window at 0/0, square corners, no dimmed layer behind it). Its opener is hidden there, so it is pressed through the DOM.
+// Runs when the orders route does (one slice of CI's), or with --synthetic.
 async function checkDesktopOrderDetail() {
   for (const [width, height] of [[800, 900], [1024, 800], [1262, 897]]) {
     const { context, page } = await newPage(width, height)
@@ -585,7 +586,8 @@ async function checkDesktopOrderDetail() {
 }
 try {
   await Promise.all(Array.from({ length: workers }, worker))
-  if (flag('synthetic') || !only) { await runSynthetic(); await checkDesktopOrderDetail() }
+  await runSynthetic()
+  if (flag('synthetic') || !only || only.includes('orders')) await checkDesktopOrderDetail()
 } finally { await browser.close(); await server.close() }
 if (option('json')) writeFileSync(option('json'), JSON.stringify(records, null, 1))
 const kinds = new Map()

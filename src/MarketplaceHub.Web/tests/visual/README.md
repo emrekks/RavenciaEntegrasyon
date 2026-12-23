@@ -149,7 +149,8 @@ node tests/visual/phone-sheets.mjs --only products,orders --shots <folder>      
   Escape and gives focus back, each page ends 12 px above the dock, and above 760 px the order detail keeps its full-screen box. `--top` prints
   where each sheet's top edge meets the top bar.
 - Windows that need a flow the fixtures do not have (a bulk dialog behind a selection, the product editor's publish
-  windows) share these classes and rules but are not measured; add the fixture or an opener to reach them.
+  windows) share these classes and rules but are not measured; add the fixture or an opener to reach them. Six windows rebuilt
+  from the real classes (the check's own test) are measured on every run, the desktop order detail when `orders` is among the routes.
 
 ## Layout check
 
