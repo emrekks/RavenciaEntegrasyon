@@ -146,8 +146,10 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 **Kategorinin zorunlu özellikleri** (Menşei gibi; 11 alandan ayrı) kaydı şöyle etkiler (sahip kararı, 23 Ara 2026):
 
 - Satıştaki ya da kapalı kartta boş özellik **Kaydet'i ve Hızlı Güncelle'yi durdurmaz**, kartın yeni bedeni de onsuz kaydedilir. Alanın
-  başlığının altında "Zorunlu ve boş" yazar, kayıt sonrası bildirim boş alanı adıyla söyler (`ProductSaveChecks.cs` ›
-  `CheckModelFieldsAndReferences`; `validate-editor.ts` › `emptyRequiredAttributesHint`).
+  altında "Zorunlu ve boş" yazar, kayıt sonrası bildirim boş alanı adıyla söyler ve mağazanın varsayılanı yoksa o alanı isteyen
+  gönderimin beklediğini ekler; yalnız ipucu taşıyan bildirim 12 saniye durur, ret taşıyan kapatılana kadar kalır
+  (`ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`; `validate-editor.ts` › `emptyRequiredAttributesHint`;
+  `product-publication-submit.ts` › `productSaveFeedback`).
 - Yeni kart, satışa açılan taslak ve **Yayınla** boş özellikle durur; yeni varyantın Renk/Beden özelliği her kayıtta aranır.
 - Pazaryeri gönderiminde neyin gidip neyin kaldığı 3.13'tedir.
 

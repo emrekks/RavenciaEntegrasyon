@@ -731,7 +731,11 @@ describe('a card on sale with an empty required attribute', () => {
   it('Kaydet saves the title and names the attribute, beside its field too', async ({ expect }) => {
     fixture.state.attributes = []
     await renderAt('/products/p1')
-    expect(q('[data-attribute-id="a-kumas"]').textContent).toContain('Zorunlu ve boş')
+    // A row of its own under the control; the list then keeps that row in every field (the controls stay on one line).
+    const field = q('[data-attribute-id="a-kumas"]')
+    expect(field.lastElementChild?.textContent).toBe('Zorunlu ve boş')
+    expect(field.querySelector('.category-attribute-field-head')!.textContent).not.toContain('Zorunlu ve boş')
+    expect(field.parentElement!.classList.contains('has-missing')).toBe(true)
     setValue(titleInput(), 'Yonca Desen Midi Elbise')
     await submit('save')
     expect(sent()).toContain('PATCH /products/p1')
