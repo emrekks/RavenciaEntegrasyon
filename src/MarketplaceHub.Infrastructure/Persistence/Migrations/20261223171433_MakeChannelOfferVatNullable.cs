@@ -30,9 +30,12 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             // An unknown rate is never turned into 0: with one in the table the way back stops and the owner's model rate comes first.
             migrationBuilder.Sql("""
                 DO $$
+                DECLARE unknown bigint;
                 BEGIN
-                    IF EXISTS (SELECT 1 FROM inventory.channel_offers WHERE "VatRate" IS NULL) THEN
-                        RAISE EXCEPTION 'inventory.channel_offers holds offers without a VAT rate (NULL); it cannot become NOT NULL without guessing one.';
+                    SELECT count(*) INTO unknown FROM inventory.channel_offers WHERE "VatRate" IS NULL;
+                    IF unknown > 0 THEN
+                        RAISE EXCEPTION 'inventory.channel_offers holds % offer(s) without a VAT rate (NULL); it cannot become NOT NULL without guessing one.', unknown
+                            USING HINT = 'Do not go back: fix forward (docs/RUNBOOK-GERI-ALMA.md). A KDV rate given to the product model does not fill these rows; the next catalog import or a save of the offer does.';
                     END IF;
                 END $$;
                 """);
