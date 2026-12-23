@@ -40,6 +40,9 @@ public sealed partial class ReturnBulkActionPolicyTests
         Assert.Equal(ReturnBulkStep.Failed, ReturnBulkActionPolicy.Decide([Row(0, "FAILED", "EXTERNAL_EFFECT_NOT_APPLIED")], 0, false, Now).Step);
         var last = ReturnBulkActionPolicy.Decide([Row(4, "FAILED", "LOCAL_QUOTA_WAIT")], ReturnBulkActionPolicy.MaximumAttempts - 1, false, Now);
         Assert.Equal(ReturnBulkStep.Failed, last.Step);
+        // The same texts answer a bulk refusal: they never ask the owner to approve (accept) the return.
+        Assert.Equal("Pazaryeri istek kotası dolu olduğu için karar gönderilemedi; iade için kararı daha sonra yeniden verin.", last.Message);
+        Assert.Equal("Karar pazaryerine ulaşmamış görünüyor; iade için kararı yeniden verebilirsiniz.", ReturnBulkActionPolicy.FailedMessage("EXTERNAL_EFFECT_NOT_APPLIED"));
     }
 
     // Z2: every quota refusal an adapter can answer is either sent again (it never left) or named here as not sent again.
