@@ -6,10 +6,10 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Pazarama;
 
-// Return reads (phase 7, read side). POST order/getRefund lists refund requests by request date and
+// Returns (phase 7). POST order/getRefund lists refund requests by request date and
 // status; each refund names the order (orderNumber) and the product (productCode = barcode), not the
-// order line, so the processor resolves the line from the stored order lines. Approving or rejecting
-// (order/updateRefund) comes with the write side of this phase.
+// order line, so the processor resolves the line from the stored order lines. Approving and rejecting
+// go to POST order/updateRefund (ExecuteAsync), behind the write gate.
 public sealed partial class PazaramaHttpClient : IReturnPort
 {
     internal const string Refunds = "order/getRefund";
