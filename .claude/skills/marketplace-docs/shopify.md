@@ -56,8 +56,13 @@ UTC, ISO with Z.
 - Queries: `orders`, `order`, `products`, `productVariants`, `productByIdentifier`, `locations`, `publications`,
   `return`.
 - Mutations: `productSet` (synchronous), `productVariantsBulkUpdate` (price), `inventorySetQuantities` (needs an
-  `@idempotent` key since 2026-04), `publishablePublish`, `metafieldsSet`, `fulfillmentTrackingInfoUpdate`,
+  `@idempotent` key since 2026-04; see below), `publishablePublish`, `metafieldsSet`, `fulfillmentTrackingInfoUpdate`,
   `returnApproveRequest`, `returnDeclineRequest`, `webhookSubscriptionCreate` / `Delete`.
+- Idempotency key: Shopify's fingerprint of a key covers **all input fields** unless the mutation's description names an
+  exception (`inventorySetQuantities` names none), and the same key with any other value is refused with the user error
+  `IDEMPOTENCY_KEY_PARAMETER_MISMATCH`. So the stock write's key also names `changeFromQuantity`
+  (`ShopifyHttpClient.InventoryKeySource`). Source: shopify.dev "Implementing idempotency"
+  (docs/apps/build/apis/graphql-admin/implementing-idempotency), read 23 Dec 2026; not observed on live.
 - Categories are the store's own product types (`productTypes` query, read_products; a flat list read from the
   store's products, so a store without products answers an empty list). Publication sends the product type the panel
   category is mapped to on Eşleştirmeler › Kategori Eşleme › Shopify as `productType`; without that mapping the
