@@ -161,7 +161,7 @@ public sealed partial class PazaramaHttpClient(
             }
             if (!response.IsSuccessStatusCode)
             {
-                var error = LocalCircuitResponse.Refusal(response, "PAZARAMA", "Pazarama") ?? Error(response.StatusCode, text, retryAfter);
+                var error = LocalCircuitResponse.Refusal(response, "PAZARAMA", "Pazarama") ?? Error(response.StatusCode, text, retryAfter, PazaramaErrorAdvice.IsProductRequest(path));
                 // The answer's outline (field names or "JSON değil", its type and size, never its values) tells a gateway
                 // or address block (an HTML page) from an API refusal when Pazarama sends no readable message.
                 logger.LogWarning("Pazarama API isteği reddedildi. ConnectionId: {ConnectionId}, Path: {Path}, Status: {Status}, Code: {Code}, Message: {Message}, Body: {BodyShape} ({ContentType}, {BodyLength} bayt)",
@@ -175,7 +175,7 @@ public sealed partial class PazaramaHttpClient(
             {
                 return AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.ContractViolation, "PAZARAMA_JSON_INVALID", "Pazarama geçerli JSON yanıtı vermedi.", (int)response.StatusCode, null, null), rate);
             }
-            if (EnvelopeError(document.RootElement) is { } refused)
+            if (EnvelopeError(document.RootElement, PazaramaErrorAdvice.IsProductRequest(path)) is { } refused)
             {
                 document.Dispose();
                 // "Listelenecek veri bulunamadı" is Pazarama's empty list (the brand list's end page): not a warning.
@@ -443,7 +443,7 @@ public sealed partial class PazaramaHttpClient(
         return names.Count == 0 ? "boş" : string.Join(", ", names.Take(20));
     }
 
-    internal static AdapterError Error(HttpStatusCode status, string body, TimeSpan? retryAfter)
+    internal static AdapterError Error(HttpStatusCode status, string body, TimeSpan? retryAfter, bool productRequest = true)
     {
         var remote = RemoteMessage(body);
         // The shared status table (MarketplaceErrorRules.FromStatus), Pazarama's words; its 403 is its own (below).
@@ -452,9 +452,9 @@ public sealed partial class PazaramaHttpClient(
             RateLimited: "Pazarama istek sınırına ulaşıldı; işlem biraz sonra yeniden denenecek.",
             NotFound: remote is null ? "Pazarama istenen kaydı bulamadı." : $"Pazarama kaydı bulamadı: {remote}",
             RemoteTimeout: "Pazarama isteği kendi tarafında zaman aşımına uğrattı; işlem yeniden denenecek.",
-            Conflict: remote is null ? "Pazarama isteği kaydın mevcut durumuyla çakıştığı için reddetti." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(remote)}",
+            Conflict: remote is null ? "Pazarama isteği kaydın mevcut durumuyla çakıştığı için reddetti." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(remote, productRequest)}",
             RemoteError: "Pazarama servisi geçici olarak hata veriyor; işlem yeniden denenecek.",
-            RequestRejected: remote is null ? "Pazarama isteği reddetti." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(remote)}"),
+            RequestRejected: remote is null ? "Pazarama isteği reddetti." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(remote, productRequest)}"),
             overrides: forbidden => forbidden == HttpStatusCode.Forbidden ? Forbidden(forbidden, body, remote) : null);
     }
 
@@ -491,7 +491,7 @@ public sealed partial class PazaramaHttpClient(
         PazaramaReferenceMapper.IsNoDataRefusal(refused) ? LogLevel.Debug : LogLevel.Warning;
 
     // A 200 answer can still say success=false; userMessage is meant for the seller.
-    internal static AdapterError? EnvelopeError(JsonElement root)
+    internal static AdapterError? EnvelopeError(JsonElement root, bool productRequest = true)
     {
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.False) return null;
         var message = Text(root, "userMessage") ?? Text(root, "message");
@@ -499,7 +499,7 @@ public sealed partial class PazaramaHttpClient(
         if (SaysTryLater(message))
             return new(AdapterErrorClass.Remote5xx, "PAZARAMA_REMOTE_BUSY", $"Pazarama şu an işlemi yapamadığını bildirdi ({message}); işlem biraz sonra yeniden denenecek.", null, TimeSpan.FromSeconds(60), null);
         return new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED",
-            message is null ? code is null ? "Pazarama isteği reddetti." : $"Pazarama isteği reddetti (kod {code})." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(message)}",
+            message is null ? code is null ? "Pazarama isteği reddetti." : $"Pazarama isteği reddetti (kod {code})." : $"Pazarama isteği reddetti: {PazaramaErrorAdvice.WithAdvice(message, productRequest)}",
             null, null, null);
     }
 
