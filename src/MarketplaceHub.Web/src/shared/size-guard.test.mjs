@@ -21,6 +21,16 @@ describe('size measures', () => {
     const text = `describe('x', () => {\n${body(limits.functionLines + 1)}\n})\n`
     expect(Object.keys(measureFile('src/a.test.ts', text).functions)).toEqual(['file/<anonymous>'])
   })
+  it('measures every function of a repeated name, the longest first, so a second long one is new debt', () => {
+    const big = (name, count) => `function ${name}() {\n${body(count)}\n}\n`
+    const nested = (outer, count) => `function ${outer}() {\n${big('render', count)}}\n`
+    const one = nested('a', limits.functionLines + 20) + nested('b', 10)
+    const two = nested('b', limits.functionLines + 5) + nested('a', limits.functionLines + 20)
+    const only = text => Object.fromEntries(Object.entries(measureFile('src/a.ts', text).functions).filter(([name]) => name.startsWith('render')))
+    expect(only(one)).toEqual({ render: limits.functionLines + 22 })
+    expect(only(two)).toEqual({ render: limits.functionLines + 22, 'render (2)': limits.functionLines + 7 })
+    expect(compare({ functions: only(two) }, { functions: only(one) }).failures).toHaveLength(1)
+  })
   it('counts code lines only: comments, JSX comments and blank lines are free, a string or template that holds "//" is code', () => {
     const comments = `// ${'c'.repeat(300)}\n/**\n * ${'d'.repeat(300)}\n */\n\n`
     // 300 code lines (the limit) plus a long comment and a blank line inside: counted with them the function would be over it.

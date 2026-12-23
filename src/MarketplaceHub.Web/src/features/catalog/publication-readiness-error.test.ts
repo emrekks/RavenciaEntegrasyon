@@ -11,19 +11,27 @@ describe('publication readiness errors', () => {
 
     const detail = publicationReadinessFailureDetail('Hepsiburada', error)
     expect(detail).toContain('Hepsiburada özellik bilgisi alınamadı.')
-    expect(detail).toContain('eksik ya da bozuk bilgi geldi')
+    expect(detail).toContain('Panel sunucusundan eksik ya da bozuk yanıt geldi.')
     expect(detail).not.toContain('Unexpected end of JSON input')
     expect(detail).not.toContain('HTTP')
   })
 
-  it('gives a direct remedy when marketplace access is denied', () => {
+  it('points at the panel session when the panel refuses the read', () => {
     const error = new PublicationReadinessSourceError(
       'Yerel kategori özellik eşlemeleri',
       new ApiRequestError('raw upstream details', 403, 'REFERENCE_ACCESS_DENIED')
     )
 
     expect(publicationReadinessFailureDetail('Trendyol', error)).toBe(
-      'Trendyol özellik bilgisi alınamadı. Entegrasyon erişim iznini kontrol edip bağlantıyı yenileyin.'
+      'Trendyol özellik bilgisi alınamadı. Panel bu bilgiyi okumaya izin vermedi. Oturumunuzu ve yetkinizi kontrol edip tekrar deneyin.'
+    )
+  })
+
+  it('does not blame the marketplace for a panel server error', () => {
+    const error = new PublicationReadinessSourceError('Kategori eşlemesi', new ApiRequestError('boom', 500))
+
+    expect(publicationReadinessFailureDetail('Trendyol', error)).toBe(
+      'Trendyol kategori bilgisi alınamadı. Panel sunucusu hata verdi. Biraz bekleyip tekrar deneyin.'
     )
   })
 })

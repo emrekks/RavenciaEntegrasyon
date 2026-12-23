@@ -95,10 +95,10 @@ describe('product tag filter', () => {
   })
 
   it('names the select-all link by the number of tags', () => {
-    expect(tagSelectAllLabel('t1', 1234)).toBe('Bu Etikete Sahip Tüm Ürünleri Seç (1.234)')
-    expect(tagSelectAllLabel('t1,t2', 3)).toBe('Bu Etiketlere Sahip Tüm Ürünleri Seç (3)')
-    expect(tagSelectAllLabel('none', 12)).toBe('Etiketsiz Tüm Ürünleri Seç (12)')
-    expect(tagSelectAllLabel('none,t1', 15)).toBe('Filtredeki Tüm Ürünleri Seç (15)')
+    expect(tagSelectAllLabel('t1', 1234)).toBe('Bu Etikete Sahip Tüm Modelleri Seç (1.234)')
+    expect(tagSelectAllLabel('t1,t2', 3)).toBe('Bu Etiketlere Sahip Tüm Modelleri Seç (3)')
+    expect(tagSelectAllLabel('none', 12)).toBe('Etiketsiz Tüm Modelleri Seç (12)')
+    expect(tagSelectAllLabel('none,t1', 15)).toBe('Filtredeki Tüm Modelleri Seç (15)')
   })
 
   it('sends Etiketsiz as the none id beside the tags', () => {
@@ -123,6 +123,6 @@ describe('a large tag assignment', () => {
 
   it('says how many product cards were reached and how many records are left when a later request fails', () => {
     const error = new TagAssignPartialError(1998, 412, new Error('Sunucuya ulaşılamadı.'))
-    expect(tagPartialMessage(error, 'Sunucuya ulaşılamadı.')).toBe('1.998 ürün kartına uygulandı; kalan 412 katalog kaydına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
+    expect(tagPartialMessage(error, 'Sunucuya ulaşılamadı.')).toBe('1.998 modele uygulandı; kalan 412 renk kartına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
   })
 })

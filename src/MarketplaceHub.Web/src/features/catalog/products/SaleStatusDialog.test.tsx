@@ -113,7 +113,7 @@ describe('Satış Durumunu Güncelle from a row', () => {
   it('chooses nothing for the owner: no direction and no store, nothing to send until he picks both', async () => {
     const { onQueued } = await openRow()
     expect(document.querySelector('.rr-sale-modal')?.textContent).toContain('Satış Durumunu Güncelle')
-    expect([choice('Satışa Aç').textContent, choice('Satışa Kapat').textContent]).toEqual(['Satışa Aç2 model', 'Satışa Kapat11 model'])
+    expect([choice('Satışa Aç').textContent, choice('Satışa Kapat').textContent]).toEqual(['Satışa Aç1 mağaza', 'Satışa Kapat2 mağaza'])
     expect([choice('Satışa Aç'), choice('Satışa Kapat')].map(button => button.getAttribute('aria-checked'))).toEqual(['false', 'false'])
     expect(rows()[0].textContent).toContain('2 model açılabilir, 4 model kapatılabilir')
     expect(rows().every(row => row.querySelector<HTMLInputElement>('input')!.disabled)).toBe(true)

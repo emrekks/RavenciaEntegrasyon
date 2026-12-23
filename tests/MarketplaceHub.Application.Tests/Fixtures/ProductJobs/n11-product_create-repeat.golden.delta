@@ -12,26 +12,40 @@
 ~      "Run": "create-1",
 ~      "JobType": "PRODUCT_CREATE",
 =1  Runs[create-1].Result.Kind
-~        "Kind": "ManualReview",
-~        "ErrorCode": "PRODUCT_BATCH_CONTRACT_INVALID",
-~        "ErrorSummary": "<message:PRODUCT_BATCH_CONTRACT_INVALID>",
-=1  Runs[create-1].Result.RemoteRequestId
-~        "RemoteRequestId": "product-op-1",
-=6  Runs[create-1].Calls[0]
-~        "products.GetOperation key=product-create:connection-N11:card-0:<sha256>:<sha256>:poll \"product-op-1\""
-=1  Runs[create-1]
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[create-1].Result.Succeeded
++        "Succeeded": true,
++        "Continues": false
++      },
++      "Calls": [
++        "products.GetOperation key=product-create:connection-N11:card-0:<sha256>:<sha256>:poll \"product-op-1\""
++      ]
 +    },
 +    {
 +      "Run": "create-again",
 +      "JobType": "PRODUCT_CREATE",
-@ 24-34 "PRODUCT_BATCH_CONTRACT_INVALID"→"EXTERNAL_EFFECT_AMBIGUOUS"  Runs[create-again].Result
-=3
-~        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#6>",
-=1
-~        "RemoteRequestId": null,
-=5
++      "Result": {
++        "Kind": "ManualReview",
++        "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
++        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#6>",
++        "RetryAfter": null,
++        "RemoteRequestId": null,
++        "RefundAttempt": false,
++        "BackOffConnection": false,
+=3  Runs[create-again].Calls
 +      "Calls": []
-=458  Tables[ChannelListingProfile].Rows[3].Id
++    },
++    {
++      "Run": "approval",
++      "JobType": "PRODUCT_APPROVAL_RECONCILE",
+@ 24-34  Runs[approval].Result
+=11
+=1  Runs[approval].Calls[0]
+~        "products.GetPublicationStatus key=product-approval:profile-connection-N11-card-0:MZ300-0M \"MZ300-0M\"",
++        "products.GetPublicationStatus key=product-approval:profile-connection-N11-card-0:MZ300-0L \"MZ300-0L\""
+=459  Tables[ChannelListingProfile].Rows[3].Id
 -          "Id": "profile-connection-N11-card-0",
 -          "LastRejectionCode": null,
 -          "Origin": null,
@@ -81,15 +95,17 @@
 +          "ExternalCategoryId": null,
 =13  Tables[ChannelListingProfile].Rows[16].ActualStatus
 ~          "ActualStatus": "DRAFT",
-=23  Tables[ChannelListingProfile].Rows[17].ConnectionId
+=21  Tables[ChannelListingProfile].Rows[17].ActualStatus
+~          "ActualStatus": "LIVE",
+=1  Tables[ChannelListingProfile].Rows[17].ConnectionId
 ~          "ConnectionId": "connection-N11",
 =4  Tables[ChannelListingProfile].Rows[17].ExternalBrandId
 ~          "ExternalBrandId": "Ravencia",
 ~          "ExternalCategoryId": "123",
 ~          "Id": "profile-connection-N11-card-0",
-~          "LastRejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
+~          "LastRejectionCode": null,
 =7  Tables[ChannelListingProfile].Rows[17].Version
-~          "Version": 5,
+~          "Version": 6,
 =8  Tables[ChannelListingVariant].Rows[0].ActualStatus
 ~          "ActualStatus": "DRAFT",
 =1  Tables[ChannelListingVariant].Rows[0].ExternalBarcode
@@ -192,19 +208,39 @@
 -          "DesiredStatus": "ACTIVE",
 -          "ExternalBarcode": "869000002111",
 -          "ExternalSku": "MZ300-2L",
-=41  Tables[ChannelListingVariant].Rows[34].DesiredStatus
+=40  Tables[ChannelListingVariant].Rows[34].ActualStatus
+~          "ActualStatus": "LIVE",
 ~          "DesiredStatus": "LIVE",
 =2  Tables[ChannelListingVariant].Rows[34].Id
 ~          "Id": "listing-profile-connection-N11-card-0-MZ300-0M",
 ~          "ProfileId": "profile-connection-N11-card-0",
-~          "RejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-=5  Tables[ChannelListingVariant].Rows[35].DesiredStatus
+~          "RejectionCode": null,
+=4  Tables[ChannelListingVariant].Rows[35].ActualStatus
+~          "ActualStatus": "LIVE",
 ~          "DesiredStatus": "LIVE",
 =2  Tables[ChannelListingVariant].Rows[35].Id
 ~          "Id": "listing-profile-connection-N11-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-N11-card-0",
-~          "RejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+~          "RejectionCode": null,
+=157  Tables[ChannelOffer].Rows[6].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "remote-MZ300-0L",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[6].Version
+~          "Version": 2
+=6  Tables[ChannelOffer].Rows[7].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "remote-MZ300-0M",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[7].Version
+~          "Version": 2
+=683  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-N11:card-0:<sha256>:<sha256>",
@@ -308,32 +344,108 @@
 -            "GroupLeaderJobId": null,
 -            "SharedRequests": null,
 -            "GroupOutcome": null
-=112  Tables[JobVariantResult].Table
+=19  Tables[IntegrationJob].Rows[0]
++        },
++        {
++          "AttemptCount": 0,
++          "AvailableAt": "T+00:02:10",
++          "CompletedAt": null,
++          "ConflictCount": 0,
++          "ConnectionId": "connection-N11",
++          "CorrelationId": "pjg-create-1",
++          "CreatedAt": "T+00:02:10",
++          "EffectIdempotencyKey": "product-approval:connection-N11:profile-connection-N11-card-0:<sha256>",
++          "HeartbeatAt": null,
++          "Id": "approval-job",
++          "JobDedupKey": "product-approval:connection-N11:profile-connection-N11-card-0:<sha256>",
++          "JobType": "PRODUCT_APPROVAL_RECONCILE",
++          "LastErrorCode": null,
++          "LastErrorSummary": null,
++          "LeaseExpiresAt": null,
++          "LeaseTokenHash": null,
++          "LockGroup": null,
++          "MaxAttempts": 2017,
++          "OperationType": "sync",
++          "PayloadHash": "<hash>",
++          "PayloadJson": {
++            "JobId": "approval-job",
++            "ProductId": "card-0",
++            "ProfileId": "profile-connection-N11-card-0",
++            "PayloadHash": "<sha256>",
++            "StartedAt": "2030-01-01T09:02:10+00:00",
++            "DeadlineAt": "2030-01-08T09:02:10+00:00",
++            "ExternalOperationId": "product-op-1"
++          },
++          "PayloadVersion": 1,
++          "Priority": 4,
++          "ProgressCurrent": 0,
++          "ProgressFailed": 0,
++          "ProgressLabel": null,
++          "ProgressPercent": null,
++          "ProgressProcessed": 0,
++          "ProgressReceived": 0,
++          "ProgressSkipped": 0,
++          "ProgressTotal": null,
++          "ResourceType": "products",
++          "RetriedAt": null,
++          "StartedAt": null,
++          "Status": "Pending",
++          "TenantId": "tenant",
++          "TriggerType": "scheduled",
++          "Version": 1,
++          "WaitingChecks": 0
+=93  Tables[JobVariantResult].Table
 ~      "Table": "JobVariantResult",
 =2  Tables[JobVariantResult].Rows[0].Barcode
 ~          "Barcode": "869000000011",
 -          "ConnectionId": "connection-TRENDYOL",
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[0].JobId
-~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
-+          "RecordedAt": "T+00:02:09",
-+          "Status": "PENDING",
+~          "JobId": "approval-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:12:22",
++          "Status": "APPROVED",
 +          "StockCode": "MZ300-0M",
 =1  Tables[JobVariantResult].Rows[0].VariantId
 ~          "VariantId": "variant-MZ300-0M"
 -          "Version": 1
 =2  Tables[JobVariantResult].Rows[1].Barcode
-~          "Barcode": "869000000111",
+~          "Barcode": "869000000011",
 -          "ConnectionId": "connection-TRENDYOL",
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[1].JobId
 ~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
-+          "RecordedAt": "T+00:02:09",
-+          "Status": "PENDING",
-+          "StockCode": "MZ300-0L",
+~          "Reason": null,
++          "RecordedAt": "T+00:02:11",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
 =1  Tables[JobVariantResult].Rows[1].VariantId
+~          "VariantId": "variant-MZ300-0M"
+-          "Version": 1
+=2  Tables[JobVariantResult].Rows[2].Barcode
+~          "Barcode": "869000000111",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[2].JobId
+~          "JobId": "approval-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:12:22",
++          "Status": "APPROVED",
++          "StockCode": "MZ300-0L",
+=1  Tables[JobVariantResult].Rows[2].VariantId
+~          "VariantId": "variant-MZ300-0L"
+-          "Version": 1
+=2  Tables[JobVariantResult].Rows[3].Barcode
+~          "Barcode": "869000000111",
+-          "ConnectionId": "connection-TRENDYOL",
+-          "DesiredStatus": "ACTIVE",
+=1  Tables[JobVariantResult].Rows[3].JobId
+~          "JobId": "create-job",
+~          "Reason": null,
++          "RecordedAt": "T+00:02:11",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
+=1  Tables[JobVariantResult].Rows[3].VariantId
 ~          "VariantId": "variant-MZ300-0L"
 ~        }
 ~      ]
@@ -341,154 +453,287 @@
 +    {
 +      "Table": "MarketplaceListingState",
 +      "Rows": [
-=1  Tables[MarketplaceListingState].Rows[0].ActualStatus
-~          "ActualStatus": "MANUAL_REVIEW",
+=2  Tables[MarketplaceListingState].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-N11",
--          "DesiredStatus": "ACTIVE",
--          "Id": "id43",
--          "LastRejectionCode": null,
--          "PayloadHash": null,
--          "TenantId": "tenant",
--          "VariantId": "variant-MZ300-2L",
+=2  Tables[MarketplaceListingState].Rows[0].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[0].Version
+~          "Version": 5
+=3  Tables[MarketplaceListingState].Rows[1].ConnectionId
+~          "ConnectionId": "connection-N11",
+=2  Tables[MarketplaceListingState].Rows[1].LastRejectionCode
+~          "LastRejectionCode": null,
+=3  Tables[MarketplaceListingState].Rows[1].Version
+~          "Version": 5
+=4  Tables[MarketplaceProductLink].Table
++      "Table": "MarketplaceProductLink",
++      "Rows": [
++        {
++          "ConnectionId": "connection-N11",
++          "DirtyFieldsJson": null,
++          "ExternalCode": null,
++          "ExternalId": "remote-product-1",
++          "Id": "id47",
++          "LastError": null,
++          "LastImportedAt": null,
++          "LastImportedPayloadHash": null,
++          "LastImportedProductVersion": 0,
++          "LastPublishedAt": "T+00:12:21",
++          "LastPublishedProductVersion": 1,
++          "ProductId": "card-0",
++          "SyncStatus": "SYNCED",
++          "TenantId": "tenant",
++          "Version": 2
++        }
++      ]
++    },
++    {
+=136  Tables[MarketplaceVariantLink].Rows[6].ExternalBarcode
+~          "ExternalBarcode": null,
+~          "ExternalId": "remote-MZ300-0L",
+~          "ExternalSku": null,
+=4  Tables[MarketplaceVariantLink].Rows[6].Id
+~          "Id": "id48",
+=2  Tables[MarketplaceVariantLink].Rows[6].LastSeenAt
+~          "LastSeenAt": "T+00:12:20",
+=6  Tables[MarketplaceVariantLink].Rows[6].VariantId
+-          "VariantId": "variant-MZ300-0M",
 -          "Version": 1
 -        },
 -        {
--          "ActualStatus": "LIVE",
--          "ConnectionId": "connection-TRENDYOL",
--          "DesiredStatus": "ACTIVE",
--          "Id": "id44",
--          "LastRejectionCode": null,
--          "PayloadHash": null,
+-          "ConnectionId": "connection-N11",
+-          "ExternalBarcode": "869000000111",
+-          "ExternalId": "MZ300-0L",
+-          "ExternalSku": "MZ300-0L",
+-          "FulfilledByMarketplace": null,
+-          "HealthChangedAt": null,
+-          "HealthReason": null,
+-          "HealthStatus": null,
+-          "Id": "link-connection-N11-variant-MZ300-0L",
+-          "LastLookupAt": null,
+-          "LastLookupOutcome": null,
+-          "LastSeenAt": "<now>",
+-          "PanelSaleRequest": null,
+-          "PanelSaleRequestedAt": null,
+-          "SaleState": null,
+-          "SaleStateReadAt": null,
+-          "SaleStateReason": null,
+-          "TenantId": "tenant",
+=5  Tables[MarketplaceVariantLink].Rows[7].ExternalBarcode
+~          "ExternalBarcode": null,
+~          "ExternalId": "remote-MZ300-0M",
+~          "ExternalSku": null,
+=4  Tables[MarketplaceVariantLink].Rows[7].Id
+~          "Id": "id49",
+=2  Tables[MarketplaceVariantLink].Rows[7].LastSeenAt
+~          "LastSeenAt": "T+00:12:19",
+=6  Tables[MarketplaceVariantLink].Rows[7].VariantId
+~          "VariantId": "variant-MZ300-0M",
+=1  Tables[MarketplaceVariantLink].Rows[7]
+-        },
+-        {
+-          "ConnectionId": "connection-N11",
+-          "ExternalBarcode": "869000001111",
+-          "ExternalId": "MZ300-1L",
+-          "ExternalSku": "MZ300-1L",
+-          "FulfilledByMarketplace": null,
+-          "HealthChangedAt": null,
+-          "HealthReason": null,
+-          "HealthStatus": null,
+-          "Id": "link-connection-N11-variant-MZ300-1L",
+-          "LastLookupAt": null,
+-          "LastLookupOutcome": null,
+-          "LastSeenAt": "<now>",
+-          "PanelSaleRequest": null,
+-          "PanelSaleRequestedAt": null,
+-          "SaleState": null,
+-          "SaleStateReadAt": null,
+-          "SaleStateReason": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-1L",
+-          "Version": 1
+-        },
+-        {
+-          "ConnectionId": "connection-N11",
+-          "ExternalBarcode": "869000002011",
+-          "ExternalId": "MZ300-2M",
+-          "ExternalSku": "MZ300-2M",
+-          "FulfilledByMarketplace": null,
+-          "HealthChangedAt": null,
+-          "HealthReason": null,
+-          "HealthStatus": null,
+-          "Id": "link-connection-N11-variant-MZ300-2M",
+-          "LastLookupAt": null,
+-          "LastLookupOutcome": null,
+-          "LastSeenAt": "<now>",
+-          "PanelSaleRequest": null,
+-          "PanelSaleRequestedAt": null,
+-          "SaleState": null,
+-          "SaleStateReadAt": null,
+-          "SaleStateReason": null,
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-2M",
 -          "Version": 1
 -        },
 -        {
--          "ActualStatus": "LIVE",
--          "ConnectionId": "connection-TRENDYOL",
-=1  Tables[MarketplaceListingState].Rows[0].Id
-~          "Id": "id43",
-~          "LastRejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-=3  Tables[MarketplaceListingState].Rows[0].Version
-~          "Version": 4
-=2  Tables[MarketplaceListingState].Rows[1].ActualStatus
-~          "ActualStatus": "MANUAL_REVIEW",
-~          "ConnectionId": "connection-N11",
-=1  Tables[MarketplaceListingState].Rows[1].Id
-~          "Id": "id44",
-~          "LastRejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-=3  Tables[MarketplaceListingState].Rows[1].Version
-~          "Version": 4
-=280  Tables[PlatformConnection].Rows[0].ExternalStoreId
-~          "ExternalStoreId": "store-id45",
+-          "ConnectionId": "connection-N11",
+-          "ExternalBarcode": "869000002111",
+-          "ExternalId": "MZ300-2L",
+-          "ExternalSku": "MZ300-2L",
+-          "FulfilledByMarketplace": null,
+-          "HealthChangedAt": null,
+-          "HealthReason": null,
+-          "HealthStatus": null,
+-          "Id": "link-connection-N11-variant-MZ300-2L",
+-          "LastLookupAt": null,
+-          "LastLookupOutcome": null,
+-          "LastSeenAt": "<now>",
+-          "PanelSaleRequest": null,
+-          "PanelSaleRequestedAt": null,
+-          "SaleState": null,
+-          "SaleStateReadAt": null,
+-          "SaleStateReason": null,
+-          "TenantId": "tenant",
+-          "VariantId": "variant-MZ300-2L",
+-          "Version": 1
+=11  Tables[PlatformConnection].Rows[0].ExternalStoreId
+~          "ExternalStoreId": "store-id50",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
-~          "ExternalStoreId": "store-id46",
+~          "ExternalStoreId": "store-id51",
 =8  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
 ~            "N11ShipmentTemplate": "Standart",
 +            "ExternalWritesEnabled": true
 =10  Tables[PlatformConnection].Rows[2].ExternalStoreId
-~          "ExternalStoreId": "store-id47",
+~          "ExternalStoreId": "store-id52",
 =17  Tables[PlatformConnection].Rows[3].ExternalStoreId
-~          "ExternalStoreId": "store-id48",
+~          "ExternalStoreId": "store-id53",
 =17  Tables[PlatformConnection].Rows[4].ExternalStoreId
-~          "ExternalStoreId": "store-id49",
+~          "ExternalStoreId": "store-id54",
 =17  Tables[PlatformConnection].Rows[5].ExternalStoreId
-~          "ExternalStoreId": "store-id50",
+~          "ExternalStoreId": "store-id55",
 =7  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },
 =19  Tables[Product].Rows[0].FamilyId
-~          "FamilyId": "id51",
+~          "FamilyId": "id56",
 =23  Tables[Product].Rows[1].FamilyId
-~          "FamilyId": "id51",
+~          "FamilyId": "id56",
 =23  Tables[Product].Rows[2].FamilyId
-~          "FamilyId": "id51",
+~          "FamilyId": "id56",
 =21  Tables[ProductAttributeAssignment].Rows[0].Id
-~          "Id": "id52",
-=12  Tables[ProductAttributeAssignment].Rows[1].Id
-~          "Id": "id53",
-=12  Tables[ProductAttributeAssignment].Rows[2].Id
-~          "Id": "id54",
-=16  Tables[ProductMedia].Rows[0].FamilyId
-~          "FamilyId": "id51",
-=1  Tables[ProductMedia].Rows[0].Id
-~          "Id": "id55",
-=9  Tables[ProductMedia].Rows[1].FamilyId
-~          "FamilyId": "id51",
-=1  Tables[ProductMedia].Rows[1].Id
-~          "Id": "id56",
-=9  Tables[ProductMedia].Rows[2].FamilyId
-~          "FamilyId": "id51",
-=1  Tables[ProductMedia].Rows[2].Id
 ~          "Id": "id57",
-=21  Tables[ProductModel].Rows[0].Id
-~          "Id": "id51",
-=19  Tables[ProductModelAttribute].Rows[0].Id
+=12  Tables[ProductAttributeAssignment].Rows[1].Id
 ~          "Id": "id58",
-~          "ModelId": "id51",
-=13  Tables[ProductModelSizeChart].Rows[0].Id
+=12  Tables[ProductAttributeAssignment].Rows[2].Id
 ~          "Id": "id59",
-=13  Tables[ProductModelSizeChart].Rows[0].ModelId
-~          "ModelId": "id51",
-=10  Tables[ProductSizeChart].Rows[0].Id
+=16  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[0].Id
 ~          "Id": "id60",
-=21  Tables[ProductSizeChart].Rows[1].Id
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[1].Id
 ~          "Id": "id61",
-=21  Tables[ProductSizeChart].Rows[2].Id
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id56",
+=1  Tables[ProductMedia].Rows[2].Id
 ~          "Id": "id62",
-=173  Tables[ReferenceItem].Rows[0].Id
+=21  Tables[ProductModel].Rows[0].Id
+~          "Id": "id56",
+=19  Tables[ProductModelAttribute].Rows[0].Id
 ~          "Id": "id63",
-=19  Tables[ReferenceItem].Rows[1].Id
+~          "ModelId": "id56",
+=13  Tables[ProductModelSizeChart].Rows[0].Id
 ~          "Id": "id64",
-=19  Tables[ReferenceItem].Rows[2].Id
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id56",
+=10  Tables[ProductSizeChart].Rows[0].Id
 ~          "Id": "id65",
-=19  Tables[ReferenceItem].Rows[3].Id
+=21  Tables[ProductSizeChart].Rows[1].Id
 ~          "Id": "id66",
-=19  Tables[ReferenceItem].Rows[4].Id
+=21  Tables[ProductSizeChart].Rows[2].Id
 ~          "Id": "id67",
-=19  Tables[ReferenceItem].Rows[5].Id
+=173  Tables[ReferenceItem].Rows[0].Id
 ~          "Id": "id68",
-=19  Tables[ReferenceItem].Rows[6].Id
+=19  Tables[ReferenceItem].Rows[1].Id
 ~          "Id": "id69",
-=19  Tables[ReferenceItem].Rows[7].Id
+=19  Tables[ReferenceItem].Rows[2].Id
 ~          "Id": "id70",
-=19  Tables[ReferenceItem].Rows[8].Id
+=19  Tables[ReferenceItem].Rows[3].Id
 ~          "Id": "id71",
-=19  Tables[ReferenceItem].Rows[9].Id
+=19  Tables[ReferenceItem].Rows[4].Id
 ~          "Id": "id72",
-=19  Tables[ReferenceItem].Rows[10].Id
+=19  Tables[ReferenceItem].Rows[5].Id
 ~          "Id": "id73",
-=19  Tables[ReferenceItem].Rows[11].Id
+=19  Tables[ReferenceItem].Rows[6].Id
 ~          "Id": "id74",
-=49  Tables[ReferenceSnapshot].Rows[2].Id
+=19  Tables[ReferenceItem].Rows[7].Id
 ~          "Id": "id75",
-=38  Tables[ReferenceSnapshot].Rows[5].Id
+=19  Tables[ReferenceItem].Rows[8].Id
 ~          "Id": "id76",
-=38  Tables[ReferenceSnapshot].Rows[8].Id
+=19  Tables[ReferenceItem].Rows[9].Id
 ~          "Id": "id77",
-=38  Tables[ReferenceSnapshot].Rows[11].Id
+=19  Tables[ReferenceItem].Rows[10].Id
 ~          "Id": "id78",
-=38  Tables[ReferenceSnapshot].Rows[14].Id
+=19  Tables[ReferenceItem].Rows[11].Id
 ~          "Id": "id79",
-=38  Tables[ReferenceSnapshot].Rows[17].Id
+=49  Tables[ReferenceSnapshot].Rows[2].Id
 ~          "Id": "id80",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id84",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id85",
 =13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-N11",
-~          "ConsecutiveFailureCount": 2,
-=2  Tables[SyncCursor].Rows[0].Id
-~          "Id": "id81",
-~          "LastAttemptAt": "T+00:07:11",
-=3  Tables[SyncCursor].Rows[0].LastError
++          "ConsecutiveFailureCount": 0,
++          "CoveredThrough": null,
++          "CursorStagnantSince": null,
++          "Id": "id86",
++          "LastAttemptAt": "T+00:12:15",
++          "LastChangedCount": 0,
++          "LastCursorAdvancedAt": null,
++          "LastDurationMs": "<duration>",
++          "LastError": null,
++          "LastErrorAt": null,
++          "LastFailedCount": 0,
++          "LastInsertedCount": 0,
++          "LastModifiedWatermark": null,
++          "LastRateLimitCount": 0,
++          "LastReceivedCount": 0,
++          "LastRequestCount": 2,
++          "LastRetryCount": 0,
++          "LastSkippedCount": 0,
++          "LastSliceAt": null,
++          "LastSuccessAt": "T+00:12:23",
++          "LastUpdatedCount": 0,
++          "OpaqueCursor": null,
++          "ResourceType": "PRODUCT_APPROVAL",
++          "TenantId": "tenant",
++          "Version": 3
++        },
++        {
++          "ConnectionId": "connection-N11",
+=3  Tables[SyncCursor].Rows[1].Id
+~          "Id": "id87",
+~          "LastAttemptAt": "T+00:07:13",
+=3  Tables[SyncCursor].Rows[1].LastError
 ~          "LastError": "EXTERNAL_EFFECT_AMBIGUOUS",
-~          "LastErrorAt": "T+00:07:12",
+~          "LastErrorAt": "T+00:07:14",
 ~          "LastFailedCount": 1,
-=4  Tables[SyncCursor].Rows[0].LastRequestCount
+=4  Tables[SyncCursor].Rows[1].LastRequestCount
 ~          "LastRequestCount": 0,
-=2  Tables[SyncCursor].Rows[0].LastSliceAt
+=2  Tables[SyncCursor].Rows[1].LastSliceAt
 ~          "LastSliceAt": "T+00:00:05",
-=3  Tables[SyncCursor].Rows[0].ResourceType
+~          "LastSuccessAt": "T+00:02:12",
+=2  Tables[SyncCursor].Rows[1].ResourceType
 ~          "ResourceType": "PRODUCT_CREATE",
-=1  Tables[SyncCursor].Rows[0].Version
+=1  Tables[SyncCursor].Rows[1].Version
 ~          "Version": 7
 =14

@@ -20,6 +20,10 @@ describe('Toplu Değer Ata', () => {
     expect(bulkFieldIssue('desi', '1.250')).toBeNull()
     expect(bulkFieldIssue('desi', '12.500')).not.toBeNull()
     expect(bulkFieldPayloadValue('desi', '1.250,5')).toBe('1250.5')
+    // The confirmation names the number that goes: a typed thousands point is never turned into a decimal comma.
+    expect(bulkFieldValueLabel('desi', '1.250')).toBe('1.250')
+    expect(bulkFieldValueLabel('desi', '1250,5')).toBe('1.250,5')
+    expect(bulkFieldValueLabel('desi', '0,5')).toBe('0,5')
     expect(bulkFieldIssue('desi', '0')).not.toBeNull()
     expect(bulkFieldIssue('desi', '0,555')).not.toBeNull()
     expect(bulkFieldIssue('desi', '')).not.toBeNull()

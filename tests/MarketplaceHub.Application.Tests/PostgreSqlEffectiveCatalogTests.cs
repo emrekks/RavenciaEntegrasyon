@@ -94,11 +94,11 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
     }
 
     // KATALOG-14 phase D5b review 6c (the former AMinorityColour_IsReadWithItsOwnValues test in its new-rule form): a colour
-    // whose VAT, delivery days and warranty copies differ from its model's (a raw write, the previous release) opens a
+    // whose VAT, delivery days and warranty copies differ from its model's (a raw write, the previous release) opens no
     // PRODUCT_MODEL_VALUES_DIFFER warning at the scan, and every reader (the list, the marketplace payload, the invoice)
     // reads the model's values; when the model's VAT is unknown the invoice stops (no rate, never 0, never the card's).
     [PostgreSqlFact]
-    public async Task AMinorityColour_IsWarnedAbout_AndInvoicedAtTheModelsVat_WhichStopsTheInvoiceWhenUnknown()
+    public async Task AMinorityColour_IsNotWarnedAbout_AndInvoicedAtTheModelsVat_WhichStopsTheInvoiceWhenUnknown()
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var card = seeded.Cards[0];
@@ -108,9 +108,9 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
         await using (var db = fixture.CreateContext())
         {
             await ProductModelScan.RunTenantAsync(db, seeded.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
-            // KATALOG-14 D5 step B2b: a raw copy write is no difference (nothing reads the copies) and no gap warning opens; the
+            // KATALOG-14 D5 step B2b: a raw copy write is no difference (nothing reads the copies) and no values warning opens; the
             // readers and the invoice below take the model's values.
-            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.DedupeKey.StartsWith(ModelMirror.GapDedupePrefix)));
+            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.Code == ProductModelValues.DifferCode));
 
             var model = await ModelOfAsync(db, card.Id);
             Assert.Equal((10m, (int?)2, (int?)24), (model.VatRate, model.DeliveryDays, model.WarrantyMonths));
@@ -198,10 +198,10 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
 
     // The deploy: the previous release (phase A) wrote a card alone, after the model's last change. KATALOG-14 phase D5b
     // review (17 Nov 2026, "yeni kart kazanır" withdrawn): the Worker's startup pass, the nightly scan and the deploy refresh
-    // write none of the eight model fields and mark no link; they open PRODUCT_MODEL_VALUES_DIFFER naming the model, the
-    // colour, the field and both values. The invoice takes the model's VAT meanwhile.
+    // write none of the eight model fields, mark no link and open no PRODUCT_MODEL_VALUES_DIFFER warning (D5 step B2b: nothing
+    // reads the card's copy). The invoice takes the model's VAT.
     [PostgreSqlFact]
-    public async Task ACardThePreviousReleaseChangedDuringADeploy_IsOnlyWarnedAbout_NothingIsWritten()
+    public async Task ACardThePreviousReleaseChangedDuringADeploy_IsNotWarnedAbout_NothingIsWritten()
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var changed = seeded.Cards[1];
@@ -221,8 +221,8 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
             Assert.Equal(before, await ModelFieldsSnapshotAsync(db, seeded.Tenant.Id));
             Assert.Equal(10m, (await ModelOfAsync(db, changed.Id)).VatRate);
 
-            // KATALOG-14 D5 step B2b: a copy written behind the model's back is no difference: no gap warning opens.
-            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.DedupeKey.StartsWith(ModelMirror.GapDedupePrefix)));
+            // KATALOG-14 D5 step B2b: a copy written behind the model's back is no difference: no values warning opens.
+            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.Code == ProductModelValues.DifferCode));
 
             // The invoice: the colour is invoiced at the model's rate.
             var variant = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == changed.Id).OrderBy(x => x.SortOrder).FirstAsync();
@@ -296,7 +296,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
             // The own model keeps its brand; the card's other brand is only logged (owner, 17 Nov 2026: only a VAT difference
             // is warned about).
             Assert.Equal(brand, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == ownModel)).BrandId);
-            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.DedupeKey.StartsWith(ModelMirror.GapDedupePrefix) && x.Status == IssueStatus.Open));
+            Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.Code == ProductModelValues.DifferCode));
             Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seeded.Tenant.Id && x.Code == ProductModelLinks.AmbiguousCode && x.Status == IssueStatus.Open));
         }
     }

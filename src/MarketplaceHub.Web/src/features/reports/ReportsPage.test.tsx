@@ -649,10 +649,11 @@ describe('ReportsPage', () => {
   })
 
   it('keeps the unknown bucket last and muted in the returns breakdown', async () => {
-    const page = await open('?view=ops&sub=returns')
+    // The unknown reason is the biggest and comes first: the order must come from the page, not from the answer.
+    const page = await open('?view=ops&sub=returns', { ...report, returnReasons: [{ reason: 'Bilinmiyor', known: false, count: 5 }, ...report.returnReasons] })
     const list = Array.from(page.querySelectorAll('.reports-list')).find(panel => panel.textContent?.includes('İade Nedenleri'))!
     const rows = Array.from(list.querySelectorAll('.reports-bars li'))
-    expect(rows.at(-1)?.classList.contains('is-unknown')).toBe(rows.some(row => row.textContent?.includes('Bilinmiyor')))
+    expect(rows.map(row => [row.textContent?.includes('Bilinmiyor'), row.classList.contains('is-unknown')])).toEqual([[false, false], [true, true]])
   })
 
   it('moves to the area\'s tab from a card, with its tables and CSV export', async () => {

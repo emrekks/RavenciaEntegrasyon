@@ -75,7 +75,7 @@ describe('the selection bar', () => {
     expect(item('Stok ve Fiyatı Gönder').querySelector('small')?.textContent).toBe('Pazaryerinde yanlış görünen stok ve fiyatı yeniden yaz')
     expect(item('Fiyat Düzenle').querySelector('svg')).not.toBeNull()
     // The foot: how many actions the selection has, and the key that closes the panel. No middle dot anywhere in the panel.
-    expect(container.querySelector('.pbulk-foot')!.textContent).toBe('2 ürün kartı için 12 işlemEsc Kapat')
+    expect(container.querySelector('.pbulk-foot')!.textContent).toBe('2 model için 12 işlemEsc Kapat')
     expect(mega()!.textContent).not.toContain(' · ')
   })
 

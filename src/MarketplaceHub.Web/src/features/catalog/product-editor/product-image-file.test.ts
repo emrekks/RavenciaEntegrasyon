@@ -16,11 +16,13 @@ describe('product picture files', () => {
 
   it('turns a WebP size chart into a JPEG, smaller until it fits 6 MB', async () => {
     const calls: Array<[number, number]> = []
-    const encode = async (_: File, quality: number, scale: number) => { calls.push([quality, scale]); return new Blob([new Uint8Array(calls.length === 1 ? 8 : 4)], { type: 'image/jpeg' }) }
+    // The first two encodes are still over 6 MB; the third fits.
+    const encode = async (_: File, quality: number, scale: number) => { calls.push([quality, scale]); return new Blob([new Uint8Array(calls.length < 3 ? MAX_PRODUCT_IMAGE_BYTES + 1 : 4)], { type: 'image/jpeg' }) }
     const result = await toProductImage(sized('beden-tablosu.webp', 'image/webp', 900_000), encode)
     expect('file' in result && result.file.name).toBe('beden-tablosu.jpg')
     expect('file' in result && result.file.type).toBe('image/jpeg')
-    expect(calls).toEqual([[0.92, 1]])
+    expect('file' in result && result.file.size).toBe(4)
+    expect(calls).toEqual([[0.92, 1], [0.85, 1], [0.8, 0.85]])
   })
 
   it('says so when the browser cannot open the picture', async () => {

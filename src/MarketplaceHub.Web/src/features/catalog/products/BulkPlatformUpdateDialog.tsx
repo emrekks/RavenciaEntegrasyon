@@ -91,7 +91,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       connection,
       capabilities: productUpdateCapabilities(connection.platformCode),
       blockReason: count ? undefined : `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ürünlerin hiçbiri bu mağazada yayında değil`,
-      detail: count ? `${format(count)}/${format(records.length)} ürün bu mağazada yayında` : undefined,
+      detail: count ? `${format(count)}/${format(records.length)} renk kartı bu mağazada yayında` : undefined,
       manualWritesEnabled: manualWrites.get(connection.id)
     }
   }), [manualWrites, records, scope, updateConnections])
@@ -121,8 +121,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
   const pictureHeld = sendable.filter(record => pictureStores(record, preferences.fields).length > 0 && pictureGap(record.id) !== undefined && pictureGap(record.id) !== 0)
   const sendBlocked = progress
     ? `${format(progress.done)} / ${format(progress.total)} iş kuyruğa alındı`
-    : checking ? `Ürünler kontrol ediliyor: ${format(records.filter(record => record.read).length)} / ${format(records.length)}`
-      : picturesChecking ? `Görseller kontrol ediliyor: ${format(wanted.length - picturesChecking)} / ${format(wanted.length)} ürün`
+    : checking ? `Renk kartları kontrol ediliyor: ${format(records.filter(record => record.read).length)} / ${format(records.length)}`
+      : picturesChecking ? `Görseller kontrol ediliyor: ${format(wanted.length - picturesChecking)} / ${format(wanted.length)} renk kartı`
         : !sendable.length ? 'Gönderilebilecek ürün yok: zorunlu eksikleri ürün sayfasında tamamlayın.' : ''
 
   const close = () => { if (!submitting) onClose() }
@@ -178,10 +178,12 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
     const failedCount = [...failures.values()].reduce((sum, items) => sum + items.length, 0)
     const queuedCount = requests.length - failedCount
+    // The models and stores the queued jobs are for: a held back card, a waiting picture and a refused job are not among them.
+    const queued = outcomes.filter(outcome => outcome.ok).map(outcome => outcome.request)
     const lines = [
-      `${format(queuedCount)} güncelleme işi kuyruğa alındı (${format(ready.length)} ürün, ${format(pickedIds.length)} mağaza).`,
-      ...(heldBack.length ? [`${format(heldBack.length)} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
-      ...(waiting.length ? [`${format(waiting.length)} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
+      `${format(queuedCount)} güncelleme işi kuyruğa alındı${queued.length ? ` (${format(models(queued.map(request => request.productId)))} model, ${format(new Set(queued.map(request => request.connectionId)).size)} mağaza)` : ''}.`,
+      ...(heldBack.length ? [`${format(heldBack.length)} renk kartı zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
+      ...(waiting.length ? [`${format(waiting.length)} renk kartının görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
       ...(failedCount ? [`${format(failedCount)} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
       ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
       ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
@@ -255,7 +257,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       <header className="platform-update-section-head">
         <div>
           <h3 id="bulk-platform-update-products-title">{scope === 'filter' ? 'Filtredeki Ürünler' : 'Seçili Ürünler'}</h3>
-          <small>{checking ? `${format(modelCount(records.filter(record => record.read)))} / ${format(modelCount(records))} ürün kontrol edildi` : [`${format(modelCount(sendable.filter(record => !pictureHeld.includes(record))))} hazır`,
+          <small>{checking ? `${format(modelCount(records.filter(record => record.read)))} / ${format(modelCount(records))} model kontrol edildi` : [`${format(modelCount(sendable.filter(record => !pictureHeld.includes(record))))} model hazır`,
             pictureHeld.length ? `${format(modelCount(pictureHeld))} görseli eşlenmemiş` : '', heldBack.length ? `${format(modelCount(heldBack))} gönderilmez` : ''].filter(Boolean).join(', ')}</small>
         </div>
       </header>
@@ -270,7 +272,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
           </li>
         })}
       </ul>
-      {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} ürün daha</small>}
+      {records.length > shownProducts && <small className="bulk-platform-update-more">ve {format(records.length - shownProducts)} renk kartı daha</small>}
     </section>}
   </PlatformUpdateDialog>{confirmDialog}</>
 }

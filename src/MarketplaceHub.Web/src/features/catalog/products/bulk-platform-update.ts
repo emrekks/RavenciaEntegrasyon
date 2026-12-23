@@ -86,7 +86,7 @@ export function bulkUpdateCardsOn<T extends Pick<BulkUpdateRecord, 'gaps' | 'sta
   return records.filter(record => !record.gaps.length && record.status.trim().toUpperCase() !== 'DRAFT' && isOnMarketplace(record, connection))
 }
 
-// How many of the records are on each store, for the store's card ("4/6 ürün bu mağazada").
+// How many of the records are on each store, for the store's card ("4/6 renk kartı bu mağazada").
 export function onMarketplaceCount(records: ReadonlyArray<{ platformStatuses?: readonly ProductPlatformStatus[] | null }>, connection: Connection) {
   return records.filter(record => isOnMarketplace(record, connection)).length
 }
@@ -98,8 +98,8 @@ export function bulkUpdateConfirmation({ products, stores, pictureCodes, heldBac
   const count = (value: number) => value.toLocaleString('tr-TR')
   const named = pictureCodes.slice(0, 5).join(', ')
   const more = pictureCodes.length - 5
-  const lines = [`Filtredeki ${count(products)} ürünün seçili bilgileri ${count(stores)} mağazaya gönderilecek.`]
-  if (pictureCodes.length) lines.push(`${count(pictureCodes.length)} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: ${named}${more > 0 ? ` ve ${count(more)} ürün daha` : ''}.`)
-  if (heldBack) lines.push(`${count(heldBack)} ürün zorunlu eksik ya da taslak olduğu için gönderilmeyecek.`)
-  return { title: 'Filtredeki Ürünleri Güncelle', confirmLabel: `${count(products)} Ürünü Gönder`, lines }
+  const lines = [`Filtredeki ${count(products)} modelin seçili bilgileri ${count(stores)} mağazaya gönderilecek.`]
+  if (pictureCodes.length) lines.push(`${count(pictureCodes.length)} modelin görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: ${named}${more > 0 ? ` ve ${count(more)} model daha` : ''}.`)
+  if (heldBack) lines.push(`${count(heldBack)} model zorunlu eksik ya da taslak olduğu için gönderilmeyecek.`)
+  return { title: 'Filtredeki Ürünleri Güncelle', confirmLabel: `${count(products)} Modeli Gönder`, lines }
 }

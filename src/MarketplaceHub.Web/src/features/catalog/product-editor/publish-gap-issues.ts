@@ -9,7 +9,7 @@ import { requiredEditorFieldLabels, type RequiredEditorField } from './required-
 import type { PublicationGap } from '../publication-server-readiness'
 
 export type PublishGapIssue = {
-  // The field's name, and everything found on it, joined.
+  // The field's name, and everything found on it, joined: a finding that is a sentence is followed by a space, else by a comma.
   attribute: string
   detail: string
   // The product field behind the gap ('title', 'desi', 'attribute:<id>'); none for a gap of the store's mappings or its connection.
@@ -33,12 +33,17 @@ const emptyAttribute = (issue: PublicationAttributeIssue) => issue.state === 'no
 export function publishGapIssues(missingChecks: readonly MissingCheck[], connectionGaps: readonly NamedGap[], mappingIssues: readonly PublicationAttributeIssue[], failedChecks: readonly NamedGap[]): PublishGapIssue[] {
   const issues: PublishGapIssue[] = []
   const byKey = new Map<string, PublishGapIssue>()
+  const said = new Map<PublishGapIssue, Set<string>>()
   const add = (key: string, name: string, detail: string, found: { gap?: PublicationProductGap; mapping?: PublicationAttributeIssue } = {}) => {
     let issue = byKey.get(key) ?? byKey.get(nameKey(name))
     if (!issue) {
       issue = { attribute: name, detail, mappings: [] }
       issues.push(issue)
-    } else if (detail && !`, ${issue.detail}, `.includes(`, ${detail}, `)) issue.detail = issue.detail ? `${issue.detail}, ${detail}` : detail
+      said.set(issue, new Set([detail]))
+    } else if (detail && !said.get(issue)?.has(detail)) {
+      issue.detail = issue.detail ? `${issue.detail}${/[.!?]$/.test(issue.detail) ? ' ' : ', '}${detail}` : detail
+      said.get(issue)?.add(detail)
+    }
     byKey.set(key, issue)
     if (!byKey.has(nameKey(name))) byKey.set(nameKey(name), issue)
     if (found.gap) { issue.gap ??= found.gap; issue.field ??= found.gap.field }

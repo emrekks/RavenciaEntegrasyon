@@ -47,8 +47,12 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             var removedBefore = await CountsAsync(ConnectionDataInventory.Removed, seed.Reset.Id);
             var otherBefore = await CountsAsync(ConnectionDataInventory.Removed, seed.Other.Id);
             var keptBefore = await CountsAsync(ConnectionDataInventory.Kept, seed.Reset.Id);
-            // Every operational table the scenario reaches has a row to remove.
-            foreach (var table in SeededTables) Assert.True(removedBefore[table] > 0, table);
+            // Every operational table has a row to remove, so a table whose delete is missing cannot pass unseen (a table added
+            // to the inventory fails here until the seed gives it a row). An e-invoice provider's invoices are counted by their
+            // provider connection: the reset store's own invoice is checked by its id below.
+            foreach (var table in ConnectionDataInventory.Removed.Where(x => x != "billing.invoices")) Assert.True(removedBefore[table] > 0, table);
+            var childrenBefore = await ChildCountsAsync(seed.Tenant.Id);
+            Assert.All(childrenBefore, x => Assert.True(x.Value == 2, $"{x.Key}: {x.Value}"));
             Assert.All(new[] { "integration.platform_credentials", "integration.connection_sync_policies", "integration.webhook_subscriptions", "sales.cargo_provider_mappings" }, table => Assert.True(keptBefore[table] > 0, table));
 
             await using (var db = fixture.CreateContext())
@@ -72,6 +76,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             foreach (var table in ConnectionDataInventory.Removed)
                 Assert.True(removedAfter[table] == (table == "integration.jobs" ? 1 : 0), $"{table}: {removedAfter[table]}");
             Assert.Equal(otherBefore, await CountsAsync(ConnectionDataInventory.Removed, seed.Other.Id));
+            // The rows without a connection of their own go with their parent; the other store's stay.
+            Assert.All(await ChildCountsAsync(seed.Tenant.Id), x => Assert.True(x.Value == 1, $"{x.Key}: {x.Value}"));
             Assert.Equal(keptBefore, await CountsAsync(ConnectionDataInventory.Kept, seed.Reset.Id));
 
             await using var verification = fixture.CreateContext();
@@ -153,20 +159,27 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         }
     }
 
-    // The tables the scenario puts a row of the reset store into (the others are checked for 0 rows all the same).
-    private static readonly string[] SeededTables =
+    // Tables without a connection column whose rows belong to a connection's record: the seed gives each store one row.
+    private static readonly string[] ChildTables =
     [
-        "ops.operational_issues", "sales.orders", "sales.shipment_packages", "sales.return_claims", "sales.marketplace_invoice_reference_history", "sales.marketplace_questions",
-        "sales.marketplace_finance_transactions", "sales.marketplace_cargo_invoice_items",
-        "billing.marketplace_delivery_states", "billing.manual_order_invoice_documents", "billing.manual_order_invoice_delivery_states",
-        "catalog.marketplace_product_links", "catalog.marketplace_variant_links", "catalog.marketplace_listing_states", "catalog.marketplace_known_listing_values", "catalog.external_identifier_aliases",
-        "catalog.category_mappings", "catalog.brand_mappings", "catalog.commission_tariffs", "catalog.promotion_offer_files", "catalog.ad_report_files",
-        "catalog.import_sessions", "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
-        "inventory.channel_offers", "inventory.offer_write_states", "integration.jobs", "integration.external_effect_records",
-        "integration.sync_cursors", "integration.connection_backoffs", "integration.reference_snapshots", "integration.reference_items",
-        "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
-        "catalog.attribute_mapping_templates",
+        "integration.job_attempts", "inventory.channel_price_history", "catalog.commission_tariff_rows", "catalog.marketplace_comparison_rows", "catalog.marketplace_comparison_same_pages",
+        "catalog.import_staging_records", "catalog.import_match_candidates", "catalog.import_decisions", "catalog.field_provenance",
     ];
+
+    private async Task<Dictionary<string, long>> ChildCountsAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var table in ChildTables)
+        {
+            await using var command = new NpgsqlCommand($"""SELECT count(*) FROM {table} WHERE "TenantId"=@tenant""", connection);
+            command.Parameters.AddWithValue("tenant", tenantId);
+            counts[table] = (long)(await command.ExecuteScalarAsync())!;
+        }
+        return counts;
+    }
 
     private async Task<Dictionary<string, long>> CountsAsync(IEnumerable<string> tables, Guid connectionId)
     {
@@ -296,7 +309,40 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             db.AdReportFiles.Add(new AdReportFile { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", FileName = "reklam.xlsx", FileHash = $"fr-{id:N}", ExportedAt = fixture.Now, UploadedAt = fixture.Now, CampaignCount = 0, CampaignsJson = "[]" });
             var importSession = new ImportSession { Id = Guid.CreateVersion7(), TenantId = tenantId, SourceType = ImportSourceType.Marketplace, ConnectionId = id, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
             db.ImportSessions.Add(importSession);
-            db.ImportStagingRecords.Add(new ImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, RowNumber = 1, RawJson = "{}", SafeValuesJson = "{}", ValidationErrorsJson = "[]", RowHash = "hash", ReviewStatus = "NONE" });
+            var stagingRecord = new ImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, RowNumber = 1, RawJson = "{}", SafeValuesJson = "{}", ValidationErrorsJson = "[]", RowHash = "hash", ReviewStatus = "NONE" };
+            db.ImportStagingRecords.Add(stagingRecord);
+            // The match and its decision name no product here: a removed product takes its own along, the session takes these.
+            var candidate = new ImportMatchCandidate { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, StagingRecordId = stagingRecord.Id, MatchRule = "BARCODE", Status = "PENDING", SafeSummary = "Test" };
+            db.ImportMatchCandidates.Add(candidate);
+            db.ImportDecisions.Add(new ImportDecision { Id = Guid.CreateVersion7(), TenantId = tenantId, CandidateId = candidate.Id, Decision = ImportDecisionKind.Skip, ActorUserId = Guid.CreateVersion7(), DecidedAt = fixture.Now });
+            // Everything below hangs on a product that stays, so only the connection's own delete can remove it.
+            var (variant, package, invoice) = connection == seed.Reset ? (panelVariant, resetPackage, resetInvoice) : (otherVariant, otherPackage, seed.OtherInvoice);
+            db.FieldProvenance.Add(new FieldProvenance { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, ProductId = variant.ProductId, FieldName = "Title", StagingRecordId = stagingRecord.Id, ValueHash = "hash", AppliedAt = fixture.Now });
+            db.OrderQuarantine.Add(new OrderQuarantineEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", ExternalOrderId = "fr-quarantined", ReasonCode = "TEST", Status = "WAITING", FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
+            db.ReturnQuarantine.Add(new ReturnQuarantineEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", ExternalClaimId = "fr-quarantined", ReasonCode = "TEST", Status = "WAITING", FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
+            var labelFile = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenantId, Classification = "SHIPMENT_LABEL", RelativePath = $"{tenantId:N}/label-{id:N}.pdf", MimeType = "application/pdf", SizeBytes = 10, Sha256 = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), Status = "ACTIVE", CreatedAt = fixture.Now };
+            db.FileAssets.Add(labelFile);
+            db.ShipmentDocuments.Add(new ShipmentDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PackageId = package.Id, FileAssetId = labelFile.Id, DocumentKind = "LABEL", Format = "PDF", Source = "MARKETPLACE", Checksum = "hash", CreatedAt = fixture.Now });
+            db.MarketplaceDeliveries.Add(new MarketplaceDelivery { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, ConnectionId = id, PackageId = package.Id, AttemptNumber = 1, IdempotencyKey = $"fr-delivery:{id:N}", RequestHash = "hash", DeliveryType = "LINK", Status = "DELIVERED", CreatedAt = fixture.Now });
+            db.MarketplacePayoutOrders.Add(new MarketplacePayoutOrder { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", ExternalId = "fr-payout", Amount = 10m, RawJson = "{}", FirstSeenAt = fixture.Now, UpdatedAt = fixture.Now });
+            db.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ProductId = variant.ProductId, DesiredStatus = "ACTIVE", ActualStatus = "ACTIVE" });
+            db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, SnapshotId = snapshot.Id, LocalId = Guid.CreateVersion7(), ScopeExternalId = "fr-category", ExternalId = "47", Status = "MAPPED" });
+            db.AttributeValueMappings.Add(new AttributeValueMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, SnapshotId = snapshot.Id, LocalId = Guid.CreateVersion7(), ScopeExternalId = "fr-category:47", ExternalId = "1", Status = "MAPPED" });
+            db.AttributeValueMappingTemplates.Add(new AttributeValueMappingTemplate { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ExternalAttributeId = "47", LocalValueId = Guid.CreateVersion7(), ExternalValueId = "1", UpdatedAt = fixture.Now });
+            db.MappingTemplateDismissals.Add(new MappingTemplateDismissal { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, Kind = "ATTRIBUTE", ScopeExternalId = "fr-category", LocalId = Guid.CreateVersion7(), CreatedAt = fixture.Now });
+            db.ConnectionAttributeDefaults.Add(new ConnectionAttributeDefault { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ExternalAttributeId = "48", AttributeName = "Menşei", CustomValue = "TR", UpdatedAt = fixture.Now });
+            db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ProductId = variant.ProductId, Kind = "PRICE", Source = "TEST", CorrelationId = "corr", OccurredAt = fixture.Now });
+            db.ChannelInventoryObservations.Add(new ChannelInventoryObservation { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, VariantId = variant.Id, ExternalLocationId = "MAIN", Quantity = 1m, ObservedAt = fixture.Now });
+            var comparison = new MarketplaceComparisonRun { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, BatchId = Guid.CreateVersion7(), Scope = "ALL", Fields = "STOCK", Status = "DONE", CreatedAt = fixture.Now };
+            db.MarketplaceComparisonRuns.Add(comparison);
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = tenantId, RunId = comparison.Id, Outcome = "DIFFERENT" });
+            db.MarketplaceComparisonSamePages.Add(new MarketplaceComparisonSamePage { Id = Guid.CreateVersion7(), TenantId = tenantId, RunId = comparison.Id, Count = 1, Entries = "[]", CreatedAt = fixture.Now });
+            db.ReconciliationCatches.Add(new ReconciliationCatch { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, Kind = "ORDER", ExternalId = "fr-catch", RecordId = Guid.CreateVersion7(), JobType = MarketplaceJobTypes.OrderSync, Source = "TEST", InsertedAt = fixture.Now });
+            db.PriceStockSendLogs.Add(new PriceStockSendLog { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", JobId = Guid.CreateVersion7(), VariantId = variant.Id, OfferId = Guid.CreateVersion7(), Barcode = "B1", Currency = "TRY", Trigger = "TEST", Result = "APPLIED", CreatedAt = fixture.Now });
+            db.IntegrationFailureAcknowledgements.Add(new IntegrationFailureAcknowledgement { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, Flow = "ORDERS", AcknowledgedUpTo = fixture.Now, AcknowledgedByUserId = Guid.CreateVersion7(), AcknowledgedAt = fixture.Now });
+            var stockRun = new FullStockReconcileRun { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, Status = "COMPLETED", Trigger = "MANUAL", RequestKey = "fr-run", PlannedJson = "[]", CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+            db.FullStockReconcileRuns.Add(stockRun);
+            db.FullStockReconcileLines.Add(new FullStockReconcileLine { Id = Guid.CreateVersion7(), TenantId = tenantId, RunId = stockRun.Id, ConnectionId = id, VariantId = variant.Id, CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
             var importJobId = Guid.CreateVersion7();
             db.ProductImportSessions.Add(new ProductImportSession { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, JobId = importJobId, Phase = "DONE", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
             db.ProductImportStagingRecords.Add(new ProductImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, JobId = importJobId, ModelKey = "model", ExternalProductId = "fr-remote", SnapshotHash = "hash", SnapshotJson = "{}", State = "FINALIZED", CreatedAt = fixture.Now });
@@ -306,7 +352,9 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         }
 
         // The jobs: the running reset stays, the store's waiting job goes, the other store's waits on.
-        db.IntegrationJobs.AddRange(seed.ResetJob, seed.OtherJob, Job(tenantId, seed.Reset.Id, MarketplaceJobTypes.OrderSync, JobStatus.Pending), Job(tenantId, seed.Reset.Id, MarketplaceJobTypes.ReturnSync, JobStatus.Dead));
+        var deadJob = Job(tenantId, seed.Reset.Id, MarketplaceJobTypes.ReturnSync, JobStatus.Dead);
+        db.IntegrationJobs.AddRange(seed.ResetJob, seed.OtherJob, Job(tenantId, seed.Reset.Id, MarketplaceJobTypes.OrderSync, JobStatus.Pending), deadJob);
+        db.JobAttempts.AddRange(new[] { deadJob, seed.OtherJob }.Select(job => new JobAttempt { Id = Guid.CreateVersion7(), TenantId = tenantId, JobId = job.Id, AttemptNumber = 1, StartedAt = fixture.Now }));
         db.OperationalIssues.AddRange(seed.ResetIssue, seed.OtherIssue);
 
         // The settings of the reset store, which stay.
@@ -317,6 +365,14 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         // The mapping templates go with the reset store; the other store's stay.
         foreach (var id in new[] { seed.Reset.Id, seed.Other.Id })
             db.AttributeMappingTemplates.Add(new AttributeMappingTemplate { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ExternalAttributeId = "47", LocalAttributeId = Guid.CreateVersion7(), UpdatedAt = fixture.Now });
+        await db.SaveChangesAsync();
+
+        // The marketplace's model links, on the models the save gave the two kept products.
+        foreach (var (connectionId, productId) in new[] { (seed.Reset.Id, seed.PanelProduct.Id), (seed.Other.Id, seed.OtherProduct.Id) })
+        {
+            var modelId = await db.Products.AsNoTracking().Where(x => x.Id == productId).Select(x => x.FamilyId!.Value).SingleAsync();
+            db.MarketplaceModelLinks.Add(new MarketplaceModelLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ModelId = modelId, ExternalId = "fr-main", CreatedAt = fixture.Now });
+        }
         await db.SaveChangesAsync();
 
         foreach (var id in new[] { seed.Reset.Id, seed.Other.Id })
@@ -442,6 +498,26 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM dashboard.snapshot WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.sync_cursors WHERE "TenantId"={{tenantId}};
+            DELETE FROM sales.order_quarantine WHERE "TenantId"={{tenantId}};
+            DELETE FROM sales.return_quarantine WHERE "TenantId"={{tenantId}};
+            DELETE FROM sales.marketplace_payout_orders WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.reconciliation_catches WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.price_stock_send_log WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.failure_acknowledgements WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.full_stock_reconcile_lines WHERE "TenantId"={{tenantId}};
+            DELETE FROM integration.full_stock_reconcile_runs WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.product_change_entries WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.marketplace_comparison_same_pages WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.marketplace_comparison_rows WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.marketplace_comparison_runs WHERE "TenantId"={{tenantId}};
+            DELETE FROM inventory.channel_inventory_observations WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.channel_listing_profiles WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.marketplace_model_links WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.attribute_value_mappings WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.attribute_mappings WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.attribute_value_mapping_templates WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.mapping_template_dismissals WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.connection_attribute_defaults WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.reference_items WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.category_mappings WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.brand_mappings WHERE "TenantId"={{tenantId}};
@@ -455,11 +531,15 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM catalog.commission_tariffs WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.promotion_offer_files WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.ad_report_files WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.import_decisions WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.import_match_candidates WHERE "TenantId"={{tenantId}};
+            DELETE FROM catalog.field_provenance WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.import_staging_records WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.import_sessions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.product_import_staging_records WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.product_import_sessions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.catalog_structure_runs WHERE "TenantId"={{tenantId}};
+            DELETE FROM billing.marketplace_deliveries WHERE "TenantId"={{tenantId}};
             DELETE FROM billing.marketplace_delivery_states WHERE "TenantId"={{tenantId}};
             DELETE FROM billing.manual_order_invoice_delivery_states WHERE "TenantId"={{tenantId}};
             DELETE FROM billing.manual_order_invoice_documents WHERE "TenantId"={{tenantId}};
@@ -471,6 +551,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM inventory.stock_reservations WHERE "TenantId"={{tenantId}};
             DELETE FROM inventory.stock_ledger_entries WHERE "TenantId"={{tenantId}};
             DELETE FROM sales.order_lines WHERE "TenantId"={{tenantId}};
+            DELETE FROM sales.shipment_documents WHERE "TenantId"={{tenantId}};
             DELETE FROM sales.shipment_packages WHERE "TenantId"={{tenantId}};
             DELETE FROM sales.orders WHERE "TenantId"={{tenantId}};
             DELETE FROM inventory.channel_price_history WHERE "TenantId"={{tenantId}};

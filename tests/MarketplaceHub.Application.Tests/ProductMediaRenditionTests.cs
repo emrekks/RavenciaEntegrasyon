@@ -85,10 +85,11 @@ public sealed class ProductMediaRenditionTests
     }
 
     // The live picture Hepsiburada refused on 13 Dec 2026: a 2400x3600 baseline JPEG with an ICC profile (APP2) and EXIF.
+    // One colour; the EXIF artist differs on every call, so every seeded picture has its own hash (see Png).
     internal static byte[] IccJpeg(int width, int height)
     {
-        using var colour = (Image.Black(width, height, bands: 3) + new double[] { 200, Random.Shared.Next(256), 40 }).Cast(Enums.BandFormat.Uchar);
-        using var tagged = colour.Mutate(image => image.Set(GValue.RefStrType, "exif-ifd0-Artist", "Ravencia test"));
+        using var colour = (Image.Black(width, height, bands: 3) + new double[] { 200, 120, 40 }).Cast(Enums.BandFormat.Uchar);
+        using var tagged = colour.Mutate(image => image.Set(GValue.RefStrType, "exif-ifd0-Artist", $"Ravencia test {Guid.NewGuid():N}"));
         return tagged.JpegsaveBuffer(q: 90, profile: "p3", keep: Enums.ForeignKeep.All);
     }
 

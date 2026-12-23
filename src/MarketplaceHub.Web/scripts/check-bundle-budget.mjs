@@ -9,9 +9,9 @@ import { pathToFileURL } from 'node:url'
 //      each file (scripts/precompress-assets.mjs), the file itself where the build wrote none (smaller than 1 KiB, or brotli
 //      did not shrink it). This is what a user waits for; a page's lazy chunk does not count until the page opens.
 //   2. The main chunks stay under fixed raw limits: the main stylesheet close to its size today.
-//   3. WEB-ALTYAPI-14: every other chunk (a page, a dialog, shared code) may not grow more than its headroom over the
-//      size bundle-budget-baseline.json records for it, and all JavaScript together neither. A new chunk may not be
-//      larger than the biggest page chunk allowed. A change that has to grow a chunk records the new sizes with
+//   3. WEB-ALTYAPI-14: every chunk (a page, a dialog, shared code, a vendor library, the main ones too) may not grow more
+//      than its headroom over the size bundle-budget-baseline.json records for it, and all JavaScript together neither. A new
+//      chunk may not be larger than the biggest chunk allowed. A change that has to grow a chunk records the new sizes with
 //      `node scripts/check-bundle-budget.mjs --write-baseline` after a build, so the growth is seen in review.
 // The total of all JavaScript stays as well: the first-visit budget does not see the lazy chunks, and only the total bounds
 // how many new chunks may appear.
@@ -27,12 +27,12 @@ export const initialLoadBudgetBytes = 240 * 1024
 
 /** The raw limits of the main chunks. The main stylesheet: 451.6 KiB on 20 Dec 2026 (the limit was 672 KiB). */
 export const mainBudgets = [
-  { pattern: /^index-[^/]+\.js$/, label: 'ana JavaScript', maximumBytes: 450 * 1024 },
-  { pattern: /^index-[^/]+\.css$/, label: 'ana CSS', maximumBytes: 460 * 1024 }
+  { pattern: /^index-[^/]+\.js$/, chunk: 'index.js', label: 'ana JavaScript', maximumBytes: 450 * 1024 },
+  { pattern: /^index-[^/]+\.css$/, chunk: 'index.css', label: 'ana CSS', maximumBytes: 460 * 1024 }
 ]
 // A chunk may grow by 10 % of its recorded size, and by 4 KiB at least (a small chunk would fail on any edit otherwise).
 const headroom = bytes => Math.max(Math.ceil(bytes * 0.1), 4 * 1024)
-// No chunk outside the main ones and the vendor libraries may be larger than this, a new one included.
+// No chunk outside the main ones (mainBudgets) may be larger than this, a new one included.
 const largestChunkMaximumBytes = 350 * 1024
 // An absolute ceiling for all JavaScript together (QA-010 / PRF-008; lowered on 21 Dec 2026 from 3666 KiB after the map-data diet: 3429.1 KiB measured on origin/main 8ee74352c, plus 60.9 KiB = 1.8 %, the same small ratio as the first-visit and main-stylesheet limits).
 // The recorded baseline moves with --write-baseline, so without a fixed ceiling every re-recording would raise the
@@ -112,9 +112,8 @@ export function judgeMainChunks(assets, budgets = mainBudgets) {
 export function measureChunks(assets) {
   const code = assets.filter(asset => /\.(js|css)$/.test(asset.name))
   const stem = name => name.replace(/-[A-Za-z0-9_-]{8}(\.(?:js|css))$/, '$1')
-  const isPageChunk = name => !/^(index|vendor-[^-]+)-/.test(name)
   const chunks = {}
-  for (const asset of code.filter(asset => isPageChunk(asset.name))) (chunks[stem(asset.name)] ??= []).push(asset.bytes)
+  for (const asset of code) (chunks[stem(asset.name)] ??= []).push(asset.bytes)
   for (const sizes of Object.values(chunks)) sizes.sort((a, b) => b - a)
   const totalJs = code.filter(asset => asset.name.endsWith('.js')).reduce((sum, asset) => sum + asset.bytes, 0)
   return { chunks, totalJs }
@@ -127,7 +126,8 @@ export function judgeChunks({ chunks, totalJs }, baseline) {
     const recorded = baseline.chunks[name] ?? []
     sizes.forEach((bytes, index) => {
       const base = recorded[index]
-      const limit = Math.min(base === undefined ? largestChunkMaximumBytes : base + headroom(base), largestChunkMaximumBytes)
+      const maximum = (index === 0 && mainBudgets.find(budget => budget.chunk === name)?.maximumBytes) || largestChunkMaximumBytes
+      const limit = base === undefined ? largestChunkMaximumBytes : Math.min(base + headroom(base), maximum)
       if (bytes > limit) failures.push(`${name} bütçeyi aşıyor: ${kib(bytes)} > ${kib(limit)}${base === undefined ? ' (yeni parça)' : ` (taban ${kib(base)})`}.`)
     })
   }
@@ -136,7 +136,7 @@ export function judgeChunks({ chunks, totalJs }, baseline) {
   const largest = Object.entries(chunks).flatMap(([name, sizes]) => sizes.map(bytes => ({ name, bytes }))).sort((a, b) => b.bytes - a.bytes).slice(0, 5)
   const lines = [
     `toplam JavaScript: ${kib(totalJs)} / ${kib(totalLimit)}`,
-    `en büyük sayfa parçaları: ${largest.map(chunk => `${chunk.name} ${kib(chunk.bytes)}`).join(', ')}`
+    `en büyük parçalar: ${largest.map(chunk => `${chunk.name} ${kib(chunk.bytes)}`).join(', ')}`
   ]
   return { failures, lines }
 }

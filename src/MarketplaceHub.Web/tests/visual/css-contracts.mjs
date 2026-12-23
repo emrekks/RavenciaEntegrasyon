@@ -17,6 +17,8 @@ import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { readWaitingPanels, settle } from './settle.mjs'
 import { moreContracts } from './css-contracts-more.mjs'
+import { labelPrintContract } from './label-print.mjs'
+import { labelTwinsContract } from './label-barcode-twins.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -566,6 +568,8 @@ const contracts = [
     ],
   },
   ...moreContracts(distribution),
+  labelPrintContract,
+  labelTwinsContract,
 ]
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -581,7 +585,7 @@ async function open(state) {
   await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
-  await installApiMock(page, { unhandled: new Set() })
+  await installApiMock(page, { unhandled: new Set(), overrides: state.api })
   await page.addInitScript(value => { try { localStorage.setItem('ravencia.visualTheme', value) } catch { /* no storage */ } }, theme)
   await page.goto(server.origin + state.path)
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })

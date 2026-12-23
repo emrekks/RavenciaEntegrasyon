@@ -110,7 +110,7 @@ describe('opening one model on one marketplace', () => {
     await waitFor(() => document.querySelector('.rr-sale-stores > li'))
     expect(dialog()).toBeNull()
     expect(Array.from(document.querySelectorAll('.rr-sale-stores > li .rr-sale-name'), name => name.textContent)).toEqual(['PttAVM'])
-    click(byText(document.body, 'button', 'Satışa Aç1 model'))
+    click(byText(document.body, 'button', 'Satışa Aç1 mağaza'))
     expect(document.querySelector<HTMLInputElement>('.rr-sale-stores > li input')!.checked).toBe(true)
     expect(sent()).toEqual([])
   })

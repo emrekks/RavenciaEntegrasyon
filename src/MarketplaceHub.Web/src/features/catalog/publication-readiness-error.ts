@@ -48,16 +48,17 @@ export function publicationReadinessFailureDetail(platformName: string, error: u
   const source = error instanceof PublicationReadinessSourceError ? error.source : ''
   const sourceLabel = /değer|özellik/i.test(source) ? 'özellik bilgisi' : /kategori/i.test(source) ? 'kategori bilgisi' : 'gerekli bilgi'
   const failureKind = error instanceof PublicationReadinessSourceError ? error.failureKind : 'unknown'
+  // Every source is read from the panel's own API, so a failed answer is never blamed on the marketplace or the connection.
   const nextStep = failureKind === 'permission'
-    ? 'Entegrasyon erişim iznini kontrol edip bağlantıyı yenileyin.'
+    ? 'Panel bu bilgiyi okumaya izin vermedi. Oturumunuzu ve yetkinizi kontrol edip tekrar deneyin.'
     : failureKind === 'rate-limit'
       ? 'Biraz bekleyip yeniden deneyin.'
       : failureKind === 'remote'
-        ? 'Pazaryeri yanıt vermedi. Bağlantıyı yenileyip tekrar deneyin.'
+        ? 'Panel sunucusu hata verdi. Biraz bekleyip tekrar deneyin.'
         : failureKind === 'network'
           ? 'Sunucuya erişilemiyor. Bağlantıyı kontrol edip tekrar deneyin.'
           : failureKind === 'invalid-response'
-            ? 'Pazaryerinden eksik ya da bozuk bilgi geldi. Bağlantıyı yenileyip tekrar deneyin.'
+            ? 'Panel sunucusundan eksik ya da bozuk yanıt geldi. Biraz bekleyip tekrar deneyin.'
             : 'Bilgi alınamadı. Eşleştirmeleri kontrol edip tekrar deneyin.'
   return `${platformName} ${sourceLabel} alınamadı. ${nextStep}`
 }

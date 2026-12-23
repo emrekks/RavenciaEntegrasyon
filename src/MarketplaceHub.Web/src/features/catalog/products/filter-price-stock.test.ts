@@ -66,7 +66,7 @@ describe('the filter-wide price change', () => {
     if (!jump.ok) throw new Error(jump.message)
     expect(jump.plan.jumps.map(cell => cell.sku)).toEqual(['A', 'B'])
     expect(priceConfirmation({ products: 223, plan: jump.plan, column: columns[0], operation: 'PERCENT_UP' }).lines).toEqual([
-      'Filtredeki 223 ürünün 2 varyantında satış ve liste fiyatı %50 artırılacak.',
+      'Filtredeki 223 modelin 2 varyantında satış ve liste fiyatı %50 artırılacak.',
       '2 varyantın fiyatı %30\'dan fazla değişecek (ör. A: 100,00 ₺ → 150,00 ₺).',
       'Özel Fiyat işaretli olmayan mağazalardaki fiyat da aynı değere güncellenir; yazma anahtarı açık mağazalara anlık gönderim gider.'
     ])
@@ -88,7 +88,7 @@ describe('the filter-wide price change', () => {
     const on = plan({ operation: 'PERCENT_UP', sale: '10', list: '', mirrorList: true })
     expect(on.cells.map(cell => [cell.sku, cell.after])).toEqual([['A', { listPrice: 1098.9, salePrice: 1098.9 }], ['B', { listPrice: 165, salePrice: 110 }]])
     expect(on.by).toEqual({ sale: 10, list: 10 })
-    expect(priceConfirmation({ products: 223, plan: on, column: columns[0], operation: 'PERCENT_UP' }).lines[0]).toBe('Filtredeki 223 ürünün 2 varyantında satış ve liste fiyatı %10 artırılacak.')
+    expect(priceConfirmation({ products: 223, plan: on, column: columns[0], operation: 'PERCENT_UP' }).lines[0]).toBe('Filtredeki 223 modelin 2 varyantında satış ve liste fiyatı %10 artırılacak.')
     const discounted = planFilterPrices([priced('C', 999, 1500)], columns, { columnId: 'PANEL', operation: 'PERCENT_UP', sale: '10', list: '', mirrorList: true }, key)
     expect(discounted.ok && discounted.plan.cells[0].after).toEqual({ listPrice: 1650, salePrice: 1098.9 })
     const typed = plan({ operation: 'PERCENT_UP', sale: '10', list: '20', mirrorList: true })
@@ -106,7 +106,7 @@ describe('the filter-wide price change', () => {
     ])
     expect(result.plan.raised).toBe(1)
     expect(priceConfirmation({ products: 3, plan: result.plan, column: columns[0], operation: 'SET' }).lines.slice(0, 2)).toEqual([
-      'Filtredeki 3 ürünün 3 varyantında satış fiyatı 1.200,00 ₺ yapılacak.',
+      'Filtredeki 3 modelin 3 varyantında satış fiyatı 1.200,00 ₺ yapılacak.',
       '1 varyantın liste fiyatı yeni satış fiyatının altında kaldığı için satış fiyatına yükseltilecek; üstündekiler değişmez.'
     ])
     // Unticked, the list price below the new sale price is not raised: that variant is left out.
@@ -136,17 +136,17 @@ describe('the filter-wide stock change', () => {
     if (!set.ok) throw new Error(set.message)
     expect(set.plan.cells.map(cell => cell.update)).toEqual([{ variantId: 'v-A', sku: 'A', onHand: 0, expectedOnHand: 4 }])
     expect(set.plan.unchanged).toBe(1)
-    expect(stockConfirmation({ products: 223, plan: set.plan, action: 'SET' }).lines[0]).toBe('Filtredeki 223 ürünün 1 varyantının stoğu 0 yapılacak.')
+    expect(stockConfirmation({ products: 223, plan: set.plan, action: 'SET' }).lines[0]).toBe('Filtredeki 223 modelin 1 varyantının stoğu 0 yapılacak.')
     const down = planFilterStock([stocked('A', 4), stocked('B', 12)], 'SUBTRACT', '10')
     if (!down.ok) throw new Error(down.message)
     expect(down.plan.cells.map(cell => cell.update.onHand)).toEqual([2])
     expect(down.plan.skipped).toEqual([{ reason: 'Stoğu yetmiyor, sıfırın altına inemez', skus: ['A'] }])
     expect(stockConfirmation({ products: 3, plan: down.plan, action: 'SUBTRACT' }).lines).toEqual([
-      'Filtredeki 3 ürünün 1 varyantının stoğundan 10 adet düşülecek.', 'Değişiklik stok hareketlerine yazılır; yazma anahtarı açık mağazalara anlık stok gönderimi gider.', '1 varyant atlanacak.'
+      'Filtredeki 3 modelin 1 varyantının stoğundan 10 adet düşülecek.', 'Değişiklik stok hareketlerine yazılır; yazma anahtarı açık mağazalara anlık stok gönderimi gider.', '1 varyant atlanacak.'
     ])
     const up = planFilterStock([stocked('A', 4)], 'ADD', '5')
     if (!up.ok) throw new Error(up.message)
-    expect(stockConfirmation({ products: 1, plan: up.plan, action: 'ADD' }).lines[0]).toBe('Filtredeki 1 ürünün 1 varyantının stoğuna 5 adet eklenecek.')
+    expect(stockConfirmation({ products: 1, plan: up.plan, action: 'ADD' }).lines[0]).toBe('Filtredeki 1 modelin 1 varyantının stoğuna 5 adet eklenecek.')
     expect(planFilterStock([stocked('A', 4)], 'ADD', '2,5')).toEqual({ ok: false, message: 'Miktar sıfır veya pozitif bir tam sayı olmalıdır.' })
   })
 

@@ -354,7 +354,7 @@ public sealed class ProductMediaWriteMovePostgreSqlTests(ApiEndToEndFixture fixt
     }
 
     [PostgreSqlFact]
-    public async Task DeleteItems_ArchivesTheNamedRowsOfTheTenantOnly()
+    public async Task DeleteItems_ArchivesTheNamedRowsAndRefusesAnUnknownId()
     {
         var family = await NewFamilyAsync();
         var (card, _) = await NewCardAsync(family, "Çoklu sil");
@@ -532,7 +532,7 @@ public sealed class ProductMediaWriteMovePostgreSqlTests(ApiEndToEndFixture fixt
     // ---- Kaydet's reconcile
 
     [PostgreSqlFact]
-    public async Task Reconcile_RefusesAsBeforeAndRewritesOneScopeInOneTransaction()
+    public async Task Reconcile_RefusesAsBeforeAndRewritesTheNamedScope()
     {
         var family = await NewFamilyAsync();
         var (card, variant) = await NewCardAsync(family, "Kaydet");

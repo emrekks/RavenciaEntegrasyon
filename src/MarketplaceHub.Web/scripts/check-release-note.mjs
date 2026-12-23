@@ -66,7 +66,8 @@ function main() {
   const messages = git('log', '--format=%B%x00', `${base}..HEAD`).split('\0').map(message => message.trim()).filter(Boolean)
   const verdict = judgeBranch({ changed, messages })
   if (verdict.ok) { console.log(`check-release-note: ok (${verdict.reason}).`); return }
-  console.error(`check-release-note: ${branch} changes what the owner sees but adds no release note:\n${verdict.files.slice(0, 10).map(file => `  ${file}`).join('\n')}${verdict.files.length > 10 ? `\n  ... and ${verdict.files.length - 10} more` : ''}\n`
+  console.error(`check-release-note: ${branch} changes what the owner sees but adds no release note:\n` +
+    `${verdict.files.slice(0, 10).map(file => `  ${file}`).join('\n')}${verdict.files.length > 10 ? `\n  ... and ${verdict.files.length - 10} more` : ''}\n`
     + `Add ${noteFolder}yyyy-mm-dd-konu.md (one to three short Turkish lines, see ${noteFolder}README.md), or, for an internal refactor or a change nobody sees,\n`
     + 'put the line "Release note: none" in one of the branch\'s commit messages.')
   process.exit(1)
