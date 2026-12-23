@@ -58,7 +58,7 @@ export function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onI
   const single = total === 1
   const skipFirst = !single && warning.others > 0
   const closeOnly = warning.returnedIds.length === 0 && !skipFirst
-  const allLabel = warning.returnedIds.length < pending.length ? 'İptal Edilenler Hariç Kes' : 'Hepsini Kes'
+  const allLabel = warning.returnedIds.length < pending.length ? 'Fatura Kesilmeyecekler Hariç Kes' : 'Hepsini Kes'
   const stacked = !single && warning.returnedIds.length > 0 && skipFirst
   return <Modal open title={warning.title} className={`invoice-confirm-modal invoice-no-due-modal${stacked ? ' rv-modal-stacked' : ''}`} onClose={onCancel} footer={closeOnly
     ? <button type="button" className="primary" data-autofocus onClick={onCancel}>Kapat</button>
@@ -75,6 +75,6 @@ export function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onI
     }>
     <p className="invoice-no-due-state"><UiIcon name="alert" />{warning.state}</p>
     <div className="invoice-no-due-lines">{warning.lines.map(line => <p key={line}>{line}</p>)}{warning.question && <p className="invoice-no-due-question">{warning.question}</p>}</div>
-    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber}: {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
+    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber}: {row.noInvoiceDueForGood ? 'Bütün paketleri iptal edildi, fatura kesilmez' : row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
   </Modal>
 }

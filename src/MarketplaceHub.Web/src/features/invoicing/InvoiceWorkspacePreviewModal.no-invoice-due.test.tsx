@@ -143,7 +143,10 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
   it('in a selection, never sends the order whose every package was cancelled', async () => {
     await open(['order-ok', 'order-ret', 'order-gone'])
     expect(button('Hepsini Kes')).toBeUndefined()
-    await act(async () => { button('İptal Edilenler Hariç Kes')!.click() })
+    // The list names the order that stays out; the button does not say "İptal Edilenler" (one with cancelled lines is still invoiced).
+    const line = (number: string) => Array.from(document.body.querySelectorAll('li')).find(item => item.textContent?.includes(number))?.textContent
+    expect([line('#TY-GONE'), line('#TY-RET')]).toEqual(['#TY-GONE: Bütün paketleri iptal edildi, fatura kesilmez', '#TY-RET: Bütün ürünleri iade edildi'])
+    await act(async () => { button('Fatura Kesilmeyecekler Hariç Kes')!.click() })
     await settle()
     expect(requests.previews.at(-1)?.map(item => [item.orderId, item.acknowledgeNoInvoiceDue ?? false])).toEqual([['order-ok', false], ['order-ret', true], ['order-gone', false]])
     expect(document.body.textContent).not.toContain('#TY-GONE')

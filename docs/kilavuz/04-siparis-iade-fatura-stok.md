@@ -382,7 +382,8 @@ _Son doğrulama: 9 Aralık 2026._
   (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş sipariş ve ürünleri iptal görünürken paketi iptal olmayan sipariş (yalnız sahibin "Bu
   Sipariş İçin Fatura Gerekmiyor" uyarısında **Yine de Kes** demesiyle kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
 - **Bütün paketleri iptal edilmiş siparişe hiç fatura kesilmez.** Uyarıda **Yine de Kes** yoktur, "İptal edilen siparişe fatura kesilmez"
-  yazar; sunucu da tek, toplu ve yeniden gönderimde reddeder. Bölünen paketin yenisi henüz okunmadıysa ya da pazaryeri paketi iptal
+  yazar; sunucu da tek, toplu ve yeniden gönderimde reddeder. Toplu seçimde listede "fatura kesilmez" yazar ve **Fatura Kesilmeyecekler Hariç Kes**
+  yalnız böyle siparişleri dışarıda bırakır. Bölünen paketin yenisi henüz okunmadıysa ya da pazaryeri paketi iptal
   göstermiyorsa bu kural uygulanmaz, uyarı eskisi gibi sorar (`InvoiceNoInvoiceDueReader.cs` › `EveryPackageCancelledAsync`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
   teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
