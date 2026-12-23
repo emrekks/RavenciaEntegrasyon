@@ -18,8 +18,10 @@ const root = resolve(import.meta.dirname, '../..')
 const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
+let measured = 0
 const assets = resolve(root, args.dist ?? 'dist', 'assets')
 const fsrCss = readdirSync(assets).find(name => name.endsWith('.css') && readFileSync(resolve(assets, name), 'utf8').includes('fsr-run-body'))
+if (!fsrCss) { await browser.close(); await server.close(); console.error('FAIL no built stylesheet names fsr-run-body: the window would be measured without its own sheet'); process.exit(1) }
 const rows = n => Array.from({ length: n }, (_, i) => `<li><b>${55 + i}</b><span>Okunamadı, gönderilemez ${i}</span></li>`).join('')
 const markup = count => `<div class="rr-layer" id="fsr-probe"><div class="rr-overlay"><div class="rr-modal rr-lg sync-policy-modal sp-sade fsr-window" role="dialog">
 <header class="rr-m-head"><div><h2>Stok ve Fiyat Kontrolü</h2></div></header>
@@ -40,10 +42,15 @@ for (const [width, height] of [[1262, 800], [375, 700]]) {
     await page.goto(server.origin + '/integrations/c-ty?sekme=akis')
     await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
     // The window's own sheet is a lazy chunk (it loads after the page's sheets): added last, as the real window does.
-    await page.evaluate(async ([html, href]) => {
-      await new Promise(done => { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = href; link.onload = done; link.onerror = done; document.head.append(link) })
+    const styled = await page.evaluate(async ([html, href]) => {
+      const link = document.createElement('link')
+      const loaded = await new Promise(done => { link.rel = 'stylesheet'; link.href = href; link.onload = () => done(true); link.onerror = () => done(false); document.head.append(link) })
       document.body.insertAdjacentHTML('beforeend', html)
+      // The static server answers a missing file with index.html (200): the sheet must hold the window's own rules.
+      return loaded && [...link.sheet?.cssRules ?? []].some(rule => rule.cssText.includes('fsr-run-body'))
     }, [markup(count), '/assets/' + fsrCss])
+    if (!styled) { failures.push(`${width} px, ${count} row(s): the window's stylesheet /assets/${fsrCss} did not load, not measured`); await context.close(); continue }
+    measured++
     await page.waitForTimeout(300)
     const result = await page.evaluate(() => {
       const box = element => { const r = element.getBoundingClientRect(); return { top: r.top, bottom: r.bottom } }
@@ -76,6 +83,6 @@ for (const [width, height] of [[1262, 800], [375, 700]]) {
   }
 }
 await browser.close()
-console.log('fsr-window-layout: checked')
+console.log(`fsr-window-layout: ${measured} of 4 windows checked`)
 for (const failure of [...new Set(failures)]) console.error('FAIL ' + failure)
 process.exit(failures.length ? 1 : 0)
