@@ -27,7 +27,7 @@ public sealed class ShopifyStockOnlyBatchResultTests
     {
         var result = PriceStockService.RefusedBatchResult(refused, stockOnly, "op-1");
 
-        Assert.Equal((JobCompletionKind.Blocked, "PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti."), (result.Kind, result.ErrorCode, result.ErrorSummary));
+        Assert.Equal((JobCompletionKind.Blocked, "PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti."), (result.Kind, result.ErrorCode, result.ErrorSummary));
     }
 
     [Fact]

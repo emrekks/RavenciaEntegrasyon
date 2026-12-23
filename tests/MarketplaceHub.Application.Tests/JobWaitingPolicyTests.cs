@@ -46,7 +46,7 @@ public sealed class JobWaitingPolicyTests
     [Fact]
     public void APriceStockBatchStillProcessing_IsACheckNotAFailure()
     {
-        var waiting = JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(20));
+        var waiting = JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok gönderiminin sonucu bekleniyor.", TimeSpan.FromSeconds(20));
         Assert.True(JobWaitingPolicy.IsWaiting(waiting));
         Assert.Equal("WAITING", JobWaitingPolicy.AttemptOutcome(true, false, "PRICE_INVENTORY_BATCH_PENDING", false));
         Assert.Equal("FAILED", JobWaitingPolicy.AttemptOutcome(true, false, "PRICE_INVENTORY_BATCH_PENDING", true));

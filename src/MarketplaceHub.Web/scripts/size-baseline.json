@@ -12,7 +12,7 @@
     "src/features/catalog/product-editor/EditorMediaSection.tsx": 1,
     "src/features/catalog/product-editor/EditorOptionsSection.tsx": 8,
     "src/features/catalog/product-editor/PlatformUpdatePreview.tsx": 1,
-    "src/features/catalog/product-editor/PublishPlatformCard.tsx": 25,
+    "src/features/catalog/product-editor/PublishPlatformCard.tsx": 24,
     "src/features/catalog/product-editor/VariantGroupsSection.tsx": 19,
     "src/features/catalog/product-editor/editor-context.ts": 1,
     "src/features/catalog/product-editor/platform-update-fields.ts": 1,
@@ -33,10 +33,9 @@
     "src/features/catalog/products/LowStockDetailsModal.tsx": 1,
     "src/features/catalog/products/ProductQuickEditModal.tsx": 49,
     "src/features/catalog/products/ProductTransferDialog.tsx": 3,
-    "src/features/catalog/products/ProductsPage.tsx": 67,
+    "src/features/catalog/products/ProductsPage.tsx": 66,
     "src/features/catalog/products/panel-price-fill.ts": 1,
-    "src/features/catalog/quick-price-edit.ts": 2,
-    "src/features/dashboard/DashboardPage.tsx": 35,
+    "src/features/dashboard/DashboardPage.tsx": 33,
     "src/features/dashboard/IntegrationStatusPanel.tsx": 1,
     "src/features/invoicing/InvoiceManualConfirmationModal.tsx": 1,
     "src/features/invoicing/InvoiceReferenceActionsMenu.tsx": 14,
@@ -100,18 +99,17 @@
     "src/shared/ui/rr-components.tsx": 11
   },
   "functions": {
-    "src/features/catalog/product-editor/PublishPlatformCard.tsx#PublishPlatformCard": 304,
     "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 403,
     "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 452,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 765,
     "src/features/invoicing/pages.tsx#InvoicesPage": 348,
     "src/features/marketplace/integrations/IntegrationPages.tsx#IntegrationDetailWorkspace": 302,
-    "src/features/marketplace/integrations/commission-tariffs/TariffPlan.tsx#TariffPlanBody": 339,
-    "src/features/marketplace/mappings/mapping-pages/CategoryAttributeWorkspace.tsx#CategoryAttributeWorkspace": 355,
+    "src/features/marketplace/integrations/commission-tariffs/TariffPlan.tsx#TariffPlanBody": 334,
+    "src/features/marketplace/mappings/mapping-pages/CategoryAttributeWorkspace.tsx#CategoryAttributeWorkspace": 354,
     "src/features/marketplace/mappings/mapping-pages/ValueMappingEditors.tsx#AttributeValueMappingEditor": 334,
     "src/features/questions/QuestionsPage.test.tsx#file/<anonymous>": 359,
     "src/features/reports/ReportsPage.test.tsx#file/<anonymous>": 887,
-    "src/features/settings/SystemSettingsPage.test.tsx#file/<anonymous>": 521,
+    "src/features/settings/SystemSettingsPage.test.tsx#file/<anonymous>": 511,
     "src/features/settings/sections/ShippingLabelSection.tsx#ShippingLabelSettingsPanel": 368
   }
 }

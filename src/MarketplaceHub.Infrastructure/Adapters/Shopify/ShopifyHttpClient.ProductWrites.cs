@@ -292,16 +292,16 @@ public sealed partial class ShopifyHttpClient
     }
 
     public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) =>
-        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+        Unsupported<RemoteOperationRef>("Shopify'da bu güncelleme türü yok; ürün Platformlarda Güncelle ile bütün olarak gönderilir.");
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication,
         CancellationToken cancellationToken) =>
-        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+        Unsupported<RemoteOperationRef>("Shopify'da bu güncelleme türü yok; ürün Platformlarda Güncelle ile bütün olarak gönderilir.");
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication,
         CancellationToken cancellationToken) =>
-        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+        Unsupported<RemoteOperationRef>("Shopify'da bu güncelleme türü yok; ürün Platformlarda Güncelle ile bütün olarak gönderilir.");
     public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication,
         CancellationToken cancellationToken) =>
-        Unsupported<RemoteOperationRef>("Shopify ürün yazma ilk sürümde kapalıdır.");
+        Unsupported<RemoteOperationRef>("Shopify'da bu güncelleme türü yok; ürün Platformlarda Güncelle ile bütün olarak gönderilir.");
     public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken)
     {
         try
