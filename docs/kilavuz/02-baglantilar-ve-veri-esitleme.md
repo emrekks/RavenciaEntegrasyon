@@ -569,6 +569,19 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (gece) okuma bütün satırları tutar. `MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows=true` eski davranışı (satır olarak
   tutma) geri getirir (`FullStockReconcileHourly.cs` › `DropSameRowsAsync`; `MarketplaceComparisonSameLedger.cs` › `MarketplaceComparisonSameLedger`;
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
+- **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
+  duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
+  yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
+  çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar
+  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez. Sahibin başlattığı ya da
+  Durdur ile durdurduğu ya da Devam Et dediği derin çalışma onu bekler; o sürede kontroller atlanır. Saatlik tur, Devam Et denmiş olsa da
+  duraklı ya da sürüyor halde aynı sürenin sonunda kapanır. **Eksik Bitti** bitmiş bir
+  çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`).
+- **Duran Stok ve Fiyat Kontrolü** (Sorunlar, bağlantı başına tek kayıt): çalışma kendiliğinden duraklayınca ya da kapatılınca hemen; hangi
+  nedenle olursa olsun zamanlaması açık bağlantıda kontrol eşik süresince tamamlanmayınca da açılır (saatlik 4, 2 saatte bir 6, 4 saatte bir
+  12, günlük 30 saat, haftalık 7 gün 6 saat). Sonraki tamamlanan kontrol kaydı kapatır; yazması ya da zamanlaması kapatılan bağlantının kaydı
+  çözüldü sayılmadan kapanır (`ReconcileStallPolicy.cs` › `ReconcileStallPolicy`; `ReconcileStalls.cs` › `ReconcileStalls`;
+  `OperationalIssueSync.cs` › `SyncReconcileStallsAsync`).
 - **Liste kayması ve "Okunamadı"** (9 Ara 2026): Hepsiburada ilanları sıra numarasıyla sayfalanır (sıralama ya da imleç yok); 8 Aralık'ta
   bir ilan iki kez okunup komşusu hiç okunmadığı için bağlı bir varyant "Pazaryerinde Yok" göründü. Bir okumada aynı
   `hepsiburadaSku` ikinci kez gelirse düşürülür; sıra numarasıyla okunan her pazaryerinde (Hepsiburada, n11, Trendyol, PttAVM) tekrar

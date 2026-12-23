@@ -271,6 +271,10 @@ public static class OperationalIssueKinds
     // nothing fails, nothing runs. Closes on the next completed read.
     public const string ReadStalled = "READ_STALLED";
 
+    // A connection's stock and price check that stands still (ReconcileStallPolicy): a run paused by itself or ended after
+    // waiting for the owner, or no completed check within its schedule's threshold. Closes on the next completed check.
+    public const string ReconcileStalled = "RECONCILE_STALLED";
+
     // An offer the automatic price/stock send cannot take (the price-inventory offer issues, "stock-projection-offer-invalid:"
     // keys, written by their own writer): the issue sync only names the kind on the record; it closes by its own evidence or
     // the owner's "Sorun Yok" (which keeps its meaning: a marked offer rings and counts again only once its values change).
@@ -289,7 +293,7 @@ public static class OperationalIssueKinds
     public const string ReconcileOpenDiff = "RECONCILE_OPEN_DIFF";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
-    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled];
+    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled];
 
     public const string ResolvedAuto = "AUTO";
     public const string ResolvedUser = "USER";
