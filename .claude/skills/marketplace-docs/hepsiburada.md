@@ -95,9 +95,13 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   (`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs` › `RecordMissing`).
   The plans treat it as before (deep run sends, hourly holds). Not re-read in the same run.
 - Listing page size (offline OpenAPI `getListings`, `hepsiburada-api-son.md` ~4900-5030, answer ~6355-6378): `limit` default
-  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. Whether live takes more
-  than 10 is **unverified** until the owner runs "Sayfa Boyutunu Dene" (connection window, owner/admin;
+  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. The code asks 10 until
+  the connection's read probe proved a larger page ("Sayfa Boyutunu Dene", connection window, owner/admin;
   `HepsiburadaListingPageProbe`: the first 100 listings at 10, 50 and 100, at most 13 GETs, writes only the size row below).
+  A size is accepted only when the answer names it back, fills the page and gives the same listings in the same order as
+  the read at 10; the largest accepted one is taken, a size proven before stands when this run got no answer about it, and
+  a run that learned nothing about 50 or 100 records nothing. What live answers is not recorded in this repository: read
+  the size row or the log line.
   Result: audit log and API log `HEPSIBURADA_LISTING_PAGE_PROBE`, and `integration.sync_cursors`
   `HEPSIBURADA_LISTING_PAGE_SIZE` (`OpaqueCursor`: Size, Source PROBE / REFUSED / RESET, At, Note). No row = 10.
   Only the walk of every listing takes that size (`HepsiburadaListingWalk`; `Hepsiburada:ListingPageSize`, default 100, is
