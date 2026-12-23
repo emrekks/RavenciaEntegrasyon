@@ -18,7 +18,9 @@ Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayı
    kilit alır, aşağıdaki karar tablosunu uygular, gerekirse repoyu o commit'e fast-forward eder,
    `fast-deploy.sh`'ı SSH bağlantısından bağımsız çalıştırır ve logu `~/deploy-logs/` altına yazar. Actions'a akan kopyada
    PostgreSQL ve Npgsql'in satırdan alıntıladığı değerler (`DETAIL`, `CONTEXT`, `STATEMENT`, hata sonundaki tırnaklı değer)
-   `[masked]` olur (Actions günlüğü herkese açıktır; provada canlı veri açılır); tam metin sunucudaki log dosyasındadır.
+   `[masked]` olur (Actions günlüğü herkese açıktır; provada canlı veri açılır); değerin devam satırları da tanınan bir günlük
+   satırına kadar maskelenir, tam metin sunucudaki log dosyasındadır. Bu, sunucudaki root kopyasına bağlıdır: maskeleme
+   `install-ci-deploy.sh` orada bu sürümle çalıştırıldıktan sonra geçerlidir (aşağıda "`ci-entrypoint.sh` değiştiğinde").
 5. İş sonunda `https://panel.ravencia.com/health/live` kontrol edilir (ready/queues dışarıya kapalı,
    bkz. Kenar). Hazırlık (`/health/ready`) sunucu tarafında deploy betiği içinde doğrulanır.
 6. Bağlantı kurulduktan sonra bir tur kırmızı olursa `notify-failure` sunucuya `alert <tür> <sha> <run id>` gönderir ve
