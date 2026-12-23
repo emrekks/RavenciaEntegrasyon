@@ -454,7 +454,7 @@ describe('BulkPublishDialog head and VAT texts', () => {
     await render(['p7'])
     const mark = document.querySelector<HTMLButtonElement>('button[aria-label="Platformlarda Yayınla hakkında"]')!
     await act(async () => { mark.click() })
-    expect(document.querySelector('.title-hint-tip')?.textContent).toBe('Seçili modeller seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.')
+    expect(document.querySelector('.title-hint-tip')?.textContent).toBe('Seçili modellerin renk kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olan renk kartları atlanır.')
   })
 
   it('counts the colour cards with no VAT rate', async () => {
