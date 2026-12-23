@@ -8,6 +8,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
     // Step 2 of the removal of the Imports page (/imports). Step 1 ("L10-06: stop using the tables of the removed Imports page") must be live
     // first: until then the serving API and Worker read these tables while a deploy migrates. The page was never used, so the tables
     // are empty; a row in any of them stops the migration before anything is dropped. Down() recreates them empty.
+    // Going back by hand to a release older than step 1 after this ran: recreate the tables first (what Down() does); that code still
+    // deletes from them on a product or variant delete and on the resets, and fails without them.
     /// <inheritdoc />
     public partial class DropImportsPageTables : Migration
     {
