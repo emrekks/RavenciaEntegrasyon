@@ -223,7 +223,7 @@ public static class InvoiceIssuePolicy
             "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
-        "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı faturanın ödenecek tutarıyla ya da KDV toplamıyla tutmuyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",
+        "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı ya da KDV'siz tutar ile KDV'nin toplamı faturanın ödenecek tutarını vermiyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",
         "FISCAL_CALCULATION_AUTHORITY_REQUIRED" => "Bir ürün satırının birimi belli değil ya da KDV'li bir satırın KDV tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_ZERO_RATE_VAT_INVALID" => "KDV oranı %0 olan bir satırda KDV tutarı var; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_NOTE_MISMATCH" => "Faturanın yazıyla tutar notu ödenecek tutarla uyuşmuyor; fatura kesilmedi.",
