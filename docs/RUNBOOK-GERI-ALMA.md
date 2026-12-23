@@ -292,7 +292,9 @@ yedeğindeki age **açık** anahtarına şifreler (sunucu açamaz; düz kopya hi
 `offsite-extra/escrow/ravencia-secrets.tar.age` olarak bırakır. Worker'ın Drive kopyası bunu her sete
 `<set>/extra/escrow/` olarak ekler (yalnız age başlıklı `.age` dosyaları alınır). Emanet, dosyaların ya da age anahtarının
 parmak izini tutar; bir sertifika yenilenir, anahtar değişir ya da emanet yoksa "bayat" sayılır ve günlük zamanlayıcı
-yeniden üretir. Açmak, sunucuda repo kökünde:
+yeniden üretir. `install-apns-key.sh` emaneti kendisi yeniler (`lib.sh` `refresh_secrets_escrow`); dört dosyadan birini elle
+(ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten sonra health watch alarmını beklemeden
+`sudo systemctl start ravencia-secrets-escrow.service` çalıştırın. Açmak, sunucuda repo kökünde:
 ```bash
 sudo touch deploy/secrets/secrets_escrow.enabled && bash deploy/scripts/install-backup-timer.sh
 sudo systemctl start ravencia-secrets-escrow.service && journalctl -u ravencia-secrets-escrow -n 5   # "refreshed"
