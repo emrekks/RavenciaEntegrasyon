@@ -180,6 +180,95 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // Review of U-2 with 02-2: Trendyol cancels one restocked product while the other keeps the claim alive. The owner is told
+    // as for a rejection, and the issue closes by itself once the product reads as approved again.
+    [PostgreSqlFact]
+    public async Task ARestockedLine_CancelledWhileTheClaimLives_AsksForAStockCheck_AndClosesWhenApprovedAgain()
+    {
+        var seed = await SeedAsync("ps-cxl");
+        try
+        {
+            await ReadClaimAsync(seed, "ps-cxl-order", "Accepted", ["Accepted", "Accepted"], 1);
+            await RestockAsync(seed, seed.LineIds[0]);
+            await ReadClaimAsync(seed, "ps-cxl-order", "Accepted", ["Cancelled", "Accepted"], 2);
+            Assert.Equal(IssueStatus.Open, (await RestockIssueAsync(seed))?.Status);
+            Assert.Contains("reddetti ya da iptal etti", (await RestockIssueAsync(seed))!.Summary, StringComparison.Ordinal);
+            await ReadClaimAsync(seed, "ps-cxl-order", "Accepted", ["Accepted", "Accepted"], 3);
+            Assert.Equal(IssueStatus.Resolved, (await RestockIssueAsync(seed))!.Status);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // Review of U-2: Hepsiburada and Shopify give the claim a status and its lines none, so the claim's rejection speaks for them.
+    [PostgreSqlTheory]
+    [InlineData("HEPSIBURADA", "Accepted", "Rejected")]
+    [InlineData("SHOPIFY", "OPEN", "DECLINED")]
+    public async Task ARestockedReturnWithoutLineStatuses_IsJudgedByItsClaim(string platform, string approved, string rejected)
+    {
+        var seed = await SeedAsync("ps-claim");
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PlatformConnections.Where(x => x.Id == seed.ConnectionId).ExecuteUpdateAsync(x => x.SetProperty(row => row.PlatformCode, platform));
+                await db.ReturnLines.Where(x => x.ClaimId == seed.ClaimId).ExecuteUpdateAsync(x => x.SetProperty(row => row.RawStatus, (string?)null));
+            }
+            await ReadClaimAsync(seed, "ps-claim-order", approved, [null, null], 1);
+            await RestockAsync(seed, seed.LineIds[0]);
+            await ReadClaimAsync(seed, "ps-claim-order", approved, [null, null], 2);
+            Assert.Null(await RestockIssueAsync(seed));
+            await ReadClaimAsync(seed, "ps-claim-order", rejected, [null, null], 3);
+            await ReadClaimAsync(seed, "ps-claim-order", rejected, [null, null], 4);
+            var issue = await RestockIssueAsync(seed);
+            Assert.Equal((IssueStatus.Open, 1), (issue?.Status, issue?.OccurrenceCount));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // In a read that names some lines' status only, a line without one is unknown: the claim's rejection does not speak for it.
+    [PostgreSqlFact]
+    public async Task ARestockedLineWithoutAStatus_BesideLinesThatHaveOne_IsNotTakenForRejected()
+    {
+        var seed = await SeedAsync("ps-part");
+        try
+        {
+            await ReadClaimAsync(seed, "ps-part-order", "Accepted", ["Accepted", "Accepted"], 1);
+            await RestockAsync(seed, seed.LineIds[0]);
+            await ReadClaimAsync(seed, "ps-part-order", "Rejected", [null, "Rejected"], 2);
+            Assert.Null(await RestockIssueAsync(seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    private async Task ReadClaimAsync(Seed seed, string orderId, string claimStatus, string?[] lineStatuses, int minute)
+    {
+        var lines = seed.ExternalLineIds.Select((id, index) => new RemoteReturnLine(id, id.Replace("CI-", "OL-", StringComparison.Ordinal), 2m, RawStatus: lineStatuses[index])).ToList();
+        await using var db = fixture.CreateContext();
+        await new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOnConfiguration(), TimeProvider.System)
+            .UpsertReturn(seed.TenantId, seed.ConnectionId, new RemoteReturnClaim("PS-CLAIM", orderId, claimStatus, null, null, null, DateTimeOffset.UtcNow.AddMinutes(minute), lines, "{}"), CancellationToken.None);
+    }
+
+    private async Task RestockAsync(Seed seed, Guid lineId)
+    {
+        await using var db = fixture.CreateContext();
+        Assert.Null((await Service(db, null!).ApplyDispositionAsync(seed.TenantId, seed.UserId, seed.ClaimId, new(lineId, "PASS", 2m, "Kontrol edildi"), $"stock:{lineId:N}", "restock", CancellationToken.None)).Error);
+    }
+
+    private async Task<OperationalIssue?> RestockIssueAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == seed.TenantId && x.Code == "RETURN_RESTOCKED_LINE_REJECTED");
+    }
+
     // Scan row L47-2: the approval's outcome could never be confirmed and was closed. Onayla and Reddet are open again, and
     // the return itself says which decision it was and when it went; the read that confirms it, or a new decision, ends that.
     [PostgreSqlFact]

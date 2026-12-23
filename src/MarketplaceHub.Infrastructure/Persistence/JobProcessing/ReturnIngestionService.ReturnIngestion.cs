@@ -63,6 +63,7 @@ internal sealed partial class ReturnIngestionService
         // Freshness is decided once for the whole read: an older snapshot than the one stored changes neither the
         // claim's status, its lines, its open decisions nor a pending "Stoğa Ekle"; only non-empty cargo facts merge.
         LogExchangeReplacementInfo(remote);
+        var previousStatus = claim?.Status;
         var remoteIsFresh = claim is null || !IsStaleReturnObservation(claim.LastRemoteModifiedAt, remote.LastModifiedAt);
         if (claim is null)
         {
@@ -83,7 +84,7 @@ internal sealed partial class ReturnIngestionService
             return;
         }
         await NoteUnknownReturnStatusAsync(tenantId, connectionId, remote, target, storedStatusUnknown, cancellationToken);
-        var lineStatuses = await UpsertReturnLinesAsync(tenantId, connectionId, claim, order, remoteLines, cancellationToken);
+        var lineStatuses = await UpsertReturnLinesAsync(tenantId, connectionId, claim, previousStatus, order, remoteLines, cancellationToken);
         await SettleClaimReadAsync(tenantId, claim, target, remote.RawStatus, lineStatuses, now, cancellationToken);
     }
 
@@ -271,8 +272,14 @@ internal sealed partial class ReturnIngestionService
 
     // The claim's lines as the read brings them, each matched to its order line; the stored raw status of every line the
     // read names, for the open decisions.
-    private async Task<Dictionary<Guid, string?>> UpsertReturnLinesAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, Order order, IReadOnlyList<RemoteReturnLine> remoteLines, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, string?>> UpsertReturnLinesAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, ReturnClaimStatus? previousStatus, Order order,
+        IReadOnlyList<RemoteReturnLine> remoteLines, CancellationToken cancellationToken)
     {
+        // Hepsiburada and Shopify give no line a status: the claim's own then speaks for its lines. In a read that names the
+        // status of some lines only, a line without one is unknown, never the claim's.
+        (ReturnClaimStatus Before, ReturnClaimStatus After)? claimStatuses = previousStatus is { } before && remoteLines.All(line => string.IsNullOrWhiteSpace(line.RawStatus))
+            ? (before, claim.Status)
+            : null;
         var lineStatuses = new Dictionary<Guid, string?>();
         // The claim's open "line not linked" notices, read once per claim.
         var unlinkedPrefix = ReturnLineUnlinkedIssueKey(connectionId, claim.ExternalClaimId, "");
@@ -281,12 +288,12 @@ internal sealed partial class ReturnIngestionService
                 .Select(x => x.DedupeKey).ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var remoteLine in remoteLines)
-            await UpsertReturnLineAsync(tenantId, connectionId, claim, order, remoteLine, openUnlinkedIssues, lineStatuses, cancellationToken);
+            await UpsertReturnLineAsync(tenantId, connectionId, claim, order, remoteLine, claimStatuses, openUnlinkedIssues, lineStatuses, cancellationToken);
         return lineStatuses;
     }
 
-    private async Task UpsertReturnLineAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, Order order, RemoteReturnLine remoteLine, HashSet<string> openUnlinkedIssues,
-        Dictionary<Guid, string?> lineStatuses, CancellationToken cancellationToken)
+    private async Task UpsertReturnLineAsync(Guid tenantId, Guid connectionId, ReturnClaim claim, Order order, RemoteReturnLine remoteLine,
+        (ReturnClaimStatus Before, ReturnClaimStatus After)? claimStatuses, HashSet<string> openUnlinkedIssues, Dictionary<Guid, string?> lineStatuses, CancellationToken cancellationToken)
     {
         var candidateIds = new[] { remoteLine.ExternalOrderLineId }
             .Concat(remoteLine.AlternateExternalOrderLineIds ?? [])
@@ -343,9 +350,10 @@ internal sealed partial class ReturnIngestionService
         else
         {
             line.Quantity = remoteLine.Quantity;
-            var wasRejected = IsRejectedLine(line);
+            var wasTurnedDown = IsTurnedDown(claimStatuses?.Before ?? MarketplaceReturnStatus.Canonicalize(line.RawStatus));
             if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus;
-            if (IsRejectedLine(line) != wasRejected) await NoteRestockOfRejectedLineAsync(claim, line, orderLine, cancellationToken);
+            var turnedDown = IsTurnedDown(claimStatuses?.After ?? MarketplaceReturnStatus.Canonicalize(line.RawStatus));
+            if (turnedDown != wasTurnedDown) await NoteRestockOfTurnedDownLineAsync(claim, line, orderLine, turnedDown, cancellationToken);
             line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote;
             line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller
             ?? line.AcceptedBySeller;
@@ -353,21 +361,21 @@ internal sealed partial class ReturnIngestionService
         lineStatuses[line.Id] = line.RawStatus;
     }
 
-    private static bool IsRejectedLine(ReturnLine line) => MarketplaceReturnStatus.Canonicalize(line.RawStatus) == ReturnClaimStatus.Rejected;
+    private static bool IsTurnedDown(ReturnClaimStatus status) => status is ReturnClaimStatus.Rejected or ReturnClaimStatus.Cancelled;
 
-    // Scan row U-2: a line whose units went back to stock with its approval, which the marketplace then rejected (Trendyol
-    // may check an approved return and reject it). The stock is not taken down on its own: the owner is told to check it. Raised when the
-    // line turns rejected, not on every read after it (an issue the owner closed stays closed), and closed when it turns back.
-    private async Task NoteRestockOfRejectedLineAsync(ReturnClaim claim, ReturnLine line, OrderLine orderLine, CancellationToken cancellationToken)
+    // Scan row U-2: a line whose units went back to stock with its approval, which the marketplace then rejected or cancelled
+    // (Trendyol may check an approved return and reject it). The stock is not taken down on its own: the owner is told to check it. Raised when the
+    // line is turned down, not on every read after it (an issue the owner closed stays closed), and closed when it turns back.
+    private async Task NoteRestockOfTurnedDownLineAsync(ReturnClaim claim, ReturnLine line, OrderLine orderLine, bool turnedDown, CancellationToken cancellationToken)
     {
         var key = $"return-restock-rejected:{line.Id:N}";
-        if (!IsRejectedLine(line)) { await ResolveIssue(line.TenantId, key, cancellationToken); return; }
+        if (!turnedDown) { await ResolveIssue(line.TenantId, key, cancellationToken); return; }
         var restocked = await db.ReturnStockDispositions.AsNoTracking()
             .Where(x => x.TenantId == line.TenantId && x.ReturnLineId == line.Id && x.Disposition == ReturnStockDispositionKind.Pass)
             .SumAsync(x => x.Quantity, cancellationToken);
         if (restocked <= 0) return;
         await RecordIssue(line.TenantId, key, "RETURN_RESTOCKED_LINE_REJECTED",
-            $"{claim.ExternalClaimId} numaralı iadede {orderLine.Sku} stok kodlu ürünün {StockMovementWriter.Units(restocked)} adedi stoğa eklenmişti; pazaryeri bu ürünün iadesini sonradan reddetti. "
+            $"{claim.ExternalClaimId} numaralı iadede {orderLine.Sku} stok kodlu ürünün {StockMovementWriter.Units(restocked)} adedi stoğa eklenmişti; pazaryeri bu ürünün iadesini sonradan reddetti ya da iptal etti. "
                 + "Stok kendiliğinden düşürülmedi; stoğu kontrol edip gerekirse elle düzeltin.", cancellationToken);
     }
 

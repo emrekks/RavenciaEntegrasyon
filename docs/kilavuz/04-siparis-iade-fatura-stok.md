@@ -292,9 +292,11 @@ Koşullar: stok yalnız onaylanmış satıra (ve **Değişim Onaylandı** işare
 `INVENTORY_MAPPING_REQUIRED` (`ReturnDecisionService.Disposition.cs` › `ApplyDispositionAsync`). Stoğa eklenen adet pazaryerine yalnız otomatik stok
 yazması açıksa gider.
 
-**Stoğa eklenen iadeyi pazaryeri sonradan reddederse** eklenen adet kendiliğinden düşülmez; `RETURN_RESTOCKED_LINE_REJECTED`
-sorunu iade numarasını, stok kodunu ve adedi yazar ve stoğun kontrol edilmesini ister. Kapatılan sorun aynı ret için yeniden açılmaz; ürün
-yeniden onaylı okunursa kendiliğinden kapanır (`ReturnIngestionService.ReturnIngestion.cs` › `NoteRestockOfRejectedLineAsync`).
+**Stoğa eklenen iadeyi pazaryeri sonradan reddeder ya da iptal ederse** eklenen adet kendiliğinden düşülmez; `RETURN_RESTOCKED_LINE_REJECTED`
+sorunu iade numarasını, stok kodunu ve adedi yazar ve stoğun kontrol edilmesini ister. Ürünün kendi durumuna bakılır; pazaryeri ürünlere
+durum vermiyorsa (Hepsiburada, Shopify) talebin durumuna. Kapatılan sorun aynı ret için yeniden açılmaz; ürün yeniden onaylı okunursa
+kendiliğinden kapanır (`ReturnIngestionService.ReturnIngestion.cs` › `NoteRestockOfTurnedDownLineAsync`). Talebin tamamı iptal edilirse
+yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
 
 **Kısmi iade, değişim, Hepsiburada para iadesi**
 

@@ -1,2 +1,2 @@
-Stoğa eklediğiniz iadeyi pazaryeri sonradan reddederse Sorunlar sizi uyarır.
+Stoğa eklediğiniz iadeyi pazaryeri sonradan reddeder ya da iptal ederse Sorunlar uyarır.
 Stok kendiliğinden düşmez; uyarı ürünü ve adedi yazar.
