@@ -284,8 +284,9 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 
 - **Ne zaman:** bir tur, SSH bağlantısı kurulduktan **sonra** kırmızı olduğunda: "Deploy to server" adımı başarısız (ya da
   zaman aşımıyla iptal) → `deploy-failed`; dağıtım bitti ama "Verify production" (`/health/live`) geçmedi → `verify-failed`.
-  Her tur bunu `alert_kind` iş çıktısıyla bildirir (üç turda aynı ifade); `notify-failure` işinin "Alert through the server"
-  adımı aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
+  Her tur başarısız adımı `alert_kind` iş çıktısıyla bildirir (`ssh-step` / `verify-step`, üç turda aynı ifade; GitHub sır değeri
+  `deploy`'u içeren bir çıktıyı aktarmaz, bu yüzden hiçbir çıktı değeri bu kelimeyi taşımaz); `notify-failure` işinin "Alert
+  through the server" adımı bunu alarm türüne çevirir ve aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
   (bağlanamazsa 15 sn sonra bir kez daha dener). Adım asla ikinci kez kırmızı olmaz; gönderilemezse `::warning::` yazar.
 - **Sunucu tarafı** (`ci-entrypoint.sh`): istek tam olarak `^alert (deploy-failed|verify-failed|test) [0-9a-f]{40} [1-9][0-9]{0,19}$`
   olmalı ve en çok 100 karakter; başka her şey (fazla argüman, büyük harf/kısa sha, bilinmeyen tür, `;`, `$(...)`, satır sonu)

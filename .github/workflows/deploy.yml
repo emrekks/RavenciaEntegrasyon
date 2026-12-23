@@ -51,7 +51,7 @@ jobs:
     outputs:
       sha: ${{ steps.revision.outputs.sha }}
       unreachable: ${{ steps.ssh.outputs.unreachable }}
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       # Audit QA-003 / OPS-008: a failed deploy is alerted by the server's alarm e-mail (job notify-failure, "alert" verb
       # of the forced command) whenever the SSH connection worked. Only a run whose SSH never reached the server depends
@@ -156,7 +156,7 @@ jobs:
     environment: production
     outputs:
       unreachable: ${{ steps.ssh.outputs.unreachable }}
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -227,7 +227,7 @@ jobs:
     timeout-minutes: 90
     environment: production
     outputs:
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -327,7 +327,14 @@ jobs:
             echo "::warning::No server alert: the SSH connection never reached the server (or the run failed before it). Only GitHub's own failure e-mail (and ALERT_WEBHOOK_URL, if set) reports this run."
             exit 0
           fi
-          if [[ ! "$ALERT_KIND" =~ ^(deploy-failed|verify-failed)$ || ! "$ALERT_SHA" =~ ^[0-9a-f]{40}$ || ! "$ALERT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+          # The output names the failed step, not the server's kind: GitHub drops a job output that contains a secret's value,
+          # and the server user is "deploy".
+          case "$ALERT_KIND" in
+            ssh-step) kind=deploy-failed ;;
+            verify-step) kind=verify-failed ;;
+            *) kind="" ;;
+          esac
+          if [[ -z "$kind" || ! "$ALERT_SHA" =~ ^[0-9a-f]{40}$ || ! "$ALERT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
             echo "::warning::Unexpected alert input; no server alert was sent."
             exit 0
           fi
@@ -338,7 +345,7 @@ jobs:
           for attempt in 1 2; do
             status=0
             ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-              "$DEPLOY_USER@$DEPLOY_HOST" "alert $ALERT_KIND $ALERT_SHA $ALERT_RUN_ID" || status=$?
+              "$DEPLOY_USER@$DEPLOY_HOST" "alert $kind $ALERT_SHA $ALERT_RUN_ID" || status=$?
             (( status != 0 )) || exit 0
             (( attempt == 2 )) || sleep 15
           done
