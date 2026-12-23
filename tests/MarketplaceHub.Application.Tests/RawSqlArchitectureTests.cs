@@ -6,7 +6,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // B14B-S02 (review 7 Dec 2026): raw SQL text is built from constants only; every value goes as a parameter. The review
 // found no injection, but nothing kept a later change from interpolating a non-constant string into the text of
-// ExecuteSqlRaw(Async), SqlQueryRaw, FromSqlRaw, a CommandText or a new NpgsqlCommand / NpgsqlBatchCommand. This scan of
+// ExecuteSqlRaw(Async), SqlQueryRaw, FromSqlRaw, a CommandText, CreateCommand(text) or a new NpgsqlCommand / NpgsqlBatchCommand. This scan of
 // src/ (migrations aside) follows each such text back through literals, interpolation holes, concatenation, the ternary
 // operator, the locals of the method that builds it (a parameter never counts), const and readonly fields of its file, constants and static readonly fields, and accepts it only when every piece is
 // a literal or a constant. The few texts built from something else that the review read and found safe (table names from
@@ -45,6 +45,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(countSql)"] =
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
+        ["src/MarketplaceHub.Infrastructure/Adapters/SharedCircuitStore.cs|sql"] =
+            "ExecuteAsync's text: every caller in the class passes a raw literal without holes; key, owner and times are parameters",
     };
 
     // SQL builders the review read: a call of one counts as constant, its arguments too when ArgumentsCount (then they must
@@ -81,8 +83,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             if (Reviewed.ContainsKey(site.Key)) { reviewedSeen.Add(site.Key); continue; }
             unreviewed.Add($"{site.File}:{site.Line}: {site.Problem}\n    {site.Key}");
         }
-        foreach (var gone in Reviewed.Keys.Where(key => !reviewedSeen.Contains(key)))
-            output.WriteLine($"Reviewed entry no longer needed (remove it): {gone}");
+        var gone = Reviewed.Keys.Where(key => !reviewedSeen.Contains(key)).ToList();
+        Assert.True(gone.Count == 0, "Reviewed entry that no raw SQL site needs any more (remove it):\n" + string.Join("\n", gone));
         output.WriteLine($"{sites.Count} raw SQL sites, {sites.Count(site => site.Problem is null)} built from constants only, {reviewedSeen.Count} reviewed.");
         Assert.True(unreviewed.Count == 0, "Raw SQL text built from something that is not a constant (make it a constant or a parameter):\n" + string.Join("\n", unreviewed));
     }
@@ -98,6 +100,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
     [InlineData("""var command = new NpgsqlBatchCommand(flag ? "SELECT 1" : text);""")]
     [InlineData("""string text = "SELECT 1"; text += user; db.Database.ExecuteSqlRaw(text);""")]
     [InlineData("""db.Database.ExecuteSqlRaw(Build(name));""")]
+    [InlineData("""await using var command = dataSource.CreateCommand("SELECT " + column);""")]
+    [InlineData("""var command = new NpgsqlCommand { Connection = connection, CommandText = "SELECT " + column };""")]
     [InlineData("""db.Database.SqlQuery<int>(FormattableStringFactory.Create($"SELECT {column} FROM t WHERE x = {{0}}", input));""")]
     [InlineData("""var sql = "SELECT 1 FROM " + table; db.Database.SqlQuery<int>(System.Runtime.CompilerServices.FormattableStringFactory.Create(sql, input));""")]
     public void A_seeded_violation_is_found(string source)
@@ -115,6 +119,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
     [InlineData("""var sql = flag ? "SELECT 1" : "SELECT 2"; sql += " LIMIT 1"; db.Database.ExecuteSqlRaw(sql);""")]
     [InlineData("""command.CommandText = @"SELECT pg_try_advisory_lock(@key)";""")]
     [InlineData("""db.Database.ExecuteSqlRaw($"SELECT {nameof(Seeded)}, {42}");""")]
+    [InlineData("""await using var command = dataSource.CreateCommand("SELECT 1");""")]
+    [InlineData("""var command = new NpgsqlCommand { CommandText = "SELECT 1", Connection = connection };""")]
     [InlineData("""db.Database.SqlQuery<int>(FormattableStringFactory.Create("SELECT 1 FROM t WHERE x = {0}", input));""")]
     public void A_text_of_constants_is_accepted(string source)
     {
@@ -179,14 +185,18 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
         [GeneratedRegex(@"\bstatic\s+readonly\s+(?:string|Lazy<string>)\s+([A-Za-z_]\w*)\s*=")]
         private static partial Regex ReadonlyDeclaration();
 
-        // ExecuteSqlRaw(Async), SqlQueryRaw<T>, FromSqlRaw, new NpgsqlCommand / NpgsqlBatchCommand and the format of
+        // ExecuteSqlRaw(Async), SqlQueryRaw<T>, FromSqlRaw, new NpgsqlCommand / NpgsqlBatchCommand, CreateCommand(text) and the format of
         // FormattableStringFactory.Create (its text goes to SqlQuery / ExecuteSql as written, only its {N} become
         // parameters): the first argument.
-        [GeneratedRegex(@"\b(?:ExecuteSqlRaw(?:Async)?|FromSqlRaw|SqlQueryRaw\s*<[^>()]*>|FormattableStringFactory\s*\.\s*Create|new\s+(?:Npgsql\.)?Npgsql(?:Batch)?Command)\s*\(")]
+        [GeneratedRegex(@"\b(?:ExecuteSqlRaw(?:Async)?|FromSqlRaw|SqlQueryRaw\s*<[^>()]*>|FormattableStringFactory\s*\.\s*Create|\.\s*CreateCommand|new\s+(?:Npgsql\.)?Npgsql(?:Batch)?Command)\s*\(")]
         private static partial Regex RawCall();
 
         [GeneratedRegex(@"\.CommandText\s*=(?!=)")]
         private static partial Regex CommandTextAssignment();
+
+        // CommandText set in an object initializer.
+        [GeneratedRegex(@"[{,]\s*CommandText\s*=(?!=)")]
+        private static partial Regex CommandTextMember();
 
         [GeneratedRegex(@"^@?[A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*$")]
         private static partial Regex Name();
@@ -210,6 +220,8 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
                 }
                 foreach (Match match in CommandTextAssignment().Matches(text))
                     yield return Check(file, text, match.Index, ReadUntil(text, match.Index + match.Length, ';'));
+                foreach (Match match in CommandTextMember().Matches(text))
+                    yield return Check(file, text, match.Index, ReadMember(text, match.Index + match.Length));
             }
         }
 
@@ -471,6 +483,16 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             for (var i = start; i < text.Length;)
             {
                 if (text[i] is ',' or ')') return text[start..i];
+                i = Step(text, i);
+            }
+            return text[start..];
+        }
+
+        private static string ReadMember(string text, int start)
+        {
+            for (var i = start; i < text.Length;)
+            {
+                if (text[i] is ',' or '}') return text[start..i];
                 i = Step(text, i);
             }
             return text[start..];
