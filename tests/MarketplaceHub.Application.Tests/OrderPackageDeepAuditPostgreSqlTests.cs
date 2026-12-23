@@ -78,6 +78,40 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // The answer never came: the package may exist at Hepsiburada. The same request again, or another one on the order,
+    // must not send a second package while nobody knows; the queued check reads the outcome.
+    [PostgreSqlTheory]
+    [InlineData(AdapterErrorClass.TransientNetwork, null)]
+    [InlineData(AdapterErrorClass.Remote5xx, 504)]
+    public async Task HepsiburadaPackage_AnUnclearAnswerIsNeverSentAgain(AdapterErrorClass errorClass, int? httpStatus)
+    {
+        var seed = await SeedAsync("oa-unc", "HEPSIBURADA", lineQuantity: 2);
+        try
+        {
+            var port = new RecordingOrderPort { CreateError = new(errorClass, "HEPSIBURADA_NO_ANSWER", "Yanıt alınamadı.", httpStatus, null, null) };
+            async Task<ServiceResult<CreateOrderPackageResult>> CreateAsync(string key)
+            {
+                await using var db = fixture.CreateContext();
+                return await NewService(db, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, Request(seed.LineId, 1), key, "oa-unc", CancellationToken.None);
+            }
+
+            Assert.Equal(("EXTERNAL_EFFECT_VERIFYING", 409), Refusal(await CreateAsync("oa-unc:create")));
+            port.CreateError = null;
+            Assert.Equal(("EXTERNAL_EFFECT_AMBIGUOUS", 409), Refusal(await CreateAsync("oa-unc:create")));
+            Assert.Equal(("EXTERNAL_EFFECT_AMBIGUOUS", 409), Refusal(await CreateAsync("oa-unc:other")));
+
+            Assert.Single(port.CreatedPackages);
+            await using var verify = fixture.CreateContext();
+            var effect = await verify.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+            Assert.Null(effect.CompletedAt);
+            Assert.True(await verify.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId && x.JobDedupKey == ExternalEffectReconcilePolicy.JobDedupKey(effect.Id)));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task InstantPicking_SendsTheLatestAllocationAndAnswersAResendWithThePackage()
     {
@@ -183,6 +217,8 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    private static (string?, int?) Refusal<T>(ServiceResult<T> result) => (result.Error?.Code, result.Error?.Status);
+
     private static OrderPackageCreateRequest Request(Guid lineId, int quantity) =>
         new("PKG-BARCODE", "HX", "HepsiJet", "Panel", 1, 1, "Depo", "Standart", [new(lineId, quantity)]);
 
@@ -270,6 +306,7 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
     {
         public List<PackageActionCommand> Actions { get; } = [];
         public List<CreateOrderPackageCommand> CreatedPackages { get; } = [];
+        public AdapterError? CreateError { get; set; }
 
         public Task<AdapterResult<PackageActionResult>> ExecutePackageActionAsync(AdapterContext context, PackageActionCommand command, CancellationToken cancellationToken)
         {
@@ -281,7 +318,7 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken)
         {
             CreatedPackages.Add(command);
-            return Task.FromResult(AdapterResult<CreateOrderPackageResult>.Success(new("PKG-NEW")));
+            return Task.FromResult(CreateError is { } error ? AdapterResult<CreateOrderPackageResult>.Failure(error) : AdapterResult<CreateOrderPackageResult>.Success(new("PKG-NEW")));
         }
         public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken) => throw new NotSupportedException();
