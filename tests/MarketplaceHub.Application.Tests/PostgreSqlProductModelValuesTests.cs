@@ -753,10 +753,12 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Contains("fatura modelin KDV'siyle kesilir", warning.Summary);
         Assert.Contains(ModelMirror.NextUpdateSentence, warning.Summary);
 
-        // Toplu Değer Ata writes the whole model (every colour of the selected card) and resolves the warning.
+        // Toplu Değer Ata writes the whole model (every colour of the selected card); its VAT resolves the warning.
         Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.Description, "Toplu açıklama", Overwrite: true), CancellationToken.None)).Succeeded);
         Assert.Equal("Toplu açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
         Assert.Equal(["Toplu açıklama", "Toplu açıklama", "Toplu açıklama"], await DescriptionsAsync(db, siyah.Id, mavi.Id, gri.Id));
+        // L18-5: another field does not settle the VAT warning; the VAT below does.
+        Assert.Equal(IssueStatus.Open, (await WarningAsync()).Status);
         Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None)).Succeeded);
         Assert.Equal(IssueStatus.Resolved, (await WarningAsync()).Status);
     }
