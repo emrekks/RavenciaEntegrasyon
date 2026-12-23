@@ -19,31 +19,12 @@ public sealed partial class TrendyolHttpClient : IWebhookRegistrationPort
         if (!response.IsSuccess) return AdapterResult<IReadOnlyList<RemoteWebhook>>.Failure(response.Error!, response.RateLimit);
         try
         {
-            return AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(RegisteredWebhooks(response.Value!), response.RateLimit);
+            return AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(TrendyolWebhookList.Read(response.Value!), response.RateLimit);
         }
         catch (JsonException)
         {
             return AdapterResult<IReadOnlyList<RemoteWebhook>>.Failure(TrendyolErrorMapper.Contract(), response.RateLimit);
         }
-    }
-
-    // The answer is the list itself, [] when there is none. Anything else is not "no webhooks": a registration of the panel's
-    // would be taken for gone (InstantNotificationService.SettleRegistrationAsync).
-    internal static IReadOnlyList<RemoteWebhook> RegisteredWebhooks(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("Trendyol webhook answer is not a list.");
-        var webhooks = new List<RemoteWebhook>();
-        foreach (var item in document.RootElement.EnumerateArray())
-        {
-            if (!item.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String) continue;
-            webhooks.Add(new(
-                id.GetString()!,
-                item.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String ? url.GetString() : null,
-                item.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String ? status.GetString()!.ToUpperInvariant() : "UNKNOWN",
-                item.TryGetProperty("username", out var username) && username.ValueKind == JsonValueKind.String ? username.GetString() : null));
-        }
-        return webhooks;
     }
 
     public async Task<AdapterResult<string>> CreateWebhookAsync(AdapterContext context, string url, string username, string password, CancellationToken cancellationToken)

@@ -121,7 +121,7 @@ public sealed partial class TrendyolHttpClient
             {
                 var page = TrendyolJsonMapper.Orders(response.Value!);
                 v2Package = TrendyolJsonMapper.ShipmentPackage(page, externalPackageId.Trim());
-                refused ??= RefusedPackage(page, externalPackageId);
+                refused ??= RefusedOrders.PackageError(page.Issues, externalPackageId);
             }
             catch (JsonException)
             {
@@ -208,13 +208,6 @@ public sealed partial class TrendyolHttpClient
             : AdapterResult<RemoteOrderPackage>.Failure(error, v2RateLimit);
     }
 
-    // Trendyol sent the package but the panel could not read it (RefusedOrders): its state is unknown, never "not found",
-    // which callers take as a package Trendyol no longer keeps.
-    private static AdapterError? RefusedPackage(AdapterPageResult<RemoteOrder> page, string externalPackageId) =>
-        page.Issues?.FirstOrDefault(issue => issue.Code == RefusedOrders.IssueCode && string.Equals(issue.Identity, externalPackageId.Trim(), StringComparison.Ordinal)) is { } refused
-            ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
-            : null;
-
     // The stream window a package is looked for in (the stream keeps three months; trendyol.md "Windows and paging"):
     // six days either side of its recorded status time; a package without one (ADAPTOR-TY-HB-3 step 2) is looked for
     // around its order's last recorded change, or its order date (TrendyolLookupPolicy.StreamWindow, the same rule an
@@ -286,7 +279,7 @@ public sealed partial class TrendyolHttpClient
                     return (AdapterResult<RemoteOrderPackage>.Success(mergedStreamPackage!, streamResponse.RateLimit ?? v2RateLimit), null);
                 }
 
-                if (RefusedPackage(mapped, externalPackageId) is { } refused) return (null, refused);
+                if (RefusedOrders.PackageError(mapped.Issues, externalPackageId) is { } refused) return (null, refused);
                 if (!mapped.HasMore) return (null, null);
                 if (string.IsNullOrWhiteSpace(mapped.NextCursor))
                     return (AdapterResult<RemoteOrderPackage>.Failure(TrendyolErrorMapper.Contract(), streamResponse.RateLimit), null);

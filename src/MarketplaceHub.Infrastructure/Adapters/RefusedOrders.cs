@@ -21,6 +21,13 @@ internal static class RefusedOrders
             ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
             : null;
 
+    // The refusal of the package a read by its id asked for: the marketplace sent it but the panel could not read it. Its
+    // state is unknown, never "not found", which callers take as a package the marketplace no longer keeps.
+    public static AdapterError? PackageError(IEnumerable<AdapterPageIssue>? issues, string externalPackageId) =>
+        issues?.FirstOrDefault(issue => issue.Code == IssueCode && string.Equals(issue.Identity, externalPackageId.Trim(), StringComparison.Ordinal)) is { } refused
+            ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
+            : null;
+
     // The order's currency as an ISO code: Turkish lira also when the marketplace writes "TL" (Pazarama) or "YTL"; any
     // other three-letter code as sent. Null when there is none or it is not a currency code: the caller skips the order
     // with an issue instead of storing an unknown currency (Order.Currency is char(3) and never guessed).

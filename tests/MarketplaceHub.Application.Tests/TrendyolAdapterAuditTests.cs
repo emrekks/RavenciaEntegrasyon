@@ -59,10 +59,10 @@ public sealed class TrendyolAdapterAuditTests
     [Fact]
     public void AWebhookAnswerThatIsNoListIsAnError()
     {
-        Assert.Empty(TrendyolHttpClient.RegisteredWebhooks("[]"));
-        Assert.Equal("w-1", Assert.Single(TrendyolHttpClient.RegisteredWebhooks("""[{"id":"w-1","status":"active"}]""")).Id);
+        Assert.Empty(TrendyolWebhookList.Read("[]"));
+        Assert.Equal("w-1", Assert.Single(TrendyolWebhookList.Read("""[{"id":"w-1","status":"active"}]""")).Id);
         foreach (var body in new[] { "{}", "null", """{"content":[]}""" })
-            Assert.Throws<System.Text.Json.JsonException>(() => TrendyolHttpClient.RegisteredWebhooks(body));
+            Assert.Throws<System.Text.Json.JsonException>(() => TrendyolWebhookList.Read(body));
     }
 
     // 11700000003 as Trendyol reads it: the package's own totals are taken as they are.

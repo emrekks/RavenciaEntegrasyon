@@ -507,7 +507,7 @@ purpose (`TurkeyTime.cs`).
   ended the catalog scan). Finance pages (records, payouts, cargo invoice lines) are
   stricter: without `content` they are empty only when `totalElements` (or `totalPages`) says 0, no count is a contract
   error too. The webhook list must be a JSON list (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.RequireEmpty`,
-  `TrendyolHttpClient.RegisteredWebhooks`).
+  `TrendyolWebhookList.Read`).
 - Brand and value list paging (incident 18 Dec 2026, `TrendyolReferencePaging`): the nightly brand read asked
   `product/brands?page=0&size=2000` and got **200** brands on page 0 (live `integration.sync_cursors` REFERENCE_DATA:
   LastRequestCount 1, LastReceivedCount 200, 8.8 s; job 01a2873f-8821, BLOCKED REFERENCE_LIST_SHRANK). The rule "a
