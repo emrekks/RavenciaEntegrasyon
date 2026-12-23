@@ -149,6 +149,30 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal("NO_EXTERNAL_CHANGES", (await BuildAsync()).Error?.Code);
     }
 
+    // One size whose price cannot be told holds the whole PttAVM product, stock included: the other size, priced with VAT, waits too.
+    [PostgreSqlFact]
+    public async Task APttAvmPriceOfUnknownVat_HoldsTheProductsOtherSizes_AndSaysSo()
+    {
+        var seeded = await SeedAsync("PTTAVM");
+        var (tenantId, connectionId, cardId) = (seeded.Tenant.Id, seeded.Connections[0].Id, seeded.Cards[0].Id);
+        await using var db = fixture.CreateContext();
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == cardId).OrderBy(x => x.Id).ToListAsync();
+        foreach (var variant in variants)
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = variant.Barcode!, Version = 1 });
+        db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = cardId, ExternalId = "1523", ExternalCode = "MZ300", Version = 1 });
+        await db.SaveChangesAsync();
+        await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        await db.ChannelOffers.Where(x => x.ConnectionId == connectionId && x.VariantId == variants[0].Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatInclusion, "EXCLUDED"));
+
+        var composer = new PriceInventoryComposer(db);
+        var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true }, CancellationToken.None);
+
+        Assert.False(build.Succeeded);
+        var held = Assert.Single(composer.InvalidOffers);
+        Assert.Equal(variants[0].Id, held.VariantId);
+        Assert.Equal($"'{variants[0].Sku}' PttAVM'ye gönderilmedi: fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş. Ürünü açıp KDV Oranı seçip kaydedin. Stok da gönderilmedi; aynı ürünün diğer bedenleri de bekliyor.", held.Message);
+    }
+
     private async Task<ModelComposerGoldenPostgreSqlTests.Seeded> SeedAsync(string platform)
     {
         var all = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");

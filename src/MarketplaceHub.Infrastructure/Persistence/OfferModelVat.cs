@@ -13,6 +13,12 @@ internal static class OfferModelVat
 
     public static string RequiredMessage(string sku) => $"'{sku.Trim()}' için ürün modelinin KDV oranı girilmemiş; ürünü açıp KDV Oranı seçip kaydedin.";
 
+    // PttAVM's price and stock: the panel sends its stock only with a price, and a product's sizes only together, so an unknown price
+    // holds the stock and the sizes beside it (siblings) too.
+    public static string PttAvmHeldMessage(string sku, bool siblings) =>
+        $"'{sku.Trim()}' PttAVM'ye gönderilmedi: fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş. Ürünü açıp KDV Oranı seçip kaydedin. "
+        + (siblings ? "Stok da gönderilmedi; aynı ürünün diğer bedenleri de bekliyor." : "Stok da gönderilmedi.");
+
     // The offer as a send reads it: a detached copy with the model's rate. The marks stay the row's.
     public static ChannelOffer Of(ChannelOffer offer, decimal? modelVatRate) => Copy(offer, offer.ListPrice, offer.SalePrice, modelVatRate);
 
