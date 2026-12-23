@@ -272,7 +272,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         var answer = await InvoiceReplacedDraftRead.ReadAsync(db, invoiceProvider,
             new AdapterContext(tenantId, invoice.ProviderConnectionId, correlationId, $"redraft-check:{invoice.Id:N}", now.AddMinutes(1)), invoice, cancellationToken);
         if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread) return (unread, false);
-        if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere) return null;
+        if (InvoiceReplacedDraftRead.OpensTheWay(invoice, answer)) return null;
         // The earlier send had issued it: this record is that invoice and goes on as one found by its UUID (InvoiceReconcileJob),
         // or waits for the owner when its date is not certain (InvoiceIssueDatePolicy).
         InvoiceStatusTransition.SetExternalReference(invoice, answer.Reference);

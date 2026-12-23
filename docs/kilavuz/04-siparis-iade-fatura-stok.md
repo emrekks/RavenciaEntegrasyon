@@ -399,9 +399,12 @@ _Son doğrulama: 9 Aralık 2026._
 - **Kapatılan eski taslak gözetim altındadır** (`InvoiceReplacedDraftRead.cs` › `InvoiceReplacedDraftRead`): panel onu E-Faturam'da taslağı
   kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
   bulunursa yeni fatura hazırlanmaz, eski kayıt kesilmiş fatura olarak sürer. Göndermeden önce bulunursa yeni fatura gönderilmez, ikisi de
-  incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`); eskisi portalda iptal edilince **Tekrar Dene** yenisini gönderir. Sonradan
-  bulunursa yalnız eski kayıt incelemeye alınır ve zil çalar; yeni faturanın kaydına yazılmaz. Okunamazsa yeni fatura gönderilmez
-  (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste yapılamazsa sahip bir kez uyarılır.
+  incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`, satırda **Fatura Sonucu Belirsiz**); eskisi portalda iptal edilince **Tekrar Dene**
+  yenisini gönderir. Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal ya da hatalı (29,
+  405) demesi açar ve eski kayıt o okumada kapanır (`OpensTheWay`, `CloseFoundAsync`). Sonradan bulunursa yalnız eski kayıt incelemeye
+  alınır ve zil çalar; yeni faturanın kaydına yazılmaz. Bulunan eski fatura, bulunduğu günden sonra 30 gün daha günde bir okunur; iptal
+  okununca kaydı ve zili kapanır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
+  yapılamazsa sahip bir kez uyarılır.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
 yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).

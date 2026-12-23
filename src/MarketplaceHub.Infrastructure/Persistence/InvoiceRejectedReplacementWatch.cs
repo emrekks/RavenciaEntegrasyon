@@ -25,7 +25,8 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
     // IC-1: everything is only tracked here and stored by ScanDue's one last save, so a scan cut short stores nothing and its
     // retry counts once. ScanDue writes the returned notices after that save: they need no row of it (raw SQL reads the
     // existing order and inserts the notice), but a notice goes out only once its marker issue is stored, never without it.
-    // Owner, 23 Dec 2026: a draft set aside on his "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead) is watched the same way.
+    // Owner, 23 Dec 2026: a draft set aside on his "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead) is watched the same way; one
+    // that turned up is read on for as long after it was found, until the provider reads it as cancelled.
     internal async Task<IReadOnlyList<InvoiceProblemNotices.Change>> QueueRejectedReplacementWatch(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         List<InvoiceProblemNotices.Change> notices = [];
@@ -36,10 +37,10 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
             .Distinct()
             .ToListAsync(cancellationToken);
         var replacedIds = replacedTargets.Select(target => Guid.TryParse(target, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToList();
-        if (replacedIds.Count == 0) return notices;
         var candidates = await db.Invoices.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && replacedIds.Contains(x.Id) && x.SequencePurpose == "REPLACED"
-                && (x.Status == InvoiceStatus.Rejected && x.ExternalReference != null || x.Status == InvoiceStatus.CancelledLocal && x.LastErrorCode == InvoiceReplacedDraftRead.RedraftedCode))
+            .Where(x => x.TenantId == tenantId && x.SequencePurpose == "REPLACED"
+                && (replacedIds.Contains(x.Id) && (x.Status == InvoiceStatus.Rejected && x.ExternalReference != null || x.Status == InvoiceStatus.CancelledLocal && x.LastErrorCode == InvoiceReplacedDraftRead.RedraftedCode)
+                    || x.Status == InvoiceStatus.ManualReview && x.LastErrorCode == InvoiceReplacedDraftRead.FoundCode && x.UpdatedAt >= since))
             .Select(x => new { x.Id, x.OrderId, x.ProviderConnectionId, x.ExternalReference, x.Status })
             .ToListAsync(cancellationToken);
         var day = now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", CultureInfo.InvariantCulture);

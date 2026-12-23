@@ -187,11 +187,34 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D")), (old.Status, old.LastErrorCode, old.ExternalReference));
             Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, (string?)null), (fresh.Status, fresh.LastErrorCode, fresh.ExternalReference));
 
+            // Once found, "not found" is no proof: one late answer never opens the way. Only the provider's "cancelled" does.
             Assert.Equal("QUEUED", (await ConfirmOneAsync(world, await RowAsync(world), "fourth")).Status);
+            var vanished = OldInvoiceIs(NotAtProvider);
+            var stopped = await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, vanished);
+            Assert.Equal(InvoiceReplacedDraftRead.FoundCode, stopped.ErrorCode);
+            Assert.Contains("şimdi bulunamıyor", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.Empty(vanished.Sent);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode), await StateAsync(oldId));
+
+            Assert.Equal("QUEUED", (await ConfirmOneAsync(world, await RowAsync(world), "fifth")).Status);
             var cancelled = OldInvoiceIs(ProviderSays("CANCELLED"));
             Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, cancelled)).Succeeded);
             Assert.Equal(newId, Assert.Single(cancelled.Sent).InvoiceId);
+            Assert.Equal((InvoiceStatus.Cancelled, null), await StateAsync(oldId));
+            Assert.False(await OpenReviewNoticeAsync(world, oldId));
         });
+    }
+
+    private async Task<(InvoiceStatus, string?)> StateAsync(Guid invoiceId)
+    {
+        var invoice = await StoredInvoiceAsync(invoiceId);
+        return (invoice.Status, invoice.LastErrorCode);
+    }
+
+    private Task<bool> OpenReviewNoticeAsync(World world, Guid invoiceId)
+    {
+        var stem = InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.ReviewRequired);
+        return ReadAsync(read => read.PanelNotifications.AnyAsync(x => x.TenantId == world.Tenant.Id && x.ClientKey.StartsWith(stem) && x.Severity == PanelNotificationSeverities.Warning));
     }
 
     // Every day for a month the old invoice is read, by the reference its late answer left too; found, only its own record moves.
@@ -220,6 +243,29 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.True(await ReadAsync(read => read.PanelNotifications.AnyAsync(x => x.TenantId == world.Tenant.Id && x.Message.Contains("kapatılan eski faturası"))));
             var after = await StoredInvoiceAsync(newId);
             Assert.Equal((before.Status, before.Version, before.ExternalReference, before.InvoiceNumber), (after.Status, after.Version, after.ExternalReference, after.InvoiceNumber));
+            Assert.True(await OpenReviewNoticeAsync(world, oldId));
+
+            // Found, it is read on (from the day it was found, whatever the age of the replacement): "not found", and another of its
+            // references cancelled, change nothing; its own "cancelled" closes the record and the notice.
+            await using (var db = fixture.CreateContext())
+                await db.AuditLogs.Where(x => x.TenantId == world.Tenant.Id && x.Action == InvoiceReplacedDraftRead.AuditAction).ExecuteUpdateAsync(x => x.SetProperty(a => a.CreatedAt, fixture.Now.AddDays(-40)));
+            await FinishWatchJobsAsync();
+            await ScanAsync(world, fixture.Now.AddDays(1));
+            Assert.Equal(2, (await WatchJobsAsync(world, oldId)).Count);
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, OldInvoiceIs(NotAtProvider))).Succeeded);
+            var otherOnly = new SubmissionPorts { Status = reference => reference == "own-reference-7" ? NotAtProvider : ProviderSays("CANCELLED") };
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, otherOnly)).Succeeded);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode), await StateAsync(oldId));
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, OldInvoiceIs(ProviderSays("CANCELLED")))).Succeeded);
+            Assert.Equal((InvoiceStatus.Cancelled, null), await StateAsync(oldId));
+            Assert.False(await OpenReviewNoticeAsync(world, oldId));
+            await FinishWatchJobsAsync();
+            await ScanAsync(world, fixture.Now.AddDays(2));
+            Assert.Equal(2, (await WatchJobsAsync(world, oldId)).Count);
+
+            // The tests run the reads themselves; the queued rows are only marked done, so the next day's scan is free to queue.
+            Task<int> FinishWatchJobsAsync() => ReadAsync(read => read.IntegrationJobs.Where(x => x.TenantId == world.Tenant.Id && x.Status == JobStatus.Pending)
+                .ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, JobStatus.Succeeded)));
         });
     }
 }

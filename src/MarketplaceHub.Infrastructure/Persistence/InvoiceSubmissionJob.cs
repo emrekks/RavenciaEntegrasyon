@@ -316,12 +316,17 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         {
             var answer = await InvoiceReplacedDraftRead.ReadAsync(db, provider,
                 Context(tenantId, old.ProviderConnectionId, run.CorrelationId, $"replaced-draft-check:{old.Id:N}", IntegrationOperation.Automatic), old, cancellationToken);
-            if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere) continue;
+            var found = old.LastErrorCode == InvoiceReplacedDraftRead.FoundCode;
+            if (InvoiceReplacedDraftRead.OpensTheWay(old, answer))
+            {
+                if (found) await InvoiceReplacedDraftRead.CloseFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
+                continue;
+            }
             if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread)
                 await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.UnreadCode, InvoiceReplacedDraftRead.UnreadMessage, cancellationToken);
-            if (old.LastErrorCode != InvoiceReplacedDraftRead.FoundCode)
-                await InvoiceReplacedDraftRead.RecordFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
-            await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.FoundCode, InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
+            if (!found) await InvoiceReplacedDraftRead.RecordFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
+            await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.FoundCode,
+                answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere ? InvoiceReplacedDraftRead.VanishedMessage : InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
         }
     }
 

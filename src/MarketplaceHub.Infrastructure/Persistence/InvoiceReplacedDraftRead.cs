@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// His word may be wrong or too early, so the provider is read by everything the old record was sent or answered under: before
 /// the old draft is set aside (InvoiceWorkspaceConfirmedIssue), right before the new invoice is sent (InvoiceSubmissionJob), and
 /// once a day for InvoiceProviderRejectionPolicy.RejectedReplacementWatch afterwards (InvoiceRejectedReplacementWatch,
-/// InvoiceReconcileJob). Status reads only. An old invoice that turns up keeps its own record; it never touches the new one.
+/// InvoiceReconcileJob). Status reads only. An old invoice that turns up keeps its own record; it never touches the new one. Once
+/// found, only a read that says it is cancelled or faulty opens the way again (Outcome.Void); a later "not found" does not.
 /// </summary>
 internal static class InvoiceReplacedDraftRead
 {
@@ -26,7 +27,16 @@ internal static class InvoiceReplacedDraftRead
         + "E-Faturam portalında eski faturayı kontrol edin; geçersizse portalda iptal edip Tekrar Dene'yi seçin.";
     internal const string UnreadMessage = "Bu siparişin eski faturasının E-Faturam'da olup olmadığı okunamadı; yeni fatura gönderilmedi. Birkaç dakika sonra Tekrar Dene'yi seçin.";
 
-    internal enum Outcome { NotThere, Found, Unread }
+    internal const string VanishedMessage = "Bu siparişin eski faturası daha önce E-Faturam'da görünmüştü, şimdi bulunamıyor. İptal edildiği okunmadığı için yeni fatura gönderilmedi. "
+        + "E-Faturam portalında eski faturayı kontrol edin.";
+
+    // NotThere: the provider knows none of the references. Void: it holds the invoice cancelled, or a document it calls faulty for
+    // certain; no valid invoice. Found: any other answer.
+    internal enum Outcome { NotThere, Void, Found, Unread }
+
+    // Whether the record may give way to a new invoice: never by "not found" once the provider showed the invoice.
+    internal static bool OpensTheWay(Invoice invoice, Answer answer) =>
+        answer.Outcome == Outcome.Void || answer.Outcome == Outcome.NotThere && invoice.LastErrorCode != FoundCode;
 
     internal sealed record Answer(Outcome Outcome, string? Reference = null, InvoiceRemoteStatus? Remote = null, AdapterError? Error = null);
 
@@ -39,6 +49,7 @@ internal static class InvoiceReplacedDraftRead
         var references = answered.Append(InvoiceProviderIdentityPolicy.UuidFor(invoice.Id).ToString("D"))
             .Append(invoice.ExternalReference ?? string.Empty)
             .Where(reference => !string.IsNullOrWhiteSpace(reference)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        Answer? voided = null;
         foreach (var reference in references)
         {
             var read = await provider.QueryStatusAsync(context, new(reference, InvoiceProviderIdentityPolicy.UuidToRead(reference), invoice.InvoiceType), cancellationToken);
@@ -47,13 +58,29 @@ internal static class InvoiceReplacedDraftRead
                 if (read.Error!.Code == InvoiceProviderIdentityPolicy.NotFoundAtProviderCode) continue;
                 return new(Outcome.Unread, reference, Error: read.Error);
             }
-            // Cancelled, or a document the provider calls faulty for certain: no valid invoice. Every other answer is one.
             var remote = read.Value!;
             if (string.Equals(remote.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)
-                || InvoiceProviderRejectionPolicy.AllowsReissue(remote.CanonicalStatus, remote.RawStatus, remote.GibStatus, invoice.InvoiceType)) continue;
+                || InvoiceProviderRejectionPolicy.AllowsReissue(remote.CanonicalStatus, remote.RawStatus, remote.GibStatus, invoice.InvoiceType))
+            {
+                // A record that has the provider's own reference is settled by that invoice only, not by another of its references.
+                if (string.IsNullOrWhiteSpace(invoice.ExternalReference) || string.Equals(reference, invoice.ExternalReference, StringComparison.OrdinalIgnoreCase)) voided ??= new(Outcome.Void, reference, remote);
+                continue;
+            }
             return new(Outcome.Found, reference, remote);
         }
-        return new(Outcome.NotThere);
+        return voided ?? new(Outcome.NotThere);
+    }
+
+    // A found old invoice the provider now reads as cancelled (or faulty): its record leaves the owner's review, and its notice closes.
+    internal static async Task CloseFoundAsync(AppDbContext db, Invoice invoice, Answer voided, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (string.Equals(voided.Remote!.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)) InvoiceStatusTransition.Move(invoice, InvoiceStatus.Cancelled, null);
+        else InvoiceStatusTransition.Move(invoice, InvoiceStatus.Rejected, $"REMOTE_STATUS_{voided.Remote.RawStatus}");
+        invoice.UpdatedAt = now;
+        invoice.BumpVersion();
+        await db.SaveChangesAsync(cancellationToken);
+        await InvoiceProblemNotices.RecordAsync(db, [new InvoiceProblemNotices.Change(invoice.TenantId, invoice.Id, invoice.OrderId, null, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference,
+            [(InvoiceProblemNoticePolicy.State.ReviewRequired, new InvoiceProblemNoticePolicy.Closing("Eski Fatura Artık Geçerli Değil", "Eski fatura E-Faturam'da iptal ya da hatalı görünüyor.", PanelNotificationSeverities.Success))])]);
     }
 
     // The set-aside draft's invoice turned up: its own record takes the provider's reference and goes to the owner's review with
