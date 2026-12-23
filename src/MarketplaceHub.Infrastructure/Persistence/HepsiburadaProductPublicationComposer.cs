@@ -130,7 +130,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var attributeMappings = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId
                 && x.SnapshotId == categorySnapshot.Id && x.Status == "VERIFIED")
-            .ToListAsync(cancellationToken);
+            .OrderBy(x => x.ExternalId).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
             return run.Stops(await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Hepsiburada", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken)) is { } twice
                 ? Stop(twice) : StageOutcome.Continue();
@@ -553,7 +553,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, "", "", payloadHash, payloadJson, draftVariants));
     }
 
-    // Connection defaults this category can use, as the import values keyed by attribute id. A list
+    // Connection defaults this category can use, as the import values keyed by attribute id, in one order: the payload is written in
+    // it, and its hash tells a request already queued from a new one. A list
     // default counts only while its value is active in the category's current value snapshot, and is
     // sent by the name that snapshot holds; a free-text default only where the attribute accepts it.
     private async Task<Dictionary<string, string>> ResolveAttributeDefaultsAsync(Guid tenantId, Guid connectionId, string categoryExternalId, IReadOnlyList<ReferenceItem> remoteAttributes, CancellationToken cancellationToken)
@@ -561,7 +562,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var resolved = new Dictionary<string, string>(StringComparer.Ordinal);
         var defaults = await db.ConnectionAttributeDefaults.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId)
-            .ToListAsync(cancellationToken);
+            .OrderBy(x => x.ExternalAttributeId).ToListAsync(cancellationToken);
         foreach (var attributeDefault in defaults)
         {
             var remote = remoteAttributes.FirstOrDefault(x => x.ExternalId == attributeDefault.ExternalAttributeId);
