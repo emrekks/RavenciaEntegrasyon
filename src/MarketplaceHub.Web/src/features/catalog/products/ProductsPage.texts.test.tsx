@@ -82,6 +82,8 @@ const menuItem = (scope: ParentNode, label: RegExp) => Array.from(scope.querySel
 
 describe('ProductsPage selection line across pages', () => {
   it('counts the picked models and offers all of them, then counts the colour cards of all', async () => {
+    // The pager counts what the list head counts: models.
+    expect(container.querySelector('.rr-pager-sum')?.textContent).toMatch(/ \/ 501 model$/)
     tick('Ürün 3')
     expect(line()).toBe('1 model seçildi. Diğer sayfalardaki modeller seçime dahil değil.')
     expect(lineButton().textContent).toBe('Tüm 501 Modeli Seç')
