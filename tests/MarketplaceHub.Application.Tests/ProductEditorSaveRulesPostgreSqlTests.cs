@@ -110,13 +110,13 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equivalent(both, await OptionRowsAsync(seed), strict: true);
     }
 
-    // VD5-1: a save refused for missing category attributes names them, for the card and for a new size alike.
+    // VD5-1: a draft put on sale without its category's required attributes is refused by their names, for the card and for a new size alike.
     [PostgreSqlFact]
     public async Task MissingRequiredAttributes_AreNamed()
     {
         var seed = await SeedAsync();
-        var card = await CreateAsync(seed, "ACTIVE", "M");
         await RequireAttributesAsync(seed, "Menşei", "Kumaş Tipi", "Desen");
+        var card = await CreateAsync(seed, "DRAFT", "M");
         await using var db = fixture.CreateContext();
         var pattern = await db.AttributeDefinitions.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Name == "Desen");
         ProductAttributeCommand[] given = [new(pattern.Id, null, "Düz", null, null, 0)];
