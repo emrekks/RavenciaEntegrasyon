@@ -608,8 +608,10 @@ failure_seen=""   # "<run id>:<attempt>" of the failure already reported
 deploy_failure_check() {
   local line id status conclusion attempt steps
   [[ "$full" =~ ^[0-9a-f]{40}$ ]] || return 0
+  # The run's title names the commit it deploys (deploy.yml run-name; head_sha can be a later one), as ship-actions.sh
+  # covering_runs reads it; a manual run has no sha there and counts by its head_sha.
   line=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30" \
-    -q '.workflow_runs[] | select(.head_sha=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
+    -q '.workflow_runs[] | select((((.display_title // "") | capture("^Deploy (?<sha>[0-9a-f]{40})$") | .sha) // .head_sha)=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
   read -r id status conclusion attempt <<<"$line"
   [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || return 0
   [[ "$status" == completed && "$conclusion" == failure ]] || return 0

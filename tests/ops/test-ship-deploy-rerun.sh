@@ -23,16 +23,19 @@ full="0123456789abcdef0123456789abcdef01234567"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 
-# A fake gh. `gh api ...` answers with $run_line (the line the real jq filter would print: "<id> <status> <conclusion> <attempt>");
+# A fake gh. `gh api ...` answers with $run_line (the line the real jq filter would print: "<id> <status> <conclusion> <attempt>"),
+# or, when $run_json is set, with what the function's own filter makes of it;
 # `gh run view <id> --attempt N --json jobs --jq ...` with $run_steps (the "step name|conclusion" lines that jq prints);
 # `gh run rerun <id> --failed` is recorded and exits with $rerun_status.
 run_line=""
+run_json=""
 run_steps=""
 rerun_status=0
 # shellcheck disable=SC2317,SC2329 # called by deploy_failure_check, defined by the eval above
 gh() {
   case "$1 $2" in
-    "api repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30") printf '%s\n' "$run_line" ;;
+    "api repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30")
+      if [[ -n "$run_json" ]]; then jq -r "$4" <<<"$run_json"; else printf '%s\n' "$run_line"; fi ;;
     "run view") [[ "$4 $5 $6" == "--attempt ${run_line##* } --json" ]] || { echo "unexpected gh run view: $*" >&2; return 1; }
                 printf '%s' "$run_steps" ;;
     "run rerun") printf '%s\n' "$*" >> "$work/reruns"; return "$rerun_status" ;;
@@ -41,7 +44,7 @@ gh() {
 }
 
 # shellcheck disable=SC2034 # read by the function eval'd above
-reset() { rerun_attempt=""; failure_seen=""; rm -f "$work/reruns"; rerun_status=0; run_steps=""; run_line=""; }
+reset() { rerun_attempt=""; failure_seen=""; rm -f "$work/reruns"; rerun_status=0; run_steps=""; run_line=""; run_json=""; }
 reruns() { if [[ -f "$work/reruns" ]]; then wc -l < "$work/reruns" | tr -d ' '; else echo 0; fi; }
 
 # Step lists in the form the real `--jq '.jobs[].steps[] | [.name, .conclusion] | join("|")'` prints.
@@ -162,5 +165,23 @@ full="main"
 run_line="4248 completed failure 1"; run_steps="$unreachable_steps"
 deploy_failure_check > "$work/out"
 assert_eq "0" "$(reruns)" "a ref that is not a full sha is never matched"
+
+# Which run is this commit's: the one whose title names it ("Deploy <sha>"), not one GitHub gave this commit's head_sha while it
+# deploys the commit before; a manual run (no sha in its title) by its head_sha.
+other="f123456789abcdef0123456789abcdef01234567"
+json_run() { printf '{"id":%s,"head_sha":"%s","display_title":"%s","status":"completed","conclusion":"failure","run_attempt":1}' "$1" "$2" "$3"; }
+reset
+run_line="0 - - 1"; run_steps="$real_failed_deploy"
+run_json="{\"workflow_runs\":[$(json_run 51 "$full" "Deploy $other")]}"
+deploy_failure_check > "$work/out"
+assert_eq "" "$(cat "$work/out")" "the failed run of the commit before is not reported as this commit's"
+run_json="{\"workflow_runs\":[$(json_run 51 "$full" "Deploy $other"),$(json_run 50 "$other" "Deploy $full")]}"
+deploy_failure_check > "$work/out"
+assert_eq "deploy failed: run 50 is not an SSH connection failure; not rerun" "$(cat "$work/out")" "the run whose title names the commit is"
+reset
+run_line="0 - - 1"; run_steps="$real_failed_deploy"
+run_json="{\"workflow_runs\":[$(json_run 52 "$full" "Deploy")]}"
+deploy_failure_check > "$work/out"
+assert_eq "deploy failed: run 52 is not an SSH connection failure; not rerun" "$(cat "$work/out")" "a manual run counts by its head_sha"
 
 finish "ship deploy rerun"
