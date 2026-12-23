@@ -51,7 +51,8 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
 }
 // closedFlow: the connection's price or stock flow is off and the server refuses this send for it
 // (InventoryService.EnqueuePriceInventorySyncAsync: N11; the Pazarama and PttAVM sends do not read the two flows).
-export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName, closedFlow = null }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string; closedFlow?: ClosedPriceStockFlow | null }) {
+type PriceStockSendPanelProps = { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string; closedFlow?: ClosedPriceStockFlow | null }
+export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName, closedFlow = null }: PriceStockSendPanelProps) {
   const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
   const followJobs = useJobOutcomeNotice()
   const send = useMutation({
