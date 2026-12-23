@@ -341,6 +341,9 @@ Ortak kurallar:
 - Sipariş: stream `order/sellers/{id}/orders/stream`, istek başı en çok 14 gün, 3 ay geriye, sayfa ≤200; ilk okuma 3 ay,
   sıcak okuma 10 dk örtüşür (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). Paket durumu: stream her değişikliği getirir; açık paket taraması 30
   dk'lık güvenlik ağı.
+- **Yalnız iadesinden tanınan sipariş** (kaydında Trendyol'un son değişiklik zamanı yoktur) bir aydan eskiyse, yenilenince akışta sipariş
+  tarihinin 6 gün öncesi ile 6 gün sonrası arasında aranır. Akış son değişikliğe göre süzer: teslim ya da iade gibi son değişikliği sipariş
+  tarihinden 6 günden geç olan sipariş "bulunamadı" çıkabilir (`TrendyolAndConnectionPolicies.cs` › `TrendyolLookupPolicy.StreamWindow`).
 - İade: `claims`, `claimItemStatus` başına ayrı imleç; yalnız TR vitrini (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). **Webhook iade
   taşımaz** (`.claude/skills/marketplace-docs/trendyol.md` › "Job types").
 - Soru: varsayılan son 7 gün, istek ≤14 gün, sayfa ≤50.
