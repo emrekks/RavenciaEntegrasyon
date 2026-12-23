@@ -87,14 +87,17 @@ const proxyStatuses = new Set([401, 429, 502, 503, 504])
 
 /**
  * True when the server's answer belongs to the key, so the next attempt needs a fresh one: it is stored (a 4xx is replayed) or
- * leaves the key unknown (a 5xx). False while the outcome of an attempt with the key may still be open: no HTTP answer, still
+ * leaves the key unknown (a 5xx of the only attempt). False while the outcome of an attempt with the key may still be open: no HTTP answer, still
  * running, or refused before the key was looked at. The last one is what a resend after a lost answer gets when the rate limit
- * or the sign-in check stops it: the first attempt may be written, and a fresh key would do the work a second time.
+ * or the sign-in check stops it, or a server error does: the first attempt may be written, and a fresh key would do the work a second time.
  */
 export function answeredUnderKey(error: unknown) {
   if (!failedWithHttpAnswer(error) || isStillRunning(error)) return false
   const { status, code, resent } = error as { status: number; code?: string; resent?: boolean }
   if (code === undefined) return !proxyStatuses.has(status)
+  // The session check reads the database before the key is looked at: a server error of the client's own resend may come from there.
+  // Were the key itself unknown, the next press is told so (409 IDEMPOTENCY_RESULT_UNKNOWN) and only then takes a fresh one.
+  if (resent && status >= 500) return false
   // PERMISSION_DENIED is written by the role gate and by endpoints alike: on the client's own resend it says nothing certain.
   return !refusedBeforeKeyCodes.has(code) && !(resent && code === 'PERMISSION_DENIED')
 }
