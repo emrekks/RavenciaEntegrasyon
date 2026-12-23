@@ -32537,7 +32537,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -32571,7 +32570,10 @@
             "type": "string"
           },
           "vatRate": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "vatInclusion": {
@@ -58461,7 +58463,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -58492,6 +58493,7 @@
           "vatRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -59072,7 +59074,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -59111,6 +59112,7 @@
           "vatRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],

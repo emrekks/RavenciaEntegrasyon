@@ -562,7 +562,7 @@ export type ChannelOfferView = {
   listPrice: number
   salePrice: number
   currency: string
-  vatRate: number
+  vatRate?: null | number
   vatInclusion: string
   roundingMode: string
   safetyStock: number
@@ -6080,7 +6080,7 @@ export type UpdateChannelOfferCommand = {
   listPrice: number | string
   salePrice: number | string
   currency: string
-  vatRate: number | string
+  vatRate?: null | number | string
   vatInclusion: string
   roundingMode: string
   safetyStock: number | string
@@ -6189,7 +6189,7 @@ export type UpsertChannelOfferCommand = {
   listPrice: number | string
   salePrice: number | string
   currency: string
-  vatRate: number | string
+  vatRate?: null | number | string
   vatInclusion: string
   roundingMode: string
   safetyStock: number | string
