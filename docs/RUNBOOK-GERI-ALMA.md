@@ -132,9 +132,9 @@ Geçiş kontrol listesi, salt okunur doğrulama sorguları ve sayıyla yazılmı
 
 Yedekler `marketplacehub_backup_staging` volume'ündedir (`<UTC zaman damgası>/database.dump`,
 `private-volumes.tar.gz`, `SHA256SUMS`). Her deploy ve geri alma öncesinde taze set alınır; saklama:
-son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve 6 ayın
+son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve bitmiş son 6 ayın
 her birinin en yeni seti; en yeni set her durumda kalır (`deploy/backup/backup.sh`, `BACKUP_KEEP_*`). Disk
-%85'i geçecekse en eski haftalık setler önce silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+%85'i geçecekse önce en eski haftalık setler, yetmezse ayların setleri silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
 Drive kopyasının en son yüklediği set bunların hiçbirinde silinmez: deploy betikleri adını worker'ın yükleme kaydından
 okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayıt denetimi o seti yerelde arar. Bir gün
 çok deploy olsa da set yerinde kalır; sonraki Drive yüklemesinde koruma yeni sete geçer.

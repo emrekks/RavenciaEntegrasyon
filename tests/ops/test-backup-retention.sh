@@ -232,6 +232,38 @@ make_sets 20261021T110000Z 20261001T203000Z 20260815T000000Z
 assert_dir "$work/20261001T203000Z" "the disk guard leaves a protected set alone"
 assert_no_dir "$work/20260815T000000Z" "the disk guard still gives up the unprotected monthly set"
 
+# A month's copy still inside the weekly window (30 September) is not given up as a weekly set.
+rm -rf -- "${work:?}"/*
+make_sets 20261021T110000Z 20260930T203000Z 20260924T203000Z
+(
+  # shellcheck source=deploy/backup/backup.sh
+  source "$repository_root/deploy/backup/backup.sh"
+  projected_disk_percent() { find "$work" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' | wc -l | awk '{ print $1 * 10 }'; }
+  BACKUP_DISK_LIMIT_PERCENT=25 BACKUP_DISK_HARD_LIMIT_PERCENT=100 guard_disk_space
+) >/dev/null
+assert_dir "$work/20260930T203000Z" "the disk guard keeps the month's copy inside the weekly window"
+assert_no_dir "$work/20260924T203000Z" "the disk guard gives up the other weekly set of that month"
+
+# --- months of real use: a set every third day, retention after each one ---
+# Every monthly set must first live through the daily and the weekly window; a fixed directory cannot show that.
+rm -rf -- "${work:?}"/*
+simulation_start="$(date -u -d '2026-11-03 20:30:00 UTC' +%s)"
+(
+  # shellcheck source=deploy/backup/backup.sh
+  source "$repository_root/deploy/backup/backup.sh"
+  for ((day = 0; day <= 258; day += 3)); do
+    BACKUP_NOW_EPOCH=$((simulation_start + day * 86400))
+    make_sets "$(date -u -d "@$BACKUP_NOW_EPOCH" +%Y%m%dT%H%M%SZ)"
+    prune_expired_backups
+  done
+) >/dev/null
+# The last run is on 19 July 2027. The newest set of each of the six ended months:
+assert_eq "20270129 20270228 20270330 20270429 20270529 20270628 " \
+  "$(for month in 202701 202702 202703 202704 202705 202706; do find "$work" -mindepth 1 -maxdepth 1 -name "${month}*" -printf '%f\n' | sort | tail -n 1 | cut -c1-8; done | tr '\n' ' ')" \
+  "after 258 days the newest set of each of the last six months is there"
+assert_eq "" "$(find "$work" -mindepth 1 -maxdepth 1 \( -name '2026*' \) -printf '%f ')" "months older than six are gone"
+assert_eq "5" "$(find "$work" -mindepth 1 -maxdepth 1 -name '20270[1-5]*' | wc -l | tr -d ' ')" "one set per month, not more"
+
 # --- backup_set_epoch accepts only set names ------------------------------
 epoch_of() {
   (
