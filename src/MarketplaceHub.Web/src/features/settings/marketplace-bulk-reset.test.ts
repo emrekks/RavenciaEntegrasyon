@@ -70,7 +70,7 @@ describe('marketplace bulk reset', () => {
   it('reports a refused request on its row', async () => {
     const progress: Record<string, BulkResetProgress> = {}
     const ok = await runMarketplaceResets([{ id: 'a', displayName: 'A', version: 1 }], {
-      request: async () => { throw new Error('Kayıt sürümü değişti.') }, poll: async () => view('SUCCEEDED'), sleep: async () => undefined,
+      request: async () => { throw new ApiRequestError('Kayıt sürümü değişti.', 412, 'CONCURRENCY_CONFLICT') }, poll: async () => view('SUCCEEDED'), sleep: async () => undefined,
       onProgress: (id, state) => { progress[id] = state }
     })
     expect(ok).toBe(false)
@@ -94,14 +94,18 @@ describe('the start of a marketplace reset', () => {
 
   it.each([
     ['a network error', new TypeError('Failed to fetch')],
-    ['the time limit of the panel', new ApiRequestError('Sunucu 90 saniye içinde yanıt vermedi.', 0, 'CLIENT_TIMEOUT')]
-  ])('without an answer (%s) may be running on the server', async (_name, reason) => {
+    ['the time limit of the panel', new ApiRequestError('Sunucu 90 saniye içinde yanıt vermedi.', 0, 'CLIENT_TIMEOUT')],
+    // The job is saved before the answer's counts are read: a server error may follow a queued job.
+    ['a server error', new ApiRequestError('Sunucu hatası.', 500, 'INTERNAL')],
+    ['a repeat of a start that is still open', new ApiRequestError('Bu işlem hâlâ sürüyor.', 409, 'IDEMPOTENCY_IN_PROGRESS')],
+    ['a repeat of a start whose end is not known', new ApiRequestError('Önceki isteğin sonucu bilinmiyor.', 409, 'IDEMPOTENCY_RESULT_UNKNOWN')]
+  ])('whose end is not known (%s) may be running on the server', async (_name, reason) => {
     const state = await start(reason)
     expect(state.state).toBe('unknown')
     expect(progressText(state)).toBe('Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.')
   })
 
-  it.each([[403, 'PERMISSION_DENIED'], [412, 'CONCURRENCY_CONFLICT'], [500, 'INTERNAL']])('answered with %i stays a failed one with the server reason', async (status, code) => {
+  it.each([[403, 'PERMISSION_DENIED'], [412, 'CONCURRENCY_CONFLICT'], [409, 'CONNECTION_FULL_RESET_RUNNING']])('answered with %i stays a failed one with the server reason', async (status, code) => {
     expect(await start(new ApiRequestError('Sunucunun nedeni.', status, code))).toEqual({ state: 'failed', message: 'Sunucunun nedeni.' })
   })
 })

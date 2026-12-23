@@ -1,6 +1,6 @@
 // Ayarlar › Veri › Pazaryerleri: several marketplace connections get their Tam Sıfırlama one after the other, with the
 // page's own "Verileri sil" confirmation as the gate. The server runs each reset as a job; this follows the job.
-import { ApiRequestError } from '../../shared/api'
+import { confirmOutcomeUnknown } from '../invoicing/invoice-bulk-outcome'
 import { connectionFullResetRunning, type ConnectionFullResetView } from '../marketplace/connection-data-reset'
 
 export type BulkResetConnection = { id: string; displayName: string; version: number }
@@ -14,9 +14,11 @@ export type BulkResetProgress =
 
 export const resetUnwatchedText = 'Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.'
 
-// A start that got no answer at all (a network error, or the panel's own time limit: status 0). The server may have taken
-// it; an answered refusal (any HTTP status) is a reset that did not start.
-const startUnanswered = (reason: unknown) => reason instanceof TypeError || (reason instanceof ApiRequestError && reason.status === 0)
+// A start whose end is not known: no answer at all (a network error, the panel's own time limit), a server error (the job is
+// saved before the answer's counts are read, so a 5xx may follow a queued job) or a repeat of a request that is still open
+// (IDEMPOTENCY_IN_PROGRESS / IDEMPOTENCY_RESULT_UNKNOWN). Only a refusal the server wrote (another 4xx) is a reset that did
+// not start: the rule of a Fatura Kes request (confirmOutcomeUnknown).
+const startUnanswered = confirmOutcomeUnknown
 
 // What a connection's full reset removes: the counts of its view; product links name products that are already
 // counted (removed) or kept, so they are not added.
