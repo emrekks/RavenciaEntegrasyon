@@ -343,12 +343,32 @@ internal sealed partial class ReturnIngestionService
         else
         {
             line.Quantity = remoteLine.Quantity;
+            var wasRejected = IsRejectedLine(line);
             if (!string.IsNullOrWhiteSpace(remoteLine.RawStatus)) line.RawStatus = remoteLine.RawStatus;
+            if (IsRejectedLine(line) != wasRejected) await NoteRestockOfRejectedLineAsync(claim, line, orderLine, cancellationToken);
             line.AcceptDetail = remoteLine.AcceptDetail ?? line.AcceptDetail; line.MarketplaceNote = remoteLine.Note ?? line.MarketplaceNote;
             line.Resolved = remoteLine.Resolved ?? line.Resolved; line.AcceptedBySeller = remoteLine.AcceptedBySeller
             ?? line.AcceptedBySeller;
         }
         lineStatuses[line.Id] = line.RawStatus;
+    }
+
+    private static bool IsRejectedLine(ReturnLine line) => MarketplaceReturnStatus.Canonicalize(line.RawStatus) == ReturnClaimStatus.Rejected;
+
+    // Scan row U-2: a line whose units went back to stock with its approval, which the marketplace then rejected (Trendyol
+    // may check an approved return and reject it). The stock is not taken down on its own: the owner is told to check it. Raised when the
+    // line turns rejected, not on every read after it (an issue the owner closed stays closed), and closed when it turns back.
+    private async Task NoteRestockOfRejectedLineAsync(ReturnClaim claim, ReturnLine line, OrderLine orderLine, CancellationToken cancellationToken)
+    {
+        var key = $"return-restock-rejected:{line.Id:N}";
+        if (!IsRejectedLine(line)) { await ResolveIssue(line.TenantId, key, cancellationToken); return; }
+        var restocked = await db.ReturnStockDispositions.AsNoTracking()
+            .Where(x => x.TenantId == line.TenantId && x.ReturnLineId == line.Id && x.Disposition == ReturnStockDispositionKind.Pass)
+            .SumAsync(x => x.Quantity, cancellationToken);
+        if (restocked <= 0) return;
+        await RecordIssue(line.TenantId, key, "RETURN_RESTOCKED_LINE_REJECTED",
+            $"{claim.ExternalClaimId} numaralı iadede {orderLine.Sku} stok kodlu ürünün {StockMovementWriter.Units(restocked)} adedi stoğa eklenmişti; pazaryeri bu ürünün iadesini sonradan reddetti. "
+                + "Stok kendiliğinden düşürülmedi; stoğu kontrol edip gerekirse elle düzeltin.", cancellationToken);
     }
 
     // What a fresh read settles: the open decisions, a pending "Stoğa Ekle" and a Hepsiburada exchange's invoice resend.

@@ -130,6 +130,56 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // Scan row U-2: the approval put the units back in stock and Trendyol rejected the return afterwards. The stock stays as
+    // it is (never taken down on its own) and the owner is told to check it: once per rejection, not on every read.
+    [PostgreSqlFact]
+    public async Task AnApprovedAndStockedReturn_RejectedByTheMarketplaceLater_AsksTheOwnerToCheckTheStock()
+    {
+        var seed = await SeedAsync("ps-after");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-after-order", seed.ExternalLineIds, answers: true);
+        async Task ReadAsync()
+        {
+            var remote = (await port.GetAsync(null!, "PS-CLAIM", CancellationToken.None)).Value!;
+            await using var db = fixture.CreateContext();
+            await new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, port, null!, null!, WritesOnConfiguration(), TimeProvider.System)
+                .UpsertReturn(seed.TenantId, seed.ConnectionId, remote, CancellationToken.None);
+        }
+        async Task<OperationalIssue?> StockIssueAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == seed.TenantId && x.Code == "RETURN_RESTOCKED_LINE_REJECTED");
+        }
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Null((await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], seed.LineIds, StockLineIds: [seed.LineIds[1]]), "ps-after:approve", "ps-after", CancellationToken.None)).Error);
+            await ReadAsync();
+            Assert.Null(await StockIssueAsync());
+
+            port.Reject();
+            await ReadAsync();
+            // One issue: only the second line was put back in stock.
+            var issue = await StockIssueAsync();
+            Assert.Equal(IssueStatus.Open, issue!.Status);
+            Assert.Contains("PS-AFTER-SKU-2 stok kodlu ürünün 2 adedi stoğa eklenmişti", issue.Summary, StringComparison.Ordinal);
+            await using (var verify = fixture.CreateContext())
+            {
+                Assert.Equal(ReturnClaimStatus.Rejected, (await verify.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId)).Status);
+                Assert.Equal([0m, 2m], await OnHandAsync(verify, seed));
+                await verify.OperationalIssues.Where(x => x.Id == issue.Id).ExecuteUpdateAsync(x => x.SetProperty(row => row.Status, IssueStatus.Resolved));
+            }
+
+            // Closed by the owner, it stays closed while the return is still read as rejected.
+            await ReadAsync();
+            Assert.Equal((IssueStatus.Resolved, 1), ((await StockIssueAsync())!.Status, (await StockIssueAsync())!.OccurrenceCount));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // SIPARIS-STOK-5: while the marketplace takes the approval, a sale changes the same stock row and a claim read saves
     // the claim. The accepted decision is not turned into a server error: it is recorded, and the stock goes back once.
     [PostgreSqlFact]
