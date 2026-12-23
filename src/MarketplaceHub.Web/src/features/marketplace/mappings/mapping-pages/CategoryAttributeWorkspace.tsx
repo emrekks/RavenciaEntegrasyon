@@ -363,7 +363,10 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
   const attributeDefaultsCount = attributeDefaults ? attributeDefaults.length : '—'
   // Fields filled from the product itself (Kombin ID = Model Kodu), connection wide.
   const fieldDefaultByExternal = new Map((attributeDefaults ?? []).filter(item => item.sourceField).map(item => [item.externalAttributeId, item]))
-  const mappingConflictData = useQuery({ queryKey: queryKeys.mappingConflicts(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsConflicts'>>(`/mappings/conflicts?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 30_000, enabled: !!connectionId }).data
+  const mappingConflicts = useQuery({ queryKey: queryKeys.mappingConflicts(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsConflicts'>>(`/mappings/conflicts?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 30_000, enabled: !!connectionId })
+  const mappingConflictData = mappingConflicts.data
+  // A failed read is not "no conflicts": the header shows a dash and the window says it could not be read.
+  const mappingConflictsUnread = mappingConflicts.isError && !mappingConflictData
   const mappingConflictCount = (mappingConflictData?.sameCategory?.length ?? 0) + (mappingConflictData?.crossCategory?.length ?? 0)
   // Value progress of every mapped field: one read for the whole category (it was one value list per field, 31 requests
   // and 350 KB for Elbise on 7 Nov 2026). A field whose own list is in the cache (opened, saved) counts from that list;
@@ -622,7 +625,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
       <button type="button" className="secondary" title="Adı aynı, eş anlamlı (ör. Materyal ≈ Kumaş Tipi) ya da diğer pazaryerinde eşlenmiş başlıkları toplu eşler; birden fazla aday varsa atlar." disabled={sync.isPending || bulkBusy !== ''} onClick={() => void matchHeadingsByName()}>{bulkBusy === 'HEADINGS' ? 'Başlıklar Eşleniyor…' : 'Başlıkları Eşle'}</button>
       <button type="button" className="secondary" title="Eşlenmiş tüm başlıklarda adı aynı olan değerleri toplu eşler" disabled={sync.isPending || bulkBusy !== ''} onClick={() => void matchAllValuesByName()}>{bulkBusy === 'VALUES' ? 'Değerler Eşleniyor…' : 'Tüm Değerleri Eşle'}</button>
       {attributeDefaultsPlatforms.has(platformCode) && categoryScope && <button type="button" className="secondary" title={`Ürünlerde boş kalan alanlar için ${dative(platformLabel)} gönderilecek sabit değerler`} onClick={() => setExtraPanel('defaults')}>Platform Varsayılanları <span className="cm-count">{attributeDefaultsCount}</span></button>}
-      <button type="button" className={`secondary${mappingConflictCount ? ' cm-has-conflicts' : ''}`} title={`Aynı panel değeri birden fazla ${platformLabel} değerine bağlanmış eşlemeler`} onClick={() => setExtraPanel('conflicts')}>Gözden Geçirilecek <span className="cm-count">{mappingConflictCount}</span></button>
+      <button type="button" className={`secondary${mappingConflictCount ? ' cm-has-conflicts' : ''}`} title={`Aynı panel değeri birden fazla ${platformLabel} değerine bağlanmış eşlemeler`} onClick={() => setExtraPanel('conflicts')}>Gözden Geçirilecek <span className="cm-count">{mappingConflictsUnread ? '—' : mappingConflictCount}</span></button>
       {platformCode === 'TRENDYOL' && optionCount > 0 && <button type="button" className="secondary" title="Trendyol’daki ürünleri okuyarak seçenekleri günceller; Trendyol’a hiçbir şey göndermez." disabled={productSync.isPending} onClick={() => productSync.mutate()}>{productSync.isPending ? 'Ürünler Eşitleniyor…' : 'Seçenekleri Eşitle'}</button>}
       <button type="button" className="secondary" title={`Bu kategorinin ${platformLabel} alan listesini salt-okunur olarak yeniden okur.`} disabled={sync.isPending} onClick={() => sync.mutate()}><UiIcon name="refresh" />{sync.isPending ? 'Güncelleniyor…' : 'Pazaryerinden Güncelle'}</button>
       </div>}
@@ -661,7 +664,7 @@ export function CategoryAttributeWorkspace({ platformCode, connectionId, localCa
       {categoryScope && references.data && <AttributeDefaultsPanel connectionId={connectionId} categoryScope={categoryScope} platformLabel={platformLabel} remoteAttributes={platformCode === 'N11' ? references.data.items.filter(item => item.externalId !== n11BrandAttributeId) : references.data.items} onNotice={onNotice} expanded />}
     </RrModal>}
     <Modal open={extraPanel === 'conflicts'} title="Gözden Geçirilecek Eşlemeler" hint={`Aynı panel değeri birden fazla ${platformLabel} değerine bağlanmış eşlemeler.`} onClose={() => setExtraPanel('')} className="cm-extra-modal">
-      {mappingConflictCount ? <MappingConflictsPanel connectionId={connectionId} platformLabel={platformLabel} onNotice={onNotice} expanded /> : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>}
+      {mappingConflictCount ? <MappingConflictsPanel connectionId={connectionId} platformLabel={platformLabel} onNotice={onNotice} expanded /> : mappingConflictsUnread ? <EmptyState icon="alert" title="Eşlemeler Okunamadı">Gözden geçirilecek eşleme olup olmadığı bilinmiyor.</EmptyState> : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>}
     </Modal>
   </article>
 }
