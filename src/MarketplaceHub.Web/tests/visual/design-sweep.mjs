@@ -196,6 +196,7 @@ const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const findings = []
 const captures = []
 const unreachable = []
+const covered = []
 const statsAll = { fonts: {}, gaps: {}, paddings: {} }
 const merge = (into, from) => { for (const [key, value] of Object.entries(from)) { const entry = into[key] ??= { count: 0, sigs: [] }; entry.count += value.count; for (const sig of value.sigs) if (entry.sigs.length < 8 && !entry.sigs.includes(sig)) entry.sigs.push(sig) } }
 const slug = text => text.replace(/[^a-z0-9-]+/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
@@ -317,14 +318,14 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at2.x, y: at2.y })
   if (phone) await page.touchscreen.tap(at2.x, at2.y); else await page.mouse.click(at2.x, at2.y)
   await page.waitForTimeout(400)
-  if (!page.url().includes(path.split('?')[0])) return { at, left: true }
+  if (!page.url().includes(path.split('?')[0])) return { at, covered: !pressable, left: true }
   let layers = await page.evaluate(findLayers)
   let shut = false
   for (let wait = 0; pressable && !layers.length && (shut = await page.evaluate(stayedShut, promisesLayer)) && wait < 10; wait += 1) {
     await page.waitForTimeout(300)
     layers = await page.evaluate(findLayers)
   }
-  return { at, at2, layers, shut: shut && !layers.length }
+  return { at, at2, layers, covered: !pressable, shut: shut && !layers.length }
 }
 
 const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => ({ route, size })))
@@ -360,6 +361,7 @@ async function job({ route: [name, path], size: [width, height] }) {
         if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
         const { at, at2, layers } = press
         if (!at) continue
+        if (press.covered) covered.push(`${name}@${width}x${height} "${opener.text || opener.kind}"`)
         if (press.shut) findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: 'basıldı, hiçbir şey açılmadı', sev: 'high', count: 1 })
         if (press.left || !layers.length) { dirty = true; continue }
         opened += 1
@@ -423,6 +425,7 @@ if (flag('write-allow')) {
   writeFileSync(baselineFile, `${JSON.stringify({ count: keys.length, reasons }, null, 2)}\n`)
   console.log(`design-sweep-allow.mjs yazıldı: ${keys.length} kayıt`)
 }
+if (covered.length) console.log(`Üstü örtülü olduğu için bir şey açılmayınca yargılanmayan açıcılar (${covered.length}):\n  ${covered.join('\n  ')}`)
 const perRule = Object.entries(byRule).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')
 for (const finding of open.slice(0, Number(option('print') ?? 60))) console.log(`${finding.route}@${finding.width} ${finding.where === 'page' ? '' : `[${finding.opener}] `}${finding.rule} ${allNames[finding.rule] ?? ''}  ${finding.path ?? finding.sig ?? ''}: ${finding.msg}${finding.count > 1 ? ` (×${finding.count})` : ''}${finding.source ? `  ← ${finding.source}` : ''}`)
 console.log(`tasarım taraması: ${captures.length} çekim, ${captures.reduce((sum, capture) => sum + capture.layers.length, 0)} katman, ${seconds} sn; bulgu ${findings.length} (${perRule}); yeni (istisnada olmayan) ${open.length}${unreachable.length ? `; açılamayan ${unreachable.length}` : ''} → ${resolve(outDir, 'bulgular.json')}`)
