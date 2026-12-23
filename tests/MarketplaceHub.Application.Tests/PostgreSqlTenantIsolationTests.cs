@@ -2320,8 +2320,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var busyConnection = Guid.CreateVersion7();
         var backoffConnection = Guid.CreateVersion7();
         var now = DateTimeOffset.UtcNow;
-        // Whole seconds (PostgreSQL keeps microseconds) and far older than any job another test queues: if either
-        // blocked job counted, it would be the global minimum.
+        // Whole seconds (PostgreSQL keeps microseconds) and far older than any job another test queues: the runnable job is the
+        // global minimum, and either blocked job (older still) would be it if it counted.
         var ancient = DateTimeOffset.FromUnixTimeSeconds(now.ToUnixTimeSeconds()).AddYears(-20);
         var running = NewJob(tenant.Id);
         running.JobType = MarketplaceJobTypes.OrderSync; running.Stamped();
@@ -2337,13 +2337,18 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         behindBackoff.JobType = MarketplaceJobTypes.OrderSync; behindBackoff.Stamped();
         behindBackoff.ConnectionId = backoffConnection;
         behindBackoff.AvailableAt = ancient.AddSeconds(1);
+        // Nothing holds this one back: another connection, no running job, no backoff.
+        var runnable = NewJob(tenant.Id);
+        runnable.JobType = MarketplaceJobTypes.OrderSync; runnable.Stamped();
+        runnable.ConnectionId = Guid.CreateVersion7();
+        runnable.AvailableAt = ancient.AddSeconds(2);
         var lockGroup = MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.OrderSync);
         var until = now.AddHours(1);
 
         await using (var setup = fixture.CreateContext())
         {
             setup.Tenants.Add(tenant);
-            setup.IntegrationJobs.AddRange(running, behindRunning, behindBackoff);
+            setup.IntegrationJobs.AddRange(running, behindRunning, behindBackoff, runnable);
             await setup.SaveChangesAsync();
             await setup.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO integration.connection_backoffs ("ConnectionId", "LockGroup", "Until", "Reason")
@@ -2351,14 +2356,13 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 """);
         }
 
-        var jobIds = new[] { running.Id, behindRunning.Id, behindBackoff.Id };
+        var jobIds = new[] { running.Id, behindRunning.Id, behindBackoff.Id, runnable.Id };
         try
         {
             await using var db = fixture.CreateContext();
             var oldest = await QueueHealthService.OldestRunnableAvailableAtAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
 
-            Assert.NotEqual(ancient, oldest);
-            Assert.NotEqual(ancient.AddSeconds(1), oldest);
+            Assert.Equal(runnable.AvailableAt, oldest);
         }
         finally
         {
