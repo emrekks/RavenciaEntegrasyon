@@ -259,6 +259,31 @@ describe('DashboardPage', () => {
     expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
   })
 
+  const kpi = (label: string) => Array.from(container.querySelectorAll('.rr-kc')).find(item => item.querySelector('small')?.firstChild?.textContent === label)!
+
+  it('reads a dash, never 0, on the performance card when its answer fails, and says it could not be read', async () => {
+    apiState.failing = new Set(['/dashboard/performance'])
+    await render()
+    for (const label of ['Satış', 'Toplam Sipariş', 'Ortalama Sepet']) {
+      expect(kpi(label).querySelector('strong')?.textContent).toBe('—')
+      expect(kpi(label).textContent).not.toMatch(/[0-9]/)
+    }
+    expect(kpi('Aktif Ürün').querySelector('strong')?.textContent).toBe('8')
+    const body = container.querySelector('.rr-pf-body')!.textContent
+    expect(body).toContain('Gelir Verisi Okunamadı')
+    expect(body).toContain('Kanal Dağılımı Okunamadı')
+    expect(body).not.toContain('bulunmuyor')
+  })
+
+  it('reads a real 0 on the performance card when the period sold nothing', async () => {
+    await render()
+    expect(kpi('Satış').querySelector('strong')?.textContent).toBe('₺0')
+    expect(kpi('Toplam Sipariş').querySelector('strong')?.textContent).toBe('0Sipariş | 0 Net Adet')
+    const body = container.querySelector('.rr-pf-body')!.textContent
+    expect(body).toContain('Gelir Verisi Yok')
+    expect(body).toContain('Kanal Dağılımı Yok')
+  })
+
   it.each([['Gelecek Hakediş', '/reports/payouts'], ['Yeniden Gönderim', '/orders/summary?resent']])('says data is missing when only the %s card is not read', async (label, route) => {
     apiState.failing = new Set([route])
     await render()
