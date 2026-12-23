@@ -388,6 +388,8 @@ internal sealed partial class OrderReadService
             select new { package.Id, package.ExternalPackageId, order.OrderNumber, package.StatusOccurredAt };
         var distinctCandidates = candidates.Distinct();
         var candidateCount = await distinctCandidates.CountAsync(cancellationToken);
+        await TrendyolPackageReadIssues.CloseLeftCargoChecksAsync(db, tenantId, connectionId, now,
+            distinctCandidates.Select(candidate => candidate.ExternalPackageId), cancellationToken);
         var selectedCandidates = new List<(Guid PackageId, string ExternalPackageId, string OrderNumber, DateTimeOffset PackageStatusOccurredAt)>();
         var nextOffset = 0;
         if (candidateCount > 0)
@@ -426,7 +428,12 @@ internal sealed partial class OrderReadService
                 cancellationToken);
             if (!result.IsSuccess)
             {
-                if (result.Error?.Class == AdapterErrorClass.NotFound || result.Error?.HttpStatus == 404) continue;
+                if (result.Error?.Class == AdapterErrorClass.NotFound || result.Error?.HttpStatus == 404)
+                {
+                    // Trendyol no longer shows it, or it left the dates that can be read: no later read can close its issue.
+                    await issues.ResolveAsync(tenantId, TrendyolPackageReadIssues.CargoCheckKey(connectionId, candidate.ExternalPackageId), now, cancellationToken);
+                    continue;
+                }
                 TrackResultFailure(result.Error);
                 await RecordIssue(
                     tenantId,
