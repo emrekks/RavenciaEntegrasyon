@@ -256,17 +256,18 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         return null;
     }
 
-    // The category's required attributes each new row has (its own or the card's).
+    // The category's required attributes each new row has (its own or the card's): its options (Renk, Beden) always, the others
+    // only when a draft goes on sale (ProductSaveChecks: a card already out of draft saves without them).
     private async Task<ServiceResult<ProductView>?> CheckRequiredAttributesOfNewVariants(ProductSave save, CancellationToken cancellationToken)
     {
-        var (tenantId, id, command) = (save.TenantId, save.Id, save.Command);
+        var (tenantId, id, command, leavesDraft) = (save.TenantId, save.Id, save.Command, save.LeavesDraft);
         var variantsToCreate = save.VariantsToCreate;
         var globalAssignments = command.Attributes ?? await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == id && x.VariantId == null)
             .Select(x => new ProductAttributeCommand(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToListAsync(cancellationToken);
         if (command.CategoryId is Guid categoryId)
         {
             var requiredAttributeIds = await db.CategoryAttributeRequirements.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired).Select(x => x.AttributeId).ToListAsync(cancellationToken);
+                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (leavesDraft && x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired).Select(x => x.AttributeId).ToListAsync(cancellationToken);
             var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
             for (var index = 0; index < variantsToCreate.Count; index++)
             {

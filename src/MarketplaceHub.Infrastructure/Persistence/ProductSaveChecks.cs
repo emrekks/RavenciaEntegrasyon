@@ -44,6 +44,7 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         (save.EffectiveListPrice, save.EffectiveSalePrice) = (effectiveListPrice, effectiveSalePrice);
         save.RequestedStatus = requestedStatus;
         save.KeepsDraft = keepsDraft;
+        save.LeavesDraft = product.Status == ProductStatus.Draft && !keepsDraft;
         return null;
     }
 
@@ -68,7 +69,9 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         if (validation is not null) return ServiceResult<ProductView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
         if (command.Attributes is not null)
         {
-            var attributeValidation = await references.ValidateAttributesAsync(tenantId, command.CategoryId, command.Attributes, cancellationToken, requireAll: !keepsDraft);
+            // An empty required attribute stops only a draft going on sale (owner, 23 Dec 2026). A card already out of draft saves
+            // without it: the editor names it, and a marketplace request that needs it stays behind (RequiredAttributeGaps).
+            var attributeValidation = await references.ValidateAttributesAsync(tenantId, command.CategoryId, command.Attributes, cancellationToken, requireAll: save.LeavesDraft);
             if (attributeValidation is not null) return ServiceResult<ProductView>.Fail(attributeValidation.Code, attributeValidation.Message, attributeValidation.Status, attributeValidation.FieldErrors);
         }
         save.ModelShared = modelShared;
