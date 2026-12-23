@@ -111,7 +111,7 @@ internal static class FullStockReconcileHourly
         if (HourlyReconcilePolicy.ListingsDropped(comparison.ListingsRead, lastListings))
         {
             breaker = HourlyBreakers.ListingsDrop;
-            breakerNote = $"Okunan ilan {comparison.ListingsRead:N0}, son güvenilir okumada {lastListings:N0}.";
+            breakerNote = $"Okunan ilan {TurkishNumber.Count(comparison.ListingsRead)}, son güvenilir okumada {(lastListings is { } last ? TurkishNumber.Count(last) : "")}.";
         }
         else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {

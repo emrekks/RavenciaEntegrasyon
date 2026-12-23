@@ -94,10 +94,10 @@ internal static class HepsiburadaListingWalk
         if (answeredTotal is not { } total)
             return Unusable("HEPSIBURADA_LISTING_TOTAL_MISSING", "Hepsiburada ilan sayfası toplam ilan sayısını vermedi; listenin bittiği varsayılmadı, sayfa yeniden okunacak.", rateLimit);
         if (elements.Count == 0 && offset < total)
-            return Unusable("HEPSIBURADA_LISTING_PAGE_EMPTY", $"Hepsiburada {total:N0} ilanlık listenin {offset:N0}. sırasında boş sayfa verdi; listenin bittiği varsayılmadı, sayfa yeniden okunacak.", rateLimit);
+            return Unusable("HEPSIBURADA_LISTING_PAGE_EMPTY", $"Hepsiburada {TurkishNumber.Count(total)} ilanlık listenin {TurkishNumber.Count(offset)}. sırasında boş sayfa verdi; listenin bittiği varsayılmadı, sayfa yeniden okunacak.", rateLimit);
         // Only above 10: what Hepsiburada echoes at 10 was never recorded, and today's reads must not start to depend on it.
         if (sized && ListingEcho(root).Offset is { } echoed && echoed != offset)
-            return Unusable("HEPSIBURADA_LISTING_OFFSET_IGNORED", $"Hepsiburada {offset:N0}. sıradan istenen ilan sayfasına {echoed:N0}. sıradan yanıt verdi; sayfa yeniden okunacak.", rateLimit);
+            return Unusable("HEPSIBURADA_LISTING_OFFSET_IGNORED", $"Hepsiburada {TurkishNumber.Count(offset)}. sıradan istenen ilan sayfasına {TurkishNumber.Count(echoed)}. sıradan yanıt verdi; sayfa yeniden okunacak.", rateLimit);
         var next = offset + elements.Count;
         var hasMore = next < total;
         return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(
