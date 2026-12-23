@@ -157,7 +157,7 @@ public sealed partial class WritePermissionPostgreSqlTests
     }
 
     // An open run: a paused deep run is a lasting hold (closed on both sides); a running run or a paused hourly cycle is a moment's
-    // hold the stage does not count (open on both sides).
+    // hold the stage does not count (open on both sides). Every slot reaches exactly one decision of its own kind.
     [PostgreSqlTheory]
     [InlineData("N11")]
     [InlineData("TRENDYOL")]
@@ -169,6 +169,8 @@ public sealed partial class WritePermissionPostgreSqlTests
             var seed = await SeedAsync(new GateState(platform, Schedule: hourly ? "HOURLY" : "DAILY", CycleMode: "DIFF", OpenRun: openRun), scheduleHour: hourly ? 13 : 12);
             var (decisions, log) = Watch();
             await FullReconcileAsync(seed, hourly);
+            var slot = $"FullStockReconcileRuns.StartScheduleAsync ({(hourly ? "hourly cycle" : "deep run")}) [bound]";
+            Assert.True(decisions.Paths.GetValueOrDefault(slot).Compared == 1, $"{seed.State}: {slot} was decided {decisions.Paths.GetValueOrDefault(slot).Compared} times: {string.Join(", ", decisions.Paths.Keys)}");
             tally.Add(decisions, log, seed);
             await RetireAsync(seed);
         }
