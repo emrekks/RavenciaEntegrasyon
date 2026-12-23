@@ -8,6 +8,24 @@ namespace MarketplaceHub.Application.Tests;
 
 public sealed class HepsiburadaStaleOrderEnrichmentPolicyTests
 {
+    // A line stored without its VAT rate holds 0 (unknown); an older read that names the rate fills it, and never replaces
+    // a rate already known.
+    [Theory]
+    [InlineData(0, 10, 10)]
+    [InlineData(20, 10, 20)]
+    [InlineData(0, null, 0)]
+    public void AnOlderReadFillsOnlyAnUnknownVatRate(int stored, int? read, int expected)
+    {
+        var modifiedAt = new DateTimeOffset(2026, 9, 30, 9, 0, 0, TimeSpan.Zero);
+        var order = new Order { ExternalOrderId = "HB-2", OrderNumber = "HB-2", Currency = "TRY", LastRemoteModifiedAt = modifiedAt, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "DELIVERED" };
+        var line = new OrderLine { ExternalLineId = "line-1", Sku = "SKU-1", TitleSnapshot = "Ürün", OrderedQuantity = 1, UnitPrice = 100m, VatRate = stored, RawStatus = "Delivered" };
+        var remote = new RemoteOrder("HB-2", "HB-2", modifiedAt, modifiedAt.AddHours(-1), "TRY", 100m, 0m, 100m, "{}", "{}", "{}", [new RemoteOrderLine("line-1", "SKU-1", null, "Ürün", 1m, 100m, read, "Delivered")], [], "{}");
+
+        HepsiburadaStaleOrderEnrichmentPolicy.Apply(order, [line], remote, modifiedAt.AddHours(1));
+
+        Assert.Equal(expected, line.VatRate);
+    }
+
     [Fact]
     public void StaleOrderReadFillsMissingDetailsWithoutRegressingLifecycleData()
     {
