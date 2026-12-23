@@ -363,6 +363,17 @@ describe('SystemSettingsPage', () => {
     expect(posts()).toEqual(['/connections/c-ty/full-reset', '/connections/c-n11/full-reset', '/connections/c-n11/full-reset', '/settings/factory-reset'])
   })
 
+  it('says what a marketplace reset removes, and warns of a second invoice once one is chosen', async () => {
+    await renderPage('/settings?tab=database')
+    await settle()
+    const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
+    expect(group.querySelector('header p')?.textContent).toBe('Tam Sıfırlama: bağlantının tüm kayıtları silinir; eşleme şablonları ve varsayılan özellik değerleri de gider. Kimlik bilgileri ve bağlantı ayarları korunur.')
+    expect(group.querySelector('.ss-dr-opt small')?.textContent).toBe('Sipariş, iade, fatura, ürün bağı, eşleştirme, kategori listeleri ve finans kayıtları; bağlantı ayarları korunur.')
+    expect(container.textContent).not.toContain('ikinci fatura kesmeyin')
+    click(group.querySelector<HTMLInputElement>('.ss-dr-opt input')!)
+    expect(container.querySelector('.ss-dr-note [role="alert"]')?.textContent).toContain('Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.')
+  })
+
   it('keeps the confirmation word visible above the field and accepts it in any case', async () => {
     await renderPage('/settings?tab=database')
     await settle()
