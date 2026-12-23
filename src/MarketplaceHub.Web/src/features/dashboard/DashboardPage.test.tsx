@@ -13,7 +13,8 @@ vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const respond = async (path: string) => {
     const route = path.split('?')[0]
-    if (apiState.failing.has(route)) throw new Error(`${route} failed`)
+    // '/orders/summary?resent': the Yeniden Gönderim card's read alone, not the Bekleyen Siparişler card's.
+    if (apiState.failing.has(route) || (path.includes('resentNotShipped') && apiState.failing.has(`${route}?resent`))) throw new Error(`${route} failed`)
     // The worker's snapshot is a step behind (9 against 4): the Bekleyen card reads the menu badge's /orders/summary instead.
     if (route === '/orders/summary') return { new: 3, processing: 1, pending: 4, resent: 2, pendingByConnection: { ty: 3, hb: 1 }, pendingUnitsByConnection: bootstrapOverride.units === undefined ? { ty: 34, hb: 1 } : bootstrapOverride.units }
     if (
@@ -255,6 +256,14 @@ describe('DashboardPage', () => {
     expect(card('Bekleyen Siparişler')).toBe('—')
     expect(card('Geciken Siparişler')).toBe('—')
     expect(card('Yeniden Gönderim')).toBe('—')
+    expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
+  })
+
+  it.each([['Gelecek Hakediş', '/reports/payouts'], ['Yeniden Gönderim', '/orders/summary?resent']])('says data is missing when only the %s card is not read', async (label, route) => {
+    apiState.failing = new Set([route])
+    await render()
+    expect(card(label)).toBe('—')
+    expect(card('Bekleyen Siparişler')).toBe('4Paket | 35 Adet Ürün')
     expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
   })
 

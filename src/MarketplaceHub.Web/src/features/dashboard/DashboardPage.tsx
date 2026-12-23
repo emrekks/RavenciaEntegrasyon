@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { backgroundPollHeaders, hubApi, hubPoll } from '../../shared/api'
@@ -172,11 +172,6 @@ function dailyStats(values: number[], format: (value: number) => string, average
   return { avg: format(average), min: format(low), max: format(high), position: high > low ? (today - low) / (high - low) : 0.5 }
 }
 
-
-// The products page's low stock window, loaded only when the card is opened.
-// A product picture opens enlarged over the page, as on Ürünler (it opened in a new tab).
-const ImageLightboxModal = lazy(() => import('../catalog/shared').then(module => ({ default: module.ImageLightboxModal })))
-
 export function DashboardPage() {
   // Periods are Istanbul calendar days, whatever the browser's clock says.
   const today = istanbulDateKey()
@@ -185,7 +180,6 @@ export function DashboardPage() {
   const [custom, setCustom] = useState({ from: today, to: today })
   // The store picked in the channel list filters the whole performance card; the metric picks what the chart draws.
   const [channel, setChannel] = useState('ALL')
-  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string; modelCode?: string } | null>(null)
   // Touch screens: the operation card whose store breakdown is open from its "?" (a tap on the card itself opens its list).
   const [breakdownOpen, setBreakdownOpen] = useState<string | null>(null)
   useEffect(() => {
@@ -274,7 +268,7 @@ export function DashboardPage() {
     [point => point.orderCount, value => count(value), hourly ? 'Saatlik Sipariş' : 'Günlük Sipariş'],
     [point => point.orderCount ? point.amount / point.orderCount : 0, value => axisLabel(value, currency), hourly ? 'Saatlik Ortalama Sepet' : 'Günlük Ortalama Sepet'],
   ]
-  const errors = [bootstrap.error, pendingSummary.error, invoiceSummary.error, cancellations.error, productSummary.error, performance.error, integration.matrix.error].filter(Boolean)
+  const errors = [bootstrap.error, pendingSummary.error, invoiceSummary.error, cancellations.error, resentSummary.error, payouts.error, productSummary.error, performance.error, integration.matrix.error].filter(Boolean)
   const loadingValue = (busy: boolean, value: number | undefined) => { const known = knownCount(busy, value); return known === null ? '—' : count(known) }
   // The bar places the latest finished day (or hour) between the weakest and strongest ones. The day still running
   // is left out: just after midnight it is near zero, which pinned the low end to 0 and the dot to the left.
@@ -413,6 +407,5 @@ export function DashboardPage() {
     </section>
     <IntegrationStatusPanel integration={integration} panelRef={integrationPanel} reservedHeight={integrationHeight} />
     {toast && <NoticeToast kind={toast.kind} title={toast.kind === 'error' ? 'Rapor İndirilemedi' : 'Rapor İndirildi'} message={toast.message} onClose={() => setToast(null)} durationMs={6000} />}
-    {lightboxImage && <Suspense fallback={null}><ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} /></Suspense>}
   </section>
 }
