@@ -59,6 +59,7 @@ public sealed class ClaudePaidCallRetryTests
         var failure = await Assert.ThrowsAsync<ClaudeException>(() => RunAsync(api, TimeSpan.FromMilliseconds(200)));
 
         Assert.Equal(("AI_TIMEOUT", 1), (failure.Code, api.Requests));
+        Assert.Equal("Claude zamanında yanıt vermedi. Bu istek ücretlenmiş olabilir; yeniden denerseniz ikinci kez ücretlenebilir.", failure.Message);
     }
 
     [Fact]
@@ -69,6 +70,16 @@ public sealed class ClaudePaidCallRetryTests
         var failure = await Assert.ThrowsAsync<ClaudeException>(() => RunAsync(api));
 
         Assert.Equal(("AI_CONNECTION_FAILED", 1), (failure.Code, api.Requests));
+        Assert.Equal("Claude API bağlantısı kurulamadı ya da koptu. Bu istek ücretlenmiş olabilir; yeniden denerseniz ikinci kez ücretlenebilir.", failure.Message);
+    }
+
+    // The key test and the file calls are not a paid run: their message says nothing about a charge.
+    [Fact]
+    public async Task A_call_that_is_not_a_paid_run_does_not_speak_of_a_charge()
+    {
+        var failure = await Assert.ThrowsAsync<ClaudeException>(() => new ClaudeClient(new Lost(new HttpRequestException("reset"))).TestAsync("sk-ant-api03-test-key", "claude-sonnet-5-5", CancellationToken.None));
+
+        Assert.Equal(("AI_CONNECTION_FAILED", "Claude API'ye bağlanılamadı."), (failure.Code, failure.Message));
     }
 
     [Fact]

@@ -126,7 +126,7 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
             Tools = [new Beta.BetaCodeExecutionTool20260521()],
             Messages = [request.Images is { Count: > 0 } ? new Beta.BetaUserMessageParam { Content = Blocks(request.Images, request.Prompt) } : new Beta.BetaUserMessageParam { Content = request.Prompt }]
         };
-        var message = await Call(() => SendPaidRunAsync(request, run, cancellationToken), cancellationToken);
+        var message = await Call(() => SendPaidRunAsync(request, run, cancellationToken), cancellationToken, paidRun: true);
 
         var text = new List<string>();
         var fileIds = new List<string>();
@@ -206,9 +206,13 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
         : new(usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens, usage.CacheCreationInputTokens);
 
     // The SDK's typed errors as one Turkish message per kind; the key never appears in it. A call the user abandoned
-    // (the request's token) is AI_CANCELLED, not a timeout (D4).
-    private static async Task<T> Call<T>(Func<Task<T>> call, CancellationToken cancellationToken)
+    // (the request's token) is AI_CANCELLED, not a timeout (D4). paidRun: when its answer never came, the message says it may have
+    // been charged, so the owner decides on a second one knowing it.
+    private static async Task<T> Call<T>(Func<Task<T>> call, CancellationToken cancellationToken, bool paidRun = false)
     {
+        const string mayBeCharged = "Bu istek ücretlenmiş olabilir; yeniden denerseniz ikinci kez ücretlenebilir.";
+        var timedOut = $"Claude zamanında yanıt vermedi. {(paidRun ? mayBeCharged : "Yeniden deneyin.")}";
+        var disconnected = paidRun ? $"Claude API bağlantısı kurulamadı ya da koptu. {mayBeCharged}" : "Claude API'ye bağlanılamadı.";
         try { return await call(); }
         catch (AnthropicUnauthorizedException exception) { throw new ClaudeException("AI_KEY_INVALID", "Claude API anahtarı geçersiz ya da iptal edilmiş.", 400, inner: exception); }
         catch (AnthropicForbiddenException exception) { throw new ClaudeException("AI_KEY_FORBIDDEN", "Bu API anahtarının bu işleme izni yok.", 400, inner: exception); }
@@ -218,10 +222,10 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
         catch (Anthropic5xxException exception) { throw new ClaudeException("AI_UNAVAILABLE", "Claude API geçici olarak yanıt vermiyor. Biraz sonra yeniden deneyin.", 502, inner: exception); }
         catch (AnthropicApiException exception) { throw new ClaudeException("AI_API_ERROR", $"Claude API hatası: {Short(exception.Message)}", 502, inner: exception); }
         catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested) { throw new ClaudeException(CancelledCode, "İstek iptal edildi; Claude çağrısı yarıda bırakıldı.", 400, inner: exception); }
-        catch (TaskCanceledException exception) { throw new ClaudeException("AI_TIMEOUT", "Claude zamanında yanıt vermedi. Yeniden deneyin.", 504, inner: exception); }
+        catch (TaskCanceledException exception) { throw new ClaudeException("AI_TIMEOUT", timedOut, 504, inner: exception); }
         // The SDK wraps a broken connection in its own exception.
-        catch (AnthropicIOException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", "Claude API'ye bağlanılamadı.", 502, inner: exception); }
-        catch (HttpRequestException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", "Claude API'ye bağlanılamadı.", 502, inner: exception); }
+        catch (AnthropicIOException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", disconnected, 502, inner: exception); }
+        catch (HttpRequestException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", disconnected, 502, inner: exception); }
     }
 
     private static string Short(string value) => value.Length <= 240 ? value : value[..240] + "…";
