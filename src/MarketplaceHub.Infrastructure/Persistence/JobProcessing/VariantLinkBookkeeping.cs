@@ -184,7 +184,7 @@ internal sealed class VariantLinkBookkeeping(
         if (!MarketplaceVariantLinkHealth.FullScanCanMarkMissing(seen, healthy))
         {
             await RecordIssue(tenantId, $"variant-link-scan-short:{connectionId}", "VARIANT_LINK_SCAN_SHORT",
-                $"{platform} tam ürün taramasında bağlı {healthy:N0} varyant kodunun yalnız {seen:N0} tanesi görüldü; tarama eksik sayıldı, hiçbir kod kopuk işaretlenmedi.", cancellationToken);
+                $"{platform} tam ürün taramasında bağlı {TurkishNumber.Count(healthy)} varyant kodunun yalnız {TurkishNumber.Count(seen)} tanesi görüldü; tarama eksik sayıldı, hiçbir kod kopuk işaretlenmedi.", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return;
         }

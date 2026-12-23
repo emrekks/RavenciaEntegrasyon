@@ -282,7 +282,10 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
     [Fact]
     public Task SixtyStoresWithLostNotifications() =>
         AcceptAsync(ReplayStreams.SixtyStores, options: new ReplayOptions { NotifyLoss = 0.1, NotifyDelay = TimeSpan.FromMilliseconds(50) },
-            known: new Known(DispatcherLanes.User, TimeSpan.FromSeconds(5), "a lost notification waits for the short safety tick", CheckMax: false));
+            known: LostUserNotification);
+
+    private static readonly Known LostUserNotification =
+        new(DispatcherLanes.User, TimeSpan.FromSeconds(5), "a lost notification waits for the short safety tick", CheckMax: false);
 
     // A slower database: every lease and census 40 ms (the first review's results flipped between 3 and 40 ms).
     [Fact]
@@ -319,12 +322,14 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
 
     // Every notification, "freed" and due wake dropped: each job still starts within the safety tick plus a lease of the moment
     // it could run (its store's lock group free: a lock wait is not a lost wake-up).
-    [Fact]
-    public async Task WithEverySignalLostEachJobStartsWithinTheSafetyTick()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task WithEverySignalLostEachJobStartsWithinTheSafetyTick(int workers)
     {
         foreach (var seed in ReplayStreams.Seeds)
         {
-            var result = await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.Light(seed), new ReplayOptions(Signals: false));
+            var result = await ReplayHarness.RunAsync(ReplayModel.Dispatcher, ReplayStreams.Light(seed), new ReplayOptions(Signals: false) { Workers = workers });
             Assert.Equal(0, result.NotFinished);
             var worst = result.Attempts.Max(attempt => attempt.LockFreeWait);
             Assert.True(worst <= DispatcherSettings.DefaultSafetyTick + TimeSpan.FromSeconds(1), $"seed {seed}: a job waited {worst} with no signal");
@@ -376,8 +381,41 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
     // one copy, and both copies take work.
     [Fact] public Task TwoCopies_TwoStoresInitialImports() => AcceptTwoCopiesAsync(ReplayStreams.TwoInitialImports, NotCappedOwnWorkOf("n0", "n1"));
     [Fact] public Task TwoCopies_SixtyStores() => AcceptTwoCopiesAsync(ReplayStreams.SixtyStores);
-    [Fact] public Task TwoCopies_StartWithThreeHundredDueJobs() => AcceptTwoCopiesAsync(ReplayStreams.StartBacklog, null, IdleSecondUserSlot);
+    [Fact] public Task TwoCopies_StartWithThreeHundredDueJobs() => AcceptTwoCopiesAsync(ReplayStreams.StartBacklog, known: IdleSecondUserSlot);
     [Fact] public Task TwoCopies_OneStoreFloodsFiftyJobs() => AcceptTwoCopiesAsync(ReplayStreams.StoreFlood, NotCappedOwnWorkOf("c0"));
+
+    // Ten per cent of the notifications lost for both copies at once (SixtyStoresWithLostNotifications, same known cell).
+    [Fact]
+    public Task TwoCopies_SixtyStoresWithLostNotifications() =>
+        AcceptTwoCopiesAsync(ReplayStreams.SixtyStores, options: new ReplayOptions { NotifyLoss = 0.1, NotifyDelay = TimeSpan.FromMilliseconds(50) },
+            known: LostUserNotification);
+
+    // A release stops both copies before it starts either (deploy/scripts/api-rollover.sh: one `up` of the worker service). The
+    // jobs both copies were running go back to the queue and run again, the work that waited (no notification names it any more)
+    // starts at once instead of at the next census, and after every restart both copies take work.
+    [Fact]
+    public async Task TwoCopies_RestartedTwiceInAnHour()
+    {
+        var comparison = await AcceptTwoCopiesAsync(ReplayStreams.TwoRestartsInAnHour);
+        var restarts = ReplayStreams.TwoRestartsInAnHour(ReplayStreams.Seeds[0]).Restarts.Select(at => ReplayHarness.Origin + at).ToList();
+        var interrupted = new HashSet<int>();
+        foreach (var result in comparison.Dispatcher)
+            foreach (var restart in restarts)
+            {
+                var up = restart + ReplayStream.RestartDowntime;
+                Assert.DoesNotContain(result.Attempts, attempt => attempt.Started > restart && attempt.Started < up);
+                Assert.Equal(2, result.Attempts.Where(attempt => attempt.Started >= up && attempt.Started < up + TimeSpan.FromMinutes(5)).Select(attempt => attempt.Copy).Distinct().Count());
+                var waiting = result.Attempts.Where(attempt => attempt.Started >= up && attempt.Started - attempt.LockFreeWait <= up).ToList();
+                Assert.NotEmpty(waiting);
+                Assert.All(waiting, attempt => Assert.True(attempt.Started - up <= TimeSpan.FromSeconds(2), $"{attempt.JobType}@{attempt.Connection} waited {Seconds(attempt.Started - up)} s after the restart"));
+                foreach (var cut in result.Attempts.Where(attempt => attempt.Started < restart && attempt.Started + attempt.Duration > restart))
+                {
+                    interrupted.Add(cut.Copy);
+                    Assert.Single(result.Attempts, attempt => attempt.JobId == cut.JobId && attempt.Attempt == cut.Attempt && attempt.Started >= up);
+                }
+            }
+        Assert.True(interrupted.Count == 2, "no restart caught work running on both copies");
+    }
 
     // With more work in every lane than there are slots, two copies hold 12 slots each and still run the 20 jobs one worker
     // runs: every lease counts both copies' lanes.
@@ -392,14 +430,15 @@ public sealed class QueueReplayTests(ITestOutputHelper output)
         Assert.Equal(workers, result.Attempts.Select(attempt => attempt.Copy).Distinct().Count());
     }
 
-    private async Task AcceptTwoCopiesAsync(Func<int, ReplayStream> stream, Func<ReplayAttempt, bool>? include = null, params Known[] known)
+    private async Task<Comparison> AcceptTwoCopiesAsync(Func<int, ReplayStream> stream, Func<ReplayAttempt, bool>? include = null, ReplayOptions? options = null, params Known[] known)
     {
-        var comparison = await AcceptAsync(stream, include, new ReplayOptions { Workers = 2 }, known);
+        var comparison = await AcceptAsync(stream, include, (options ?? new ReplayOptions()) with { Workers = 2 }, known);
         foreach (var result in comparison.Dispatcher)
         {
             var byCopy = result.Attempts.CountBy(attempt => attempt.Copy).ToDictionary();
             Assert.True(byCopy.Count == 2, $"one copy took all the work: {string.Join(", ", byCopy)}");
         }
+        return comparison;
     }
 
     // The lane table variants tried before the defaults were chosen (report only; MARKETPLACEHUB_QUEUE_REPLAY_VARIANTS=1).

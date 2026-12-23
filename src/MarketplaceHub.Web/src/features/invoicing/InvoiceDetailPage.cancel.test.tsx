@@ -69,3 +69,15 @@ describe('InvoiceDetailPage cancellation warning', () => {
     expect(warnings()).toEqual([])
   })
 })
+
+describe('InvoiceDetailPage last error of an invoice that needs correcting', () => {
+  const lastError = () => [...container.querySelectorAll('article')].find(article => article.querySelector('small')?.textContent === 'Son Hata')?.querySelector('strong')?.textContent
+
+  it.each([
+    ['EARSIVFATURA', 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.'],
+    ['TICARIFATURA', 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; faturanın düzeltilmesi gerekli.']
+  ])('follows the document type (%s)', async (invoiceType, reason) => {
+    await open(invoice({ invoiceType, lastErrorCode: 'INVOICE_ADJUSTMENT_REQUIRED' }))
+    expect(lastError()).toBe(reason)
+  })
+})

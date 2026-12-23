@@ -15,7 +15,7 @@ public static partial class InvoicingEndpoints
         const long maximumBytes = ManualOrderInvoiceDocumentService.MaximumPdfBytes;
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (RequireIdempotency(http) is { } idempotencyFailure) return idempotencyFailure;
-        if (!http.Request.HasFormContentType) return Problem(http, new("INVOICE_DOCUMENT_FORM_REQUIRED", "multipart/form-data body gereklidir.", 400));
+        if (!http.Request.HasFormContentType) return Problem(http, new("INVOICE_DOCUMENT_FORM_REQUIRED", "İstek dosya yükleme biçiminde gelmedi; dosyayı seçip yeniden deneyin.", 400));
         var form = await http.Request.ReadFormAsync(http.RequestAborted);
         if (!Guid.TryParse(form["orderId"], out var orderId)) return Problem(http, new("INVOICE_ORDER_REQUIRED", "Sipariş kimliği gereklidir.", 400));
         var found = await documents.FindOrderAsync(tenant.TenantId, orderId, http.RequestAborted);

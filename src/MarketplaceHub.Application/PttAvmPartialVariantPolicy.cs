@@ -187,18 +187,18 @@ public static class PttAvmPartialVariantPolicy
         // Nothing sent a price: the product's price and every record's difference must be as they were.
         if (after.PriceWithVat != before.PriceWithVat)
             return (PttAvmPartialVerdict.Unsafe, string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün fiyatı fiyat gönderilmeden "
-                + $"{before.PriceWithVat:0.00} TL'den {after.PriceWithVat:0.00} TL'ye değişti."));
+                + $"{TurkishNumber.Amount(before.PriceWithVat)} TL'den {TurkishNumber.Amount(after.PriceWithVat)} TL'ye değişti."));
         // 3 Dec 2026: live a product with variants answers KDVli 0 and its price as KDVsiz with KDVOran; both must be as they
         // were (compared whenever the read before the send gave them).
         if (before.PriceWithoutVat is not null && (after.PriceWithoutVat != before.PriceWithoutVat || after.VatRate != before.VatRate))
             return (PttAvmPartialVerdict.Unsafe,
                 string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti "
-                    + $"({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##})."));
+                    + $"({TurkishNumber.Amount(before.PriceWithoutVat)} TL, %{TurkishNumber.Rate(before.VatRate)} → {TurkishNumber.Amount(after.PriceWithoutVat)} TL, %{TurkishNumber.Rate(after.VatRate)})."));
         var repriced = before.Variants.Where(x => afterByKey[x.Key].PriceDifference != x.PriceDifference).ToList();
         if (repriced.Count > 0)
             return (PttAvmPartialVerdict.Unsafe,
                 string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti "
-                    + $"({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL)."));
+                    + $"({TurkishNumber.Amount(repriced[0].PriceDifference)} → {TurkishNumber.Amount(afterByKey[repriced[0].Key].PriceDifference)} TL)."));
         // A record's Limit (live on every colour and size value record) is compared where the read before the send gave one.
         var relimited = before.Variants.Where(x => x.Limit is not null && afterByKey[x.Key].Limit != x.Limit).ToList();
         if (relimited.Count > 0)

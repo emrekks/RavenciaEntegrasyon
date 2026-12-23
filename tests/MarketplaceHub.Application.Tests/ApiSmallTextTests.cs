@@ -18,12 +18,21 @@ public sealed class ApiSmallTextTests
         Assert.Equal(expected, ProductTransferEndpoints.ExportFileName(filter, DateTimeOffset.Parse("2026-12-23T21:30:00Z", System.Globalization.CultureInfo.InvariantCulture)));
 
     [Theory]
-    [InlineData(0, "Idempotency-Key başlığı zorunludur.")]
-    [InlineData(201, "Idempotency-Key en fazla 200 karakterdir.")]
+    [InlineData(0, "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin.")]
+    [InlineData(201, "İstekteki işlem anahtarı çok uzun (en fazla 200 karakter); sayfayı yenileyip yeniden deneyin.")]
     public void ARefusedQuestionKeySaysWhetherItIsMissingOrTooLong(int length, string expected)
     {
         var http = new DefaultHttpContext();
         if (length > 0) http.Request.Headers["Idempotency-Key"] = new string('k', length);
         Assert.Equal(expected, QuestionEndpoints.RefusedKeyMessage(http));
+    }
+
+    [Fact]
+    public void ARefusedQuestionKeySentTwiceWithTwoValuesSaysSo()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers["Idempotency-Key"] = "a";
+        http.Request.Headers["X-Idempotency-Key"] = "b";
+        Assert.Equal("İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin.", QuestionEndpoints.RefusedKeyMessage(http));
     }
 }

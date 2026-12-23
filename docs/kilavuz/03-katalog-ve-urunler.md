@@ -407,7 +407,7 @@ yazar:
 pazaryerine gideceği listedir. Atamasız varyant kartın galerisiyle gider (yalnız başka renklere atanmış görseller hariç).
 Sayı yalnız o görseller varyantın rengine aitse görünür: atamasız satırda, kart tek renkliyse (ya da üründe renk yoksa) kartın
 görsel sayısı; galeri birden çok rengin ortağıysa (tek kartta iki ve daha çok renk, ya da ilk kayıttan önceki oluşturma/kopya formu)
-**0** (uyarı tonunda). İpucu, başka renklere atanmış görsel varsa yalnız "başka renge atanmamış N görselle gider" der. Yeni satır (bu oturumda eklenen ya da yeniden oluşturulan) için ölçüt görsel bazlıdır: gideceği görsellerin hiçbiri kendi rengine özgü değilse (hepsi başka bir renkteki satıra da gidiyorsa ya da hiç yoksa) **0** gösterir; en az biri yalnız kendi rengine gidiyorsa sayı görünür. Yeni satırın kartı kayıttaki yerleştirme kuralına göre öngörülür (`plannedCardIdOfNewRow`, sunucunun `ProductFamilyVariantPlacement` kuralı): tek kartlı üründe yeniden oluşturulan satırlar açılan karta, kayıtlı bir rengin yeni bedeni o rengin kartına düşer. Gidecek liste değişmez; atanmış satır kendi sayısını gösterir (`family-gallery-save.ts` › `rowsSharingGallery`).
+**0** (uyarı tonunda). İpucu satırın görselsiz sayıldığını ve görsel isteyen gönderimlerin atamayı beklediğini söyler; başka renklere atanmış görsel varsa "başka renge atanmamış N görsel var" der. Yeni satır (bu oturumda eklenen ya da yeniden oluşturulan) için ölçüt görsel bazlıdır: gideceği görsellerin hiçbiri kendi rengine özgü değilse (hepsi başka bir renkteki satıra da gidiyorsa ya da hiç yoksa) **0** gösterir; en az biri yalnız kendi rengine gidiyorsa sayı görünür. Yeni satırın kartı kayıttaki yerleştirme kuralına göre öngörülür (`plannedCardIdOfNewRow`, sunucunun `ProductFamilyVariantPlacement` kuralı): tek kartlı üründe yeniden oluşturulan satırlar açılan karta, kayıtlı bir rengin yeni bedeni o rengin kartına düşer. Gidecek liste değişmez; atanmış satır kendi sayısını gösterir (`family-gallery-save.ts` › `rowsSharingGallery`).
 **Seçeneklere Görsel Ata** penceresi bir seçenek değerini (ör. Renk: Bordo) taşıyan tüm satırlara aynı görselleri atar;
 alt düğme **Bu Değerin Görsellerini Kaldır**.
 
@@ -532,7 +532,11 @@ Marka Eşleme'de de geçerlidir; 13 Kas, `mapping-workspace.css`):\n
 
 **Dışa Aktar / İçe Aktar**: kategori, seçenek, özellik ve eşlemeleri JSON yedeği olarak `ravencia-eslestirme-yedegi.json`
 dosyasına yazar ve geri yükler. İçe aktarma penceresinin seçenekleri: Kategoriler, Ürün Seçenekleri, Ürün Özellikleri,
-Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`).
+Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`). Yedek üç okumadan yazılır: kayıtlı eşleştirmeler, panel
+kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığında **Dışa Aktar** kapalıdır ve nedeni düğmenin
+ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
+(`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
+kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
 
 **Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
 

@@ -20,7 +20,9 @@ public sealed class GoldenSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper 
 {
     internal const int MaxFileLines = 1500;
 
-    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), "GoldenSizeBaseline.txt");
+    private const string BaselineFile = "GoldenSizeBaseline.txt";
+
+    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), BaselineFile);
 
     // Stored file (path under Fixtures/) -> its lines, for every file over the ceiling.
     private static SortedDictionary<string, int> Measure()
@@ -50,7 +52,10 @@ public sealed class GoldenSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper 
     [Fact]
     public void Baseline_is_rewritten_only_when_asked()
     {
-        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_SIZE_BASELINE") != "1") return;
+        // The switch names this one file; GoldenUpdatePolicy refuses the rewrite on CI.
+        var update = GoldenUpdatePolicy.Decide(BaselineFile, Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_SIZE_BASELINE") == "1" ? BaselineFile : null, null, Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        if (!update.Rewrite) return;
         var current = Measure();
         if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_SIZE_ALLOW_RAISE") != "1")
         {

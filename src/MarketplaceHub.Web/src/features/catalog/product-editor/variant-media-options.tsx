@@ -44,10 +44,12 @@ export function variantMediaHint(outgoing: { refs: readonly string[]; assigned: 
   const pictures = outgoingPictureCount(outgoing, chartKey)
   const said = withChart ? `${pictures} görsel + beden tablosu` : `${pictures} görsel`
   if (!outgoing?.assigned && sharedGallery && (pictures > 0 || sharedGallery.trimmed)) {
-    const chartNote = withChart ? ' (beden tablosu sonda, otomatik)' : ''
-    const goes = pictures === 0 ? `gidecek görsel kalmadı, hepsi başka renklere atanmış${withChart ? '; yalnız beden tablosu gider' : ''}`
-      : sharedGallery.trimmed ? `başka renge atanmamış ${pictures} görselle gider${chartNote}`
-        : `galerideki ${pictures} görselin hepsiyle gider${chartNote}`
+    // The panel holds a send that takes pictures until this row has one of its own colour (blockedByVariantPictures), so nothing here "goes".
+    const chartNote = withChart ? '; beden tablosu sonda, otomatik' : ''
+    const waits = 'görsel isteyen gönderimler atamanızı bekler'
+    const goes = pictures === 0 ? `görselsiz kalır, galeridekilerin hepsi başka renklere atanmış${withChart ? ' (yalnız beden tablosu var)' : ''}; ${waits}`
+      : sharedGallery.trimmed ? `görselsiz sayılır (başka renge atanmamış ${pictures} görsel var${chartNote}), ${waits}`
+        : `görselsiz sayılır (galerideki ${pictures === 1 ? '' : `${pictures} `}görsel ortak${chartNote}), ${waits}`
     return { count: 0, hint: `Bu varyanta görsel atanmadı: ${goes}. Renge göre ayırmak için Seçeneklere Görsel Ata.` }
   }
   const hint = outgoing?.assigned ? `Bu varyanta atanan ${said} ile gider (beden tablosu sonda, otomatik)`

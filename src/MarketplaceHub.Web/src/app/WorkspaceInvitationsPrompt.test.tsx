@@ -4,12 +4,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceInvitationsPrompt } from './WorkspaceInvitationsPrompt'
 import { setBrowserTimeZone } from '../test/browser-time-zone'
+import { queryKeys } from '../shared/api/query-keys'
 
 const sent = vi.hoisted(() => [] as Array<{ path: string; method: string | undefined }>)
+const failure = vi.hoisted(() => ({ reason: null as unknown }))
 vi.mock('../shared/api', async importOriginal => ({
   ...await importOriginal<typeof import('../shared/api')>(),
   hubApi: vi.fn(async (path: string, init?: RequestInit) => {
     sent.push({ path, method: init?.method })
+    if (failure.reason !== null) throw failure.reason
     return path.endsWith('/accept') ? { tenantId: 't1', workspaceName: 'X Tekstil' } : undefined
   })
 }))
@@ -19,7 +22,7 @@ const invitation = { id: 'i1', workspaceName: 'X Tekstil', invitedBy: 'Ayşe Yı
 let container: HTMLDivElement
 let root: Root
 const closed: string[] = []
-const render = () => act(() => root.render(<QueryClientProvider client={new QueryClient()}>
+const render = (client = new QueryClient()) => act(() => root.render(<QueryClientProvider client={client}>
   <WorkspaceInvitationsPrompt invitations={[invitation]} onClose={() => closed.push('close')} onSignOut={() => closed.push('sign-out')} />
 </QueryClientProvider>))
 const button = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === label)!
@@ -28,6 +31,7 @@ beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   sent.length = 0
   closed.length = 0
+  failure.reason = null
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -67,5 +71,31 @@ describe('WorkspaceInvitationsPrompt', () => {
     render()
     await act(async () => { button('Reddet').click() })
     expect(sent).toEqual([{ path: '/auth/invitations/i1/decline', method: 'POST' }])
+  })
+
+  it.each(['Kabul Et', 'Reddet'])('shows why %s failed, reads the list again and lets it be answered again', async label => {
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    failure.reason = new Error('Davetin süresi dolmuş.')
+    render(client)
+
+    await act(async () => { button(label).click() })
+
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Davetin süresi dolmuş.')
+    expect(document.body.textContent).not.toContain('çalışma alanına katıldınız')
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([queryKeys.myInvitations()])
+    expect(closed).toEqual([])
+    expect([button('Kabul Et').disabled, button('Reddet').disabled, button('Sonra Karar Ver').disabled]).toEqual([false, false, false])
+
+    failure.reason = null
+    await act(async () => { button(label).click() })
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('has its own sentence for a failure that carries none', async () => {
+    failure.reason = 'offline'
+    render()
+    await act(async () => { button('Reddet').click() })
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Davet yanıtlanamadı.')
   })
 })

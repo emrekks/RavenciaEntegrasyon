@@ -169,14 +169,21 @@ internal static class ReplayStreams
 
     // Six and a half hours of twenty stores with a worker restart every three hours (45 restarts a week on live), each with work
     // running and queued.
-    public static ReplayStream Restarts(int seed)
+    public static ReplayStream Restarts(int seed) =>
+        WithRestarts(seed, "Her 3 Saatte Yeniden Başlatma", 6.5, [TimeSpan.FromHours(3), TimeSpan.FromHours(6)]);
+
+    // The same stores for an hour, restarted twice.
+    public static ReplayStream TwoRestartsInAnHour(int seed) =>
+        WithRestarts(seed, "Bir Saatte İki Yeniden Başlatma", 1, [TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(40)]);
+
+    private static ReplayStream WithRestarts(int seed, string name, double hours, IReadOnlyList<TimeSpan> restarts)
     {
         var builder = new Builder(seed);
-        Steady(builder, 20, TimeSpan.FromHours(6.5), tenants: 4, writes: true);
-        for (var hour = 0.5; hour < 6.5; hour += 1)
+        Steady(builder, 20, TimeSpan.FromHours(hours), tenants: 4, writes: true);
+        for (var hour = 0.5; hour < hours; hour += 1)
             for (var store = 0; store < 20; store += 4)
                 builder.Add(TimeSpan.FromHours(hour) + TimeSpan.FromSeconds(store), MarketplaceJobTypes.OrderReconciliation, 4, $"t{store % 4}", $"c{store}", Platforms[store % Platforms.Length].Platform, builder.Seconds(5, 40));
-        return new ReplayStream("Her 3 Saatte Yeniden Başlatma", builder.Jobs) { Restarts = [TimeSpan.FromHours(3), TimeSpan.FromHours(6)] };
+        return new ReplayStream(name, builder.Jobs) { Restarts = restarts };
     }
 
     // A marketplace outage (PttAVM, 27 Nov): for twenty minutes every request of two PttAVM stores fails at once; the reads

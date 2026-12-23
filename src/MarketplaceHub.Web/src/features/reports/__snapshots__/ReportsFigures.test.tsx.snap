@@ -10110,7 +10110,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <dd>₺72,00</dd>
 <span role="tooltip" class="reports-hover-tip">
 <b>Sipariş Başına Kargo</b>
-<span>Son 30 günde en sık kesilen kargo tutarı.</span>
+<span>Dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün faturalarında en sık kesilen kargo tutarı.</span>
 </span>
 </div>
 </dl>
