@@ -29,10 +29,12 @@ const failures = []
 const measured = routes.filter(([name]) => !only || only.has(name))
 const queue = measured.flatMap(route => widths.map(width => [route, width]))
 // Opens a page and waits for the part a step needs. A page that did not come up (a busy runner) is opened once more, and the log
-// says so; what it threw or logged the first time still counts.
+// and the closing line say so; what it threw or logged the first time still counts.
+const reopened = []
 async function visit(page, path, ready) {
   const open = async () => { await page.goto(server.origin + path); await ready(page).first().waitFor({ timeout: 15000 }) }
   try { await open() } catch (error) {
+    reopened.push(`${path}@${page.viewportSize().width}`)
     console.log(`opened again: ${path} (${String(error.message).split(/\r?\n/)[0]})`)
     await open()
   }
@@ -376,5 +378,6 @@ try {
   }
 } finally { await browser.close(); await server.close() }
 if (missingFixtures.note()) console.log(missingFixtures.note())
-console.log(failures.length ? `Smoke failures:\n  ${failures.join('\n  ')}` : `smoke ok: ${measured.length} routes x ${widths.length} widths`)
+const again = reopened.length ? `; opened again ${reopened.length}: ${reopened.join(', ')}` : ''
+console.log(failures.length ? `Smoke failures:\n  ${failures.join('\n  ')}\nsmoke failed: ${failures.length}${again}` : `smoke ok: ${measured.length} routes x ${widths.length} widths${again}`)
 process.exitCode = failures.length ? 1 : 0
