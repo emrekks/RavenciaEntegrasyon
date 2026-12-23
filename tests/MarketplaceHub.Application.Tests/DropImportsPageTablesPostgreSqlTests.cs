@@ -15,28 +15,59 @@ public sealed class DropImportsPageTablesPostgreSqlTests(PostgreSqlTenantIsolati
     private const string Previous = "20261222163240_DropPushApnsCredentials";
     private const string AllTables = "field_provenance,import_column_mappings,import_column_profiles,import_decisions,import_match_candidates,import_sessions,import_staging_records";
 
-    [PostgreSqlFact]
-    public async Task TheEmptyTablesGo_AndARowStopsTheMigrationBeforeAnythingIsDropped()
+    [PostgreSqlTheory]
+    [InlineData("import_sessions", """
+        INSERT INTO catalog.import_sessions ("Id", "TenantId", "SourceType", "Status", "TotalRows", "ValidRows", "ErrorRows", "ReviewRows", "CreatedAt", "UpdatedAt", "Version")
+        VALUES (gen_random_uuid(), gen_random_uuid(), 't', 't', 0, 0, 0, 0, now(), now(), 1)
+        """)]
+    [InlineData("import_column_profiles", """
+        INSERT INTO catalog.import_column_profiles ("Id", "TenantId", "Name", "CreatedAt", "Version")
+        VALUES (gen_random_uuid(), gen_random_uuid(), 'p', now(), 1)
+        """)]
+    [InlineData("import_column_mappings", """
+        ALTER TABLE catalog.import_column_mappings DROP CONSTRAINT "FK_import_column_mappings_import_column_profiles_TenantId_Prof~";
+        INSERT INTO catalog.import_column_mappings ("Id", "TenantId", "ProfileId", "SortOrder", "SourceColumn", "TargetField")
+        VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 0, 's', 't')
+        """)]
+    [InlineData("import_staging_records", """
+        ALTER TABLE catalog.import_staging_records DROP CONSTRAINT "FK_import_staging_records_import_sessions_TenantId_SessionId";
+        INSERT INTO catalog.import_staging_records ("Id", "TenantId", "SessionId", "RowNumber", "RowHash", "RawJson", "SafeValuesJson", "ValidationErrorsJson", "ReviewStatus")
+        VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, 'h', 'r', 's', 'e', 't')
+        """)]
+    [InlineData("import_match_candidates", """
+        INSERT INTO catalog.import_match_candidates ("Id", "TenantId", "SessionId", "StagingRecordId", "MatchRule", "SafeSummary", "Status", "Version")
+        VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'r', 's', 't', 1)
+        """)]
+    [InlineData("import_decisions", """
+        ALTER TABLE catalog.import_decisions DROP CONSTRAINT "FK_import_decisions_import_match_candidates_TenantId_Candidate~";
+        INSERT INTO catalog.import_decisions ("Id", "TenantId", "CandidateId", "ActorUserId", "Decision", "DecidedAt", "Version")
+        VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'd', now(), 1)
+        """)]
+    [InlineData("field_provenance", """
+        INSERT INTO catalog.field_provenance ("Id", "TenantId", "SessionId", "StagingRecordId", "ProductId", "FieldName", "ValueHash", "AppliedAt")
+        VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'f', 'h', now())
+        """)]
+    public async Task TheEmptyTablesGo_AndARowStopsTheMigrationBeforeAnythingIsDropped(string table, string oneRow)
     {
-        var profile = Guid.CreateVersion7();
+        var delete = $"DELETE FROM catalog.{table}";
         try
         {
             Assert.Null(await TablesAsync());
             await MigrateAsync(Previous);
             Assert.Equal(AllTables, await TablesAsync());
 
-            await ExecuteAsync($"""INSERT INTO catalog.import_column_profiles ("Id", "TenantId", "Name", "CreatedAt", "Version") VALUES ({profile}, {Guid.CreateVersion7()}, 'p', {fixture.Now}, 1)""");
+            await ExecuteAsync(oneRow);
             var refused = await Assert.ThrowsAsync<PostgresException>(() => MigrateAsync(null));
             Assert.Contains("has rows", refused.MessageText, StringComparison.Ordinal);
             Assert.Equal(AllTables, await TablesAsync());
 
-            await ExecuteAsync($"""DELETE FROM catalog.import_column_profiles WHERE "Id" = {profile}""");
+            await ExecuteAsync(delete);
             await MigrateAsync(null);
             Assert.Null(await TablesAsync());
         }
         finally
         {
-            if (await TablesAsync() is not null) await ExecuteAsync($"""DELETE FROM catalog.import_column_profiles WHERE "Id" = {profile}""");
+            if (await TablesAsync() is not null) await ExecuteAsync(delete);
             await MigrateAsync(null);
         }
     }
@@ -47,10 +78,10 @@ public sealed class DropImportsPageTablesPostgreSqlTests(PostgreSqlTenantIsolati
         await db.GetService<IMigrator>().MigrateAsync(target);
     }
 
-    private async Task ExecuteAsync(FormattableString sql)
+    private async Task ExecuteAsync(string sql)
     {
         await using var db = fixture.CreateContext();
-        await db.Database.ExecuteSqlInterpolatedAsync(sql);
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 
     // Null: none of them.
