@@ -152,3 +152,22 @@ export function invoiceFailureGuidance(code: string | null) {
   }
   return labels[code ?? ''] ?? 'Fatura ayrıntılarını açıp son hata kodunu ve fatura sağlayıcısı denemelerini kontrol edin.'
 }
+
+const adjustmentReason = 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; faturanın düzeltilmesi gerekli.'
+
+/**
+ * Why an issued invoice needs correcting and what to do, by its document: the panel cancels an e-Arşiv only and refuses an
+ * e-Fatura (EINVOICE_CANCELLATION_WORKFLOW_REQUIRED, InvoiceJobCommands.EnqueueCancellationAsync). An unknown type gets both ways.
+ */
+export function adjustmentRequiredText(invoiceType: string | null | undefined) {
+  const type = invoiceType?.trim().toUpperCase()
+  if (type === 'EARSIVFATURA') return { reason: invoiceFailureReason('INVOICE_ADJUSTMENT_REQUIRED'), guidance: invoiceFailureGuidance('INVOICE_ADJUSTMENT_REQUIRED') }
+  if (type === 'TEMELFATURA' || type === 'TICARIFATURA') return {
+    reason: adjustmentReason,
+    guidance: 'e-Fatura panelden iptal edilmez; mevzuata uygun itiraz/iptal sürecini elle yürütün veya iade faturasını E-Faturam portalında düzenleyin.'
+  }
+  return {
+    reason: adjustmentReason,
+    guidance: 'Belge e-Arşiv ise iptal isteği gönderin; e-Fatura ise panelden iptal edilmez, mevzuata uygun itiraz/iptal sürecini elle yürütün. İki türde de iade faturasını E-Faturam portalında düzenleyebilirsiniz.'
+  }
+}
