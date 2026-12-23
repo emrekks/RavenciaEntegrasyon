@@ -40,7 +40,7 @@ public static class OrderReadStallPolicy
         first is null ? second : second is null ? first : first > second ? first : second;
 
     public static string Summary(string platformCode, DateTimeOffset since, DateTimeOffset now) =>
-        $"{AttentionNoticePolicy.PlatformName(platformCode)} yeni sipariş okuması {Minutes(now - since)} dakikadır tamamlanmadı; siparişler panele gelmiyor olabilir. İş Takibi'nde kuyruğu ve bağlantının okuma geçmişini kontrol edin.";
+        $"{AttentionNoticePolicy.PlatformName(platformCode)} yeni sipariş okuması {Minutes(now - since)} dakikadır tamamlanmadı; siparişler panele gelmiyor olabilir. İşlem Takibi'nde kuyruğu ve bağlantının okuma geçmişini kontrol edin.";
 
     private static long Minutes(TimeSpan span) => (long)Math.Floor(span.TotalMinutes);
 }
