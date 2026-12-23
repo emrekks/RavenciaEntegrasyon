@@ -24,6 +24,26 @@ public sealed class TrendyolAdapterAuditTests
         Assert.Null(TrendyolHttpClient.RetryAfterDelay(null, now));
     }
 
+    // 02-1: a package whose buyer name is empty and whose addresses come as null is read without a name; it does not stop the page.
+    [Theory]
+    [InlineData("null", "null")]
+    [InlineData("null", """{"firstName":"A","lastName":"B"}""")]
+    public void APackageWithoutNameAndAddressDoesNotStopThePage(string shipment, string invoice)
+    {
+        var page = TrendyolJsonMapper.Orders($$"""
+        {"content":[
+          {"id":"pkg-1","orderNumber":"ord-1","orderDate":1760000000000,"currencyCode":"TRY","status":"Created","customerFirstName":"","shipmentAddress":{{shipment}},"invoiceAddress":{{invoice}},
+           "lines":[{"lineId":"1","stockCode":"SKU-1","productName":"Bluz","quantity":1,"price":10,"vatRate":10}]},
+          {"id":"pkg-2","orderNumber":"ord-2","orderDate":1760000000000,"currencyCode":"TRY","status":"Created",
+           "lines":[{"lineId":"2","stockCode":"SKU-1","productName":"Bluz","quantity":1,"price":10,"vatRate":10}]}]}
+        """);
+
+        Assert.Equal(["ord-1", "ord-2"], page.Items.Select(order => order.OrderNumber));
+        Assert.Empty(page.Issues!);
+        using var customer = System.Text.Json.JsonDocument.Parse(page.Items[0].CustomerSnapshotJson);
+        Assert.Equal(invoice == "null" ? "" : "A", customer.RootElement.GetProperty("customerFirstName").GetString());
+    }
+
     // 11700000003 as Trendyol reads it: the package's own totals are taken as they are.
     [Fact]
     public void PackageAmountsAreThePackagesOwnTotals()
