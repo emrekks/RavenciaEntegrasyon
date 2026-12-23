@@ -61,7 +61,8 @@ public static class HourlyBreakers
     public const string ReadDeadline = "READ_DEADLINE";
     public const string ListingsDrop = "LISTINGS_DROP";
     public const string LowMatch = "LOW_MATCH";
-    // Too many differences: the cycle waits for the owner ("Onay Bekliyor"; no approval screen yet, S6).
+    // Too many differences: the cycle ends without a send and nothing waits for an approval (there is none to give). The next
+    // cycle reads and measures again; the day's deep run and a run started by hand have no such cap.
     public const string DiffCap = "DIFF_CAP";
 
     public static bool AwaitingApproval(string? code) => code == DiffCap;
@@ -76,7 +77,7 @@ public static class HourlyBreakers
         ReadDeadline => "Okuma süresinde bitmedi; tur hiçbir şey göndermedi",
         ListingsDrop => "Okunan ilan sayısı son okumanın %90'ının altında; tur hiçbir şey göndermedi",
         LowMatch => "Eşleşme oranı düşük; tur hiçbir şey göndermedi",
-        DiffCap => "Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi",
+        DiffCap => "Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi",
         _ => code
     };
 }
