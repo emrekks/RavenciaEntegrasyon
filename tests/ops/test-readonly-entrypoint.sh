@@ -400,8 +400,13 @@ for request in logs journal; do
   status=0; run "$request api 1h $slot$(b64 '(a')" >/dev/null 2>"$work/err" || status=$?
   assert_eq "2" "$status" "$request: a broken pattern fails instead of finding nothing"
   assert_contains "$(cat "$work/err")" "pattern is not a valid extended regex" "and says so"
+  started=$SECONDS
+  status=0; run "$request api 1h $slot$(b64 '(((a{1,200}){1,200}){1,20})b')" >/dev/null 2>"$work/err" || status=$?
+  assert_eq "2" "$status" "$request: a short pattern that needs gigabytes of memory fails"
+  assert_contains "$(cat "$work/err")" "too complex for the 1 GiB" "and says so"
+  if (( SECONDS - started < 30 )); then pass "at the memory limit, not at the time limit"; else fail "at the memory limit, not at the time limit"; fi
 done
-assert_contains "$(cat "$work/entrypoint.sh")" "timeout 60 grep -E -i" "the pattern gets 60 seconds"
+assert_contains "$(cat "$work/entrypoint.sh")" "ulimit -v 1048576; exec timeout 60 grep -E -i" "the pattern gets 60 seconds and 1 GiB"
 sed 's/timeout 60 grep/timeout 1 grep/' "$work/entrypoint.sh" > "$work/entrypoint-1s.sh"
 touch "$STUB_DIR/slow"
 status=0; PATH="$work/bin:$PATH" bash "$work/entrypoint-1s.sh" "logs api 1h - $(b64 boom)" >/dev/null 2>"$work/err" || status=$?

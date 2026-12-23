@@ -348,7 +348,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. 8 MiB'ı aşan yanıt orada kesilir (açık uyarı ve çıkış kodu 3). psql kabın içinde 130 saniyede bitirilir, yanıtı
   kimse okumasa da (PostgreSQL okumayan istemciyi beklerken kendi süre sınırlarını işletmez). Süzgeç sınır
   değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
-  `logs` ve `journal` deseni en çok 500 bayttır ve 60 saniye çalışır; süresi dolan ya da bozuk desen "bulunamadı" gibi görünmez, hata verir.
+  `logs` ve `journal` deseni en çok 500 bayttır ve en çok 60 saniye, 1 GiB bellekle çalışır; süresi dolan, bozuk ya da çok karmaşık desen "bulunamadı" gibi görünmez, hata verir.
   **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`
   elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:
   ```bash

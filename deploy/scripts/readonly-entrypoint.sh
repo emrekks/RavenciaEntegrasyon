@@ -79,16 +79,17 @@ service_logs() {
     for container in "${containers[@]}"; do docker logs "$@" "$container" 2>&1; done | sort -s -k1,1
   fi
 }
-# A pattern runs here on the host, so it gets 60 seconds. No match is an answer; a pattern that ran out of time or is no
+# A pattern runs here on the host, so it gets 60 seconds and 1 GiB of memory (nested
+# repeats of 28 bytes ask for many). No match is an answer; a pattern that ran out of time or is no
 # regular expression fails, it does not read as "nothing found".
 filter() {
   local status=0
   [[ -n "$1" ]] || { cat; return; }
-  timeout 60 grep -E -i -- "$1" || status=$?
+  (ulimit -v 1048576; exec timeout 60 grep -E -i -- "$1") || status=$?
   case "$status" in
     0|1) ;;
     124) fail "the pattern took longer than 60 seconds: narrow the time or simplify it" ;;
-    2) fail "the pattern is not a valid extended regex" ;;
+    2) fail "the pattern is not a valid extended regex, or too complex for the 1 GiB of memory it gets" ;;
     *) fail "the pattern search failed (exit $status)" ;;
   esac
 }
