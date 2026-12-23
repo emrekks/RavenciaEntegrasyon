@@ -396,7 +396,7 @@ internal sealed partial class PriceStockService
         await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
         await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, op.ExternalOperationId, timeProvider.GetUtcNow(), PriceStockSendResults.Submitted, null, null, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
+        return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok gönderiminin sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
     }
 
     // POLL, in order: the marketplace's answer, the offers and stock the batch named, what the line judgement needs, then each line and the answer's close.
@@ -418,7 +418,7 @@ internal sealed partial class PriceStockService
         // Pazarama may answer a batch up to four hours late, so it is waited for eight; the others for four.
         var pollDeadline = PriceInventorySendPolicy.PollDeadline(platformCode);
         if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > pollDeadline) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Unknown, JobExecutionResult.ManualReview("PRICE_INVENTORY_BATCH_EXPIRED",
-            $"Fiyat-stok batch sonucu {pollDeadline.TotalHours:0} saatlik pencerede alınamadı.", payload.ExternalOperationId), cancellationToken);
+            $"Fiyat-stok gönderiminin sonucu {pollDeadline.TotalHours:0} saatlik pencerede alınamadı.", payload.ExternalOperationId), cancellationToken);
         TrackRequest();
         var operation = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:poll"), payload.ExternalOperationId, cancellationToken);
         if (!operation.IsSuccess)
@@ -428,12 +428,12 @@ internal sealed partial class PriceStockService
             return readFailure.Kind == JobCompletionKind.Retry ? readFailure : await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Unknown, readFailure, cancellationToken);
         }
         TrackReceived();
-        if (operation.Value!.Status.Equals("IN_PROGRESS", StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(20),
+        if (operation.Value!.Status.Equals("IN_PROGRESS", StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok gönderiminin sonucu bekleniyor.", TimeSpan.FromSeconds(20),
             payload.ExternalOperationId);
         if (operation.Value.Status.Equals("REJECTED", StringComparison.OrdinalIgnoreCase)) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Rejected, JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED",
             "Pazar yeri fiyat-stok isteğini satır sonucu vermeden tamamen reddetti; fiyat ve stok değerlerini kontrol edin.", payload.ExternalOperationId), cancellationToken);
         if (!operation.Value.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase)) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Unknown,
-            JobExecutionResult.ManualReview("PRICE_INVENTORY_BATCH_STATUS_UNKNOWN", "Fiyat-stok batch servisi tanınmayan durum döndürdü.", payload.ExternalOperationId), cancellationToken);
+            JobExecutionResult.ManualReview("PRICE_INVENTORY_BATCH_STATUS_UNKNOWN", "Fiyat-stok servisi tanınmayan durum döndürdü.", payload.ExternalOperationId), cancellationToken);
         sync.PlatformCode = platformCode;
         sync.Operation = operation;
         return null;
@@ -705,7 +705,7 @@ internal sealed partial class PriceStockService
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
             : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
-            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmını reddetti.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
 }
