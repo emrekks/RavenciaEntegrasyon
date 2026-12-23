@@ -194,7 +194,13 @@ internal sealed partial class OrderReadService
                 var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-reconcile:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
                 if (!result.IsSuccess)
                 {
-                    if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
+                    if (result.Error?.Class == AdapterErrorClass.NotFound)
+                    {
+                        // The marketplace answered: an earlier "could not be checked" issue of the order is over.
+                        tally.Answered();
+                        await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
+                        continue;
+                    }
                     // A failed read is counted (the run's failed count shows the flow as a partial failure) and keeps its
                     // issue; the walk goes past it, so one order that keeps failing does not hold the rotation back.
                     TrackResultFailure(result.Error);

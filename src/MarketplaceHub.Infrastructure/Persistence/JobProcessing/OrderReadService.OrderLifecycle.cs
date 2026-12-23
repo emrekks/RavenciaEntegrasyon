@@ -161,6 +161,8 @@ internal sealed partial class OrderReadService
                 if (result.Error?.Class == AdapterErrorClass.NotFound)
                 {
                     tally.Answered();
+                    // The marketplace answered: an earlier "could not be refreshed" issue of the order is over.
+                    await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
                     // ISLEYICI-5: the owner sees an open order the marketplace no longer finds; its state is left as it
                     // is (a missing answer says nothing about the order). Hepsiburada keeps its own checks for this.
                     if (!isHepsiburada)
@@ -334,7 +336,12 @@ internal sealed partial class OrderReadService
                         await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
                         continue;
                     }
-                    if (result.Error?.Class == AdapterErrorClass.NotFound) { tally.Answered(); continue; }
+                    if (result.Error?.Class == AdapterErrorClass.NotFound)
+                    {
+                        tally.Answered();
+                        await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
+                        continue;
+                    }
                     if (result.Error?.Class == AdapterErrorClass.RateLimit) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error); }
                     TrackResultFailure(result.Error);
                     tally.Failed(result.Error);
