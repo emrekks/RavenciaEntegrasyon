@@ -490,7 +490,7 @@ _Son doğrulama: 9 Aralık 2026._
   adet stoktan düşülemedi. Paneldeki stok sayısını kontrol edin. Rezervasyon tutulmaz; stok sıfırın altına inmedi (bilgi
   amaçlı)." Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da o kalemin stoğunun
   **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, uyarıyı kapatır
-  (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `AdjustAsync`, `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
+  (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
   (canlı: 371 kayıt, hepsi çözülmüş; son 11 Kas 08:30Z.)
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade

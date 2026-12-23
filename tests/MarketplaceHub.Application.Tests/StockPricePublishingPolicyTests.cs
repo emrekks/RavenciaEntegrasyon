@@ -124,10 +124,10 @@ public sealed class StockPricePublishingPolicyTests
         Assert.Equal((5m, 6m), (restock.AvailableBefore, restock.AvailableAfter));
         var count = StockMovementWriter.SetOnHand(db, Item(5m, 0m), 2m, Source());
         Assert.Equal((5m, 2m), (count.AvailableBefore, count.AvailableAfter));
-        // A caller that counts the reserved units again first (a manual adjustment): one more on hand, three newly reserved.
+        // A caller that counts the reserved units again first: one more on hand, three newly reserved.
         var recounted = Item(5m, 0m);
         recounted.Reserved = 3m;
-        var adjusted = StockMovementWriter.Move(db, recounted, 1m, StockMovementRounding.OnHandAndLedger, Source());
+        var adjusted = StockMovementWriter.Move(db, recounted, 1m, StockMovementRounding.OnHand, Source());
         Assert.Equal((5m, 3m), (adjusted.AvailableBefore, adjusted.AvailableAfter));
         var released = StockMovementWriter.ReleaseReserved(Item(5m, 2m), 2m, "release");
         Assert.Equal((3m, 5m), (released.AvailableBefore, released.AvailableAfter));

@@ -20,8 +20,6 @@ internal enum StockMovementRounding
     None,
     // The new on-hand is rounded to 4 places (to even); the ledger keeps the delta as planned (order projection).
     OnHand,
-    // The new on-hand and the ledger delta are both rounded to 4 places (to even) (manual adjustment).
-    OnHandAndLedger,
 }
 
 // Where a ledger row comes from and the key that makes it unique ((TenantId, IdempotencyKey) is a unique index, so the
@@ -47,18 +45,13 @@ internal static class StockMovementWriter
     // and row versions move once.
     public static StockProjectionChange Move(AppDbContext db, InventoryItem item, decimal delta, StockMovementRounding rounding, StockLedgerSource source, string? dispatchSourceEventId = null)
     {
-        var onHand = NextOnHand(item.OnHand, delta, rounding);
-        var ledgerDelta = rounding == StockMovementRounding.OnHandAndLedger ? Round(delta) : delta;
-        return Apply(db, item, onHand, ledgerDelta, source, dispatchSourceEventId);
+        var onHand = rounding == StockMovementRounding.None ? item.OnHand + delta : Round(item.OnHand + delta);
+        return Apply(db, item, onHand, delta, source, dispatchSourceEventId);
     }
 
     // On-hand is set to target (already rounded by the caller); the ledger takes the difference.
     public static StockProjectionChange SetOnHand(AppDbContext db, InventoryItem item, decimal target, StockLedgerSource source, string? dispatchSourceEventId = null) =>
         Apply(db, item, target, target - item.OnHand, source, dispatchSourceEventId);
-
-    // The on-hand a move would leave, for a caller that refuses a negative result before writing.
-    public static decimal NextOnHand(decimal onHand, decimal delta, StockMovementRounding rounding) =>
-        rounding == StockMovementRounding.None ? onHand + delta : Round(onHand + delta);
 
     // Reserved units released (no on-hand change). The ledger row is the caller's (the release and its shortfall marker).
     public static StockProjectionChange ReleaseReserved(InventoryItem item, decimal quantity, string dispatchSourceEventId)
