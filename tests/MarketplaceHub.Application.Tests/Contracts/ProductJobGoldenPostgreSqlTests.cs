@@ -14,17 +14,25 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // exact body each marketplace receives is the composer's. For every marketplace: an accepted send read to its end, a
 // refused send, a batch that stays pending, and the same job run again after it was accepted; the update accepted and
 // refused; Pazarama's sale-status switch accepted and refused. Each records every call, every result and the tenant's rows.
+// A scenario's name is its ending, asserted beside the golden: the marketplace answers its lines under the key the panel reads them
+// by (Hepsiburada, n11 and Shopify the stock code, the others the barcode), so an accepted send is one that ends accepted.
 [Collection("postgres-integration")]
 public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
     private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
 
+    private static readonly string[] WriteMethods =
+        ["products.Create", "products.UpdateUnapproved", "products.UpdateApprovedContent", "products.UpdateApprovedVariants", "products.UpdateApprovedDelivery", "products.Archive"];
+
     private sealed class ProductRun(PostgreSqlTenantIsolationFixture fixture)
     {
         public readonly GoldenClock Clock = new(Start);
         public readonly Dictionary<Guid, string> Known = [];
         public readonly List<object> Runs = [];
+        private readonly List<string> calls = [];
+        // What Hepsiburada's create says while it waits, checked beside the golden (its texts are not in GoldenMessageTexts).
+        public readonly List<string> HepsiburadaWaits = [];
         public ModelComposerGoldenPostgreSqlTests.Seeded Seeded = null!;
         public PlatformConnection Connection = null!;
 
@@ -75,10 +83,20 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             await using (var db = fixture.CreateContext(new FrozenClock(Start)))
                 result = await new MarketplaceJobProcessor(db, port, port, port, port, port, port, port, port, null!, port, Configuration, Clock)
                     .ProcessAsync(Seeded.Tenant.Id, Connection.Id, job.JobType, job.PayloadJson, $"pjg-{label}", CancellationToken.None, job.Id);
-            Runs.Add(new { Run = label, job.JobType, Result = result, Calls = port.Calls.ToList() });
+            var recorded = result;
+            if (Connection.PlatformCode == "HEPSIBURADA" && result is { ErrorCode: "PRODUCT_BATCH_PENDING", ErrorSummary: { } waiting })
+            {
+                HepsiburadaWaits.Add(waiting);
+                recorded = result with { ErrorSummary = null };
+            }
+            Runs.Add(new { Run = label, job.JobType, Result = recorded, Calls = port.Calls.ToList() });
+            calls.AddRange(port.Calls);
             port.Calls.Clear();
             return result;
         }
+
+        // How many times a call was made over every run.
+        public int CallsOf(string method) => calls.Count(call => call.StartsWith($"{method} ", StringComparison.Ordinal));
 
         public async Task<IntegrationJob> JobAsync(Guid id)
         {
@@ -109,17 +127,28 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
-    private static GoldenMarketplace Port(string scenario, IReadOnlyList<string> barcodes)
+    private static bool KeyedBySku(string platform) => platform is "HEPSIBURADA" or "N11" or "SHOPIFY";
+
+    // The id each marketplace gives an accepted line: Shopify's variant gid, Hepsiburada's HB code.
+    private static string RemoteId(string platform, string key, int index) => platform switch
+    {
+        "SHOPIFY" => $"gid://shopify/ProductVariant/{9001 + index}",
+        "HEPSIBURADA" => $"HBCV0000GOLDEN{index}",
+        _ => $"remote-{key}"
+    };
+
+    private static GoldenMarketplace Port(string platform, string scenario, IReadOnlyList<string> keys)
     {
         var port = new GoldenMarketplace();
         var refused = GoldenMarketplace.Error(AdapterErrorClass.Validation, "REMOTE_VALIDATION", 400);
         var accepted = AdapterResult<RemoteOperationRef>.Success(new("product-op-1", "PRODUCT", Start.AddMinutes(1)));
         port.Answers["products.Create"] = _ => scenario == "refused" ? AdapterResult<RemoteOperationRef>.Failure(refused) : accepted;
-        foreach (var method in new[] { "products.UpdateUnapproved", "products.UpdateApprovedContent", "products.UpdateApprovedVariants", "products.UpdateApprovedDelivery", "products.Archive" })
+        foreach (var method in WriteMethods.Where(method => method != "products.Create"))
             port.Answers[method] = _ => scenario == "refused" ? AdapterResult<RemoteOperationRef>.Failure(refused) : accepted;
         port.Answers["products.GetOperation"] = _ => scenario == "pending"
             ? AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "IN_PROGRESS", []))
-            : AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "COMPLETED", [.. barcodes.Select(code => new RemoteOperationLine(code, true, $"remote-{code}", null, false))]));
+            : AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "COMPLETED",
+                [.. keys.Select((key, index) => new RemoteOperationLine(key, true, RemoteId(platform, key, index), null, false, platform == "HEPSIBURADA" ? "MATCHED" : null))]));
         port.Answers["products.GetPublicationStatus"] = args => AdapterResult<RemotePublicationStatus>.Success(new((string)args[0]!, "APPROVED", "remote-product-1", $"remote-{args[0]}", null, "{}"));
         return port;
     }
@@ -141,34 +170,27 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         var run = new ProductRun(fixture);
         await run.SeedAsync(platform);
         var card = run.Seeded.Cards[0];
-        await using (var db = fixture.CreateContext())
-        {
-            // Not on the marketplace yet: the card's listing rows are drafts.
-            var profileIds = await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).Select(x => x.Id).ToListAsync();
-            await db.ChannelListingVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id && profileIds.Contains(x.ProfileId)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
-        }
+        await MakeUnpublishedAsync(run);
         Guid jobId;
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
             var queued = await run.Catalog(db).EnqueuePublicationAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "golden-publish", "golden", CancellationToken.None);
-            if (!queued.Succeeded)
-            {
-                run.Runs.Add(new { Run = "enqueue", Refused = queued.Error!.Code });
-                await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_create-{scenario}.golden.json");
-                return;
-            }
+            Assert.True(queued.Succeeded, queued.Error?.Code);
             jobId = queued.Value;
         }
         run.Known[jobId] = "create-job";
-        var barcodes = (await ListingBarcodes(run, card.Id)).ToList();
-        var port = Port(scenario, barcodes);
+        var port = Port(platform, scenario, await ResultKeys(run, card.Id));
         var submitted = await run.JobAsync(jobId);
-        await run.RunUntilDoneAsync("create", jobId, port);
+        AssertEnding(scenario, await run.RunUntilDoneAsync("create", jobId, port));
         if (scenario == "repeat")
         {
             run.Clock.Advance(TimeSpan.FromMinutes(5));
-            await run.RunAsync("create-again", submitted, port);
+            var again = await run.RunAsync("create-again", submitted, port);
+            Assert.Equal((JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS"), (again.Kind, again.ErrorCode));
         }
+        Assert.Equal(1, run.CallsOf("products.Create"));
+        if (platform == "HEPSIBURADA" && scenario != "refused")
+            Assert.Equal(["Hepsiburada ürün import sonucu bekleniyor.", .. scenario == "pending" ? Enumerable.Repeat("Hepsiburada ürün import işlemi sürüyor.", 3) : []], run.HepsiburadaWaits);
         // The approval check the send queued, run once as the queue would.
         IntegrationJob? approval;
         await using (var db = fixture.CreateContext())
@@ -177,8 +199,11 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             run.Known[approval.Id] = "approval-job";
             run.Clock.Advance(TimeSpan.FromMinutes(5));
-            await run.RunAsync("approval", approval, port);
+            var approved = await run.RunAsync("approval", approval, port);
+            if (scenario == "accepted") Assert.Equal((JobCompletionKind.Succeeded, null), (approved.Kind, approved.ErrorCode));
         }
+        // Shopify has no approval step: its accepted product is live at once.
+        Assert.Equal(scenario is "accepted" or "repeat" && platform != "SHOPIFY", approval is not null);
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_create-{scenario}.golden.json");
     }
 
@@ -199,35 +224,22 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         var run = new ProductRun(fixture);
         await run.SeedAsync(platform);
         var card = run.Seeded.Cards[0];
-        await using (var db = fixture.CreateContext())
-        {
-            // The card is live on the marketplace: its publication was accepted earlier.
-            await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE"));
-            var variantIds = await db.ProductVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id).Select(x => x.Id).ToListAsync();
-            foreach (var variantId in variantIds)
-                db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = run.Seeded.Tenant.Id, ConnectionId = run.Connection.Id, VariantId = variantId, DesiredStatus = "ACTIVE", ActualStatus = "LIVE", Version = 1 });
-            await db.SaveChangesAsync();
-        }
+        await MakeLiveAsync(run);
         Guid jobId;
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
             var queued = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "golden-update", "golden", CancellationToken.None);
-            if (!queued.Succeeded)
-            {
-                run.Runs.Add(new { Run = "enqueue", Refused = queued.Error!.Code });
-                await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update-{scenario}.golden.json");
-                return;
-            }
+            Assert.True(queued.Succeeded, queued.Error?.Code);
             jobId = queued.Value!.JobId;
         }
         run.Known[jobId] = "update-job";
-        var port = Port(scenario, [.. await ListingBarcodes(run, card.Id)]);
-        await run.RunUntilDoneAsync("update", jobId, port, runs: 6);
+        var port = Port(platform, scenario, await ResultKeys(run, card.Id));
+        AssertEnding(scenario, await run.RunUntilDoneAsync("update", jobId, port, runs: 6));
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update-{scenario}.golden.json");
     }
 
     // The answers an accepted product update's poll reads, pinned before UpdateProduct is broken into stages: one line
-    // refused (keyed the way each marketplace answers: Hepsiburada and n11 by stock code, the others by barcode), the whole
+    // refused (keyed the way each marketplace answers: Hepsiburada, n11 and Shopify by stock code, the others by barcode), the whole
     // request rejected, a status the panel does not know, and a poll the marketplace refuses.
     public static TheoryData<string, string> UpdatePollScenarios() => new()
     {
@@ -244,18 +256,8 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
         var run = new ProductRun(fixture);
         await run.SeedAsync(platform);
         var card = run.Seeded.Cards[0];
-        List<string> keys;
-        await using (var db = fixture.CreateContext())
-        {
-            await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE"));
-            var variantIds = await db.ProductVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id).Select(x => x.Id).ToListAsync();
-            foreach (var variantId in variantIds)
-                db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = run.Seeded.Tenant.Id, ConnectionId = run.Connection.Id, VariantId = variantId, DesiredStatus = "ACTIVE", ActualStatus = "LIVE", Version = 1 });
-            await db.SaveChangesAsync();
-            keys = platform is "HEPSIBURADA" or "N11"
-                ? [.. (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ProductId == card.Id).Select(x => x.Sku).ToListAsync()).Order(StringComparer.Ordinal)]
-                : [.. await ListingBarcodes(run, card.Id)];
-        }
+        await MakeLiveAsync(run);
+        var keys = await ResultKeys(run, card.Id);
         Guid jobId;
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
@@ -264,16 +266,18 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             jobId = queued.Value!.JobId;
         }
         run.Known[jobId] = "update-job";
-        var port = Port("accepted", [.. await ListingBarcodes(run, card.Id)]);
+        var port = Port(platform, "accepted", keys);
         port.Answers["products.GetOperation"] = _ => scenario switch
         {
             "rejected" => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "REJECTED", [])),
             "status-unknown" => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "PAUSED", [])),
             "poll-refused" => AdapterResult<RemoteOperationStatus>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "REMOTE_VALIDATION", 400)),
             _ => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", "COMPLETED",
-                [.. keys.Select((key, index) => new RemoteOperationLine(key, index != 0, $"remote-{key}", index == 0 ? "REMOTE_LINE_REFUSED" : null, false))]))
+                [.. keys.Select((key, index) => new RemoteOperationLine(key, index != 0, RemoteId(platform, key, index), index == 0 ? "REMOTE_LINE_REFUSED" : null, false))]))
         };
-        await run.RunUntilDoneAsync("update", jobId, port, runs: 6);
+        var ended = await run.RunUntilDoneAsync("update", jobId, port, runs: 6);
+        // Whatever the answer is, it is read to an end that is no success.
+        Assert.True(ended.Kind is JobCompletionKind.Blocked or JobCompletionKind.ManualReview, $"{platform} {scenario}: {ended.Kind} {ended.ErrorCode}");
         await run.MatchesAsync($"ProductJobs/{platform.ToLowerInvariant()}-product_update_poll-{scenario}.golden.json");
     }
 
@@ -301,12 +305,98 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             jobId = queued.Value;
         }
         run.Known[jobId] = "archive-job";
-        var port = Port(scenario, barcodes);
+        var port = Port("PAZARAMA", scenario, barcodes);
         // Pazarama's approved list names a barcode without saying whether it is on sale (marketplace-docs/pazarama.md).
         port.Answers["products.ListCatalog"] = _ => AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new([new($"code:{barcodes[0]}", barcodes[0], "golden", "", null, null, null, null, [],
             [new(barcodes[0], barcodes[0], barcodes[0], null, new Dictionary<string, string>(), false, null, null, null, null, "TRY", "{}")], "{}")], null, false, 1, []));
         await run.RunUntilDoneAsync("archive", jobId, port);
         await run.MatchesAsync($"ProductJobs/pazarama-product_archive-{scenario}.golden.json");
+    }
+
+    // An answer that never came (a timeout) leaves the send in doubt: the job goes to review and the same job run again asks for
+    // a look instead of sending the product a second time, on every marketplace.
+    public static TheoryData<string, bool> EveryWrite()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var platform in Platforms) { data.Add(platform, false); data.Add(platform, true); }
+        return data;
+    }
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(EveryWrite))]
+    public async Task AProductWriteLeftInDoubtIsNeverSentAgain(string platform, bool update)
+    {
+        var run = new ProductRun(fixture);
+        await run.SeedAsync(platform);
+        var card = run.Seeded.Cards[0];
+        await (update ? MakeLiveAsync(run) : MakeUnpublishedAsync(run));
+        Guid jobId;
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            if (update)
+            {
+                var queued = await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "doubt", "golden", CancellationToken.None);
+                Assert.True(queued.Succeeded, queued.Error?.Code);
+                jobId = queued.Value!.JobId;
+            }
+            else
+            {
+                var queued = await run.Catalog(db).EnqueuePublicationAsync(run.Seeded.Tenant.Id, card.Id, run.Connection.Id, "doubt", "golden", CancellationToken.None);
+                Assert.True(queued.Succeeded, queued.Error?.Code);
+                jobId = queued.Value;
+            }
+        }
+        var port = Port(platform, "accepted", await ResultKeys(run, card.Id));
+        var writes = 0;
+        foreach (var method in WriteMethods)
+            port.Answers[method] = _ =>
+            {
+                writes++;
+                return AdapterResult<RemoteOperationRef>.Failure(GoldenMarketplace.Error(AdapterErrorClass.TransientNetwork, "NETWORK_TIMEOUT"));
+            };
+
+        // Pazarama's create first waits for its family's order, its update skips an empty phase.
+        var first = await run.RunUntilDoneAsync("doubt", jobId, port);
+        Assert.Equal((JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", 1), (first.Kind, first.ErrorCode, writes));
+        run.Clock.Advance(TimeSpan.FromMinutes(5));
+        var again = await run.RunAsync("doubt-again", await run.JobAsync(jobId), port);
+        Assert.Equal((JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", 1), (again.Kind, again.ErrorCode, writes));
+    }
+
+    // Not on the marketplace yet: the card's listing rows are drafts, and no variant is linked (the seed links Hepsiburada's and n11's).
+    private async Task MakeUnpublishedAsync(ProductRun run)
+    {
+        await using var db = fixture.CreateContext();
+        var profileIds = await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).Select(x => x.Id).ToListAsync();
+        await db.ChannelListingVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id && profileIds.Contains(x.ProfileId)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).ExecuteDeleteAsync();
+    }
+
+    // The card is live on the marketplace: its publication was accepted earlier.
+    private async Task MakeLiveAsync(ProductRun run)
+    {
+        await using var db = fixture.CreateContext();
+        await db.ChannelListingProfiles.Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE"));
+        var variantIds = await db.ProductVariants.Where(x => x.TenantId == run.Seeded.Tenant.Id).Select(x => x.Id).ToListAsync();
+        foreach (var variantId in variantIds)
+            db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = run.Seeded.Tenant.Id, ConnectionId = run.Connection.Id, VariantId = variantId, DesiredStatus = "ACTIVE", ActualStatus = "LIVE", Version = 1 });
+        await db.SaveChangesAsync();
+    }
+
+    private static void AssertEnding(string scenario, JobExecutionResult ended) =>
+        Assert.Equal(scenario switch
+        {
+            "refused" => (JobCompletionKind.Blocked, "REMOTE_VALIDATION"),
+            "pending" => (JobCompletionKind.Retry, "PRODUCT_BATCH_PENDING"),
+            _ => (JobCompletionKind.Succeeded, null)
+        }, (ended.Kind, ended.ErrorCode));
+
+    // The key a marketplace's answer names each of the card's variants by.
+    private async Task<IReadOnlyList<string>> ResultKeys(ProductRun run, Guid productId)
+    {
+        if (!KeyedBySku(run.Connection.PlatformCode)) return await ListingBarcodes(run, productId);
+        await using var db = fixture.CreateContext();
+        return [.. (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == run.Seeded.Tenant.Id && x.ProductId == productId).Select(x => x.Sku).ToListAsync()).Order(StringComparer.Ordinal)];
     }
 
     private async Task<IReadOnlyList<string>> ListingBarcodes(ProductRun run, Guid productId)
