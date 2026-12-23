@@ -758,8 +758,10 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
     {
         var own = await OwnConnectionAsync("TRENDYOL");
         var shopify = await OwnConnectionAsync("SHOPIFY");
-        var inactive = await OwnConnectionAsync("N11", "PASSIVE");
-        await OtherTenantAsync();
+        var n11 = await OwnConnectionAsync("N11");
+        var inactive = await OwnConnectionAsync("TRENDYOL", "PASSIVE");
+        var other = await OtherTenantAsync();
+        Task<List<Guid>> QueuedAsync() => WithDbAsync(db => db.IntegrationJobs.AsNoTracking().Where(job => job.JobType == MarketplaceJobTypes.QuestionSync || job.JobType == MarketplaceJobTypes.ForPlatform("N11", MarketplaceJobTypes.QuestionSync)).Where(job => job.ConnectionId != null).Select(job => job.ConnectionId!.Value).Distinct().ToListAsync());
         var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations, ownNetwork: true);
         using (client)
         using (signIn)
@@ -776,11 +778,23 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             var body = await queued.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal(["jobs", "queuedConnections", "skippedConnections"], body.EnumerateObject().Select(x => x.Name).ToArray());
             Assert.True(body.GetProperty("queuedConnections").GetInt32() >= 1);
-            Assert.Equal(body.GetProperty("jobs").GetArrayLength(), body.GetProperty("queuedConnections").GetInt32() + 0);
-            var jobConnections = await WithDbAsync(db => db.IntegrationJobs.AsNoTracking().Where(job => job.TenantId == fixture.TenantId && job.JobType == MarketplaceJobTypes.QuestionSync && job.ConnectionId != null).Select(job => job.ConnectionId!.Value).Distinct().ToListAsync());
-            Assert.Contains(own.Id, jobConnections);
-            Assert.DoesNotContain(shopify.Id, jobConnections);
-            Assert.DoesNotContain(inactive.Id, jobConnections);
+            Assert.Equal(body.GetProperty("jobs").GetArrayLength(), body.GetProperty("queuedConnections").GetInt32());
+            // A store the lookup should have left out would be refused by the queue and counted as skipped.
+            Assert.Equal(0, body.GetProperty("skippedConnections").GetInt32());
+            var named = await QueuedAsync();
+            Assert.Contains(own.Id, named);
+            Assert.DoesNotContain(n11.Id, named);
+
+            // Without a platform every active question store of the tenant is asked, and nothing else.
+            using var all = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/questions/sync", csrf, new { }));
+            Assert.Equal(HttpStatusCode.Accepted, all.StatusCode);
+            Assert.Equal(0, (await all.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("skippedConnections").GetInt32());
+            var everyStore = await QueuedAsync();
+            Assert.Contains(own.Id, everyStore);
+            Assert.Contains(n11.Id, everyStore);
+            Assert.DoesNotContain(shopify.Id, everyStore);
+            Assert.DoesNotContain(inactive.Id, everyStore);
+            Assert.DoesNotContain(other.Connection.Id, everyStore);
         }
     }
 
