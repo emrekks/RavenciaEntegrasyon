@@ -92,7 +92,8 @@ max_arg() {
 }
 
 # psql as the read-only database role (install-readonly-db-role.sh), the real boundary: a non-superuser with SELECT on the
-# application's tables except their secret columns, default_transaction_read_only=on and a 60 s statement_timeout; it can
+# application's tables except their secret columns, default_transaction_read_only=on, a 60 s statement_timeout and a 120 s
+# transaction_timeout (PostgreSQL 17+; the statement limit starts anew for every statement of a request); it can
 # not write a table, run COPY ... TO PROGRAM or read server files. psql itself runs as the container's "nobody", not as
 # the root that `docker exec` gives by default (the postgres service sets no user), so nothing it starts could read the
 # data directory or the files only root may read. That is no boundary against a shell: the socket trusts local logins, the
@@ -101,7 +102,7 @@ max_arg() {
 psql_ro() {
   local db
   db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
-  docker exec -u nobody -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000" \
+  docker exec -u nobody -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000 -c transaction_timeout=120000" \
     marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -P pager=off "$@"
 }
 # The structure of the SQL on stdin, one line per statement: string literals emptied, quoted identifiers kept as "_name_",

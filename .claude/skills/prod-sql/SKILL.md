@@ -36,7 +36,7 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" -x -c 'SELECT * FROM s
     `t.pg_sleep`), unless it is a catalog table or view (`pg_catalog.pg_class`). Functions of the application's schemas (`integration.take_rate_token`) are refused;
   - `/* */` comments (`--` is fine), `$` outside quotes (no dollar quoting), `U&` strings, an unclosed quote;
   - a request over 100 KiB.
-- Statements time out after 60 seconds.
+- A statement times out after 60 seconds, the whole request after 120.
 - The first error stops the run; check the column names with `--columns` instead of guessing.
 - Secret columns are not readable (password hashes, security stamps, TOTP secrets, recovery code digests, session and
   webhook token hashes, marketplace credentials, `iam.user_tokens."Value"`; `deploy/scripts/install-readonly-db-role.sh`).
