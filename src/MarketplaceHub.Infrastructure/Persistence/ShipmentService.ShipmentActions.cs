@@ -204,6 +204,9 @@ internal sealed partial class ShipmentService
             // in the user lane instead.
             if (error.Class == AdapterErrorClass.RateLimit)
                 return await QueueInsteadAsync<ShipmentView>(EnqueueShipmentActionAsync(tenantId, package.Id, package.Version, new ShipmentActionCommand(action, "{}"), normalizedKey, correlationId, cancellationToken));
+            // n11 took some of the package's lines: the order read shows them at once.
+            if (error.Code == Adapters.N11.N11PackageActionMapper.PartlyRejectedCode)
+                await QueueProjectionReadAsync(tenantId, package.ConnectionId, orderNumber, correlationId, cancellationToken);
             return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 

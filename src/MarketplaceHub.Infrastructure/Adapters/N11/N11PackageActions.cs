@@ -41,8 +41,12 @@ public sealed partial class N11HttpClient
         if (!result.IsSuccess) return AdapterResult<PackageActionResult>.Failure(result.Error!, result.RateLimit);
         using var document = result.Value!;
         var refused = N11PackageActionMapper.RefusedLines(document.RootElement);
+        // n11 judges each line on its own: the lines it accepted are moved on although others were refused.
+        var accepted = N11PackageActionMapper.AcceptedLines(document.RootElement);
         return refused is null
             ? AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "ACCEPTED", null), result.RateLimit)
+            : accepted is not null
+            ? Failure<PackageActionResult>(AdapterErrorClass.Validation, N11PackageActionMapper.PartlyRejectedCode, $"N11 işlemin yalnız bir kısmını kabul etti. Kabul edilen: {accepted}. Reddedilen: {refused}", HttpStatusCode.UnprocessableEntity)
             : Failure<PackageActionResult>(AdapterErrorClass.Validation, "N11_PACKAGE_ACTION_REJECTED", $"N11 işlemi reddetti: {refused}", HttpStatusCode.UnprocessableEntity);
     }
 }
@@ -200,6 +204,20 @@ public static class N11PackageActionMapper
         if (code is not null && code != "200")
             return Text(root, "message") ?? $"kod {code}";
         return null;
+    }
+
+    // The action was applied to some of the package's lines only (AcceptedLines): the order is read again at once.
+    internal const string PartlyRejectedCode = "N11_PACKAGE_ACTION_PARTLY_REJECTED";
+
+    // The lines n11 accepted in a per-line answer, or null when it accepted none (or did not answer per line).
+    public static string? AcceptedLines(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) return null;
+        var accepted = content.EnumerateArray()
+            .Where(line => string.Equals(Text(line, "status"), "SUCCESS", StringComparison.OrdinalIgnoreCase))
+            .Select(line => $"{Text(line, "lineId") ?? "?"} satırı")
+            .ToList();
+        return accepted.Count == 0 ? null : string.Join(", ", accepted);
     }
 
     private static string SplitGroups(IEnumerable<List<long>> groups) =>
