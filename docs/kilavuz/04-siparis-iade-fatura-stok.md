@@ -150,6 +150,21 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
   "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
   yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
+- **Kargoya Verildi Olarak İşaretle** / **İşareti Kaldır** (yalnız Sahip ve Yönetici; diğer rollerde görünmez, sunucu 403
+  `PERMISSION_DENIED` verir): kargoya verildiği pazaryerinden okunamayan yeniden gönderimi elle kapatır. **Pazaryerine hiçbir şey
+  gönderilmez**, stok ve fatura değişmez. Önce onay penceresi açılır. İşaretli satır **Kargoya Verildi (Elle)** yazar, Yeniden
+  Gönderim sayısından ve "Kargoya Verilmeyenler" süzgecinden çıkar, **Yeniden Gönderimler** sekmesinde kalır; işaret kaldırılınca
+  yeniden **Kargoya Verilmesi Bekleniyor** olur. Her ikisi denetim kaydı bırakır. İki tür satırda çıkar:
+  - **Değişim** etiketli satır: Trendyol ya da Hepsiburada'nın değişim talebi (iptal edilmemiş, pazaryeri değişim paketini bildirmiş
+    ya da değişim olarak kapanmış; 4.3). Pazaryeri kargoya verildiğini kendisi bildirdiyse (Trendyol'da takip linki;
+    Hepsiburada'da siparişin tek değişim talebinin kargoya verilmiş değişim satırı) düğme çıkmaz ve sunucu reddeder
+    (`EXCHANGE_RESEND_SHIP_MARK_NOT_ALLOWED`). Yalnız takip numarasının gelmesi kargoya verildi sayılmaz
+    (`ReturnDecisionService.ReplacementShipped.cs` › `MarkReplacementShippedAsync`, `ExchangeResendRules`;
+    denetim `RETURN_REPLACEMENT_MARKED_SHIPPED` / `RETURN_REPLACEMENT_SHIP_MARK_REMOVED`).
+  - **Elle Eklendi** etiketli satır: dişliden elle eklenen yeniden gönderim. Ekleme ve **Kaldır** da yalnız Sahip ve Yönetici'nindir; sipariş
+    numarası panelde bulunmalıdır, pazaryerine sorulmaz (`ManualResendService.cs` › `MarkShippedAsync`, `AddAsync`;
+    denetim `MANUAL_RESEND_MARKED_SHIPPED` / `MANUAL_RESEND_SHIP_MARK_REMOVED`).
+  Satır ikisine de giriyorsa önce değişimin işareti sunulur (`OrderReferenceRow.tsx` › `manualShipEntry`).
 - **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
 - **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da ayrıca "Fatura
   Durumunu Değiştir"); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
@@ -173,6 +188,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Completed | COMPLETED/REFUNDED, Shopify CLOSED | Tamamlandı |
 | AwaitingShipment | müşteri iadeyi henüz göndermemiş | Kargo Bekliyor (`status-labels.ts` › `AWAITING_SHIPMENT`) |
 | Unknown | tanınmayan her ham durum; Onayla/Reddet çıkmaz, sorun kaydı açılır | Bilinmiyor |
+| (görünüm) | Trendyol'un reddettiği, sahibin elle işaretlediği değişim talebi (aşağıda) | **Değişim Onaylandı** |
 | (görünüm) | Talebin satırlarından bir kısmı onaylanmış, bir kısmı reddedilmiş | **Kısmen Onaylandı** |
 
 **n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
@@ -186,7 +202,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 **İadeler sayfası** (`ReturnPages.tsx`):
 
 - Sekmeler: Tüm İadeler, Talep Oluşturulan, Kargoya Verilen, Aksiyon Bekleyen, Onaylanan, Reddedilen, Analiz, İhtilaflı,
-  Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı; Reddedilen = Rejected **ve
+  Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan).
 - Tabloda ürün resmi Siparişler tablosundakiyle aynı **76 × 114** boyuttadır (`rr-components.css` › `--rr-thumb-w`). **Kargo** sütunu
@@ -228,7 +244,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
    artırır (`RETURN_PASS`); **Karantina — Stoğa Ekleme**, **Hasarlı — Stoğa Ekleme**, **Teslim Alınmadı** yalnız kayıt
    tutar. Detaydaki "Stok otomatik artmaz…" uyarısı bu yol içindir.
 
-Koşullar: stok yalnız onaylanmış satıra eklenir; toplam iade adedini aşamaz; konum her zaman ana depo (`MAIN`), kayıt yoksa
+Koşullar: stok yalnız onaylanmış satıra (ve **Değişim Onaylandı** işaretli talebe) eklenir; toplam iade adedini aşamaz; konum her zaman ana depo (`MAIN`), kayıt yoksa
 `INVENTORY_MAPPING_REQUIRED` (`ReturnDecisionService.Disposition.cs` › `ApplyDispositionAsync`). Stoğa eklenen adet pazaryerine yalnız otomatik stok
 yazması açıksa gider.
 
@@ -237,6 +253,21 @@ yazması açıksa gider.
 - **Açık talep onaylanana kadar iade sayılmaz** (`OrderLineReturnPolicy.cs` › `OrderLineReturnPolicy`). **Hepsiburada'da değişim iade sayılmaz**; değişim talebi yalnız para iadesiyle
   (`REFUNDED`) kapanırsa iade sayılır. Trendyol'da kabul edilen değişim talebi para iadesi olabileceği için iade sayılır
   (`ReturnModels.cs` › `ReturnCustomerRequestPolicy.CountsAsReturn`).
+- **Trendyol değişim talebi panelden onaylanmaz**: değişim Trendyol satıcı panelinde "Değişim Yap" ile yapılır; panelde onay yerine pasif
+  **Değişim Trendyol Panelinde** durur, sunucu da onayı reddeder (`TRENDYOL_EXCHANGE_APPROVE_IN_SELLER_PANEL`). Ret gönderilebilir
+  (`ReturnModels.cs` › `ReturnCustomerRequestPolicy.ApprovalBlocked`).
+- **Değişim Onaylandı Olarak İşaretle** (İadeler › satırın İşlemler menüsü; yalnız Sahip ve Yönetici, diğer rollerde görünmez, sunucu 403
+  `PERMISSION_DENIED` verir): Trendyol, satıcı panelinde yapılan değişimi "Reddedildi" bildirir ve değişim olduğunu söylemez; bu işaret
+  onu panelde düzeltir. **Trendyol'a hiçbir şey gönderilmez.**
+  - Yalnız Trendyol'un **Reddedildi** bildirdiği, nasıl kapandığı bilinmeyen değişim talebinde çıkar; başka talep reddedilir
+    (`RETURN_EXCHANGE_MARK_NOT_ALLOWED`; `ReturnModels.cs` › `ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed`).
+  - Talebin iç durumu Reddedildi kalır; ekranda **Değişim Onaylandı** yazar ve Reddedilen'den Onaylanan sekmesine geçer. İade sayılmaz.
+    İade detayında stok kabulü açılır, sipariş **Yeniden Gönderimler**'e **Değişim** etiketiyle girer (4.2).
+  - **İşareti Kaldır** talebi Trendyol'un bildirdiği hâle döndürür. Trendyol talebi sonradan reddedilmiş göstermezse okuma işareti kendisi
+    kaldırır ve `RETURN_EXCHANGE_MARK_LAPSED` sorununu açar (`ReturnIngestionService.ReturnIngestion.cs` › `ApplyReadToStoredClaimAsync`).
+    Trendyol değişim paketini bildirmemişse iki yolda da elle konmuş **Kargoya Verildi** işareti birlikte kalkar.
+  - Denetim kaydı: `RETURN_EXCHANGE_MARKED_APPROVED` / `RETURN_EXCHANGE_MARK_REMOVED`
+    (`ReturnDecisionService.ExchangeMark.cs` › `MarkExchangeApprovedAsync`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog`).
 - **Hepsiburada'da "Para İadesi / Değişim" kararı gerekir**: müşteri para iadesi istemişse seçim sunulmaz, "Müşteri İsteği: Para İadesi"
   yazar ve talep para iadesi olarak onaylanır; değişim ya da bilinmeyen istekte seçim kalır, müşterinin isteği talepten okunup ön seçilir; bilinmiyorsa
   "Müşteri isteği bilinmiyor; göndermeden önce seçin." (`ReturnFinalizedWithChoice.tsx` › `ReturnFinalizedWithChoice`).
