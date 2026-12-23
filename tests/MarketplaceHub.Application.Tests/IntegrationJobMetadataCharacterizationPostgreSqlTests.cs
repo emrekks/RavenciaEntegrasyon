@@ -28,7 +28,6 @@ public sealed class IntegrationJobMetadataCharacterizationPostgreSqlTests(Postgr
         ("invoices", "delivery", "manual", ["MANUAL_ORDER_INVOICE_DELIVERY"]),
         ("connections", "sync", "scheduled", ["TRENDYOL_CONNECTION_TEST", "SHOPIFY_CONNECTION_TEST", "HEPSIBURADA_CONNECTION_TEST", "EFATURAM_CONNECTION_TEST", "TRENDYOL_CAPABILITY_PROBE", "EFATURAM_STAGE_CAPABILITY_PROBE",
             "TRENDYOL_REFERENCE_SYNC", "HEPSIBURADA_REFERENCE_SYNC", "N11_REFERENCE_SYNC", "PAZARAMA_REFERENCE_SYNC", "PTTAVM_REFERENCE_SYNC"]),
-        ("products", "import", "manual", ["IMPORT_PREVIEW", "IMPORT_APPLY"]),
         ("products", "verify", "scheduled", ["LISTING_VERIFY", "LISTING_LOOKUP"]),
         ("connections", "reset", "manual", ["CONNECTION_FULL_RESET"]),
         ("products", "compare", "manual", ["MARKETPLACE_COMPARISON"]),

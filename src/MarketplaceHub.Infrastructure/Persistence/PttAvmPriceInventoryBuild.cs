@@ -214,14 +214,17 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         if (pricedProduct.Stops) return BuildStep.Stop(pricedProduct.Answer);
         var (priced, productRefused, refusedSkus) = (pricedProduct.Value.Priced, pricedProduct.Value.ProductRefused, pricedProduct.Value.RefusedSkus);
         // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
+        // The refused variant's own entry holds the issue; the siblings point at it.
         if (productRefused && resend is not null)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
+        {
+            var refusedVariant = group.First(row => row.Variant.Sku == refusedSkus[0]).Variant.Id;
+            foreach (var entry in priced)
+                invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus), refusedVariant));
+        }
         if (productRefused || !priced.Any(x => x.Changed)) return BuildStep.Skip;
         // The retry pass holds no PTT AVM price (owner, 3 Dec 2026): PTT AVM takes no stock without its price and leaving
         // a product out would leave its stock unsent too (oversell risk), so its products go whole with their price.
         var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
-        if (resend is not null && productCode is null && priced.Count > 1)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
         var only = priced.Count == 1 ? priced[0] : default;
         // A product without variants: PTT AVM keeps it by the variant's own code. An old option-id link
         // ("FK4530/7101") names no product; it waits for the next product mapping.
@@ -233,8 +236,17 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             lines.Add(only.Line with { ExternalVariantId = barcode });
             return BuildStep.Continue;
         }
-        // A product with variants is sent by its PTT AVM barcode only; before the mapping recorded it, it waits.
-        if (productCode is null || !sentBarcodes.Add(productCode)) return BuildStep.Skip;
+        // A product with variants is sent by its PTT AVM barcode only; without one its change waits (nothing is settled) and is
+        // never a silent success: one issue per product, on its first variant, closed by the send that carries it. A resend
+        // answers every variant it selected.
+        if (productCode is null)
+        {
+            var holder = priced[0].Line.VariantId;
+            foreach (var entry in resend is null ? priced.Take(1) : priced)
+                invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, PriceStockOfferIssueCodes.PttAvmProductCodeMissing, StockResendPolicy.PttAvmProductCodeMissingMessage, holder));
+            return BuildStep.Skip;
+        }
+        if (!sentBarcodes.Add(productCode)) return BuildStep.Skip;
         return PttAvmFamilyItem(context, group, priced, productCode);
     }
 

@@ -134,7 +134,8 @@ public sealed class PanelFactoryResetInventoryTests
     public void EveryStoredFileReference_IsKnown()
     {
         var model = Model();
-        var references = model.GetEntityTypes().Where(x => TableOf(x) is not null)
+        // catalog.import_sessions is unused and empty until the next release drops it (UnusedTablesTests).
+        var references = model.GetEntityTypes().Where(x => TableOf(x) is not null and not "catalog.import_sessions")
             .SelectMany(x => x.GetProperties().Where(p => p.Name.EndsWith("AssetId", StringComparison.Ordinal)).Select(p => (TableOf(x)!, p.GetColumnName())))
             .Distinct().Order().ToList();
         Assert.Equal(references, PanelFactoryResetService.FileReferences.Select(x => (x.Table, x.Column)).Order().ToList());

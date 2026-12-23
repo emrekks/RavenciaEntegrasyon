@@ -8,8 +8,8 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 // lanes are disjoint, so LaneFor never depends on their order). In the order LaneFor tests them:
 //   kullanici       a single action a user waits for: priority UserAction (-3) or lower, any type but the price writes, the
 //                   automatic read-backs (to yazma) and the resets (to toplu): UserPriorityWriteJobTypes, UserPriorityBulkJobTypes
-//   toplu           work started in bulk: priority BulkUserAction (-2: a bulk invoice run and its follow-ups) and the file
-//                   imports (IMPORT_PREVIEW, IMPORT_APPLY, which run for minutes), so a single action never queues behind them
+//   toplu           work started in bulk: priority BulkUserAction (-2: a bulk invoice run and its follow-ups), so a
+//                   single action never queues behind it
 //   ilk-cekim       a new store's first import: priority InitialDataSync (-1)
 //   webhook         webhook deliveries (priority 0 and above): short jobs only, nothing long can take their slot
 //   yazma           writes to a marketplace or the invoice provider (JobTypeRegistry.WritingJobTypes, priority 0 and above:
@@ -64,8 +64,6 @@ public static class DispatcherLanes
 
     public static readonly IReadOnlyList<string> WriteJobTypes = JobTypeRegistry.WritingJobTypes;
 
-    public static readonly IReadOnlyList<string> ImportJobTypes = ["IMPORT_PREVIEW", "IMPORT_APPLY"];
-
     // Only the new-order reads (no recovery read): the ones a status scan or a reconciliation of the store defers to.
     public static readonly IReadOnlyList<string> NewOrderReadJobTypes =
     [
@@ -91,7 +89,7 @@ public static class DispatcherLanes
 
     // The types the typed lanes take at priority 0 and above: never acil or arka-plan, whatever their priority.
     public static readonly IReadOnlyList<string> TypedLaneJobTypes =
-        [.. ImportJobTypes, .. WebhookJobTypes, .. WriteJobTypes, .. OrderReadJobTypes, .. StatusScanJobTypes, .. ReturnReadJobTypes, .. CatalogJobTypes];
+        [.. WebhookJobTypes, .. WriteJobTypes, .. OrderReadJobTypes, .. StatusScanJobTypes, .. ReturnReadJobTypes, .. CatalogJobTypes];
 
     // In display order, the order a free shared slot beyond every share is offered in when two lanes are equally far beyond
     // their own slots (DispatcherCore).
@@ -102,7 +100,7 @@ public static class DispatcherLanes
         [
             new(User, settings.SlotsOf(User), JobPriorityPolicy.UserAction, null, [], [.. UserPriorityWriteJobTypes, .. UserPriorityBulkJobTypes]),
             new(Webhooks, settings.SlotsOf(Webhooks), null, 0, WebhookJobTypes, []),
-            new(Writes, settings.SlotsOf(Writes), null, 0, WriteJobTypes, ImportJobTypes),
+            new(Writes, settings.SlotsOf(Writes), null, 0, WriteJobTypes, []),
             new(Urgent, settings.SlotsOf(Urgent), hotPriorityCeiling, 0, [], TypedLaneJobTypes),
             new(OrderReads, settings.SlotsOf(OrderReads), null, 0, OrderReadJobTypes, []),
             new(StatusScans, settings.SlotsOf(StatusScans), null, 0, StatusScanJobTypes, []),
@@ -121,15 +119,13 @@ public static class DispatcherLanes
     // The lanes of bulk work: beyond their share they get a shared slot only after every other lane with work.
     public static bool IsBulk(string lane) => lane is Bulk or Catalog or Background or InitialSync;
 
-    // The one lane that leases a job of this type and priority (the lanes are disjoint). The file imports of priority 0 and
-    // above go to toplu; the lane definition above lists that as two filters (All: toplu takes -2; ImportLane below).
+    // The one lane that leases a job of this type and priority (the lanes are disjoint).
     public static string LaneFor(string jobType, int priority, int hotPriorityCeiling = WorkerLanes.DefaultHotPriorityCeiling)
     {
         if (priority <= JobPriorityPolicy.UserAction)
             return UserPriorityWriteJobTypes.Contains(jobType) ? Writes : UserPriorityBulkJobTypes.Contains(jobType) ? Bulk : User;
         if (priority == JobPriorityPolicy.BulkUserAction) return Bulk;
         if (priority < 0) return InitialSync;
-        if (ImportJobTypes.Contains(jobType)) return Bulk;
         if (WebhookJobTypes.Contains(jobType)) return Webhooks;
         if (WriteJobTypes.Contains(jobType)) return Writes;
         if (OrderReadJobTypes.Contains(jobType)) return OrderReads;
@@ -140,11 +136,11 @@ public static class DispatcherLanes
     }
 
     // The filters a lane's lease passes. The lease query takes one priority range, so a lane taking jobs of two ranges leases
-    // them with more filters: toplu (bulk user work at -2, file imports at 0 and above, the resets at -3), yazma (writes at 0
+    // them with more filters: toplu (bulk user work at -2, the resets at -3), yazma (writes at 0
     // and above, the -3 price writes and read-backs).
     public static IReadOnlyList<WorkerLane> LeaseFilters(WorkerLane lane) => lane.Name switch
     {
-        Bulk => [lane, new WorkerLane(Bulk, lane.DefaultSlots, null, 0, ImportJobTypes, []), new WorkerLane(Bulk, lane.DefaultSlots, JobPriorityPolicy.UserAction, null, UserPriorityBulkJobTypes, [])],
+        Bulk => [lane, new WorkerLane(Bulk, lane.DefaultSlots, JobPriorityPolicy.UserAction, null, UserPriorityBulkJobTypes, [])],
         Writes => [lane, new WorkerLane(Writes, lane.DefaultSlots, JobPriorityPolicy.UserAction, null, UserPriorityWriteJobTypes, [])],
         _ => [lane]
     };

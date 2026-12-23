@@ -125,7 +125,7 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
     // B14B review: deleting cards or variants for good is the owner's and administrators' (I01). Every other role that edits
     // the catalogue may delete a plain draft only: a draft card (ProductDraftPolicy) with no marketplace product or variant
     // link, no channel offer, no stock movement and no order line. A card imported FROM a marketplace with a required field
-    // missing is a draft and yet listed, stocked and selling there (ImportJobProcessor): not a plain draft. For a card the
+    // missing is a draft and yet listed, stocked and selling there: not a plain draft. For a card the
     // whole card counts; for variants deleted by a product save, the card's own links and those variants. Null: deletable.
     // Decided again under the delete's own lock (DeleteProductsAsync, the save's purge transaction), so a card put on sale
     // or linked meanwhile is not deleted on an earlier answer.
@@ -314,21 +314,6 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             WHERE "TenantId"={{tenantId}}
               AND "VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId" WHERE v."TenantId"={{tenantId}});
 
-            DELETE FROM catalog.import_decisions
-            WHERE "TenantId"={{tenantId}}
-              AND "CandidateId" IN (
-                  SELECT c."Id" FROM catalog.import_match_candidates c
-                  WHERE c."TenantId"={{tenantId}}
-                    AND (c."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                      OR c."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId")));
-            DELETE FROM catalog.import_match_candidates c
-            WHERE c."TenantId"={{tenantId}}
-              AND (c."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                OR c."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId"));
-            DELETE FROM catalog.field_provenance f
-            WHERE f."TenantId"={{tenantId}}
-              AND (f."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                OR f."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId"));
             DELETE FROM catalog.external_identifier_aliases a
             WHERE a."TenantId"={{tenantId}}
               AND ((a."EntityType"='PRODUCT' AND a."LocalId" IN (SELECT "Id" FROM purge_product_ids))

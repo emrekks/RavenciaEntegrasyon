@@ -448,28 +448,6 @@ public interface ICatalogService
     Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
 }
 
-public sealed record ImportSessionView(Guid Id, string SourceType, string Status, Guid? SourceAssetId, int TotalRows, int ValidRows, int ErrorRows, int ReviewRows, DateTimeOffset UpdatedAt, long Version);
-public sealed record ImportCandidateView(Guid Id, Guid StagingRecordId, Guid? ProductId, Guid? VariantId, string MatchRule, string Status, string SafeSummary, long Version);
-public sealed record CreateImportCommand(string SourceType, Guid? ConnectionId);
-public sealed record ColumnMappingEntry(string SourceColumn, string TargetField, int SortOrder);
-public sealed record UpdateColumnMappingCommand(string ProfileName, string? VariantGroupKey, IReadOnlyList<ColumnMappingEntry> Mappings);
-public sealed record ImportDecisionCommand(string Decision, Guid? ProductId, Guid? VariantId);
-public sealed record ImportUpload(string FileName, string ContentType, Stream Content, long Length);
-
-public interface IImportService
-{
-    Task<PageResult<ImportSessionView>> ListAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> CreateAsync(Guid tenantId, CreateImportCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> AttachSourceAsync(Guid tenantId, Guid sessionId, ImportUpload upload, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> ConfigureColumnsAsync(Guid tenantId, Guid sessionId, long expectedVersion, UpdateColumnMappingCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<Guid>> EnqueuePreviewAsync(Guid tenantId, Guid sessionId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> GetAsync(Guid tenantId, Guid sessionId, CancellationToken cancellationToken);
-    Task<PageResult<ImportCandidateView>> CandidatesAsync(Guid tenantId, Guid sessionId, int limit, string? after, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportCandidateView>> DecideAsync(Guid tenantId, Guid userId, Guid sessionId, Guid candidateId, long expectedVersion, ImportDecisionCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<Guid>> EnqueueApplyAsync(Guid tenantId, Guid sessionId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<string>> BuildErrorsCsvAsync(Guid tenantId, Guid sessionId, CancellationToken cancellationToken);
-}
-
 public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, string LocationCode, decimal OnHand, decimal Reserved, decimal Available,
     long ProjectionVersion, DateTimeOffset? ReconciledAt, long Version, decimal? ObservedRemoteQuantity = null,
     DateTimeOffset? ObservedRemoteAt = null);
@@ -537,11 +515,6 @@ public interface IInventoryService
     Task<PanelPriceFillPreview> PanelPriceFillPreviewAsync(Guid tenantId, CancellationToken cancellationToken);
     Task<PriceImportPreview> PriceImportPreviewAsync(Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken);
     Task<ServiceResult<PanelPriceFillApplied>> ApplyPanelPriceFillAsync(Guid tenantId, Guid userId, PanelPriceFillCommand command, string correlationId, CancellationToken cancellationToken);
-}
-
-public interface IImportJobProcessor
-{
-    Task<bool> ProcessAsync(Guid tenantId, Guid sessionId, string operation, CancellationToken cancellationToken);
 }
 
 public sealed record ReferenceItemView(string ExternalId, string? ParentExternalId, string Name, string Path, int Depth, bool IsLeaf, bool IsActive, bool? IsRequired, bool? AllowsCustomValue, bool? AllowsMultipleValues);

@@ -2,7 +2,8 @@
 # Read-only SQL on the live database. The server's ravencia-ro command wraps the statements in
 # BEGIN READ ONLY ... ROLLBACK on a session opened with default_transaction_read_only=on, and refuses
 # anything but SELECT / WITH / VALUES / TABLE / EXPLAIN / SHOW, so nothing can be written even by mistake.
-# Usage: run.sh --columns schema.table | run.sh -c "SQL" | run.sh file.sql
+# Usage: run.sh [-x] --columns schema.table | run.sh -c "SQL" | run.sh file.sql
+# -x prints expanded rows (one column per line). The text may hold no backslash (no psql command) and no backquote.
 set -u
 host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
@@ -16,6 +17,9 @@ if [ -n "${RAVENCIA_SSH_KEY:-}" ] || [[ "$host" == ravencia-ro@* ]]; then
 elif [ -x /c/Windows/System32/OpenSSH/ssh.exe ]; then sshx=(/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes "${alive[@]}")
 else sshx=(ssh -o BatchMode=yes "${alive[@]}"); fi
 
+request="sql"
+if [ "${1:-}" = "-x" ]; then request="sql -x"; shift; fi
+
 case "${1:-}" in
   --columns)
     table="${2:?schema.table}"
@@ -23,8 +27,8 @@ case "${1:-}" in
     sql="SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = '${schema//\'/}' AND table_name = '${name//\'/}' ORDER BY ordinal_position;"
     ;;
   -c) sql="${2:?SQL}" ;;
-  "") echo "usage: run.sh --columns schema.table | -c \"SQL\" | file.sql" >&2; exit 2 ;;
+  "") echo "usage: run.sh [-x] --columns schema.table | -c \"SQL\" | file.sql" >&2; exit 2 ;;
   *) sql="$(cat "$1")" || exit 2 ;;
 esac
 
-printf '%s\n' "$sql" | "${sshx[@]}" "$host" 'ravencia-ro sql'
+printf '%s\n' "$sql" | "${sshx[@]}" "$host" "ravencia-ro $request"

@@ -424,13 +424,6 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             UPDATE sales.order_lines SET "VariantId"=NULL
             WHERE "TenantId"={{tenantId}} AND "VariantId" IN (SELECT "Id" FROM purge_variant_ids);
 
-            DELETE FROM catalog.import_decisions
-            WHERE "TenantId"={{tenantId}}
-              AND "CandidateId" IN (SELECT c."Id" FROM catalog.import_match_candidates c WHERE c."TenantId"={{tenantId}} AND c."VariantId" IN (SELECT "Id" FROM purge_variant_ids));
-            DELETE FROM catalog.import_match_candidates c
-            WHERE c."TenantId"={{tenantId}} AND c."VariantId" IN (SELECT "Id" FROM purge_variant_ids);
-            DELETE FROM catalog.field_provenance f
-            WHERE f."TenantId"={{tenantId}} AND f."VariantId" IN (SELECT "Id" FROM purge_variant_ids);
             DELETE FROM catalog.external_identifier_aliases a
             WHERE a."TenantId"={{tenantId}} AND a."EntityType"='VARIANT' AND a."LocalId" IN (SELECT "Id" FROM purge_variant_ids);
 
