@@ -149,10 +149,22 @@ if [[ "$(git rev-parse HEAD)" != "$revision" ]]; then
   git merge --ff-only "$revision"
 fi
 
+# The Actions log is public, the log file on this server is not: what PostgreSQL and Npgsql quote from a row (the migration
+# rehearsal restores live data; a failing row is named in DETAIL, CONTEXT, STATEMENT and in quotes after some errors) is
+# masked in the copy that is streamed. The full text stays in $log_file.
+mask_row_data() {
+  sed -u -E \
+    -e 's/(DETAIL|CONTEXT|STATEMENT|QUERY): .*/\1: [masked; see the log file on the server]/' \
+    -e 's/^([[:space:]]*(Detail|Where|InternalQuery|Internal Query)): .*/\1: [masked; see the log file on the server]/' \
+    -e 's/((ERROR|FATAL|[0-9A-Z]{5}): +[^"]*: )".*/\1"[masked]"/' \
+    -e 's/((ERROR|FATAL|[0-9A-Z]{5}): +value )"[^"]*"/\1"[masked]"/'
+}
+
 log_file="$log_dir/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}.log"
 DEPLOY_REVISION="$revision" bash deploy/scripts/fast-deploy.sh >"$log_file" 2>&1 &
 deploy_pid=$!
-tail --lines=+1 --follow=name --retry --pid="$deploy_pid" -- "$log_file" &
+tail --lines=+1 --follow=name --retry --pid="$deploy_pid" -- "$log_file" | mask_row_data &
+# The filter's pid: it ends after tail has ended and everything was passed on.
 tail_pid=$!
 
 status=0
