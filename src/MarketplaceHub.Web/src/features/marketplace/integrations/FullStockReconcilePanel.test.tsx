@@ -246,8 +246,8 @@ describe('full stock flow row state', () => {
   it('lists an hourly round stopped by the difference cap (K7) as waiting for approval, another stop as an issue only', () => {
     const nightly = (awaitingApproval: boolean) => ({ breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde', awaitingApproval })
     const capped = fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', nightly: nightly(true) } } as never, now)
-    expect(capped.label).toBe('Onay Bekliyor')
-    expect(owner(capped)).toMatchObject({ issue: true, waiting: false, ownerWaits: true })
+    expect(capped.label).toBe('Tur Durduruldu')
+    expect(owner(capped)).toMatchObject({ issue: true, waiting: false, ownerWaits: false, glyph: { state: 'partial', label: 'Dikkat gerekiyor' } })
     expect(owner(fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', nightly: nightly(false) } } as never, now))).toMatchObject({ issue: true, ownerWaits: false, glyph: { state: 'partial', label: 'Dikkat gerekiyor' } })
   })
   it('lists a paused run as waiting for Devam Et or Çalışmayı Bitir', () => {

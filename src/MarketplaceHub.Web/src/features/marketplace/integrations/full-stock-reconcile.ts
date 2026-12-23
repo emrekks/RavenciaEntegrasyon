@@ -134,15 +134,16 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Devam Et ya da Çalışmayı Bitir ile karar verin.', detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
-  // An hourly cycle a breaker stopped (K7) sent nothing: the cap waits for the owner, any other stop says why.
+  // An hourly cycle a breaker stopped (K7) sent nothing and the next cycle measures again. Over the difference cap too
+  // (nightly.awaitingApproval): the panel has nothing to approve there, so it is a stopped cycle like any other, not a wait.
   if (run?.nightly?.breaker)
     return {
       ...base,
-      label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu',
+      label: 'Tur Durduruldu',
       glyph: 'partial',
       issue: true,
-      ownerWaits: run.nightly.awaitingApproval === true,
-      detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ')
+      // The server's note may be whole sentences: the reason then follows as its own sentence, not after a colon.
+      detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(/[.!?]$/.test(run.nightly.breakerLabel ?? '') ? ' ' : ': ')
     }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
@@ -188,7 +189,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
 
 export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'> & { nightly?: FullStockNightly | null }): string {
   const how = run.trigger === 'SCHEDULED' ? 'Zamanlanmış' : 'Elle başlatılan'
-  if (run.status === 'COMPLETED' && run.nightly?.breaker) return run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'
+  if (run.status === 'COMPLETED' && run.nightly?.breaker) return 'Tur Durduruldu'
   switch (run.status) {
     case 'RUNNING': return `${how} kontrol sürüyor`
     case 'PAUSED': return 'Duraklatıldı; Devam Et ile sürer'
@@ -385,7 +386,7 @@ export function lastCycleLine(item: FullStockOverview): string {
   const at = stamp(run.completedAt ?? run.createdAt)
   if (run.status === 'RUNNING') return `${at}, ${phaseText(run) || 'Sürüyor'}`
   const nightly = run.nightly
-  if (nightly?.breaker) return `${at}, ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
+  if (nightly?.breaker) return `${at}, Tur Durduruldu${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
   if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at}, ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
   if (nightly && nightly.listingsRead != null) {
     const sent = run.mode === 'SHADOW' && nightly.cycle === 'HOURLY' ? `${maybe(nightly.wouldSend)} gönderilirdi` : `${count(run.sent)} gönderildi`
