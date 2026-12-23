@@ -38,8 +38,11 @@ case "$1" in
   logs) cat "$STUB_DIR/log.${*: -1}" 2>/dev/null || { echo "Error: No such container: ${*: -1}"; } ;;
   inspect) shift; shift; shift; printf 'img:%s\n' "$@" ;;
   exec)
-    # printenv POSTGRES_DB answers the database name; psql keeps what it was handed on stdin.
-    if [[ "$*" == *printenv* ]]; then echo marketplacehub; else cat > "$STUB_DIR/psql-in"; fi ;;
+    # printenv POSTGRES_DB answers the database name; psql keeps the SQL it was handed, in -c or on stdin.
+    if [[ "$*" == *printenv* ]]; then echo marketplacehub; else
+      while (( $# > 0 )) && [[ "$1" != -c ]]; do shift; done
+      if (( $# > 0 )); then printf '%s\n' "$2"; else cat; fi > "$STUB_DIR/psql-in"
+    fi ;;
   *) echo "unexpected docker $*" >&2; exit 1 ;;
 esac
 EOF
@@ -162,7 +165,7 @@ assert_eq "2" "$status" "an unknown request is refused"
 # than the pipe (64 KiB) grep left at its first match, printf died writing the rest, the pipeline counted as "no match"
 # and the statement went on to psql.
 echo "-- sql: the statement checks"
-sql_request() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(run sql 2>&1)" || status=$?; }
+sql_request() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(run sql "$@" 2>&1)" || status=$?; }
 # Lines of blanks: grep reads line by line, so only a match followed by further lines lets it leave early.
 padding() { head -c "$(( $1 * 1024 ))" /dev/zero | tr '\0' ' ' | fold -w 63; }
 sql_request <<<"SELECT 1;"
@@ -177,7 +180,7 @@ sql_request <<<"SELECT pg_terminate_backend(1);"
 assert_eq "2" "$status" "a function with side effects is refused"
 assert_contains "$out" "server functions with side effects are not allowed" "with the reason"
 assert_no_dir "$STUB_DIR/psql-in" "and never reaches psql"
-for kib in 60 66 100 300 1000; do
+for kib in 60 66 90; do
   for round in 1 2 3; do
     sql_request < <(printf 'SELECT pg_terminate_backend(1)\n'; padding "$kib"; printf ';\n')
     if [[ "$status" == 2 && "$out" == *"server functions with side effects are not allowed"* && ! -e "$STUB_DIR/psql-in" ]]; then
@@ -190,8 +193,131 @@ for kib in 60 66 100 300 1000; do
   assert_eq "2" "$status" "and at the end of a $kib KiB request"
   assert_no_dir "$STUB_DIR/psql-in" "which never reaches psql"
 done
-sql_request < <(printf 'SELECT 1\n'; padding 1000; printf ';\n')
-assert_eq "0" "$status" "a harmless 1000 KiB request is still accepted (${out:0:200})"
+sql_request < <(printf 'SELECT 1\n'; padding 90; printf ';\n')
+assert_eq "0" "$status" "a harmless 90 KiB request is still accepted (${out:0:200})"
 assert_contains "$(head -c 40 "$STUB_DIR/psql-in")" "BEGIN READ ONLY;" "and still runs read-only"
+
+# Every way out of the checks: refused with its reason, and psql is never started. A stub stands for psql, so these
+# prove what the script lets through; what a real psql would do with it is said beside each group.
+refused() { # <reason in the message> <name>, the request on stdin
+  sql_request
+  if [[ "$status" == 2 && "$out" == *"$1"* && ! -e "$STUB_DIR/psql-in" ]]; then pass "refused: $2"
+  else fail "refused: $2 (exit $status, psql reached: $([[ -e "$STUB_DIR/psql-in" ]] && echo yes || echo no), ${out:0:160})"; fi
+}
+accepted() { # <name>, the request on stdin
+  sql_request
+  if [[ "$status" == 0 && -s "$STUB_DIR/psql-in" ]]; then pass "accepted: $1"; else fail "accepted: $1 (exit $status, ${out:0:200})"; fi
+}
+not_read="only SELECT, WITH, VALUES, TABLE, EXPLAIN and SHOW"
+
+echo "-- sql: psql itself (meta-commands, backquotes run a shell, variables)"
+# shellcheck disable=SC2016 # the backquotes and dollars are the test data
+refused "backslashes" 'a backquote in \echo' <<<'\echo `id`'
+# shellcheck disable=SC2016
+refused "backslashes" 'a backquote in \x' <<<'\x `id`'
+# shellcheck disable=SC2016
+refused "backquotes" "a backquote without a backslash" <<<'SELECT `id`;'
+# shellcheck disable=SC1003 # a lone backslash pair is the test data
+for meta in '\g' '\gexec' '\gset' '\if true' '\set a b' '\copy t to f' '\o f' '\i f' '\! id' '\watch' '\setenv A b' '\connect x' \
+  '\password' '\lo_import f' '\errverbose' '\crosstabview' '\echo label' '\x' '\;' '\\'; do
+  refused "backslashes" "$meta on a line of its own" <<<"SELECT 1"$'\n'"$meta"
+  refused "backslashes" "$meta after a statement" <<<"SELECT 1 $meta"
+done
+refused "backslashes" 'COMMIT behind the \\ separator' <<<'\x \\ COMMIT; SET default_transaction_read_only = off;'
+refused "backslashes" "an E'' escape" <<<"SELECT E'a\\'; COMMIT; --';"
+sql_request <<<"SELECT :'HOME', :{?HOME};"
+if grep -q -- ' -c BEGIN READ ONLY' "$STUB_DIR/calls"; then pass "the SQL is psql's -c argument (no variables, no meta-commands)"
+else fail "the SQL is psql's -c argument (no variables, no meta-commands)"; fi
+assert_contains "$(calls)" "docker exec -u nobody" "psql does not run as the container's root"
+sql_request -x <<<"SELECT 1;"
+assert_eq "0" "$status" "sql -x is accepted ($out)"
+assert_contains "$(calls)" " -x -c BEGIN READ ONLY" "and hands psql its -x"
+sql_request -y <<<"SELECT 1;"
+assert_eq "2" "$status" "another option of sql is refused"
+
+echo "-- sql: leaving the read-only transaction"
+for word in COMMIT ROLLBACK END ABORT BEGIN 'START TRANSACTION' 'SET TRANSACTION READ WRITE' 'SET SESSION a = 1' 'SET LOCAL a = 1' 'RESET ALL' \
+  'DO x' 'COPY t TO STDOUT' 'CALL p()' 'PREPARE a AS SELECT 1' 'LISTEN a' 'LOCK t' 'UPDATE t SET a = 1' 'DROP TABLE t'; do
+  refused "$not_read" "$word as the last statement without ;" <<<"SELECT 1; $word"
+  refused "$not_read" "$word alone without ;" <<<"$word"
+  refused "$not_read" "$word between statements" <<<"SELECT 1;$word;SELECT 2;"
+done
+refused "$not_read" "a string whose next line starts with --" <<<$'SELECT \'\n--\'; COMMIT; SELECT 1;'
+refused "$not_read" "a carriage return ending a comment line" <<<$'-- note\rCOMMIT;\nSELECT 1;'
+refused "$not_read" "a statement after a comment with a quote" <<<$'-- don\'t\nCOMMIT; -- \'\nSELECT 1;'
+refused "$not_read" "a statement after a ; inside an identifier" <<<'SELECT 1 AS "a;b"; COMMIT;'
+refused "NUL" "a NUL byte inside a word" < <(printf 'COM\0MIT;')
+refused "no statement" "an empty request" <<<""
+
+echo "-- sql: quoting the checks cannot follow"
+# shellcheck disable=SC2016
+refused "dollar quoting" '$$' <<<'SELECT $$ '"'"'; $$; COMMIT;'
+# shellcheck disable=SC2016
+refused "dollar quoting" '$tag$' <<<'SELECT $a$ x $a$;'
+refused "U&" "U&''" <<<"SELECT U&'!0027' UESCAPE '!';"
+refused "U&" 'U&""' <<<'SELECT u&"set!005fconfig"('"'a.b', 'c', false) UESCAPE '!';"
+refused "unclosed quote" "an unclosed string" <<<"SELECT 'a;"
+refused "unclosed quote" "an unclosed identifier" <<<'SELECT "a;'
+refused "block comments" "a block comment" <<<"SELECT 1 /* a */;"
+
+echo "-- sql: reads that write"
+for write in "WITH a AS (INSERT INTO t VALUES (1) RETURNING 1) SELECT * FROM a" 'WITH a AS(DELETE FROM"t"RETURNING 1) SELECT 1' \
+  'SELECT * INTO"t" FROM u' "EXPLAIN ANALYZE UPDATE t SET a = 1" "EXPLAIN ANALYZE CREATE TABLE t AS SELECT 1" "SELECT * FROM t FOR UPDATE" \
+  "WITH a AS (MERGE INTO t USING u ON true WHEN MATCHED THEN DO NOTHING RETURNING 1) SELECT 1"; do
+  refused "not allowed inside a statement" "$write" <<<"$write"
+done
+for call in "pg_advisory_lock(1)" "pg_try_advisory_lock(1)" "pg_advisory_xact_lock_shared(1)" "lo_from_bytea(0, '')" "nextval('s')" "setval('s', 1)" \
+  "pg_notify('a', 'b')" "query_to_xml('SELECT 1', true, true, '')" "dblink_exec('a', 'b')" '"set_config"('"'a.b', 'c', false)" 'pg_catalog."pg_terminate_backend" (1)' \
+  $'set_config --\n(1)'; do
+  refused "side effects" "$call" <<<"SELECT $call;"
+done
+
+echo "-- sql: size"
+refused "larger than 100 KiB" "2 MiB" < <(printf 'SELECT 1\n'; padding 2048; printf ';\n')
+refused "larger than 100 KiB" "a request whose cut would fall on a line end" < <(printf 'SELECT 1'; head -c 102393 /dev/zero | tr '\0' '\n'; printf ', 2;')
+
+echo "-- sql: ordinary reads still pass"
+accepted "a statement without ;" <<<'SELECT "Status", count(*) FROM integration.jobs GROUP BY 1'
+accepted "quotes, ; and -- inside strings and names" <<<"SELECT 'it''s; COMMIT -- /* \$1', \"a;\"\"b\", '{\"a\":1}'::jsonb->>'a' FROM t; -- a note, don't mind"
+accepted "words inside strings and quoted names" <<<"SELECT 'update into', \"update\", updated_at, \"DeletedAt\" FROM t WHERE x ~ '^[0-9]+\$';"
+accepted "Windows line ends" <<<$'-- note\r\nSELECT 1;\r\nSHOW max_wal_size;\r'
+accepted "several kinds" <<<$'WITH a AS (SELECT 1) SELECT * FROM a;\nVALUES (1);\nTABLE t;\nEXPLAIN (ANALYZE) SELECT 1;'
+for file in "$repository_root"/.github/live-checks/*.sql; do accepted "${file##*/}" < "$file"; done
+# What run.sh sends, with ssh replaced by the script itself.
+cat > "$work/bin/ssh" <<EOF
+#!/usr/bin/env bash
+bash "$work/entrypoint.sh" "\${*: -1}"
+EOF
+chmod +x "$work/bin/ssh"
+prod_sql() { rm -f "$STUB_DIR/psql-in"; reset; status=0; out="$(RAVENCIA_SSH_HOST='' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-sql/run.sh" "$@" 2>&1)" || status=$?; }
+prod_sql --columns sales.orders
+assert_eq "0" "$status" "/prod-sql --columns passes ($out)"
+assert_contains "$(cat "$STUB_DIR/psql-in" 2>/dev/null)" "table_schema = 'sales' AND table_name = 'orders'" "and names the table"
+prod_sql -x -c "SELECT 1"
+assert_eq "0" "$status" "/prod-sql -x -c passes ($out)"
+assert_contains "$(calls)" " -x -c BEGIN READ ONLY" "and asks for expanded rows"
+
+echo "-- the other requests' arguments"
+echo "api running marketplacehub-api-1" > "$STUB_DIR/containers"
+reset
+run logs api 010d >/dev/null
+assert_contains "$(calls)" "--since 240h " "a leading zero is not octal"
+status=0; run logs api 99999999999999999999d >/dev/null 2>&1 || status=$?
+assert_eq "2" "$status" "a since past any calendar is refused, not wrapped into a negative one"
+for request in 'logs --help 1h' 'logs api --until' 'logs api 1h --follow' 'logs api 1h - --file=/etc/shadow' 'logs api 1h - - -1' 'errors -1h' 'host -1h' \
+  'journal ../x 1h' 'journal api 1h -- 5 6' 'top-queries 1;SELECT' 'top-queries -1' 'status x' 'version x'; do
+  reset; status=0; run "$request" >/dev/null 2>&1 || status=$?
+  assert_eq "2" "$status" "refused: $request"
+  assert_eq "" "$(calls)" "and nothing ran"
+done
+reset
+# shellcheck disable=SC2016
+out="$(run logs api 1h - "$(printf -- '--file=/etc/passwd;$(id)' | base64 -w0)")"
+assert_eq "" "$out" "a pattern that looks like an option is only a pattern"
+reset
+run top-queries 5 >/dev/null
+assert_contains "$(calls)" "docker exec -u nobody" "top-queries does not run as the container's root either"
+sed -i "s#^self=.*#self=$work/entrypoint.sh#" "$work/entrypoint.sh"
+assert_eq "$(sha256sum "$work/entrypoint.sh" | cut -d' ' -f1)" "$(run version | cut -d' ' -f1)" "version prints the installed file's SHA-256"
 
 finish "read-only entrypoint"

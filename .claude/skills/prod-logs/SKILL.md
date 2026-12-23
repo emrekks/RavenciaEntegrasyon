@@ -38,12 +38,13 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-logs/run.sh" top-queries 20
 
 - Logs are Serilog compact JSON: `@t` time, `@m` message, `@l` level (left out for Information), `@x` exception.
   `--grep '"@l":"Warning"'` finds warnings; `--grep 'TRENDYOL_ORDER_SYNC'` follows one job type.
-- Output is capped at the last 400 lines (80 per service for `errors`); narrow with `--since` or `--grep`.
+- Output is capped at the last 400 lines (80 per service for `errors`, its copies merged); narrow with `--since` or `--grep`.
   To count over a long window (a day of Caddy access lines is ~10000), `logs` and `journal` take `--max N` (at most
   20000; needs the server's ravencia-ro reinstalled after 7 Dec 2026, `bash deploy/scripts/install-readonly-access.sh`).
 - `logs`, `errors`, `journal` and `images` find a service's containers by their Compose labels, not by the `-1` name
   (a release may run two api copies side by side, `docs/RUNBOOK-GERI-ALMA.md` section 10); with one container the output
   is what the name gave. Needs the server's ravencia-ro reinstalled after 9 Dec 2026 (same script as above).
+- The `sql` rules and what a changed `ravencia-ro` needs on the server: `docs/CI-CD-DEPLOY.md` (Salt okunur erişim).
 - `host` also shows load, memory, the CPU split (user, system, I/O wait, steal) and every container's CPU, memory,
   network and block IO (same reinstall).
 - A deploy is live only when `status` shows the shipped sha on api, worker and caddy, or, for a web-only release

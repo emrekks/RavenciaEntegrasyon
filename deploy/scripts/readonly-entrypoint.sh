@@ -5,8 +5,10 @@ set -Eeuo pipefail
 # ship image check). Installed root-owned at /usr/local/bin/ravencia-ro by
 # install-readonly-access.sh; the login's only sudo right is running this script as root.
 # Nothing here changes the server: the accepted requests are
-#   sql                                        SQL on stdin, run as the read-only database role ravencia_ro
-#                                              inside BEGIN READ ONLY ... ROLLBACK (statement allowlist below)
+#   sql [-x]                                   SQL on stdin (at most 100 KiB), run as the read-only database role ravencia_ro
+#                                              inside BEGIN READ ONLY ... ROLLBACK (rules at sql_skeleton below);
+#                                              -x prints expanded rows
+#   version                                    SHA-256 of this installed file, to compare with the repository's copy
 #   status                                     image, state, health, start and restarts of every container
 #   images                                     image of the running caddy, api and worker, one line each (ship.sh);
 #                                              several running copies of a service: their images comma-joined
@@ -41,9 +43,9 @@ service_arg() {
   case "${1:-}" in api|worker|caddy|postgres) printf '%s' "$1" ;; *) fail "service must be api, worker, caddy or postgres" ;; esac
 }
 since_arg() {
-  [[ "${1:-}" =~ ^[0-9]+[smhd]$ || "${1:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}([T\ ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?$ ]] || fail "bad since: ${1:-}"
+  [[ "${1:-}" =~ ^[0-9]{1,6}[smhd]$ || "${1:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}([T\ ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?$ ]] || fail "bad since: ${1:-}"
   # docker logs takes Go durations, which have no days.
-  if [[ "$1" =~ ^([0-9]+)d$ ]]; then printf '%sh' "$(( BASH_REMATCH[1] * 24 ))"; else printf '%s' "$1"; fi
+  if [[ "$1" =~ ^([0-9]+)d$ ]]; then printf '%sh' "$(( 10#${BASH_REMATCH[1]} * 24 ))"; else printf '%s' "$1"; fi
 }
 pattern_arg() {
   local decoded
@@ -89,46 +91,96 @@ max_arg() {
   printf '%s' "$max"
 }
 
+# psql as the read-only database role (install-readonly-db-role.sh), the real boundary: a non-superuser with SELECT on the
+# application's tables except their secret columns, default_transaction_read_only=on and a 60 s statement_timeout; it can
+# not write a table, run COPY ... TO PROGRAM or read server files. psql itself runs as the container's "nobody", not as
+# the root that `docker exec` gives by default (the postgres service sets no user), so nothing it starts could read the
+# data directory or the files only root may read. That is no boundary against a shell: the socket trusts local logins, the
+# superuser's too (pg_hba "local ... trust"), so no text may ever reach a shell in there. The caller passes the SQL with -c, never on stdin: psql hands a -c text that does not start with a
+# backslash to the server as it is, without looking for meta-commands, backquotes (a shell) or :variables in it.
+psql_ro() {
+  local db
+  db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
+  docker exec -u nobody -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000" \
+    marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -P pager=off "$@"
+}
+# The structure of the SQL on stdin, one line per statement: string literals emptied, quoted identifiers kept as "_name_",
+# "--" comments dropped, line ends turned into spaces, ";" into a line end. What would need more of PostgreSQL's lexer
+# to follow is refused: block comments, "$" outside quotes (dollar quoting), U&'' and U&"", an unclosed quote. Backslashes are
+# refused before this, so E'' strings end where plain ones do. On a refusal prints the reason and returns 3.
+sql_skeleton() {
+  awk -v q="'" '
+    function refuse(reason) { printf "\n%s", reason; refused = 1; exit 3 }
+    {
+      line = $0; n = length(line)
+      for (i = 1; i <= n; i++) {
+        c = substr(line, i, 1); two = substr(line, i, 2)
+        if (state == q) { if (c == q) { state = ""; printf "%s", q } }
+        else if (state == "\"") {
+          if (c == "\"") { state = ""; printf "_\"" } else printf "%s", (c ~ /[A-Za-z0-9_]/ ? c : "_")
+        }
+        else if (two == "--") break
+        else if (two == "/*") refuse("block comments are not allowed")
+        else if (c == "$") refuse("\"$\" is allowed only inside quotes (no dollar quoting)")
+        else if (tolower(two) == "u&" && substr(line, i + 2, 1) ~ /["\047]/) refuse("U& strings and identifiers are not allowed")
+        else if (c == q) { state = q; printf "%s", q }
+        else if (c == "\"") { state = c; printf "\"_" }
+        else if (c == ";") printf "\n"
+        else printf "%s", c
+      }
+      if (state == "") printf " "
+    }
+    END { if (!refused && state != "") refuse("unclosed quote") }
+  '
+}
+
 case "$verb" in
   sql)
-    (( ${#words[@]} == 1 )) || fail "usage: sql (statements on stdin)"
-    sql="$(head -c 1048576)"
-    # The boundary is the database role: psql connects as "ravencia_ro" (install-readonly-db-role.sh),
-    # a non-superuser with SELECT on the application's tables except their secret columns, with default_transaction_read_only=on and a
-    # 60 s statement_timeout. Even a statement that slipped past the checks below could not write,
-    # run COPY ... TO PROGRAM or read server files. The checks are a second layer that keeps
-    # mistakes from reaching the server:
-    #  - psql meta-commands other than \echo and \x (\! runs a shell in the container, \o and \copy write files);
-    #  - comments other than whole "--" lines, and block comments: a "--" inside a string literal
-    #    could otherwise hide a statement start from the check below;
-    #  - statements that do not start with SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW (a ";" inside
-    #    a string literal splits there too, which only ever refuses more);
-    #  - server functions with side effects.
-    # Backslash escapes inside string literals are refused too; write character classes instead.
-    while IFS= read -r token; do
-      [[ "$token" == '\echo' || "$token" == '\x' ]] || fail "psql meta-command $token is not allowed"
-    done < <(printf '%s\n' "$sql" | grep -oE '\\[A-Za-z!?]+' || true)
-    [[ "$sql" != *'/*'* ]] || fail "block comments are not allowed"
-    body="$(printf '%s\n' "$sql" | grep -vE '^[[:space:]]*--' | grep -vE "^[[:space:]]*[\\\\]" || true)"
-    [[ "$body" != *'--'* ]] || fail "comments are allowed only on lines of their own (and no \"--\" inside strings)"
-    # The body goes to grep as a here-string, never through a pipe: a writer killed by grep leaving at its first match
+    expanded=()
+    if [[ "${words[1]:-}" == -x ]]; then expanded=(-x); fi
+    (( ${#words[@]} == 1 + ${#expanded[@]} )) || fail "usage: sql [-x] (statements on stdin)"
+    # Bytes, not letters of the caller's locale, in every check below.
+    export LC_ALL=C
+    # One argument of a process holds at most 128 KiB; a longer request is refused, never cut (the closing "." keeps
+    # trailing line ends in the count). A carriage return ends a "--" comment for PostgreSQL, so it becomes a line end.
+    sql="$(head -c 102401 | tr '\r\000' '\n\001'; printf .)"
+    sql="${sql%.}"
+    (( ${#sql} <= 102400 )) || fail "the request is larger than 100 KiB"
+    [[ "$sql" != *$'\001'* ]] || fail "NUL bytes are not allowed"
+    # The database role is the boundary (psql_ro). These checks are a second layer that keeps mistakes, and any way out of
+    # the read-only transaction, from reaching the server:
+    #  - no backslash and no backquote anywhere: neither a psql meta-command nor an escape;
+    #  - every statement, the last one without ";" too, starts with SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW, so
+    #    COMMIT, ROLLBACK, END, ABORT, BEGIN, START, SET, RESET, DO, COPY ... are refused wherever they start one;
+    #  - no writing word inside a statement (WITH ... AS (INSERT ...), SELECT ... INTO, EXPLAIN ANALYZE DELETE, FOR UPDATE);
+    #  - no server function with side effects, nor one that runs SQL given as text.
+    [[ "$sql" != *\\* ]] || fail "backslashes are not allowed (no psql commands: use sql -x for expanded rows and SELECT 'label' for a label; write [0-9] for a digit)"
+    [[ "$sql" != *\`* ]] || fail "backquotes are not allowed"
+    skeleton="$(sql_skeleton <<<"$sql")" || fail "${skeleton##*$'\n'}"
+    # The skeleton goes to grep as a here-string, never through a pipe: a writer killed by grep leaving at its first match
     # would, under pipefail, read as "no match" and skip this check for a request larger than the pipe.
-    if grep -qiE '(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_logical_emit_message|pg_file_write|pg_advisory|set_config|lo_[a-z]+|dblink)[[:space:]]*\(' <<<"$body"; then
+    if grep -qiE '(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_logical_emit_message|pg_file_write|pg_notify|pg_(try_)?advisory[a-z_]*|set_config|setval|nextval|lo_[a-z_]+|dblink[a-z_]*|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|ts_rewrite)_?"?[[:space:]]*\(' <<<"$skeleton"; then
       fail "server functions with side effects are not allowed"
     fi
+    statements=0
     while IFS= read -r statement; do
       statement="${statement#"${statement%%[![:space:]]*}"}"
-      [[ -z "$statement" ]] && continue
+      [[ -n "$statement" ]] || continue
       first="${statement%%[^A-Za-z]*}"
       case "${first,,}" in
-        select|with|values|table|explain|show) ;;
+        select|with|values|table|explain|show) statements=$(( statements + 1 )) ;;
         *) fail "only SELECT, WITH, VALUES, TABLE, EXPLAIN and SHOW statements are allowed (got: ${first:-?})" ;;
       esac
-    done < <(printf '%s' "$body" | tr '\n' ' ' | tr ';' '\n')
-    db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
-    printf 'BEGIN READ ONLY;\n%s\n;\nROLLBACK;\n' "$sql" \
-      | docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000" \
-          marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -P pager=off
+    done <<<"$skeleton"
+    (( statements > 0 )) || fail "no statement on stdin"
+    if grep -qiE '(^|[^A-Za-z0-9_])(insert|update|delete|merge|into|create)([^A-Za-z0-9_]|$)' <<<"$skeleton"; then
+      fail "INSERT, UPDATE, DELETE, MERGE, INTO and CREATE are not allowed inside a statement (quote a column or alias of that name)"
+    fi
+    psql_ro "${expanded[@]}" -c "$(printf 'BEGIN READ ONLY;\n%s\n;\nROLLBACK;' "${sql%$'\n'}")"
+    ;;
+  version)
+    (( ${#words[@]} == 1 )) || fail "usage: version"
+    sha256sum -- "$self"
     ;;
   status)
     (( ${#words[@]} == 1 )) || fail "usage: status"
@@ -229,24 +281,19 @@ case "$verb" in
     [[ "$limit" =~ ^[0-9]{1,3}$ ]] || fail "limit must be 1-100"
     limit=$(( 10#$limit ))
     if (( limit < 1 || limit > 100 )); then fail "limit must be 1-100"; fi
-    db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
-    psql_ro=(docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000"
-      marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -P pager=off)
-    installed="$(printf "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements';\n" | "${psql_ro[@]}" -At)"
+    installed="$(psql_ro -At -c "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'")"
     if [[ "$installed" != 1 ]]; then
       echo "pg_stat_statements is not installed (docs/RUNBOOK-GERI-ALMA.md section 8: shared_preload_libraries, then CREATE EXTENSION as the superuser)."
       exit 0
     fi
     # Query texts of other roles need pg_read_all_stats; without it they read "<insufficient privilege>".
-    "${psql_ro[@]}" <<SQL
-BEGIN READ ONLY;
+    psql_ro -c "BEGIN READ ONLY;
 SELECT calls, round(total_exec_time) AS total_ms, round(mean_exec_time::numeric, 1) AS mean_ms, rows,
        left(regexp_replace(query, '[[:space:]]+', ' ', 'g'), 300) AS query
 FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT $limit;
-ROLLBACK;
-SQL
+ROLLBACK;"
     ;;
   *)
-    fail "allowed requests: sql | status | images | host [<since>] | logs <service> <since> [<tail>|-] [<base64 regex>] | errors <since> | journal <service> <since> [<base64 regex>] | top-queries [<limit>]"
+    fail "allowed requests: sql [-x] | version | status | images | host [<since>] | logs <service> <since> [<tail>|-] [<base64 regex>] | errors <since> | journal <service> <since> [<base64 regex>] | top-queries [<limit>]"
     ;;
 esac
