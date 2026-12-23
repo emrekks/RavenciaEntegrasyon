@@ -739,12 +739,16 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
         // The import brings another VAT for one colour: the model keeps its own, the colour takes it back, and the owner is
         // told which colour, both values and that the invoice is cut at the model's VAT.
-        db.ChangeTracker.Clear();
-        db.MarketplaceCatalogImport = true;
-        var importing = await db.Products.SingleAsync(x => x.Id == mavi.Id);
-        db.GiveModelVat(importing, 20m, "INCLUDED");
-        await db.SaveChangesAsync();
-        db.MarketplaceCatalogImport = false;
+        async Task ImportOtherVatAsync()
+        {
+            db.ChangeTracker.Clear();
+            db.MarketplaceCatalogImport = true;
+            var importing = await db.Products.SingleAsync(x => x.Id == mavi.Id);
+            db.GiveModelVat(importing, 20m, "INCLUDED");
+            await db.SaveChangesAsync();
+            db.MarketplaceCatalogImport = false;
+        }
+        await ImportOtherVatAsync();
         Assert.Equal(10m, (await ModelOfAsync(db, siyah.Id)).VatRate);
         var warning = await WarningAsync();
         Assert.Equal(IssueStatus.Open, warning.Status);
@@ -758,6 +762,14 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal("Toplu açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
         Assert.Equal(["Toplu açıklama", "Toplu açıklama", "Toplu açıklama"], await DescriptionsAsync(db, siyah.Id, mavi.Id, gri.Id));
         // L18-5: another field does not settle the VAT warning; the VAT below does.
+        Assert.Equal(IssueStatus.Open, (await WarningAsync()).Status);
+        // The model's own VAT named again confirms it: the warning is settled and no card or model changes.
+        var held = await ModelOfAsync(db, siyah.Id);
+        var confirmed = await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "10"), CancellationToken.None);
+        Assert.Equal(0, confirmed.Value!.UpdatedCount);
+        Assert.Equal(IssueStatus.Resolved, (await WarningAsync()).Status);
+        Assert.Equal((10m, held.Version), ((await ModelOfAsync(db, siyah.Id)).VatRate, (await ModelOfAsync(db, siyah.Id)).Version));
+        await ImportOtherVatAsync();
         Assert.Equal(IssueStatus.Open, (await WarningAsync()).Status);
         Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None)).Succeeded);
         Assert.Equal(IssueStatus.Resolved, (await WarningAsync()).Status);

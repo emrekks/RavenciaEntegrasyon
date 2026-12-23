@@ -44,8 +44,10 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
 - **Pazaryerinden ürün çekimi** var olan modeli değiştirmez: farklı değerle gelen renk modelin değerini alır (kopyası geri
   yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Fark yalnız **KDV** içinse
   `PRODUCT_MODEL_VALUES_DIFFER` uyarısı açılır (model, renk, iki değer; fatura modelin KDV'siyle kesilir); ad, açıklama, desi,
-  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz. Uyarıyı yalnız modele
-  verilen yeni bir KDV kapatır; modelin başka bir alanını kaydetmek kapatmaz (`ModelMirror.cs` › `ApplyAsync`).
+  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz. Uyarı İşlem Takibi ›
+  Sorunlar'ın "Diğer (Sayılmaz)" türünde durur ve oradan elle kapatılamaz. Onu yalnız modele verilen KDV kapatır: düzenleyicide yeni bir KDV
+  kaydetmek ya da modelin KDV'si doğruysa **Toplu Değer Ata › KDV Oranı** ile aynı oranı vermek (kart değişmez). Düzenleyicide KDV'yi
+  değiştirmeden ya da başka bir alanı kaydetmek kapatmaz (`ModelMirror.cs` › `ApplyAsync`).
 - **Yeni model** değerlerini **ilk getirilen karttan** alır; o kartın bilmediği alan, onu bilen sonraki karttan gelir; oylama
   yapılmaz. Sıra belirlidir: daha önce çekilmiş kartlar önce (oluşturma zamanı), sonra bu çekimde pazaryerinin gönderdiği
   sayfa/satır sırası, sonra renk anahtarı, dış kimlik ve kart kimliği; aynı katalog sıfırdan iki kez çekilirse aynı model
