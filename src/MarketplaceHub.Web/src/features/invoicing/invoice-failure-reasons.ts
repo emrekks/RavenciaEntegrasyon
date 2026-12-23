@@ -171,3 +171,10 @@ export function adjustmentRequiredText(invoiceType: string | null | undefined) {
     guidance: 'Belge e-Arşiv ise iptal isteği gönderin; e-Fatura ise panelden iptal edilmez, mevzuata uygun itiraz/iptal sürecini elle yürütün. İki türde de iade faturasını E-Faturam portalında düzenleyebilirsiniz.'
   }
 }
+
+export const adjustmentRequiredCode = 'INVOICE_ADJUSTMENT_REQUIRED'
+
+/** A failure code's reason for a document: the correction reason follows the document type, as the detail window's does. */
+export function invoiceFailureReasonFor(code: string | null | undefined, invoiceType: string | null | undefined) {
+  return code === adjustmentRequiredCode ? adjustmentRequiredText(invoiceType).reason : invoiceFailureReason(code ?? null)
+}

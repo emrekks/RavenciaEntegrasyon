@@ -473,7 +473,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 **İptal ve link kaldırma**
 
 - **E-Arşiv iptali** (**E-Arşiv İptal İsteği Gönder** / **E-Arşiv İptalini Yeniden İste**): Accepted, Completed,
-  AdjustmentRequired, CancellationRejected durumlarında istenebilir. Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
+  AdjustmentRequired, CancellationRejected durumlarında istenebilir. e-Fatura (Temel, Ticari) panelden iptal edilmez: istek 422
+  `EINVOICE_CANCELLATION_WORKFLOW_REQUIRED` ile reddedilir (`InvoiceJobCommands.cs` › `EnqueueCancellationAsync`). Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
   yeniden denenir; ret (400/422) "İptal Reddedildi" olur ve yeniden istenebilir (`InvoiceCancellationOutcomePolicy.cs` › `InvoiceCancellationOutcomePolicy`).
   Eski bir iptal işi yalnız istek hâlâ geçerliyken iptal gönderir: fatura CancellationPending ya da CancellationRejected ise, ya da
   ManualReview'a bu işin kendi cevabı yüzünden düştüyse. Başka her durumda (ör. sonradan tamamlanan fatura) **Manuel Yeniden Dene** 409

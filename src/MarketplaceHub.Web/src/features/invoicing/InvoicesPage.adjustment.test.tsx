@@ -15,7 +15,7 @@ vi.mock('../../shared/api', () => ({
       return {
         items: [{
           orderId: 'order-1', packageId: 'package-1', orderNumber: 'TY-1001', customerName: 'Test Alıcı', orderedAt: '2026-10-04T10:00:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-04T12:30:00Z', invoiceDueAt: null, isDueSoon: false, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: null, cargoTrackingNumber: null,
-          invoiceId: 'invoice-1', invoiceStatus: 'FATURA_DUZELTME_GEREKLI', invoiceNumber: 'GIB2026000000001', canCreateInvoice: false, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false,
+          invoiceId: 'invoice-1', invoiceStatus: 'FATURA_DUZELTME_GEREKLI', invoiceNumber: 'GIB2026000000001', canCreateInvoice: false, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: 'INVOICE_ADJUSTMENT_REQUIRED', invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false,
           platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceInvoiceReadErrorCode: null, marketplaceInvoiceReadErrorSummary: null, environment: 'LIVE', marketplaceInvoiceUrl: null,
           manualInvoiceDocumentId: null, manualInvoiceDocumentType: null, manualInvoiceDocumentUrl: null, manualInvoiceNumber: null, manualInvoiceIssuedAt: null, manualInvoiceDeliveryStatus: null, manualInvoiceDeliveryErrorCode: null,
           fiscalStatus: 'ACCEPTED', platformInvoiceStatus: 'INVOICED', deliveryStatus: 'CONFIRMED', currentPlatformInvoiceUrl: null, lastSuccessfulCheckAt: null, allowedActions: [], previousPlatformInvoiceReferences: [], marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-1001', externalPackageNumber: 'package-1001',
@@ -55,6 +55,9 @@ async function openDetail(invoiceType: string | null) {
   return container.querySelector('.invoice-detail-modal [role="alert"]')?.textContent
 }
 
+// The list row of the same invoice: the sub-line under its ring.
+const rowReason = () => container.querySelector('.invoice-reference-status .is-danger')?.textContent
+
 afterEach(() => { act(() => root?.unmount()); client?.clear(); container.remove() })
 
 describe('Faturalar › detail window of an invoice that needs correcting', () => {
@@ -68,5 +71,15 @@ describe('Faturalar › detail window of an invoice that needs correcting', () =
 
   it('says both ways with their condition when the document type is unknown', async () => {
     expect(await openDetail(null)).toBe('Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; faturanın düzeltilmesi gerekli. Belge e-Arşiv ise iptal isteği gönderin; e-Fatura ise panelden iptal edilmez, mevzuata uygun itiraz/iptal sürecini elle yürütün. İki türde de iade faturasını E-Faturam portalında düzenleyebilirsiniz.')
+  })
+
+  // The server writes INVOICE_ADJUSTMENT_REQUIRED on the invoice; the row must not tell an e-Fatura to cancel an e-Arşiv.
+  it.each([
+    ['EARSIVFATURA', 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.'],
+    ['TEMELFATURA', 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; faturanın düzeltilmesi gerekli.'],
+    [null, 'Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; faturanın düzeltilmesi gerekli.']
+  ])('names the same reason on the list row (%s)', async (invoiceType, reason) => {
+    await openDetail(invoiceType)
+    expect(rowReason()).toBe(reason)
   })
 })
