@@ -38,8 +38,10 @@ public static class NightlyReconcileOutcomes
     // A line that really did not close (phase A4): the marketplace still shows another value, refused it, answered unclear,
     // its batch never went, or the send could not take the offer (scan of 22 Dec 2026, VG2-1: two PTT AVM sizes stayed off all
     // night and nothing said so), on a difference the read could see (its stock read). Not counted: a line not proven, a skipped
-    // listing, Trendyol's refused price (stock alone goes, by the owner's rule), a held first price, a listing the read did not list or could not read, a stock the marketplace keeps
-    // (Hepsiburada's depot) or one of several Shopify locations (their stock was not read).
+    // listing, Trendyol's refused price (stock alone goes, by the owner's rule), a held price that is all that differs, a
+    // listing the read did not list or could not read, a stock the marketplace keeps (Hepsiburada's depot) or one of several
+    // Shopify locations (their stock was not read). A PTT AVM product goes whole, so a held first price keeps its stock back
+    // too: when the stock also differs, its line is NOT_SENT_EXCLUDED and counts.
     public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend, NotSentExcluded];
 
     public static bool CountsAsProblem(string? outcome, string? readOutcome, decimal? marketStockAtRead) =>

@@ -226,7 +226,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);
         // A PTT AVM family send that finished may still not have done what it should (PTT AVM ignored the variants of an
         // earlier request): a resend goes out again. The adapter reads PTT AVM first and adds only the variants it lacks,
-        // and sends nothing when it holds them all.
+        // and sends nothing when it holds them all; a listed product whose variants it cannot read is refused
+        // (PTTAVM_FAMILY_VARIANTS_NOT_READ), never sent its variants a second time.
         var isPttAvm = connection!.PlatformCode == PlatformCodes.PttAvm;
         // A card whose variant the marketplace no longer knows goes again even when its payload did not change: the
         // earlier send succeeded, but what it created is gone.
