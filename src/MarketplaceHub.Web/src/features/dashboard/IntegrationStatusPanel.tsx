@@ -167,6 +167,8 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   // The pill: the unseen open problems (the one count the Sorun cells, the menu badge and İşlem Takibi › Sorunlar read) plus
   // the stores the matrix marks without a problem of their own (attentionSummary). Unknown while read: never "Her şey yolunda" then.
   const problemCounts = useProblemCounts()
+  // The matrix failed and no earlier answer is held: which stores there are and how they do is unknown, not "none" or "well".
+  const matrixUnread = matrix.isError && !matrix.data
   const summary = attentionSummary(health, problemCounts.data)
   const attention = summary?.topics ?? 0
   const needing = summary?.names ?? []
@@ -178,7 +180,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
     <div className="rr-panel-h">
       <div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>
       {
-        matrix.isPending || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={
+        matrix.isPending || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : matrixUnread && !attention ? <span className="rr-hpill">Bağlantılar okunamadı</span> : <span className={
           `rr-hpill${attention ? ' rr-attn' : ''}`
         }
           title={
@@ -206,7 +208,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           </tr>
         </thead>
         <tbody>
-      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isPending ? 'Bağlantılar yükleniyor…' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
+      {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isPending ? 'Bağlantılar yükleniyor…' : matrixUnread ? 'Pazar yeri bağlantıları okunamadı.' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
       {
         health.map(item => {
           const { row, auth, webhook, attention: rowAttention } = item;
