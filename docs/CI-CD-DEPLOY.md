@@ -942,7 +942,9 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
 
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
-düzelince "Recovered" mesajı. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+düzelince "Recovered" mesajı. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
+biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
+her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
 **Her çalışma `last.txt` yazar** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız

@@ -495,7 +495,8 @@ istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır
 ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski; WAL arşivi açıksa (`archive_mode=on`) son arşivlenen WAL parçasının 20 dakikadan eski olması ya da arşivleme hatası (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`); sır emaneti açıksa (`deploy/secrets/secrets_escrow.enabled`) emanetin sırlardan eski kalması (`deploy/backup/secrets-escrow.sh --check`). API iki ardışık turda
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Recovered". Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
-iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur.
+iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur. Gönderilemeyen alarm sonraki turda
+yeniden denenir; disk dolup durum yazılamasa da alarm gider (her saatin ilk 5 dakikasındaki turda).
 
 **Yedekler**
 
