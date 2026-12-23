@@ -16,6 +16,7 @@ export const connections = [
   connection('c-sh', 'SHOPIFY', 'Ravencia Shopify Mağazası', 'ravencia-moda.myshopify.com', { apiVersion: '2025-07' }),
   connection('c-n11', 'N11', 'Ravencia Moda n11', '1209833', { invoiceCreationEnabled: false, n11ShipmentTemplate: 'Standart Kargo', n11PreparingDay: 2 }),
   connection('c-pz', 'PAZARAMA', 'Ravencia Moda Pazarama', '5d1f0c2a', { lastSuccessAt: ist('2026-10-19 22:40'), lastErrorCode: 'AUTH_EXPIRED', externalWritesEnabled: false, invoiceCreationEnabled: false }),
+  connection('c-ptt', 'PTTAVM', 'Ravencia Moda PttAVM', '402817'),
   connection('c-ef', 'TRENDYOL_EFATURAM', 'Trendyol E-Faturam', '784512', { apiVersion: 'v1', invoiceCreationEnabled: false }),
 ]
 
