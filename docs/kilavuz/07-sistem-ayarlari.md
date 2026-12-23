@@ -34,8 +34,7 @@ QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturu
 girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
 
 Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). (canlı,
-23 Ara 2026: Sahip'in iki adımlı doğrulaması kurulu ve açık.)
+Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
 
 **Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
 Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;
