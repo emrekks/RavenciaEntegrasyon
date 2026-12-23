@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Adapters;
 
 // "May this connection write to the marketplace now?" in one place. The answer is made of the server-wide switch
-// (FeatureFlags:ExternalWrites, off by the owner's choice), the connection's own switch (SettingsJson
+// (FeatureFlags:ExternalWrites; compose.production.yaml takes it from MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED, off when unset), the connection's own switch (SettingsJson
 // "ExternalWritesEnabled": true) and the connection's environment and status.
 // OWNER DECISION (ADAPTOR-DIGER-9, 16 Nov 2026): one write rule. On every marketplace a write needs the connection's
 // own switch; a production connection must be ACTIVE (a VERIFIED production connection no longer writes on n11,
