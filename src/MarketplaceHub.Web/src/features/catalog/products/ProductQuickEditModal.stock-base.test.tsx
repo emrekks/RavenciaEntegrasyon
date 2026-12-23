@@ -28,6 +28,8 @@ let lose = false
 // The request never reaches the server (dead), or is refused whole before it runs (refuse).
 let dead = false
 let refuse = 0
+// The first attempt is written, its answer is lost, and the client's own resend is refused (401 or 429).
+let refuseResend = 0
 const results: Array<[string, string, string]> = []
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -61,7 +63,7 @@ const selectAll = async () => { await click(document.body.querySelector<HTMLInpu
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  writes = []; results.length = 0; lose = false; dead = false; refuse = 0
+  writes = []; results.length = 0; lose = false; dead = false; refuse = 0; refuseResend = 0
   const single = async (path: string, init?: RequestInit) => {
     const id = path.split('/')[2]; const body = JSON.parse(String(init?.body)) as { onHand: number; expectedOnHand: number; relative?: boolean }
     writes.push({ id, onHand: body.onHand, expected: body.expectedOnHand })
@@ -77,6 +79,7 @@ beforeEach(() => {
     if (refuse) throw new ApiRequestError('Çok fazla istek gönderildi.', refuse, 'RATE_LIMITED')
     const answer = await answerBulkWrites(init, single)
     if (lose) throw new TypeError('Failed to fetch')
+    if (refuseResend) throw Object.assign(new ApiRequestError('Çok fazla istek gönderildi.', refuseResend, 'RATE_LIMITED'), { resent: true })
     return answer as never
   })
   container = document.createElement('div')
@@ -165,6 +168,19 @@ describe('quick edit stock against a stock that moves', () => {
     expect(box('S').value).toBe('9')
     await save()
     expect(server).toEqual({ S: 9, M: 12 })
+  })
+
+  it.each([401, 429])('a written amount whose resend was refused (%i) is not added twice: 5 + 5 stays 10, never 15', async status => {
+    server = { S: 5, M: 7 }
+    await show({ ...server }); await selectAll()
+    await apply('Bu Kadar Ekle', '5')
+    refuseResend = status
+    await save()
+    refuseResend = 0
+    expect(server).toEqual({ S: 10, M: 12 })
+    expect(box('S').value).toBe('10')
+    if (!(button('.rr-m-foot', 'Kaydet')?.disabled ?? true)) await save()
+    expect(server).toEqual({ S: 10, M: 12 })
   })
 
   it.each([['05', 5], ['1.000', 1000]] as const)('"%s" typed over the same stock is no change, and its draft leaves with Kaydet', async (text, stock) => {

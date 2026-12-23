@@ -45,9 +45,10 @@ export function stockErrorMessage(error: unknown) {
 }
 
 // The whole request was refused before anything ran (signed out, no permission, too many requests, a bad body): nothing was written.
-// A timeout, or a key whose first request is still running or whose answer was not kept, tells nothing about the stock.
+// A timeout, a key whose first request is still running or whose answer was not kept, or a refusal of the client's own resend
+// (the first attempt may have been written) tells nothing about the stock.
 function requestRefused(error: unknown) {
-  return error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408
+  return error instanceof ApiRequestError && !error.resent && error.status >= 400 && error.status < 500 && error.status !== 408
     && !['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_RESULT_UNKNOWN', 'IDEMPOTENCY_RESPONSE_WITHHELD'].includes(error.code ?? '')
 }
 
