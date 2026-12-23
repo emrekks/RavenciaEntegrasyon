@@ -309,7 +309,7 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `taxOffice`, and was wrongly issued an e-Arşiv to 11111111111.
 - Shapes of all 37 live Hepsiburada orders (read-only SQL, 16 Nov 2026): 34 placeholder + `taxNumber` "" + `taxOffice`
   null; 1 placeholder alone (no tax fields); 2 placeholder + valid VKN + tax office. No real personal TCKN seen.
-- Sole proprietors (18 Dec 2026): order 4404029900 came with the placeholder `turkishIdentityNumber`, an 11-digit
+- Sole proprietors (18 Dec 2026): order 4400000001 came with the placeholder `turkishIdentityNumber`, an 11-digit
   `taxNumber` that is a valid TCKN (a real-person taxpayer's tax number) and a `taxOffice`; Hepsiburada's seller panel
   showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only SQL, 81
   orders): 78 individual, 2 placeholder + VKN + office, 1 placeholder + 11-digit TCKN + office.
