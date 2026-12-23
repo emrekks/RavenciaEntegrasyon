@@ -46,7 +46,7 @@ export function ProductTagFilterField({ value, onChange, manage = true }: { valu
   </div>
 }
 
-// "Bu Etikete Sahip Tüm Ürünleri Seç (N)" beside the list's count while a tag filter is on: the list's own Tümünü Seç over
+// "Bu Etikete Sahip Tüm Modelleri Seç (N)" beside the list's count while a tag filter is on: the list's own Tümünü Seç over
 // the filtered list (every page), so the bulk actions run on exactly the rows that carry the tag.
 export function TagSelectAllLink({ tags, count, done, busy, onSelect }: { tags: string; count: number; done: boolean; busy: boolean; onSelect: () => void }) {
   if (!tags || !count || done) return null

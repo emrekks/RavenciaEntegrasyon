@@ -328,7 +328,7 @@ describe('ProductsPage on the slim list answer', () => {
     openPanel()
     act(() => menuItem('Satışa Kapat').click())
     const status = document.body.querySelector('[role="dialog"][aria-label="Satışa Kapat"]')
-    expect(status?.textContent).toContain('1 ürün kartı arşive alınacak.')
+    expect(status?.textContent).toContain('1 model arşive alınacak.')
     act(() => Array.from(status!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Vazgeç')!.click())
     openPanel()
     act(() => menuItem('Seçili Ürünleri Sil').click())

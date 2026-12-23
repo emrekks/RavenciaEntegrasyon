@@ -54,7 +54,7 @@ export const loadProductTagList = (signal?: AbortSignal) => hubApi<ProductTagLis
 /** The panel head's link that selects every row of the tag filter. */
 export function tagSelectAllLabel(value: string, count: number) {
   const { ids } = parseTagFilter(value)
-  const total = `Tüm Ürünleri Seç (${count.toLocaleString('tr-TR')})`
+  const total = `Tüm Modelleri Seç (${count.toLocaleString('tr-TR')})`
   if (ids.includes(UNTAGGED)) return ids.length > 1 ? `Filtredeki ${total}` : `${UNTAGGED_LABEL} ${total}`
   return `${ids.length > 1 ? 'Bu Etiketlere' : 'Bu Etikete'} Sahip ${total}`
 }

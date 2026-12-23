@@ -93,7 +93,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       const names = (ids: string[]) => ids.map(id => all.find(tag => tag.id === id)?.name).filter(Boolean).join(', ')
       const parts = [add.length ? `Eklendi: ${names(add)}` : '', remove.length ? `Kaldırıldı: ${names(remove)}` : ''].filter(Boolean)
-      toast.show({ kind: 'success', title: 'Etiketler Güncellendi', message: `${modelCount.toLocaleString('tr-TR')} ürün kartı. ${parts.join(', ')}`, durationMs: 4000 })
+      toast.show({ kind: 'success', title: 'Etiketler Güncellendi', message: `${modelCount.toLocaleString('tr-TR')} model. ${parts.join(', ')}`, durationMs: 4000 })
       onDone?.({ added: add.length, removed: remove.length, modelCount })
       close()
     } catch (err) {
@@ -135,7 +135,7 @@ export function TagAssignPopover({ productIds, cards, rowCount, close, onDone, e
     </div>
     {problem && <div className="ptag-note ptag-bad" role="alert">{problem}</div>}
     <div className="ptag-foot">
-      <span className="ptag-scope">{rowCount.toLocaleString('tr-TR')} ürün kartı</span>
+      <span className="ptag-scope">{rowCount.toLocaleString('tr-TR')} model</span>
       <button type="button" className="rr-btn" onClick={close} disabled={busy}>Vazgeç</button>
       <button type="button" className="rr-btn rr-primary" onClick={() => void apply()} disabled={!changes || busy}>{busy ? 'Kaydediliyor…' : changes ? `Uygula (${changes})` : 'Uygula'}</button>
     </div>

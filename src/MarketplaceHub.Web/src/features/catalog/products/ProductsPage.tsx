@@ -679,7 +679,7 @@ export function ProductsPage() {
       // A part-way bulk delete: the deleted chunks leave the selection and the dialog, the rest stay to try again.
       dropDeleted()
       const remaining = request.productIds.filter(id => !deletedIds.has(id))
-      if (deletedIds.size && remaining.length) setDeleteRequest({ ...request, productIds: remaining, listing: productDeleteListing(remaining, productForDelete), description: `${deletedIds.size.toLocaleString('tr-TR')} kayıt silindi; kalan ${remaining.length.toLocaleString('tr-TR')} katalog kaydı silinmedi.` })
+      if (deletedIds.size && remaining.length) setDeleteRequest({ ...request, productIds: remaining, listing: productDeleteListing(remaining, productForDelete), description: `${deletedIds.size.toLocaleString('tr-TR')} renk kartı silindi; kalan ${remaining.length.toLocaleString('tr-TR')} renk kartı silinmedi.` })
       const message = deletedIds.size ? `${deletedIds.size.toLocaleString('tr-TR')} kayıt silindi, ${remaining.length.toLocaleString('tr-TR')} kayıt silinemedi: ${failure.message}` : failure.message
       showProductToast(request.productIds.length === 1 ? 'Ürün Silinemedi' : 'Ürünler Silinemedi', message, 'error', { operation: 'Katalogdan silme', code: failure.code, subject: productNotificationSubject({ id: request.product?.id, name: request.title, modelCode: request.product?.modelCode }) })
     } finally {

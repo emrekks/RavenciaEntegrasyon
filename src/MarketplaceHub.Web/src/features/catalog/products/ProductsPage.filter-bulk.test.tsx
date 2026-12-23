@@ -134,7 +134,7 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     expect(item('status.archive').querySelector('small')!.textContent).toBe('25 kayıt satışa kapatılır')
     act(() => item('status.archive').click())
     await until(() => Boolean(document.querySelector('.rr-modal')))
-    expect(document.querySelector('.rr-modal')!.textContent).toContain('Filtredeki 25 ürün satışa kapatılacak.')
+    expect(document.querySelector('.rr-modal')!.textContent).toContain('Filtredeki 25 model satışa kapatılacak.')
     expect(head().className).toBe('rr-panel-h')
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-modal button.rr-danger')).find(entry => entry.textContent === 'Satışa Kapat')!
     await act(async () => { confirm.click() })
