@@ -177,6 +177,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
+
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -711,6 +712,26 @@ describe('a marketplace price waiting for Kaydet', () => {
     expect(JSON.stringify(fixture.state.toasts)).toContain('Özel Fiyat kapalı kaldı')
     await click(q('button.marketplace-pricing-open')); await settle()
     expect(q<HTMLInputElement>(ownPriceSwitch).checked).toBe(false)
+  })
+})
+
+describe('a publication one store refused', () => {
+  // What was not sent stays on screen when the other store's jobs end: their result has a slot of its own.
+  it('publish: the N11 refusal stays named beside the result of the Trendyol send', async ({ expect }) => {
+    fixture.state.liveTy = false
+    fixture.state.refusePublishFor = 'n11'
+    await renderAt('/products/p1', undefined, <NewProductPage editProductId="p1" publishOnly />)
+    for (const head of [...document.querySelectorAll<HTMLButtonElement>('button.publish-platform-card-head')]) if (!head.disabled) await click(head)
+    await settle()
+    fixture.state.toasts.length = 0
+    fixture.state.slots = {}
+    await click(q<HTMLButtonElement>('.publish-selection-footer button[type="submit"]'))
+    await until(() => fixture.state.toasts.some(toast => toast.title === 'Trendyol’a Aktarıldı'), 'the result of the Trendyol send')
+    const partial = fixture.state.toasts.find(toast => toast.title === 'Yayın Kısmen Başlatıldı')
+    expect(partial).toMatchObject({ kind: 'warning' })
+    expect((partial!.lines as string[]).join(' ')).toContain('N11: gönderilmedi — Kategori eşleşmesi eksik.')
+    expect(fixture.state.stays['Yayın Kısmen Başlatıldı']).toBeNull()
+    expect(fixture.state.slots['Trendyol’a Aktarıldı']).toBe(`${fixture.state.slots['Yayın Kısmen Başlatıldı']}-result`)
   })
 })
 

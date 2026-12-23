@@ -173,8 +173,9 @@ describe('product save feedback', () => {
           { name: 'Pazarama', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }
         ]
       },
-      kind: 'info',
-      persistent: true
+      kind: 'warning',
+      persistent: true,
+      record: true
     })
   })
 
@@ -184,8 +185,9 @@ describe('product save feedback', () => {
       title: 'Yayın Başlatılamadı',
       lines: ['Hepsiburada: gönderilmedi — yayın için 2 zorunlu eksik var; kartındaki eksikler giderilince seçilebilir.'],
       report: { notes: [], blocks: [{ name: 'Hepsiburada', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }] },
-      kind: 'info',
-      persistent: true
+      kind: 'warning',
+      persistent: true,
+      record: true
     })
   })
 

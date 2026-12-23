@@ -251,10 +251,11 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
       // A marketplace left out for a gap or a refused price keeps the title from saying the whole publication started.
       title = anyQueued ? (anyRefused || gapSkipped.length || priceRefused.length ? 'Yayın Kısmen Başlatıldı' : 'Aktarım Başladı') : anyRefused ? 'Yayın Başlatılamadı' : outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
     }
-    // Not sent for a gap is not a refusal, but it is not a success either: the toast stays until it is read.
+    // Not sent for a gap is not a refusal, but it is not a success either: a finished result that stays until it is read, never a
+    // running note the other marketplaces' result may write over.
     if (gapSkipped.length && !refused) {
       if (!lines.length) note('Kaydedilecek yeni değişiklik yoktu.')
-      return { title, lines, report: saveResultReport(outcome, notes), kind: hints.length ? 'warning' : 'info', persistent: true }
+      return { title, lines, report: saveResultReport(outcome, notes), kind: 'warning', persistent: true, record: true }
     }
   } else {
     title = outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
