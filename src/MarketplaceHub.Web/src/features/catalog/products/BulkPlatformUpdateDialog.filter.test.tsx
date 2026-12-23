@@ -26,6 +26,7 @@ const reads: Record<string, Product> = {
 }
 const sent = vi.hoisted(() => [] as unknown[])
 const hubApi = vi.hoisted(() => vi.fn())
+const previewBodies: { bulk?: boolean }[] = []
 vi.mock('../../../shared/api', async importOriginal => ({ ...await importOriginal<typeof import('../../../shared/api')>(), hubApi, hubPoll: hubApi }))
 
 import { BulkPlatformUpdateDialog } from './BulkPlatformUpdateDialog'
@@ -36,13 +37,14 @@ let client: QueryClient
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   sent.length = 0
+  previewBodies.length = 0
   hubApi.mockReset()
   hubApi.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === '/settings/platform-update') return { version: 1, settings: platformUpdateChoiceRecord({ fields: ['TITLE', 'IMAGES'], openGroups: ['product', 'shipping', 'sales'] }, null) }
     if (path === '/products/update-readiness') return { items: [{ productId: 'a', status: 'ACTIVE', gaps: [] }, { productId: 'b', status: 'ACTIVE', gaps: [] }, { productId: 'c', status: 'ACTIVE', gaps: ['Desi'] }] }
     if (path.startsWith('/products/') && !init?.method) return reads[path.slice('/products/'.length)]
     if (path === '/products/bulk-update-jobs') { const items = JSON.parse(String(init?.body)).items as unknown[]; sent.push(...items); return { items: items.map((_, index) => ({ status: 202, jobId: `job-${index}` })) } }
-    if (path === '/products/update-preview') return { connections: [], problems: [] }
+    if (path === '/products/update-preview') { previewBodies.push(JSON.parse(String(init?.body))); return { connections: [], problems: [] } }
     throw new Error(`Test API fixture does not handle ${path}`)
   })
   container = document.createElement('main')
@@ -81,6 +83,10 @@ describe('Ürün Bilgilerini Güncelle over a filter', () => {
     expect(stateOf('Ürün b')).toBe('Hazır, 1 Mağazada Yayında')
     expect(stateOf('Ürün c')).toBe('Zorunlu eksik: Desi')
     expect(document.querySelector('.bulk-platform-update-products header small')?.textContent).toBe('1 model hazır, 1 görseli eşlenmemiş, 1 gönderilmez')
+
+    // The summary is asked as the list's send (Hepsiburada's name and description do not go alone from here).
+    await until(() => previewBodies.length > 0)
+    expect(previewBodies.every(body => body.bulk === true)).toBe(true)
 
     await act(async () => { button('Gönder')!.click() })
     await until(() => Boolean(document.querySelector('.rv-confirm-dialog')))

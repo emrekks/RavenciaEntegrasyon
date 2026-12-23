@@ -48874,6 +48874,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "bulk": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

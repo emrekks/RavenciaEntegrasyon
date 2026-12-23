@@ -4153,6 +4153,7 @@ export type ProductUpdatePreviewProblem = {
 export type ProductUpdatePreviewRequest = {
   targets?: null | ProductUpdatePreviewTarget[]
   fields?: null | string[]
+  bulk?: boolean
 }
 
 export type ProductUpdatePreviewTarget = {

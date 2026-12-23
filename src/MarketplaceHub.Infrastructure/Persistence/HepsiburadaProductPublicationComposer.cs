@@ -513,12 +513,13 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             : (imageUrls, null, copied);
     }
 
-    // "Platformlarda Güncelle" with Görseller alone (owner, 12 Dec 2026): the rows of the card's variants with their
-    // merchantSku and pictures only, read exactly as the publication reads them, so the update file can carry the
-    // identity and the pictures alone. It needs no category, attribute, brand, price or stock: the ticket-api import takes
-    // only the fields to change (offline hepsiburada-api-son.md:2817). The card's own checks still stop it (archived,
-    // draft, no or disabled record, no variant, merchantSku or barcode unusable, a variant without a public picture).
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildPicturesAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    // A narrow "Platformlarda Güncelle" pick (HepsiburadaNarrowContent): the rows of the card's variants with their merchantSku and
+    // the picked ones of name, description and pictures, each read exactly as the publication reads it, so the update file can carry
+    // the identity and these alone. It needs no category, attribute, price or stock: the ticket-api import takes only the fields to
+    // change (offline hepsiburada-api-son.md:2817). The card's own checks still stop it (archived, draft, no or disabled record, no
+    // variant, merchantSku or barcode unusable), and a picked field's: a name or description of a wrong length, a name without the
+    // brand that goes in front of it, a variant without a public picture.
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildNarrowAsync(Guid tenantId, Guid productId, Guid connectionId, ProductContentParts parts, CancellationToken cancellationToken)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -534,22 +535,50 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var sellerSkus = cardVariants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
         if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.");
         if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.");
-        var pictures = await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken);
+        var texts = await NarrowTextsAsync(tenantId, product, profile, parts, cancellationToken);
+        if (!texts.Succeeded) return ServiceResult<ProductPublicationDraft>.Fail(texts.Error!.Code, texts.Error.Message, texts.Error.Status, texts.Error.FieldErrors);
+        var pictures = parts.Images ? await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken) : null;
         var rows = new List<Dictionary<string, object?>>(cardVariants.Count);
         var draftVariants = new List<PublicationVariantDraft>(cardVariants.Count);
         for (var variantIndex = 0; variantIndex < cardVariants.Count; variantIndex++)
         {
             var variant = cardVariants[variantIndex];
-            var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
-            if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
             var attributes = new Dictionary<string, object?>(StringComparer.Ordinal) { ["merchantSku"] = sellerSkus[variantIndex] };
-            for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
+            foreach (var (key, text) in texts.Value!) attributes[key] = text;
+            if (pictures is not null)
+            {
+                var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
+                if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
+                for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
+            }
             rows.Add(new Dictionary<string, object?> { ["attributes"] = attributes });
             draftVariants.Add(new(variant.Id, sellerSkus[variantIndex]!, variant.Barcode!.Trim()));
         }
         var payloadJson = JsonSerializer.Serialize(rows);
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, "", "", payloadHash, payloadJson, draftVariants));
+    }
+
+    // The picked name and description by their import keys, as LoadPicturesAndTextsAsync builds them.
+    private async Task<ServiceResult<Dictionary<string, string>>> NarrowTextsAsync(Guid tenantId, CatalogCard product, ChannelListingProfile profile, ProductContentParts parts, CancellationToken cancellationToken)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (parts.Title)
+        {
+            var brandName = await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == product.BrandId && x.IsActive).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(brandName))
+                return ServiceResult<Dictionary<string, string>>.Fail("BRAND_REQUIRED", "Hepsiburada ürün adı markayla başlar; ürüne etkin bir yerel marka seçilmelidir.", 422);
+            var title = TitleWithBrand((profile.TitleOverride ?? product.Title).Trim(), brandName.Trim());
+            if (title.Length is < 1 or > 200) return ServiceResult<Dictionary<string, string>>.Fail("PRODUCT_TITLE_INVALID", "Hepsiburada ürün başlığı 1-200 karakter olmalıdır.", 422);
+            texts["UrunAdi"] = title;
+        }
+        if (parts.Description)
+        {
+            var description = (profile.DescriptionOverride ?? product.Description).Trim();
+            if (description.Length is < 1 or > 30000) return ServiceResult<Dictionary<string, string>>.Fail("PRODUCT_DESCRIPTION_INVALID", "Hepsiburada ürün açıklaması 1-30000 karakter olmalıdır.", 422);
+            texts["UrunAciklamasi"] = description;
+        }
+        return ServiceResult<Dictionary<string, string>>.Ok(texts);
     }
 
     // Connection defaults this category can use, as the import values keyed by attribute id. A list

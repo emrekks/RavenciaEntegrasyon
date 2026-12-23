@@ -134,7 +134,7 @@ public sealed class HepsiburadaPartialProductUpdateTests
     {
         var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "HBV2" };
         var whole = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links).Value!;
-        var narrow = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links, picturesOnly: true).Value!;
+        var narrow = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links, Pictures).Value!;
 
         Assert.Equal(whole.Linked, narrow.Linked);
         Assert.Equal(whole.Unlinked, narrow.Unlinked);
@@ -149,20 +149,68 @@ public sealed class HepsiburadaPartialProductUpdateTests
     public void PicturesOnly_ARowWithoutAPictureIsRefused_NeverSentEmpty()
     {
         var source = JsonSerializer.Serialize(Variants.Take(1).Select(variant => new { attributes = new Dictionary<string, object> { ["merchantSku"] = variant.Sku } }));
-        var composed = HepsiburadaProductUpdateComposer.ComposeItems(source, [Variants[0]], new Dictionary<Guid, string> { [V1] = "HBV1" }, picturesOnly: true);
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(source, [Variants[0]], new Dictionary<Guid, string> { [V1] = "HBV1" }, Pictures);
 
         Assert.False(composed.Succeeded);
         Assert.Equal("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", composed.Error!.Code);
     }
 
-    [Fact]
-    public void PicturesOnly_IsGörsellerAloneAndNothingElse()
+    private static readonly ProductContentParts Pictures = new(Title: false, Description: false, Images: true, Attributes: false);
+
+    // Owner, 23 Dec 2026: Ürün Adı and Açıklama go like the pictures, the identity and the picked fields alone. The source rows carry
+    // every field of the package (barcode, VAT, desi, attributes); the whole payload is compared, so nothing else can ride along.
+    [Theory]
+    [InlineData(true, false, false, "\"productName\":\"Kad\\u0131n Kazak\"")]
+    [InlineData(false, true, false, "\"productDescription\":\"Yumu\\u015Fak \\u00F6rg\\u00FC.\"")]
+    [InlineData(true, true, false, "\"productName\":\"Kad\\u0131n Kazak\",\"productDescription\":\"Yumu\\u015Fak \\u00F6rg\\u00FC.\"")]
+    [InlineData(false, true, true, "\"productDescription\":\"Yumu\\u015Fak \\u00F6rg\\u00FC.\",\"image1\":\"https://cdn.example.com/SKU-01.jpg\"")]
+    public void ANarrowText_CarriesTheIdentityAndThePickedFieldsAlone(bool title, bool description, bool images, string fields)
     {
-        Assert.True(ProductUpdateFields.Sections(["IMAGES"]).Value!.PicturesOnly);
-        Assert.True(ProductUpdateFields.Sections([" images ", "ORIGIN"]).Value!.PicturesOnly);
-        Assert.False(ProductUpdateFields.Sections(["IMAGES", "DESCRIPTION"]).Value!.PicturesOnly);
-        Assert.False(ProductUpdateFields.Sections(["IMAGES", "WARRANTY"]).Value!.PicturesOnly);
-        Assert.False(ProductUpdateFields.Sections(null).Value!.PicturesOnly);
-        Assert.False(ProductUpdateSections.All.PicturesOnly);
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1" };
+        var narrow = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links, new(title, description, images, Attributes: false)).Value!;
+
+        var payload = Payload(narrow.Items);
+        Assert.Equal("{\"merchantId\":\"M1\",\"items\":[{\"hbSku\":\"HBV1\",\"merchantSku\":\"SKU-01\"," + fields + "}]}", payload);
+        Assert.True(HepsiburadaHttpClient.ValidProductUpdatePayload(payload, "M1"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANarrowTextWithoutAValueIsRefused_NeverSentEmpty(bool title)
+    {
+        var source = JsonSerializer.Serialize(new[] { new { attributes = new Dictionary<string, object> { ["merchantSku"] = "SKU-01", ["UrunAdi"] = " ", ["UrunAciklamasi"] = "" } } });
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(source, [Variants[0]], new Dictionary<Guid, string> { [V1] = "HBV1" }, new(title, !title, Images: false, Attributes: false));
+        Assert.Equal("PRODUCT_UPDATE_TEXT_REQUIRED", composed.Error?.Code);
+    }
+
+    // editor / list: whether the pick goes narrow from the product's own editor and from the Ürünler list (until the owner's trial on
+    // one product is seen, the list sends only Görseller alone narrow).
+    [Theory]
+    [InlineData(true, true, "IMAGES")]
+    [InlineData(true, true, " images ", "ORIGIN")]
+    [InlineData(true, false, "TITLE")]
+    [InlineData(true, false, "DESCRIPTION")]
+    [InlineData(true, false, "TITLE", "DESCRIPTION")]
+    [InlineData(true, false, "TITLE", "DESCRIPTION", "IMAGES")]
+    [InlineData(false, false, "DESCRIPTION", "WARRANTY")]
+    [InlineData(false, false, "TITLE", "ATTRIBUTES")]
+    [InlineData(false, false, "DESCRIPTION", "DELIVERY")]
+    [InlineData(false, false, "IMAGES", "DELIVERY")]
+    [InlineData(false, false, "DELIVERY")]
+    public void TheNarrowRequest_IsForNameDescriptionAndPicturesAlone_AndFromTheListForPicturesOnly(bool editor, bool list, params string[] fields)
+    {
+        Assert.Equal(editor, ProductUpdateFields.Sections(fields).Value!.HepsiburadaNarrow is not null);
+        var bulk = ProductUpdateFields.Sections(fields, bulk: true).Value!;
+        Assert.Equal(list, bulk.HepsiburadaNarrow is not null);
+        Assert.Equal(editor && !list, bulk.HepsiburadaNarrowWaitsForBulk);
+    }
+
+    [Fact]
+    public void AnUpdateOfEveryField_IsNeverNarrow()
+    {
+        Assert.Null(ProductUpdateFields.Sections(null).Value!.HepsiburadaNarrow);
+        Assert.Null(ProductUpdateSections.All.HepsiburadaNarrow);
+        Assert.False(HepsiburadaNarrowContent.BulkEnabled);
     }
 }

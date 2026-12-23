@@ -51,7 +51,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
             return Fail("PRODUCT_UPDATE_PREVIEW_TOO_MANY", $"Değişiklik özeti en çok {ProductUpdatePreviewPolicy.MaxProducts} ürün için hazırlanır; {productIds.Count} ürün seçildi. Gönderim bundan etkilenmez.");
         if (connectionIds.Count > ProductUpdatePreviewPolicy.MaxConnections)
             return Fail("VALIDATION_FAILED", $"Değişiklik özeti en çok {ProductUpdatePreviewPolicy.MaxConnections} mağaza için hazırlanır.");
-        var sections = ProductUpdateFields.Sections(request.Fields);
+        var sections = ProductUpdateFields.Sections(request.Fields, request.Bulk);
         if (!sections.Succeeded) return Fail(sections.Error!.Code, sections.Error.Message);
         var picked = request.Fields is null
             ? ProductUpdateFields.Known.ToHashSet(StringComparer.Ordinal)

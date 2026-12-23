@@ -9,7 +9,7 @@ namespace MarketplaceHub.Api.Catalog;
 // filter). The window sent one request a card and store (POST /products/{id}/update-jobs and
 // /products/{id}/connections/{connectionId}/price-inventory-sync-jobs): a filter of a thousand cards on six stores was some twelve
 // thousand requests, past the 1,800 a minute a network may send. Here up to MaxItems of them go in one request. Each item runs
-// exactly as its single request does: the same service call in a scope of its own, with the same gates (both write switches, the
+// as its single request does (but Hepsiburada's Ürün Adı and Açıklama, HepsiburadaNarrowContent.BulkEnabled): the same service call in a scope of its own, with the same gates (both write switches, the
 // composer's checks, the Trendyol attribute rule, a draft never goes) and the same dedup, in the order given; each answers with its
 // own status, job and notes, and one refused item leaves the others queued. The request's correlation id (X-Correlation-ID) is the
 // send's, so İşlem Takibi lists the send as one. Item i takes the request's Idempotency-Key with ":i" as its own.
@@ -64,7 +64,7 @@ public static class ProductBulkUpdateEndpoints
             if (item.Kind == ProductKind)
             {
                 var queued = await scope.ServiceProvider.GetRequiredService<ICatalogService>().EnqueueProductUpdateWithNoticesAsync(tenantId, item.ProductId, item.ConnectionId, key, correlationId,
-                    cancellationToken, item.Fields, item.SendGroupId);
+                    cancellationToken, item.Fields, item.SendGroupId, bulk: true);
                 return queued.Succeeded
                     ? new(StatusCodes.Status202Accepted, null, null, queued.Value!.JobId, queued.Value.SkippedVariants, queued.Value.LeftOutValues, queued.Value.Held) : Refused(queued.Error!);
             }

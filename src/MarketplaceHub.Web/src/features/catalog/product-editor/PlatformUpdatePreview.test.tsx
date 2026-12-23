@@ -122,7 +122,7 @@ describe('platform update preview', () => {
     await answered()
     const [path, init] = hubApi.mock.calls[0]
     expect(path).toBe('/products/update-preview')
-    expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'] })
+    expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'], bulk: false })
     expect(text()).toContain('Trendyol MağazaPazaryerinde Okunan, 17.11.2026, Son Gönderilen, 18.11.2026')
     expect(text()).not.toContain('Kaydedilmemiş değişiklikler')
     expect(text()).toContain('Ürün Adı2 Renk Değişecek, 1 Renk Bilinmiyor')
