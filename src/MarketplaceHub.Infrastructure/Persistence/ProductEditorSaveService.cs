@@ -78,6 +78,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             }
         }
 
+        if (CodeTooLong(command.Variants.Select(x => ((string?)x.Sku, x.Barcode))) is { } longCode) return CatalogResults.Invalid<ProductView>("variants", longCode);
         // KATALOG-1: the model code is the model's, one value on every row of the card.
         if (MixedModelCodes<ProductView>(command.Variants.Select(x => x.ModelCode)) is { } createMixed) return createMixed;
         // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds. Checked

@@ -178,6 +178,30 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(closedAt, await ClosedAtAsync());
     }
 
+    // L20-06: a stock code or barcode longer than its column is refused by its field's name; 160 characters are saved.
+    [PostgreSqlFact]
+    public async Task ACodeLongerThanItsColumn_IsRefusedByName()
+    {
+        var seed = await SeedAsync();
+        var card = await CreateAsync(seed, "ACTIVE", "M");
+        var row = Row(card.Variants[0]);
+        string Long(int length) => seed.Code.PadRight(length, 'X');
+
+        var sku = await UpdateAsync(seed, card, Save(seed) with { VariantUpdates = [row with { Sku = Long(161) }] });
+        Assert.Equal(422, sku.Error?.Status);
+        Assert.StartsWith("Stok kodu en fazla 160 karakter olabilir; bu kod 161 karakter: ", sku.Error!.Message, StringComparison.Ordinal);
+        var barcode = await UpdateAsync(seed, card, Save(seed) with { VariantsToCreate = [NewRow(seed, "L") with { Barcode = Long(200) }] });
+        Assert.StartsWith("Barkod en fazla 160 karakter olabilir; bu kod 200 karakter: ", barcode.Error?.Message, StringComparison.Ordinal);
+        await using (var db = fixture.CreateContext())
+        {
+            var created = await Service(db, fixture.TimeProvider).CreateProductAsync(seed.TenantId, new CreateProductCommand("Etek", "", seed.BrandId, seed.CategoryId, [NewRow(seed, "S") with { Sku = Long(161), ModelCode = "ETK" }], Status: "DRAFT"), CancellationToken.None);
+            Assert.StartsWith("Stok kodu en fazla 160 karakter", created.Error?.Message, StringComparison.Ordinal);
+        }
+
+        var longest = await UpdateAsync(seed, card, Save(seed) with { VariantUpdates = [row with { Sku = Long(160), Barcode = Long(160) }] });
+        Assert.True(longest.Succeeded, longest.Error?.Message);
+    }
+
     private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
     {
         public bool Ran { get; private set; }

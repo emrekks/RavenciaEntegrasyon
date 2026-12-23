@@ -81,6 +81,8 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         var command = save.Command;
         var variantsToCreate = command.VariantsToCreate ?? [];
         var variantUpdates = command.VariantUpdates ?? [];
+        if (CodeTooLong([.. variantUpdates.Select(variant => ((string?)variant.Sku, variant.Barcode)), .. variantsToCreate.Select(variant => ((string?)variant.Sku, variant.Barcode))]) is { } longCode)
+            return CatalogResults.Invalid<ProductView>("variants", longCode);
         if (variantUpdates.Any(variant => variant.CostPrice is < 0) || variantsToCreate.Any(variant => variant.CostPrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Maliyet negatif olamaz.");
         if (variantsToCreate.Any(variant => !OpeningStockValid(variant.OnHand))) return CatalogResults.Invalid<ProductView>("stock", OpeningStockInvalid);
         if (variantUpdates.Any(variant => variant.Desi is <= 0)) return CatalogResults.Invalid<ProductView>("variants", "Desi sıfırdan büyük olmalıdır.");
