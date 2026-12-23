@@ -52,6 +52,39 @@ public sealed class UserFacingTextTests
         Assert.True(offending.Count == 0, "Rewrite these ServiceResult.Fail messages in plain Turkish:\n" + string.Join("\n", offending));
     }
 
+    // The same words for the refusals the pattern above does not read: a ServiceResult.Fail message written in parts
+    // (a ternary, a ??, a concatenation, a nested generic type) and the refusals built by CatalogResults and
+    // OffsiteBackupResult. Every literal of the call that is more than one word is checked.
+    private static readonly Regex RefusalCall = new(
+        @"\b(?:ServiceResult(?:<(?:[^<>()]|<(?:[^<>]|<[^<>]*>)*>)*>)?\.Fail(?=\(\s*"")|OffsiteBackupResult\.Fail|CatalogResults\.(?:Invalid|Conflict)(?:<[^()]*>)?)\(",
+        RegexOptions.CultureInvariant);
+
+    // Turkish sentences that happen to carry no Turkish letter ("Kaydedilecek fiyat yok.").
+    private static readonly Regex PlainTurkishWord = new(@"\b(?:yok|var|zaten|olamaz|olabilir|kaydedilebilir|zorunludur|desteklemiyor)\b", RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Refusals_written_in_parts_or_by_another_helper_are_plain_turkish()
+    {
+        var offending = new List<string>();
+        var scanned = 0;
+        foreach (var file in SourceFiles())
+        {
+            var source = File.ReadAllText(file);
+            foreach (Match call in RefusalCall.Matches(source))
+                foreach (var literal in LiteralsOfCall(source, call.Index + call.Length))
+                {
+                    if (KnownJargonMessages.Contains(literal)) continue;
+                    var words = Hole.Replace(literal, " ").Trim();
+                    if (!words.Any(char.IsWhiteSpace)) continue;
+                    scanned++;
+                    if (Jargon.IsMatch(words) || words.Any(char.IsLetter) && !Turkish.IsMatch(words) && !PlainTurkishWord.IsMatch(words))
+                        offending.Add($"{Path.GetFileName(file)}: {literal}");
+                }
+        }
+        Assert.True(scanned >= 500, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(offending.Count == 0, "Rewrite these refusals in plain Turkish:\n" + string.Join("\n", offending));
+    }
+
     [Fact]
     public void Notes_written_on_jobs_are_plain_turkish()
     {
@@ -100,12 +133,8 @@ public sealed class UserFacingTextTests
     {
         var offending = new List<string>();
         var scanned = 0;
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories))
+        foreach (var file in SourceFiles())
         {
-            var separator = Path.DirectorySeparatorChar;
-            if (file.Contains($"{separator}Migrations{separator}", StringComparison.Ordinal)
-                || file.Contains($"{separator}obj{separator}", StringComparison.Ordinal)
-                || file.Contains($"{separator}bin{separator}", StringComparison.Ordinal)) continue;
             foreach (Match match in pattern.Matches(File.ReadAllText(file)))
             {
                 scanned++;
@@ -118,6 +147,35 @@ public sealed class UserFacingTextTests
         }
         Assert.True(scanned >= 5, $"Only {scanned} literals found; the scan no longer reads the source.");
         return offending;
+    }
+
+    private static IEnumerable<string> SourceFiles()
+    {
+        var separator = Path.DirectorySeparatorChar;
+        return Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{separator}Migrations{separator}", StringComparison.Ordinal)
+                && !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal)
+                && !file.Contains($"{separator}bin{separator}", StringComparison.Ordinal));
+    }
+
+    // A comment, a character or a string literal ("…", $"…" with quotes inside its holes, @"…"), or a parenthesis.
+    private static readonly Regex Token = new(
+        @"//[^\n]*|/\*[\s\S]*?\*/|'(?:\\.[^']*|[^'\\])'"
+        + @"|(?:\$@|@\$)""(?<text>(?:[^""]|"""")*)""|@""(?<text>(?:[^""]|"""")*)"""
+        + @"|\$""(?<text>(?:\{\{|\{(?>[^{}""]+|""(?:[^""\\]|\\.)*""|\{(?<depth>)|\}(?<-depth>))*(?(depth)(?!))\}|[^""\\{]|\\.)*)"""
+        + @"|""(?<text>(?:[^""\\]|\\.)*)""|(?<open>\()|(?<close>\))",
+        RegexOptions.CultureInvariant);
+
+    // The string literals between a call's opening parenthesis (just before start) and its closing one.
+    private static IEnumerable<string> LiteralsOfCall(string source, int start)
+    {
+        var depth = 1;
+        for (var token = Token.Match(source, start); token.Success && depth > 0; token = token.NextMatch())
+        {
+            if (token.Groups["open"].Success) depth++;
+            else if (token.Groups["close"].Success) depth--;
+            else if (token.Groups["text"].Success) yield return token.Groups["text"].Value;
+        }
     }
 
     private static string RepositoryRoot()
