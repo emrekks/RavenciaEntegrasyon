@@ -20,7 +20,7 @@ public sealed record ProductBulkUpdateItem(Guid ProductId, Guid ConnectionId, st
 public sealed record ProductBulkUpdateView(IReadOnlyList<ProductBulkUpdateResult> Items);
 // Status: 202 with the job, or the single request's error status with its code and message.
 public sealed record ProductBulkUpdateResult(int Status, string? Code, string? Message, Guid? JobId, IReadOnlyList<ProductUpdateSkippedVariant>? SkippedVariants = null,
-    IReadOnlyList<string>? LeftOutValues = null);
+    IReadOnlyList<string>? LeftOutValues = null, ProductUpdateHeld? Held = null);
 
 public static class ProductBulkUpdateEndpoints
 {
@@ -65,7 +65,8 @@ public static class ProductBulkUpdateEndpoints
             {
                 var queued = await scope.ServiceProvider.GetRequiredService<ICatalogService>().EnqueueProductUpdateWithNoticesAsync(tenantId, item.ProductId, item.ConnectionId, key, correlationId,
                     cancellationToken, item.Fields, item.SendGroupId);
-                return queued.Succeeded ? new(StatusCodes.Status202Accepted, null, null, queued.Value!.JobId, queued.Value.SkippedVariants, queued.Value.LeftOutValues) : Refused(queued.Error!);
+                return queued.Succeeded
+                    ? new(StatusCodes.Status202Accepted, null, null, queued.Value!.JobId, queued.Value.SkippedVariants, queued.Value.LeftOutValues, queued.Value.Held) : Refused(queued.Error!);
             }
             var accepted = await scope.ServiceProvider.GetRequiredService<IInventoryService>().EnqueueProductPriceInventorySyncAsync(tenantId, item.ProductId, item.ConnectionId, key, correlationId,
                 cancellationToken, item.Price ?? true, item.Stock ?? true);

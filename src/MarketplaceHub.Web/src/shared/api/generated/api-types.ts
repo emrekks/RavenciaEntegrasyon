@@ -3832,6 +3832,7 @@ export type ProductBulkUpdateResult = {
   jobId?: null | string
   skippedVariants?: null | ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductBulkUpdateView = {
@@ -4159,6 +4160,11 @@ export type ProductTransferSummaryView = {
   missingDesiCount: number
 }
 
+export type ProductUpdateHeld = {
+  message: string
+  fields: string[]
+}
+
 export type ProductUpdatePreviewChange = {
   label: string
   before: string
@@ -4221,6 +4227,7 @@ export type ProductUpdateQueuedView = {
   notices: string[]
   skippedVariants: ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductUpdateReadinessItem = {

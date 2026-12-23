@@ -15,6 +15,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Pazarama, PTT AVM and Shopify, is listed as unknown: the panel keeps no marketplace value to compare it with.
 public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration configuration, IMarketplaceKnownListingValues knownValues, TimeProvider? timeProvider = null) : IProductUpdatePreviewService
 {
+    // A line for picked fields the update leaves behind (ProductUpdateDraft.Held): the card's other fields go.
+    internal const string HeldCode = "REQUIRED_ATTRIBUTES_HELD";
     private static readonly string[] ComparedFields = [ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Desi];
 
     // The cards in the order asked (each once), each with its status and, unless it is a draft, the required fields it misses
@@ -91,6 +93,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
             var sent = new Dictionary<Guid, SentValues>();
             var problems = new List<ProductUpdatePreviewProblem>();
             var composer = new ProductUpdateComposer(db, configuration, timeProvider);
+            var goes = new HashSet<string>(StringComparer.Ordinal);
             foreach (var card in cardsHere)
             {
                 var draft = await composer.BuildAsync(tenantId, card.Id, connection.Id, cancellationToken, sections.Value);
@@ -101,6 +104,9 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
                 }
                 foreach (var (variantId, values) in SentValuesOf(draft.Value!))
                     sent[variantId] = values;
+                // Picked fields that stay behind for an empty required attribute: named, and left off the list when no card sends them.
+                goes.UnionWith(sentPicks.Where(field => draft.Value!.Held?.Fields.Contains(field) != true));
+                if (draft.Value!.Held is { } held) problems.Add(new(card.Id, CardLabel(card, variants), HeldCode, held.Message));
                 // A value the update goes without (optional, unmapped, never sent there): said beside the card, never a stop.
                 if (draft.Value!.LeftOutValues is { Count: > 0 } leftOut)
                     problems.Add(new(card.Id, CardLabel(card, variants), PublicationValueRefusal.LeftOutCode, PublicationValueRefusal.LeftOutNotice(ListingVerificationPolicy.PlatformName(connection.PlatformCode), leftOut)));
@@ -114,7 +120,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
                 .Where(model => model.Fields.Count > 0)
                 .ToList();
             DateTimeOffset? Oldest(string source) => used.Where(x => x.Source == source).Select(x => (DateTimeOffset?)x.At).Min();
-            result.Add(new(connection.Id, platform, connection.DisplayName, models, OrderedFields(sentPicks.Where(field => !compared.Contains(field))), problems,
+            result.Add(new(connection.Id, platform, connection.DisplayName, models, OrderedFields(sentPicks.Where(field => !compared.Contains(field) && (goes.Count == 0 || goes.Contains(field)))), problems,
                 Oldest(MarketplaceKnownListingValueStore.ImportSource), Oldest(MarketplaceKnownListingValueStore.SentSource)));
         }
         return ServiceResult<ProductUpdatePreviewView>.Ok(new(ProductUpdatePreviewPolicy.MaxProducts, result));

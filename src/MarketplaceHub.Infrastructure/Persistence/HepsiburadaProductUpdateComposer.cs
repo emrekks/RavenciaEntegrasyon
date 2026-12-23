@@ -15,11 +15,20 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null)
     {
         sections ??= ProductUpdateSections.All;
+        var gaps = new RequiredAttributeGaps();
         // Görseller alone: the card's pictures without the category, attributes, brand, price and stock the whole package needs.
         var create = sections.PicturesOnly
             ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildPicturesAsync(tenantId, productId, connectionId, cancellationToken)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, gaps: gaps);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
+        // The package goes only with every required attribute; the dispatch time (an upload of its own) needs none of them.
+        ProductUpdateHeld? held = null;
+        if (gaps.Any && sections.Hepsiburada)
+        {
+            if (!sections.Delivery) return gaps.Refusal("Hepsiburada", whole: true);
+            held = gaps.HeldPackage([.. ProductUpdateFields.SupportedBy(PlatformCodes.Hepsiburada).Where(field => field != ProductUpdateFields.Delivery)]);
+            sections = sections with { Hepsiburada = false };
+        }
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && connection.Id == connectionId && connection.PlatformCode == PlatformCodes.Hepsiburada)
@@ -63,7 +72,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { Held = held, SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);

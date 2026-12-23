@@ -26,7 +26,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         "GarantiSuresi", "kg", "tax_vat_rate", "price", "stock", "Video1", "Image1", "Image2", "Image3", "Image4", "Image5"
     };
 
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null,
+        RequiredAttributeGaps? gaps = null)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -41,7 +42,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         // The stages below run in this order; each goes on to the next or stops the build with its refusal.
-        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run);
+        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run) { Gaps = gaps };
         if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Answer;
         if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Answer;
         if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Answer;
@@ -69,6 +70,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         public ChannelListingProfile Profile { get; } = profile;
         public bool OnlyUnsentVariants { get; } = onlyUnsentVariants;
         public PublicationDryRun? Run { get; } = run;
+        // An update's: noted and built on (RequiredAttributeGaps); null refuses on the first.
+        public RequiredAttributeGaps? Gaps { get; init; }
         public CategoryMapping CategoryMapping { get; set; } = null!;
         public int RemoteCategoryId { get; set; }
         public List<ReferenceItem> RemoteAttributes { get; set; } = [];
@@ -150,7 +153,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken);
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return Stop(refusal);
+            if (state.Gaps is { } gaps) gaps.Unmapped(required.Name);
+            else if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return Stop(refusal);
         (state.CategoryMapping, state.RemoteCategoryId, state.RemoteAttributes, state.RemoteById) = (categoryMapping, remoteCategoryId, remoteAttributes, remoteById);
         (state.MappingsByLocalId, state.AttributeDefaults, state.FieldDefaults) = (mappingsByLocalId, attributeDefaults, fieldDefaults);
         return StageOutcome.Continue();
@@ -416,8 +420,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             importAttributes[fieldKey] = fieldValue;
         }
 
-        foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true))
-            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!)) return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik."));
+        foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true && !emittedKeys.Contains(AttributeImportKey(x.ExternalId)!)))
+            if (state.Gaps is { } gaps) gaps.Empty([required.Name]);
+            else return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik."));
         return StageOutcome.Continue();
     }
 
