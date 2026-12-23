@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // tab on a 4x slowed phone). A row now draws again only when its own inputs change. Counted, not timed: each order row
 // render calls useProductLines once.
 const counter = vi.hoisted(() => ({ rows: 0 }))
+// The third order's status, for the tests of its menu.
+const third = vi.hoisted(() => ({ status: 'NEW' }))
 vi.mock('../product-lines', async importOriginal => {
   const original = await importOriginal<typeof import('../product-lines')>()
   return { ...original, useProductLines: (total: number) => { counter.rows++; return original.useProductLines(total) } }
@@ -17,7 +19,7 @@ const order = (index: number) => (
   {
     id: `o${index}`,
     orderNumber: `TY-${index}`,
-    derivedStatus: 'NEW',
+    derivedStatus: index === 3 ? third.status : 'NEW',
     currency: 'TRY',
     grossAmount: 100,
     discountAmount: 0,
@@ -69,6 +71,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { OrdersPage } from './OrdersPage'
 import { settleWhileBusy } from '../../../test/render'
+import { orderStatusLabel } from '../order-status-tabs'
 
 let container: HTMLDivElement
 let root: Root
@@ -76,6 +79,8 @@ let client: QueryClient
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   requested.length = 0
+  third.status = 'NEW'
+  counter.rows = 0
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -88,6 +93,8 @@ async function openPage() {
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
   await settle()
   expect(container.querySelectorAll('tbody tr input[aria-label$=" seç"]')).toHaveLength(50)
+  // The counter must be seen counting, or every "no redraw" expectation below would pass with nothing counted.
+  expect(counter.rows).toBeGreaterThanOrEqual(50)
   counter.rows = 0
 }
 const row = (number: number) => container.querySelector<HTMLInputElement>(`input[aria-label="Sipariş TY-${number} seç"]`)!.closest('tr')!
@@ -144,6 +151,15 @@ describe('OrdersPage row renders', () => {
     expect(call?.init?.method).toBe('POST')
     expect(new Headers(call?.init?.headers).get('Idempotency-Key')).toBeTruthy()
     expect(requested.filter(entry => entry.path.endsWith('/instant-process'))).toHaveLength(1)
+  })
+
+  it.each([['PAYMENT_PENDING'], ['ON_HOLD'], ['UNVERIFIED'], ['PROCESSING']])('says why İşleme Al is closed on a %s order by its own status', async status => {
+    third.status = status
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
+    await settle()
+    act(() => [...container.querySelectorAll('tbody tr')].find(item => item.textContent?.includes('TY-3'))!.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
+    expect(menuItem('İşleme Al').disabled).toBe(true)
+    expect(menuItem('İşleme Al').title).toBe(`Sipariş durumu: ${orderStatusLabel(status)}. Yalnız yeni sipariş işleme alınır.`)
   })
 
   // The phone's order cards are these same rows (orders-sade.css lays them out as cards up to 760 px): one list in the
