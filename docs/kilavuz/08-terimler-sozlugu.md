@@ -108,7 +108,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Satış** (ana sayfa) = **Toplam Ciro** (Raporlar) = **Satış Tutarı** (Kâr Hesabı) | İptal edilmemiş siparişlerin satış tutarı; iadeler **düşülmemiş** | tek başına "ciro", "brüt satış", "hakediş" |
 | **Net Ciro** | Toplam Ciro − İade Edilen Tutar | "kâr" |
 | **İade Edilen Tutar** | Sayılan iadelerin müşterinin ödediği tutarı | "masraf", "iade bedeli" |
-| **Maliyeti Olan Ciro** | Maliyeti girili satırların satış tutarı, iadeler düşülmeden | "net ciro" |
+| **Maliyeti Olan Ciro** | Maliyeti girili satırların müşteride kalan adetlerinin satış tutarı; Net Ciro gibi iadeler **düşülmüş** | "net ciro" |
 | **Ürün Maliyeti** | Maliyet × müşteride kalan adet; maliyet KDV dahil varsayılır | "alış fiyatı toplamı" |
 | **Masraflar Sonrası** | Toplam Ciro − iade − komisyon − kargo − kesintiler | "Brüt Kâr", "hakediş" |
 | **Net Kâr** / **Tahmini Net Kâr** / **Tahmini Zarar** | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler | "kesin kâr" |
