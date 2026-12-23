@@ -102,6 +102,14 @@ describe('bulk return approval dialog', () => {
   })
 
   // S-c: no answer may still have started the run: the owner is sent to Çalışanlar, never told that nothing was sent.
+  it('sends the owner to Çalışanlar when only the resend of a lost answer was refused', async () => {
+    api.fail = Object.assign(new Error('Çok fazla istek gönderildi.'), { status: 429, code: 'RATE_LIMITED', resent: true })
+    const { onDone } = renderDialog()
+    await confirmApproval()
+    await waitFor(() => onDone.mock.calls.length === 1)
+    expect(onDone.mock.calls[0]![0]).toMatchObject({ message: 'Cevap alınamadı; Çalışanlar sekmesine bakın.' })
+  })
+
   it('sends the owner to Çalışanlar when no answer came, and says nothing was sent only on a refusal', async () => {
     api.fail = new Error('Failed to fetch')
     const first = renderDialog()
