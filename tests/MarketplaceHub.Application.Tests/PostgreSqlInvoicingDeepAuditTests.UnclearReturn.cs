@@ -328,7 +328,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             await EndDeliveryJobsAsync(seed);
 
             await ScanAsync(seed);
-            Assert.Equal((note, 1), (await ReturnNoteAsync(seed), await OpenIssuesAsync(seed)));
+            Assert.Equal((note.Replace(OnItsWay, Delivered, StringComparison.Ordinal), 1), (await ReturnNoteAsync(seed), await OpenIssuesAsync(seed)));
         }
         finally
         {

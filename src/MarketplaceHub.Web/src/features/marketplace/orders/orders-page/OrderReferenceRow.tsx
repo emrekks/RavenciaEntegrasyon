@@ -184,7 +184,7 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
     ...(isShopifyOrder ? [['edit', 'Sipariş Durumunu Değiştir', onOrderStatusChange] as ['edit', string, () => void]] : []),
     // Shopify has no picking step and PttAVM refuses it (canTakeOrderIntoWork); on Hepsiburada an order is taken into
     // work by creating its package.
-    ...(!canTakeIntoWork ? [] : [normalizedOrderStatus === 'NEW' ? ['play', processing ? 'İşleniyor…' : 'İşleme Al', isHepsiburadaOrder ? onCreatePackage : onProcessOrder, '', processing] as ['play', string, () => void, string, boolean] : ['play', normalizedOrderStatus === 'DELIVERED' ? 'Teslim Edildi' : 'İşleme Al', () => undefined, '', true, 'Sipariş zaten işleme alınmış.'] as ['play', string, () => void, string, boolean, string]]),
+    ...(!canTakeIntoWork ? [] : [normalizedOrderStatus === 'NEW' ? ['play', processing ? 'İşleniyor…' : 'İşleme Al', isHepsiburadaOrder ? onCreatePackage : onProcessOrder, '', processing] as ['play', string, () => void, string, boolean] : ['play', normalizedOrderStatus === 'DELIVERED' ? 'Teslim Edildi' : 'İşleme Al', () => undefined, '', true, `Sipariş durumu: ${orderStatusLabel(normalizedOrderStatus)}. Yalnız yeni sipariş işleme alınır.`] as ['play', string, () => void, string, boolean, string]]),
     ...(isHepsiburadaOrder && !['SHIPPED', 'UNDELIVERED', 'DELIVERED', 'RETURNED'].includes(normalizedOrderStatus) ? [['box', 'Paket Oluştur', onCreatePackage] as ['box', string, () => void]] : []),
     ...(canChangeCargo ? [['truck', 'Başka Kargo Firması İle Gönder', onCourierChange] as ['truck', string, () => void]] : []),
     ...(shipEntry ? [shipEntry] : []),

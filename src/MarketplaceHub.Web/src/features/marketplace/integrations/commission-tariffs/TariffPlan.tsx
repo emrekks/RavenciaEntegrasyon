@@ -684,6 +684,9 @@ export function ownPriceValue(text: string): number | null {
   return number !== null && number > 0 ? number : null
 }
 
+// Why a typed price became no pick: the text was not read as a price, or the price is in no band.
+const ownPriceWarning = (price: number | null) => price === null ? 'Geçerli bir fiyat değil; 1.250,50 gibi yazın' : 'Hiçbir fiyat aralığına düşmüyor'
+
 // A price of the seller's own for all of a model's sizes at once: each size takes it as its own pick (and its own field
 // shows it when opened); what it leaves is the range over the sizes, and the sizes it puts in no band are counted.
 function ModelOwnPrice({ rows, picks, onPick, disabled }: { rows: CommissionTariffRow[]; picks: Map<string, TariffPick>; onPick: (price: number | null) => void; disabled?: boolean }) {
@@ -701,7 +704,7 @@ function ModelOwnPrice({ rows, picks, onPick, disabled }: { rows: CommissionTari
   return <div className={`commission-own${price !== null && shared.every(value => value === price) ? ' is-picked' : ''}`}>
     <input type="text" inputMode="decimal" placeholder="Fiyat Gir" disabled={disabled} value={text} aria-label={`${rows[0]?.productName ?? 'Model'} için tüm bedenlere kendi fiyatın`}
       onChange={event => { setText(event.target.value); onPick(parse(event.target.value)) }} />
-    {text.trim() !== '' && (banded.length ? <small>{tiersHit.map(tier => `${tier}.`).join(', ')} fiyat aralığı, {rows.length} beden{readOnly ? null : <b>{lefts.length ? `${amountRange(lefts)} Kâr` : 'Maliyet girilmemiş'}</b>}{banded.length < rows.length && <span className="commission-warn">{rows.length - banded.length} beden hiçbir fiyat aralığına düşmüyor</span>}</small> : <small className="commission-warn">Hiçbir fiyat aralığına düşmüyor</small>)}
+    {text.trim() !== '' && (banded.length ? <small>{tiersHit.map(tier => `${tier}.`).join(', ')} fiyat aralığı, {rows.length} beden{readOnly ? null : <b>{lefts.length ? `${amountRange(lefts)} Kâr` : 'Maliyet girilmemiş'}</b>}{banded.length < rows.length && <span className="commission-warn">{rows.length - banded.length} beden hiçbir fiyat aralığına düşmüyor</span>}</small> : <small className="commission-warn">{ownPriceWarning(price)}</small>)}
   </div>
 }
 
@@ -716,6 +719,6 @@ function OwnPrice({ row, pick, picked, onPick, disabled }: { row: CommissionTari
   return <div className={`commission-own${picked ? ' is-picked' : ''}`}>
     <input type="text" inputMode="decimal" placeholder="Fiyat girin" disabled={disabled} value={text} aria-label={`${row.productName ?? row.barcode} için kendi fiyatın`}
       onChange={event => { setText(event.target.value); onPick(parse(event.target.value)) }} />
-    {text.trim() !== '' && (choice ? <small>{choice.tier}. fiyat aralığı, {rateText(choice.rate)}<ProfitBadge price={choice} compact title={row.productName ?? row.barcode} tag="Kendi Fiyatın" missing={row.costPrice ? 'Kâr hesaplanamadı' : 'Maliyet girilmemiş'} /></small> : <small className="commission-warn">Hiçbir fiyat aralığına düşmüyor</small>)}
+    {text.trim() !== '' && (choice ? <small>{choice.tier}. fiyat aralığı, {rateText(choice.rate)}<ProfitBadge price={choice} compact title={row.productName ?? row.barcode} tag="Kendi Fiyatın" missing={row.costPrice ? 'Kâr hesaplanamadı' : 'Maliyet girilmemiş'} /></small> : <small className="commission-warn">{ownPriceWarning(price)}</small>)}
   </div>
 }

@@ -7,9 +7,10 @@ namespace MarketplaceHub.Infrastructure.Ai;
 // without end.
 
 /// <summary>
-/// Which Claude runs are going on now, in this API process (the API runs as one instance; the worker never calls
-/// Claude). One run per subject (a product's size chart) at a time, and at most <see cref="PerTenant"/> runs of a tenant
-/// at once.
+/// Which Claude runs are going on now, in this API process (the worker never calls Claude). One run per subject (a
+/// product's size chart) at a time, and at most <see cref="PerTenant"/> runs of a tenant at once. The list is this
+/// process's own: while a deploy has the new API copy running beside the old one for a short while (OPS-006), both
+/// limits hold per copy.
 /// </summary>
 public sealed class AiRunGate
 {

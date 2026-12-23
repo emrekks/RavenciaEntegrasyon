@@ -70,7 +70,7 @@ describe('hourly schedule text', () => {
       'Okunamadı=2'
     ])
     expect(hourlyFigures({ ...run('DIFF'), sent: 2 }, nightly())[3]).toEqual({ label: 'Gönderilen', value: '2' })
-    expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'DIFF_CAP', awaitingApproval: true }) }))).toBe('Onay Bekliyor')
+    expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'DIFF_CAP', awaitingApproval: true }) }))).toBe('Tur Durduruldu')
     expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED' }) }))).toBe('Tur Durduruldu')
     expect(runStatusText(run('DIFF'))).toBe('Tamamlandı')
   })
@@ -78,8 +78,8 @@ describe('hourly schedule text', () => {
   it('shows a stopped cycle on the flow row, and the last cycle in words', () => {
     const now = Date.parse('2030-01-02T11:30:00Z')
     const item = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Mağazam', automaticWritesOpen: true, schedule: schedule('HOURLY'), lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }
-    const capped = run('DIFF', { pauseReason: '150 teklifte fark bulundu; tavan 60.', nightly: nightly({ breaker: 'DIFF_CAP', breakerLabel: 'Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi', awaitingApproval: true }) })
-    expect(fullStockFlow({ ...item, run: capped } as never, now)).toMatchObject({ label: 'Onay Bekliyor', issue: true, detail: 'Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi: 150 teklifte fark bulundu; tavan 60.' })
+    const capped = run('DIFF', { pauseReason: '150 teklifte fark bulundu; tavan 60. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.', nightly: nightly({ breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi', awaitingApproval: true }) })
+    expect(fullStockFlow({ ...item, run: capped } as never, now)).toMatchObject({ label: 'Tur Durduruldu', issue: true, detail: 'Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi: 150 teklifte fark bulundu; tavan 60. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.' })
     expect(fullStockFlow({ ...item, run: run() } as never, now)).toMatchObject({ label: 'Güncel', detail: `Son tur: ${nightly().line}` })
     // Hourly: four hours without a successful cycle is late.
     expect(fullStockFlow({ ...item, run: run(), lastCompletedAt: '2030-01-02T07:00:00Z' } as never, now)).toMatchObject({ label: 'Gecikiyor' })

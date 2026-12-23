@@ -66,7 +66,7 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
                 Action = "INVOICE_REVIEW_MARKED",
                 TargetType = "ShipmentPackage",
                 TargetId = candidate.Package.Id.ToString("D"),
-                Reason = Clip($"{key}{(note is null ? "" : $" · {note}")}", 500),
+                Reason = Clip($"{key}{(note is null ? "" : $" (not: {note})")}", 500),
                 CorrelationId = correlationId,
                 CreatedAt = now
             });

@@ -61,7 +61,7 @@ public static class QuestionEndpoints
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            if (!HasIdempotencyKey(http)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key başlığı zorunludur.", 400);
+            if (!HasIdempotencyKey(http)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IDEMPOTENCY_KEY_REQUIRED", RefusedKeyMessage(http), 400);
             if (!string.IsNullOrWhiteSpace(request.PlatformCode) && !QuestionPlatforms.Contains(request.PlatformCode))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "QUESTION_SYNC_PLATFORM_INVALID", "Soru çekimi için desteklenen platformu seçin.", 400);
             var lookups = http.RequestServices.GetRequiredService<MarketplaceLookupQueryService>();
@@ -112,7 +112,7 @@ public static class QuestionEndpoints
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys) || string.IsNullOrWhiteSpace(key) || key.Length > 200)
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED",
-                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
+                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : RefusedKeyMessage(http), 400);
             var result = await service.ReportAsync(tenant.TenantId, tenant.UserId, id, command, key, http.TraceIdentifier, http.RequestAborted);
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, MarketplaceErrorStatus.ForPanel(result.Error!));
             http.Response.Headers.ETag = $"\"v{result.Value!.Version}\"";
@@ -156,6 +156,12 @@ public static class QuestionEndpoints
     // Any non-empty key: the panel prefixes its keys with a scope ("question-sync:{uuid}"), which a GUID-only check refused
     // with "Idempotency-Key başlığı zorunludur" (20 Oct 2026, the questions page's Yenile button).
     private static bool HasIdempotencyKey(HttpContext http) => ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out _) && !string.IsNullOrWhiteSpace(key) && key.Length <= 200;
+
+    // A key that was sent but is too long is told so, not that it is missing.
+    internal static string RefusedKeyMessage(HttpContext http) => ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out _) && key.Length > 200
+        ? "Idempotency-Key en fazla 200 karakterdir."
+        : "Idempotency-Key başlığı zorunludur.";
+
     private static bool TryVersion(string? value, out long version)
     {
         version = 0;

@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   types, but no group at all for invoicing, import and panel types, so filling one there would serialize them).
 // - Dedup is the site's rule; for CallerChecked sites CallerRule says what the caller checks itself. Unifying those
 //   rules is the owner's decision; they are listed here so it can be made from one place.
-// Today's verdict: auto-fill would change priority (and for invoicing types the lock group) at 22 of the 46 sites, so
+// Today's verdict: auto-fill would change priority at 30 of the 64 sites (and the lock group of invoicing types), so
 // the factory keeps taking both from the request; ON CONFLICT and a job event on insert would change how every
 // EF-saved site behaves on a key race and what the outbox carries, so they were not added either.
 public sealed record JobEnqueueSite(

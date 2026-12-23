@@ -88,9 +88,12 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     private static async Task<StageOutcome<bool, IdempotentRequest>> ReadRequestAsync(HttpContext context, TenantContext tenant, string key, TokenHasher hasher, MemoryStream requestBytes)
     {
         try { await context.Request.Body.CopyToAsync(requestBytes, context.RequestAborted); }
-        catch (IOException)
+        catch (IOException exception)
         {
-            await ApiProblems.WriteAsync(context, "UPLOAD_TOO_LARGE", "İstek gövdesi 10 MiB üst sınırını aşıyor.", StatusCodes.Status413PayloadTooLarge);
+            if (IsOverSizeLimit(exception))
+                await ApiProblems.WriteAsync(context, "UPLOAD_TOO_LARGE", "İstek gövdesi 10 MiB üst sınırını aşıyor.", StatusCodes.Status413PayloadTooLarge);
+            else
+                await ApiProblems.WriteAsync(context, "INVALID_REQUEST_BODY", "İstek gövdesi okunamadı; yeniden deneyin.", StatusCodes.Status400BadRequest);
             return StageOutcome.Stop(Answered);
         }
         context.Request.Body.Position = 0;
@@ -118,6 +121,13 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         var storedKey = IdempotencyRequestDigest.StoredKey(tenant.UserId, key);
         return StageOutcome.Continue(new IdempotentRequest(route, routes, hash, storedKey, secretResponse));
     }
+
+    // Reading a body fails with an IOException for more than one reason: the buffer's own limit (a plain IOException with
+    // this message, FileBufferingReadStream) and the server's size limit (413) are too large; a body that came too slowly or
+    // was cut short is not.
+    private static bool IsOverSizeLimit(IOException exception) => exception is BadHttpRequestException refused
+        ? refused.StatusCode == StatusCodes.Status413PayloadTooLarge
+        : exception.Message == "Buffer limit exceeded.";
 
     // The record this request read, named by the request's tenant as well as its id (ARC-011): the record was read with that tenant,
     // so the same row is settled.

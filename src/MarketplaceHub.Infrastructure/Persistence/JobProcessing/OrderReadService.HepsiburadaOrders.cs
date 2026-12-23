@@ -216,7 +216,9 @@ internal sealed partial class OrderReadService
             .Select(x => (int?)x.OverlapSeconds)
             .SingleOrDefaultAsync(cancellationToken) ?? 600;
         var overlap = TimeSpan.FromSeconds(Math.Clamp(overlapSeconds, 0, 86_399));
-        var forceBaseline = full || cursor.LastSuccessAt is null || cursor.ConsecutiveFailureCount > 0 || !string.IsNullOrWhiteSpace(cursor.LastError);
+        // A failed run does not start the month again: its failure is counted on the order read's cursor, never on this one,
+        // and the saved window state and the watermark here only move after a page is stored, so the next run goes on there.
+        var forceBaseline = full || cursor.LastSuccessAt is null;
         // A full (or first) read resumes the month-long read it left unfinished less than a day ago (a slice ended, a
         // timeout), as the order read does, instead of starting the month again on every try.
         var state = ReadHepsiburadaPackageSyncState(cursor.OpaqueCursor, now, forceBaseline);

@@ -1,0 +1,3 @@
+İade ve varyant bulunamadı uyarıları pazaryerinin adını ve ne yapılacağını söylüyor.
+Shopify bağlantı testi ve Pazarama iptal kararı iletileri gerçek nedeni yazıyor.
+İşlem Takibi'ndeki Kapsam satırı her pazaryerinin kendi okuma dönemini gösteriyor.

@@ -117,7 +117,14 @@ public static class RunningSendNotices
                     id = card.Id,
                     label = RunningSendRows.Subject(card),
                     href = $"/products/{card.Id}",
-                    result = worst.Result is RunningSendNoticeText.Result.Done ? "success" : worst.Result is RunningSendNoticeText.Result.Cancelled ? "skipped" : "error",
+                    // A result nobody learnt is neither done nor an error: the row carries no result word.
+                    result = worst.Result switch
+                    {
+                        RunningSendNoticeText.Result.Done => "success",
+                        RunningSendNoticeText.Result.Cancelled => "skipped",
+                        RunningSendNoticeText.Result.Unknown => null,
+                        _ => "error"
+                    },
                     reason = worst.Result is RunningSendNoticeText.Result.Done ? null : Clip(worst.Reason, 200),
                     rank = Rank(worst.Result)
                 };
@@ -137,13 +144,14 @@ public static class RunningSendNotices
             text.Href, text.ActionLabel, send.PlatformCode, send.StoreName, Count: send.Jobs.Count, Payload: payload);
     }
 
-    // Not done first: refused, partly done, stopped, done.
+    // Not done first: refused, partly done, stopped, result unknown, done.
     private static int Rank(RunningSendNoticeText.Result result) => result switch
     {
         RunningSendNoticeText.Result.Failed or RunningSendNoticeText.Result.Reported => 0,
         RunningSendNoticeText.Result.Partial => 1,
         RunningSendNoticeText.Result.Cancelled => 2,
-        _ => 3
+        RunningSendNoticeText.Result.Unknown => 3,
+        _ => 4
     };
 
     private static string? Clip(string? text, int length) => text is null ? null : text.Length <= length ? text : text[..length];

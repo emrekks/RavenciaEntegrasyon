@@ -41,7 +41,7 @@ public sealed class ProductImportFailureReasonPolicyTests
         Assert.Contains("ikinci işlemi başlatmaya çalıştı", reasons[0].Description);
         Assert.Equal(new[] { "100", "101" }, reasons[0].SampleProductIds);
         Assert.Equal("multiple-mapped-attributes", reasons[1].Key);
-        Assert.Contains("tekilleştiriliyor", reasons[1].Description);
+        Assert.Contains("tek bir alan bulmayı beklediği", reasons[1].Description);
     }
 
     // KATALOG-14 D5 (B1 review): a model the import meant to delete took a card meanwhile (products.FamilyId ON DELETE

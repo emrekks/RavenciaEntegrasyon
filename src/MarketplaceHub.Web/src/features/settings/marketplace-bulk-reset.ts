@@ -8,6 +8,10 @@ export type BulkResetProgress =
   | { state: 'running'; label: string | null; percent: number | null }
   | { state: 'done' }
   | { state: 'failed'; message: string }
+  // The job was started but its state could not be read: it may still be running (or done) on the server.
+  | { state: 'unknown'; message: string }
+
+export const resetUnwatchedText = 'Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.'
 
 // What a connection's full reset removes: the counts of its view; product links name products that are already
 // counted (removed) or kept, so they are not added.
@@ -44,10 +48,12 @@ export type BulkResetDeps = {
 }
 
 // One request at a time, each followed until its job ends. A connection whose reset fails stops the run: whatever
-// would follow (the other connections, the catalog cleanup) is left alone. Returns whether every reset succeeded.
+// would follow (the other connections, the catalog cleanup) is left alone; so does one whose state can no longer be
+// read, reported as unknown rather than failed. Returns whether every reset succeeded.
 export async function runMarketplaceResets(connections: BulkResetConnection[], deps: BulkResetDeps) {
   for (const connection of connections) deps.onProgress(connection.id, { state: 'waiting' })
   for (const connection of connections) {
+    let watchFailed = false
     try {
       let view = await deps.request(connection)
       const jobId = view.job?.jobId
@@ -64,10 +70,12 @@ export async function runMarketplaceResets(connections: BulkResetConnection[], d
         if (deps.isCancelled?.()) return false
         await deps.sleep(deps.pollMs ?? 2500)
         if (deps.isCancelled?.()) return false
-        view = await deps.poll(connection)
+        try { view = await deps.poll(connection) } catch (reason) { watchFailed = true; throw reason }
       }
     } catch (reason) {
-      deps.onProgress(connection.id, { state: 'failed', message: reason instanceof Error ? reason.message : 'Sıfırlama tamamlanamadı.' })
+      // A read that failed says nothing about the reset itself.
+      if (watchFailed) deps.onProgress(connection.id, { state: 'unknown', message: resetUnwatchedText })
+      else deps.onProgress(connection.id, { state: 'failed', message: reason instanceof Error ? reason.message : 'Sıfırlama tamamlanamadı.' })
       return false
     }
   }
@@ -84,14 +92,16 @@ export function isReauthRefusal(reason: unknown) {
 /**
  * What a run that stopped part-way did and did not reset, in one notice. An authenticator code works once, so when a
  * later step of the run is refused for it the person is asked for a fresh code; pressing the button again resets only
- * what is left (the reset ones are taken off the choice).
+ * what is left (the reset ones are taken off the choice). A connection whose job started but could not be watched is
+ * neither: its reset may still be running.
  */
-export function partialResetMessage({ reset, notReset, panelLeft, reason }: { reset: string[]; notReset: string[]; panelLeft: boolean; reason: unknown }) {
+export function partialResetMessage({ reset, notReset, unwatched = [], panelLeft, reason }: { reset: string[]; notReset: string[]; unwatched?: string[]; panelLeft: boolean; reason: unknown }) {
   const list = (names: string[]) => names.join(', ')
   const left = [...(notReset.length ? [`${list(notReset)} pazaryeri ${notReset.length > 1 ? 'bağlantıları' : 'bağlantısı'}`] : []), ...(panelLeft ? ['seçilen panel verileri'] : [])]
   const done = reset.length ? `${list(reset)} sıfırlandı. ` : ''
   const leftText = left.join(' ve ')
   const notDone = left.length ? `${leftText.charAt(0).toLocaleUpperCase('tr-TR')}${leftText.slice(1)} sıfırlanmadı` : ''
+  if (unwatched.length) return `${done}${list(unwatched)} sıfırlamasının durumu okunamadı; silme arka planda sürüyor olabilir, İşlem Takibi’nden denetleyin.${notDone ? ` ${notDone}.` : ''}`
   if (isReauthRefusal(reason)) return `${done}${notDone || 'Kalan adım başlatılamadı'}: doğrulama kabul edilmedi. Doğrulama kodu bir kez kullanılabilir; yeni kodu girip Sıfırla'ya yeniden basın, yalnız kalanlar sıfırlanır.`
   const why = reason instanceof Error && reason.message ? reason.message : 'Sıfırlama tamamlanamadı.'
   return `${done}${notDone ? `${notDone}: ` : ''}${why}`

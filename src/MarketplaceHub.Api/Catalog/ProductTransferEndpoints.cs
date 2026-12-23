@@ -34,7 +34,7 @@ internal static class ProductTransferEndpoints
     }
 
     // missing=cost or missing=desi lists only the variants still without that value.
-    private static async Task<IResult> ExportAsync(string? missing, Guid? brandId, Guid? categoryId, HttpContext http, IProductTransferService service)
+    private static async Task<IResult> ExportAsync(string? missing, Guid? brandId, Guid? categoryId, HttpContext http, IProductTransferService service, TimeProvider timeProvider)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         ProductTransferExportFilter? filter = missing?.Trim().ToLowerInvariant() switch
@@ -48,13 +48,19 @@ internal static class ProductTransferEndpoints
         var result = await service.ExportAsync(tenant.TenantId, filter.Value, brandId, categoryId, http.RequestAborted);
         if (!result.Succeeded) return ApiProblems.Of(http, result.Error!);
         http.Response.Headers.CacheControl = "no-store";
+        return Results.File(result.Value!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ExportFileName(filter.Value, timeProvider.GetUtcNow()));
+    }
+
+    // The date in the name is the Istanbul day, as in the panel's other workbooks.
+    internal static string ExportFileName(ProductTransferExportFilter filter, DateTimeOffset now)
+    {
         var name = filter switch
         {
             ProductTransferExportFilter.MissingCost => "urunler-maliyet-eksik",
             ProductTransferExportFilter.MissingDesi => "urunler-desi-eksik",
             _ => "urunler"
         };
-        return Results.File(result.Value!, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{name}-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+        return $"{name}-{now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture)}.xlsx";
     }
 
     private static async Task<IResult> PreviewAsync(HttpContext http, IProductTransferService service)

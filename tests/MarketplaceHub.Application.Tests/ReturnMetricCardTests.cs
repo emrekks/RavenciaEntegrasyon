@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.N11;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -70,6 +71,17 @@ public sealed class ReturnMetricCardTests
         Assert.Equal(DateTimeOffset.Parse("2026-11-01T21:00:00Z"), approved.DecidedAt);
         var waiting = N11ReturnMapper.Claim(System.Xml.Linq.XElement.Parse("<claim><claimReturnId>9</claimReturnId><orderNumber>205</orderNumber><status>PENDING</status><requestDate>2026-10-30</requestDate><approvedDate>2026-11-02</approvedDate></claim>"))!;
         Assert.Null(waiting.DecidedAt);
+
+        // Hepsiburada: the date field of the status, in Istanbul local time; another status's date does not date a decision.
+        static DateTimeOffset? Hepsiburada(string status, string dates)
+        {
+            using var json = System.Text.Json.JsonDocument.Parse($$"""{"claimNumber":"9","orderNumber":"205","status":"{{status}}","claimDate":"2026-10-30T10:00:00","lineItemId":"l","quantity":1,{{dates}}}""");
+            return HepsiburadaJsonMapper.ReturnClaim(json.RootElement).DecidedAt;
+        }
+        const string both = "\"acceptedDate\":\"2026-11-02T10:00:00\",\"rejectedDate\":\"2026-11-03T10:00:00\"";
+        Assert.Equal(DateTimeOffset.Parse("2026-11-02T07:00:00Z"), Hepsiburada("Accepted", both));
+        Assert.Equal(DateTimeOffset.Parse("2026-11-03T07:00:00Z"), Hepsiburada("Rejected", both));
+        Assert.Null(Hepsiburada("Refunded", both + ",\"refundDate\":\"2026-11-04T10:00:00\""));
     }
 
     [Fact]

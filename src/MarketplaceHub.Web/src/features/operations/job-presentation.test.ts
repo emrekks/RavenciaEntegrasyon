@@ -77,3 +77,9 @@ describe('jobTypesForDirection', () => {
     expect(jobPresentation('INDEX_ISSUE_CHECK').action).toBe('Index Issue Check')
   })
 })
+
+describe('the full reset job', () => {
+  it('names every kind of record the reset removes, the products it deletes included', () => {
+    expect(jobPresentation('CONNECTION_FULL_RESET').description).toBe('Bağlantının şu kayıtları panelden silinir: siparişler, iadeler, faturalar, müşteri soruları, yalnız bu bağlantıdan çekilen ve başka mağazada kullanılmayan ürünler (stok kayıtları ve görselleriyle), ürün bağları, finans kayıtları, kategori ve marka listeleri, eşleştirmeler (eşleme şablonları ve varsayılan özellik değerleri dahil), komisyon tarifeleri, promosyon ve reklam dosyaları, İşlem Takibi’ndeki iş geçmişi, bu bağlantının sorun kayıtları, fiyat-stok gönderim kayıtları, Stok ve Fiyat Kontrolü turları, pazaryeri karşılaştırmaları. Bağlantı ayarları korunur. Pazaryerine ve E-Faturam’a hiçbir şey gönderilmez.')
+  })
+})

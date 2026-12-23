@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -98,15 +99,21 @@ public sealed class StockPushPipelinePolicyTests
     {
         var supported = platform switch
         {
+            // Trendyol has no list of its own: it takes every application default.
+            "TRENDYOL" => true,
             "HEPSIBURADA" => ScheduledJobProducer.SupportsHepsiburadaScheduledPolicy("STOCK_RECONCILE_SHORT"),
             "N11" => ScheduledJobProducer.SupportsN11ScheduledPolicy("STOCK_RECONCILE_SHORT"),
             "PAZARAMA" => ScheduledJobProducer.SupportsPazaramaScheduledPolicy("STOCK_RECONCILE_SHORT"),
             "PTTAVM" => ScheduledJobProducer.SupportsPttAvmScheduledPolicy("STOCK_RECONCILE_SHORT"),
             "SHOPIFY" => ScheduledJobProducer.SupportsShopifyPolicy("STOCK_RECONCILE_SHORT"),
-            _ => true
+            _ => false
         };
         Assert.True(supported);
-        Assert.True(ScheduledJobProducer.DefaultPolicyEnabled(platform, "STOCK_RECONCILE_DAILY"));
+        // The catch-up has an application default of its own (the retired medium and daily rows have none), and it starts on.
+        var defaults = ScheduledJobProducer.DefaultPolicies(new ConfigurationBuilder().Build()).Select(x => x.ResourceType).ToList();
+        Assert.Contains("STOCK_RECONCILE_SHORT", defaults);
+        Assert.DoesNotContain(defaults, ScheduledJobProducer.IsRetiredStockPolicy);
+        Assert.True(ScheduledJobProducer.DefaultPolicyEnabled(platform, "STOCK_RECONCILE_SHORT"));
         Assert.False(ScheduledJobProducer.DefaultPolicyEnabled(platform, MarketplaceExternalWritePolicies.Price));
         Assert.False(ScheduledJobProducer.DefaultPolicyEnabled(platform, MarketplaceExternalWritePolicies.Stock));
     }

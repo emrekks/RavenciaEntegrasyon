@@ -102,7 +102,7 @@ internal static class FullStockReconcileHourly
         var diffIds = different.Select(choice => choice.VariantId).ToArray();
 
         // K7, before anything is judged by this read: far fewer listings than the last read that tripped no breaker (a low read
-        // is never its own baseline), or more differences than the cap (the owner decides).
+        // is never its own baseline), or more differences than the cap (nothing is sent; the next cycle measures again).
         string? breaker = null;
         string? breakerNote = null;
         var lastListings = await db.FullStockReconcileRuns.AsNoTracking()
@@ -116,7 +116,7 @@ internal static class FullStockReconcileHourly
         else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {
             breaker = HourlyBreakers.DiffCap;
-            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; farklar onayınızı bekliyor.";
+            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.";
         }
         // K9: only a read that tripped no breaker is the proof of what the previous cycle sent; otherwise the proof waits for
         // the next one.

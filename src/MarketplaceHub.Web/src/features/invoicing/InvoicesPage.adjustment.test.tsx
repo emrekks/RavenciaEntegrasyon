@@ -1,0 +1,60 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ApiAnswer } from '../../shared/api/api-answer'
+
+vi.mock('../../shared/api', () => ({
+  get hubPoll() { return (this as unknown as { hubApi: unknown }).hubApi },
+  hubApi: vi.fn(async (path: string) => {
+    if (path.startsWith('/invoice-workspace/page?')) {
+      return {
+        items: [{
+          orderId: 'order-1', packageId: 'package-1', orderNumber: 'TY-1001', customerName: 'Test Alıcı', orderedAt: '2026-10-04T10:00:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-04T12:30:00Z', invoiceDueAt: null, isDueSoon: false, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: null, cargoTrackingNumber: null,
+          invoiceId: 'invoice-1', invoiceStatus: 'FATURA_DUZELTME_GEREKLI', invoiceNumber: 'GIB2026000000001', canCreateInvoice: false, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false,
+          platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceInvoiceReadErrorCode: null, marketplaceInvoiceReadErrorSummary: null, environment: 'LIVE', marketplaceInvoiceUrl: null,
+          manualInvoiceDocumentId: null, manualInvoiceDocumentType: null, manualInvoiceDocumentUrl: null, manualInvoiceNumber: null, manualInvoiceIssuedAt: null, manualInvoiceDeliveryStatus: null, manualInvoiceDeliveryErrorCode: null,
+          fiscalStatus: 'ACCEPTED', platformInvoiceStatus: 'INVOICED', deliveryStatus: 'CONFIRMED', currentPlatformInvoiceUrl: null, lastSuccessfulCheckAt: null, allowedActions: [], previousPlatformInvoiceReferences: [], marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-1001', externalPackageNumber: 'package-1001',
+          deliveryRetry: null, returnDocumentNote: null, manualInvoiceStatus: null, saleReturnScope: null, saleReturnNote: null, invoiceProblem: null, reviewReason: null, reviewMark: null, reviewKey: null, reviewReasonHelp: null, noInvoiceDue: null, returnChip: null, movedToReturns: false, issueBlockCode: null, invoiceType: null, buyerType: null, recipient: null
+        }],
+        totalCount: 1, pageNumber: 1, pageSize: 20, totalPages: 1, uninvoicedCount: 0, invoicedCount: 1, dueSoonCount: 0, hiddenCount: 0, totalPackageCount: 1, hasPendingMarketplaceInvoices: false, shipmentStatuses: [], cargoProviders: [], invoiceStatuses: [], platformCounts: {}, nextCursor: null, hasMore: false, reviewCount: 0, cancelledCount: 0, returnsCount: 0, problemCount: 0
+      } satisfies ApiAnswer<'getInvoiceWorkspacePage'>
+    }
+    throw new Error(`Test API fixture does not handle ${path}`)
+  }),
+  loadAllPages: vi.fn(async () => ({ items: [{ id: 'trendyol-connection', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE', environment: 'LIVE', hasCredential: false }], nextCursor: null, hasMore: false }))
+}))
+vi.mock('../../shared/notifications', async importOriginal => ({ ...(await importOriginal<typeof import('../../shared/notifications')>()), appendNotification: vi.fn() }))
+
+import { InvoicesPage } from './pages'
+import { settleWhileBusy } from '../../test/render'
+
+let container: HTMLDivElement
+let root: Root
+let client: QueryClient
+
+const settle = () => settleWhileBusy(client, 4, 15)
+
+beforeEach(async () => {
+  ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  localStorage.clear()
+  container = document.createElement('div')
+  document.body.append(container)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
+  client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role: 'ADMINISTRATOR', state: 'ACTIVE', tenantId: 'tenant-1' })
+  root = createRoot(container)
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/invoices?tab=ALL']}><InvoicesPage /></MemoryRouter></QueryClientProvider>) })
+  await settle()
+})
+
+afterEach(() => { act(() => root?.unmount()); client?.clear(); container.remove() })
+
+describe('Faturalar › detail window of an invoice that needs correcting', () => {
+  it('says what to do about an invoice whose order was cancelled or returned after it was issued', async () => {
+    act(() => container.querySelector<HTMLButtonElement>('.invoice-reference-details-trigger')!.click())
+    await settle()
+    expect(container.querySelector('.invoice-detail-modal [role="alert"]')?.textContent).toBe('Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli. E-Arşiv iptal isteği gönderin veya iade faturasını E-Faturam portalında düzenleyin.')
+  })
+})

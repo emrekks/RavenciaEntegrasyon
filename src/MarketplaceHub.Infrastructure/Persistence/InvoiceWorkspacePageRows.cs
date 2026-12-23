@@ -380,13 +380,12 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         return InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, candidate.Connection.PlatformCode, decision);
     }
 
-    // The share of a partly returned order's amount its kept units make (owner's rule of 6 Nov 2026): the kept-units
-    // total the sale invoice would carry (InvoiceSaleReturnPolicy.KeptTotals) over the order total. A package row shows
-    // its amount times this share, so a one-package order shows exactly the invoice total. Only partly returned orders
-    // are in the result.
     // The share of the order's amount a row shows (owner, 1 Dec 2026: cancelled units are left out of the total; owner,
-    // 6 Nov 2026: so are the returned units of an order not invoiced yet). WithoutCancelled: without the cancelled units;
-    // WithReturns: without the returned units too. A fully cancelled order keeps its amount (what was sold).
+    // 6 Nov 2026: so are the returned units of an order not invoiced yet): the total the sale invoice would carry
+    // (InvoiceSaleReturns.WithoutCancelled, InvoiceSaleReturnPolicy.KeptTotals) over the order total. A package row shows
+    // its amount times this share, so a one-package order shows exactly the invoice total. WithoutCancelled: without the
+    // cancelled units; WithReturns: without the returned units too. Only orders with a cancelled unit or a partial return
+    // are in the result; a fully cancelled order is not, so it keeps its amount (what was sold).
     private async Task<IReadOnlyDictionary<Guid, (decimal WithoutCancelled, decimal WithReturns, bool CancelUnverifiable, bool ReturnUnverifiable)>> KeptAmountSharesAsync(Guid tenantId,
         IReadOnlyList<WorkspaceCandidate> candidates, IReadOnlyList<OrderLine> lines, CancellationToken cancellationToken)
     {

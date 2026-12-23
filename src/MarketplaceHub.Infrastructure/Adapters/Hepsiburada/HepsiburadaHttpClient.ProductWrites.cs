@@ -195,8 +195,7 @@ public sealed partial class HepsiburadaHttpClient
         int? totalCount = null;
         for (var page = 0; page < 10; page++)
         {
-            var statusEndpoint = isProductUpdate ? ProductUpdateStatus(trackingId, page, 100) : ProductImportStatus(trackingId, page, 100);
-            var response = await SendAsync(account, account.CatalogBaseAddress!, HttpMethod.Get, statusEndpoint, cancellationToken);
+            var response = await SendAsync(account, account.CatalogBaseAddress!, HttpMethod.Get, ProductImportStatus(trackingId, page, 100), cancellationToken);
             using var responseDocument = response.Value;
             if (!response.IsSuccess) return AdapterResult<RemoteOperationStatus>.Failure(response.Error!, response.RateLimit);
             rate = response.RateLimit ?? rate;

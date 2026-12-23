@@ -7,8 +7,8 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// A path that reads every tenant's rows on purpose names itself: queries compiled inside the scope are counted as named
-// "all tenants" reads (with the reason) and not as queries that lost their tenant condition. It changes nothing for the query.
+// Names a flow that reads every tenant's rows on purpose, for the shadow only (it does not pass the global filter): its queries count
+// as named "all tenants" reads, not as lost tenant conditions. No production path opens it today, so the named count stays 0.
 public static class TenantScope
 {
     private static readonly AsyncLocal<string?> Reason = new();
@@ -29,8 +29,8 @@ public static class TenantScope
     }
 }
 
-// ARC-011, F1 (10 Dec 2026): the shadow of a tenant filter that does not exist yet. EF is handed no global query filter and
-// nothing is changed or refused; when EF starts to compile a query, the shadow reads its expression tree (TenantFilterAnalyzer)
+// ARC-011, F1 (10 Dec 2026): the shadow beside the hand-written TenantId conditions; the global filter (TenantQueryFilter, F2) is the
+// second defence. Nothing is changed or refused; when EF starts to compile a query, the shadow reads its tree (TenantFilterAnalyzer)
 // and counts the tenant-scoped roots whose chain carries no TenantId condition, by entity and by the code that asked.
 // - It measures query SHAPES: EF compiles a shape once and caches it, and the shadow runs only on that compile, so a query that
 //   runs a million times costs the shadow nothing after the first run (the time spent is summed: AnalysisMicroseconds). A shape
@@ -41,7 +41,7 @@ public static class TenantScope
 //   is written as a warning once, at most MaxWarningsPerMinute a minute.
 // - Every exception is caught and counted (Failures); EF is never told. Registered only when Database:TenantFilterShadow:Enabled
 //   (default on) is true at start-up; off, no interceptor is added and the shadow costs nothing.
-// - A flow inside TenantScope.AllTenants(reason) is counted as a named read (NamedAllTenants), not as a lost condition.
+// - A flow inside TenantScope.AllTenants(reason) is counted as a named read (NamedAllTenantsQueries), not as a lost condition.
 public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = null) : IQueryExpressionInterceptor
 {
     public const string SwitchKey = "Database:TenantFilterShadow:Enabled";
