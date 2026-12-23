@@ -392,6 +392,9 @@ _Son doğrulama: 9 Aralık 2026._
   kesin değilse (belirsiz sonuç, "Sağlayıcıda Fatura Yok" beyanı, kontör yetersizliği) baştan kurulmaz ve eski hâliyle de gönderilmez;
   onay "Önceki gönderimin sonucu kesin olmadığı için…" diyerek durur (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`).
 
+**0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
+yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).
+
 **KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
 `product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".

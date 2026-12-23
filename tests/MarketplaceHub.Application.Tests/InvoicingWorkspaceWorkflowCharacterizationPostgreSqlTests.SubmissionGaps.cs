@@ -49,6 +49,29 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // Owner, 23 Dec 2026: a 0 TL gift of the order is a line of the invoice, with its name and 0 TL, and the invoice can be issued.
+    [PostgreSqlFact]
+    public async Task Submit_OfAnOrderWithAZeroPriceGift_SendsTheGiftAsItsOwnLine()
+    {
+        var world = NewWorld("sub-gift-line");
+        world.Order.InvoiceAddressSnapshotJson = """{"firstName":"Deneme","lastName":"Alıcı","city":"İstanbul","district":"Kadıköy","address1":"Deneme Sokak 1"}""";
+        world.Lines.Add(NewLine(world, "Hediye Kese", 1m, 0m));
+        await WithWorldAsync(world, async () =>
+        {
+            var confirmed = await ConfirmOneAsync(world, await RowAsync(world), "gift");
+            Assert.Equal(("QUEUED", "CREATE_AND_SUBMIT"), (confirmed.Status, confirmed.Action));
+            var ports = new SubmissionPorts();
+            Assert.True((await SubmitQueuedAsync(world, confirmed.InvoiceId!.Value, ports)).Succeeded);
+
+            var payload = MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts.TrendyolEFaturamCanonicalPayload.Create(
+                new(1, 1, "DAP"), Assert.Single(ports.Sent).PayloadJson);
+            using var sent = System.Text.Json.JsonDocument.Parse(payload);
+            var gift = Assert.Single(sent.RootElement.GetProperty("invoiceLines").EnumerateArray(), line => line.GetProperty("itemName").GetString() == "Hediye Kese");
+            Assert.Equal((0L, 0L, 0L), (gift.GetProperty("totalAmount").GetInt64(), gift.GetProperty("taxAmount").GetInt64(), gift.GetProperty("taxableAmount").GetInt64()));
+            Assert.Equal(12000L, sent.RootElement.GetProperty("invoiceTotal").GetProperty("payableAmount").GetInt64());
+        });
+    }
+
     // The marketplace cancelled the order and its only package: with "Yine de Kes" that package is read at the marketplace and the whole
     // sale is sent once; an invoice the marketplace holds for it, or a missing acknowledgement, still stops it.
     [PostgreSqlTheory]

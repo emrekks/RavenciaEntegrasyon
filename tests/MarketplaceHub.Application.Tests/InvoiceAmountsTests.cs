@@ -52,6 +52,26 @@ public sealed class InvoiceAmountsTests
         Assert.Equal(new[] { 99m, 108m }, result.Lines.Select(line => line.PayableAmount));
     }
 
+    // A 0 TL gift is a line of its own at 0 TL: neither the discount's remainder nor the rounding kuruş lands on it, wherever it stands.
+    [Theory]
+    [InlineData(90)]
+    [InlineData(90.01)]
+    public void AGiftLineStaysAtZeroWhateverTheDiscountAndTheRounding(decimal payable)
+    {
+        var sources = new[]
+        {
+            new InvoicePackageLineSource(Guid.NewGuid(), "Ürün A", "A", 1m, 33.33m, 20m),
+            new InvoicePackageLineSource(Guid.NewGuid(), "Ürün B", "B", 1m, 33.33m, 20m),
+            new InvoicePackageLineSource(Guid.NewGuid(), "Ürün C", "C", 1m, 33.34m, 20m),
+            new InvoicePackageLineSource(Guid.NewGuid(), "Hediye", "G", 1m, 0m, 20m)
+        };
+
+        Assert.True(InvoiceAmounts.TryCalculatePackage(sources, 100m, 10m, payable, out var result, out var error), error);
+        Assert.Equal((0m, 0m, 0m, 0m), (result!.Lines[3].UnitPrice, result.Lines[3].DiscountAmount, result.Lines[3].VatAmount, result.Lines[3].PayableAmount));
+        Assert.Equal(payable, result.Lines.Sum(line => line.PayableAmount));
+        Assert.Equal(result.PayableTotal, result.TaxExclusiveTotal + result.TaxTotal);
+    }
+
     [Fact]
     public void PutsTheRoundingKurusOnALineThatCarriesVat()
     {
@@ -204,16 +224,22 @@ public sealed class InvoiceAmountsTests
     public void TwoKurusOfRoundingBetweenLinesAndPackageIsRefused() =>
         AssertRefused([Line(1m, 100m, 20m), Line(1m, 50m, 0m)], 150.01m, 10m, 140.02m, "Yuvarlama sonrası fatura toplamı paket toplamıyla uyuşmuyor.");
 
-    // The last line takes whatever the rounded shares leave. When that is negative or more than the line costs, the whole
-    // package is refused today, although another line could carry the kuruş: this pins the current behaviour, not a wanted rule.
+    // The last line that has a price takes whatever the rounded shares leave. When that is negative, the whole package is refused
+    // today, although another line could carry the kuruş: this pins the current behaviour, not a wanted rule.
     [Fact]
     public void ADiscountRemainderTheLastLineCannotCarryRefusesThePackageToday()
     {
         const string message = "Paket indirimi ürün kalemlerine güvenli biçimde dağıtılamadı.";
-        // Each one-kuruş line takes the whole kuruş (half a kuruş rounds up): the last line would get −0.01.
-        AssertRefused([Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0m, 20m)], 0m, 0.01m, 0.01m, message);
-        // No line's share reaches half a kuruş: the whole kuruş would fall on the free last line.
-        AssertRefused([Line(1m, 0.04m, 20m), Line(1m, 0.04m, 20m), Line(1m, 0.04m, 20m), Line(1m, 0m, 20m)], 0m, 0.01m, 0.11m, message);
+        // Each of the first four one-kuruş lines takes a whole kuruş (0.6 rounds up): the last line would get −0.01.
+        AssertRefused([Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m)], 0m, 0.03m, 0.02m, message);
+    }
+
+    // A free line after them takes no part of the discount, so it no longer refuses the package.
+    [Fact]
+    public void ADiscountRemainderNeverFallsOnAFreeLastLine()
+    {
+        Assert.Equal(new[] { 0m, 0.01m, 0m }, Calculated([Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0m, 20m)], 0m, 0.01m, 0.01m).Lines.Select(line => line.PayableAmount));
+        Assert.Equal(new[] { 0.04m, 0.04m, 0.03m, 0m }, Calculated([Line(1m, 0.04m, 20m), Line(1m, 0.04m, 20m), Line(1m, 0.04m, 20m), Line(1m, 0m, 20m)], 0m, 0.01m, 0.11m).Lines.Select(line => line.PayableAmount));
     }
 
     // --- Package calculation: the amounts ---------------------------------------------------------------------------
@@ -270,7 +296,7 @@ public sealed class InvoiceAmountsTests
     }
 
     // The calculation accepts a gift line (price 0): it takes no discount and no VAT, and may be the last line. The draft
-    // validation refuses the same line today (Confirm_OfAFreeLineAtAVatRateIsRefusedByTheDraftValidationToday).
+    // validation accepts it too (Confirm_OfAFreeLineAtAVatRateIsQueuedWithTheLineAtZero).
     [Fact]
     public void TheCalculationKeepsAFreeLineAtZero()
     {
