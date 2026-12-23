@@ -240,30 +240,31 @@ internal static class InvoiceProblemNotices
 
     // The save's state is read from the record alone; its attempts may say that an earlier send can have issued the invoice (StateOf): then
     // the refusal is announced as an unknown result, and an open notice of that result is not closed as "fatura kesilmedi".
-    private static async Task<Change> WithEarlierSendsAsync(AppDbContext db, Change change)
+    internal static async Task<Change> WithEarlierSendsAsync(AppDbContext db, Change change)
     {
         var refused = change.Raise == State.CreationRefused || change.Status == InvoiceStatus.Rejected && change.Close.Any(close => close.Item1 == State.ResultUnknown);
         if (!refused || !string.IsNullOrWhiteSpace(change.ExternalReference)) return change;
-        var uncertain = await ReadOrFalseAsync(db, EarlierSendsStep, () => db.InvoiceSubmissionAttempts.AsNoTracking()
+        // Attempts that cannot be read prove nothing: the result stays unknown, never "fatura kesilmedi".
+        var uncertain = await ReadOrAsync(db, EarlierSendsStep, unread: true, () => db.InvoiceSubmissionAttempts.AsNoTracking()
             .Where(attempt => attempt.TenantId == change.TenantId && attempt.InvoiceId == change.InvoiceId).AnyAsync(InvoiceBillingRules.MayHaveIssued, CancellationToken.None));
         if (!MayStillExist(change.LastErrorCode, change.ExternalReference, uncertain)) return change;
         return change with { Raise = change.Raise is null ? null : State.ResultUnknown, Close = [.. change.Close.Where(close => close.Item1 != State.ResultUnknown)] };
     }
 
-    private static Task<bool> NeedsNoInvoiceAsync(AppDbContext db, Guid tenantId, Guid orderId) => ReadOrFalseAsync(db, NoInvoiceDueStep, async () =>
+    private static Task<bool> NeedsNoInvoiceAsync(AppDbContext db, Guid tenantId, Guid orderId) => ReadOrAsync(db, NoInvoiceDueStep, unread: false, async () =>
     {
         var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [orderId], CancellationToken.None);
         return kinds.GetValueOrDefault(orderId) != NoInvoiceDueKind.None;
     });
 
-    // A read a notice needs, false when it cannot be made: the refusal is then announced as the record alone tells it.
-    private static async Task<bool> ReadOrFalseAsync(AppDbContext db, string step, Func<Task<bool>> read)
+    // A read a notice needs; unread: the answer when it cannot be made. The notice is written all the same.
+    private static async Task<bool> ReadOrAsync(AppDbContext db, string step, bool unread, Func<Task<bool>> read)
     {
         try { return await read(); }
         catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
         {
             LogFailure(db, step, exception);
-            return false;
+            return unread;
         }
     }
 

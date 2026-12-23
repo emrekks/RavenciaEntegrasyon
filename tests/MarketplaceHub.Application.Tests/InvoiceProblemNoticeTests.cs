@@ -734,6 +734,45 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
+    // Third review, A-3: a submission in review whose invoice reads as refused, though its earlier send may have issued it: with no notice of
+    // the invoice's own, the job's bell stands. The same refusal without such a send has its answer and rings nothing.
+    [PostgreSqlFact]
+    public async Task ASubmissionInReviewWhoseEarlierSendMayHaveIssuedTheInvoiceStillRings()
+    {
+        var uncertain = await SeedAsync("IPN-U", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", reference: null);
+        var refused = await SeedAsync("IPN-V", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", reference: null);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PanelNotifications.Where(x => x.TenantId == uncertain.TenantId || x.TenantId == refused.TenantId).ExecuteDeleteAsync();
+                db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = uncertain.TenantId, InvoiceId = uncertain.InvoiceId, AttemptNumber = 1, RequestHash = "h", Outcome = "UNKNOWN", StartedAt = now.AddMinutes(-9) });
+                foreach (var seed in new[] { uncertain, refused })
+                {
+                    var job = IntegrationJobFactory.New(new IntegrationJobRequest(seed.TenantId, seed.ProviderId, InvoicingJobTypes.InvoiceSubmit, $$"""{"invoiceId":"{{seed.InvoiceId}}"}""", $"ipn:{Guid.NewGuid():N}", "test", now));
+                    job.CreatedAt = now.AddMinutes(-10);
+                    job.Status = JobStatus.ManualReview; job.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; job.CompletedAt = now.AddMinutes(-1);
+                    db.IntegrationJobs.Add(job);
+                }
+                await db.SaveChangesAsync();
+                await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            }
+            await using var read = fixture.CreateContext();
+            Assert.True(await read.PanelNotifications.AnyAsync(x => x.TenantId == uncertain.TenantId && x.ClientKey.StartsWith("job-alert:")));
+            Assert.False(await read.PanelNotifications.AnyAsync(x => x.TenantId == refused.TenantId && x.ClientKey.StartsWith("job-alert:")));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await db.IntegrationJobs.Where(x => x.TenantId == uncertain.TenantId || x.TenantId == refused.TenantId).ExecuteDeleteAsync();
+                await db.InvoiceSubmissionAttempts.Where(x => x.TenantId == uncertain.TenantId).ExecuteDeleteAsync();
+            }
+            await DeleteAsync(uncertain.TenantId); await DeleteAsync(refused.TenantId);
+        }
+    }
+
     private sealed class OneLease(LeasedJob job) : IJobLeaseService
     {
         private bool leased;
