@@ -223,8 +223,10 @@ gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzge
   kesintilere yazar; numarası olup ödemesi listelenmemiş kayıtlar o **gelecek ödemede** toplanır, günü kayıtların kendi ödeme
   günlerinin en geçi (geçmiş gün değil), bölgesi çoğunluğun bölgesidir (`PayoutsService.cs` › `Stage`).
 - Hepsiburada: durum `Paid` ise Ödendi, `WillBePaid` ise ödeme salısına kadar Tahmini, sonra Vadesi Geçti.
-- n11: durum kelimesi ödendi/paid diyorsa Ödendi, bekliyor/waiting diyorsa Tahmini; başka kelimede (canlıda hep "Success")
-  ödeme günü geçmişse Ödendi, değilse Tahmini.
+- n11: durum kelimesi ödendi/paid diyorsa Ödendi, bekliyor/waiting diyorsa Tahmini; başka her kelimede (n11'in havale
+  bekleyen gün için yazdığı `Wait_Remittance` de bunlardandır) ödeme günü (aşağıdaki tablo) geçmişse Ödendi, değilse
+  Tahmini. Bu yüzden n11'in hâlâ `Wait_Remittance` gösterdiği kayıt da ödeme günü geçince **Ödendi** görünür
+  (`PayoutBuilder.cs` › `Status`).
 - Pazarama: "Ödeme Yapıldı" Ödendi, "…bekliyor" Tahmini; "Satış" ve "İade" vadesi gelmemişse Tahmini, geçmişse Vadesi Geçti.
 
 **Ödeme günü kuralı** (`PayoutBuilder.cs` › `PayDay`; `PayoutBuilder.cs` › `ExpectDay`):
