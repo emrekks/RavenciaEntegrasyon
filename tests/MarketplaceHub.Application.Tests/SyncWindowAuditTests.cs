@@ -188,7 +188,7 @@ public sealed class SyncWindowAuditTests
     {
         Assert.Throws<JsonException>(() => MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolFinanceMapper.Page("""{"page":0,"totalPages":1,"totalElements":3}""", "SETTLEMENTS", "Sale", null));
         Assert.Empty(MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolFinanceMapper.Page("""{"page":0,"totalPages":0,"totalElements":0}""", "SETTLEMENTS", "Sale", null).Items);
-        Assert.Empty(MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolFinanceMapper.Page("""{"content":null}""", "SETTLEMENTS", "Sale", null).Items);
+        Assert.Throws<JsonException>(() => MarketplaceHub.Infrastructure.Adapters.Trendyol.TrendyolFinanceMapper.Page("""{"content":null}""", "SETTLEMENTS", "Sale", null));
     }
 
     [Fact]

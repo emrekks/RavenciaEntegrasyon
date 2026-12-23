@@ -55,6 +55,16 @@ public sealed class TrendyolAdapterAuditTests
     public void AnErrorBodyOfAnotherShapeHasNoVendorCode(string body, string? code) =>
         Assert.Equal(code, MarketplaceHub.Infrastructure.Adapters.Trendyol.ErrorMapping.TrendyolErrorMapper.SafeVendorCode(body));
 
+    // 02-4: only a list says which webhooks are registered; any other answer is an error, never "none".
+    [Fact]
+    public void AWebhookAnswerThatIsNoListIsAnError()
+    {
+        Assert.Empty(TrendyolHttpClient.RegisteredWebhooks("[]"));
+        Assert.Equal("w-1", Assert.Single(TrendyolHttpClient.RegisteredWebhooks("""[{"id":"w-1","status":"active"}]""")).Id);
+        foreach (var body in new[] { "{}", "null", """{"content":[]}""" })
+            Assert.Throws<System.Text.Json.JsonException>(() => TrendyolHttpClient.RegisteredWebhooks(body));
+    }
+
     // 11700000003 as Trendyol reads it: the package's own totals are taken as they are.
     [Fact]
     public void PackageAmountsAreThePackagesOwnTotals()

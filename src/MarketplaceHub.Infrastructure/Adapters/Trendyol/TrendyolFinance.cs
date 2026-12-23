@@ -131,11 +131,18 @@ internal static class TrendyolFinanceMapper
             }
         else if (root.TryGetProperty("content", out var other) && other.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
             throw new JsonException("Finance page content is not a list.");
-        // No list on a page that counts records contradicts itself; before 6 Nov 2026 it read as "no records" and the
-        // window was written as read. A page without the list that counts none (or sends no count) stays empty.
-        else if (Number(root, "totalElements") is > 0)
-            throw new JsonException("Finance page counts records but has no content list.");
+        else RequireEmpty(root, "Finance page");
         return new(items, Int(root, "page") ?? 0, Int(root, "totalPages"), (long)(Number(root, "totalElements") ?? items.Count + skipped.Count), skipped);
+    }
+
+    // A page without its content list is empty only when Trendyol itself counts none. One that counts records contradicts
+    // itself, and one that sends no count says nothing: neither is "no records", so the read fails and is tried again
+    // instead of the window being written as read.
+    private static void RequireEmpty(JsonElement root, string page)
+    {
+        var sent = root.TryGetProperty("content", out var content) && content.ValueKind != JsonValueKind.Null;
+        if (sent || (Number(root, "totalElements") ?? Number(root, "totalPages")) is not 0m)
+            throw new JsonException($"{page} has no content list.");
     }
 
     // Left out or null: readable, no value. Sent but not a number: unreadable.
@@ -160,6 +167,7 @@ internal static class TrendyolFinanceMapper
                 var amount = Number(item, "amount") ?? throw new JsonException("Payment order has no amount.");
                 items.Add(new(id, Text(item, "status"), Text(item, "paymentType"), amount, Time(item, "payoutDate"), Text(item, "regionCode"), Text(item, "regionName"), item.GetRawText()));
             }
+        else RequireEmpty(root, "Payment order page");
         return new(items, Int(root, "page") ?? 0, Int(root, "totalPages"));
     }
 
@@ -176,6 +184,7 @@ internal static class TrendyolFinanceMapper
                 var amount = Number(item, "amount") ?? throw new JsonException("Cargo invoice line has no amount.");
                 items.Add(new(Text(item, "shipmentPackageType"), Text(item, "parcelUniqueId"), Text(item, "orderNumber"), amount, Int(item, "desi"), item.GetRawText()));
             }
+        else RequireEmpty(root, "Cargo invoice page");
         return new(items, Int(root, "page") ?? 0, Int(root, "totalPages"));
     }
 

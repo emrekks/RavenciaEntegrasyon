@@ -62,6 +62,30 @@ public sealed class MissingPageCountTests
         Assert.Equal(expected, N11SettlementMapper.Days(days, page).PageCount);
     }
 
+    // 02-4: a finance page without its list is empty only when Trendyol counts none.
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{"page":0}""", false)]
+    [InlineData("""{"content":null}""", false)]
+    [InlineData("""{"content":{},"totalElements":0}""", false)]
+    [InlineData("""{"totalElements":3}""", false)]
+    [InlineData("""{"totalElements":0}""", true)]
+    [InlineData("""{"page":0,"totalPages":0}""", true)]
+    [InlineData("""{"content":[]}""", true)]
+    public void Trendyol_finance_page_without_its_list_is_empty_only_when_trendyol_counts_none(string json, bool empty)
+    {
+        foreach (var read in new Func<int>[]
+        {
+            () => TrendyolFinanceMapper.Page(json, "SETTLEMENTS", "Sale", null).Items.Count,
+            () => TrendyolFinanceMapper.PayoutPage(json).Items.Count,
+            () => TrendyolFinanceMapper.CargoPage(json).Items.Count
+        })
+        {
+            if (empty) Assert.Equal(0, read());
+            else Assert.Throws<JsonException>(() => read());
+        }
+    }
+
     [Fact]
     public void N11_product_page_without_totalPages_continues_while_full()
     {

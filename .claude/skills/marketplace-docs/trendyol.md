@@ -504,7 +504,10 @@ purpose (`TurkeyTime.cs`).
   Source: `MarketplaceJobProcessor.ImportBrandId`, `ImportedBrandRule`.
 - Product and reference pages: no `content` is empty only while the page counts nothing; a page that counts elements
   (totalElements > 0) without the list, or a `content` that is not a list, is a contract error (before 6 Nov 2026 it
-  ended the catalog scan). Finance pages the same (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.Page`).
+  ended the catalog scan). Finance pages (records, payouts, cargo invoice lines) are
+  stricter: without `content` they are empty only when `totalElements` (or `totalPages`) says 0, no count is a contract
+  error too. The webhook list must be a JSON list (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.RequireEmpty`,
+  `TrendyolHttpClient.RegisteredWebhooks`).
 - Brand and value list paging (incident 18 Dec 2026, `TrendyolReferencePaging`): the nightly brand read asked
   `product/brands?page=0&size=2000` and got **200** brands on page 0 (live `integration.sync_cursors` REFERENCE_DATA:
   LastRequestCount 1, LastReceivedCount 200, 8.8 s; job 01a2873f-8821, BLOCKED REFERENCE_LIST_SHRANK). The rule "a
