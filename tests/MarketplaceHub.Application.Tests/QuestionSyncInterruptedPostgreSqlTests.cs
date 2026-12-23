@@ -77,6 +77,30 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal(status, Assert.Single(port.Requests, request => request.Page == first + 1).Status);
     }
 
+    // L04-4: n11 that ignores the page number answers the same full page for ever. The history of that status ends at the cap
+    // with its own code, and the next run goes on with the next status.
+    [PostgreSqlFact]
+    public async Task AHistoryListThatNeverEndsStopsAtThePageCap()
+    {
+        var run = new GoldenRun(fixture, "N11");
+        await run.SeedAsync();
+        var port = new QuestionPort
+        {
+            Answer = request => new(Enumerable.Range(0, request.Size).Select(index => new RemoteMarketplaceQuestion($"Q-{index}", "PRODUCT", "WAITING_FOR_ANSWER", "Soru", null, null, null, null, null, null, null, JobGolden.Start, null, JobGolden.Start, [], null, null)).ToArray(), request.Page, 0, 0)
+        };
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceQuestionSyncStates.Where(x => x.TenantId == run.Tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(state => state.HistoryPageIndex, 99));
+
+        var capped = await RunAsync(run, port, CancellationToken.None);
+
+        Assert.Equal((false, "QUESTION_SYNC_PAGE_CAP"), (capped.Result.Succeeded, capped.Result.ErrorCode));
+        var state = (await StateAsync(run))!;
+        Assert.Equal((1, 0, false), (state.HistoryStatusIndex, state.HistoryPageIndex, state.HistoryImported));
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        Assert.Equal((1, 1), ((await StateAsync(run))!.HistoryStatusIndex, (await StateAsync(run))!.HistoryPageIndex));
+    }
+
     // L11-07: a page number past any offset answers an empty page, not an error.
     [PostgreSqlFact]
     public async Task AHugePageNumberListsAnEmptyPage()

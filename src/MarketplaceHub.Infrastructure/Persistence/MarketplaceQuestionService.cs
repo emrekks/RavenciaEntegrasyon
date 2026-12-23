@@ -16,6 +16,9 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
     private static readonly string[] QuestionPlatforms = PlatformProfile.QuestionPlatformCodes;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private const string LikeEscape = "\\";
+    internal const string PageCapCode = "QUESTION_SYNC_PAGE_CAP";
+    private static readonly AdapterError PageCap = new(AdapterErrorClass.ContractViolation, PageCapCode,
+        $"Soru listesi sayfa sayısını bildirmeden {MarketplaceQuestionLiveCursorPolicy.MaximumUncountedPages} sayfayı aştı; bu listenin kalan soruları okunmadı.", null, null, null);
 
     // The inbox filters. A sent answer waiting for the marketplace's confirmation or approval is no longer the
     // seller's to do: it counts as answered. A rejected answer is the seller's to rewrite, so it waits again.
@@ -188,6 +191,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                     var request = new QuestionPollRequest(kinds[cursor.KindIndex], statuses[cursor.StatusIndex], from, to, cursor.PageIndex, pageSize);
                     var pageKey = catchUp is null ? $"live:{cursor.StatusIndex}:{cursor.KindIndex}:{cursor.PageIndex}" : $"live-catchup:{catchUp.Index}:{cursor.StatusIndex}:{cursor.KindIndex}:{cursor.PageIndex}";
                     var result = await FetchAndSavePageAsync(request, pageKey, countForHistory: false);
+                    var capped = MarketplaceQuestionLiveCursorPolicy.Capped(result, cursor.PageIndex, pageSize, pageBase);
                     cursor = MarketplaceQuestionLiveCursorPolicy.Advance(cursor, result, pageSize, pageBase, statuses.Length, kinds.Length);
                     if (cursor is null && catchUp is not null)
                     {
@@ -208,6 +212,7 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                     state.HistoryPageIndex = cursor?.PageIndex ?? pageBase;
                     state.BumpVersion();
                     await db.SaveChangesAsync(cancellationToken);
+                    if (capped) throw new QuestionSyncException(PageCap);
                 }
             }
 
@@ -230,7 +235,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 var request = new QuestionPollRequest(questionKind, statuses[statusIndex], window.Item1, window.Item2, page, pageSize);
                 var result = await FetchAndSavePageAsync(request, $"history:{statusIndex}:{kindIndex}:{windowIndex}:{page}", countForHistory: true);
                 // No page count (0, n11 without pageCount) is not "last page": a full page goes on, as in the live pass.
-                var lastPage = result.Items.Count == 0 || result.Items.Count < request.Size || (result.TotalPages > 0 && page >= result.TotalPages);
+                var capped = MarketplaceQuestionLiveCursorPolicy.Capped(result, page, request.Size, pageBase);
+                var lastPage = capped || result.ReceivedCount == 0 || result.ReceivedCount < request.Size || (result.TotalPages > 0 && page >= result.TotalPages);
                 if (lastPage)
                 {
                     state.HistoryPageIndex = pageBase;
@@ -246,6 +252,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 if (state.HistoryStatusIndex >= statuses.Length) state.HistoryImported = true;
                 state.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
+                // The run ends in review with its reason; the next one goes on with what follows this list, not at its cap again.
+                if (capped) throw new QuestionSyncException(PageCap);
             }
 
             state.ProgressStatus = state.HistoryImported ? "IDLE" : "INITIAL"; state.LastSuccessAt = now; state.LastError = null; state.BumpVersion();
