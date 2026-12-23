@@ -63,7 +63,8 @@ describe('UnreadableOrdersPage', () => {
   it('lists the refused order with its store, number, reason, state and tries, and no customer column', async () => {
     await mount('OWNER')
     const text = container.textContent ?? ''
-    for (const part of ['Okunamayan Siparişler', 'PTT Mağazam', 'PTT-TEST0001', 'zorunlu bir alan eksik', 'Bekliyor', '2']) expect(text).toContain(part)
+    for (const part of ['Okunamayan Siparişler', 'PTT Mağazam', 'PTT-TEST0001', 'zorunlu bir alan eksik', 'Bekliyor']) expect(text).toContain(part)
+    expect(container.querySelector('td[data-l="Deneme"]')?.textContent).toBe('2')
     expect([...container.querySelectorAll('th')].map(th => th.textContent)).not.toContain('Müşteri')
   })
 
