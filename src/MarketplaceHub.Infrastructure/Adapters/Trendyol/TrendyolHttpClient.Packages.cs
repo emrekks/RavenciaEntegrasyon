@@ -96,6 +96,7 @@ public sealed partial class TrendyolHttpClient
         AdapterResult<string>? v2Response = null;
         AdapterError? v2LookupError = null;
         RemoteOrderPackage? v2Package = null;
+        AdapterError? refused = null;
         foreach (var storeFrontCode in query is null ? Array.Empty<string>() : storefronts)
         {
             var response = await SendAsync(
@@ -118,7 +119,9 @@ public sealed partial class TrendyolHttpClient
             v2Response = response;
             try
             {
-                v2Package = TrendyolJsonMapper.ShipmentPackage(response.Value!, externalPackageId.Trim());
+                var page = TrendyolJsonMapper.Orders(response.Value!);
+                v2Package = TrendyolJsonMapper.ShipmentPackage(page, externalPackageId.Trim());
+                refused ??= RefusedPackage(page, externalPackageId);
             }
             catch (JsonException)
             {
@@ -190,6 +193,8 @@ public sealed partial class TrendyolHttpClient
             return AdapterResult<RemoteOrderPackage>.Success(selectedPackage, v2RateLimit);
         if (streamError is not null)
             return AdapterResult<RemoteOrderPackage>.Failure(streamError, v2RateLimit);
+        if (refused is not null)
+            return AdapterResult<RemoteOrderPackage>.Failure(refused, v2RateLimit);
         // Audit 2026-11-15 ADAPTOR-TY-HB-3: no Order V2 window (an order older than a month) and no status or order time to read
         // the stream around: nothing was asked, so Trendyol did not say the package is missing. Its own code and summary
         // tell the two apart; the class and status stay NotFound/404, so every caller handles it as it did.
@@ -202,6 +207,13 @@ public sealed partial class TrendyolHttpClient
             ? AdapterResult<RemoteOrderPackage>.Failure(new(AdapterErrorClass.NotFound, "REMOTE_PACKAGE_NOT_FOUND", "Trendyol paket bilgisi bulunamadı.", 404, null, error.RemoteRequestId), v2RateLimit)
             : AdapterResult<RemoteOrderPackage>.Failure(error, v2RateLimit);
     }
+
+    // Trendyol sent the package but the panel could not read it (RefusedOrders): its state is unknown, never "not found",
+    // which callers take as a package Trendyol no longer keeps.
+    private static AdapterError? RefusedPackage(AdapterPageResult<RemoteOrder> page, string externalPackageId) =>
+        page.Issues?.FirstOrDefault(issue => issue.Code == RefusedOrders.IssueCode && string.Equals(issue.Identity, externalPackageId.Trim(), StringComparison.Ordinal)) is { } refused
+            ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
+            : null;
 
     // The stream window a package is looked for in (the stream keeps three months; trendyol.md "Windows and paging"):
     // six days either side of its recorded status time; a package without one (ADAPTOR-TY-HB-3 step 2) is looked for
@@ -274,6 +286,7 @@ public sealed partial class TrendyolHttpClient
                     return (AdapterResult<RemoteOrderPackage>.Success(mergedStreamPackage!, streamResponse.RateLimit ?? v2RateLimit), null);
                 }
 
+                if (RefusedPackage(mapped, externalPackageId) is { } refused) return (null, refused);
                 if (!mapped.HasMore) return (null, null);
                 if (string.IsNullOrWhiteSpace(mapped.NextCursor))
                     return (AdapterResult<RemoteOrderPackage>.Failure(TrendyolErrorMapper.Contract(), streamResponse.RateLimit), null);
