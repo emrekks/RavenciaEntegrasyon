@@ -345,7 +345,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `CATALOG_STRUCTURE_IMPORT` | Ürün Yapısı Çekme | Okuma | Yalnız API; Kategori Eşleme'ye "Yapıyı Pazaryerinden Çek" düğmesi **eklenmeyecek** (sahip kararı, 13 Kas: yapı ürün çekiminde zaten geliyor; `SalesJobService.Jobs.cs` › `EnqueueCatalogStructureAsync`) |
 | `*_ORDER_SYNC` | Yeni Sipariş Çekme | Okuma | Zamanlayıcı (Sipariş Çekimi), Kullanıcı |
 | `*_ORDER_RECOVERY_SYNC` | Sipariş Geçmişi Taraması | Okuma | Zamanlayıcı (Sipariş Geçmişi Taraması) |
-| `ORDER_STATUS_SYNC`, `*_ORDER_STATUS_SYNC` | Açık Sipariş Durumu Kontrolü | Okuma | Zamanlayıcı; Pazarama, PttAVM ve Shopify taraması açık paket yoksa konmaz (Trendyol ve Hepsiburada taraması konur) |
+| `ORDER_STATUS_SYNC`, `*_ORDER_STATUS_SYNC` | Açık Sipariş Durumu Kontrolü | Okuma | Zamanlayıcı; Pazarama, PttAVM ve Shopify taraması açık paket yoksa konmaz (Trendyol ve Hepsiburada taraması konur). Hepsiburada paket durumu denetimi sürekli hata veren siparişi Sorunlar'a yazıp sıradakine geçer; hiçbiri okunamazsa durur (`OrderReadService.OrderLifecycle.cs` › `ReconcileHepsiburadaPackageStatuses`) |
 | `ORDER_RECONCILIATION`, `SHOPIFY_ORDER_RECONCILIATION` | Sipariş Kontrolü | Okuma | Zamanlayıcı (Sipariş Kontrolü; geriye 1 / 90 gün; eski orta kademe 3 gün). Siparişleri tek tek okuyan kontrol bağlantı bozukken hiçbirini okuyamazsa hata verir ve dönem okunmuş sayılmaz (`OrderReadService.OrderReconciliation.cs` › `ReconcileOrders`) |
 | `*ORDER_INVOICE_RECONCILIATION` | Paket Fatura Durumu Kontrolü | Okuma | Zamanlayıcı (Fatura Durumu Takibi) |
 | `TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION` | Kargo Bilgisi Tamamlama | Okuma | Zamanlayıcı |

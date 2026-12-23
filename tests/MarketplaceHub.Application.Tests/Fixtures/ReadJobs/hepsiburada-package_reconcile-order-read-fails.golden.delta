@@ -1,277 +1,263 @@
-# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-package_reconcile-tracking-read-fails.golden.json
-=29  Runs[read].Calls[12]
-~        "orders.Get key=hepsiburada-package-reconcile:HB-B \"HB-B\""
--        "orders.Get key=hepsiburada-package-reconcile:HB-C \"HB-C\"",
--        "orders.Get key=hepsiburada-package-reconcile:HB-D \"HB-D\"",
--        "packages.Tracking key=hepsiburada-package-reconcile:HB-D-P \"HB-D-P\"",
--        "orders.Get key=hepsiburada-package-reconcile:HB-E \"HB-E\"",
--        "packages.Tracking key=hepsiburada-package-reconcile:HB-E-P \"HB-E-P\""
-=18  Runs[again].Calls[1]
+# golden-delta (Contracts/GoldenDelta.cs) base: hepsiburada-package_reconcile-states.golden.json
+=60  Runs[again].Calls[1]
 ~        "orders.GetHinted key=order-lifecycle:HB-B \"HB-B\" {\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null}",
-+        "orders.GetHinted key=order-lifecycle:HB-C \"HB-C\" {\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null}",
-+        "orders.GetHinted key=order-lifecycle:HB-D \"HB-D\" {\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null}",
-=8  Runs[again].Calls[12]
-~        "orders.Get key=hepsiburada-package-reconcile:HB-B \"HB-B\""
--        "orders.Get key=hepsiburada-package-reconcile:HB-C \"HB-C\"",
--        "orders.Get key=hepsiburada-package-reconcile:HB-D \"HB-D\"",
--        "packages.Tracking key=hepsiburada-package-reconcile:HB-D-P \"HB-D-P\"",
--        "orders.Get key=hepsiburada-package-reconcile:HB-E \"HB-E\"",
--        "packages.Tracking key=hepsiburada-package-reconcile:HB-E-P \"HB-E-P\""
-=20  Tables[OperationalIssue].Rows[0].LastSeenAt
-~          "LastSeenAt": "T+00:01:33",
-=28  Tables[Order].Rows[0].ExternalOrderId
-~          "ExternalOrderId": "HB-J",
-=1  Tables[Order].Rows[0].Id
-~          "Id": "order-HB-J",
-=2  Tables[Order].Rows[0].LastRemoteModifiedAt
-~          "LastRemoteModifiedAt": "T-3.00:00:00",
-=1  Tables[Order].Rows[0].OrderNumber
-~          "OrderNumber": "HB-J",
-=5  Tables[Order].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=13  Tables[Order].Rows[1].ExternalOrderId
-~          "ExternalOrderId": "HB-K",
-=1  Tables[Order].Rows[1].Id
-~          "Id": "order-HB-K",
-=2  Tables[Order].Rows[1].LastRemoteModifiedAt
-~          "LastRemoteModifiedAt": "T-3.00:00:00",
-=1  Tables[Order].Rows[1].OrderNumber
-~          "OrderNumber": "HB-K",
-=5  Tables[Order].Rows[1].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=11  Tables[Order].Rows[2].DerivedStatus
-~          "DerivedStatus": "PROCESSING",
-=1  Tables[Order].Rows[2].ExternalOrderId
-~          "ExternalOrderId": "HB-A",
-=1  Tables[Order].Rows[2].Id
-~          "Id": "order-HB-A",
-=2  Tables[Order].Rows[2].LastRemoteModifiedAt
-~          "LastRemoteModifiedAt": "T-01:00:00",
-=1  Tables[Order].Rows[2].OrderNumber
-~          "OrderNumber": "HB-A",
-=5  Tables[Order].Rows[2].UpdatedAt
-~          "UpdatedAt": "T+00:00:24",
-~          "Version": 2
-=11  Tables[Order].Rows[3].DerivedStatus
-~          "DerivedStatus": "PROCESSING",
-=1  Tables[Order].Rows[3].ExternalOrderId
-~          "ExternalOrderId": "HB-B",
-=1  Tables[Order].Rows[3].Id
-~          "Id": "order-HB-B",
-=4  Tables[Order].Rows[3].OrderNumber
-~          "OrderNumber": "HB-B",
-=20  Tables[Order].Rows[4].ExternalOrderId
-~          "ExternalOrderId": "HB-C",
-=1  Tables[Order].Rows[4].Id
-~          "Id": "order-HB-C",
-=2  Tables[Order].Rows[4].LastRemoteModifiedAt
-~          "LastRemoteModifiedAt": "T-3.00:00:00",
-=1  Tables[Order].Rows[4].OrderNumber
-~          "OrderNumber": "HB-C",
-=5  Tables[Order].Rows[4].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=13  Tables[Order].Rows[5].ExternalOrderId
-~          "ExternalOrderId": "HB-D",
-=1  Tables[Order].Rows[5].Id
-~          "Id": "order-HB-D",
-=4  Tables[Order].Rows[5].OrderNumber
-~          "OrderNumber": "HB-D",
-=20  Tables[Order].Rows[6].ExternalOrderId
-~          "ExternalOrderId": "HB-E",
-=1  Tables[Order].Rows[6].Id
-~          "Id": "order-HB-E",
-=4  Tables[Order].Rows[6].OrderNumber
-~          "OrderNumber": "HB-E",
-=20  Tables[Order].Rows[7].ExternalOrderId
-~          "ExternalOrderId": "HB-F",
-=1  Tables[Order].Rows[7].Id
-~          "Id": "order-HB-F",
-=4  Tables[Order].Rows[7].OrderNumber
-~          "OrderNumber": "HB-F",
-=20  Tables[Order].Rows[8].ExternalOrderId
-~          "ExternalOrderId": "HB-G",
-=1  Tables[Order].Rows[8].Id
-~          "Id": "order-HB-G",
-=4  Tables[Order].Rows[8].OrderNumber
-~          "OrderNumber": "HB-G",
-=20  Tables[Order].Rows[9].ExternalOrderId
-~          "ExternalOrderId": "HB-H",
-=1  Tables[Order].Rows[9].Id
-~          "Id": "order-HB-H",
-=4  Tables[Order].Rows[9].OrderNumber
-~          "OrderNumber": "HB-H",
-=20  Tables[Order].Rows[10].ExternalOrderId
-~          "ExternalOrderId": "HB-I",
-=1  Tables[Order].Rows[10].Id
-~          "Id": "order-HB-I",
-=4  Tables[Order].Rows[10].OrderNumber
-~          "OrderNumber": "HB-I",
-=20  Tables[Order].Rows[11].ExternalOrderId
-~          "ExternalOrderId": "HB-L",
-=1  Tables[Order].Rows[11].Id
-~          "Id": "order-HB-L",
-=4  Tables[Order].Rows[11].OrderNumber
-~          "OrderNumber": "HB-L",
-=18  Tables[Order].Rows[12].DerivedStatus
-~          "DerivedStatus": "PROCESSING",
-=1  Tables[Order].Rows[12].ExternalOrderId
-~          "ExternalOrderId": "HB-M",
-=1  Tables[Order].Rows[12].Id
-~          "Id": "order-HB-M",
-=2  Tables[Order].Rows[12].LastRemoteModifiedAt
-~          "LastRemoteModifiedAt": "T-3.00:00:00",
-=1  Tables[Order].Rows[12].OrderNumber
-~          "OrderNumber": "HB-M",
-=5  Tables[Order].Rows[12].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=43  Tables[OrderLine].Rows[1].RawStatus
+=28  Tables[OperationalIssue].Rows[0].LastSeenAt
+~          "LastSeenAt": "T+00:02:27",
+=17  Tables[OperationalIssue].Rows[1].Code
++          "Code": "HB_UNAVAILABLE",
++          "ConnectionId": null,
++          "DedupeKey": "hepsiburada-package-reconcile:connection:HB-B",
++          "FirstSeenAt": "T+00:01:18",
++          "Id": "id2",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:18",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "Hepsiburada siparişinin paket durumu yenilenemedi; sıradaki siparişlere geçildi, bu sipariş sonraki denetimde yeniden sorulacak. golden: HB_UNAVAILABLE",
++          "TenantId": "tenant"
++        },
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
+=3  Tables[OperationalIssue].Rows[2].FirstSeenAt
+~          "FirstSeenAt": "T+00:01:12",
+~          "Id": "id3",
+=2  Tables[OperationalIssue].Rows[2].LastSeenAt
+~          "LastSeenAt": "T+00:01:12",
+=20  Tables[OperationalIssue].Rows[3].FirstSeenAt
+~          "FirstSeenAt": "T+00:01:03",
+~          "Id": "id4",
+=2  Tables[OperationalIssue].Rows[3].LastSeenAt
+~          "LastSeenAt": "T+00:01:03",
+=20  Tables[OperationalIssue].Rows[4].FirstSeenAt
+~          "FirstSeenAt": "T+00:01:10",
+~          "Id": "id5",
+=2  Tables[OperationalIssue].Rows[4].LastSeenAt
+~          "LastSeenAt": "T+00:01:10",
+=20  Tables[OperationalIssue].Rows[5].FirstSeenAt
+~          "FirstSeenAt": "T+00:01:16",
+~          "Id": "id6",
+=2  Tables[OperationalIssue].Rows[5].LastSeenAt
+~          "LastSeenAt": "T+00:01:16",
+=20  Tables[OperationalIssue].Rows[6].FirstSeenAt
+~          "FirstSeenAt": "T+00:00:58",
+~          "Id": "id7",
+=2  Tables[OperationalIssue].Rows[6].LastSeenAt
+~          "LastSeenAt": "T+00:00:58",
+=20  Tables[OperationalIssue].Rows[7].FirstSeenAt
+~          "FirstSeenAt": "T+00:01:07",
+~          "Id": "id8",
+=2  Tables[OperationalIssue].Rows[7].LastSeenAt
+~          "LastSeenAt": "T+00:01:07",
+=22  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id9",
+=18  Tables[Order].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:44",
+=8  Tables[Order].Rows[1].CustomerSearchStamp
+~          "CustomerSearchStamp": "id10",
+=18  Tables[Order].Rows[1].UpdatedAt
+~          "UpdatedAt": "T+00:00:53",
+=8  Tables[Order].Rows[2].CustomerSearchStamp
+~          "CustomerSearchStamp": "id11",
+=18  Tables[Order].Rows[2].UpdatedAt
+~          "UpdatedAt": "T+00:02:53",
+=8  Tables[Order].Rows[3].CustomerSearchStamp
+~          "CustomerSearchStamp": "id12",
+=27  Tables[Order].Rows[4].CustomerSearchStamp
+~          "CustomerSearchStamp": "id13",
+=27  Tables[Order].Rows[5].CustomerSearchStamp
+~          "CustomerSearchStamp": "id14",
+=5  Tables[Order].Rows[5].ExternalOrderId
++          "ExternalOrderId": "HB-B",
++          "GrossAmount": 100.0000,
++          "Id": "order-HB-B",
++          "InvoiceAddressSnapshotJson": {},
++          "LabelPrintedAt": null,
++          "LastRemoteModifiedAt": "T-3.00:00:00",
++          "NetAmount": 100.0000,
++          "OrderNumber": "HB-B",
++          "OrderedAt": "T-3.00:00:00",
++          "ShipmentAddressSnapshotJson": {},
++          "ShipmentDueAt": null,
++          "StoreFrontCode": null,
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:00",
++          "Version": 1
++        },
++        {
++          "BuyerType": "Individual",
++          "ConnectionId": "connection",
++          "CreatedAt": "T+00:00:00",
++          "Currency": "TRY",
++          "CustomerSearchName": "Golden",
++          "CustomerSearchStamp": "id15",
++          "CustomerSnapshotJson": {
++            "customerFirstName": "Golden"
++          },
++          "DerivedStatus": "PROCESSING",
++          "DiscountAmount": 0.0000,
+=22  Tables[Order].Rows[7].CustomerSearchStamp
+~          "CustomerSearchStamp": "id16",
+=27  Tables[Order].Rows[8].CustomerSearchStamp
+~          "CustomerSearchStamp": "id17",
+=27  Tables[Order].Rows[9].CustomerSearchStamp
+~          "CustomerSearchStamp": "id18",
+=27  Tables[Order].Rows[10].CustomerSearchStamp
+~          "CustomerSearchStamp": "id19",
+=27  Tables[Order].Rows[11].CustomerSearchStamp
+~          "CustomerSearchStamp": "id20",
+=27  Tables[Order].Rows[12].CustomerSearchStamp
+~          "CustomerSearchStamp": "id21",
+=20  Tables[Order].Rows[12]
+-        },
+-        {
+-          "BuyerType": "Individual",
+-          "ConnectionId": "connection",
+-          "CreatedAt": "T+00:00:00",
+-          "Currency": "TRY",
+-          "CustomerSearchName": "Golden",
+-          "CustomerSearchStamp": "id20",
+-          "CustomerSnapshotJson": {
+-            "customerFirstName": "Golden"
+-          },
+-          "DerivedStatus": "SHIPPED",
+-          "DiscountAmount": 0.0000,
+-          "ExternalOrderId": "HB-B",
+-          "GrossAmount": 100.0000,
+-          "Id": "order-HB-B",
+-          "InvoiceAddressSnapshotJson": {},
+-          "LabelPrintedAt": null,
+-          "LastRemoteModifiedAt": "T-01:00:00",
+-          "NetAmount": 100.0000,
+-          "OrderNumber": "HB-B",
+-          "OrderedAt": "T-3.00:00:00",
+-          "ShipmentAddressSnapshotJson": {},
+-          "ShipmentDueAt": null,
+-          "StoreFrontCode": null,
+-          "TenantId": "tenant",
+-          "UpdatedAt": "T+00:00:43",
+-          "Version": 2
+=14  Tables[OrderLine].Rows[0].Id
+~          "Id": "id22",
+=24  Tables[OrderLine].Rows[1].Id
+~          "Id": "id23",
+=3  Tables[OrderLine].Rows[1].RawStatus
 ~          "RawStatus": "Packaged",
 =3  Tables[OrderLine].Rows[1].SourceSnapshotJson
 ~          "SourceSnapshotJson": null,
 =6  Tables[OrderLine].Rows[1].Version
 ~          "Version": 1
-=13  Tables[OrderLine].Rows[2].RawStatus
-~          "RawStatus": "Shipped",
-=3  Tables[OrderLine].Rows[2].SourceSnapshotJson
-~          "SourceSnapshotJson": null,
-=6  Tables[OrderLine].Rows[2].Version
-~          "Version": 1
-=13  Tables[OrderLine].Rows[3].RawStatus
-~          "RawStatus": "Packaged",
-=3  Tables[OrderLine].Rows[3].SourceSnapshotJson
-~          "SourceSnapshotJson": null,
-=6  Tables[OrderLine].Rows[3].Version
-~          "Version": 1
-=229  Tables[PlatformConnection].Table
--      "Table": "OrderStatusHistory",
--      "Rows": [
--        {
--          "CanonicalStatus": "DELIVERED",
--          "Id": "id28",
--          "OccurredAt": "T+00:00:17",
--          "OrderId": "order-HB-C",
--          "PackageId": "package-HB-C-P",
--          "RawStatus": "Delivered",
--          "RecordedAt": "T+00:00:40",
--          "SourceEventId": "HB-C-P:1893488417000",
--          "TenantId": "tenant"
--        },
--        {
--          "CanonicalStatus": "DELIVERED",
--          "Id": "id29",
--          "OccurredAt": "T+00:00:17",
--          "OrderId": "order-HB-D",
--          "PackageId": "package-HB-D-P",
--          "RawStatus": "Delivered",
--          "RecordedAt": "T+00:00:49",
--          "SourceEventId": "HB-D-P:1893488417000",
--          "TenantId": "tenant"
+=9  Tables[OrderLine].Rows[2].Id
+~          "Id": "id24",
+=24  Tables[OrderLine].Rows[3].Id
+~          "Id": "id25",
+=24  Tables[OrderLine].Rows[4].Id
+~          "Id": "id26",
+=24  Tables[OrderLine].Rows[5].Id
+~          "Id": "id27",
+=24  Tables[OrderLine].Rows[6].Id
+~          "Id": "id28",
+=24  Tables[OrderLine].Rows[7].Id
+~          "Id": "id29",
+=24  Tables[OrderLine].Rows[8].Id
+~          "Id": "id30",
+=24  Tables[OrderLine].Rows[9].Id
+~          "Id": "id31",
+=24  Tables[OrderLine].Rows[10].Id
+~          "Id": "id32",
+=24  Tables[OrderLine].Rows[11].Id
+~          "Id": "id33",
+=24  Tables[OrderLine].Rows[12].Id
+~          "Id": "id34",
+=23  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id35",
+=4  Tables[OrderStatusHistory].Rows[0].RecordedAt
+~          "RecordedAt": "T+00:00:44",
+=5  Tables[OrderStatusHistory].Rows[1].Id
+~          "Id": "id36",
+=4  Tables[OrderStatusHistory].Rows[1].RecordedAt
+~          "RecordedAt": "T+00:00:53",
+=2  Tables[OrderStatusHistory].Rows[1]
 -        },
 -        {
 -          "CanonicalStatus": "SHIPPED",
--          "Id": "id30",
+-          "Id": "id36",
 -          "OccurredAt": "T-01:00:00",
 -          "OrderId": "order-HB-B",
 -          "PackageId": "package-HB-B-P",
 -          "RawStatus": "Shipped",
--          "RecordedAt": "T+00:00:32",
+-          "RecordedAt": "T+00:00:43",
 -          "SourceEventId": "HB-B-P:1893484800000",
 -          "TenantId": "tenant"
--        }
--      ]
--    },
--    {
-=26  Tables[ShipmentPackage].Rows[0].CargoBarcode
-~          "CargoBarcode": "BC-HB-A-P",
-~          "CargoProviderExternalId": "HepsiJet",
-~          "CargoTrackingNumber": "TRK-HB-A-P",
-=4  Tables[ShipmentPackage].Rows[0].ExternalPackageId
-~          "ExternalPackageId": "HB-A-P",
-=1  Tables[ShipmentPackage].Rows[0].Id
-~          "Id": "package-HB-A-P",
-=8  Tables[ShipmentPackage].Rows[0].OrderId
-~          "OrderId": "order-HB-A",
-=1  Tables[ShipmentPackage].Rows[0].RawStatus
-~          "RawStatus": "Picking",
-=1  Tables[ShipmentPackage].Rows[0].Status
-~          "Status": "Processing",
-~          "StatusOccurredAt": "T-05:00:00",
-=2  Tables[ShipmentPackage].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:00:24",
-=3  Tables[ShipmentPackage].Rows[1].CargoBarcode
-~          "CargoBarcode": null,
-~          "CargoProviderExternalId": null,
-~          "CargoTrackingNumber": null,
-=4  Tables[ShipmentPackage].Rows[1].ExternalPackageId
-~          "ExternalPackageId": "HB-B-P",
-=1  Tables[ShipmentPackage].Rows[1].Id
-~          "Id": "package-HB-B-P",
-=8  Tables[ShipmentPackage].Rows[1].OrderId
-~          "OrderId": "order-HB-B",
-=1  Tables[ShipmentPackage].Rows[1].RawStatus
-~          "RawStatus": "Packaged",
-=1  Tables[ShipmentPackage].Rows[1].Status
-~          "Status": "ReadyToShip",
-~          "StatusOccurredAt": "T-06:00:00",
-=2  Tables[ShipmentPackage].Rows[1].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=2  Tables[ShipmentPackage].Rows[2].CargoBarcode
-~          "CargoBarcode": null,
-~          "CargoProviderExternalId": null,
-~          "CargoTrackingNumber": null,
+=56  Tables[ShipmentPackage].Rows[0].UpdatedAt
+~          "UpdatedAt": "T+00:00:53",
+=33  Tables[ShipmentPackage].Rows[2].CargoBarcode
+~          "CargoBarcode": "BC-HB-C-P",
+=1  Tables[ShipmentPackage].Rows[2].CargoTrackingNumber
+~          "CargoTrackingNumber": "TRK-HB-C-P",
 =4  Tables[ShipmentPackage].Rows[2].ExternalPackageId
 ~          "ExternalPackageId": "HB-C-P",
 =1  Tables[ShipmentPackage].Rows[2].Id
 ~          "Id": "package-HB-C-P",
 =8  Tables[ShipmentPackage].Rows[2].OrderId
 ~          "OrderId": "order-HB-C",
-=4  Tables[ShipmentPackage].Rows[2].StatusOccurredAt
-~          "StatusOccurredAt": "T-07:00:00",
+=1  Tables[ShipmentPackage].Rows[2].RawStatus
+~          "RawStatus": "Delivered",
+=1  Tables[ShipmentPackage].Rows[2].Status
+~          "Status": "Delivered",
+~          "StatusOccurredAt": "T+00:00:28",
 =2  Tables[ShipmentPackage].Rows[2].UpdatedAt
-~          "UpdatedAt": "T+00:00:00",
-~          "Version": 1
-=2  Tables[ShipmentPackage].Rows[3].CargoBarcode
+~          "UpdatedAt": "T+00:00:44",
+=3  Tables[ShipmentPackage].Rows[3].CargoBarcode
+~          "CargoBarcode": "BC-HB-J-P",
+=1  Tables[ShipmentPackage].Rows[3].CargoTrackingNumber
+~          "CargoTrackingNumber": "TRK-HB-J-P",
+=4  Tables[ShipmentPackage].Rows[3].ExternalPackageId
+~          "ExternalPackageId": "HB-J-P",
+=1  Tables[ShipmentPackage].Rows[3].Id
+~          "Id": "package-HB-J-P",
+=8  Tables[ShipmentPackage].Rows[3].OrderId
+~          "OrderId": "order-HB-J",
+=4  Tables[ShipmentPackage].Rows[3].StatusOccurredAt
+~          "StatusOccurredAt": "T-2.00:00:00",
+=2  Tables[ShipmentPackage].Rows[3].UpdatedAt
+~          "UpdatedAt": "T+00:02:53",
+=3  Tables[ShipmentPackage].Rows[4].CargoBarcode
 ~          "CargoBarcode": null,
 ~          "CargoProviderExternalId": null,
 ~          "CargoTrackingNumber": null,
-=4  Tables[ShipmentPackage].Rows[3].ExternalPackageId
-~          "ExternalPackageId": "HB-D-P",
-=1  Tables[ShipmentPackage].Rows[3].Id
-~          "Id": "package-HB-D-P",
-=8  Tables[ShipmentPackage].Rows[3].OrderId
-~          "OrderId": "order-HB-D",
-=1  Tables[ShipmentPackage].Rows[3].RawStatus
+=4  Tables[ShipmentPackage].Rows[4].ExternalPackageId
+~          "ExternalPackageId": "HB-B-P",
+=1  Tables[ShipmentPackage].Rows[4].Id
+~          "Id": "package-HB-B-P",
+=8  Tables[ShipmentPackage].Rows[4].OrderId
+~          "OrderId": "order-HB-B",
+=1  Tables[ShipmentPackage].Rows[4].RawStatus
 ~          "RawStatus": "Packaged",
-=1  Tables[ShipmentPackage].Rows[3].Status
+=1  Tables[ShipmentPackage].Rows[4].Status
 ~          "Status": "ReadyToShip",
-~          "StatusOccurredAt": "T-08:00:00",
-=2  Tables[ShipmentPackage].Rows[3].UpdatedAt
+~          "StatusOccurredAt": "T-06:00:00",
+=2  Tables[ShipmentPackage].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
-=281  Tables[SyncCursor].Rows[0].Id
-~          "Id": "id28",
-=27  Tables[SyncCursor].Rows[1].Id
-~          "Id": "id29",
-=27  Tables[SyncCursor].Rows[2].Id
-~          "Id": "id30",
-=27  Tables[SyncCursor].Rows[3].Id
-~          "Id": "id31",
-~          "LastAttemptAt": "T+00:01:29",
-~          "LastChangedCount": 1,
-=3  Tables[SyncCursor].Rows[3].LastErrorAt
-~          "LastErrorAt": "T+00:01:55",
-=4  Tables[SyncCursor].Rows[3].LastReceivedCount
-~          "LastReceivedCount": 1,
-~          "LastRequestCount": 14,
-=4  Tables[SyncCursor].Rows[3].LastUpdatedCount
-~          "LastUpdatedCount": 1,
-=12  Tables[IntegrationOutboxEvent (counted)].Rows[2]
-~        "orders Order updated x1",
+=252  Tables[SyncCursor].Rows[0].LastAttemptAt
+~          "LastAttemptAt": "T+00:02:23",
+=7  Tables[SyncCursor].Rows[0].LastModifiedWatermark
+~          "LastModifiedWatermark": "T+00:02:55",
+=6  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:02:56",
+=97  Tables[IntegrationOutboxEvent (counted)].Rows[2]
+~        "orders Order updated x4",
 =1  Tables[IntegrationOutboxEvent (counted)].Rows[4]
-~        "orders ShipmentPackage updated x1"
+~        "orders ShipmentPackage updated x4"
 =5
