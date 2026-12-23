@@ -116,7 +116,7 @@ internal static class FullStockReconcileHourly
         else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {
             breaker = HourlyBreakers.DiffCap;
-            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.";
+            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Sonraki tur yeniden ölçer.";
         }
         // K9: only a read that tripped no breaker is the proof of what the previous cycle sent; otherwise the proof waits for
         // the next one.
