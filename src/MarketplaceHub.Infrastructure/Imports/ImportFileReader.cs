@@ -6,85 +6,11 @@ using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Imports;
 
-public sealed record ParsedImportRow(int RowNumber, IReadOnlyDictionary<string, string> Values, IReadOnlyList<string> Errors);
 public sealed record XlsxTableRow(int RowNumber, IReadOnlyList<string> Cells, IReadOnlyList<int> FormulaColumns);
 public sealed record XlsxTable(IReadOnlyList<string> Headers, IReadOnlyList<XlsxTableRow> Rows);
 
 public static class ImportFileReader
 {
-    // A CSV number written "1.250" (Turkish Excel's "#.##0") reads as a decimal point elsewhere: price 1,25 TL, stock 1.
-    // A lone dot with exactly three digits after it is refused, as in the product file transfer, instead of guessed.
-    // An XLSX number cell holds the number itself; an XLSX text cell is checked like the CSV text.
-    private static readonly HashSet<string> NumberFields = new(StringComparer.OrdinalIgnoreCase) { "listPrice", "salePrice", "stock", "desi", "vatRate", "warrantyMonths", "deliveryDays" };
-
-    // Excel in Turkish locales saves CSV as Windows-1254 with ';' between fields. The reader accepts UTF-8
-    // (with or without BOM) and UTF-16 with a BOM, and falls back to Windows-1254 when the bytes are not valid UTF-8; the
-    // delimiter is the one of ',', ';' or tab that the header uses most. Quoted fields may span lines.
-    public static IEnumerable<ParsedImportRow> ReadCsv(Stream stream, IReadOnlyDictionary<string, string> mappings)
-    {
-        var text = DecodeCsv(stream);
-        var records = ParseCsvRecords(text, SniffDelimiter(text)).GetEnumerator();
-        if (!records.MoveNext()) throw new InvalidDataException("CSV başlık satırı yok.");
-        var headers = records.Current.Cells.Select(header => header.Trim()).ToList();
-        if (headers.Count == 0 || headers.Any(string.IsNullOrWhiteSpace)) throw new InvalidDataException("CSV başlıkları geçersiz.");
-        while (records.MoveNext())
-        {
-            var (rowNumber, cells) = records.Current;
-            if (cells.All(string.IsNullOrWhiteSpace)) continue;
-            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var errors = new List<string>();
-            for (var index = 0; index < headers.Count; index++)
-            {
-                var source = headers[index]; if (!mappings.TryGetValue(source, out var target)) continue; var value = index < cells.Count ? cells[index].Trim() : string.Empty;
-                if (LooksLikeFormula(value)) errors.Add($"{source}: formül benzeri içerik reddedildi."); else values[target] = value;
-                if (NumberFields.Contains(target) && ProductTransferFileParser.IsAmbiguousThousands(string.Concat(value.Where(character => !char.IsWhiteSpace(character)))))
-                    errors.Add($"{source}: \"{value}\" belirsiz: {ProductTransferFileParser.AmbiguousThousandsAdvice}");
-            }
-            ValidateRequired(values, errors); ValidateCardTerms(values, errors, fromCsv: true); yield return new ParsedImportRow(rowNumber, values, errors);
-        }
-    }
-
-    public static IEnumerable<ParsedImportRow> ReadXlsx(Stream stream, IReadOnlyDictionary<string, string> mappings, long maximumBytes)
-    {
-        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true); ValidateArchive(archive, maximumBytes);
-        var sharedStrings = ReadSharedStrings(archive);
-        var sheet = archive.Entries.Where(entry => entry.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase)
-            && entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(entry => entry.FullName, StringComparer.Ordinal).FirstOrDefault()
-        ?? throw new InvalidDataException("XLSX worksheet bulunamadı.");
-        using var source = sheet.Open(); using var reader = XmlReader.Create(source, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true });
-        List<string>? headers = null; var rowNumber = 0; var budget = new XlsxBudget();
-        while (reader.Read())
-        {
-            if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "row") continue; rowNumber = RowNumber(reader, rowNumber, budget); var cells = ReadXlsxRow(reader.ReadSubtree(), sharedStrings, budget);
-            if (headers is null)
-            {
-                // Excel writes formatted but empty cells after the last title (a coloured header band): they are no
-                // column, so they are dropped instead of making the whole file "invalid headers". A gap between titles
-                // still is.
-                headers = Dense(cells, budget);
-                while (headers.Count > 0 && string.IsNullOrWhiteSpace(headers[^1])) headers.RemoveAt(headers.Count - 1);
-                if (headers.Count == 0 || headers.Any(string.IsNullOrWhiteSpace)) throw new InvalidDataException("XLSX başlıkları geçersiz.");
-                continue;
-            }
-            // An empty row (cleared contents, formatting left) is skipped, as in the CSV, instead of "title/sku: zorunlu".
-            if (cells.Values.All(cell => !cell.IsFormula && string.IsNullOrWhiteSpace(cell.Value))) continue;
-            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var errors = new List<string>();
-            foreach (var (index, cell) in cells)
-            {
-                if (cell.IsFormula) { errors.Add($"{headers.ElementAtOrDefault(index) ?? index.ToString(CultureInfo.InvariantCulture)}: formül reddedildi."); continue; }
-                if (index < headers.Count && mappings.TryGetValue(headers[index], out var target))
-                {
-                    values[target] = cell.Value.Trim();
-                    // A number typed as text ("1.250" in a text-formatted cell) is the CSV's ambiguity; a number cell holds
-                    // the number itself and is never checked.
-                    if (cell.IsText && NumberFields.Contains(target) && ProductTransferFileParser.IsAmbiguousThousands(string.Concat(cell.Value.Where(character => !char.IsWhiteSpace(character)))))
-                        errors.Add($"{headers[index]}: \"{cell.Value.Trim()}\" belirsiz: {ProductTransferFileParser.AmbiguousThousandsAdvice}");
-                }
-            }
-            ValidateRequired(values, errors); ValidateCardTerms(values, errors, fromCsv: false); yield return new ParsedImportRow(rowNumber, values, errors);
-        }
-    }
-
     // The first worksheet as a plain table: the header row's texts and, for every following non-empty row, its cell
     // texts by column (shared and inline strings, numbers as written). A formula cell is reported, never evaluated.
     // For files whose columns are matched by the caller (e.g. a marketplace's commission tariff export).
@@ -108,6 +34,9 @@ public static class ImportFileReader
         return new XlsxTable(headers ?? [], rows);
     }
 
+    // Excel in Turkish locales saves CSV as Windows-1254 with ';' between fields. The reader accepts UTF-8
+    // (with or without BOM) and UTF-16 with a BOM, and falls back to Windows-1254 when the bytes are not valid UTF-8; the
+    // delimiter is the one of ',', ';' or tab that the header uses most. Quoted fields may span lines.
     internal static string DecodeCsv(Stream stream)
     {
         using var buffer = new MemoryStream();
@@ -231,8 +160,8 @@ public static class ImportFileReader
     // Excel's own sheet limits, and the reader's caps on what a file may make it hold. A cell reference names its column
     // with one to three letters (A..XFD) and its row with digits; a row or cell past them, or a file with more rows,
     // columns or cells than the caps, is refused as invalid (the upload answers 422) instead of being expanded into
-    // memory. The files read here (product transfer up to 20,000 rows, commission tariffs, promotion offers, the catalog
-    // import) stay far below the caps.
+    // memory. The files read here (product transfer up to 20,000 rows, commission tariffs, promotion offers) stay
+    // far below the caps.
     internal const int ExcelMaximumColumns = 16_384;
     internal const int ExcelMaximumRows = 1_048_576;
     internal const int MaximumRows = 200_000;
@@ -282,7 +211,7 @@ public static class ImportFileReader
                 }
                 if (type == "s" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var sharedIndex) && sharedIndex >= 0
                     && sharedIndex < sharedStrings.Count) value = sharedStrings[sharedIndex];
-                result[index] = new XlsxCell(value, formula, type is "s" or "inlineStr" or "str");
+                result[index] = new XlsxCell(value, formula);
             }
         }
         return result;
@@ -316,75 +245,6 @@ public static class ImportFileReader
         for (var index = 0; index < width; index++) result.Add(cells.TryGetValue(index, out var cell) ? cell.Value.Trim() : string.Empty);
         return result;
     }
-    // Garanti Süresi (Ay) and Teslimat Süresi (Gün), when the file gives them: whole numbers within the editor's limits
-    // (0-240 months, 0 = no warranty; 1-30 days). An empty cell, or a file without the column, gives none.
-    private static void ValidateCardTerms(IReadOnlyDictionary<string, string> values, ICollection<string> errors, bool fromCsv)
-    {
-        if (!TryWarrantyMonths(values, out _)) errors.Add($"warrantyMonths: {WarrantyMonthsInvalid}");
-        if (!TryDeliveryDays(values, out _)) errors.Add($"deliveryDays: {ProductDeliveryDays.InvalidMessage}");
-        // Stok: a whole number of units, 0 included, as the editor and the products Excel take it (a fraction or a minus
-        // became 2.5 units or a silent 0). Desi: above 0 and at most 9,999 (one above it, or 0, left the card without a
-        // desi and quietly made it a draft). Scan, 13 Nov 2026.
-        // A "1.250" is refused as ambiguous already (one error per cell).
-        if (!Ambiguous(values, "stock") && !TryWholeNumber(values, "stock", 0, MaximumStock, out _)) errors.Add($"stock: {StockInvalid}");
-        if (!Ambiguous(values, "desi") && !TryDesi(values, out _)) errors.Add($"desi: {DesiInvalid}");
-        // KDV: the product transfer's rule (ProductTransferFileParser.ParseVat), one of BulkProductFields.VatRates; a
-        // cell that is not such a rate (18, 7.5, "-") is a row error instead of a card with a wrong or no VAT (A-10).
-        if (!Ambiguous(values, "vatRate") && VatRate(values, fromCsv) is { Kind: ProductTransferValueKind.Invalid } vat) errors.Add($"vatRate: {vat.Error}");
-    }
-
-    // The row's KDV cell as the product transfer reads it; Empty when the cell is empty or the file has no KDV column.
-    // A removal ("-", "SİL") is refused with the import's own wording: the transfer's "empty leaves it unchanged" does
-    // not hold for a new card, whose VAT stays empty.
-    internal static ProductTransferValue VatRate(IReadOnlyDictionary<string, string> values, bool fromCsv)
-    {
-        if (!values.TryGetValue("vatRate", out var text) || string.IsNullOrWhiteSpace(text)) return ProductTransferValue.Empty;
-        var trimmed = text.Trim();
-        if (trimmed is "-" or "–" or "—" || CatalogKeyNormalizer.Key(trimmed) == "SIL") return ProductTransferValue.Invalid(VatRemovalInvalid);
-        return ProductTransferFileParser.ParseVat(text, fromCsv);
-    }
-
-    public const string VatRemovalInvalid = "KDV oranı silinemez. Hücre boşsa mevcut üründe KDV değişmez, yeni üründe boş kalır.";
-
-    private static bool Ambiguous(IReadOnlyDictionary<string, string> values, string field) =>
-        values.TryGetValue(field, out var text) && ProductTransferFileParser.IsAmbiguousThousands(string.Concat(text.Where(character => !char.IsWhiteSpace(character))));
-
-    public const string WarrantyMonthsInvalid = "Garanti süresi 0-240 ay arasında tam sayı olmalıdır.";
-    public const int MaximumStock = 1_000_000_000;
-    public const string StockInvalid = "Stok 0 ile 1.000.000.000 arasında tam sayı olmalıdır.";
-    public static readonly string DesiInvalid = $"Desi sıfırdan büyük ve en fazla {ProductDesi.MaximumText} olmalıdır.";
-
-    // True with null for an empty cell; false for a desi that is not a number above 0 and at most ProductDesi.Maximum.
-    internal static bool TryDesi(IReadOnlyDictionary<string, string> values, out decimal? desi)
-    {
-        desi = null;
-        if (!values.TryGetValue("desi", out var text) || string.IsNullOrWhiteSpace(text)) return true;
-        if (ImportJobProcessor.ParseDecimal(text) is not decimal parsed || parsed <= 0m || parsed > ProductDesi.Maximum) return false;
-        desi = parsed;
-        return true;
-    }
-
-    internal static bool TryWarrantyMonths(IReadOnlyDictionary<string, string> values, out int? months) => TryWholeNumber(values, "warrantyMonths", 0, BulkProductFields.MaxWarrantyMonths, out months);
-
-    internal static bool TryDeliveryDays(IReadOnlyDictionary<string, string> values, out int? days) => TryWholeNumber(values, "deliveryDays", ProductDeliveryDays.Min, ProductDeliveryDays.Max, out days);
-
-    // True with null for an empty cell; false for a value that is not a whole number within min..max.
-    private static bool TryWholeNumber(IReadOnlyDictionary<string, string> values, string field, int min, int max, out int? number)
-    {
-        number = null;
-        if (!values.TryGetValue(field, out var text) || string.IsNullOrWhiteSpace(text)) return true;
-        if (ImportJobProcessor.ParseDecimal(text) is not decimal parsed || parsed != decimal.Truncate(parsed) || parsed < min || parsed > max) return false;
-        number = (int)parsed;
-        return true;
-    }
-
-    private static void ValidateRequired(IReadOnlyDictionary<string, string> values,
-        ICollection<string> errors)
-    {
-        if (!values.TryGetValue("title", out var title)
-            || string.IsNullOrWhiteSpace(title)) errors.Add("title: zorunlu");
-        if (!values.TryGetValue("sku", out var sku) || string.IsNullOrWhiteSpace(sku)) errors.Add("sku: zorunlu");
-    }
 
     // A spreadsheet runs a cell that starts with '=', '@', or '+'/'-' followed by something that is not a
     // number. Plain signed numbers ("-5", "+90 532 000 00 00", "-12,5") and a lone "-" placeholder stay
@@ -399,5 +259,5 @@ public static class ImportFileReader
         return rest.Length > 0 && !rest.All(character => char.IsAsciiDigit(character) || character is ' ' or '.' or ',' or '(' or ')');
     }
 
-    private sealed record XlsxCell(string Value, bool IsFormula, bool IsText);
+    private sealed record XlsxCell(string Value, bool IsFormula);
 }

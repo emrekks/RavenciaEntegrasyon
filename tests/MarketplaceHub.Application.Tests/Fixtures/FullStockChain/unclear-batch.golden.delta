@@ -29,7 +29,9 @@
 ~          "CurrentJobLines": 1,
 =18  Tables[FullStockReconcileRun].Rows[0].PauseReason
 ~          "PauseReason": null,
-=27  Tables[FullStockReconcileRun].Rows[0].SentCount
+=1  Tables[FullStockReconcileRun].Rows[0].PausedSeconds
+~          "PausedSeconds": 1,
+=25  Tables[FullStockReconcileRun].Rows[0].SentCount
 ~          "SentCount": 1,
 ~          "SkippedCount": 0,
 ~          "Status": "RUNNING",

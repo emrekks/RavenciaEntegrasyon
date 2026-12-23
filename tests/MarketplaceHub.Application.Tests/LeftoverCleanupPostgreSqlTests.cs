@@ -91,7 +91,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         try
         {
             await using (var db = fixture.CreateContext())
-                Assert.Equal(1, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, fixture.Now, CancellationToken.None, tenant.Id));
+                Assert.Equal(1, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, CancellationToken.None, tenant.Id));
 
             await using var verify = fixture.CreateContext();
             var rows = await verify.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync();
@@ -462,9 +462,9 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
         try
         {
             await using (var db = fixture.CreateContext())
-                Assert.Equal(0, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, fixture.Now, CancellationToken.None, tenant.Id));
+                Assert.Equal(0, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, CancellationToken.None, tenant.Id));
             await using (var db = fixture.CreateContext())
-                Assert.Equal(1, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, fixture.Now, CancellationToken.None, tenant.Id));
+                Assert.Equal(1, await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, CancellationToken.None, tenant.Id));
             await using var verify = fixture.CreateContext();
             Assert.False(await verify.PlatformConnections.AnyAsync(x => x.Id == last.Id));
             Assert.Equal(21, await verify.PlatformConnections.CountAsync(x => x.TenantId == tenant.Id));

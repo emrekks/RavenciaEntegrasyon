@@ -110,7 +110,6 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/products/summary");
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/products/{id}/marketplace-codes", $"/api/v1/products/{productId}/marketplace-codes");
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/inventory");
-            await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/imports");
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/catalog/model-codes/holder", $"/api/v1/catalog/model-codes/holder?code=M-{fixture.Run}", same: typeof(ModelCodeHolderView));
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/catalog/model-codes/holder", "/api/v1/catalog/model-codes/holder?code=YOK", same: typeof(ModelCodeHolderView));
             await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/products/{id}", $"/api/v1/products/{Guid.NewGuid()}", expect: 404);
