@@ -27,8 +27,15 @@ internal sealed class RequiredAttributeGaps
     // whole: the request carries the whole product (Hepsiburada's package, a card Trendyol has not approved yet); else it is
     // the attribute list alone, which the marketplace takes only complete. rest: why nothing else of the pick could go either
     // (the delivery time picked beside it is empty too), so both reasons are named at once.
-    public ServiceResult<ProductUpdateDraft> Refusal(string platform, bool whole, string? rest = null) => ServiceResult<ProductUpdateDraft>.Fail(empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED",
+    public ServiceResult<ProductUpdateDraft> Refusal(string platform, bool whole, string? rest = null) => ServiceResult<ProductUpdateDraft>.Fail(Code,
         (whole ? $"{platform} bu değişikliği ürünün bütün bilgileriyle alır; " : $"{platform} kategori özelliklerini yalnız tam listeyle alır; ") + $"{Reason} gönderilmedi. {ToDo}{(rest is null ? "" : $" {rest}")}", 422);
+
+    // Ürün Adı or Açıklama sent from the Ürünler list, where Hepsiburada still gets the whole package (HepsiburadaNarrowContent.BulkEnabled):
+    // the same stop, saying where they go on their own.
+    public ServiceResult<ProductUpdateDraft> ListPackageRefusal() => ServiceResult<ProductUpdateDraft>.Fail(Code,
+        $"Ürünler listesinden güncellemede ürün bilgileri Hepsiburada'ya tek pakette gider; {Reason} gönderilmedi. {ToDo} Ürün Adı ve Açıklama, ürünün düzenleme ekranındaki Hızlı Güncelle ile tek başına gider.", 422);
+
+    private string Code => empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED";
 
     public ProductUpdateHeld HeldAttributes() =>
         new($"Kategori Özellikleri gönderilmedi, {Reason} liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor. {ToDo}", [ProductUpdateFields.Attributes]);

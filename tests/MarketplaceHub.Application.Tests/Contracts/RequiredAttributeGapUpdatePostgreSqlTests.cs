@@ -79,10 +79,13 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
 
     private static CatalogService Catalog(AppDbContext db) => CatalogServiceGraph.Create(db, null!, Configuration, new FrozenClock(JobGolden.Start), new MemoryCache(new MemoryCacheOptions()));
 
-    private async Task<(ServiceResult<ProductUpdateQueued> Answer, List<string> Payloads)> UpdateAsync((Guid Tenant, Guid Card, Guid Connection) seeded, params string[] fields)
+    private Task<(ServiceResult<ProductUpdateQueued> Answer, List<string> Payloads)> UpdateAsync((Guid Tenant, Guid Card, Guid Connection) seeded, params string[] fields) =>
+        SendAsync(seeded, bulk: false, fields);
+
+    private async Task<(ServiceResult<ProductUpdateQueued> Answer, List<string> Payloads)> SendAsync((Guid Tenant, Guid Card, Guid Connection) seeded, bool bulk, string[] fields)
     {
         await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
-        var answer = await Catalog(db).EnqueueProductUpdateWithNoticesAsync(seeded.Tenant, seeded.Card, seeded.Connection, "gap", "gap", CancellationToken.None, fields);
+        var answer = await Catalog(db).EnqueueProductUpdateWithNoticesAsync(seeded.Tenant, seeded.Card, seeded.Connection, "gap", "gap", CancellationToken.None, fields, bulk: bulk);
         await using var read = fixture.CreateContext();
         return (answer, await read.IntegrationJobs.Where(x => x.TenantId == seeded.Tenant).Select(x => x.PayloadJson).ToListAsync());
     }
@@ -94,6 +97,10 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
     [InlineData("HEPSIBURADA", true, "DELIVERY")]
     [InlineData("HEPSIBURADA", false, "DELIVERY")]
     [InlineData("HEPSIBURADA", true, "IMAGES")]
+    [InlineData("HEPSIBURADA", true, "TITLE")]
+    [InlineData("HEPSIBURADA", true, "DESCRIPTION")]
+    [InlineData("HEPSIBURADA", false, "TITLE", "DESCRIPTION")]
+    [InlineData("HEPSIBURADA", true, "TITLE", "DESCRIPTION", "IMAGES")]
     [InlineData("N11", true, "DESCRIPTION")]
     [InlineData("PAZARAMA", true, "VAT_RATE")]
     [InlineData("PTTAVM", true, "DESCRIPTION")]
@@ -109,7 +116,7 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
     [InlineData("TRENDYOL", true, true, "Trendyol kategori özelliklerini yalnız tam listeyle alır; Menşei zorunlu ve boş olduğu için gönderilmedi.", "ATTRIBUTES")]
     [InlineData("TRENDYOL", true, false, "Trendyol bu değişikliği ürünün bütün bilgileriyle alır; Menşei zorunlu ve boş olduğu için gönderilmedi.", "DESCRIPTION")]
     [InlineData("TRENDYOL", false, false, "Trendyol bu değişikliği ürünün bütün bilgileriyle alır; Menşei zorunlu ve eşlenmemiş olduğu için gönderilmedi.", "DESCRIPTION")]
-    [InlineData("HEPSIBURADA", true, true, "Hepsiburada bu değişikliği ürünün bütün bilgileriyle alır; Menşei zorunlu ve boş olduğu için gönderilmedi.", "DESCRIPTION")]
+    [InlineData("HEPSIBURADA", true, true, "Hepsiburada bu değişikliği ürünün bütün bilgileriyle alır; Menşei zorunlu ve boş olduğu için gönderilmedi.", "DESCRIPTION", "WARRANTY")]
     [InlineData("N11", true, true, "N11 kategori özelliklerini yalnız tam listeyle alır; Menşei zorunlu ve boş olduğu için gönderilmedi.", "ATTRIBUTES")]
     public async Task AChangeThatNeedsTheAttribute_IsRefusedByName_AndQueuesNothing(string platform, bool mapped, bool approved, string reason, params string[] fields)
     {
@@ -117,6 +124,52 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
         Assert.False(answer.Succeeded);
         Assert.Equal(mapped ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", answer.Error!.Code);
         Assert.StartsWith(reason, answer.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(payloads);
+    }
+
+    // The same pick from the Ürünler list (many products at once) keeps the whole package until the owner's trial on one product is seen:
+    // it stops, names the attribute and says where the fields go on their own. The pictures alone go from there too. The summary agrees.
+    [PostgreSqlTheory]
+    [InlineData("TITLE")]
+    [InlineData("DESCRIPTION")]
+    [InlineData("TITLE", "DESCRIPTION", "IMAGES")]
+    public async Task FromTheList_HepsiburadasNameAndDescriptionStillStop_AndSayWhy(params string[] fields)
+    {
+        var seeded = await SeedAsync("HEPSIBURADA");
+        var (answer, payloads) = await SendAsync(seeded, bulk: true, fields);
+        Assert.Equal("REQUIRED_ATTRIBUTE_MISSING", answer.Error?.Code);
+        Assert.Equal("Ürünler listesinden güncellemede ürün bilgileri Hepsiburada'ya tek pakette gider; Menşei zorunlu ve boş olduğu için gönderilmedi. Ürünün Kategori Özellikleri'nde doldurun. "
+            + "Ürün Adı ve Açıklama, ürünün düzenleme ekranındaki Hızlı Güncelle ile tek başına gider.", answer.Error!.Message);
+        Assert.Empty(payloads);
+
+        await using var db = fixture.CreateContext();
+        async Task<ProductUpdatePreviewConnection> SummaryAsync(bool bulk) => Assert.Single((await new ProductUpdatePreviewService(db, Configuration, new MarketplaceKnownListingValuesReader(db))
+            .PreviewAsync(seeded.Tenant, new ProductUpdatePreviewRequest([new(seeded.Connection, [seeded.Card])], fields, bulk), CancellationToken.None)).Value!.Connections);
+        Assert.Equal(answer.Error.Message, Assert.Single((await SummaryAsync(bulk: true)).Problems).Message);
+        var editor = await SummaryAsync(bulk: false);
+        Assert.Empty(editor.Problems);
+        Assert.Equal(fields.Where(field => field != "IMAGES"), editor.Models.SelectMany(model => model.Fields).Select(field => field.Field));
+    }
+
+    [PostgreSqlFact]
+    public async Task FromTheList_HepsiburadasPicturesAloneStillGo()
+    {
+        var (answer, payloads) = await SendAsync(await SeedAsync("HEPSIBURADA"), bulk: true, ["IMAGES"]);
+        Assert.True(answer.Succeeded, answer.Error?.Message);
+        Assert.Single(payloads);
+    }
+
+    // The narrow request passes the same gate: with the store's write switch off nothing is queued.
+    [PostgreSqlTheory]
+    [InlineData("TITLE")]
+    [InlineData("DESCRIPTION")]
+    public async Task WithTheWriteSwitchOff_TheNarrowRequestDoesNotGo(string field)
+    {
+        var seeded = await SeedAsync("HEPSIBURADA");
+        await using (var db = fixture.CreateContext())
+            await db.PlatformConnections.Where(x => x.Id == seeded.Connection).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, """{"ExternalWritesEnabled":false}"""));
+        var (answer, payloads) = await UpdateAsync(seeded, field);
+        Assert.Equal("EXTERNAL_WRITES_DISABLED", answer.Error?.Code);
         Assert.Empty(payloads);
     }
 
@@ -155,7 +208,7 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
     // The store's own default (Menşei = Türkiye) fills it: nothing is missing, the attributes go with it.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", "ATTRIBUTES")]
-    [InlineData("HEPSIBURADA", "DESCRIPTION")]
+    [InlineData("HEPSIBURADA", "ATTRIBUTES")]
     [InlineData("N11", "ATTRIBUTES")]
     public async Task AStoreDefault_FillsTheEmptyAttribute(string platform, string field)
     {

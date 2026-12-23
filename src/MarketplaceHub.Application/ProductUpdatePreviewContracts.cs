@@ -13,7 +13,8 @@ namespace MarketplaceHub.Application;
 // Targets: per store, the cards the send will reach there (the window builds them with the same rule as Gönder: an
 // editor family sends only its colour cards that are on the marketplace, the product list only the products on that
 // store), so the summary counts exactly what Gönder sends.
-public sealed record ProductUpdatePreviewRequest(IReadOnlyList<ProductUpdatePreviewTarget>? Targets, IReadOnlyList<string>? Fields);
+// Bulk: the window was opened from the Ürünler list, whose send keeps Hepsiburada's whole package (HepsiburadaNarrowContent).
+public sealed record ProductUpdatePreviewRequest(IReadOnlyList<ProductUpdatePreviewTarget>? Targets, IReadOnlyList<string>? Fields, bool Bulk = false);
 
 public sealed record ProductUpdatePreviewTarget(Guid ConnectionId, IReadOnlyList<Guid>? ProductIds);
 

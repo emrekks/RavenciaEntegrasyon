@@ -941,7 +941,9 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   - Trendyol'da onaylı ürünün adı, açıklaması, görselleri, desisi, KDV'si ve teslimatı gider; Kategori Özellikleri gitmez. Onaysız üründe
     hiçbir ürün bilgisi gitmez, çünkü kartın tamamı tek istektir.
   - N11'de açıklama, KDV ve teslimat gider; Kategori Özellikleri gitmez.
-  - Hepsiburada'da ürün paketi gitmez; yalnız Görseller seçimi ve Teslimat Süresi gider.
+  - Hepsiburada'da ürün düzenleme ekranından gönderilen Ürün Adı, Açıklama, Görseller (tek tek ya da birlikte) ve Teslimat Süresi
+    gider. Yanlarında başka bir ürün bilgisi seçilirse ürün bilgileri tek pakettir ve gitmez. Ürünler listesinden gönderimde (tek ürün
+    seçilse de) Ürün Adı ve Açıklama yine paketle gider, boş özellikte durur ve nedenini söyler; Görseller tek başına gider.
   - Pazarama'nın KDV'si, Shopify ve PttAVM gönderimleri zorunlu özellik aramaz.
   - Seçimde ikisi birden varsa gidebilen gider, kalan bölüm nedeni ve alan adıyla bildirimde ve gönderim özetinde yazar; gidecek bir şey
     kalmıyorsa o mağazanın işi açılmaz, öteki mağazalar etkilenmez. Sorunlar'a kayıt düşmez. Seçimdeki Teslimat Süresi de kartta
@@ -980,7 +982,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 | Platform | Gönderilebilen | Not |
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
-| Hepsiburada | tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
+| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
 | Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |

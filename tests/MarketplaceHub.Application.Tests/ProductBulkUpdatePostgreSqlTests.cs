@@ -136,6 +136,36 @@ public sealed class ProductBulkUpdatePostgreSqlTests(ApiEndToEndFixture fixture)
         Assert.Equal(jobsBefore, await JobCountAsync());
     }
 
+    // Hepsiburada's name and description (owner, 23 Dec 2026): the editor's request sends them alone, so a card without a category mapping
+    // goes; the list's request still builds the whole package, which needs the mapping, and queues nothing.
+    [PostgreSqlFact]
+    public async Task Hepsiburadas_description_goes_alone_from_the_single_request_and_as_the_whole_package_from_the_list()
+    {
+        var (connection, _, _) = await SeedAsync("HB");
+        var card = await SeedSendableCardAsync(connection);
+        await using (var db = NewContext())
+        {
+            await db.PlatformConnections.Where(x => x.Id == connection).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PlatformCode, "HEPSIBURADA"));
+            db.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connection, ProductId = card.Product, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        using WebApplicationFactory<SessionAuthMiddleware> host = fixture.Host!.WithWebHostBuilder(builder => builder.UseSetting("FeatureFlags:ExternalWrites", "true").UseSetting("Hepsiburada:AuthenticationMode", "BASIC"));
+        using var client = host.CreateClient();
+        var csrf = await fixture.Host.CsrfAsync(client);
+        using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email = fixture.Email(MembershipRole.Operations), password = ApiEndToEndFixture.Password }));
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        var jobsBefore = await JobCountAsync();
+
+        var items = new object[] { new { productId = card.Product, connectionId = connection, kind = "PRODUCT", fields = new[] { "DESCRIPTION" } } };
+        var (_, list) = await PostAsync(client, csrf, "/api/v1/products/bulk-update-jobs", new { items }, Guid.NewGuid().ToString());
+        Assert.Equal("CATEGORY_MAPPING_REQUIRED", list.GetProperty("items")[0].GetProperty("code").GetString());
+        Assert.Equal(jobsBefore, await JobCountAsync());
+
+        var (single, accepted) = await PostAsync(client, csrf, $"/api/v1/products/{card.Product}/update-jobs", new { connectionId = connection, fields = new[] { "DESCRIPTION" } }, Guid.NewGuid().ToString());
+        Assert.True(single == HttpStatusCode.Accepted, accepted.ToString());
+        Assert.Equal(jobsBefore + 1, await JobCountAsync());
+    }
+
     [PostgreSqlFact]
     public async Task The_whole_body_is_checked_before_any_item_runs()
     {

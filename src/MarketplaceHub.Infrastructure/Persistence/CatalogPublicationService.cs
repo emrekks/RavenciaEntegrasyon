@@ -425,7 +425,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     // without one is refused with what to run (ImportedListingProfiles.MissingPublicationMessage). On such a profile the
     // card's values go: a field the update sends that the card lacks stops it here, before anything is queued, and the
     // notices say where the card's value went in place of the profile's.
-    public async Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null)
+    public async Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken,
+        IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null, bool bulk = false)
     {
         var card = await ImportedProfileCardAsync(tenantId, productId, connectionId, cancellationToken);
         if (card is not null && ImportedProfileCardFallbacks.EmptyCardField(card.PlatformCode, card.PlatformName, card.ShortLabel, card.Source, card.ProfileDeliveryDays, card.CardDeliveryDays, fields) is { } empty)
@@ -434,12 +435,12 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var skipped = new List<ProductUpdateSkippedVariant>();
         var leftOut = new List<string>();
         var held = new List<ProductUpdateHeld>();
-        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped, leftOut, held);
+        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped, leftOut, held, bulk);
         if (!queued.Succeeded) return ServiceResult<ProductUpdateQueued>.Fail(queued.Error!.Code, queued.Error.Message, queued.Error.Status, queued.Error.FieldErrors);
         // A held field did not go, so no notice may say its value was sent.
         var sent = held.Count == 0 ? fields : [.. (fields ?? [.. ProductUpdateFields.Known]).Where(field => !held.Any(part => part.Fields.Contains(field.Trim(), StringComparer.OrdinalIgnoreCase)))];
         var notices = card is null ? []
-            : ImportedProfileCardFallbacks.Notices(card.PlatformCode, card.PlatformName, card.LongLabel, card.Source, card.ProfileDeliveryDays, card.ProfileWarranty, card.CardDeliveryDays, card.CardWarrantyMonths, sent);
+            : ImportedProfileCardFallbacks.Notices(card.PlatformCode, card.PlatformName, card.LongLabel, card.Source, card.ProfileDeliveryDays, card.ProfileWarranty, card.CardDeliveryDays, card.CardWarrantyMonths, sent, bulk);
         return ServiceResult<ProductUpdateQueued>.Ok(new(queued.Value, notices, skipped, leftOut.Count > 0 ? leftOut : null, held.FirstOrDefault()));
     }
 
@@ -464,7 +465,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     // skipped, when given, receives the variants the update leaves out (ProductUpdateDraft.SkippedVariants). held receives the picked
     // fields that stay behind (ProductUpdateDraft.Held); a caller that cannot say so (Yayınla) is refused instead.
     private async Task<ServiceResult<Guid>> EnqueueProductUpdateCoreAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken,
-        IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null, List<string>? leftOut = null, List<ProductUpdateHeld>? held = null)
+        IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null, List<string>? leftOut = null, List<ProductUpdateHeld>? held = null,
+        bool bulk = false)
     {
         // Shopify takes the product whole (ShopifyProductPublicationComposer): an update is the publication's productSet again
         // under the handle the panel gave the product, which Shopify applies to that product in place. The picked fields do
@@ -473,7 +475,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (platformCode == PlatformCodes.Shopify) return JobIdOf(await EnqueuePublicationAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, shopifyUpdateOnly: true, cancellationToken));
         if (platformCode == PlatformCodes.PttAvm) return await EnqueuePttAvmProductUpdateAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, fields, cancellationToken);
-        var sections = ProductUpdateFields.Sections(fields);
+        var sections = ProductUpdateFields.Sections(fields, bulk);
         if (!sections.Succeeded) return ServiceResult<Guid>.Fail(sections.Error!.Code, sections.Error.Message, sections.Error.Status);
         // Pazarama takes the VAT rate alone (no content update API): a pick without it has nothing to send there.
         if (platformCode == PlatformCodes.Pazarama && fields is not null && !fields.Any(field => string.Equals(field?.Trim(), ProductUpdateFields.VatRate, StringComparison.OrdinalIgnoreCase)))

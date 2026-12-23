@@ -240,7 +240,7 @@ public static class ImportedProfileCardFallbacks
     }
 
     public static IReadOnlyList<string> Notices(string? platformCode, string platformName, string productLabel, string? profileSource,
-        int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields)
+        int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields, bool bulk = false)
     {
         if (!string.Equals(profileSource, MarketplaceHub.Domain.ChannelListingProfileSource.MarketplaceImport, StringComparison.Ordinal)) return [];
         var platform = platformCode?.Trim().ToUpperInvariant();
@@ -251,10 +251,9 @@ public static class ImportedProfileCardFallbacks
         var prefix = $"{NoticeTurkish.Locative(platformName)} {productLabel} için pazaryerinden oluşturulan yayın profilinde";
         if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
-        // Görseller alone is the narrow request (ProductUpdateFields.Sections.PicturesOnly): hbSku, merchantSku and the images
-        // go, no warranty, so none is named. The retired ORIGIN pick counts for nothing, as in Sections.
-        var picturesOnly = picked is not null && picked.Where(code => code != "ORIGIN").SequenceEqual([ProductUpdateFields.Images]);
-        var hepsiburadaPackage = !picturesOnly && (picked is null
+        // A narrow request (HepsiburadaNarrowContent) carries no warranty, so none is named.
+        var narrow = ProductUpdateFields.Sections(fields, bulk).Value?.HepsiburadaNarrow is not null;
+        var hepsiburadaPackage = !narrow && (picked is null
             || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes,
                 ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains));
         // An empty card warranty is never sent (the composer refuses it as a missing Garanti Süresi): nothing to name.
@@ -443,10 +442,10 @@ public interface ICatalogService
     // The same update, with the notices the panel records in its notification center (a card value sent where the
     // listing profile read from the marketplace has none: ImportedProfileCardFallbacks).
     // sendGroupId: the cards one "Platformlarda Güncelle" sends to the connection together share it; Trendyol sends them in
-    // shared requests (TrendyolUpdateGroups).
+    // shared requests (TrendyolUpdateGroups). bulk: the send comes from the Ürünler list (HepsiburadaNarrowContent).
     Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId,
         string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null,
-        Guid? sendGroupId = null);
+        Guid? sendGroupId = null, bool bulk = false);
     Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? actor = null);
     Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
