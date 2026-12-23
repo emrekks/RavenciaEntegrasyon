@@ -103,7 +103,17 @@ psql_ro() {
   local db
   db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
   docker exec -u nobody -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000 -c transaction_timeout=120000" \
-    marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -P pager=off "$@"
+    marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -v FETCH_COUNT=100 -P pager=off "$@"
+}
+# The first 8 MiB of an answer; a longer one ends there with a message and exit code 3, never silently. psql reads the
+# rows in portions (FETCH_COUNT above), so a huge answer fills neither its memory, which counts towards the database
+# container's, nor the caller's disk.
+answer_limit=$(( 8 * 1024 * 1024 ))
+capped_answer() {
+  local rest
+  head -c "$answer_limit"
+  rest="$(head -c 1 | wc -c)"
+  (( rest == 0 )) || { printf '\nravencia-ro: the answer is cut at 8 MiB: ask for fewer rows or columns, or for counts\n' >&2; exit 3; }
 }
 # The structure of the SQL on stdin, one line per statement: string literals emptied, quoted identifiers kept as "_name_",
 # "--" comments dropped, line ends turned into spaces, ";" into a line end. What would need more of PostgreSQL's lexer
@@ -255,7 +265,7 @@ case "$verb" in
     if grep -qiE '(^|[^A-Za-z0-9_])(insert|update|delete|merge|into|create|for[[:space:]]+(key[[:space:]]+)?share)([^A-Za-z0-9_]|$)' <<<"$skeleton"; then
       fail "INSERT, UPDATE, DELETE, MERGE, INTO, CREATE and FOR SHARE are not allowed inside a statement (quote a column or alias of that name)"
     fi
-    psql_ro "${expanded[@]}" -c "$(printf 'BEGIN READ ONLY;\n%s\n;\nROLLBACK;' "${sql%$'\n'}")"
+    psql_ro "${expanded[@]}" -c "$(printf 'BEGIN READ ONLY;\n%s\n;\nROLLBACK;' "${sql%$'\n'}")" | capped_answer
     ;;
   version)
     (( ${#words[@]} == 1 )) || fail "usage: version"

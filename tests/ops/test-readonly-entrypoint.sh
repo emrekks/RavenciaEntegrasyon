@@ -42,6 +42,8 @@ case "$1" in
     if [[ "$*" == *printenv* ]]; then echo marketplacehub; else
       while (( $# > 0 )) && [[ "$1" != -c ]]; do shift; done
       if (( $# > 0 )); then printf '%s\n' "$2"; else cat; fi > "$STUB_DIR/psql-in"
+      if [[ -n "${STUB_ROWS:-}" ]]; then head -c "$STUB_ROWS" /dev/zero | tr '\0' x; fi
+      exit "${STUB_PSQL_EXIT:-0}"
     fi ;;
   *) echo "unexpected docker $*" >&2; exit 1 ;;
 esac
@@ -331,6 +333,21 @@ refused "$not_read" "a parenthesis before COMMIT" <<<"(COMMIT)"
 echo "-- sql: size"
 refused "larger than 100 KiB" "2 MiB" < <(printf 'SELECT 1\n'; padding 2048; printf ';\n')
 refused "larger than 100 KiB" "a request whose cut would fall on a line end" < <(printf 'SELECT 1'; head -c 102393 /dev/zero | tr '\0' '\n'; printf ', 2;')
+
+echo "-- sql: size of the answer"
+limit=$(( 8 * 1024 * 1024 ))
+answer() { status=0; STUB_ROWS="$1" STUB_PSQL_EXIT="${2:-0}" run sql <<<"SELECT 1;" >"$work/answer" 2>"$work/err" || status=$?; }
+reset; answer "$limit"
+assert_eq "0 $limit" "$status $(wc -c < "$work/answer")" "an answer of exactly 8 MiB passes whole"
+assert_eq "" "$(cat "$work/err")" "without a warning"
+assert_contains "$(calls)" "-v FETCH_COUNT=100 " "psql reads the rows in portions, not all into its memory"
+answer "$(( limit + 1 ))"
+assert_eq "3 $limit" "$status $(wc -c < "$work/answer")" "a longer one is cut there and fails"
+assert_contains "$(cat "$work/err")" "the answer is cut at 8 MiB" "and says so"
+answer "$(( limit * 20 ))"
+assert_eq "3 $limit" "$status $(wc -c < "$work/answer")" "a much longer one too"
+answer 10 1
+assert_eq "1" "$status" "a psql error keeps its exit code"
 
 echo "-- sql: ordinary reads still pass"
 accepted "a statement without ;" <<<'SELECT "Status", count(*) FROM integration.jobs GROUP BY 1'

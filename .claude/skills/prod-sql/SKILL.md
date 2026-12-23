@@ -37,6 +37,7 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" -x -c 'SELECT * FROM s
   - `/* */` comments (`--` is fine), `$` outside quotes (no dollar quoting), `U&` strings, an unclosed quote;
   - a request over 100 KiB.
 - A statement times out after 60 seconds, the whole request after 120.
+- An answer over 8 MiB is cut there, with a message and exit code 3: ask for fewer rows, or for counts.
 - The first error stops the run; check the column names with `--columns` instead of guessing.
 - Secret columns are not readable (password hashes, security stamps, TOTP secrets, recovery code digests, session and
   webhook token hashes, marketplace credentials, `iam.user_tokens."Value"`; `deploy/scripts/install-readonly-db-role.sh`).
