@@ -318,7 +318,7 @@ public static partial class InvoicingEndpoints
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
         if (statement is not { Confirmed: true })
-            return Problem(http, new("EXPLICIT_CONFIRMATION_REQUIRED", "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir.", 400));
+            return Problem(http, new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir.", 400));
         var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, statement.SearchedByOrderNumber, tenant.UserId);
         return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
     }
