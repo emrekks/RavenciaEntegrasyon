@@ -9,6 +9,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Opening panel price offers tells the owner how many variants stayed closed and why: no panel price, or no VAT rate.
+[Collection("postgres-integration")]
 public sealed class PanelPriceOffersMissingVatPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
