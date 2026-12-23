@@ -378,8 +378,9 @@ export function ProductsPage() {
   useEffect(() => {
     if (query.data?.totalCount == null) return
     const nextTotalPages = Math.max(1, Math.ceil(query.data.totalCount / pageSize))
-    setPageNumber(value => value > nextTotalPages ? nextTotalPages : value)
-  }, [pageSize, query.data?.totalCount, setPageNumber])
+    // The last page, or page 1 when the last page's cursor was never read: without it the request answers page 1's rows.
+    if (pageNumber > nextTotalPages) setPageNumber(pager.knows(nextTotalPages) ? nextTotalPages : 1)
+  }, [pageNumber, pageSize, pager, query.data?.totalCount, setPageNumber])
   useEffect(() => {
     if (query.isPlaceholderData || !nextPageCursor || !query.data?.hasMore) return
     const nextPage = currentPage + 1
@@ -581,7 +582,7 @@ export function ProductsPage() {
         cursor = result.nextCursor
         rememberCursor(page, result.nextCursor, jumpListKey)
       }
-      setPageNumber(target)
+      if (listKeyNow.current === jumpListKey) setPageNumber(target)
     } catch (err) {
       showProductToast('Ürün Sayfası Yüklenemedi', err instanceof Error ? err.message : 'İstenen ürün sayfası yüklenemedi.', 'error')
     } finally {
@@ -759,7 +760,7 @@ export function ProductsPage() {
         </tr></thead>
         <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock || tags)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} updateConnections={updateConnections} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
       </table>}</div>
-      {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: pageProductGroups.length, total: totalCount, noun: "model" })} ariaLabel="Ürün sayfaları" />}
+      {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => void goToPage(currentPage - 1)} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: pageProductGroups.length, total: totalCount, noun: "model" })} ariaLabel="Ürün sayfaları" />}
     </div>
     <StickyActionBar open={selectedProductIds.length > 0} label="Toplu işlemler" className="rr-bulk rr-pbulk" lead={<span className="rr-grow rr-bulk-count"><span>{allProductsSelected ? 'Tüm modeller seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} model seçildi`}</span>{hasMoreProductsToSelect && !allProductsSelected && <button type="button" className="rr-btn rr-link rr-bulk-all" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${totalCount.toLocaleString('tr-TR')})`}</button>}</span>}><button type="button" className="rr-btn rr-quiet rr-bulk-clear" data-dock-clear data-dock-count={selectedProductCardCount} aria-label={`${selectedProductCardCount} seçili, seçimi kaldır`} title="Seçimi Temizle" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}><RrIcon name="close" /><span>Seçimi Temizle</span></button>{dockPhone && !allProductsSelected && (hasMoreProductsToSelect || !allVisibleSelected) && <button type="button" className="rr-btn rr-bulk-select-all" data-dock-keep onClick={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${(hasMoreProductsToSelect ? totalCount : pageProductGroups.length).toLocaleString('tr-TR')})`}</button>}{dockPhone ? <ProductSelectionPhone context={bulkContext} /> : <ProductSelectionMega context={bulkContext} />}</StickyActionBar><span className="sr-only" aria-live="polite">{selectedProductIds.length > 0 && (dockPhone || !hasMoreProductsToSelect) ? (allProductsSelected ? 'Tüm modeller seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} model seçildi`) : ''}</span>
     {statusRequest && <BulkStatusModal request={statusRequest} recordOf={id => selectedProductCache[id] ?? loadedProductById.get(id)} progress={statusProgress}

@@ -373,6 +373,31 @@ describe('ProductsPage on the slim list answer', () => {
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.checked).toBe(false)
   })
 
+  // L43-1: after F5 on page 3 only that page's cursor is known; Önceki asked for page 2 without one and got page 1's rows.
+  it('Önceki on a page opened from the address reads the way to the page before', async () => {
+    fixture.totalCount = 60
+    const { hubPoll } = await import('../../../shared/api')
+    const before = vi.mocked(hubPoll).getMockImplementation()!
+    const titles: Record<string, string> = { '': 'Birinci Sayfa Ürünü', 'cursor-2': 'İkinci Sayfa Ürünü', 'cursor-3': 'Üçüncü Sayfa Ürünü' }
+    vi.mocked(hubPoll).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (!path.startsWith('/products?') || path.includes('limit=1&') || path.endsWith('limit=1')) return before(path, init) as never
+      const after = new URLSearchParams(path.split('?')[1]).get('after') ?? ''
+      const page = listPage(null)
+      return { ...page, items: page.items.map(item => ({ ...item, title: titles[after] })), nextCursor: after === '' ? 'cursor-2' : after === 'cursor-2' ? 'cursor-3' : undefined, hasMore: after !== 'cursor-3' } as never
+    })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      busyClient = client
+      root = createRoot(container)
+      await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products?page=3&after=cursor-3']}><ProductsPage /></MemoryRouter></QueryClientProvider>) })
+      await until(() => Boolean(container.textContent?.includes('Üçüncü Sayfa Ürünü')))
+      await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Önceki"]')!.click() })
+      await until(() => !container.textContent?.includes('Üçüncü Sayfa Ürünü'))
+      expect(container.textContent).toContain('İkinci Sayfa Ürünü')
+      expect(container.textContent).not.toContain('Birinci Sayfa Ürünü')
+    } finally { vi.mocked(hubPoll).mockImplementation(before) }
+  })
+
   it('reads the next page ahead only after this page, not at once', async () => {
     await render()
     // The page is on screen and its answer named a next page, but the next page is not read with it.
