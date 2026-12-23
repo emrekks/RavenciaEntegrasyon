@@ -82,7 +82,9 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                 || EF.Functions.ILike(row.Question.ExternalQuestionId, asTyped, LikeEscape));
         }
         var totalCount = await rows.CountAsync(cancellationToken);
-        var page = Math.Max(1, query.Page); var limit = Math.Clamp(query.Limit, 1, 100);
+        var limit = Math.Clamp(query.Limit, 1, 100);
+        // A page past what an offset can hold is the last one that fits: an empty page, not an error.
+        var page = Math.Clamp(query.Page, 1, int.MaxValue / limit);
         var orderedRows = query.Sort.Trim().ToUpperInvariant() switch
         {
             "OLDEST" => rows.OrderBy(row => row.Question.CreatedAt == null).ThenBy(row => row.Question.CreatedAt).ThenBy(row => row.Question.Id),

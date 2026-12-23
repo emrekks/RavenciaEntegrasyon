@@ -54,6 +54,16 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         Assert.NotNull((await StateAsync(run))!.LastSuccessAt);
     }
 
+    // L11-07: a page number past any offset answers an empty page, not an error.
+    [PostgreSqlFact]
+    public async Task AHugePageNumberListsAnEmptyPage()
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
+        var service = new MarketplaceQuestionService(db, new QuestionPort(), new FrozenClock(JobGolden.Start), NullLogger<MarketplaceQuestionService>.Instance);
+        foreach (var page in new[] { int.MaxValue, int.MaxValue / 2, 50_000_000 })
+            Assert.Empty((await service.ListAsync(Guid.CreateVersion7(), new QuestionListQuery("ALL", null, null, null, null, null, null, Page: page), CancellationToken.None)).Items);
+    }
+
     private async Task<JobOutcome> RunAsync(GoldenRun run, QuestionPort port, CancellationToken cancellationToken)
     {
         await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
@@ -73,13 +83,14 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         public List<QuestionPollRequest> Requests { get; } = [];
         public int Lists => Requests.Count;
         public Action<int>? BeforeList { get; init; }
+        public Func<QuestionPollRequest, MarketplaceQuestionPage>? Answer { get; init; }
 
         public Task<AdapterResult<MarketplaceQuestionPage>> ListQuestionsAsync(AdapterContext context, QuestionPollRequest request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             BeforeList?.Invoke(Requests.Count);
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(AdapterResult<MarketplaceQuestionPage>.Success(new([], request.Page, request.Page, 0)));
+            return Task.FromResult(AdapterResult<MarketplaceQuestionPage>.Success(Answer?.Invoke(request) ?? new([], request.Page, request.Page, 0)));
         }
 
         public Task<AdapterResult<RemoteMarketplaceQuestion>> GetQuestionAsync(AdapterContext context, string questionId, string kind, CancellationToken cancellationToken) => throw new NotSupportedException();
