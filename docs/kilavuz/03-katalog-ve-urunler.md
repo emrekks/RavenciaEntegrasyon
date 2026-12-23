@@ -848,7 +848,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
   (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
-- Toplu: Ürünler › **Platformlara Yayınla**; tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+- Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
+  **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
 
 **Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
 pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
