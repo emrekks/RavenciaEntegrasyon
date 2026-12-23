@@ -571,6 +571,7 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
    `select "UserId", "TotpState" from iam.user_security` → sahip için `ENABLED`.
 2. Diğer OWNER/ADMINISTRATOR hesapları da kurmuş olmalı (kurmayan değişiklik yapamaz).
 3. Sunucuda: `echo 'MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES=true' | sudo tee -a deploy/secrets/production.env`
+   Sır emaneti açıksa ardından emaneti yenileyin: `sudo systemctl start ravencia-secrets-escrow.service` (RUNBOOK-GERI-ALMA.md bölüm 5).
 4. Yeniden deploy (Actions → Deploy → Run workflow, `redeploy`) ya da bir sonraki deploy.
 5. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Security__RequireMfaForElevatedRoles` → `true`;
    panelde bir ayar kaydı çalışır (sahipte MFA açık).
@@ -1063,7 +1064,8 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
 3. Etkinleştirme: `printf '\n%s\n' 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' | sudo tee -a deploy/secrets/production.env >/dev/null`
    (repo kökünde). Anahtarı yalnız `fast-deploy.sh` okur; Compose'a geçmez, yani konteynerler yeniden yaratılmaz. Sıradaki
    deploy'un logunda `docker build` satırı `--cgroup-parent` taşır (`~/deploy-logs/deploy-*.log`). Değer yalnız harf, rakam
-   ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur.
+   ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur. Sır emaneti açıksa ardından emaneti yenileyin
+   (satırı silince de): `sudo systemctl start ravencia-secrets-escrow.service` (RUNBOOK-GERI-ALMA.md bölüm 5).
 4. **Geri alma:** `production.env`'deki satırı silin
    (`sudo sed -i '/^MARKETPLACEHUB_BUILD_CGROUP_PARENT=/d' deploy/secrets/production.env`); dilim kalabilir ya da
    `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
