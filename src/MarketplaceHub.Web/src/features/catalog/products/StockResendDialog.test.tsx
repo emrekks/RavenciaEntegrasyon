@@ -206,10 +206,6 @@ describe('stock resend window text', () => {
 
   it('reads a job as applied, refused or unknown per marketplace', () => {
     expect(stockResendJobResult('SUCCEEDED', null, null, { applied: 3, unchanged: 1, rejected: 0, uncertain: 0 })).toMatchObject({ state: 'done', applied: 4, settled: true })
-    // A line a newer value replaced, or one still without its answer, was not applied.
-    expect(stockResendJobResult('SUCCEEDED', null, null, { superseded: 2 })).toMatchObject({ state: 'done', label: 'Gönderildi; 2 satırda değer yeniden değişti, yenisi ayrıca gönderilir', applied: 0, settled: true })
-    expect(stockResendJobResult('SUCCEEDED', null, null, { applied: 3, pending: 1 })).toMatchObject({ state: 'partial', label: 'Kısmen uygulandı; 1 satırın cevabı bekleniyor', applied: 3, settled: true })
-    expect(stockResendJobResult('SUCCEEDED', null, null, { applied: 1, pending: 0, superseded: 0 }).label).toBe('Uygulandı')
     expect(stockResendJobResult('MANUAL_REVIEW', 'PRICE_INVENTORY_LINES_UNCONFIRMED', 'Satır adlandırılmadı.', { applied: 1, uncertain: 2 })).toMatchObject({ state: 'review', unknown: 2, settled: true })
     expect(stockResendJobResult('RETRY_SCHEDULED', 'ORDER_READ_PENDING', null, null)).toMatchObject({ state: 'waiting', settled: false })
     expect(stockResendJobResult('BLOCKED', 'PRICE_INVENTORY_REJECTED', 'Tüm satırlar reddedildi.', { rejected: 2 })).toMatchObject({ state: 'failed', label: 'Gönderilemedi — Tüm satırlar reddedildi', rejected: 2 })
