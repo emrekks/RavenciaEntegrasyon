@@ -115,14 +115,24 @@ require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$inv
 # A web-only release leaves api and worker on a container made from an older tag of the same image. Compose's config hash
 # holds the tag, so asking for the target's tag would recreate them (a stop of the panel's API and of the running jobs)
 # for the very same image: their own tag is asked for instead, and Compose then recreates them only when a setting changed.
+# Only while every copy is healthy: a rollback is also how a stuck api or worker is replaced, and then all are recreated,
+# even when the target's tag is the one they already carry.
 compose_app_image="$app_image"
+up_options=(--no-build --no-deps)
 replaced_app_image="$(running_service_image api)"
 target_image_id="$("${sudo_cmd[@]}" docker image inspect --format '{{.Id}}' "$app_image")"
 if [[ -n "$replaced_app_image" && "$replaced_app_image" == "$(running_service_image worker)" \
   && "$(running_service_image_id api)" == "$target_image_id" && "$(running_service_image_id worker)" == "$target_image_id" \
   && "$("${sudo_cmd[@]}" docker image inspect --format '{{.Id}}' "$replaced_app_image" 2>/dev/null)" == "$target_image_id" ]]; then
-  compose_app_image="$replaced_app_image"
-  echo "api and worker already run the image of $short_target; only caddy changes."
+  mapfile -t app_containers < <(running_service_containers api; running_service_containers worker)
+  app_health="$(workers_health "${app_containers[@]}")"
+  if [[ "$app_health" == healthy ]]; then
+    compose_app_image="$replaced_app_image"
+    echo "api and worker already run the image of $short_target; only caddy changes."
+  else
+    up_options+=(--force-recreate)
+    echo "api and worker already run the image of $short_target, but one of them is $app_health; they are recreated."
+  fi
 fi
 
 # The current compose files are used on purpose: secrets, networks and volumes
@@ -138,7 +148,7 @@ fi
 
 echo "Rolling back from ${replaced_app_image:-<none>} to $app_image (no migration is run)."
 # --no-deps: the one-shot migrate service must not run with the older code.
-"${compose[@]}" up -d --no-build --no-deps api worker caddy
+"${compose[@]}" up -d "${up_options[@]}" api worker caddy
 verify_stack "${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
 
 record_release rollback "$full_target" "$app_image" "$edge_image"

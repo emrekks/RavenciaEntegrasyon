@@ -3,7 +3,7 @@
 # backup and the site check are replaced.
 #   - one release change at a time: a manual rollback waits for the deploy lock, the automatic one inside a deploy has it;
 #   - when only web releases lie between the two versions, api and worker keep their containers' image tag, so Compose
-#     recreates caddy alone.
+#     recreates caddy alone, unless one of them is not healthy.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -49,10 +49,11 @@ case "$1 ${2:-}" in
   "ps -q") [[ "$*" =~ service=([a-z]+) ]] && awk -v s="${BASH_REMATCH[1]}" '$1 == s { print $1 }' "$WORK/running" ;;
   "inspect --format")
     case "$3" in
+      *State.Health*) if [[ "$4" == "${UNHEALTHY:-}" ]]; then echo unhealthy; else echo healthy; fi ;;
       *Config.Image*) awk -v s="$4" '$1 == s { print $2 }' "$WORK/running" ;;
       *.Image*) awk -v s="$4" '$1 == s { print $3 }' "$WORK/running" ;;
     esac ;;
-  "compose "*) [[ "$*" != *" up "* ]] || echo "up app=$MARKETPLACEHUB_APP_IMAGE edge=$MARKETPLACEHUB_EDGE_IMAGE ${*: -3}" >> "$WORK/calls" ;;
+  "compose "*) [[ "$*" != *" up "* ]] || echo "up app=$MARKETPLACEHUB_APP_IMAGE edge=$MARKETPLACEHUB_EDGE_IMAGE$([[ "$*" != *--force-recreate* ]] || echo " recreate") ${*: -3}" >> "$WORK/calls" ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
 esac
 EOF
@@ -89,6 +90,15 @@ assert_eq "0:up app=marketplacehub-app:$(tag "$rev_a") edge=marketplacehub-edge:
   "$status:$(paste -sd'|' "$work/calls")" "the same app image: api and worker keep their tag, only the edge image changes"
 assert_contains "$output" "only caddy changes" "and the output says so"
 assert_contains "$(tail -n 1 "$state/releases.tsv")" "marketplacehub-app:$(tag "$rev_b")" "the release record names the target's own pair"
+
+# The same image, but the api or the worker is not healthy: the rollback replaces them.
+for service in api worker; do
+  serving "$rev_a" sha256:1 "$rev_c"
+  status=0; output="$(UNHEALTHY="$service" rollback "$rev_b" --skip-backup)" || status=$?
+  assert_eq "0:up app=marketplacehub-app:$(tag "$rev_b") edge=marketplacehub-edge:$(tag "$rev_b") recreate api worker caddy|verify" \
+    "$status:$(paste -sd'|' "$work/calls")" "an unhealthy $service is recreated although its image stays the same"
+  assert_not_contains "$output" "only caddy changes" "and the output does not claim otherwise"
+done
 
 # --- the deploy lock ------------------------------------------------------
 serving "$rev_a" sha256:1 "$rev_c"
