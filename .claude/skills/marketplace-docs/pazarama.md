@@ -61,7 +61,7 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   the panel three minutes later (674000001: 15 min after its orderDate). The hot read re-reads 2 days, the recovery
   read (15 min) 7 days since 6 Nov 2026 (`PazaramaOrderHistoryPolicy.RecoveryLookbackDays`).
 - Status changes of older orders: the open-order scan (`ORDER_LIFECYCLE`, default every 2 min, queued only while a
-  package is open) re-reads open orders by number, 25 a run. With more than 25 open packages ordered in the last 3 months
+  package is open) re-reads open orders by number, 25 a run. With more than 25 open orders placed in the last 3 months
   it re-reads the order-date windows from the oldest of them and reads only older open orders by number. No age cuts an
   open order off (`OrderReadService.OrderLifecycle`, `OrderReadService.PazaramaOpenOrders`, `PazaramaOpenOrderPolicy`).
 - `success:false` with "İşleminiz şu anda gerçekleştirilemiyor. Lütfen daha sonra tekrar deneyiniz." is a busy
