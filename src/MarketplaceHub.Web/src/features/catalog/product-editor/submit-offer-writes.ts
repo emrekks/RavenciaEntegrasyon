@@ -38,12 +38,16 @@ export function offerConnectionIdsFor(platformUpdate: ProductUpdateRequest | nul
 }
 
 // The marketplaces an own price was typed for in this form (Pazaryerlerine Özel Fiyat, or a variant's price there from Toplu
-// Düzenle). Their prices are written by every save, whatever it sends (L41-1: Kaydet said saved and dropped them).
+// Düzenle). Kaydet and Ürünü Oluştur write them, whatever they send (L41-1: Kaydet said saved and dropped them). A platform update
+// writes only the prices its send carries (offerConnectionIdsFor); what else was typed stays in the form and is named.
 export function typedOwnPriceConnectionIds(input: Pick<OfferWritesInput, 'connections' | 'channelPricing' | 'variantChannelPricing' | 'channelPriceEdited'>): string[] {
   const staged = Object.keys(input.variantChannelPricing)
   return input.connections.map(connection => connection.id).filter(id => (id in input.channelPricing && input.channelPriceEdited(id)) || staged.some(key => key.endsWith(`:${id}`)))
 }
 export const DRAFT_KEEPS_NO_OWN_PRICE = 'Pazaryerlerine Özel Fiyat kaydedilmedi: taslak üründe pazaryeri fiyatı tutulmaz. Ürünü Kaydet ile satışa açarken fiyatı yazın.'
+
+export const updateKeepsOwnPriceText = (names: string[]) =>
+  `${names.join(', ')}: yazdığınız özel fiyat kaydedilmedi, çünkü bu güncelleme oraya fiyat göndermiyor. Fiyat formda duruyor; saklamak için Kaydet’e basın.`
 
 export type OfferWritesInput = {
   product: Product

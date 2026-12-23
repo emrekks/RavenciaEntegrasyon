@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { settleUntilQuiet } from '../../../test/render'
+import { settleUntilQuiet, until } from '../../../test/render'
 import { ToastStackContext, type ToastStackApi } from '../../../shared/components/toast-stack-context'
 
 // WEB-SAYFALAR-10 (scan 2026-11-15): pins what Kaydet / Ürünü Oluştur / Taslak / Yayınla send, written against the
@@ -614,5 +614,63 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(result, JSON.stringify(fixture.state.toasts)).toMatchObject({ kind: 'error' })
     expect((result!.lines as string[]).find(line => line.startsWith('N11:'))).toBe('N11: fiyat yazılamadığı için bu platforma gönderilmedi. RYP006-SY-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-SY-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin.')
     expect((result!.lines as string[]).some(line => line.startsWith('Trendyol:'))).toBe(true)
+  })
+})
+
+describe('a marketplace price waiting for Kaydet', () => {
+  // Review of L41-1: a variant price waiting from Toplu Düzenle outlived the switch turned off after it, so Kaydet wrote it and
+  // turned Özel Fiyat back on.
+  const button = (label: string, within = 'body') => need([...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(item => item.textContent?.trim() === label), label)
+  const pricePatches = () => fixture.state.log.filter(entry => entry.method === 'PATCH' && String(entry.path).startsWith('/channel-offers/'))
+  async function stageVariantPrice(price: string) {
+    await click(button('Toplu Düzenle'))
+    await settle()
+    // The window's code loads on its first open.
+    await until(() => document.querySelector('.rr-qe-modal button[aria-label^="Düzenlenen Değer"]'), 'the window', 3000)
+    await click(q('.rr-qe-modal button[aria-label^="Düzenlenen Değer"]'))
+    await click(need([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith('Trendyol')), 'Trendyol option'))
+    const toggle = q<HTMLInputElement>('.rr-qe-modal input[role="switch"]')
+    if (!toggle.checked) await click(toggle)
+    setValue(need([...document.querySelectorAll<HTMLInputElement>('.rr-qe-modal input')].find(input => / Trendyol.* satış fiyatı$/u.test(input.getAttribute('aria-label') ?? '')), 'price cell'), price)
+    await click(button('Varyantlara Uygula'))
+    await until(() => !document.querySelector('.rr-qe-modal'), 'the window to close', 1500).catch(() => { throw new Error(document.querySelector('.rr-qe-modal')?.textContent ?? '') })
+    await settle()
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryeri Fiyatları Hazırlandı')
+  }
+  const ownPriceSwitch = 'input[aria-label="Trendyol Mağaza için özel fiyat"]'
+
+  it('a variant price waiting for Kaydet goes with the Özel Fiyat switched off after it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(ownPriceSwitch)); await click(button('Uygula', '.channel-pricing-modal')); await settle()
+    await submit('save')
+    expect(pricePatches()).toEqual([])
+    expect(JSON.stringify(fixture.state.log)).not.toContain('"followsPanelPrice":false')
+  })
+
+  it('Vazgeç after the switch off keeps the waiting variant price, and Kaydet writes it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(ownPriceSwitch)); await click(button('Vazgeç', '.channel-pricing-modal')); await settle()
+    await submit('save')
+    expect(pricePatches().map(entry => (entry.body as { salePrice: number; followsPanelPrice: boolean })).map(body => [body.salePrice, body.followsPanelPrice])).toEqual([[80, false]])
+  })
+
+  it('Hızlı Güncelle that sends no price writes none; the typed own price stays unsaved in the form and Kaydet stores it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields: ['TITLE'], openGroups: ['product'], connectionIds: ['ty'] } }) })
+    await stageVariantPrice('80')
+    fixture.state.log.length = 0
+    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
+    expect(fixture.state.log.length).toBeGreaterThan(0)
+    expect(pricePatches()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain('yazdığınız özel fiyat kaydedilmedi')
+    const leave = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leave)
+    expect(leave.defaultPrevented).toBe(true)
+    await submit('save')
+    expect(pricePatches().map(entry => (entry.body as { salePrice: number }).salePrice)).toEqual([80])
   })
 })

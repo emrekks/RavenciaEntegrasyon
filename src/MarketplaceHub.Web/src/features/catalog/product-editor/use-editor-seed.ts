@@ -71,6 +71,8 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     seededProduct,
     mediaFilesKeptOnReseed,
     channelPricingKeptOnReseed,
+    savedPricesAtFill,
+    setVariantChannelPricing,
     initialCustomChannelIds,
     channelPricingBase,
     setFieldErrors,
@@ -158,6 +160,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
       // price, so the card still reads as changed and the next Kaydet writes it.
       setChannelPricing(channelPricingAfterRefill(customPrices, channelPricingKeptOnReseed.current))
       channelPricingKeptOnReseed.current = null
+      savedPricesAtFill.current = customPrices
       channelPricingBase.current = customPrices
       seedChannelFields(customPrices)
       initialCustomChannelIds.current = new Set(Object.keys(customPrices))
@@ -250,6 +253,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
   }
   // The banner's "reload": drops the unsaved edits and fills the form from the latest saved product.
   function reloadEditedProduct() {
+    setVariantChannelPricing({})
     allowReseedUntil.current = Date.now() + 10_000
     setStaleProductVersion(null)
     void productToEdit.refetch().finally(() => setReseedRequest(value => value + 1))

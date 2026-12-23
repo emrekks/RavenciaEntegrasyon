@@ -21,9 +21,10 @@ import { channelFollowMix } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
 
 export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
+  const { variantChannelPricing, setVariantChannelPricing } = editor
   const { variantRows, selectedChannelIds, channelPricing, setChannelPricing, channelPricingBase, setMarketplacePricingOpen, platformCards, toggleCustomChannelPrice, updateChannelPrice, channelPriceEdited, channelPriceDraft } = editor
   // The draft as it was when the window opened.
-  const [opened] = useState(() => ({ pricing: channelPricing, base: channelPricingBase.current }))
+  const [opened] = useState(() => ({ pricing: channelPricing, base: channelPricingBase.current, staged: variantChannelPricing }))
   const close = () => setMarketplacePricingOpen(false)
   const decided = useRef<'apply' | 'discard' | null>(null)
   // Put back at once (not after the window's closing motion), and only when Uygula was not pressed first.
@@ -32,10 +33,12 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
     decided.current = 'discard'
     channelPricingBase.current = opened.base
     setChannelPricing(opened.pricing)
+    // A switch turned off took the marketplace's waiting variant prices with it.
+    setVariantChannelPricing(opened.staged)
     return true
   }
   const apply = () => { if (decided.current) return; decided.current = 'apply'; close() }
-  const changed = JSON.stringify(channelPricing) !== JSON.stringify(opened.pricing)
+  const changed = JSON.stringify([channelPricing, variantChannelPricing]) !== JSON.stringify([opened.pricing, opened.staged])
   // A card price saved for a marketplace becomes every variant's price there (a price typed in the variant table wins):
   // said under its row when the card price was really changed. Text only; the save logic is untouched.
   const manyVariants = variantRows.length > 1

@@ -12,6 +12,9 @@ export type ChannelPricingDraft = { listPrice: string; salePrice: string }
 // (review 23 Nov: a stored 631.104 turned into the text "631,104" and read again by the typed rule became NaN).
 export type StagedOfferPrices = { listPrice: number; salePrice: number }
 
+// The variant prices waiting for Kaydet without one marketplace's: its Özel Fiyat was switched off, so none of them is wanted.
+export const stagedWithoutChannel = (staged: Record<string, StagedOfferPrices>, connectionId: string) =>
+  Object.fromEntries(Object.entries(staged).filter(([key]) => !key.endsWith(`:${connectionId}`)))
 export const emptyChannelPricingDraft: ChannelPricingDraft = { listPrice: '0', salePrice: '0' }
 
 // What the inputs show: the special price when the switch is on, else 0 (the panel price is used, not these).

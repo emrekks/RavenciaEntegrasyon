@@ -4,7 +4,7 @@ import { hubApi } from '../../../shared/api'
 import { failedWithHttpAnswer, newIdempotencyKey } from '../../../shared/idempotency'
 import { channelTakesListPrice, typedOfferPriceChoice } from '../quick-price-edit'
 import { editorVatRateIssue } from '../product-editor-state'
-import { channelOfferPostKey, emptyChannelPricingDraft, rowsWithSavedOffer, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
+import { channelOfferPostKey, emptyChannelPricingDraft, rowsWithSavedOffer, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
 import { VariantPlatformStatus } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
@@ -67,6 +67,9 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
     return channelPricing[connectionId] ?? { listPrice: priceFieldText(fallbackListPrice), salePrice: priceFieldText(fallbackSalePrice) }
   }
   function toggleCustomChannelPrice(connectionId: string) {
+    // Switched off, the marketplace sells at the panel price: a variant price still waiting there (Toplu Düzenle) goes too, else
+    // Kaydet would write it and turn the switch back on.
+    if (connectionId in channelPricing) setVariantChannelPricing(current => stagedWithoutChannel(current, connectionId))
     if (!(connectionId in channelPricing)) channelPricingBase.current = { ...channelPricingBase.current, [connectionId]: emptyChannelPricingDraft }
     setChannelPricing(current => {
       if (connectionId in current) { const { [connectionId]: _removed, ...rest } = current; return rest }

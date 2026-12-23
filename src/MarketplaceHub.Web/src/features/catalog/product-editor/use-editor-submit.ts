@@ -29,7 +29,8 @@ import { requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
-import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites, typedOwnPriceConnectionIds } from './submit-offer-writes'
+import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites } from './submit-offer-writes'
+import { typedOwnPriceConnectionIds, updateKeepsOwnPriceText } from './submit-offer-writes'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -253,13 +254,14 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const connectionPlatformName = (connectionId: string) => publishPlatformName(connections.data?.items.find(item => item.id === connectionId)?.platformCode ?? 'Pazaryeri')
       const sentOfferIds = offerConnectionIdsFor(platformUpdate, targetConnectionIds, connectionItems)
       const typedPriceIds = typedOwnPriceConnectionIds({ connections: connectionItems, channelPricing, variantChannelPricing, channelPriceEdited })
-      const typedOnly = new Set(saveDraft ? [] : typedPriceIds.filter(id => !sentOfferIds.includes(id)))
-      if (saveDraft && typedPriceIds.length) hints.push(DRAFT_KEEPS_NO_OWN_PRICE)
+      const unsentTypedIds = saveDraft ? typedPriceIds : typedPriceIds.filter(id => !sentOfferIds.includes(id))
+      const typedOnly = new Set(saveDraft || platformUpdate ? [] : unsentTypedIds)
+      if (unsentTypedIds.length && !typedOnly.size) hints.push(saveDraft ? DRAFT_KEEPS_NO_OWN_PRICE : updateKeepsOwnPriceText(unsentTypedIds.map(connectionPlatformName)))
       const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
       warnings.push(...offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly))
-      const unwrittenPriceIds = saveDraft ? typedPriceIds : connectionsKeepingTypedPrice(offerFailures)
+      const unwrittenPriceIds = [...connectionsKeepingTypedPrice(offerFailures), ...(typedOnly.size ? [] : unsentTypedIds)]
       channelPricingKeptOnReseed.current = editProductId ? keptChannelPricingDrafts(channelPricing, unwrittenPriceIds) : null
       // A variant price written is the offer's now; kept, a later Kaydet would write it over a price saved meanwhile.
       setVariantChannelPricing(current => Object.fromEntries(Object.entries(current).filter(([key]) => unwrittenPriceIds.some(id => key.endsWith(`:${id}`)))))
@@ -307,6 +309,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       setNotice(createOnly ? 'Ürün oluşturuldu. Ürün sayfası açılıyor.' : message)
       // The saved form is the new clean state; the refetch below may refill it from the server.
       allowReseedUntil.current = Date.now() + 10_000
+      c.savedPricesAtFill.current = null
       requestBaseline()
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       if (editProductId) {
