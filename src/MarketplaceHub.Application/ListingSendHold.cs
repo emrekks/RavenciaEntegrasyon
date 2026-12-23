@@ -96,6 +96,6 @@ public static class ListingSendHold
     private static string Codes(IReadOnlyCollection<string> codes, int shown)
     {
         var distinct = codes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        return string.Join(", ", distinct.Take(shown)) + (distinct.Count > shown ? $" ve {distinct.Count - shown:N0} ürün daha" : "");
+        return string.Join(", ", distinct.Take(shown)) + (distinct.Count > shown ? $" ve {TurkishNumber.Count(distinct.Count - shown)} ürün daha" : "");
     }
 }

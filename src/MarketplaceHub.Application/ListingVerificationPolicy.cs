@@ -111,8 +111,8 @@ public static class ListingVerificationPolicy
     // "Trendyol: 3 ürün pazaryerinde bulunamadı." — the one summary a run leaves when codes newly broke.
     public static string NotFoundSummary(string? platformCode, int products, int variants) =>
         variants == products
-            ? $"{PlatformName(platformCode)}: {products:N0} ürün pazaryerinde bulunamadı."
-            : $"{PlatformName(platformCode)}: {products:N0} ürün ({variants:N0} varyant) pazaryerinde bulunamadı.";
+            ? $"{PlatformName(platformCode)}: {TurkishNumber.Count(products)} ürün pazaryerinde bulunamadı."
+            : $"{PlatformName(platformCode)}: {TurkishNumber.Count(products)} ürün ({TurkishNumber.Count(variants)} varyant) pazaryerinde bulunamadı.";
 
     // Where the summary leads: the products page filtered to the platform's products the marketplace no longer knows
     // (the page's platform filter takes "<PLATFORM>:NOT_FOUND").

@@ -120,7 +120,7 @@ public static class BulkProductFields
                     ? ParseResult.Ok(new(name, Id: categoryId))
                     : ParseResult.Fail("value", "Kategori seçin.");
             default:
-                if (text.Length > MaxDescriptionLength) return ParseResult.Fail("value", $"Açıklama en fazla {MaxDescriptionLength.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} karakter olabilir.");
+                if (text.Length > MaxDescriptionLength) return ParseResult.Fail("value", $"Açıklama en fazla {TurkishNumber.Count(MaxDescriptionLength)} karakter olabilir.");
                 return PlainText(text).Length == 0
                     ? ParseResult.Fail("value", "Açıklama boş olamaz.")
                     : ParseResult.Ok(new(name, Text: text));

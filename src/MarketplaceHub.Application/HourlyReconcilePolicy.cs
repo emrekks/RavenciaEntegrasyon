@@ -253,7 +253,7 @@ public static class HourlyReconcilePolicy
 // left out (never written as 0).
 public static class HourlySummaryText
 {
-    private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    private static string Tr(int value) => TurkishNumber.Count(value);
 
     public static string Line(string mode, int sent, FullStockReconcileNightlyView cycle)
     {
