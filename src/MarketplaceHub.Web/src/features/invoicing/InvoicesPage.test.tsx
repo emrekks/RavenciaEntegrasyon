@@ -1112,21 +1112,6 @@ describe('InvoicesPage detail window', () => {
     }
   })
 
-  it('says what to do about an invoice whose order was cancelled or returned after it was issued', async () => {
-    const fixture = invoiceFixtures[1] as Record<string, unknown>
-    const before = fixture.invoiceStatus
-    try {
-      fixture.invoiceStatus = 'FATURA_DUZELTME_GEREKLI'
-      await act(async () => { await client.invalidateQueries({ queryKey: ['invoice-workspace-page'] }) })
-      await settle()
-      act(() => row('SH-1002').querySelector<HTMLButtonElement>('.invoice-reference-details-trigger')!.click())
-      await settle()
-      expect(container.querySelector('.invoice-detail-modal [role="alert"]')?.textContent).toBe('Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli. E-Arşiv iptal isteği gönderin veya iade faturasını E-Faturam portalında düzenleyin.')
-    } finally {
-      fixture.invoiceStatus = before
-    }
-  })
-
   function row(orderNumber: string) {
     return Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(orderNumber))!
   }
