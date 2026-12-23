@@ -86,10 +86,11 @@ public sealed class UserFacingTextTests
     }
 
     // The API layer's own refusals, which no ServiceResult carries: ApiProblems.Of and WriteAsync, Problem(http, new(…)), a
-    // ServiceError built in place, and the catalog's default titles (ApiErrorCatalog). The request key and record version
-    // refusals are among them: they name what to do, not a header.
+    // ServiceError built in place, a row's own refusal (new(id, 428, "CODE", "…")), and the catalog's default titles
+    // (ApiErrorCatalog). The request key and record version refusals are among them: they name what to do, not a header.
     private static readonly Regex ApiRefusalCall = new(
-        @"\bApiProblems\.(?:Of|WriteAsync|NotFound)\(|\bProblem\(\s*http\s*,\s*new\(|\bnew ServiceError\(|\bnew\((?=""[A-Z0-9_]+"",\s*\d{3},)",
+        @"\bApiProblems\.(?:Of|WriteAsync|NotFound)\(|\bProblem\(\s*http\s*,\s*new\(|\bnew ServiceError\(|\bnew\((?=""[A-Z0-9_]+"",\s*\d{3},)"
+        + @"|\bnew\(\s*\w+\s*,\s*(?:\d{3}|StatusCodes\.\w+)\s*,\s*(?=""[A-Z0-9_]+"")",
         RegexOptions.CultureInvariant);
 
     [Fact]
@@ -98,7 +99,8 @@ public sealed class UserFacingTextTests
         var offending = new List<string>();
         var scanned = 0;
         var api = $"{Path.DirectorySeparatorChar}MarketplaceHub.Api{Path.DirectorySeparatorChar}";
-        foreach (var file in SourceFiles().Where(file => file.Contains(api, StringComparison.Ordinal)))
+        // VariantBulkWriteService writes the same per-row refusals for the bulk save (/variants/bulk-writes).
+        foreach (var file in SourceFiles().Where(file => file.Contains(api, StringComparison.Ordinal) || Path.GetFileName(file) == "VariantBulkWriteService.cs"))
         {
             var source = File.ReadAllText(file);
             foreach (Match call in ApiRefusalCall.Matches(source))

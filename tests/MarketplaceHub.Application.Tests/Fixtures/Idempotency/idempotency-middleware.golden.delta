@@ -118,7 +118,7 @@
 ~        "Location": "",
 =1
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
-~          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
+~          "title": "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
 +          "status": 409,
 +          "code": "IDEMPOTENCY_KEY_REUSED",
 +          "correlationId": "golden-trace",
@@ -312,7 +312,7 @@
 @ 1047-1092 "unknown-record"→"raw-route-other-case-reused"  [raw-route-other-case-reused]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
-~          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
+~          "title": "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
 =1
 ~          "code": "IDEMPOTENCY_KEY_REUSED",
 =3
@@ -333,7 +333,7 @@
 ~        "ContentType": "application/json",
 =3
 ~          "old": true
--          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
+-          "title": "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
 -          "status": 409,
 -          "code": "IDEMPOTENCY_KEY_REUSED",
 -          "correlationId": "golden-trace",

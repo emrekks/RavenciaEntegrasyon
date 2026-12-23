@@ -61,7 +61,7 @@ public static class ApiErrorCatalog
         new("IDEMPOTENCY_KEY_CONFLICT", 400, "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin.", [409]),
         new("IDEMPOTENCY_KEY_INVALID", 400, "İstekteki işlem anahtarı çok uzun (en fazla 256 karakter); sayfayı yenileyip yeniden deneyin."),
         new("IDEMPOTENCY_KEY_REQUIRED", 400, "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin."),
-        new("IDEMPOTENCY_KEY_REUSED", 409, "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin."),
+        new("IDEMPOTENCY_KEY_REUSED", 409, "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin."),
         new("IDEMPOTENCY_RESPONSE_WITHHELD", 409, "İşlem daha önce tamamlandı; içerdiği gizli bilgi yalnız ilk yanıtta gösterilir ve yeniden gönderilmez."),
         new("IDEMPOTENCY_RESULT_UNKNOWN", 409, "İşlemin sonucu kesinleşmedi; aynı anahtarla körlemesine tekrar çalıştırılamaz."),
         new("IF_MATCH_REQUIRED", 400, "Güncelleme için kaydın geçerli sürümü gerekir; sayfayı yenileyip yeniden deneyin."),

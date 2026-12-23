@@ -282,7 +282,7 @@ public static class OfferWriteStateMachine
     }
 
     // 10. GeceOkumasıFarklıGördü (K4): what the nightly read saw becomes the confirmed value only when nothing was in flight
-    // and no order moved the variant after the read. Nothing calls it today: what a read saw is measured only (OfferWriteDecision).
+    // and no order moved the variant after the read. Nothing calls it today: what a read saw is measured only (OfferWriteDecision), except VerifiedByRead, below.
     public static OfferLane Observed(OfferLane lane, OfferLaneValue? seen, string? code, DateTimeOffset at, bool orderActivityAfterRead, bool updateConfirmed)
     {
         if (!updateConfirmed || seen is not { } value || lane.InFlight is not null || orderActivityAfterRead) return lane;

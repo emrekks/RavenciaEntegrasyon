@@ -219,7 +219,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             await IdempotentResponse.ReplayAsync(existing, context.Response, context.RequestAborted);
             return;
         }
-        await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_KEY_REUSED", "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.", StatusCodes.Status409Conflict), earlier);
+        await ApiProblems.WriteAsync(context, new ServiceError("IDEMPOTENCY_KEY_REUSED",
+            "Bu işlem daha önce farklı bilgilerle gönderilmiş ve tamamlanmış olabilir; sayfayı yenileyip sonucu kontrol edin, gerekirse yeniden deneyin.",
+            StatusCodes.Status409Conflict), earlier);
     }
 
     // Holds the key as IN_PROGRESS; a request that inserted the same key first wins and this one is answered as running.
