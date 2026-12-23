@@ -667,6 +667,8 @@ eşler; Shopify dışındaki her pazaryerinde):
     fiyat/stok ve **Ürün Eşleme** markaya hiç dokunmaz.
 - Shopify, HB, N11, Pazarama, PttAVM **yalnız gözlem** modundadır: mevcut ürünün içeriğine, markasına ve kategorisine
   dokunmaz, yalnız eşleşen panel ürününe bağlanır; panelde olmayan ürünü açarken marka ve eşlenen kategoriyi verir.
+  Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
+  (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse

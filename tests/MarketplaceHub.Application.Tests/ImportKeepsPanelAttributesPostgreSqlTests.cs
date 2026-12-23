@@ -1,0 +1,166 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// What an observe-only pull (n11, Pazarama) may not take from the panel: an existing card's shared attributes stay as they are.
+[Collection("postgres-integration")]
+public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string CategoryExternalId = "700";
+
+    [PostgreSqlTheory]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public async Task AnObservedPull_KeepsTheCardsSharedAttributes(string platform)
+    {
+        var pulled = await PullOntoAPanelCardAsync(platform);
+
+        await using var check = fixture.CreateContext();
+        var shared = await check.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == pulled.Seed.TenantId && x.ProductId == pulled.ProductId).ToListAsync();
+        Assert.Equal(2, shared.Count);
+        Assert.All(shared, row => Assert.Equal((null, 1L), (row.VariantId, row.Version)));
+        Assert.Contains(shared, row => row.Id == pulled.SharedId);
+    }
+
+    private sealed record Pulled(Seed Seed, Guid ProductId, Guid SharedId, Guid RequiredId, Guid OptionalId, Guid UnlistedId);
+
+    private async Task<Pulled> PullOntoAPanelCardAsync(string platform)
+    {
+        var seed = await SeedAsync(platform);
+        var (productId, sharedId, requiredId, optionalId, unlistedId) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        await using (var db = fixture.CreateContext())
+        {
+            var gender = Attribute(seed, "PANEL_GENDER", "Cinsiyet");
+            var fit = Attribute(seed, "PANEL_FIT", "Kalıp");
+            var woman = Value(seed, gender.Id, "Kadın");
+            var regular = Value(seed, fit.Id, "Regular");
+            var collar = Attribute(seed, "PANEL_COLLAR", "Yaka");
+            db.AttributeDefinitions.AddRange(gender, fit, collar);
+            db.AttributeValues.AddRange(woman, regular);
+            // The panel asks for Kalıp and not for Cinsiyet; the marketplace says the opposite, and asks for Materyal too.
+            db.CategoryAttributeRequirements.AddRange(Requirement(seed, fit.Id, requiredId, required: true), Requirement(seed, gender.Id, optionalId, required: false), Requirement(seed, collar.Id, unlistedId, required: true));
+            db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, SnapshotId = seed.AttributeSnapshotId, LocalId = collar.Id, ScopeExternalId = CategoryExternalId, ExternalId = "4", Status = "VERIFIED", VerifiedAt = fixture.Now, Version = 1 });
+            db.Products.Add(new Product { Id = productId, TenantId = seed.TenantId, Title = "Kart", Description = "Panel", CategoryId = seed.CategoryId, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
+            db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = productId, Sku = "KEEP-M", SkuNormalized = "KEEP-M", Barcode = "KEEPB1", BarcodeNormalized = "KEEPB1", OptionSignature = "Beden: M", Status = ProductStatus.Active, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
+            db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = sharedId, TenantId = seed.TenantId, ProductId = productId, AttributeId = gender.Id, ValueId = woman.Id, Version = 1 });
+            db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = productId, AttributeId = fit.Id, ValueId = regular.Id, Version = 1 });
+            AddField(db, seed, "1", "Cinsiyet", required: true, ("11", "Kadın"));
+            AddField(db, seed, "2", "Kalıp", required: false, ("21", "Regular"));
+            AddField(db, seed, "3", "Materyal", required: true, ("31", "Pamuk"));
+            AddField(db, seed, "4", "Yaka", required: false, ("41", "Bisiklet"));
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed);
+
+        await using (var db = fixture.CreateContext())
+            Assert.True(await db.MarketplaceProductLinks.AnyAsync(x => x.TenantId == seed.TenantId && x.ProductId == productId), "the listing was matched to the card");
+        return new(seed, productId, sharedId, requiredId, optionalId, unlistedId);
+    }
+
+    private async Task PullAsync(Seed seed)
+    {
+        var listing = new RemoteCatalogProduct("L-1", "GRP-1", "Pazaryeri adı", "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
+            [new("L-1-M", "KEEP-M", "KEEPB1", null, new Dictionary<string, string> { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
+
+        await using (var db = fixture.CreateContext())
+        {
+            var processor = new MarketplaceJobProcessor(db, null!, new NoReferencePort(), new CatalogPort(listing), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true}", $"keep-attributes-{Guid.NewGuid():N}", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+    }
+
+    private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid CategoryId, Guid AttributeSnapshotId);
+
+    private async Task<Seed> SeedAsync(string platform, bool mapped = true)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"keepattr-{Guid.NewGuid():N}", DisplayName = "keepattr", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = platform, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", SettingsJson = "{}", ApiVersion = "v1", Version = 1 };
+        var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = mapped ? "Pantolon" : "Başka", NormalizedName = mapped ? "PANTOLON" : "BASKA", Path = "Pantolon", IsLeaf = true, IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var categories = Snapshot(tenant.Id, connection.Id, "CATEGORIES", "");
+        var attributes = Snapshot(tenant.Id, connection.Id, "CATEGORY_ATTRIBUTES", CategoryExternalId);
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        db.Categories.Add(category);
+        db.ReferenceSnapshots.AddRange(categories, attributes);
+        db.ReferenceItems.Add(Item(tenant.Id, connection.Id, categories.Id, "CATEGORIES", null, CategoryExternalId, "Pantolon", false, 0));
+        if (mapped) db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = categories.Id, LocalId = category.Id, ExternalId = CategoryExternalId, Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+        await db.SaveChangesAsync();
+        return new(tenant.Id, connection.Id, category.Id, attributes.Id);
+    }
+
+    // A marketplace field of the category with its value list, in the order given.
+    private List<ReferenceItem> AddField(AppDbContext db, Seed seed, string id, string name, bool required, params (string Id, string Name)[] values)
+    {
+        var scope = $"{CategoryExternalId}/{id}";
+        db.ReferenceItems.Add(Item(seed.TenantId, seed.ConnectionId, seed.AttributeSnapshotId, "CATEGORY_ATTRIBUTES", CategoryExternalId, id, name, required, int.Parse(id, System.Globalization.CultureInfo.InvariantCulture)));
+        var snapshot = Snapshot(seed.TenantId, seed.ConnectionId, "ATTRIBUTE_VALUES", scope);
+        db.ReferenceSnapshots.Add(snapshot);
+        var items = values.Select((value, index) => Item(seed.TenantId, seed.ConnectionId, snapshot.Id, "ATTRIBUTE_VALUES", scope, value.Id, value.Name, false, index)).ToList();
+        db.ReferenceItems.AddRange(items);
+        return items;
+    }
+
+    private AttributeDefinition Attribute(Seed seed, string code, string name) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Code = code, Name = name, DataType = AttributeDataType.SingleSelect, SelectionMode = "SINGLE", IsActive = true, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+
+    private static AttributeValue Value(Seed seed, Guid attributeId, string text) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, AttributeId = attributeId, Value = text, NormalizedValue = CatalogAttributeService.NormalizeCatalogKey(text, 320), IsActive = true, Version = 1 };
+
+    private static CategoryAttributeRequirement Requirement(Seed seed, Guid attributeId, Guid id, bool required) =>
+        new() { Id = id, TenantId = seed.TenantId, CategoryId = seed.CategoryId, AttributeId = attributeId, IsRequired = required, AllowsCustomValue = false, IsPanelScoped = true, Role = "ATTRIBUTE", Version = 1 };
+
+    private ReferenceSnapshot Snapshot(Guid tenantId, Guid connectionId, string type, string scope) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = type, ScopeExternalId = scope, SourceVersion = "test", ContentHash = $"hash-{type}-{scope}", FetchedAt = fixture.Now, IsCurrent = true };
+
+    private static ReferenceItem Item(Guid tenantId, Guid connectionId, Guid snapshotId, string type, string? parent, string id, string name, bool required, int order) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        ConnectionId = connectionId,
+        SnapshotId = snapshotId,
+        ResourceType = type,
+        ParentExternalId = parent,
+        ExternalId = id,
+        Name = name,
+        NormalizedName = CatalogAttributeService.NormalizeCatalogKey(name, 160),
+        Path = name,
+        IsLeaf = true,
+        IsActive = true,
+        IsRequired = required,
+        AllowsCustomValue = false,
+        AllowsMultipleValues = false,
+        PayloadHash = "h",
+        SortOrder = order
+    };
+
+    // Every reference the pull needs is seeded and fresh; anything else it asks for comes back empty.
+    private sealed class NoReferencePort : IReferenceDataPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new([], null, false, 0)));
+    }
+
+    private sealed class CatalogPort(params RemoteCatalogProduct[] listings) : IProductPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(listings, null, false, listings.Length)));
+        public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}
