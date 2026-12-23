@@ -33,8 +33,7 @@ public sealed partial class WritePermissionPostgreSqlTests
 
     private async Task<string> CatchUpAsync(Seed seed)
     {
-        await using (var db = fixture.CreateStrictContext())
-            await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
+        await SchedulerPassAsync(seed);
         var scan = (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).SingleOrDefault(x => x.JobDedupKey.StartsWith("scheduled:stock-reconcile-short:", StringComparison.Ordinal));
         if (scan is null) return "no scan queued";
         var (result, _) = await RunJobAsync(seed, scan, Marketplace());
