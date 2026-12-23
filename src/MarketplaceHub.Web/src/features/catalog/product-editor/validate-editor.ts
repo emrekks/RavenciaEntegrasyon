@@ -54,7 +54,9 @@ export type EditorSaveValidationInput = EditorValidationInput & {
 export type EditorValidationMode =
   | { kind: 'live' }
   | { kind: 'draft' }
-  | { kind: 'save'; requireCompleteCatalog: boolean; requirePublicationReadiness: boolean }
+  // requireAttributes false: the category's empty required attributes do not stop it (an update of a card already out of draft);
+  // emptyRequiredAttributes names them. Left out, they stop with the complete catalogue.
+  | { kind: 'save'; requireCompleteCatalog: boolean; requirePublicationReadiness: boolean; requireAttributes?: boolean }
 
 export type EditorValidation = {
   // The required fields left empty (prices of 0 included), in the page's and the server's order.
@@ -72,7 +74,25 @@ export function validateEditor(input: EditorValidationInput | EditorSaveValidati
   const vatRateIssue = editorVatRateIssue(input.form.vatRate)
   if (mode.kind === 'live') return { missingRequired, vatRateIssue, issues: [] }
   const full = input as EditorSaveValidationInput
-  return { missingRequired, vatRateIssue, issues: mode.kind === 'draft' ? draftIssues(full) : saveIssues(full, mode.requireCompleteCatalog, mode.requirePublicationReadiness) }
+  return { missingRequired, vatRateIssue, issues: mode.kind === 'draft' ? draftIssues(full) : saveIssues(full, mode.requireCompleteCatalog, mode.requirePublicationReadiness, mode.requireAttributes ?? mode.requireCompleteCatalog) }
+}
+
+type RequiredAttributeInput = Pick<EditorSaveValidationInput, 'requirements' | 'rows' | 'variantAttributeIds' | 'attributeSelections' | 'attributeTextValues'>
+// The category's required attributes with no value: onVariants when it is picked per variant and a row lacks it.
+function emptyRequired({ requirements, rows, variantAttributeIds, attributeSelections, attributeTextValues }: RequiredAttributeInput) {
+  return requirements.flatMap(requirement => {
+    if (isOptionRequirement(requirement) || !requirement.isRequired) return []
+    const id = requirement.attributeId
+    const onVariants = variantAttributeIds.includes(id)
+    const empty = onVariants ? rows.some(row => !row.attributeValueIds[id]) : !(attributeSelections[id]?.length) && !(attributeTextValues[id] ?? '').trim()
+    return empty ? [{ id, name: requirement.attribute.name, onVariants }] : []
+  })
+}
+
+// What a save that is not stopped by them says (owner, 23 Dec 2026): the empty ones by name, and that some sends wait for them.
+export function emptyRequiredAttributesHint(input: RequiredAttributeInput & Pick<EditorSaveValidationInput, 'webColorRequirement'>): string | undefined {
+  const names = emptyRequired(input).filter(item => item.id !== input.webColorRequirement?.attributeId).map(item => item.name)
+  return names.length ? `${names.join(', ')} zorunlu ve boş. Bu alanı isteyen pazaryeri gönderimleri doldurulana kadar gitmez.` : undefined
 }
 
 const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
@@ -121,8 +141,8 @@ function draftIssues(input: EditorSaveValidationInput) {
   return issues
 }
 
-function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean) {
-  const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections, attributeTextValues } = input
+function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
+  const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
   const issues: string[] = [...customChannelIssues(input)]; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
@@ -139,12 +159,9 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
     for (const requirement of requirementList) {
       const selectedCount = attributeSelections[requirement.attributeId]?.length ?? 0
       if (!variantAttributeIds.includes(requirement.attributeId) && requirement.attribute.dataType === 'SINGLE_SELECT' && selectedCount > 1) issues.push(`${requirement.attribute.name} yalnız bir ürün değeri kabul eder.`)
-      if (isOptionRequirement(requirement) || !requirement.isRequired) continue
-      if (variantAttributeIds.includes(requirement.attributeId)) {
-        if (rows.some(row => !row.attributeValueIds[requirement.attributeId])) issues.push(`${requirement.attribute.name} tüm varyantlarda seçilmelidir.`)
-      } else if (!(attributeSelections[requirement.attributeId]?.length) && !(attributeTextValues[requirement.attributeId] ?? '').trim()) issues.push(`${requirement.attribute.name} zorunludur.`)
     }
   }
+  if (requireAttributes) issues.push(...emptyRequired(input).map(item => item.onVariants ? `${item.name} tüm varyantlarda seçilmelidir.` : `${item.name} zorunludur.`))
   if (rows.length > MAX_VARIANTS) issues.push(`En fazla ${MAX_VARIANTS} varyant oluşturulabilir.`)
   const publicationMediaRefs = rowMediaUrls(input)
   const media = invalidMediaUrlIssue(publicationMediaRefs)

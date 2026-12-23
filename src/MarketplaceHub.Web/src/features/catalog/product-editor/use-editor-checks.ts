@@ -5,7 +5,7 @@ import { revealFieldError } from './field-error-reveal'
 import { stepOfElement } from './editor-steps'
 import { buildVariantGenerationDefaults } from '../variant-generation'
 import { requiredFieldMessage, requiredFieldsMessage, type RequiredEditorField } from './required-fields'
-import { validateEditor, type EditorSaveValidationInput } from './validate-editor'
+import { emptyRequiredAttributesHint, validateEditor, type EditorSaveValidationInput } from './validate-editor'
 import { VariantDraft } from './editor-types'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -105,9 +105,12 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
       calculateDesi
     }
   }
-  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true) {
-    const { issues } = validateEditor(saveValidationInput(rows), { kind: 'save', requireCompleteCatalog, requirePublicationReadiness })
+  // Answers the category's empty required attributes a save goes on with (requireAttributes false), as the line it says.
+  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true, requireAttributes = requireCompleteCatalog) {
+    const input = saveValidationInput(rows)
+    const { issues } = validateEditor(input, { kind: 'save', requireCompleteCatalog, requirePublicationReadiness, requireAttributes })
     if (issues.length) throw new Error(issues.join(' '))
+    return requireAttributes ? undefined : emptyRequiredAttributesHint(input)
   }
   // What Taslak Olarak Kaydet refuses: only values the server refuses (clashing codes, malformed prices or image links).
   function draftBlockingIssues(rows: VariantDraft[]) {

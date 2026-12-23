@@ -95,6 +95,9 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const createOnly = !editProductId && !saveDraft && intent.create
     // A draft's normal Kaydet puts it on sale, so it is checked as a new card is.
     const requireCompleteCatalog = !saveDraft && (!editProductId || !saveAndStay || editingDraft)
+    // An empty required category attribute stops a new card, a draft going on sale and Yayınla; a card already out of draft saves
+    // and updates its marketplaces without it, and is told (owner, 23 Dec 2026; the server holds back what needs it).
+    const requireAttributes = requireCompleteCatalog && (!platformUpdate || !editProductId || editingDraft)
     // A draft may keep red codes; every other save waits until they are fixed.
     if ((variantCodeRulesStopSave(saveDraft, codeRuleSaveBlock) || draftCodeSaveBlock) && blockedByVariantCodeRules()) return
     // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds.
@@ -156,7 +159,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (requireCompleteCatalog && form.categoryId && requirements.isError && !requirements.data) throw new Error('Kategori özellikleri alınamadı. Önce kategori eşleştirmesini kontrol edin.')
       // A draft is stopped only by values the server refuses (clashing codes, malformed prices or image links); what
       // the normal save would ask for comes back as the list of what to complete before the card goes on sale.
-      let draftMissing = ''
+      let draftMissing = '', emptyAttributesHint: string | undefined
       let rows: VariantDraft[]
       if (saveDraft) {
         try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = reason instanceof Error ? reason.message : '' }
@@ -165,7 +168,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         const blocking = draftBlockingIssues(rows)
         if (blocking.length) throw new Error(blocking.join(' '))
       } else {
-        rows = rowsForSubmit(requireCompleteCatalog); validate(rows, requireCompleteCatalog, !createOnly)
+        rows = rowsForSubmit(requireCompleteCatalog)
+        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes)
       }
       submittedRows = rows
       // Do not overwrite existing assignments while a newly selected category's requirements are still loading (or
@@ -196,6 +200,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         product = await saveProductCreate(productCreateKey, buildCreatePayload(payloadInput))
       }
       productCreated = product; const completed: string[] = []; const warnings: string[] = []; const hints: string[] = [] // hints: a save that did what was asked, the toast is a warning
+      if (emptyAttributesHint) hints.push(emptyAttributesHint)
       if (placeholderIds.some(id => product.variants.some(variant => variant.id === id))) warnings.push(PLACEHOLDER_KEPT_MESSAGE)
       const publications: MarketplacePublishOutcome[] = []
       const publicationErrors: Array<{ platformName: string; message: string }> = []
@@ -327,9 +332,11 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       // shows the stored copies), so its strip never stands empty meanwhile.
       // One line per marketplace; a refused marketplace stays on screen until it is closed, so it is not lost among
       // later toasts.
+      const hintOnly = result.kind === 'warning' && hints.length > 0
       if (createOnly) operationToasts.dismiss(productSaveToastKey)
-      // A "sending" toast with no job to follow (the server named none) does not spin forever.
-      else setFeedback({ message, kind: result.kind, ...refusalFixAction(publications, navigate), persistent: result.persistent && (result.title !== 'Aktarım Başladı' || followedJobs.length > 0), title: result.title, lines: result.lines, report: result.report, durationMs: result.durationMs, key: productSaveToastKey, record: result.record, context: productCreated ? { subject: productNotificationSubject({ id: productCreated.id, name: form.title, modelCode: form.modelCode }) } : undefined })
+      // A "sending" toast with no job to follow (the server named none) does not spin forever, nor does a finished save that only has
+      // a hint (its jobs' result comes in a slot of its own below): it is read as a warning for a while and kept in the history.
+      else setFeedback({ message, kind: result.kind, ...refusalFixAction(publications, navigate), persistent: !hintOnly && result.persistent && (result.title !== 'Aktarım Başladı' || followedJobs.length > 0), title: result.title, lines: result.lines, report: result.report, durationMs: hintOnly ? 12_000 : result.durationMs, key: productSaveToastKey, record: result.record, context: productCreated ? { subject: productNotificationSubject({ id: productCreated.id, name: form.title, modelCode: form.modelCode }) } : undefined })
       // "Aktarım Başladı" turns into how the jobs ended; a toast that already names a refusal keeps its place and the
       // result comes below it. The result also goes to the notification center, so it is not lost if the page is left.
       if (followedJobs.length && !createOnly) {

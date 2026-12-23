@@ -691,6 +691,7 @@
   .category-attribute-field-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .category-attribute-field-head .required-marker { color: var(--rv-color-danger); font-weight: 900; }
   .category-attribute-field-head small { color: var(--rv-color-muted); font-size: var(--rv-font-size-xs); }
+  .category-attribute-field.is-missing .category-attribute-field-head small { color: var(--rv-color-warning); }
   .attribute-builder-web-color-toggle > span { display: grid; min-width: 0; gap: 3px; }
   .attribute-builder-web-color-toggle small { color: var(--rv-color-muted); line-height: 1.45; }
   .category-attribute-field-web-color .attribute-builder-web-color-toggle { align-items: center; min-height: 44px; padding: var(--rv-space-2) var(--rv-space-3); background: color-mix(in srgb, var(--rv-color-surface) 78%, transparent); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-sm); }

@@ -63,6 +63,8 @@ export type MarketplaceUpdateOutcome = {
   skippedVariants?: readonly ProductUpdateSkippedVariant[]
   /** Optional field values the update went without (no current value mapping, never sent there): a warning, not a failure. */
   leftOutValues?: readonly string[]
+  /** Picked fields that stayed behind for an empty required attribute (ProductUpdateQueued.held), the server's sentence; the rest went. */
+  held?: readonly string[]
   /** The price/stock parts the server found already up to date (NO_EXTERNAL_CHANGES): nothing to send, not a failure. */
   priceInventoryUnchanged?: { price: boolean; stock: boolean }
 }
@@ -188,6 +190,7 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   if (family?.absent.length) lines.push(`${name}: ${family.absent.length} renk bu mağazada yok (${family.absent.join(', ')}); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.`)
   lines.push(...updateSkippedVariantLines(name, outcome.skippedVariants ?? []))
   lines.push(...updateLeftOutLines(name, outcome.leftOutValues ?? []))
+  for (const message of new Set(outcome.held ?? [])) lines.push(`${name}: ${message}`)
   lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: familyRefusalScope(family, colours, outcome.platformCode).note }))))
   return lines
 }

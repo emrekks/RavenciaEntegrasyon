@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_EDITOR_FORM } from './editor-form'
 import { REQUIRED_EDITOR_FIELDS, requiredEditorFieldLabels } from './required-fields'
-import { requiredFieldsOutcome, validateEditor, type EditorSaveValidationInput } from './validate-editor'
+import { emptyRequiredAttributesHint, requiredFieldsOutcome, validateEditor, type EditorSaveValidationInput } from './validate-editor'
 import type { VariantDraft } from './editor-types'
 
 // node:fs without @types/node, the way dashboard-sade-css.test.ts reads files; the URL is built from a variable so the
@@ -41,6 +41,17 @@ const saveInput = (extra: Partial<EditorSaveValidationInput> = {}): EditorSaveVa
 })
 
 describe('the required fields', () => {
+  it('names an empty required attribute instead of stopping when the save does not require it', () => {
+    const input = saveInput({ attributeSelections: {}, attributeTextValues: {}, requirements: [{ attributeId: 'a-mensei', isRequired: true, role: 'ATTRIBUTE', allowsCustomValue: false, displayOrder: 1, isWebColor: false,
+      attribute: { id: 'a-mensei', code: 'MENSEI', name: 'Menşei', dataType: 'SINGLE_SELECT', values: [] } }] as never })
+    const issues = (requireAttributes?: boolean) => validateEditor(input, { kind: 'save', requireCompleteCatalog: true, requirePublicationReadiness: false, requireAttributes }).issues
+    expect(issues()).toContain('Menşei zorunludur.')
+    expect(issues(true)).toContain('Menşei zorunludur.')
+    expect(issues(false)).not.toContain('Menşei zorunludur.')
+    expect(emptyRequiredAttributesHint(input)).toBe('Menşei zorunlu ve boş. Bu alanı isteyen pazaryeri gönderimleri doldurulana kadar gitmez.')
+    expect(emptyRequiredAttributesHint({ ...input, attributeTextValues: { 'a-mensei': 'TR' } })).toBeUndefined()
+  })
+
   it('are the server’s eleven, in its order and with its labels', () => {
     const server = serverRequiredFields()
     expect(server).toHaveLength(11)

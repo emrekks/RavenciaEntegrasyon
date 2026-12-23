@@ -180,6 +180,7 @@ export function CategoryAttributeMappingPanel({
             <div className="category-attribute-field-head">
               <div>
                 <strong>{displayName}{item.isRequired && <b className="required-marker" aria-hidden="true"> *</b>}</strong>
+                {item.isRequired && !hasValue && <small>Zorunlu ve boş</small>}
               </div>
             </div>
             {item.attribute.values.length ? (

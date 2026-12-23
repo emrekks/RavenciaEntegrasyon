@@ -155,6 +155,17 @@ describe('platform update preview', () => {
     expect(text()).not.toContain('özet hazırlanamadı')
   })
 
+  // An empty required attribute (owner, 23 Dec 2026): red when the card's change needs it, yellow when only the attribute list stays behind.
+  it('shows what an empty required attribute holds back', async () => {
+    const problem = (code: string, message: string) => ({ productId: 'p1', label: 'MZ048 Siyah', code, message })
+    hubApi.mockResolvedValue({ maxProducts: 50, connections: [{ ...trendyol, problems: [problem('REQUIRED_ATTRIBUTE_MISSING', 'Menşei zorunlu ve boş.'), problem('REQUIRED_ATTRIBUTES_HELD', 'Kategori Özellikleri gönderilmedi.')] }] })
+    await render([{ connectionId: 'ty', productIds: ['p1'] }])
+    await answered()
+    expect(host!.querySelector('.platform-update-preview-note.is-error')!.textContent).toBe('MZ048 Siyah Menşei zorunlu ve boş. Bu kart güncellenmez.')
+    expect(host!.querySelector('.platform-update-preview-note.is-left-out')!.textContent).toBe('MZ048 Siyah Kategori Özellikleri gönderilmedi.')
+    expect(text()).not.toContain('özet hazırlanamadı')
+  })
+
   it('says when the summary failed, without holding anything back', async () => {
     hubApi.mockRejectedValue(new Error('Sunucuya ulaşılamadı.'))
     await render(everywhere(['p1']))

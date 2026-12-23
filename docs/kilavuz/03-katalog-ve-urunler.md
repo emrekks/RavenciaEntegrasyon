@@ -143,6 +143,14 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
   (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
 
+**Kategorinin zorunlu özellikleri** (Menşei gibi; 11 alandan ayrı) kaydı şöyle etkiler (sahip kararı, 23 Ara 2026):
+
+- Satıştaki ya da kapalı kartta boş özellik **Kaydet'i ve Hızlı Güncelle'yi durdurmaz**, kartın yeni bedeni de onsuz kaydedilir. Alanın
+  başlığının altında "Zorunlu ve boş" yazar, kayıt sonrası bildirim boş alanı adıyla söyler (`ProductSaveChecks.cs` ›
+  `CheckModelFieldsAndReferences`; `validate-editor.ts` › `emptyRequiredAttributesHint`).
+- Yeni kart, satışa açılan taslak ve **Yayınla** boş özellikle durur; yeni varyantın Renk/Beden özelliği her kayıtta aranır.
+- Pazaryeri gönderiminde neyin gidip neyin kaldığı 3.13'tedir.
+
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 
 - **Yeni kart** satışa açık ya da kapalı kaydedilirken alanlardan biri eksikse reddedilir (`PRODUCT_REQUIRED_FIELDS_MISSING`,
@@ -922,9 +930,16 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 
-- Satıştaki kartta kategorinin zorunlu özelliklerinden biri boşsa ürün sayfasında Kaydet de Hızlı Güncelle de durur, yalnız fiyat ya da
-  stok değişmiş olsa bile; uyarı boş özelliği adıyla söyler (`ProductSaveReferences.cs` › `ValidateAttributesAsync`, `validate-editor.ts`
-  › `validateEditor`).
+- **Boş zorunlu özellik** yalnız onu isteyen gönderimi durdurur (`RequiredAttributeGaps.cs` › `RequiredAttributeGaps`). Mağazanın özellik
+  varsayılanı ya da ürün alanı kaynağı boşluğu dolduruyorsa eksik sayılmaz.
+  - Fiyat ve stok her pazaryerine gider.
+  - Trendyol'da onaylı ürünün adı, açıklaması, görselleri, desisi, KDV'si ve teslimatı gider; Kategori Özellikleri gitmez. Onaysız üründe
+    hiçbir ürün bilgisi gitmez, çünkü kartın tamamı tek istektir.
+  - N11'de açıklama, KDV ve teslimat gider; Kategori Özellikleri gitmez.
+  - Hepsiburada'da ürün paketi gitmez; yalnız Görseller seçimi ve Teslimat Süresi gider.
+  - Pazarama'nın KDV'si, Shopify ve PttAVM gönderimleri zorunlu özellik aramaz.
+  - Seçimde ikisi birden varsa gidebilen gider, kalan bölüm nedeni ve alan adıyla bildirimde ve gönderim özetinde yazar; gidecek bir şey
+    kalmıyorsa o mağazanın işi açılmaz, öteki mağazalar etkilenmez. Sorunlar'a kayıt düşmez.
 - **Hızlı Güncelle**: pencere açmadan, ayar okundaki **Platformlarda Güncelle** penceresinde en son **Kaydet**lenen alan ve
   mağaza seçimini gönderir. Ayar yoksa yalnız **Fiyat + Stok** gider. **Seçim hesap başına sunucuda saklanır**
   (`GET/PUT /settings/platform-update`; doğrulanır, İşletme de kaydedebilir); her cihaz aynı seçimi gönderir. Tarayıcıda

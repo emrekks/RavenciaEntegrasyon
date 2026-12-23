@@ -34,6 +34,9 @@ const fixture = vi.hoisted(() => {
     refuseOfferPrefix: null as string | null,
     // Answers the next PATCH with 412 without changing the product (a version raised by nothing the form shows).
     bumpVersionSilently: false,
+    // What POST /products/p1/update-jobs answers: its refusal, or the fields that stayed behind.
+    refuseUpdate: null as string | null,
+    heldUpdate: null as { message: string; fields: string[] } | null,
     failUpload: false,
     // O2: values stored with more precision than a person may type (prices and costs keep four decimals, a stock may be fractional).
     precise: false,
@@ -135,6 +138,10 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/products/p1/publication-status/')) return path.endsWith('/ty') && state.liveTy ? { actualStatus: 'ACTIVE', lastJobStatus: 'SUCCEEDED', profileId: null } : { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
     if (path.startsWith('/products/p1/listing-profiles/') && method === 'GET') return null
     if (path.startsWith('/products/p1/listing-profiles/')) return { version: 1 }
+    if (path === '/products/p1/update-jobs') {
+      if (state.refuseUpdate) throw new original.ApiRequestError(state.refuseUpdate, 422, 'REQUIRED_ATTRIBUTE_MISSING')
+      return { jobId: 'j-update', notices: [], skippedVariants: [], leftOutValues: null, held: state.heldUpdate }
+    }
     if (path.startsWith('/products/p1/publication-jobs')) {
       if (state.refusePublishFor && (body as { connectionId?: string } | null)?.connectionId === state.refusePublishFor) throw new original.ApiRequestError('Kategori eşleşmesi eksik.', 422, 'PUBLICATION_REFUSED')
       return { jobId: `j-${(body as { connectionId?: string } | null)?.connectionId ?? 'x'}`, status: 'PENDING' }
@@ -672,5 +679,64 @@ describe('a marketplace price waiting for Kaydet', () => {
     expect(leave.defaultPrevented).toBe(true)
     await submit('save')
     expect(pricePatches().map(entry => (entry.body as { salePrice: number }).salePrice)).toEqual([80])
+  })
+})
+
+// Owner, 23 Dec 2026: an empty required attribute stops only what needs it; the change is saved and the attribute named.
+describe('a card on sale with an empty required attribute', () => {
+  const toasts = () => JSON.stringify(fixture.state.toasts)
+  const sent = () => fixture.state.log.filter(entry => entry.method !== 'GET').map(entry => `${String(entry.method)} ${String(entry.path)}`)
+  const updateJobs = 'POST /products/p1/update-jobs'
+  const priceJobs = 'POST /products/p1/connections/ty/price-inventory-sync-jobs'
+  async function quickUpdate(fields: string[]) {
+    fixture.state.attributes = []
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields, openGroups: ['product'], connectionIds: ['ty'] } }) })
+    setValue(titleInput(), 'Yonca Desen Midi Elbise')
+    fixture.state.log.length = 0
+    fixture.state.toasts.length = 0
+    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
+  }
+
+  it('Kaydet saves the title and names the attribute, beside its field too', async ({ expect }) => {
+    fixture.state.attributes = []
+    await renderAt('/products/p1')
+    expect(q('[data-attribute-id="a-kumas"]').textContent).toContain('Zorunlu ve boş')
+    setValue(titleInput(), 'Yonca Desen Midi Elbise')
+    await submit('save')
+    expect(sent()).toContain('PATCH /products/p1')
+    expect(fixture.state.toasts.at(-1)).toMatchObject({ kind: 'warning', title: 'Ürün Kaydedildi' })
+    expect(toasts()).toContain('Kumaş zorunlu ve boş.')
+  })
+
+  it('Hızlı Güncelle saves and sends', async ({ expect }) => {
+    await quickUpdate(['TITLE'])
+    expect(sent()).toEqual(expect.arrayContaining(['PATCH /products/p1', updateJobs]))
+    expect(toasts()).toContain('Kumaş zorunlu ve boş.')
+  })
+
+  it('the price still goes when the store refuses the product information for it', async ({ expect }) => {
+    fixture.state.refuseUpdate = 'Trendyol bu değişikliği ürünün bütün bilgileriyle alır; Kumaş zorunlu ve boş olduğu için gönderilmedi.'
+    await quickUpdate(['TITLE', 'PRICE'])
+    expect(sent()).toEqual(expect.arrayContaining([updateJobs, priceJobs]))
+    expect(toasts()).toContain('Kumaş zorunlu ve boş olduğu için gönderilmedi')
+    expect(toasts()).toContain('Aktarım Kısmen Başladı')
+    expect(toasts()).not.toContain('ürün adı gönderiliyor')
+  })
+
+  it('names the picked fields that stayed behind and calls the rest by what went', async ({ expect }) => {
+    fixture.state.heldUpdate = { message: 'Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş olduğu için liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor.', fields: ['ATTRIBUTES'] }
+    await quickUpdate(['TITLE', 'ATTRIBUTES'])
+    expect(toasts()).toContain('Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş')
+    expect(toasts()).toContain('ürün adı gönderiliyor')
+  })
+
+  it('a draft going on sale is still stopped by name', async ({ expect }) => {
+    fixture.state.attributes = []
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    await submit('save')
+    expect(sent()).toEqual([])
+    expect(toasts()).toContain('Kumaş zorunludur.')
   })
 })
