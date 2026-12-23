@@ -93,7 +93,7 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "e3f582c5a2d844cc"
++      "State": "a64ddcb1a3daca13"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
@@ -231,7 +231,7 @@
 +          "NewListPrice": null,
 +          "NewSalePrice": null,
 +          "NewStatus": null,
-+          "NewValue": "Silinmiş kayıt",
++          "NewValue": "Marka Yeni",
 +          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
 +          "OccurredAt": "T+00:00:00",
 +          "PreviousListPrice": null,
