@@ -240,7 +240,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 
     // Trendyol: a first delivery without a state row (the job makes it), a delivery the endpoint queued (QUEUED) for a
     // micro-export storefront order, one whose state carries a key of its own, and the job run again once the delivery is
-    // confirmed: with the invoice shown (confirmed again) and with none shown (nothing is sent, nothing is written).
+    // confirmed: whatever the marketplace would answer (the invoice, none, a failed read), nothing is read, sent or written.
     private async Task<ManualWorld> ManualTrendyolDelivered()
     {
         var w = await ManualWorld.CreateAsync(fixture, "TRENDYOL", [
@@ -248,6 +248,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.StepAsync("deliver-without-a-state", w.Payload("t1"), SendOnce());
         await w.StepAsync("again-the-invoice-is-shown", w.Payload("t1"), Ports([Proof()]));
         await w.StepAsync("again-no-invoice-is-shown", w.Payload("t1"), Ports([Fresh]));
+        await w.StepAsync("again-the-read-is-down", w.Payload("t1"), Ports([ReadFails(AdapterErrorClass.TransientNetwork, "GOLDEN_MANUAL_READ_DOWN")]));
+        await w.StepAsync("again-after-the-read-was-down", w.Payload("t1"), SendOnce());
         await w.StepAsync("deliver-queued-micro-export", w.Payload("t2"), SendOnce());
         await w.StepAsync("deliver-under-the-state-key", w.Payload("t3"), SendOnce());
         return w;

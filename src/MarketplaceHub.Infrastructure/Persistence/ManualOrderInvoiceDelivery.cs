@@ -85,6 +85,11 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             item => item.TenantId == tenantId && item.DocumentId == document.Id && item.PackageId == package.Id,
             cancellationToken);
         run.State = state;
+        var documentHash = InvoiceJobReadRules.Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
+        run.DocumentHash = documentHash;
+        // An earlier run confirmed this document and died before its job closed: the job is done. Nothing is read, so a read that fails or
+        // answers late can neither take the confirmation back nor send the document again.
+        if (state is { Status: "CONFIRMED" } && string.Equals(state.RequestHash, documentHash, StringComparison.Ordinal)) return StageOutcome.Stop(true);
         run.InspectionOnly |= ManualInvoiceDeliveryPolicy.RequiresReadOnlyInspection(state?.Status);
         // A fully cancelled order's document is not sent (scan A-2, as the delivery endpoint): a job queued before the
         // cancellation stops here, and only the read-back of a delivery whose earlier result is uncertain still runs. Its
@@ -92,8 +97,6 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (!run.InspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
             return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "FAILED", InvoiceDeliveryGuardPolicy.OrderCancelledCode, null,
                 "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.", cancellationToken));
-        var documentHash = InvoiceJobReadRules.Hash($"{document.DocumentUrl}\n{document.InvoiceNumber}\n{document.IssuedAt:O}");
-        run.DocumentHash = documentHash;
         if (state is not null && !string.Equals(state.RequestHash, documentHash, StringComparison.Ordinal))
         {
             return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", "MANUAL_INVOICE_DELIVERY_DOCUMENT_CHANGED", null,
