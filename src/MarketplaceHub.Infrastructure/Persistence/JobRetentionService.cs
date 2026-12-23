@@ -370,8 +370,9 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
-    // History tables (VERITABANI-DAGITIM-13, docs/SAKLAMA-SURELERI.md). Each one is kept forever until the owner sets a period
-    // (Worker:HistoryRetention:*Days, HistoryRetentionPolicy); the worker calls these only for a table that has one.
+    // History tables (VERITABANI-DAGITIM-13, docs/SAKLAMA-SURELERI.md). Each one has a default period (HistoryRetentionPolicy:
+    // AI usage 365 days, price history and product changes 730; the audit log and order status history are kept forever)
+    // that Worker:HistoryRetention:*Days overrides; the worker calls these only for a table that has a period.
     // Login and question-report checks read audit rows of the last days; the AI spend limit reads the last 24 hours.
     public Task<int> PurgeAuditLogsAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
     {
