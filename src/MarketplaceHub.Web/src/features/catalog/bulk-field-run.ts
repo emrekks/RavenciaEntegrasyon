@@ -100,7 +100,7 @@ export function bulkFieldValueLabel(field: BulkFieldKey, value: string, names: {
     case 'brandId': return names.brands?.find(brand => brand.id === text)?.name ?? '—'
     case 'categoryId': return names.categories?.find(category => category.id === text)?.path ?? '—'
     // The number that is sent, written the Turkish way: "1.250" is 1250, never "1,250".
-    case 'desi': return text ? decimalNumber(text)?.toLocaleString('tr-TR') ?? text.replace('.', ',') : '—'
+    case 'desi': return text ? decimalNumber(text)?.toLocaleString('tr-TR', { maximumFractionDigits: 20 }) ?? text.replace('.', ',') : '—'
     case 'warrantyMonths': return text ? (text === '0' ? '0 (garanti yok)' : `${text} ay`) : '—'
     case 'deliveryDays': return text ? `${text} gün` : '—'
     case 'description': {
