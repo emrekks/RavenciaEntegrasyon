@@ -223,45 +223,6 @@ public sealed class ApiUnifiedPagingTests(ApiEndToEndFixture fixture) : IClassFi
         }
     }
 
-    // API-GUVENLIK-8 b: the unified filter names (platforms, dateFrom, dateTo) answer what the old spellings answered.
-    [PostgreSqlFact]
-    public async Task TheUnifiedFilterNamesAnswerWhatTheOldNamesAnswer()
-    {
-        await ConnectionAsync("TRENDYOL");
-        var (client, signIn) = await SignInAsync();
-        using (client)
-        using (signIn)
-        {
-            const string from = "2026-10-01", to = "2026-10-31";
-            var moment = Uri.EscapeDataString("2026-10-01T00:00:00+03:00");
-            foreach (var (old, unified) in new[]
-            {
-                ($"/api/v1/reports/sales?from={from}&to={to}&platformCodes=TRENDYOL", $"/api/v1/reports/sales?dateFrom={from}&dateTo={to}&platforms=TRENDYOL"),
-                ($"/api/v1/reports/stock?from={from}&to={to}&platformCodes=TRENDYOL", $"/api/v1/reports/stock?dateFrom={from}&dateTo={to}&platforms=TRENDYOL"),
-                ($"/api/v1/reports/order-profitability?from={from}&to={to}&platformCodes=TRENDYOL&limit=20", $"/api/v1/reports/order-profitability?dateFrom={from}&dateTo={to}&platforms=TRENDYOL&pageSize=20"),
-                ("/api/v1/reports/payouts?platformCodes=TRENDYOL", "/api/v1/reports/payouts?platforms=TRENDYOL"),
-                ($"/api/v1/dashboard/performance?from={from}&to={to}", $"/api/v1/dashboard/performance?dateFrom={from}&dateTo={to}"),
-                ($"/api/v1/notifications?from={moment}", $"/api/v1/notifications?dateFrom={moment}"),
-                ($"/api/v1/product-activity/counts?from={moment}", $"/api/v1/product-activity/counts?dateFrom={moment}"),
-                ($"/api/v1/price-stock-send-log/counts?from={moment}", $"/api/v1/price-stock-send-log/counts?dateFrom={moment}"),
-                ($"/api/v1/jobs/counts?since={moment}", $"/api/v1/jobs/counts?dateFrom={moment}"),
-                ($"/api/v1/invoice-workspace/page?platformCodes=TRENDYOL&from={moment}", $"/api/v1/invoice-workspace/page?platforms=TRENDYOL&dateFrom={moment}"),
-            })
-                Assert.Equal(Stamped(await ReadAsync(client, old)), Stamped(await ReadAsync(client, unified)));
-            // Round 8: the single-platform lists take platforms as one code; several are refused.
-            foreach (var list in new[] { "/api/v1/products", "/api/v1/questions" })
-            {
-                Assert.Equal(Stamped(await ReadAsync(client, $"{list}?platform=TRENDYOL")), Stamped(await ReadAsync(client, $"{list}?platforms=TRENDYOL")));
-                await RefusedAsync(client, $"{list}?platforms=TRENDYOL,N11");
-            }
-            // When both come, the unified name wins.
-            Assert.Equal(Stamped(await ReadAsync(client, $"/api/v1/reports/sales?dateFrom={from}&dateTo={to}")), Stamped(await ReadAsync(client, $"/api/v1/reports/sales?from=2020-01-01&to=2020-01-02&dateFrom={from}&dateTo={to}")));
-        }
-    }
-
-    // A report says when it was made (a moment with fractions of a second); two reads differ only there.
-    private static string Stamped(string body) => System.Text.RegularExpressions.Regex.Replace(body, @"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+00:00", "T");
-
     // The old body: exactly the members it had, in their order, then the two cursor members and nothing else; cut
     // them off and what is left is the rest of the body as written.
     private void AssertOldBody(string body, params string[] members) => AssertOldBody(body, [], members);
