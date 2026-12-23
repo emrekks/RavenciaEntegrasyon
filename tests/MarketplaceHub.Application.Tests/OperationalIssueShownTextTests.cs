@@ -51,3 +51,13 @@ public sealed class OperationalIssueShownTextTests
         Assert.StartsWith("Trendyol 3.407 varyantı", ApprovedListingAnswers.AskAgain(3407).ErrorSummary, StringComparison.Ordinal);
     }
 }
+
+// The report notes write a share with a comma, whatever the process's culture.
+public sealed class ReportPercentTests
+{
+    [Theory]
+    [InlineData(0.125, "%12,5")]
+    [InlineData(1, "%100,0")]
+    [InlineData(0, "%0,0")]
+    public void A_share_is_written_with_a_comma(double share, string expected) => Assert.Equal(expected, ReportPercent.Of((decimal)share));
+}

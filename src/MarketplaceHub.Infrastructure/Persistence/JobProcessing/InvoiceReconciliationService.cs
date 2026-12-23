@@ -1331,7 +1331,7 @@ internal sealed record InvoiceCheckRun(bool Unfinished, int FailedOrders, int Ch
 
     public bool Partial => FailedOrders > 0;
 
-    public JobExecutionResult PartialResult() => JobExecutionResult.SuccessWithNote(
-        PartialFailureCode,
-        $"Fatura durumu kontrolünde {TurkishNumber.Count(CheckedOrders)} siparişten {TurkishNumber.Count(FailedOrders)} tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
+    public JobExecutionResult PartialResult() => JobExecutionResult.SuccessWithNote(PartialFailureCode,
+        $"Fatura durumu kontrolünde {TurkishNumber.Count(CheckedOrders)} siparişten {TurkishNumber.Count(FailedOrders)} tanesi pazaryerinden okunamadı; "
+            + $"okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
 }

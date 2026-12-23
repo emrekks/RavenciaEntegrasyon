@@ -142,8 +142,10 @@ internal sealed class MarketplaceComparisonJob(
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);
-        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu; {TurkishNumber.Count(comparison.Same)} aynı, {TurkishNumber.Count(comparison.Different)} farklı, "
-            + $"{TurkishNumber.Count(comparison.Unmatched)} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? TurkishNumber.Count(missing) : "hesaplanmadı")} panelde var pazaryerinde yok, {TurkishNumber.Count(comparison.Skipped)} gönderimin atladığı ilanda farklı, {TurkishNumber.Count(comparison.Unreadable)} okunamadı."
+        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu; "
+            + $"{TurkishNumber.Count(comparison.Same)} aynı, {TurkishNumber.Count(comparison.Different)} farklı, "
+            + $"{TurkishNumber.Count(comparison.Unmatched)} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? TurkishNumber.Count(missing) : "hesaplanmadı")} panelde var pazaryerinde yok, "
+                + $"{TurkishNumber.Count(comparison.Skipped)} gönderimin atladığı ilanda farklı, {TurkishNumber.Count(comparison.Unreadable)} okunamadı."
             + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({TurkishNumber.Count(comparison.ListShifts)} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
             + " Hiçbir şey gönderilmedi.";
         return blocked is not null

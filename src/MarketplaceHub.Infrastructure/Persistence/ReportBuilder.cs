@@ -831,7 +831,7 @@ internal static class ReportBuilder
     {
         var tr = CultureInfo.GetCultureInfo("tr-TR");
         string Count(int value) => value.ToString("N0", tr);
-        string Percent(decimal? value) => $"%{((value ?? 0m) * 100).ToString("N1", tr)}";
+        string Percent(decimal? value) => ReportPercent.Of(value ?? 0m);
         var notes = new List<string>
         {
             "Satış tutarı liste fiyatından satıcı indirimi düşülmüş tutardır; pazaryerinin kendi indirimi (Trendyol indirimi gibi) satıcıya ödendiği için dahildir (iptal edilen paketler hariç); net ciro iade edilenler düşülerek Genel Bakış ile aynı kuralla hesaplanır.",

@@ -205,7 +205,8 @@ internal sealed class ListingVerificationService(
         if (healthy > 0 && !complete)
         {
             await RecordIssue(tenantId, $"variant-link-scan-short:{connectionId}", "VARIANT_LINK_SCAN_SHORT",
-                $"{platformName} doğrulama taramasında bağlı {TurkishNumber.Count(healthy)} varyant kodunun yalnız {TurkishNumber.Count(seen)} tanesi görüldü; tarama eksik sayıldı, hiçbir kod kopuk işaretlenmedi ve tekil sorgu yapılmadı.", cancellationToken);
+                $"{platformName} doğrulama taramasında bağlı {TurkishNumber.Count(healthy)} varyant kodunun yalnız {TurkishNumber.Count(seen)} tanesi görüldü; "
+                    + $"tarama eksik sayıldı, hiçbir kod kopuk işaretlenmedi ve tekil sorgu yapılmadı.", cancellationToken);
         }
         else if (healthy > 0)
         {
@@ -294,12 +295,15 @@ internal sealed class ListingVerificationService(
 
         var completedRun = state.CompletedRuns + 1;
         var summary = observe
-            ? $"{platformName} doğrulama taraması (gözlem {completedRun}/{ListingVerificationPolicy.ObserveOnlyRuns}): {TurkishNumber.Count(state.Received)} ürün okundu, bağlı {TurkishNumber.Count(healthy)} koddan {TurkishNumber.Count(seen)} tanesi görüldü"
-                + (complete ? $"; {TurkishNumber.Count(firstMisses)} kod şüpheli, {TurkishNumber.Count(secondMisses)} kod bulunamadı işaretlenecekti, {TurkishNumber.Count(queued.Count)} kod tekil sorguya alındı ({TurkishNumber.Count(relookedUp)} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı.")
+            ? $"{platformName} doğrulama taraması (gözlem {completedRun}/{ListingVerificationPolicy.ObserveOnlyRuns}): {TurkishNumber.Count(state.Received)} ürün okundu, "
+                + $"bağlı {TurkishNumber.Count(healthy)} koddan {TurkishNumber.Count(seen)} tanesi görüldü"
+                + (complete ? $"; {TurkishNumber.Count(firstMisses)} kod şüpheli, {TurkishNumber.Count(secondMisses)} kod bulunamadı işaretlenecekti, "
+                    + $"{TurkishNumber.Count(queued.Count)} kod tekil sorguya alındı ({TurkishNumber.Count(relookedUp)} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı.")
                 + " " + ObserveNote
             : $"{platformName} doğrulama taraması: {TurkishNumber.Count(state.Received)} ürün okundu, bağlı {TurkishNumber.Count(healthy)} koddan {TurkishNumber.Count(seen)} tanesi görüldü"
                 + (complete
-                    ? $"; {TurkishNumber.Count(firstMisses)} kod ilk kez görülmedi, {TurkishNumber.Count(newlyNotFound.Count)} kod bulunamadı işaretlendi, {TurkishNumber.Count(queued.Count)} kod tekil sorguya alındı ({TurkishNumber.Count(relookedUp)} tanesi bulunamadı kodun yeniden sorgusu)."
+                    ? $"; {TurkishNumber.Count(firstMisses)} kod ilk kez görülmedi, {TurkishNumber.Count(newlyNotFound.Count)} kod bulunamadı işaretlendi, "
+                        + $"{TurkishNumber.Count(queued.Count)} kod tekil sorguya alındı ({TurkishNumber.Count(relookedUp)} tanesi bulunamadı kodun yeniden sorgusu)."
                     : "; tarama eksik sayıldı, hiçbir kod işaretlenmedi.");
         if (observe) await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE", summary, cancellationToken);
         // The first run that marks states ends the observe-only period: its notice describes nothing any more (scan 23 Nov

@@ -251,7 +251,8 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
                 : (null, null)));
         if (guard.Trips && !command.ConfirmLargePriceChange)
             return ServiceResult<ProductTransferApplyResult>.Fail(ProductTransferPriceGuard.GuardCode,
-                $"Dosya {TurkishNumber.Count(guard.Changes)} fiyatı değiştiriyor{(guard.LargestShare >= ProductTransferPriceGuard.MaximumShownShare ? "; aralarında çok büyük değişen fiyat var" : $"; en büyük değişim %{guard.LargestShare * 100:N0}")}. "
+                $"Dosya {TurkishNumber.Count(guard.Changes)} fiyatı değiştiriyor"
+                    + $"{(guard.LargestShare >= ProductTransferPriceGuard.MaximumShownShare ? "; aralarında çok büyük değişen fiyat var" : $"; en büyük değişim %{guard.LargestShare * 100:N0}")}. "
                 + "Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; "
                 + "önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.", 409);
         return null;
