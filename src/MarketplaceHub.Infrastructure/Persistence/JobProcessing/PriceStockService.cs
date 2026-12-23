@@ -501,7 +501,7 @@ internal sealed partial class PriceStockService(
             // An offer the user has to fix stays visible as an issue instead of a blocked job (G: no silent freeze).
             if (PriceInventoryOfferIssues.IsOfferProblem(code))
             {
-                foreach (var invalid in composer.InvalidOffers)
+                foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                     await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
                 if (composer.InvalidOffers.Count == 0) await RecordOfferIssue(tenantId, connectionId, variantId, code, build.Error.Message, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
@@ -525,7 +525,7 @@ internal sealed partial class PriceStockService(
     // carries its values to its own place (StockDecreaseFirst.RaiseSameValuesAsync).
     private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, StockDispatchOrigin.LateAnswer? followUp = null, StockSendTier tier = StockSendTier.PriceOrIncrease)
     {
-        foreach (var invalid in draft.InvalidOffers)
+        foreach (var invalid in draft.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
@@ -634,7 +634,7 @@ internal sealed partial class PriceStockService(
             if (code == "INVENTORY_REQUIRED")
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", code, build.Error.Message, cancellationToken);
             // Every offer the pass could send is one the user has to fix: each is reported by itself.
-            foreach (var invalid in composer.InvalidOffers)
+            foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code)) return JobExecutionResult.Success();

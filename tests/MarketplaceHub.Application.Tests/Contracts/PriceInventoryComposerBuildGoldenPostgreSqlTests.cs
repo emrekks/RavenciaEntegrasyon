@@ -249,7 +249,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
             new Item("P4", "PC-4", "PC4") { ModelCode = "PC-4-MODEL", Options = "Renk=Yeşil" },
             // A product whose PTT AVM code is the code P4 goes by: the request carries that code once.
             new Item("P10", "PC-10", "pc4") { Barcode = "PC10", ModelCode = "PC-10-MODEL", Options = "Renk=Yeşil" },
-            // Several variants and no PTT AVM product code: waits for the mapping.
+            // Several variants and no PTT AVM product code: named once for the product, and its change waits for the code.
             new Item("P5", "PC-5S", "PC5S") { ModelCode = "PC-5-MODEL", Options = "Renk=Mor|Beden=S" },
             new Item("P5", "PC-5M", "PC5M") { ModelCode = "PC-5-MODEL", Options = "Renk=Mor|Beden=M" },
             // A variant without colour or size.
