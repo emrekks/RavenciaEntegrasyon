@@ -267,9 +267,11 @@ eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
 (`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
 düşülürken sipariş stoğu 4 yaptıysa sonuç 3'tür); Filtredeki Stokları Değiştir'in Artır ve Azalt'ı da öyledir (`ManualStockSets.cs` ›
-`AlreadyThere`). Yanıtı gelmeyen ekleme ikinci kez eklenmez; stok o arada değiştiyse taslak düşer ve miktar yeniden istenir. İstek
-baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta kalır. Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve
-eşit değerli taslak kalkar.
+`AlreadyThere`). Yanıtı gelmeyen ekleme ya da çıkarma yeniden gönderilirken de miktardır, ikinci kez uygulanmaz; stok ilk
+okunandan farklıysa taslak düşer ve miktar yeniden istenir. İstek baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta
+kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedilirse ilk istek yazılmış olabileceği için miktar
+yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
+değerli taslak kalkar.
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
@@ -411,8 +413,9 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
   varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Anahtar kapatılırsa o mağaza için
-  bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı kaydetmez: bunu
-  söyler, tutar kaydedilmemiş değişiklik olarak formda kalır. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
+  bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan
+  Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar kaydedilmemiş değişiklik olarak formda kalır; tutar yazılmadan açılan anahtar
+  kapalıya döner. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
   taslakta yazılan tutar formda kalır, yeni üründe Taslak Olarak Kaydet ürünün kendi sayfasını açar ve tutar kaybolur
   (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,

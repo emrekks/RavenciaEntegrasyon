@@ -48,8 +48,9 @@ export function useStockDrafts(shownOf: (variantId: string) => number) {
     }
     // The writes that were not saved. A refused one wrote nothing: an amount stays an amount, a count waits for the stock read
     // again. With no clear answer the stock may be written already, so an amount becomes the count that was sent (unsure): sent
-    // again it is already there or refused, never added twice. Refused, it is dropped and the amount asked for again: carried to
-    // the new stock it would put back what an order took. Returns the dropped ones.
+    // again (still marked as an amount, isAmount) it is written only on the stock it was counted from, never
+    // twice. Refused, it is dropped and the amount asked for again: carried to the new stock it would put back what an order
+    // took. Returns the dropped ones.
     const keepFailed = (failed: readonly VariantStockFailure[], sent: ReadonlyMap<string, DraftEntry<string>>) => {
       const dropped = new Set<string>()
       for (const { variantId: id, stale, unanswered } of failed) {
@@ -61,7 +62,8 @@ export function useStockDrafts(shownOf: (variantId: string) => number) {
       }
       return dropped
     }
-    const isAmount = (id: string) => stored.get(id)?.value.by !== undefined
+    // Sent as an amount (relative): the server then never takes the count as done because an order brought the stock to it.
+    const isAmount = (id: string) => { const value = stored.get(id)?.value; return value?.by !== undefined || value?.unsure === true }
     return { set, add, keepFailed, isAmount }
   }, [stored, store, remove])
   return { entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
