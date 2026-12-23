@@ -679,8 +679,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
   - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
-    fatura bildirimlerinden yalnız hata düzeyinde olanlar gider; okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı
-    bildirimler gitmez.
+    fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
+    Hataları" anahtarına bağlıdır); okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
   - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalıdır. Bu,
     gönderimden hemen önce yeniden okunur.
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
