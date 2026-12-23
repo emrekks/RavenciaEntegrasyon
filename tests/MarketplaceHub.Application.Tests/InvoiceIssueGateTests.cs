@@ -83,7 +83,7 @@ public sealed class InvoiceIssueGateTests
     {
         Assert.Contains("kontrol hanesi", InvoiceIssuePolicy.DescribeValidationCode(InvoiceIssuePolicy.RecipientTaxIdInvalidCode), StringComparison.Ordinal);
         Assert.Contains("e-Fatura", InvoiceIssuePolicy.DescribeValidationCode(InvoiceIssuePolicy.EInvoiceRecipientCode), StringComparison.Ordinal);
-        Assert.Equal("INVOICE_LINES_INVALID", InvoiceIssuePolicy.DescribeValidationCode("INVOICE_LINES_INVALID"));
+        Assert.Equal("Fatura doğrulanamadı; fatura kesilmedi (SOME_NEW_CODE).", InvoiceIssuePolicy.DescribeValidationCode("SOME_NEW_CODE"));
     }
 
     [Theory]

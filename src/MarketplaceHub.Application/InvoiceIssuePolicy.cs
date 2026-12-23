@@ -222,7 +222,19 @@ public static class InvoiceIssuePolicy
         PreIssueChangedCode =>
             "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
+        "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
+        "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı faturanın ödenecek tutarıyla ya da KDV toplamıyla tutmuyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",
+        "FISCAL_CALCULATION_AUTHORITY_REQUIRED" => "Bir ürün satırının birimi belli değil ya da KDV'li bir satırın KDV tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
+        "INVOICE_ZERO_RATE_VAT_INVALID" => "KDV oranı %0 olan bir satırda KDV tutarı var; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
+        "INVOICE_NOTE_MISMATCH" => "Faturanın yazıyla tutar notu ödenecek tutarla uyuşmuyor; fatura kesilmedi.",
+        "ACTIVE_CONNECTION_REQUIRED" => "Faturayı kesecek E-Faturam bağlantısı bulunamadı; fatura kesilmedi. Bağlantıyı Entegrasyonlar ekranından kontrol edin.",
+        "FISCAL_POLICY_UNAPPROVED" => "Fatura politikasının yuvarlama, vade ya da düzeltme kuralı onaylı değil; fatura kesilmedi.",
+        "INVOICE_TYPE_INVALID" => "Faturanın türü e-Fatura ya da e-Arşiv değil; fatura kesilmedi.",
+        "INVOICE_PARTY_SNAPSHOT_INVALID" => "Faturadaki alıcı bilgileri okunamadı; fatura kesilmedi.",
+        "INVOICE_DELIVERY_PACKAGE_SNAPSHOT_INVALID" => "e-Arşiv faturaya yazılacak gönderim tarihi okunamadı; fatura kesilmedi.",
+        "EFATURAM_INTERNET_SALE_PACKAGE_REQUIRED" => "e-Arşiv faturaya yazılacak kargo bilgisi için siparişin paketi bulunamadı; fatura kesilmedi.",
+        "EFATURAM_CARRIER_CATALOG_MISS" => "Siparişin kargo firmasının fatura bilgisi panelde tanımlı değil; fatura kesilmedi.",
         null or "" => "Fatura doğrulanamadı.",
-        _ => code
+        _ => $"Fatura doğrulanamadı; fatura kesilmedi ({code})."
     };
 }
