@@ -192,8 +192,15 @@ describe('BulkVariantPlatformPricingModal', () => {
   it('shows the marketplaces in the panel order', () => {
     render()
     const heads = [...document.querySelectorAll('.variant-platform-pricing-matrix-head strong')].map(item => item.textContent)
-    expect(heads[0]).toBe('TRENDYOL')
-    expect(heads.at(-1)).toBe('SHOPİFY')
+    expect(heads[0]).toBe('Trendyol')
+    expect(heads.at(-1)).toBe('Shopify')
+  })
+
+  it('writes the column heads as they are, never in capitals', () => {
+    render()
+    const heads = [...document.querySelectorAll<HTMLElement>('.variant-platform-pricing-matrix-head')]
+    expect(heads.at(-1)?.textContent).toBe('ShopifySatış Fiyatı')
+    expect(heads.every(head => head.style.textTransform === 'none')).toBe(true)
   })
 
   it('reads a variant by its values only and narrows the columns by Platform and Fiyat Türü', () => {
@@ -206,7 +213,7 @@ describe('BulkVariantPlatformPricingModal', () => {
     open(0); choose('Trendyol')
     open(1); choose('Satış Fiyatı')
     const heads = [...document.querySelectorAll('.variant-platform-pricing-matrix-head')].map(item => item.textContent)
-    expect(heads).toEqual(['TRENDYOLSATIŞ FİYATI'])
+    expect(heads).toEqual(['TrendyolSatış Fiyatı'])
     expect(document.querySelector('input[aria-label="Renk: Kırmızı Shopify satış fiyatı"]')).toBeNull()
     expect(document.querySelector('input[aria-label="Renk: Kırmızı Trendyol liste fiyatı"]')).toBeNull()
     expect(document.querySelector('input[aria-label="Renk: Kırmızı Trendyol satış fiyatı"]')).not.toBeNull()
