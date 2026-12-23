@@ -8,9 +8,9 @@ namespace MarketplaceHub.Application;
 // with the invariant culture and every run of other characters (space, '-', '_', '/', '.') becomes one '-'.
 // "ABC_01", "abc-01" and "ABC 01" share the key ABC-01; "Gümüş" and "GUMUS" share GUMUS.
 //
-// Rows written before this key existed may hold the old panel form (trimmed and upper-cased only), so
-// database lookups use LookupKeys, which returns both forms, until the stored columns are recomputed;
-// in-memory comparisons use SameKey.
+// Rows written before this key existed may hold an older form (trimmed and upper-cased only, or folded without
+// the dotless ı), so database lookups use LookupKeys, which returns the key and both older forms; in-memory
+// comparisons use SameKey.
 public static class CatalogKeyNormalizer
 {
     public const int DefaultMaximum = 160;

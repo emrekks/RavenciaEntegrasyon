@@ -1,9 +1,11 @@
+using System.Data.Common;
 using System.Text.Json;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -15,7 +17,7 @@ namespace MarketplaceHub.Application.Tests;
 // path as the panel and the worker run it (the outbox, the scheduler, the full-reconcile sweep, the panel's services, the job
 // processor with a scripted marketplace) and gives the marketplace call the job made to the marketplace's REAL client
 // (WritePermissionPostgreSqlTests.Adapters.cs) with the operation and the body the job gave it. The row is "sent" when the
-// client made an HTTP request; Evaluate must say Open or CheckedAtSend exactly then, Closed otherwise.
+// client made its write request; Evaluate must say Open or CheckedAtSend exactly then, Closed otherwise.
 // Item conditions are kept satisfied (one active, linked offer with a valid price and stock) and the order read off, so the
 // row is about the connection's gates alone; OrderFreshness_HoldsTheDispatch_AndEvaluateSaysCheckedAtSend covers that gate.
 [Collection("postgres-integration")]
@@ -245,6 +247,28 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
 
     // --- Price and stock: "Bekleyen Stok ve Fiyat Gönderimi" ---------------------------------------------------------
 
+    // The scheduler's own pass plans every running connection of the database; a shared test database holds thousands other tests
+    // left active, and the matrix asks about the row's own. On this pass's context the connections and tenants are read as if the
+    // row's tenant were the only one; the statements stay the scheduler's own otherwise, and its strict row-limit check too.
+    private static async Task SchedulerPassAsync(Seed seed)
+    {
+        var options = PostgreSqlTenantIsolationFixture.WithServices(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString())
+            .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).AddInterceptors(new OnlyTenant(seed.TenantId)).Options);
+        await using var db = PostgreSqlTenantIsolationFixture.TenantFilterOn ? new AppDbContext(options, TimeProvider.System, new TenantQueryScope(enforced: true)) : new AppDbContext(options);
+        await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
+    }
+
+    private sealed class OnlyTenant(Guid tenantId) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            foreach (var (table, key) in new[] { ("integration.platform_connections", "TenantId"), ("iam.tenants", "Id") })
+                foreach (var source in new[] { "FROM", "JOIN" })
+                    command.CommandText = command.CommandText.Replace($"{source} {table} AS ", $"{source} (SELECT * FROM {table} WHERE \"{key}\" = '{tenantId}') AS ", StringComparison.Ordinal);
+            return ValueTask.FromResult(result);
+        }
+    }
+
     // The scheduler's own pass queues the scan (every row keeps its policies explicit: the pass fills missing ones).
     [PostgreSqlTheory]
     [MemberData(nameof(PlatformData))]
@@ -256,8 +280,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
         {
             var seed = await SeedAsync(state);
             var evaluated = await EvaluateAsync(seed, WriteResource.Stock, WriteTrigger.CatchUpScan);
-            await using (var db = fixture.CreateStrictContext())
-                await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
+            await SchedulerPassAsync(seed);
             var scan = (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).SingleOrDefault(x => x.JobDedupKey.StartsWith("scheduled:stock-reconcile-short:", StringComparison.Ordinal));
             (bool, string) path;
             if (scan is null) path = (false, $"no scan queued; queued: {string.Join(",", (await AllJobsAsync(seed)).Select(x => $"{x.JobType}/{x.JobDedupKey}"))}");

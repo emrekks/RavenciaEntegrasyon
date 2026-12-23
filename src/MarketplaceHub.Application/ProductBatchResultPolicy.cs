@@ -48,7 +48,7 @@ public static class ProductBatchResultPolicy
     public static string IncompleteSummary(string marketplaceName, int missing, int alreadyThere, int sent)
     {
         var parts = new List<string>(2);
-        if (missing > 0) parts.Add($"{marketplaceName} batch sonucu {sent} varyantın {missing} tanesini listelemedi");
+        if (missing > 0) parts.Add($"{marketplaceName} gönderim sonucunda {sent} varyantın {missing} tanesini bildirmedi");
         if (alreadyThere > 0) parts.Add($"{marketplaceName} {sent} varyantın {alreadyThere} tanesinin barkodunu mağazada zaten buldu");
         return parts.Count == 0 ? string.Empty : $"{string.Join("; ", parts)}; bu varyantların durumu onay kontrolünde barkodla sorgulanıp eşleştiriliyor.";
     }

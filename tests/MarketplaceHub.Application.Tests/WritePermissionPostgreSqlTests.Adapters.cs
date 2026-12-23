@@ -22,8 +22,11 @@ namespace MarketplaceHub.Application.Tests;
 
 // The last gate of every path is the marketplace's own adapter: the REAL client runs here on the row's stored connection,
 // credential, capabilities and settings, over an HTTP handler that answers every request itself (nothing leaves the test).
-// "Sent" is a request the handler saw; a held write must say so with its adapter's own closed-gate or credential answer, so a
-// request the client refuses for another reason (a body it does not take) fails the test instead of counting as held.
+// "Sent" is the write request itself: the sign-in and the reads a client makes before it (Pazarama's token, the order Hepsiburada
+// and Shopify read before an invoice link, Shopify's variant, product, location and channel reads, PTT AVM's product lists) are
+// answered so the client goes on to its write, and never count as one. A held write asks the marketplace nothing and says so with
+// its adapter's own closed-gate or credential answer, so a request the client refuses for another reason (a body it does not take)
+// fails the test instead of counting as held.
 public sealed partial class WritePermissionPostgreSqlTests
 {
     private static readonly IDataProtectionProvider Protection = new EphemeralDataProtectionProvider();
@@ -40,13 +43,47 @@ public sealed partial class WritePermissionPostgreSqlTests
 
     private sealed class SeenRequests : HttpMessageHandler
     {
-        public int Count;
+        public readonly List<string> All = [];
+        public int Writes;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref Count);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            var (isWrite, answer) = Answer(request, body);
+            All.Add($"{(isWrite ? "write" : "read")} {request.Method} {request.RequestUri!.AbsolutePath}");
+            if (isWrite) Writes++;
+            return new HttpResponseMessage(answer is null ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = new StringContent(answer ?? "{}", Encoding.UTF8, "application/json") };
         }
+
+        // Every write is refused, as is a read no client needs an answer from to go on.
+        private static (bool IsWrite, string? Answer) Answer(HttpRequestMessage request, string body)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == "/connect/token") return (false, """{"access_token":"test-token","expires_in":3600}""");
+            if (path.EndsWith("/graphql.json", StringComparison.Ordinal))
+            {
+                using var document = JsonDocument.Parse(body);
+                var query = document.RootElement.GetProperty("query").GetString()!;
+                return query.StartsWith("mutation", StringComparison.Ordinal) ? (true, null) : (false, ShopifyRead(query));
+            }
+            if (request.Method == HttpMethod.Get)
+                return (false, path.Contains("/ordernumber/", StringComparison.Ordinal) ? """{"items":[{"packageNumber":"7001","hasInvoice":false}]}""" : null);
+            // Pazarama reads its orders and PTT AVM everything with a POST.
+            if (path.EndsWith("/getOrdersForApi", StringComparison.Ordinal)) return (false, null);
+            var soapOperation = request.Headers.TryGetValues("SOAPAction", out var actions) ? actions.First().Trim('"').Split('/')[^1] : "";
+            return PttAvmHttpClient.IsReadOperation(soapOperation) ? (false, EmptyPttAvmList(soapOperation)) : (true, null);
+        }
+
+        private static string EmptyPttAvmList(string operation) =>
+            $"""<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><{operation}Response xmlns="http://tempuri.org/"><{operation}Result/></{operation}Response></s:Body></s:Envelope>""";
+
+        private static string? ShopifyRead(string query) =>
+            query.Contains("productVariant(", StringComparison.Ordinal) ? """{"data":{"productVariant":{"id":"gid://shopify/ProductVariant/80077","product":{"id":"gid://shopify/Product/80070"},"inventoryItem":{"id":"gid://shopify/InventoryItem/80078","tracked":true,"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/1","isActive":true},"quantities":[{"name":"available","quantity":3}]}],"pageInfo":{"hasNextPage":false}}}}}}"""
+            : query.Contains("order(", StringComparison.Ordinal) ? """{"data":{"order":{"id":"gid://shopify/Order/7001","pdf":null}}}"""
+            : query.Contains("productByIdentifier(", StringComparison.Ordinal) ? """{"data":{"productByIdentifier":null}}"""
+            : query.Contains("locations(", StringComparison.Ordinal) ? """{"data":{"locations":{"nodes":[{"id":"gid://shopify/Location/1","isActive":true}],"pageInfo":{"hasNextPage":false}}}}"""
+            : query.Contains("publications(", StringComparison.Ordinal) ? """{"data":{"publications":{"nodes":[{"id":"gid://shopify/Publication/1","channels":{"nodes":[{"name":"Online Store","handle":"online_store"}]}}],"pageInfo":{"hasNextPage":false}}}}"""
+            : null;
     }
 
     private sealed class OneHandler(HttpMessageHandler handler) : IHttpClientFactory
@@ -94,9 +131,11 @@ public sealed partial class WritePermissionPostgreSqlTests
         using var seen = new SeenRequests();
         var context = new AdapterContext(seed.TenantId, seed.ConnectionId, "wp", "wp", Start.AddMinutes(1), Operation: operation, IsAutomaticInvoiceMarketplaceDelivery: automaticInvoice);
         var (success, error) = await write(Client(seed.State.Platform, db, seed.Configuration, new OneHandler(seen)), context);
-        if (seen.Count > 0) return (true, $"adapter {operation}");
-        Assert.False(success, $"{seed.State}: the adapter answered success without a request");
-        Assert.True(AdapterGateCodes.Contains(error!.Code), $"{seed.State}: the adapter sent nothing past its gate: {error.Code} {error.SafeMessage}");
+        if (seen.Writes > 0) return (true, $"adapter {operation}");
+        var asked = $"asked [{string.Join(", ", seen.All)}]";
+        Assert.False(success, $"{seed.State}: the adapter answered success without a write, {asked}");
+        Assert.True(AdapterGateCodes.Contains(error!.Code), $"{seed.State}: the adapter sent no write past its gate: {error.Code} {error.SafeMessage}, {asked}");
+        Assert.True(seen.All.Count == 0, $"{seed.State}: the adapter held the write with {error.Code} only after it {asked}");
         return (false, $"adapter {operation} {error.Code}");
     }
 
@@ -122,7 +161,7 @@ public sealed partial class WritePermissionPostgreSqlTests
         await using var db = fixture.CreateContext();
         using var seen = new SeenRequests();
         var (success, error) = await write(Client(seed.State.Platform, db, seed.Configuration, new OneHandler(seen)), new AdapterContext(seed.TenantId, seed.ConnectionId, "wp", "wp", Start.AddMinutes(1)));
-        Assert.Equal((false, code, 0), (success, error?.Code, seen.Count));
+        Assert.Equal((false, code, 0), (success, error?.Code, seen.All.Count));
         return (false, $"adapter {code}");
     }
 
@@ -155,7 +194,7 @@ public sealed partial class WritePermissionPostgreSqlTests
     {
         "TRENDYOL" => """{"items":[{"barcode":"869300000077"}]}""",
         "HEPSIBURADA" => $$"""[{"categoryId":60000001,"merchant":"{{GateState.StoreId}}","attributes":{"merchantSku":"WP-1","VaryantGroupID":"WP-MODEL","Barcode":"869300000077","UrunAdi":"Ravencia Yazma Ürünü","UrunAciklamasi":"test","Marka":"Ravencia","tax_vat_rate":"20","price":"120,00","stock":"5","Image1":"https://cdn.example.com/1.jpg"} }]""",
-        "SHOPIFY" => """{"title":"Yazma Ürünü","handle":"yazma-urunu","variants":[{"sku":"WP-1"}]}""",
+        "SHOPIFY" => """{"title":"Yazma Ürünü","handle":"yazma-urunu","variants":[{"sku":"WP-1","inventoryQuantity":5}]}""",
         "N11" => """{"payload":{"skus":[{"stockCode":"WP-1"}]}}""",
         "PAZARAMA" => $$"""{"products":[{"code":"869300000077","name":"Yazma Ürünü","displayName":"Yazma Ürünü","description":"test","brandId":"{{PazaramaGuid}}","categoryId":"{{PazaramaGuid}}","groupCode":"WP-MODEL","stockCode":"WP-1","desi":1,"stockCount":5,"vatRate":20,"salePrice":120,"listPrice":150,"images":[{"imageurl":"https://cdn.example.com/1.jpg"}],"attributes":[]}]}""",
         _ => """{"barcode":"869300000077","name":"Yazma Ürünü","longDescription":"test","categoryId":"1","productCode":"WP-1","priceWithVat":120,"vatRate":20,"quantity":5,"desi":1,"images":["https://cdn.example.com/1.jpg"]}"""

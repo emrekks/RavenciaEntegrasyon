@@ -415,17 +415,19 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
   30 sn komut zaman aşımının ötesine taşıyabiliyordu, 11 Aralık 2026).
 - `app_db_connection.txt`: `...;Maximum Pool Size=25;Timeout=15;Command Timeout=120`.
   API ve Worker aynı dosyayı okur; dosyadaki 25 **API'nin** havuzudur. Worker 20 şerit yuvası çalıştırır ve
-  `2 × yuva + 10 = 50` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); bu yüzden Worker'ın
+  kira yazımları ayrı havuzdan gittiği için ana havuzda `yuva + 10 = 30` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); Worker'ın
   `appsettings.json`'undaki `Database:MaxPoolSize=55` yalnız Worker sürecinde dosyadaki değerin yerine geçer
-  (ortam değişkeni `Database__MaxPoolSize` ile değiştirilebilir). Paylaşılan hız sınırlayıcının ayrı
-  `NpgsqlDataSource`'u kodda 5 bağlantıyla sınırlıdır. Toplam ≈ 25 + 5 + 55 + 5 + LISTEN ≈ 92;
-  `max_connections=150` altında migrate/yedek/psql için pay kalır. Gizli dosyada değişiklik gerekmez;
+  (ortam değişkeni `Database__MaxPoolSize` ile değiştirilebilir). Küçük havuzların sınırı koddadır: paylaşılan hız
+  sınırlayıcı 5 ve devre deposu 3 (API'de ve Worker'da), kira yazımları 5 (yalnız Worker'da). Havuz dışında API bir `LISTEN`
+  bağlantısı, Worker bir `LISTEN` ve bir lider kilidi bağlantısı tutar. Üst sınırlar: API 25 + 5 + 3 + 1 = 34, tek Worker
+  55 + 5 + 5 + 3 + 1 + 1 = 70, toplam 104; `max_connections=150` altında migrate/yedek/psql için 46 kalır. Gizli dosyada değişiklik gerekmez;
   mevcut sunucular yeni değerleri bir sonraki deploy'la alır. Worker açılışta havuzu loglar
-  (`database pool of 55 (needs at least 50)`), küçükse uyarır. Yeni kurulumda `initialize-deployment.sh`
+  (`database pool of 55 (needs at least 30)`), küçükse uyarır. Yeni kurulumda `initialize-deployment.sh`
   dosyayı yazar; **havuz sınırı hiç olmayan eski sunucuda elle eklenir** (bkz. "Eski bir sunucuda eksikse"). Eksikse deploy
   betikleri uyarı basar. Birden çok worker kopyasında (canlıda 2, "İkinci worker") her kopya havuzun ve yuvaların payını alır
-  (`WorkerReplicas.cs` › `Overrides`: iki kopyada havuz 28, kopya başına 12 yuva); toplam ~2 × 43 + 35 ≈ 121 bağlantı
-  (hesap: RUNBOOK-GERI-ALMA.md bölüm 17).
+  (`WorkerReplicas.cs` › `Overrides`: iki kopyada havuz 28, kopya başına 12 yuva); üst sınır 2 × 43 + 34 = 120 bağlantı
+  (hesap: RUNBOOK-GERI-ALMA.md bölüm 17). Tam yayında iki API kopyası birlikteyken 34 daha eklenir: tek Worker'la 138, iki Worker'la
+  **154, yani `max_connections=150`'nin üstünde** (RUNBOOK-GERI-ALMA.md bölüm 10, "İki kopya birlikteyken").
 - PostgreSQL (`compose.yaml`, 16 GB sunucuya göre): `max_connections=150`, `shared_buffers=1536MB`,
   `effective_cache_size=8GB`, `work_mem=16MB`, `maintenance_work_mem=512MB`, `log_min_duration_statement=2000`
   (2 sn üstü sorgular loglanır), `shm_size: 1g`; konteyner sınırı 6 GB / 3 CPU. API, Worker ve migrate her biri
@@ -1504,11 +1506,13 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
-  `npm run check:size` adımı TS/TSX için aynı türden bir ölçü uygular (satır 250, işlev 300, dosya 800; taban `size-baseline.json`).
+  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
+  `.d.mts` ve üretilen `api-types.ts` hariç); satır 250 karakter, işlev 300 satır, dosya 800 satır; taban `scripts/size-baseline.json`.
   İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
-  yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile ya da dosyada elle, yani incelemede görünen bir değişiklikle olur.
-  (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`)
+  yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
+  yani incelemede görünen bir değişiklikle olur.
+  (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`; `check-size.mjs`)
 - **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
   src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
   (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
@@ -1546,6 +1550,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `fast-deploy.sh` testleri yine koşar.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
   yeniden derletmez. Build cache 7 gün korunur (disk 15 GB altına düşerse tamamı silinir).
-- Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 240 KiB (21 Ara: 235,8; giriş ekranları ve sayfa bileşenleri ayrı parçaya alındı),
-  ana CSS en çok 460 KiB (451,6), tembel parçalar tabana göre, toplam JavaScript 3490 KiB; aşılırsa Validate kırmızı olur
-  ve Deploy çalışmaz.
+- Paket bütçesi (`check-bundle-budget.mjs`): ilk açılışta indirilen JS+CSS'in brotli toplamı en çok 240 KiB. Diğer sınırlar
+  sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
+  (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
+  ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
+  durumda 3490 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3490 sınırları
+  koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

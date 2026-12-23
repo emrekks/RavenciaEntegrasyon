@@ -75,7 +75,7 @@ const publicationLabels: Record<string, string> = {
   DRY_RUN: 'Kuru çalıştırma, gönderilmedi',
   // PttAVM already held every variant of the family: nothing was sent, nothing failed.
   ALREADY_PRESENT: "PttAVM'de zaten var, gönderilmedi",
-  MANUAL_REVIEW: 'Elle kontrol gerekli'
+  MANUAL_REVIEW: 'İnceleme Bekliyor'
 }
 
 const runningJobStatuses = new Set(['PENDING', 'RUNNING', 'LEASED', 'RETRY_SCHEDULED'])

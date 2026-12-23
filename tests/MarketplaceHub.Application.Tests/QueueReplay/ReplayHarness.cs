@@ -825,8 +825,11 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         if (ViolationNotes.Count < 20) ViolationNotes.Add($"{now:HH:mm:ss.fff} {leasingLane}: {state?.Invoke()}; leasable {string.Join(",", waiting.Select(item => $"{item.Job.JobType}@{item.Job.Connection}"))}");
     }
 
-    // With more than one copy, the end of a run on another copy reaches this one only with its "freed" notification: a lock group
-    // opened less than the notification's delay ago is not a wait either.
+    // With more than one copy, a run that ended on another copy is not known here: "freed" names no store, so this copy's order lane
+    // stays BlockedOn that store until its next census. The copy the run ended on leases the store's waiting order read itself, one
+    // lease (3 ms) later; a lease of this copy inside that moment is not a wait. The 300-job startup meets it (seed 11: a return
+    // lease 2.4 ms after the other copy's run of the store ended, the order read started in the same millisecond); a lock group
+    // open for longer than the grace still counts.
     private bool JustOpenedByAnotherCopy(QueuedJob job, DateTimeOffset now) =>
         queryCounts.Count > 1 && job.Job.Connection is { } connection && job.LockGroup is { } group
         && lastOpened.TryGetValue((connection, group), out var opened) && opened >= now - NotifyGrace;

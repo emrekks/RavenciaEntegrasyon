@@ -85,6 +85,38 @@ public sealed class UserFacingTextTests
         Assert.True(offending.Count == 0, "Rewrite these refusals in plain Turkish:\n" + string.Join("\n", offending));
     }
 
+    // The API layer's own refusals, which no ServiceResult carries: ApiProblems.Of and WriteAsync, Problem(http, new(…)), a
+    // ServiceError built in place, a row's own refusal (new(id, 428, "CODE", "…")), and the catalog's default titles
+    // (ApiErrorCatalog). The request key and record version refusals are among them: they name what to do, not a header.
+    private static readonly Regex ApiRefusalCall = new(
+        @"\bApiProblems\.(?:Of|WriteAsync|NotFound)\(|\bProblem\(\s*http\s*,\s*new\(|\bnew ServiceError\(|\bnew\((?=""[A-Z0-9_]+"",\s*\d{3},)"
+        + @"|\bnew\(\s*\w+\s*,\s*(?:\d{3}|StatusCodes\.\w+)\s*,\s*(?=""[A-Z0-9_]+"")",
+        RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void The_api_layers_own_refusals_are_plain_turkish()
+    {
+        var offending = new List<string>();
+        var scanned = 0;
+        var api = $"{Path.DirectorySeparatorChar}MarketplaceHub.Api{Path.DirectorySeparatorChar}";
+        // VariantBulkWriteService writes the same per-row refusals for the bulk save (/variants/bulk-writes).
+        foreach (var file in SourceFiles().Where(file => file.Contains(api, StringComparison.Ordinal) || Path.GetFileName(file) == "VariantBulkWriteService.cs"))
+        {
+            var source = File.ReadAllText(file);
+            foreach (Match call in ApiRefusalCall.Matches(source))
+                foreach (var literal in LiteralsOfCall(source, call.Index + call.Length))
+                {
+                    var words = Hole.Replace(literal, " ").Trim();
+                    if (!words.Any(char.IsWhiteSpace)) continue;
+                    scanned++;
+                    if (Jargon.IsMatch(words) || words.Any(char.IsLetter) && !Turkish.IsMatch(words) && !PlainTurkishWord.IsMatch(words))
+                        offending.Add($"{Path.GetFileName(file)}: {literal}");
+                }
+        }
+        Assert.True(scanned >= 150, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(offending.Count == 0, "Rewrite these API refusals in plain Turkish:\n" + string.Join("\n", offending));
+    }
+
     [Fact]
     public void Notes_written_on_jobs_are_plain_turkish()
     {

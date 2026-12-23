@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using MarketplaceHub.Application.Tests.Contracts;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
@@ -222,7 +223,9 @@ public sealed partial class PlatformBranchArchitectureTests(Xunit.Abstractions.I
             .Where(file => file.Hits.Count > 0)
             .ToDictionary(file => file.File, file => file.Hits, StringComparer.Ordinal);
 
-    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), "ArchitectureTests", "PlatformBranchBaseline.txt");
+    private const string BaselineFile = "PlatformBranchBaseline.txt";
+
+    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), "ArchitectureTests", BaselineFile);
 
     private static Dictionary<string, int> ReadBaseline()
     {
@@ -258,7 +261,10 @@ public sealed partial class PlatformBranchArchitectureTests(Xunit.Abstractions.I
     [Fact]
     public void Baseline_is_rewritten_only_when_asked()
     {
-        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_PLATFORM_BRANCH_BASELINE") != "1") return;
+        // The switch names this one file; GoldenUpdatePolicy refuses the rewrite on CI.
+        var update = GoldenUpdatePolicy.Decide(BaselineFile, Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_PLATFORM_BRANCH_BASELINE") == "1" ? BaselineFile : null, null, Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        if (!update.Rewrite) return;
         var current = Measure().ToDictionary(x => x.Key, x => x.Value.Count, StringComparer.Ordinal);
         var path = BaselinePath();
         var baseline = File.Exists(path) ? ReadBaseline() : null;
