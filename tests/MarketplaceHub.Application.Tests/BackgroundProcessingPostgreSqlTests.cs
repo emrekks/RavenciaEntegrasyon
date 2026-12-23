@@ -478,6 +478,38 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
+    // The own-id warning is what the panel knows of an E-Faturam connection: forgotten, "not found" would be proof again.
+    [PostgreSqlTheory]
+    [InlineData(IssueStatus.Open)]
+    [InlineData(IssueStatus.Resolved)]
+    public async Task TheProvidersOwnIdWarningIsNeitherClosedNorDeletedByAge(IssueStatus status)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = NewTenant("bg-own-ids");
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        db.OperationalIssues.Add(new OperationalIssue
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            DedupeKey = InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(Guid.CreateVersion7()),
+            Code = InvoiceProviderIdentityPolicy.UuidMismatchIssueCode,
+            Summary = "x",
+            Status = status,
+            FirstSeenAt = now.AddDays(-400),
+            LastSeenAt = now.AddDays(-400),
+            OccurrenceCount = 1
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var issues = new OperationalIssueRetentionService(db, fixture.TimeProvider);
+        await issues.ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        await issues.DeleteResolvedAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        Assert.Equal(status, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Status);
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task TheSweepRevivesAVerificationBlockedByThePassiveConnectionAndSettlesAClosedReturnDecision()
     {
