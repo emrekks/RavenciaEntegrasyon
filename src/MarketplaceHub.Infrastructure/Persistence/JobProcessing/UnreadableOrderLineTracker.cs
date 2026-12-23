@@ -47,13 +47,15 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
     // each one is counted on the live package it names (or on the order's first), which stops the invoice; an order without a
     // package carries the issue itself. The order is read again until every line is there; a line the panel already holds is
     // not missing. A read older than the order (orderIsFresh false) lowers no count and closes no issue, unless it brought a
-    // line the order did not have: the detail may carry no change time, so the read that fills the line in is often the older one.
+    // line the order did not have or says a line it left out was cancelled: whether the detail carries its own change time is not
+    // known, so the read that settles the line is often the older one, and both facts hold however old the read is (a line is
+    // never taken off an order, a cancellation is final). Without them an older read proves nothing and the count stays.
     public async Task TrackUnreadableOrderLines(Guid tenantId, Guid connectionId, string? platformCode, RemoteOrder remote, Order order, IReadOnlyDictionary<string, OrderLine> lines,
         IReadOnlyDictionary<string, ShipmentPackage> packagesByExternalId, bool orderIsFresh, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (remote.UnreadableLines is null) return;
         var missing = Missing(remote, lines);
-        var mayClear = orderIsFresh || lines.Values.Any(line => db.Entry(line).State == EntityState.Added);
+        var mayClear = orderIsFresh || remote.UnreadableLines.Any(line => line.Cancelled) || lines.Values.Any(line => db.Entry(line).State == EntityState.Added);
         var judgedHere = remote.Packages.Where(package => package.UnreadableLineCount is not null).Select(package => package.ExternalPackageId).ToHashSet(StringComparer.Ordinal);
         var packages = packagesByExternalId.Values
             .Where(package => package.Status != ShipmentPackageStatus.Cancelled && !judgedHere.Contains(package.ExternalPackageId))
@@ -78,9 +80,9 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
         if (missing.Count > 0) run.RereadOrderIds.Add(remote.ExternalOrderId);
     }
 
-    // The lines the read left out as unreadable that the order does not hold.
+    // The lines the read left out as unreadable that the order does not hold, the cancelled ones aside.
     public static List<RemoteUnreadableLine> Missing(RemoteOrder remote, IReadOnlyDictionary<string, OrderLine> lines) =>
-        [.. (remote.UnreadableLines ?? []).Where(line => line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId))];
+        [.. (remote.UnreadableLines ?? []).Where(line => !line.Cancelled && (line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId)))];
 
     private const string MissingLinesIssueCode = "ORDER_PACKAGE_LINES_MISSING";
 }

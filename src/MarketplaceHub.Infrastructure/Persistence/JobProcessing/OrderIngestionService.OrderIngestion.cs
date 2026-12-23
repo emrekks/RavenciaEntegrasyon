@@ -166,7 +166,8 @@ internal sealed partial class OrderIngestionService
         var gross = lines.Sum(line => line.UnitPrice * line.Quantity);
         var discount = Math.Min(gross, discountSources.Sum(remote => remote.DiscountAmount));
         // A read that left out a line none of the copies carries keeps the amount it states: the lines at hand are not all of it.
-        var shortRead = matches.FirstOrDefault(remote => (remote.UnreadableLines ?? []).Any(line => line.ExternalLineId is null || !seenLines.Contains(line.ExternalLineId)));
+        var shortRead = matches.FirstOrDefault(remote => (remote.UnreadableLines ?? []).Any(line =>
+            !line.Cancelled && (line.ExternalLineId is null || !seenLines.Contains(line.ExternalLineId))));
         if (shortRead is not null && shortRead.GrossAmount >= gross)
             return latest with
             {

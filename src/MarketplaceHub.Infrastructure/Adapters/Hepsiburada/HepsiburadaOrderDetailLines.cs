@@ -9,14 +9,14 @@ internal static class HepsiburadaOrderDetailLines
 {
     private static string? Text(JsonElement element, params string[] names) => RemoteFields.TextIgnoringCase(element, names);
 
-    // The detail's line items that could not be read (TryMapLine), a cancelled one aside: it is no longer sold.
+    // The detail's line items that could not be read (TryMapLine); a cancelled one is named as such, it is no longer sold.
     internal static IReadOnlyList<RemoteUnreadableLine> UnreadableLines(IEnumerable<JsonElement> lineItems) =>
         lineItems
-            .Where(item => !HepsiburadaJsonMapper.TryMapLine(item, out _, out _, missingStatus: null)
-                && Text(item, "status", "Status", "lineStatus", "LineStatus")?.Contains("cancel", StringComparison.OrdinalIgnoreCase) != true)
+            .Where(item => !HepsiburadaJsonMapper.TryMapLine(item, out _, out _, missingStatus: null))
             .Select(item => new RemoteUnreadableLine(
                 Text(item, "id", "Id", "lineItemId", "LineItemId", "orderLineId", "OrderLineId")?.Trim(),
-                Text(item, "packageNumber", "PackageNumber")?.Trim()))
+                Text(item, "packageNumber", "PackageNumber")?.Trim(),
+                Text(item, "status", "Status", "lineStatus", "LineStatus")?.Contains("cancel", StringComparison.OrdinalIgnoreCase) == true))
             .ToArray();
 
     // The cargo barcode the order detail's lines of one package carry: a line's "barcode" is its package's cargo barcode

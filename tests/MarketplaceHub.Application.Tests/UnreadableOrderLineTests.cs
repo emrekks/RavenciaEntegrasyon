@@ -50,7 +50,7 @@ public sealed class UnreadableOrderLineTests
     }
 
     // The documented detail lists no packages: the line left out is named on the order itself, with the package it is in. A
-    // cancelled line is no longer sold and is not reported.
+    // cancelled line is no longer sold and is named as such.
     [Fact]
     public void HepsiburadaOrderDetailWithoutPackagesNamesTheLineItLeftOut()
     {
@@ -70,7 +70,7 @@ public sealed class UnreadableOrderLineTests
 
         Assert.Equal("line-1", Assert.Single(order.Lines).ExternalLineId);
         Assert.Empty(order.Packages);
-        Assert.Equal([new RemoteUnreadableLine("line-2", "PKG-3")], order.UnreadableLines);
+        Assert.Equal([new RemoteUnreadableLine("line-2", "PKG-3"), new RemoteUnreadableLine("line-3", null, Cancelled: true)], order.UnreadableLines);
     }
 
     [Fact]

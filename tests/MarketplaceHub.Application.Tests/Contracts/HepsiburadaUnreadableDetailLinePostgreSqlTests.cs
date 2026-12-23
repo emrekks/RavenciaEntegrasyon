@@ -84,6 +84,30 @@ public sealed class HepsiburadaUnreadableDetailLinePostgreSqlTests(PostgreSqlTen
         Assert.Equal(0, await CountAsync());
     }
 
+    // The missing line was cancelled meanwhile and brings no line: a cancellation is final, so the read that says it closes the
+    // count although it is dated before the package's last move. A line still missing beside it stays counted.
+    [PostgreSqlFact]
+    public async Task AnOlderReadThatSaysTheMissingLineWasCancelledClearsItsCount()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        async Task<(int Count, int OpenIssues)> StateAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return (await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.UnreadableLineCount).SingleAsync(),
+                await db.OperationalIssues.CountAsync(x => x.TenantId == run.Tenant.Id && x.Code == UnreadableOrderLines.IssueCode && x.Status != IssueStatus.Resolved));
+        }
+        RemoteOrder Older(params RemoteUnreadableLine[] unreadable) => Remote(["H1"], unreadable) with { LastModifiedAt = Start.AddHours(-5) };
+        await StoreAsync(run, Remote(["H1"], [new("H2", "PKG-A"), new("H3", "PKG-A")], Shipped("PKG-A")));
+        Assert.Equal((2, 1), await StateAsync());
+
+        await StoreAsync(run, Older(new("H2", null, Cancelled: true), new("H3", "PKG-A")));
+        Assert.Equal((1, 1), await StateAsync());
+
+        await StoreAsync(run, Older(new("H2", null, Cancelled: true), new("H3", null, Cancelled: true)));
+        Assert.Equal((0, 0), await StateAsync());
+    }
+
     // The total Hepsiburada states stays while a line is missing: the known lines alone would understate it.
     [PostgreSqlFact]
     public async Task AnOrderWithoutAPackageKeepsItsStatedAmountWhileALineIsMissing()
