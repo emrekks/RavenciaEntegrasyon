@@ -334,7 +334,7 @@ sudo systemctl list-timers 'ravencia-*' --no-pager                         # bac
 sudo bash deploy/backup/wal-archive.sh basebackup                          # WAL arşivi yeni makinede boş başlar: ilk taban yedek (RUNBOOK-GERI-ALMA bölüm 9a)
 ```
 
-Worker sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler: canlıda 2'dir ve emanetten gelen dosyayla
+Worker sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler; satır emanetten gelen dosyayla
 taşınır. Satır yoksa (adım 5b'nin yazdığı dosyada yoktur) tek worker çalışır ve toplam dört konteyner görünür; ikinci worker
 RUNBOOK-GERI-ALMA bölüm 17.
 

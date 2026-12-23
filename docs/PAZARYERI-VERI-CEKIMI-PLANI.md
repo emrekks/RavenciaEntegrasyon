@@ -8,7 +8,8 @@
   seyrekleşir.
 - **Anlık işlemler:** istek içinde doğrudan çalışır; zaman aşımı veya belirsiz sonuçta otomatik olarak kuyruğa düşer.
 - **Trendyol vitrinleri:** vitrinler otomatik tespit edilir; aktif olanlar sık, diğerleri seyrek okunur.
-- **Worker:** canlıda iki worker çalışır (`MARKETPLACEHUB_WORKER_REPLICAS=2`).
+- **Worker:** kopya sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler; satır yoksa 1'dir, en çok 4 olur
+  (`deploy/compose/compose.yaml`; `WorkerReplicas`).
 
 ---
 
