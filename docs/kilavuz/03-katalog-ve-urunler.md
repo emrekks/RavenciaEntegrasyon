@@ -716,7 +716,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
-  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu).
+  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
+  kodları yazıyor ya da bir rengin kodunu siliyorsa aynı dosyada o modelin adı, KDV'si ya da açıklaması değiştirilemez; kodu ya
+  da bu alanları değiştiren satırları reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`).
 - **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
 - Formül gibi başlayan metin (`=`, `+`, `-`, `@` …) Ürün Adı ve Açıklama'da yalnız **değişen** değerde reddedilir; panelin

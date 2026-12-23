@@ -586,6 +586,25 @@ public sealed class ProductTransferImportTests
         Assert.All(names.Rows, row => Assert.Equal("UPDATE", row.Outcome));
     }
 
+    // 21-4: only a model whose colours part is refused. One new code for the model, a model of one card losing its code, and
+    // a card on sale whose code cannot be removed keep taking the other rows' values.
+    [Fact]
+    public void AModelField_IsRefusedOnlyWhenTheFilePartsTheModelsColours()
+    {
+        var siyah = Candidate("MZ700-S", null, null, null) with { ModelCode = "MZ700", VatRate = 10m, ProductDraft = true };
+        var mavi = Candidate("MZ700-M", null, null, null) with { ModelCode = "MZ700", VatRate = 10m, ProductDraft = true };
+        string[] Outcomes(ProductTransferValue siyahCode, ProductTransferValue maviCode, params ProductTransferCandidate[] catalog) =>
+            [.. ProductTransferImportPlanner.Plan("f.xlsx", new[] { new ProductTransferFileRow(2, "MZ700-S", null, Empty, Empty, ModelCode: siyahCode), new ProductTransferFileRow(3, "MZ700-M", null, Empty, Empty, ModelCode: maviCode, Vat: Set(20m)) }
+                .Where(row => catalog.Any(variant => variant.Sku == row.Sku)).ToList(), catalog, [ProductTransferFields.ModelCode, ProductTransferFields.Vat]).Rows.OrderBy(row => row.RowNumber).Select(row => row.Outcome)];
+
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(Text("N1"), Text("N2"), siyah, mavi));
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(ProductTransferValue.Clear, Text("MZ700"), siyah, mavi));
+        Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("n1"), siyah, mavi));
+        Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("MZ700"), siyah, mavi));
+        Assert.Equal(["UPDATE"], Outcomes(Empty, ProductTransferValue.Clear, mavi));
+        Assert.Equal(["ERROR", "UPDATE"], Outcomes(ProductTransferValue.Clear, Empty, siyah with { ProductDraft = false }, mavi with { ProductDraft = false }));
+    }
+
     private static ProductTransferValue Empty => ProductTransferValue.Empty;
     private static ProductTransferValue Set(decimal value) => ProductTransferValue.Set(value);
     private static ProductTransferValue Text(string value) => ProductTransferValue.SetText(value);

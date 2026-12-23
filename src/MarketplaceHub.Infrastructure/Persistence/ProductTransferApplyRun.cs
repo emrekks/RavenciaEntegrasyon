@@ -49,6 +49,8 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     private HashSet<Guid> touchedProducts = null!;
     private HashSet<Guid> contentProducts = null!;
     private HashSet<(Guid ProductId, Guid? VariantId, string Field)> fromModel = null!;
+    // The cards the upload gives another model-code key, with that key (null: the code is removed).
+    private readonly Dictionary<Guid, string?> recodedCards = [];
     private List<StockProjectionChange> projections = null!;
     private List<Guid> stockSetItemIds = null!;
     private List<ChannelOffer> repricedOffers = null!;
@@ -328,10 +330,12 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             foreach (var card in cardRows.GroupBy(row => row.ProductId))
             {
                 var finals = card.Select(row => askedCodes.TryGetValue(row.Id, out var asked) ? asked : row.ModelCode).ToList();
-                if (finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).Count() > 1)
+                var keysAfter = finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+                if (keysAfter.Count > 1)
                     return ServiceResult<ProductTransferApplyResult>.Fail(ProductEditorRules.ModelCodeMixedCode,
                         "Model kodu bir kartın tüm satırlarında birlikte değişir; dosya bir kartın yalnız bazı satırlarına yeni model kodu yazıyor. "
                         + "Hiçbir değişiklik kaydedilmedi; ürünün tüm satırlarına aynı model kodunu yazıp yeniden yükleyin.", 422);
+                if (keysAfter.Count == 0 || card.All(row => ProductFamilyKeyPolicy.ModelCodeKey(row.ModelCode) != keysAfter[0])) recodedCards[card.Key] = keysAfter.FirstOrDefault();
             }
         }
         return null;
@@ -355,6 +359,16 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
                              .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => new { variant.ProductId, variant.OptionSignature }).ToListAsync(cancellationToken))
                              .GroupBy(variant => variant.ProductId))
                     colours[card.Key] = card.Select(variant => ProductFamilyColorOrder.ColorOf(variant.OptionSignature)).FirstOrDefault(colour => !string.IsNullOrWhiteSpace(colour));
+            // 21-4: a model whose colours part in this upload takes no new name, VAT or description with it: the value would be
+            // written to the colours leaving it too (the preview refuses it; checked again here).
+            foreach (var change in modelFieldChanges.Where(change => fieldCards[change.ProductId].Count > 1))
+            {
+                var newCodes = fieldCards[change.ProductId].Where(recodedCards.ContainsKey).Select(id => recodedCards[id]).Distinct(StringComparer.Ordinal).ToList();
+                if (newCodes.Count > 1 || newCodes.Contains(null))
+                    return ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode,
+                        ProductTransferImportPlanner.ModelSplitMessage(byId.Values.FirstOrDefault(variant => variant.ProductId == change.ProductId && !string.IsNullOrWhiteSpace(variant.ModelCode))?.ModelCode
+                            ?? productById[change.ProductId].Title) + " Hiçbir değişiklik kaydedilmedi.", 422);
+            }
             foreach (var change in modelFieldChanges)
                 foreach (var other in modelFieldChanges.Where(other => other.ProductId != change.ProductId && fieldCards[change.ProductId].Contains(other.ProductId)))
                 {
