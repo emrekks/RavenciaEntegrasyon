@@ -292,6 +292,30 @@ public sealed class ReturnListPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
     }
 
+    // L23-4: a store that sells on Shopify alone sees its returns too.
+    [PostgreSqlFact]
+    public async Task The_page_lists_the_returns_of_a_store_with_only_shopify_connected()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            await using (var setup = fixture.CreateContext())
+            {
+                await setup.PlatformConnections.Where(x => x.TenantId == seed.TenantId && x.PlatformCode == "N11").ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, "SHOPIFY"));
+                await setup.PlatformConnections.Where(x => x.TenantId == seed.TenantId && x.PlatformCode == "TRENDYOL").ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "DISABLED"));
+            }
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            var page = await service.ReturnsAsync(seed.TenantId, 20, null, new ReturnListQuery(), false, CancellationToken.None);
+            Assert.Equal([seed.N11ClaimId], page.Items.Select(x => x.Id));
+            Assert.Equal(1, (await service.ReturnSummaryAsync(seed.TenantId, new ReturnListQuery(), CancellationToken.None)).TabCounts["ALL"]);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     private static MarketplaceSalesService NewService(AppDbContext db) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
 
