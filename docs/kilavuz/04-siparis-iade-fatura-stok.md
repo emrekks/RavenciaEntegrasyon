@@ -249,6 +249,10 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Gönderimi engelleyenler**: dış yazma ana anahtarı kapalı (`EXTERNAL_WRITES_DISABLED`); **İade Kararları** izni kapalı;
   Hepsiburada'da iade yazma yeteneği doğrulanmamış; Hepsiburada'nın "MissingInvoice" nedenli talebi; aynı satırlar için
   önceki karar sonuçlanmamış (`RETURN_DECISION_IN_PROGRESS`) (`ReturnDecisionService.Decisions.cs`).
+- **Sonucu doğrulanamayan karar**: pazaryerinin cevabı belirsiz kalır ve doğrulama da kesinleştiremezse Onayla ve Reddet yeniden
+  açılır; iadede "Önceki Karar Doğrulanamadı" uyarısı kararın türünü ve gönderildiği zamanı yazar, Sorunlar'da
+  `EXTERNAL_EFFECT_UNRESOLVED` açılır. Uyarı, aynı ürünlere yeni karar verilince ya da ürün artık karar beklemeyince kalkar
+  (`ReturnDecisionService.Decisions.cs` › `UnresolvedDecisionAsync`).
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
   reddedin"); her talep ayrı istek.

@@ -83,7 +83,8 @@
 +          "StockPendingNextSync": false,
 +          "ExchangeApproved": false,
 +          "ExchangeMarkAvailable": false,
-+          "ExchangeMarkedByOwner": false
++          "ExchangeMarkedByOwner": false,
++          "UnresolvedDecision": null
 +        },
 +        "Error": null,
 +        "Succeeded": true

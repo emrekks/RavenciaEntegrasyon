@@ -55342,6 +55342,16 @@
           "exchangeMarkedByOwner": {
             "type": "boolean",
             "default": false
+          },
+          "unresolvedDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReturnUnresolvedDecisionView"
+              }
+            ]
           }
         }
       },
@@ -56224,6 +56234,22 @@
               "type": "integer",
               "format": "int32"
             }
+          }
+        }
+      },
+      "ReturnUnresolvedDecisionView": {
+        "required": [
+          "action",
+          "sentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

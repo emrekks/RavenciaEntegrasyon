@@ -180,6 +180,51 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // Scan row L47-2: the approval's outcome could never be confirmed and was closed. Onayla and Reddet are open again, and
+    // the return itself says which decision it was and when it went; the read that confirms it, or a new decision, ends that.
+    [PostgreSqlFact]
+    public async Task ADecisionWhoseOutcomeWasNeverConfirmed_IsNamedOnTheReturn()
+    {
+        var seed = await SeedAsync("ps-lost");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-lost-order", seed.ExternalLineIds);
+        async Task<ReturnDetailView> DetailAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return (await Service(db, port).ReturnAsync(seed.TenantId, seed.ClaimId, CancellationToken.None)).Value!;
+        }
+        async Task AddDecisionAsync(string key, string action, string status, string? errorCode, int minutes)
+        {
+            await using var db = fixture.CreateContext();
+            db.ReturnDecisions.Add(new ReturnDecision { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = seed.ClaimId, Action = action, IdempotencyKey = key, Status = status, ErrorCode = errorCode, ActorUserId = seed.UserId, CreatedAt = SentAt.AddMinutes(minutes), ReturnLineIds = [seed.LineIds[0]] });
+            await db.SaveChangesAsync();
+        }
+        try
+        {
+            Assert.Null((await DetailAsync()).UnresolvedDecision);
+            await AddDecisionAsync("ps-lost:1", "APPROVE", "FAILED", "EXTERNAL_EFFECT_UNRESOLVED", 0);
+            // Refused outright: it was never taken, so the earlier one is still the open question.
+            await AddDecisionAsync("ps-lost:2", "REJECT", "FAILED", "REMOTE_VALIDATION", 1);
+            var detail = await DetailAsync();
+            Assert.Equal(new ReturnUnresolvedDecisionView("APPROVE", SentAt), detail.UnresolvedDecision);
+            Assert.False(detail.DecisionPending);
+            Assert.Equal(["APPROVE", "REJECT"], detail.AllowedActions);
+
+            await AddDecisionAsync("ps-lost:3", "REJECT", "SUCCEEDED", null, 2);
+            Assert.Null((await DetailAsync()).UnresolvedDecision);
+
+            await AddDecisionAsync("ps-lost:4", "APPROVE", "FAILED", "EXTERNAL_EFFECT_UNRESOLVED", 3);
+            Assert.NotNull((await DetailAsync()).UnresolvedDecision);
+            // Trendyol took it after all: the line no longer waits.
+            await using (var db = fixture.CreateContext())
+                await db.ReturnLines.Where(x => x.Id == seed.LineIds[0]).ExecuteUpdateAsync(x => x.SetProperty(line => line.RawStatus, "Accepted"));
+            Assert.Null((await DetailAsync()).UnresolvedDecision);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // SIPARIS-STOK-5: while the marketplace takes the approval, a sale changes the same stock row and a claim read saves
     // the claim. The accepted decision is not turned into a server error: it is recorded, and the stock goes back once.
     [PostgreSqlFact]
@@ -262,6 +307,8 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
 
     // A test store meets the write switches like a live one (owner decision, 10 Dec 2026): the server flag on here, the connection switch in its settings.
     private static IConfiguration WritesOnConfiguration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
+
+    private static readonly DateTimeOffset SentAt = new(2026, 12, 20, 9, 0, 0, TimeSpan.Zero);
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid ClaimId, Guid UserId, Guid[] LineIds, string[] ExternalLineIds, Guid[] InventoryItemIds);
 
