@@ -75,6 +75,21 @@ public sealed class JobErrorMessagesTests
         Assert.Equal(MarketplaceHub.Infrastructure.Persistence.InvoiceProviderIdentityConflict.Message, JobErrorMessages.Display(MarketplaceHub.Infrastructure.Persistence.InvoiceProviderIdentityConflict.Code, null));
     }
 
+    // The code has one text whatever the job's state and marketplace: it must hold for a job whose tries are used up, for a
+    // batch the marketplace already took, and for every marketplace's reference list.
+    [Fact]
+    public void A_shared_code_promises_no_retry_and_names_no_marketplace()
+    {
+        foreach (var code in new[] { "TRANSIENT_EXECUTION_FAILURE", "UNHANDLED_EXECUTION_FAILURE" })
+        {
+            Assert.DoesNotContain("denenecek", JobErrorMessages.Messages[code]);
+            Assert.Contains("deneme hakkı bitene kadar", JobErrorMessages.Messages[code]);
+        }
+        Assert.DoesNotContain("gönderilmedi", JobErrorMessages.Messages["PRICE_INVENTORY_STATE_INCOMPLETE"]);
+        Assert.DoesNotContain("denenecek", JobErrorMessages.Messages["PRICE_INVENTORY_STATE_INCOMPLETE"]);
+        Assert.DoesNotContain("Hepsiburada", JobErrorMessages.Messages["REFERENCE_IDENTIFIERS_DUPLICATE"]);
+    }
+
     private static string RepositoryRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
