@@ -430,12 +430,12 @@ internal sealed partial class CatalogImportService
 
     // The VAT a catalog import gives an offer: the model's (the rate every send carries, OfferModelVat), whatever the listing or
     // the row says. For a model that holds none: the marketplace's (Shopify never reports one; a Hepsiburada listing may leave
-    // it out), else the row's as it was, else null: unknown, never 0.
+    // it out; one outside 0-100 is no rate), else the row's as it was, else null: unknown, never 0.
     internal static decimal? CatalogOfferVatRate(decimal? model, decimal? remote, decimal? offer) =>
-        (model ?? remote) is { } rate ? decimal.Round(Math.Max(0m, rate), 4, MidpointRounding.ToEven) : offer;
+        (model ?? (remote is >= 0 and <= 100 ? remote : null)) is { } rate ? decimal.Round(rate, 4, MidpointRounding.ToEven) : offer;
 
     private Task RecordOfferVatUnknownAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        RecordIssue(tenantId, $"offer-vat-unknown:{connectionId:N}", "OFFER_VAT_UNKNOWN",
+        RecordIssue(tenantId, $"offer-vat-unknown:{connectionId:N}", OrphanedOperationalIssues.OfferVatUnknownCode,
             "Pazar yeri ürün çekiminde KDV oranı bildirmedi ve ürünün modelinde de KDV yok; yeni açılan tekliflerin KDV oranı bilinmiyor olarak kaldı. Stok gönderilmeye devam eder; KDV isteyen gönderimler modelin KDV oranı girilene kadar durur. Ürünü açıp KDV Oranı seçip kaydedin.", cancellationToken);
 
     // The VAT an offer of a card takes when the marketplace reports none (review, 17 Nov 2026): the card's as every reader

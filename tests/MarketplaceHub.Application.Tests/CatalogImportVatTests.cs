@@ -20,7 +20,9 @@ public sealed class CatalogImportVatTests
     public void Without_a_model_vat_the_reported_one_is_taken_else_the_offers_stays()
     {
         Assert.Equal(10m, CatalogImportService.CatalogOfferVatRate(model: null, remote: 10m, offer: 20m));
-        Assert.Equal(0m, CatalogImportService.CatalogOfferVatRate(model: null, remote: -1m, offer: 20m));
+        // A rate that cannot be one is unknown, not 0.
+        Assert.Equal(20m, CatalogImportService.CatalogOfferVatRate(model: null, remote: -1m, offer: 20m));
+        Assert.Null(CatalogImportService.CatalogOfferVatRate(model: null, remote: -1m, offer: null));
         Assert.Equal(20m, CatalogImportService.CatalogOfferVatRate(model: null, remote: null, offer: 20m));
     }
 

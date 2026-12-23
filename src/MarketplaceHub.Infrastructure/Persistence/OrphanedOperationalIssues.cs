@@ -76,6 +76,7 @@ public static class OrphanedOperationalIssues
     public const string ImportFailedCode = "PRODUCT_IMPORT_FAILED";
     public const string BarcodeConflictCode = "PRODUCT_BARCODE_CONFLICT";
     public const string ListingObserveCode = "LISTING_VERIFY_OBSERVE";
+    public const string OfferVatUnknownCode = "OFFER_VAT_UNKNOWN";
     public const string PttAvmCodeNotModelCode = "PTTAVM_PRODUCT_CODE_NOT_MODEL";
     public const string PttAvmProfileModelAmbiguousCode = "PTTAVM_LISTING_PROFILE_MODEL_AMBIGUOUS";
 
@@ -149,10 +150,21 @@ public static class OrphanedOperationalIssues
               AND s."ResourceType" = '{{ListingVerificationPolicy.StateCursorResource}}'
               AND COALESCE(CAST(substring(s."OpaqueCursor" from '"completedRuns":([0-9]{1,9})') AS int), 0) > {{ListingVerificationPolicy.ObserveOnlyRuns}})
             """),
+        // offer-vat-unknown:{connection:N} (CatalogImportService): offers opened without a VAT rate because neither the marketplace
+        // nor the model gave one. The sends read the model's (OfferModelVat), so it is over once no such offer's model lacks a rate.
+        new("offer-vat-known", OfferVatUnknownCode, ConditionCleared, "KDV'si bilinmeyen tekliflerin modellerinde artık KDV oranı var.", $"""
+            {KeyStarts("offer-vat-unknown:")} AND {Connection} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o
+              JOIN catalog.product_variants v ON v."TenantId" = o."TenantId" AND v."Id" = o."VariantId"
+              JOIN catalog.products p ON p."TenantId" = v."TenantId" AND p."Id" = v."ProductId"
+              LEFT JOIN catalog.product_models m ON m."TenantId" = p."TenantId" AND m."Id" = p."FamilyId"
+              WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VatRate" IS NULL AND m."VatRate" IS NULL)
+            """),
         // An issue about one connection's listings whose connection is gone (Bağlantıyı Sil keeps the row as DELETED).
         ConnectionGoneRule(MappingUnmatchedCode, Unmatched, "pttavm-product-link:"),
         ConnectionGoneRule(ImportFailedCode, "product-sync-import:"),
         ConnectionGoneRule(BarcodeConflictCode, "product-sync-barcode-conflict:"),
+        ConnectionGoneRule(OfferVatUnknownCode, "offer-vat-unknown:"),
         ConnectionGoneRule(ListingObserveCode, "listing-verify-observe:"),
         .. PriceStockOfferIssueCodes.All.Select(code => ConnectionGoneRule(code, PriceInventoryOfferIssues.KeyPrefix)),
         ConnectionGoneRule(ModelCodeUniquenessPolicy.ChangeConflictCode, "product-sync-model-code-conflict:"),
