@@ -243,7 +243,7 @@ export function previewSummary(preview: Pick<StockResendPreview, 'modelCount' | 
   return `${count(preview.modelCount)} model, ${count(preview.cardCount)} renk kartı, ${count(preview.variantCount)} varyant`
 }
 
-export type StockResendJobCounts = { applied?: number | null; unchanged?: number | null; rejected?: number | null; uncertain?: number | null; pending?: number | null }
+export type StockResendJobCounts = { applied?: number | null; unchanged?: number | null; rejected?: number | null; uncertain?: number | null; pending?: number | null; superseded?: number | null }
 
 export type StockResendJobResult = {
   state: 'running' | 'waiting' | 'done' | 'partial' | 'failed' | 'review'
@@ -256,7 +256,8 @@ export type StockResendJobResult = {
 
 /**
  * One marketplace's job as the window shows it once Gönder was pressed: its state and how many lines the marketplace
- * applied (a value it already held counts as applied), refused, or left unknown (no answer for the line).
+ * applied (a value it already held counts as applied), refused, or left unknown (no answer for the line). A line still
+ * without its answer, or replaced by a newer value before it came, is named beside them, never as applied.
  */
 export function stockResendJobResult(status: string, errorCode: string | null | undefined, errorSummary: string | null | undefined, counts: StockResendJobCounts | null | undefined): StockResendJobResult {
   const applied = (counts?.applied ?? 0) + (counts?.unchanged ?? 0)
@@ -265,7 +266,13 @@ export function stockResendJobResult(status: string, errorCode: string | null | 
   const base = { applied, rejected, unknown }
   const normalized = status.trim().toUpperCase()
   const why = errorSummary?.trim().replace(/\.$/u, '')
-  if (normalized === 'SUCCEEDED') return { ...base, state: rejected || unknown ? 'partial' : 'done', label: rejected || unknown ? 'Kısmen uygulandı' : 'Uygulandı', settled: true }
+  if (normalized === 'SUCCEEDED') {
+    const pending = counts?.pending ?? 0
+    const superseded = counts?.superseded ?? 0
+    const open = [pending ? `${count(pending)} satırın cevabı bekleniyor` : '', superseded ? `${count(superseded)} satırda değer yeniden değişti, yenisi ayrıca gönderilir` : ''].filter(Boolean)
+    if (open.length) return { ...base, state: applied || rejected || unknown ? 'partial' : 'done', label: [applied || rejected || unknown ? 'Kısmen uygulandı' : 'Gönderildi', ...open].join('; '), settled: true }
+    return { ...base, state: rejected || unknown ? 'partial' : 'done', label: rejected || unknown ? 'Kısmen uygulandı' : 'Uygulandı', settled: true }
+  }
   if (normalized === 'MANUAL_REVIEW') return { ...base, state: 'review', label: why ? `İnceleme bekliyor — ${why}` : 'İnceleme bekliyor', settled: true }
   if (normalized === 'BLOCKED' || normalized === 'DEAD') return { ...base, state: 'failed', label: why ? `Gönderilemedi — ${why}` : 'Gönderilemedi', settled: true }
   if (normalized === 'CANCELLED') return { ...base, state: 'failed', label: 'Durduruldu; gönderilmedi', settled: true }
