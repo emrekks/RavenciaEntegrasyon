@@ -108,12 +108,12 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Satış** (ana sayfa) = **Toplam Ciro** (Raporlar) = **Satış Tutarı** (Kâr Hesabı) | İptal edilmemiş siparişlerin satış tutarı; iadeler **düşülmemiş** | tek başına "ciro", "brüt satış", "hakediş" |
 | **Net Ciro** | Toplam Ciro − İade Edilen Tutar | "kâr" |
 | **İade Edilen Tutar** | Sayılan iadelerin müşterinin ödediği tutarı | "masraf", "iade bedeli" |
-| **Maliyeti Olan Ciro** | Maliyeti girili satırların satış tutarı, iadeler düşülmeden | "net ciro" |
+| **Maliyeti Olan Ciro** | Maliyeti girili satırların müşteride kalan adetlerinin satış tutarı; Net Ciro gibi iadeler **düşülmüş** | "net ciro" |
 | **Ürün Maliyeti** | Maliyet × müşteride kalan adet; maliyet KDV dahil varsayılır | "alış fiyatı toplamı" |
 | **Masraflar Sonrası** | Toplam Ciro − iade − komisyon − kargo − kesintiler | "Brüt Kâr", "hakediş" |
 | **Net Kâr** / **Tahmini Net Kâr** / **Tahmini Zarar** | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler | "kesin kâr" |
 | Brüt Kâr | Ekranda karşılığı yok (kart kaldırıldı) | Raporlardan "Brüt Kâr" okumak |
-| **Kâr Marjı** (Raporlar Genel Bakış) = **Net Kâr / Satış Fiyatı Oranı** | Net Kâr ÷ Toplam Ciro | Sipariş Kârlılığı'ndaki **Sipariş Kâr Marjı** ile aynı sanmak |
+| **Kâr Marjı** (Raporlar Genel Bakış) = **Net Kâr / Satış Fiyatı Oranı** | Net Kâr ÷ Net Ciro | Sipariş Kârlılığı'ndaki **Sipariş Kâr Marjı** ile aynı sanmak |
 | **Maliyete Göre Kâr** = **Net Kâr / Ürün Maliyeti Oranı**; tarifede **Kâr Oranı** | Kâr ÷ ürün maliyeti | "marj" |
 | **Toplam Sipariş** (ana sayfa) / **Sipariş** (Raporlar) | Ana sayfa yalnız tutarı > 0 ve ana para birimindeki; Raporlar hepsini sayar | ikisini aynı sanmak |
 | **Ortalama Sepet** | Ciro ÷ tutarı olan sipariş, iadeler dahil | "net sepet" |

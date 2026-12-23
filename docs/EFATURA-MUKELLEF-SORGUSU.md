@@ -32,8 +32,8 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
 - Bir mükellefin birden fazla satırı olabilir: fatura (`INVOICE`) ve irsaliye (`DESPATCH_ADVICE`) etiketleri ayrı
   satırlardır. e-Fatura için yalnız `aliasType = INVOICE` ve `deletedAt` boş satırlar geçerlidir.
 - `postBoxType` ve `gibUserType` değerleri dokümanda enum olarak verilmemiş (serbest metin). GİB listesinde PK
-  (posta kutusu, alıcı) ve GB (gönderici birim) etiketleri vardır; e-Fatura alıcı etiketi PK'dır. Gerçek değerler ilk
-  canlı yanıtta loglanıp doğrulanmalı.
+  (posta kutusu, alıcı) ve GB (gönderici birim) etiketleri vardır; e-Fatura alıcı etiketi PK'dır. Sorgu her yanıtın
+  `postBoxType` değerlerini loglar.
 - Dokümanda istek limiti, önbellek süresi veya "default PK" kuralı yazmıyor. SSS (`/faq`) yalnız IP whitelist ve
   başvuru süreçlerini anlatıyor.
 
@@ -45,29 +45,20 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
   `422 .../gateway/multiple-aliases-exist` döner. Yanlış etiket `404 .../gateway/target-alias-not-found`,
   mükellef olmayan alıcı `404 .../gateway/tax-payer-not-found`, senaryo uyumsuzluğu `409 .../gateway/scenario-not-valid`.
 - Yani sağlayıcı e-Fatura'yı mükellef olmayan alıcıya göndermez; ama e-Arşiv'i mükellef alıcıya kesmeyi engellemez.
-  Bu yüzden ön sorgu bizim tarafta yapılmalı.
+  Bu yüzden ön sorgu bizim taraftadır.
 
 ## Bugünkü davranış (kod)
 
-- `InvoiceAmounts.InvoiceDocumentType` (Domain): Trendyol `commercial` + `eInvoiceAvailable` bayraklarından tür
-  seçer; diğer pazaryerleri yalnız açık bir e-Fatura bayrağı (`isEInvoice`, `isEInvoiceObliged`) varsa `TEMELFATURA`.
-- `InvoiceIssuePolicy.Refusal`: `TEMELFATURA` her zaman durdurulur (`EINVOICE_RECIPIENT_REQUIRES_EFATURA`, otomatik
-  e-Fatura kapalı); Trendyol dışı kurumsal alıcı (VKN, firma unvanı, kurumsal tip) bayraksız ise
-  `EINVOICE_RECIPIENT_REVIEW_REQUIRED` ile incelemeye düşer (önizlemedeki sarı uyarı).
-- `TrendyolEFaturamHttpClient.SubmitAsync` türüne göre `earchive` veya `outgoing-einvoice` ucuna gönderir;
-  e-Fatura yolu kodda var ama canlıda hiç kullanılmadı ve `targetAlias` göndermiyor.
-- Canlı (31 Ekim): yalnız `PRODUCTION` E-Faturam bağlantısı aktif, `STAGE` bağlantısı silinmiş. Canlıdaki 12 faturanın
-  tamamı `EARSIVFATURA`.
-
-## Uygulanan karar (31 Ekim 2026, kullanıcı onayı)
-
-- Otomatik gönderim yok ve açılmayacak: her fatura "Onayla ve Faturayı Kes" ile gider. Tür seçimi otomatiktir.
-- **Kim sorgulanır:** kurumsal alıcı (`InvoiceAmounts.IsCorporateBuyer` veya fatura gövdesinin kurumsal okuması) ya da
-  pazaryerinin e-Fatura diye işaretlediği alıcı; Trendyol dahil her pazaryerinde. Bireysel alıcı sorgulanmaz, e-Arşiv
-  (11111111111) kalır.
-- **Hepsiburada alıcı türü (16 Kasım 2026):** Hepsiburada tür bildirmez ve `11111111111` kimliği tek başına bireysel
-  demek değildir. Yer tutucu + vergi numarası ve dairesi yok → bireysel; geçerli 10 haneli VKN + vergi dairesi → kurumsal
-  (sorgu yapılır, alıcı VKN); başka her bileşim → belirsiz, fatura `EFATURAM_RECIPIENT_KIND_UNKNOWN` ile durur
+- Fatura otomatik kesilmez: her fatura "Onayla ve Faturayı Kes" ile gider. Tür seçimi otomatiktir.
+- **Pazaryerinin beyanı** (`InvoiceAmounts.InvoiceDocumentType`): Trendyol'da `commercial` + `eInvoiceAvailable`
+  birlikte ise `TEMELFATURA`; diğer pazaryerlerinde yalnız açık bir e-Fatura bayrağı (`eInvoiceAvailable`, `isEInvoice`,
+  `isEInvoiceObliged`) varsa `TEMELFATURA`; yoksa `EARSIVFATURA`. Son sözü mükellef sorgusu söyler.
+- **Kim sorgulanır** (`EInvoiceRecipientResolver`): kurumsal alıcı (pazaryerinin bildirdiği alıcı türü; bildirmediyse VKN,
+  unvan ya da kurumsal fatura tipi) ya da pazaryerinin e-Fatura diye işaretlediği alıcı; Trendyol dahil her
+  pazaryerinde. Bireysel alıcı sorgulanmaz, e-Arşiv (11111111111) kalır.
+- **Hepsiburada alıcı türü:** Hepsiburada tür bildirmez ve `11111111111` kimliği tek başına bireysel demek değildir.
+  Yer tutucu + vergi numarası ve dairesi yok → bireysel; geçerli 10 haneli VKN + vergi dairesi → kurumsal (sorgu yapılır,
+  alıcı VKN); başka her bileşim → belirsiz, fatura `EFATURAM_RECIPIENT_KIND_UNKNOWN` ile durur
   (`TrendyolEFaturamCanonicalPayload.HepsiburadaBuyerEvidence`). Her pazaryerinde: siparişte geçerli şirket VKN'si varken
   fatura `11111111111`'e kesilecekse durur (`EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE`, `InvoiceIssuePolicy`).
 - **Sonuç** (`EInvoiceRecipientPolicy.Decide`):
@@ -77,9 +68,11 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
     `EINVOICE_TAXPAYER_CONFLICT` ile durur.
   - Bilinmiyor (her hata, çıplak 404, boş veya başka VKN içeren 200, yalnız irsaliye etiketi):
     `EINVOICE_RECIPIENT_REVIEW_REQUIRED`, fatura kesilmez.
-- **Ne zaman:** önizlemede ve taslakta (24 saatlik bellek önbelleği, yalnız kesin sonuçlar); worker'da E-Faturam isteğinden
-  hemen önce önbelleksiz. Worker'daki sonuç kayıtlı türle uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`. Bu kodlar
-  sağlayıcıya bir şey gitmeden durdurur, önizlemeden yeniden denenebilir; tür değiştiyse gönderilmemiş taslak yeniden kurulur.
+- **Gönderim** (`TrendyolEFaturamHttpClient.SubmitAsync`): `EARSIVFATURA` `documents/earchive` ucuna, `TEMELFATURA`
+  `documents/outgoing-einvoice` ucuna gider; e-Fatura isteği `targetAlias` taşır (boşsa istek kurulmaz,
+  `EFATURAM_TARGET_ALIAS_REQUIRED`).
+- **Ne zaman:** önizlemede ve taslakta (24 saatlik bellek önbelleği, yalnız kesin sonuçlar); worker'da E-Faturam isteğinden hemen önce
+  önbelleksiz. Worker'daki sonuç kayıtlı türle uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`. Bu kodlar sağlayıcıya bir
+  şey gitmeden durdurur, önizlemeden yeniden denenebilir; tür değiştiyse gönderilmemiş taslak güncel türle yeniden kurulur.
 - GB (gönderici) ve silinmiş etiketler atılır. Her sorgu `E-Faturam taxpayer lookup` log satırı bırakır (durum, etiket
-  sayısı, postBoxType). İlk canlı yanıtta `postBoxType` değerleri bu logdan doğrulanmalı.
-- Migration yok.
+  sayısı, `postBoxType`).

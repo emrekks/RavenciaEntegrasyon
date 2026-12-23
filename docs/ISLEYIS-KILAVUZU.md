@@ -23,9 +23,8 @@ belgede tutulmaz, çünkü her yayında değişir: `/prod-logs status` (api, wor
   Bu kuralı `DocReferenceTests` denetler: belgelerdeki her dosya yolu depoda var olmalı, yanındaki sembol o dosyada geçmeli,
   `dosya.uzantı:satır` biçimi yasaktır. Pazaryeri bilgisinin kaynağı `.claude/skills/marketplace-docs/<ad>.md` de başlık
   metniyle atıflanır: `.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging".
-- **(canlı: …)** notları canlı veritabanından ya da sunucudan salt okunur okunmuş bilgidir; tarihi yanındadır. 12 Kasım
-  2026 akşamı bütün bağlantılar elle **Pasif** yapılmış ve 6 bağlantıda **Tam Sıfırlama** çalışmıştı; bu yüzden sipariş,
-  iade, fatura, ürün ve finans tabloları o gün boştu ve birçok kural canlı veriyle değil koddan anlatılır.
+- **(canlı: …)** notları canlı veritabanından ya da sunucudan salt okunur okunmuş bilgidir; tarihi yanındadır ve yalnız
+  o tarihi anlatır. Canlının şimdiki durumu bu belgeden değil, canlının kendisinden okunur.
 - Teknik terimler ilk geçtikleri yerde tek cümleyle açıklanır; hepsi **8. Terimler Sözlüğü**'ndedir.
 - Bir kural ile ekrandaki metin çelişiyorsa doğrusu bölümde yazılır, çelişki ya da bekleyen karar **9. Bilinen Tutarsızlıklar**'da listelenir.
 - Sahibin verdiği ve sistemin uyduğu kararlar **10. Sahip Kuralları**'ndadır.
@@ -140,8 +139,9 @@ Panel pazaryerleri ile satıcı arasında duran tek bir kayıt merkezidir. Veri 
    Entegrasyon Durumu'ndaki istek sayısı). Hangisinin hangisi olduğu 5.2.1'de.
 3. **Panelden pazaryerine (yazma).** Bir düğme (İşleme Al, İadeyi Onayla, Yayınla, Platformlarda Güncelle…) bir
    **yazma işi** açar. İş ancak kapılar açıksa gider: sunucu yazma bayrağı, bağlantının **Dış Yazma Ana Anahtarı**,
-   işin türüne göre akış izni ve bağlantının **Bağlı ve Aktif** olması (2.5). Otomatik fiyat/stok gönderimi sahip
-   kararıyla bütün bağlantılarda açıktır (30 Kas 2026); elle gönderim de çalışır.
+   işin türüne göre akış izni ve bağlantının **Bağlı ve Aktif** olması (2.5). Otomatik fiyat/stok
+   gönderimi ve **Stok ve Fiyatı Gönder** yalnız bağlantının Fiyat ve Stok Gönderimleri izinleri de açıksa çalışır;
+   **Platformlarda Güncelle** bu izinlere bakmaz (4.5).
 4. **Faturalar → E-Faturam.** Panel hiçbir zaman kendiliğinden fatura kesmez. Sahip ya da yönetici önizlemede
    **Onayla ve Faturayı Kes** dediğinde iş E-Faturam'a gider; kesilen faturanın **linki** sonra pazaryerine
    kendiliğinden iletilir ve gerekirse yeniden denenir (4.4).

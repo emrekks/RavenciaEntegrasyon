@@ -465,22 +465,14 @@ Kesintilerdeki KDV genel kurala göre indirilecek KDV'dir: kâr hesabında maliy
 
 ## Panel için notlar
 
-**Uygulandı (24 Ekim 2026):** Raporlar, ekstresi okunmayan platformların kargo, hizmet bedeli, ödeme komisyonu ve stopajını bu belgedeki tarifelerden hesaplıyor (`ReportPlatformCosts.cs`).
-- Kargo, paketin kargo firması ve ürün desisiyle (desi girilmemiş ürün 1 desi sayılır) ya da barem fiyatıyla bulunuyor.
-- Tamamen iade edilen pazaryeri siparişinde dönüş kargosu da satıcıya yazılıyor.
-- Shopify'da sipariş başına 120 TL kargo ve kartlı ödeme varsayılıyor.
-- Net KDV bütün platformların siparişlerinden hesaplanıyor.
-- Tarife değişince tablolar bu dosyada ve kodda birlikte güncellenmeli.
+**Trendyol** (`ReportCosts.cs` › `ReportCargoSample`; `TrendyolPlatformFee.cs` › `TrendyolPlatformFee`):
+- Kargo faturası gelmemiş siparişe mağazanın güncel kargo tarifesi yazılır: kargo faturalarının son 30 gününde (o aralıkta fatura yoksa son 60 gününde) en sık faturalanan gönderi tutarı (Eki 2026: 98,34 TL). Desi tablosu ve barem uygulanmaz.
+- Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte (Azerbaycan dahil) ayrıca %6 uluslararası hizmet bedeli; her siparişte KDV'siz satışın %1'i stopaj (Azerbaycan'da yok).
 
-- **Trendyol:** Raporlar kargosu fatura gelmemiş siparişlere güncel tarifeyi (son 30 günde en sık kesilen gönderi tutarı, şu an 98,34) yazıyor. Desi bazında hesap şöyle kurulabilir:
-  - Kargo faturalarının satırlarında desi ve tutar var.
-  - Her taşıyıcı ve desi için güncel fiyat bu satırlardan çıkarılabilir; tablo elle girilmez.
-  - Ürünün desisi (`ProductVariant.Desi`) ve siparişin kargo firması bilindiğinde sipariş o fiyatla hesaplanır.
-  - Barem: 350 TL altı ve 10 desiye kadar siparişlerde barem fiyatı kullanılmalı. Hangi modelin (Hızlı/Standart) geçerli olduğu satıcının performansına bağlı; ilk barem faturası geldiğinde doğrulanmalı.
-- **Diğer pazaryerleri:** Kargo faturası satırı okunmuyor. Tahmin için bu tablolardan, satıcının seçtiği firma ve ürün desisiyle yararlanılabilir. PTT AVM'de tek taşıyıcı PTT Kargo olduğu için sözleşme tablosu doğrudan kullanılabilir.
-- **Hizmet bedelleri:** Panel Trendyol'da platform bedeli (13,19), uluslararası bedel (%6) ve stopajı (%1) hesaplıyor. Diğer pazaryerlerinde de aynı yöntem uygulanabilir:
-  - Hepsiburada: teslimat başına 10,99 + KDV.
-  - N11: satışın %1 + %0,67'si + KDV.
-  - Pazarama: sipariş başına 6,90 + KDV (8,28 TL). Komisyon finans servisinden okunuyor.
-  - PTT AVM: kaynak doğrulanınca %1,5.
-- **Tarifeler değişiyor:** 2026'da Trendyol'da 3, Hepsiburada'da en az 3 kez değişti. Elle girilen bir tablo eskir. Faturadan öğrenilen fiyat esas alınmalı, bu belge kontrol için kullanılmalı.
+**Hepsiburada, N11, Pazarama, PTT AVM, Shopify** (`ReportPlatformCosts.cs` › `ReportPlatformCosts`): Bu platformlarda kargo, hizmet bedeli, ödeme komisyonu ve stopaj bu belgedeki tarifelerden hesaplanır; satış komisyonu Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişte gerçek tutardır, diğerlerinde tahmindir.
+- Kargo, paketin kargo firması ve desisiyle, barem sınırları içinde barem fiyatıyla bulunur. Shopify'da sipariş başına 120 TL kargo ve kartlı ödeme (iyzico %4,29 + 0,25 TL, Shopify %2) varsayılır; stopaj yoktur.
+- Desi sırasıyla şuradan alınır (`ReportParcelDesi.cs` › `ReportParcelDesi`): pazaryerinin siparişe yazdığı desi (Hepsiburada); yoksa her satır için ürüne girilen desi, Trendyol'un faturaladığı paketlerden öğrenilen ürün ya da kategori desisi, mağaza ortalaması. Hiçbir satır için desi bilinmiyorsa paket 1 desi sayılır.
+- Hizmet bedelleri (KDV dahil): Hepsiburada sipariş başına 10,99 TL + KDV; N11 satışın %1 + %0,67'si + KDV; Pazarama sipariş başına 6,90 TL + KDV (8,28 TL); PTT AVM satışın %1,5'i.
+- Tamamen iade edilen pazaryeri siparişinde dönüş kargosu da satıcıya yazılır.
+
+Net KDV bütün platformların yurt içi satışlarından hesaplanır. Tarife değişince tablolar bu dosyada ve `ReportPlatformCosts.cs` içinde birlikte güncellenir.
