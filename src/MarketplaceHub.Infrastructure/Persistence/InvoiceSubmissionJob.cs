@@ -335,11 +335,11 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
     }
 
     // The same word is needed for this invoice's own earlier send of unknown result: where the provider keeps its own ids, the UUID sent again
-    // need not be recognised as the same invoice. A credit refusal alone keeps its plain resend (an answer came, not a lost one).
+    // need not be recognised as the same invoice. A credit refusal is such a send too (InvoiceBillingRules.MayHaveIssued).
     private async Task CheckOwnEarlierSends(Invoice invoice, CancellationToken cancellationToken)
     {
         var uncertain = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id)
-            .Where(InvoiceBillingRules.MayHaveIssued).AnyAsync(x => x.ErrorCode != InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, cancellationToken);
+            .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
         if (uncertain && await InvoiceReplacedDraftRead.SearchMissingAsync(db, invoice.TenantId, invoice.ProviderConnectionId, [invoice.Id], cancellationToken))
             await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.SearchRequiredCode, InvoiceReplacedDraftRead.SearchRequiredMessage, cancellationToken);
     }

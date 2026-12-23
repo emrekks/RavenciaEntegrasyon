@@ -428,7 +428,7 @@ _Son doğrulama: 9 Aralık 2026._
   değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;
   uyarıdan önce verilmiş düz beyan yetmez; onayda ve gönderimden hemen önce yeniden istenir (`InvoiceReplacedDraftRead.cs` ›
   `SearchMissingAsync`; gönderimde `INVOICE_SEARCH_REQUIRED_BEFORE_SEND`). Sonucu belirsiz kalmış faturanın içeriği değişmeden yeniden
-  gönderiminde de aynıdır; yalnız kontör reddinden sonra yeniden gönderim beyan istemez. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
+  gönderiminde ve kontör reddinden sonraki düz **Tekrar Dene**'de de aynıdır. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
   Okuma eski faturayı bulursa yine durur.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı

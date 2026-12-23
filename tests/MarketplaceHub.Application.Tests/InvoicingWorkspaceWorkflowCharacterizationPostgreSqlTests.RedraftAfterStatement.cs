@@ -244,14 +244,17 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     // The same word is needed where nothing changed and the same record is sent again under its own UUID.
-    [PostgreSqlFact]
-    public async Task Resend_AWarningLearnedAfterTheStatement_StopsTheSameInvoiceToo()
+    // A credit refusal asks for it too: its plain Tekrar Dene needs no statement anywhere else, but here it could issue a second invoice.
+    [PostgreSqlTheory]
+    [InlineData("unknown")]
+    [InlineData("credit")]
+    public async Task Resend_AWarningLearnedAfterTheStatement_StopsTheSameInvoiceToo(string result)
     {
-        var world = NewWorld("resend-late-warning");
+        var world = NewWorld($"resend-late-warning-{result}");
         await WithWorldAsync(world, async () =>
         {
-            var invoiceId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "nothing");
-            await StateNoRemoteInvoiceAsync(world);
+            var invoiceId = await UncertainInvoiceOfAChangedOrderAsync(world, result, "nothing");
+            if (result == "unknown") await StateNoRemoteInvoiceAsync(world);
             await ProviderTurnsOutToKeepItsOwnIdsAsync(world);
             Assert.Equal(("QUEUED", (Guid?)invoiceId), await RetriedAsync("second"));
             var held = OldInvoiceIs(NotAtProvider);
