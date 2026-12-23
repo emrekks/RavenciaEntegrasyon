@@ -343,7 +343,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   çıktı için `sql -x`, yani `run.sh -x`), sonunda `;` olmayan son ifade dahil SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW ile
   başlamayan ifade (COMMIT, ROLLBACK, SET, RESET, BEGIN ...), bunlardan başkasını açıklayan EXPLAIN, ifade içinde
   INSERT/UPDATE/DELETE/MERGE/INTO/CREATE/FOR SHARE sözcüğü, yan etkili ya da bekleten fonksiyonlar (`pg_` ile başlayanlardan
-  yalnız betikteki `pg_read_functions` listesi geçer; `pg_sleep`, danışma kilitleri ve listede olmayan her `pg_` adı reddedilir),
+  yalnız betikteki `pg_read_functions` listesi geçer; `pg_sleep`, danışma kilitleri ve listede olmayan her `pg_` adı reddedilir; noktadan
+  sonraki ad da çağrı sayılır, çünkü PostgreSQL `(50::float8).pg_sleep` yazımını `pg_sleep(50)` olarak çalıştırır, yalnız `pg_catalog` tablo ve görünümleri hariç),
   uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. Süzgeç sınır
   değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
   **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`

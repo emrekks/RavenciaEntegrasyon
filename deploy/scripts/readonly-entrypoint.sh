@@ -140,6 +140,12 @@ called_names() {
   { grep -oE '[A-Za-z0-9_]+"?[[:space:]]*\(' || (( $? == 1 )); } \
     | sed -E 's/[[:space:]]*\($//; s/^_(.*)_"$/\1/' | tr '[:upper:]' '[:lower:]' | sort -u
 }
+# The names after a "." in the skeleton on stdin, written the same way. PostgreSQL reads (value).name, and alias.name of a
+# whole row, as the call name(value) when there is no such column, so each of them may be a call: SELECT (50::float8).pg_sleep.
+dotted_names() {
+  { grep -oE '\.[[:space:]]*"?[A-Za-z0-9_]+"?' || (( $? == 1 )); } \
+    | sed -E 's/^\.[[:space:]]*//; s/^"_(.*)_"$/\1/' | tr '[:upper:]' '[:lower:]' | sort -u
+}
 # PostgreSQL's pg_ functions that only read, one extended regex. A pg_ function outside this list is refused: that is where
 # the ones live that wait (pg_sleep, pg_advisory_lock), signal, write or read server files.
 pg_read_functions='pg_(get|stat_get|partition|control|timezone|current_wal|last|snapshot|available)_[a-z0-9_]+'
@@ -155,7 +161,21 @@ pg_read_functions+='|pg_(input_is_valid|input_error_info|show_all_settings|setti
 # The other functions with side effects (sequences, settings, large objects, index maintenance, other databases) and the
 # ones that run SQL given as text, which these checks would not see.
 effect_functions='set_config|setval|nextval|lo_[a-z0-9_]+|loread|lowrite|dblink[a-z0-9_]*|binary_upgrade_[a-z_]+|brin_[a-z_]+|gin_[a-z_]+|txid_current'
-effect_functions+='|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|ts_rewrite'
+effect_functions+='|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|ts_rewrite|xpath_table|crosstab[a-z0-9_]*|connectby'
+# The catalog's own tables and views (PostgreSQL 18), which may follow a "." without being a call; no function that waits or
+# writes has one of these names.
+pg_relations='pg_(aggregate|aios|am|amop|amproc|attrdef|attribute|auth_members|authid|available_extensions|available_extension_versions'
+pg_relations+='|backend_memory_contexts|cast|class|collation|config|constraint|conversion|cursors|database|db_role_setting|default_acl|depend'
+pg_relations+='|description|enum|event_trigger|extension|file_settings|foreign_(data_wrapper|server|table)|group|hba_file_rules|ident_file_mappings'
+pg_relations+='|index|indexes|inherits|init_privs|language|largeobject|largeobject_metadata|locks|matviews|namespace|opclass|operator|opfamily'
+pg_relations+='|parameter_acl|partitioned_table|policies|policy|prepared_statements|prepared_xacts|proc|publication|publication_(namespace|rel|tables)'
+pg_relations+='|range|replication_origin|replication_origin_status|replication_slots|rewrite|roles|rules|seclabel|seclabels|sequence|sequences|settings'
+pg_relations+='|shadow|shdepend|shdescription|shmem_allocations|shmem_allocations_numa|shseclabel|stat_(activity|archiver|bgwriter|checkpointer|database'
+pg_relations+='|database_conflicts|gssapi|io|recovery_prefetch|replication|replication_slots|slru|ssl|subscription|subscription_stats|wal|wal_receiver)'
+pg_relations+='|stat_progress_(analyze|basebackup|cluster|copy|create_index|vacuum)|stat_(xact_)?(all|sys|user)_(tables|indexes|functions)'
+pg_relations+='|statio_(all|sys|user)_(tables|indexes|sequences)|statistic|statistic_ext|statistic_ext_data|stats|stats_ext|stats_ext_exprs'
+pg_relations+='|subscription|subscription_rel|tables|tablespace|timezone_abbrevs|timezone_names|transform|trigger|ts_(config|config_map|dict|parser|template)'
+pg_relations+='|type|user|user_mapping|user_mappings|username|views|wait_events)'
 # What an EXPLAIN statement of the skeleton explains, without the EXPLAIN, its options and opening parentheses.
 explained() {
   local rest="${1:7}"
@@ -187,18 +207,23 @@ case "$verb" in
     #  - EXPLAIN explains one of these reads (EXPLAIN ANALYZE runs what it explains: EXECUTE, REFRESH ...);
     #  - no writing or locking word inside a statement (WITH ... AS (INSERT ...), SELECT ... INTO, EXPLAIN ANALYZE DELETE, FOR SHARE);
     #  - no function with side effects or that waits: of the pg_ functions only pg_read_functions, none of effect_functions,
-    #    and no function of the application's own schemas (integration.take_rate_token writes).
+    #    and no function of the application's own schemas (integration.take_rate_token writes). A name after a "." counts as
+    #    a call too, unless it is a table or view of the catalog.
     [[ "$sql" != *\\* ]] || fail "backslashes are not allowed (no psql commands: use sql -x for expanded rows and SELECT 'label' for a label; write [0-9] for a digit)"
     [[ "$sql" != *\`* ]] || fail "backquotes are not allowed"
     skeleton="$(sql_skeleton <<<"$sql")" || fail "${skeleton##*$'\n'}"
     # The skeleton goes to grep as a here-string, never through a pipe: a writer killed by grep leaving at its first match
     # would, under pipefail, read as "no match" and skip this check for a request larger than the pipe.
     calls="$(called_names <<<"$skeleton")" || fail "the functions of the request could not be read"
+    dotted="$(dotted_names <<<"$skeleton")" || fail "the functions of the request could not be read"
     while IFS= read -r name; do
-      if [[ "$name" =~ ^($effect_functions)$ || ( "$name" == pg_* && ! "$name" =~ ^($pg_read_functions)$ ) ]]; then
-        fail "server functions with side effects are not allowed, nor ones that wait (got: $name)"
-      fi
+      [[ "$name" =~ ^($effect_functions)$ || ( "$name" == pg_* && ! "$name" =~ ^($pg_read_functions)$ ) ]] || continue
+      fail "server functions with side effects are not allowed, nor ones that wait (got: $name)"
     done <<<"$calls"
+    while IFS= read -r name; do
+      [[ "$name" =~ ^($effect_functions)$ || ( "$name" == pg_* && ! "$name" =~ ^($pg_read_functions|$pg_relations)$ ) ]] || continue
+      fail "server functions with side effects are not allowed, nor ones that wait (got: .$name, which calls $name)"
+    done <<<"$dotted"
     schemas="$({ grep -oE '[A-Za-z0-9_]+"?[[:space:]]*\.[[:space:]]*"?[A-Za-z0-9_]+"?[[:space:]]*\(' <<<"$skeleton" || (( $? == 1 )); } \
       | sed -E 's/"?[[:space:]]*\..*//' | tr '[:upper:]' '[:lower:]' | sort -u)" || fail "the functions of the request could not be read"
     while IFS= read -r name; do

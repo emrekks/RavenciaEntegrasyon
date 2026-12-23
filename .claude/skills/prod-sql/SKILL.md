@@ -32,7 +32,8 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" -x -c 'SELECT * FROM s
     column or alias of that name);
   - functions with side effects or that wait (`set_config`, `nextval`, `pg_sleep`, advisory locks): of the `pg_` functions only
     the reading ones listed in `pg_read_functions` pass (`pg_size_pretty`, `pg_get_*`, `pg_stat_get_*` ...); a reading one
-    missing there is added to that list. Functions of the application's schemas (`integration.take_rate_token`) are refused;
+    missing there is added to that list. A name after a dot counts as a call, as in PostgreSQL (`(50::float8).pg_sleep`,
+    `t.pg_sleep`), unless it is a catalog table or view (`pg_catalog.pg_class`). Functions of the application's schemas (`integration.take_rate_token`) are refused;
   - `/* */` comments (`--` is fine), `$` outside quotes (no dollar quoting), `U&` strings, an unclosed quote;
   - a request over 100 KiB.
 - Statements time out after 60 seconds.

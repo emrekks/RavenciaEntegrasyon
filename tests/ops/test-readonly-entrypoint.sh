@@ -282,6 +282,40 @@ for name in pg_sleep pg_sleep_for pg_sleep_until pg_advisory_lock pg_advisory_lo
     refused "side effects" "${call//$'\n'/ }" <<<"SELECT $call"
   done
 done
+# PostgreSQL reads (value).name, and alias.name of a whole row, as the call name(value).
+while IFS= read -r statement; do
+  refused "side effects" "$statement" <<<"$statement"
+done <<'SQL'
+SELECT (50::float8).pg_sleep
+SELECT ('50 s'::interval).pg_sleep_for
+SELECT (1::bigint).pg_advisory_lock
+SELECT (1::bigint)."pg_advisory_xact_lock";
+SELECT (123).pg_terminate_backend
+SELECT ('/etc/passwd'::text).pg_read_file
+SELECT ('s'::regclass).nextval
+SELECT ('SELECT to_tsvector(set_config(''statement_timeout'',''0'',false))'::text).ts_stat
+SELECT (t).x.pg_sleep FROM (VALUES (50::float8)) t(x)
+SELECT (ARRAY[50::float8])[1].pg_sleep
+SELECT (t).pg_catalog.pg_sleep FROM (VALUES (50::float8)) t(pg_catalog)
+SELECT t.pg_sleep FROM unnest(ARRAY[50::float8]) t
+SELECT "t" . "pg_sleep" FROM unnest(ARRAY[50::float8]) t
+SELECT pg_catalog.pg_sleep FROM unnest(ARRAY[50::float8]) pg_catalog
+SELECT (t).PG_Sleep FROM unnest(ARRAY[50::float8]) t
+SELECT xpath_table('a', 'b', 'c', 'd', 'e')
+SELECT crosstab('SELECT 1')
+SQL
+refused "side effects" "a comment and line ends around the dot" <<<$'SELECT (5) -- a (b)\n .  -- c\n\t pg_sleep'
+refused "side effects" "a quoted name after a comment" <<<$'SELECT (5). -- c\n"pg_sleep"'
+while IFS= read -r statement; do
+  accepted "$statement" <<<"$statement"
+done <<'SQL'
+SELECT (t)."A" FROM t
+SELECT (t).b, (t).b.c, t."Lane", 1.5, .5 FROM t
+SELECT x[1], (x[1]).a FROM t
+SELECT count(*), max(a.pg_username) FROM pg_catalog.pg_stat_activity, "pg_catalog"."pg_stat_user_tables", pg_catalog.pg_class
+SELECT 1 FROM t WHERE (t).pid IN (1)
+SELECT (c.oid::regclass).pg_total_relation_size FROM pg_catalog.pg_class c
+SQL
 refused "side effects" "a sleep in FROM" <<<"SELECT * FROM pg_sleep(50) AS s"
 for call in "integration.take_rate_token('k', 1, 1)" "\"integration\".\"take_rate_token\" ('k', 1, 1)" "marketplacehub.integration.take_rate_token('k', 1, 1)"; do
   refused "schema" "$call" <<<"SELECT $call;"
