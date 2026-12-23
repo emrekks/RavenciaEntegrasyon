@@ -31,7 +31,7 @@ cat ~/deploy-logs/.last-success               # son doğrulanmış deploy
 ls -t ~/deploy-logs/deploy-*.log | head -3    # son deploy logları
 sudo docker image ls 'marketplacehub-*'       # mevcut ve N-1 manual-* imajları
 journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min
-journalctl CONTAINER_NAME=marketplacehub-worker-1 --since -30min
+journalctl CONTAINER_NAME=marketplacehub-worker-1 CONTAINER_NAME=marketplacehub-worker-2 --since -30min
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/queues
 ```
@@ -383,8 +383,8 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    - Canlı sürüm, izole tatbikatta iki rolü `NOLOGIN` önceden yaratan `restore-drill.sh`'ı taşıyor (repo'da var;
      sunucudaki kök kopyada kontrol: `grep -c marketplacehub_app /usr/local/lib/ravencia/deploy/backup/restore-drill.sh`
      → 1'den büyük). Değilse önce bir deploy.
-   - Disk ve sağlık: `df -h /` (%80'in altı), `sudo docker ps` (dört konteyner `healthy`), `sudo systemctl --failed`
-     (ravencia-* yok).
+   - Disk ve sağlık: `df -h /` (%80'in altı), `sudo docker ps` (beş konteyner `healthy`: api, worker-1, worker-2, caddy,
+     postgres), `sudo systemctl --failed` (ravencia-* yok).
 1. Durumu gör (salt okur): `bash deploy/scripts/install-app-db-roles.sh --check`; çalışacak SQL:
    `bash deploy/scripts/install-app-db-roles.sh --print-sql`. Beklenen: `marketplacehub` `rolsuper = t`, nesnelerin
    sahibi `marketplacehub`, oturumlar `marketplacehub` (ve `ravencia_ro`).
@@ -418,7 +418,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    yeni bağlantıyı okutur (birkaç saniye API cevap vermez). `gh workflow run deploy.yml` tek başına yetmez: canlıdaki
    sürüm için deploy "already live" deyip çıkar, `redeploy=true` ile de Compose yapılandırması değişmediğinden
    konteynerler yeniden yaratılmayabilir. Sonra API ve Worker'ın yeni bağlantıyla açıldığını görün: `sudo docker ps`
-   (ikisi `healthy`), `curl -fsS https://panel.ravencia.com/health/live`, açılış logunda
+   (api ve iki worker `healthy`), `curl -fsS https://panel.ravencia.com/health/live`, açılış logunda
    `Database role check: connected as marketplacehub_app` (`/prod-logs logs api --since 10m --grep "Database role check"`,
    aynısı `worker` için); `SUPERUSER` uyarısı görünmemeli.
 6. Doğrula (salt okur). Sunucuda: `bash deploy/scripts/install-app-db-roles.sh --check` → `marketplacehub_app` ve

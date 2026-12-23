@@ -322,7 +322,7 @@ RAVENCIA_MIGRATION_REHEARSAL=never DEPLOY_REVISION="$(git rev-parse HEAD)" \
 ## 10. Doğrulama (yazmalar hâlâ kapalı)
 
 ```bash
-sudo docker ps --format '{{.Names}} {{.Status}}'                           # dört konteyner healthy
+sudo docker ps --format '{{.Names}} {{.Status}}'                           # beş konteyner healthy: api, worker-1, worker-2, caddy, postgres (aşağıdaki not)
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
 curl -fsS https://panel.ravencia.com/health/live                           # DNS yayıldıktan sonra, dışarıdan
 sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv FeatureFlags__ExternalWrites   # false
@@ -333,6 +333,10 @@ sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplace
 sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance, wal-basebackup, wal-ship, wal-delta
 sudo bash deploy/backup/wal-archive.sh basebackup                          # WAL arşivi yeni makinede boş başlar: ilk taban yedek (RUNBOOK-GERI-ALMA bölüm 9a)
 ```
+
+Worker sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler: canlıda 2'dir ve emanetten gelen dosyayla
+taşınır. Satır yoksa (adım 5b'nin yazdığı dosyada yoktur) tek worker çalışır ve toplam dört konteyner görünür; ikinci worker
+RUNBOOK-GERI-ALMA bölüm 17.
 
 Panelde oturum açın (emanet yoksa kurtarma kodları geçersizdir; sahip hesabıyla `identity reset-mfa`, RUNBOOK-OLAY 2.2).
 Entegrasyonlar'da bağlantıların durumuna bakın; emanet yoksa kimlik bilgileri okunamaz, her bağlantıya yeniden girilir.
