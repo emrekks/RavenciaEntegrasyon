@@ -152,7 +152,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                 return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "BLOCKED", "NONE", preview.BlockedReason ?? "Bu paket için fatura işlemi uygun değil.");
             }
 
-            return await new InvoiceWorkspaceConfirmedIssue(db, timeProvider, partyProtector, jobCommands, drafts)
+            return await new InvoiceWorkspaceConfirmedIssue(db, timeProvider, partyProtector, jobCommands, drafts, invoiceProvider)
                 .IssueAsync(tenantId, confirmation, preview, transaction, idempotencyKey, correlationId, bulk, cancellationToken);
         }
         catch (DbUpdateException)

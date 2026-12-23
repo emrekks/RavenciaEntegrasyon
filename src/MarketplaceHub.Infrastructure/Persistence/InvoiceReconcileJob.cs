@@ -34,6 +34,8 @@ internal sealed class InvoiceReconcileJob(AppDbContext db, IInvoiceProviderPort 
         if (invoice is not null && invoice.ProviderConnectionId == connectionId && string.IsNullOrWhiteSpace(invoice.ExternalReference)
             && invoice.Status == InvoiceStatus.UnknownResult)
             return await SettleUncertainSubmission(tenantId, connectionId, invoice, payloadJson, correlationId, cancellationToken);
+        if (invoice is { SequencePurpose: "REPLACED", Status: InvoiceStatus.CancelledLocal, LastErrorCode: InvoiceReplacedDraftRead.RedraftedCode } && invoice.ProviderConnectionId == connectionId)
+            return await ReadReplacedDraft(tenantId, connectionId, invoice, correlationId, cancellationToken);
         if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
             return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.");
         await InvoiceRunFences.CloseSupersededStartedAttemptsAsync(db, timeProvider, tenantId, invoice, cancellationToken);
@@ -146,6 +148,18 @@ internal sealed class InvoiceReconcileJob(AppDbContext db, IInvoiceProviderPort 
         // Cancelled or refused at the provider: its delivery jobs stopped for review close at once.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, invoice.UpdatedAt, correlationId, cancellationToken);
         return true;
+    }
+
+    // The daily watch of a draft set aside on the owner's "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead). Not there: nothing
+    // changes. There after all: the old record goes to the owner's review; the order's new invoice is never written from here.
+    private async Task<bool> ReadReplacedDraft(Guid tenantId, Guid connectionId, Invoice invoice, string correlationId, CancellationToken cancellationToken)
+    {
+        var answer = await InvoiceReplacedDraftRead.ReadAsync(db, provider, Context(tenantId, connectionId, correlationId, $"replaced-draft-read:{invoice.Id:N}"), invoice, cancellationToken);
+        if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere) return true;
+        if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread) throw JobProcessingException.FromAdapter(answer.Error!);
+        await InvoiceReplacedDraftRead.RecordFoundAsync(db, invoice, answer, timeProvider.GetUtcNow(), cancellationToken);
+        throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceReplacedDraftRead.FoundCode,
+            "Kapatılan eski fatura E-Faturam'da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir. Eski fatura incelemenize alındı."));
     }
 
     // Whether the read just filled the invoice number or ETTN the invoice lacked.

@@ -902,7 +902,7 @@
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-031900000007",
 =4
-~        "Text": "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın.",
+~        "Text": "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. E-Faturam portalında arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçip yeni bilgilerle onaylayın.",
 =11
 ~        "IdempotencyKey": "invoice-workspace-order:6f1e0000000070008000031900000006",
 ~        "OrderId": "6f1e0000-0000-7000-8000-031900000006",

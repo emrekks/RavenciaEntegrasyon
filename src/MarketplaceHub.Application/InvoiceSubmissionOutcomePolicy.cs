@@ -179,6 +179,14 @@ public static class InvoiceProviderRejectionPolicy
         "E-Faturam bu faturayı artık geçerli gösteriyor; yeni fatura kesimi açılmadı. Faturanın durumu E-Faturam'dan yeniden okunuyor ve fatura kabul edilmiş olarak devam edecek.";
 }
 
+/// <summary>The codes around a draft set aside on the owner's "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead).</summary>
+public static class InvoiceReplacedDraftPolicy
+{
+    public const string FoundCode = "INVOICE_REPLACED_DRAFT_AT_PROVIDER";
+    public const string UnreadCode = "INVOICE_REPLACED_DRAFT_UNREAD";
+    public const string WatchUnreadableCode = "INVOICE_REPLACED_DRAFT_WATCH_UNREADABLE";
+}
+
 /// <summary>
 /// Audit 6 Dec 2026, B14A-06 (independent review): the issue date of a resend under a UUID an earlier attempt may have
 /// used to create the invoice (InvoiceBillingRules.MayHaveIssued). The status reads carry no issue date, so the panel

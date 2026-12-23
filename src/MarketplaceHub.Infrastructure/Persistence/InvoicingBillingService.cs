@@ -80,8 +80,8 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
     public Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken) =>
         _ownerStatements.ReplaceCancelledInvoiceAsync(tenantId, orderId, correlationId, cancellationToken);
 
-    public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false) =>
-        _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber);
+    public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null) =>
+        _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber, actorUserId);
 
     public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);

@@ -65,7 +65,11 @@ export function invoiceFailureReason(code: string | null) {
     ORDER_LINE_VAT_RATE_UNKNOWN: 'KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.',
     ORDER_LINE_UNREADABLE: 'Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.',
-    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Fatura alıcısının bilgileri onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor.',
+    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Faturanın alıcısı ya da tutarı onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı kendiliğinden yeni bilgilerle kesmez.',
+    // InvoiceReplacedDraftRead (owner, 23 Dec 2026): the draft set aside on his "Sağlayıcıda Fatura Yok" is read at E-Faturam.
+    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam’da bu siparişin kapatılan eski faturası da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir.',
+    INVOICE_REPLACED_DRAFT_UNREAD: 'Bu siparişin kapatılan eski faturasının E-Faturam’da olup olmadığı okunamadı; yeni fatura gönderilmedi.',
+    INVOICE_REPLACED_DRAFT_WATCH_UNREADABLE: 'Yerine yenisi hazırlanan eski faturanın E-Faturam’daki günlük kontrolü üç gündür yapılamadı; eski fatura sonradan görünürse panel bunu göremeyebilir. E-Faturam portalında kontrol edin.',
     // InvoiceNoInvoiceDuePolicy (owner, 1 Dec 2026): every unit returned or cancelled before an invoice was issued.
     INVOICE_ORDER_FULLY_RETURNED: 'Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.',
     INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.',
@@ -134,7 +138,9 @@ export function invoiceFailureGuidance(code: string | null) {
     ORDER_LINE_VAT_RATE_UNKNOWN: 'Ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.',
     ORDER_LINE_UNREADABLE: 'Sipariş pazaryerinden yeniden okunuyor; satır gelince önizlemeyi yeniden açın. Gelmezse faturayı E-Faturam portalında düzenleyip siparişe manuel belge olarak ekleyin.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Güncel önizlemeyi açın, değişikliği kontrol edin ve faturayı yeniden onaylayın.',
-    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Faturanın E-Faturam portalındaki durumunu kontrol edin; yeniden onaylamak bu faturayı kesmez.',
+    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'E-Faturam portalında bu faturayı arayın; yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin, fatura yeni bilgilerle onayınıza gelir.',
+    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında iki faturayı karşılaştırın; fazla olanı portalda iptal edin. Yeni fatura gönderilmediyse eskisini iptal ettikten sonra Tekrar Dene’yi seçin.',
+    INVOICE_REPLACED_DRAFT_UNREAD: 'Birkaç dakika sonra Tekrar Dene’yi seçin.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada satıcı panelinde siparişin faturasını kontrol edin; fatura yoksa Tekrar Gönder ile yeniden gönderin.',
     INVOICE_RETURN_DOCUMENT_REQUIRED: 'Fatura iptal edilmez ve pazaryerine iletilir; iade edilen ürünler için iade belgesini (gider pusulası veya iade faturası) düzenleyin.',
     INVOICE_EXPORT_FLOW_REQUIRED: 'İhracat faturasını E-Faturam portalında düzenleyip belgeyi siparişe manuel olarak ekleyin.',

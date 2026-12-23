@@ -390,11 +390,18 @@ _Son doğrulama: 9 Aralık 2026._
   ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez. Denetim her kesim yolunda aynıdır: ilk kesim, otomatik
   yeniden deneme, fatura detayındaki **E-Faturam'a Gönder** ve İşlem Takibi'ndeki yeniden deneme.
 - **Alıcısı ya da tutarı değişmiş, henüz kesilmemiş fatura** yeniden onaylanınca güncel siparişten baştan kurulur. Önceki gönderimin sonucu
-  kesin değilse (belirsiz sonuç, "Sağlayıcıda Fatura Yok" beyanı, kontör yetersizliği) baştan kurulmaz ve eski hâliyle de gönderilmez;
-  onay "Önceki gönderimin sonucu kesin olmadığı için…" diyerek durur (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`).
-  Bu durumda alıcısı değişen faturanın son kontroldeki yazısı da yeniden onay istemez, faturanın İncelenecekler'de beklediğini söyler
-  (`InvoicePreIssueCheck.cs` › `CheckReceiverAsync`). Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
+  kesin değilse (belirsiz sonuç, kontör yetersizliği) kendiliğinden baştan kurulmaz ve eski hâliyle de gönderilmez; onay da son kontrol de
+  durur ve yolu söyler (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`; `InvoicePreIssueCheck.cs` ›
+  `DifferenceAsync`). Yol iki onaydır: önce satırdaki **Sağlayıcıda Fatura Yok, Yeniden Gönder** ("E-Faturam'da baktım, bu fatura
+  kesilmemiş"), sonra **Tekrar Dene** ile güncel önizlemenin onayı. İkinci onayda eski taslak kapanır, fatura yeni bilgilerle yeni bir
+  kimlikle hazırlanır. Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
   (`InvoiceProblemNotices.cs` › `ProvenNotIssued`).
+- **Kapatılan eski taslak gözetim altındadır** (`InvoiceReplacedDraftRead.cs` › `InvoiceReplacedDraftRead`): panel onu E-Faturam'da taslağı
+  kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
+  bulunursa yeni fatura hazırlanmaz, eski kayıt kesilmiş fatura olarak sürer. Göndermeden önce bulunursa yeni fatura gönderilmez, ikisi de
+  incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`); eskisi portalda iptal edilince **Tekrar Dene** yenisini gönderir. Sonradan
+  bulunursa yalnız eski kayıt incelemeye alınır ve zil çalar; yeni faturanın kaydına yazılmaz. Okunamazsa yeni fatura gönderilmez
+  (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste yapılamazsa sahip bir kez uyarılır.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
 yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).
@@ -458,7 +465,7 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **Pazaryerinde Gördüm, Tamamla** | Faturayı tamamlandı işaretler; bir daha gönderilmez. |
 | **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
-| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | Faturayı yeniden gönderilebilir yapar. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
 
 **"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
 

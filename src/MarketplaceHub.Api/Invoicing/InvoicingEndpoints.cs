@@ -119,7 +119,7 @@ public static partial class InvoicingEndpoints
                 }
                 catch (System.Text.Json.JsonException) { return Results.BadRequest(); }
             }
-            var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, searchedByOrderNumber);
+            var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, searchedByOrderNumber, tenant.UserId);
             return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-marketplace-delivered", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>

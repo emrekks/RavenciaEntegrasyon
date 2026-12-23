@@ -121,6 +121,9 @@ internal static class InvoiceDeliveryPolicies
                 or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
                 // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
                 or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode
+                // The order's set-aside draft was found at the provider, or could not be read there (InvoiceReplacedDraftRead):
+                // nothing of this invoice was sent, and every retry reads it again first.
+                or InvoiceReplacedDraftPolicy.FoundCode or InvoiceReplacedDraftPolicy.UnreadCode
                 // Or found an amount it could not verify without a guess (a discount no line explains).
                 or InvoiceSaleReturnPolicy.DiscountNotAllocatableCode));
 

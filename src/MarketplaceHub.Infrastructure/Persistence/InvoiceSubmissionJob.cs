@@ -60,6 +60,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         await StopWithoutPackageOrStore(run, cancellationToken);
         await CheckMarketplaceInvoices(run, cancellationToken);
         await CheckIssuePolicies(run, cancellationToken);
+        await CheckReplacedDrafts(run, cancellationToken);
         await SettleIssueDate(run, cancellationToken);
         await StartAttempt(run, cancellationToken);
         var result = await SendToProvider(run, cancellationToken);
@@ -301,6 +302,27 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         if (await InvoicePreIssueCheck.CheckReceiverAsync(db, invoice, customerSnapshotJson, invoiceAddressSnapshotJson, cancellationToken) is { } receiverRefusal)
             await BlockFiscalSubmission(invoice, receiverRefusal.Code, receiverRefusal.Message, cancellationToken);
         run.Recipient = recipient;
+    }
+
+    // The order's draft set aside on the owner's "Sağlayıcıda Fatura Yok" is read at the provider once more, right before the new
+    // invoice is sent under its own UUID: there after all, or not readable now, nothing is sent (InvoiceReplacedDraftRead).
+    private async Task CheckReplacedDrafts(SubmissionRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, invoice) = (run.TenantId, run.Invoice);
+        if (invoice.SequencePurpose != "SALE" || invoice.OriginalInvoiceId is not null) return;
+        var replaced = await db.Invoices.Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId && x.SequencePurpose == "REPLACED"
+            && (x.LastErrorCode == InvoiceReplacedDraftRead.RedraftedCode || x.LastErrorCode == InvoiceReplacedDraftRead.FoundCode)).ToListAsync(cancellationToken);
+        foreach (var old in replaced)
+        {
+            var answer = await InvoiceReplacedDraftRead.ReadAsync(db, provider,
+                Context(tenantId, old.ProviderConnectionId, run.CorrelationId, $"replaced-draft-check:{old.Id:N}", IntegrationOperation.Automatic), old, cancellationToken);
+            if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere) continue;
+            if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread)
+                await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.UnreadCode, InvoiceReplacedDraftRead.UnreadMessage, cancellationToken);
+            if (old.LastErrorCode != InvoiceReplacedDraftRead.FoundCode)
+                await InvoiceReplacedDraftRead.RecordFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
+            await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.FoundCode, InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
+        }
     }
 
     // The date and time the invoice is issued with, or a stop when an earlier day's attempt may have issued it.

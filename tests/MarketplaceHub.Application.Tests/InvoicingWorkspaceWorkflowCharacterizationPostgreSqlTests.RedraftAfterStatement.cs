@@ -1,0 +1,225 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Owner, 23 Dec 2026 ("Onayımla Yeniden Açılsın"): an earlier send without a certain result, and the order's receiver or amount
+// changed since. Only his "Sağlayıcıda Fatura Yok" and then his new approval close the old draft and send a new one, and the old
+// one is read at the provider before, right before the send and every day after it (InvoiceReplacedDraftRead).
+public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
+{
+    private static AdapterResult<InvoiceRemoteStatus> ProviderSays(string canonical, string raw = "10") =>
+        AdapterResult<InvoiceRemoteStatus>.Success(new("remote", raw, canonical, null, null, true));
+
+    private static AdapterResult<InvoiceRemoteStatus> ProviderFails(string code) =>
+        AdapterResult<InvoiceRemoteStatus>.Failure(new(AdapterErrorClass.Remote5xx, code, "script", null, null, null));
+
+    private static SubmissionPorts OldInvoiceIs(AdapterResult<InvoiceRemoteStatus> answer) => new() { Status = _ => answer };
+
+    private static readonly AdapterResult<InvoiceRemoteStatus> NotAtProvider = ProviderFails(InvoiceProviderIdentityPolicy.NotFoundAtProviderCode);
+
+    private Guid ActorId { get; } = Guid.CreateVersion7();
+
+    // Approved and sent once ten minutes ago with the given result; the order changed afterwards. The old invoice's id.
+    private async Task<Guid> UncertainInvoiceOfAChangedOrderAsync(World world, string result, string changed)
+    {
+        var invoiceId = (await ConfirmOneAsync(world, await RowAsync(world), "first")).InvoiceId!.Value;
+        var sentAt = fixture.Now.AddMinutes(-10);
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.TenantId == world.Tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, JobStatus.ManualReview));
+        db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = world.Tenant.Id,
+            InvoiceId = invoiceId,
+            AttemptNumber = 1,
+            RequestHash = "h",
+            Outcome = result == "credit" ? "FAILED" : "UNKNOWN",
+            ErrorCode = result == "credit" ? InvoiceSubmissionOutcomePolicy.InsufficientCreditCode : InvoiceSubmissionOutcomePolicy.OutcomeUnknownCode,
+            ExternalReference = InvoiceProviderIdentityPolicy.UuidFor(invoiceId).ToString("D"),
+            StartedAt = sentAt,
+            CompletedAt = sentAt
+        });
+        await db.SaveChangesAsync();
+        await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(x => x
+            .SetProperty(i => i.Status, result == "credit" ? InvoiceStatus.Rejected : InvoiceStatus.UnknownResult)
+            .SetProperty(i => i.LastErrorCode, result == "credit" ? InvoiceSubmissionOutcomePolicy.InsufficientCreditCode : InvoiceProviderIdentityPolicy.NotFoundAtProviderCode)
+            .SetProperty(i => i.IssuedAt, sentAt).SetProperty(i => i.UpdatedAt, sentAt));
+        if (changed == "receiver")
+            await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.InvoiceAddressSnapshotJson, "{\"city\":\"Bursa\"}"));
+        else
+        {
+            await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.GrossAmount, 60m).SetProperty(o => o.NetAmount, 60m));
+            await db.ShipmentPackages.Where(x => x.Id == world.Package.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.GrossAmount, 60m).SetProperty(p => p.NetAmount, 60m));
+            await db.OrderLines.Where(x => x.OrderId == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(l => l.UnitPrice, 60m));
+        }
+        return invoiceId;
+    }
+
+    private async Task StateNoRemoteInvoiceAsync(World world)
+    {
+        await using var db = fixture.CreateContext();
+        var stated = await Service(db, world).ConfirmNoRemoteInvoiceAsync(world.Tenant.Id, world.Order.Id, "stated", CancellationToken.None, actorUserId: ActorId);
+        Assert.True(stated.Succeeded, stated.Error?.Message);
+    }
+
+    // Statement and approval over a provider that does not know the old invoice: the new invoice's id.
+    private async Task<Guid> RedraftedAsync(World world, Guid oldId)
+    {
+        await StateNoRemoteInvoiceAsync(world);
+        var approved = await ConfirmOneAsync(world, await RowAsync(world), "second", OldInvoiceIs(NotAtProvider));
+        Assert.Equal(("QUEUED", "SUBMIT_RETRY"), (approved.Status, approved.Action));
+        Assert.NotEqual(oldId, approved.InvoiceId);
+        return approved.InvoiceId!.Value;
+    }
+
+    private async Task<JobExecutionResult> RunAsync(World world, string jobType, Guid invoiceId, SubmissionPorts ports)
+    {
+        await using var db = fixture.CreateContext();
+        return await InvoicingJobProcessorGraph.Create(db, ports, ports, null!, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection)
+            .ProcessAsync(world.Tenant.Id, world.Provider.Id, jobType, $"{{\"invoiceId\":\"{invoiceId}\"}}", "redraft", CancellationToken.None);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("credit", "receiver")]
+    [InlineData("credit", "amount")]
+    [InlineData("unknown", "receiver")]
+    [InlineData("unknown", "amount")]
+    public async Task Redraft_OpensOnlyWithTheOwnersStatementAndHisNewApproval_AndSendsTheNewContent(string result, string changed)
+    {
+        var world = NewWorld($"redraft-{result}-{changed}");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, result, changed);
+            var jobsBefore = (await TenantJobsAsync(world, InvoicingJobTypes.InvoiceSubmit)).Count;
+
+            // An approval alone opens nothing, whatever the provider says.
+            var early = await ConfirmOneAsync(world, await RowAsync(world), "early", OldInvoiceIs(NotAtProvider));
+            Assert.NotEqual("QUEUED", early.Status);
+            Assert.Equal([oldId], await ReadAsync(read => read.Invoices.Where(x => x.TenantId == world.Tenant.Id).Select(x => x.Id).ToListAsync()));
+
+            // The statement alone sends and drafts nothing; it says who gave it.
+            await StateNoRemoteInvoiceAsync(world);
+            Assert.Equal(jobsBefore, (await TenantJobsAsync(world, InvoicingJobTypes.InvoiceSubmit)).Count);
+            Assert.Equal(1, await ReadAsync(read => read.Invoices.CountAsync(x => x.TenantId == world.Tenant.Id)));
+            var statement = await ReadAsync(read => read.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id && x.Action == "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED"));
+            Assert.Equal(((Guid?)ActorId, oldId.ToString("D")), (statement.ActorUserId, statement.TargetId));
+
+            var provider = OldInvoiceIs(NotAtProvider);
+            var approved = await ConfirmOneAsync(world, await RowAsync(world), "second", provider);
+            Assert.Equal(("QUEUED", "SUBMIT_RETRY"), (approved.Status, approved.Action));
+            Assert.Equal([InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D")], provider.Read);
+            var newId = approved.InvoiceId!.Value;
+            var old = await StoredInvoiceAsync(oldId);
+            Assert.Equal((InvoiceStatus.CancelledLocal, "REPLACED", InvoiceReplacedDraftRead.RedraftedCode, false), (old.Status, old.SequencePurpose, old.LastErrorCode, old.OrderFiscalGuarded));
+            Assert.True(await ReadAsync(read => read.AuditLogs.AnyAsync(x => x.TenantId == world.Tenant.Id && x.Action == InvoiceReplacedDraftRead.AuditAction && x.TargetId == oldId.ToString("D"))));
+
+            // The new invoice is sent under its own UUID, with the content he approved, after one more read of the old one.
+            var ports = OldInvoiceIs(NotAtProvider);
+            var sent = await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, ports);
+            Assert.True(sent.Succeeded, $"{sent.ErrorCode}: {sent.ErrorSummary}");
+            Assert.Equal([InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D")], ports.Read);
+            var submission = Assert.Single(ports.Sent);
+            Assert.Equal(newId, submission.InvoiceId);
+            using var payload = System.Text.Json.JsonDocument.Parse(submission.PayloadJson);
+            Assert.Equal(InvoiceProviderIdentityPolicy.UuidFor(newId).ToString("D"), payload.RootElement.GetProperty("InvoiceUuid").GetString());
+            Assert.NotEqual(InvoiceProviderIdentityPolicy.UuidFor(oldId), InvoiceProviderIdentityPolicy.UuidFor(newId));
+            if (changed == "amount") Assert.Equal(60m, payload.RootElement.GetProperty("PayableTotal").GetDecimal());
+            else Assert.Contains("Bursa", payload.RootElement.GetProperty("Order").GetProperty("InvoiceAddressSnapshotJson").GetString(), StringComparison.Ordinal);
+        });
+    }
+
+    // His word was wrong, too early or cannot be checked now: no second invoice is drafted.
+    [PostgreSqlTheory]
+    [InlineData("found")]
+    [InlineData("unreadable")]
+    [InlineData("too-soon")]
+    public async Task Redraft_StopsWhenTheProviderDoesNotSayThereIsNoInvoice(string answer)
+    {
+        var world = NewWorld($"redraft-stop-{answer}");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "receiver");
+            await StateNoRemoteInvoiceAsync(world);
+            if (answer == "too-soon")
+                await using (var db = fixture.CreateContext())
+                    await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == oldId).ExecuteUpdateAsync(x => x.SetProperty(a => a.StartedAt, fixture.Now.AddMinutes(-3)));
+            var stopped = await ConfirmOneAsync(world, await RowAsync(world), "second",
+                OldInvoiceIs(answer switch { "found" => ProviderSays("ACCEPTED"), "unreadable" => ProviderFails("EFATURAM_SERVER_ERROR"), _ => NotAtProvider }));
+            Assert.Equal(("BLOCKED", (Guid?)oldId), (stopped.Status, stopped.InvoiceId));
+            var old = await ReadAsync(read => read.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id));
+            Assert.Equal((oldId, "SALE"), (old.Id, old.SequencePurpose));
+            if (answer == "found")
+            {
+                // The old record is that invoice: it takes the provider's reference; the owner's statement no longer opens anything.
+                Assert.Equal(InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D"), old.ExternalReference);
+                Assert.Contains("E-Faturam'da kesilmiş görünüyor", stopped.Message, StringComparison.Ordinal);
+                await using var db = fixture.CreateContext();
+                Assert.Equal("INVOICE_REMOTE_REFERENCE_EXISTS", (await Service(db, world).ConfirmNoRemoteInvoiceAsync(world.Tenant.Id, world.Order.Id, "again", CancellationToken.None)).Error?.Code);
+            }
+            else Assert.Equal((InvoiceStatus.ManualReview, InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode, (string?)null), (old.Status, old.LastErrorCode, old.ExternalReference));
+        });
+    }
+
+    // The old invoice shows up between the approval and the send: the new one is not sent, both are shown, and it goes out only
+    // once the provider reads the old one as cancelled.
+    [PostgreSqlFact]
+    public async Task Redraft_NeverSendsTheNewInvoiceWhileTheOldOneIsAtTheProvider()
+    {
+        var world = NewWorld("redraft-late");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "receiver");
+            var newId = await RedraftedAsync(world, oldId);
+
+            var unreadable = OldInvoiceIs(ProviderFails("EFATURAM_SERVER_ERROR"));
+            Assert.Equal(InvoiceReplacedDraftRead.UnreadCode, (await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, unreadable)).ErrorCode);
+            Assert.Empty(unreadable.Sent);
+
+            Assert.Equal("QUEUED", (await ConfirmOneAsync(world, await RowAsync(world), "third")).Status);
+            var late = OldInvoiceIs(ProviderSays("ACCEPTED"));
+            Assert.Equal(InvoiceReplacedDraftRead.FoundCode, (await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, late)).ErrorCode);
+            Assert.Empty(late.Sent);
+            var (old, fresh) = (await StoredInvoiceAsync(oldId), await StoredInvoiceAsync(newId));
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D")), (old.Status, old.LastErrorCode, old.ExternalReference));
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, (string?)null), (fresh.Status, fresh.LastErrorCode, fresh.ExternalReference));
+
+            Assert.Equal("QUEUED", (await ConfirmOneAsync(world, await RowAsync(world), "fourth")).Status);
+            var cancelled = OldInvoiceIs(ProviderSays("CANCELLED"));
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, cancelled)).Succeeded);
+            Assert.Equal(newId, Assert.Single(cancelled.Sent).InvoiceId);
+        });
+    }
+
+    // Every day for a month the old invoice is read, by the reference its late answer left too; found, only its own record moves.
+    [PostgreSqlFact]
+    public async Task Redraft_WatchesTheOldInvoiceDaily_AndNeverWritesTheNewOne()
+    {
+        var world = NewWorld("redraft-watch");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "amount");
+            var newId = await RedraftedAsync(world, oldId);
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, OldInvoiceIs(NotAtProvider))).Succeeded);
+            var before = await StoredInvoiceAsync(newId);
+
+            await ScanAsync(world, fixture.Now);
+            Assert.Single(await WatchJobsAsync(world, oldId));
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, OldInvoiceIs(NotAtProvider))).Succeeded);
+            Assert.Equal(InvoiceStatus.CancelledLocal, (await StoredInvoiceAsync(oldId)).Status);
+
+            await using (var db = fixture.CreateContext())
+                await db.InvoiceSubmissionAttempts.Where(x => x.InvoiceId == oldId).ExecuteUpdateAsync(x => x.SetProperty(a => a.ExternalReference, "own-reference-7"));
+            var late = new SubmissionPorts { Status = reference => reference == "own-reference-7" ? ProviderSays("ACCEPTED") : NotAtProvider };
+            Assert.Equal(InvoiceReplacedDraftRead.FoundCode, (await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, late)).ErrorCode);
+            var old = await StoredInvoiceAsync(oldId);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, "own-reference-7", "REPLACED"), (old.Status, old.LastErrorCode, old.ExternalReference, old.SequencePurpose));
+            Assert.True(await ReadAsync(read => read.PanelNotifications.AnyAsync(x => x.TenantId == world.Tenant.Id && x.Message.Contains("kapatılan eski faturası"))));
+            var after = await StoredInvoiceAsync(newId);
+            Assert.Equal((before.Status, before.Version, before.ExternalReference, before.InvoiceNumber), (after.Status, after.Version, after.ExternalReference, after.InvoiceNumber));
+        });
+    }
+}

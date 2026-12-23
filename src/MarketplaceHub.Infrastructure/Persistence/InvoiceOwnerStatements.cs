@@ -214,15 +214,20 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         return (ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409), false);
     }
 
-    // The operator checked the provider portal and saw no invoice for a submission whose result was lost; only then may it be sent again.
-    public async Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false)
+    // The operator checked the provider portal and saw no invoice for a submission whose result was lost; only then may it be sent
+    // again, or, when the order's receiver or amounts changed since, be drafted anew with them on the owner's next approval
+    // (InvoiceWorkspaceConfirmedIssue). Only this request writes the statement: no job, retry or scan does.
+    public async Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null)
     {
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE")
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         if (invoice is null) return InvoicingResults.NotFound<bool>();
         // E-Faturam holds a commercial invoice the buyer rejected (105): "no invoice at the provider" is false there.
         if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return InvoicingResults.BuyerRejected<bool>();
-        if (invoice.Status is not (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.ManualReview))
+        // Refused for lack of credit: the documentation does not say that nothing was created, so it is an uncertain send too
+        // (InvoiceBillingRules.MayHaveIssued); without the statement it could never take the order's new content (owner, 23 Dec 2026).
+        if (invoice.Status is not (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.ManualReview)
+            && !(invoice.Status == InvoiceStatus.Rejected && invoice.LastErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode))
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderim sonucu belirsiz değil; yeniden gönderim açılamaz.", 409);
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
             return ServiceResult<bool>.Fail("INVOICE_REMOTE_REFERENCE_EXISTS", "Faturanın sağlayıcıda kaydı var; yeniden gönderilemez. Durumu uzlaştırın.", 409);
@@ -263,6 +268,7 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,
+            ActorUserId = actorUserId,
             Action = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED",
             TargetType = "Invoice",
             TargetId = invoice.Id.ToString("D"),
