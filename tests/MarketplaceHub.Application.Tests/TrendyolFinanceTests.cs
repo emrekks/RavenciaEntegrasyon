@@ -756,7 +756,7 @@ public sealed class TrendyolFinanceTests
     // Characterisation of ReportCosts.Build as a whole (before it was split into stages): a read Trendyol store with real,
     // unlinked, covered and itemized cargo records, an unread Trendyol store and a Hepsiburada store costed from its tariff,
     // the same period without any statement, and a period that takes the early return. Every figure of the view is pinned
-    // in ReportCosts.golden.json (set MARKETPLACEHUB_UPDATE_REPORT_COSTS_GOLDEN=1 and run this test once to record it).
+    // in ReportCosts.golden.json (set MARKETPLACEHUB_UPDATE_REPORT_COSTS_GOLDEN=1 and run this test once to record it; refused on CI).
     [Fact]
     public void The_costs_view_of_a_mixed_period_matches_the_recorded_golden()
     {
@@ -829,6 +829,9 @@ public sealed class TrendyolFinanceTests
         var path = Path.Combine(TestRepository.TestProject(), "ReportCosts.golden.json");
         if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_REPORT_COSTS_GOLDEN") == "1")
         {
+            // As for the goldens (GoldenUpdatePolicy): nobody reads a file rewritten on CI, and writing compares nothing.
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase),
+                "ReportCosts.golden.json is not rewritten on CI (CI=true): write it locally, read the diff, commit it.");
             File.WriteAllText(path, actual + "\n");
             return;
         }
