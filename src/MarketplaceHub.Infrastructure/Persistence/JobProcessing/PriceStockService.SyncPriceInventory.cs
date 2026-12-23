@@ -705,7 +705,7 @@ internal sealed partial class PriceStockService
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
             : success == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
-            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmını reddetti.", payload.ExternalOperationId);
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
 }

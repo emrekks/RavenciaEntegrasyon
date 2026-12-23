@@ -299,7 +299,7 @@ internal sealed partial class PriceStockService(
         await QueueListingLookupsForRefusedCodes(tenantId, connectionId, unknownCodes.Keys.ToArray(), cancellationToken);
         if (uncertain > 0) return UncertainLinesResult(uncertain, failed, payload.ExternalOperationId);
         if (failed == 0) return SupersededNote(superseded) ?? JobExecutionResult.Success();
-        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmını reddetti.", payload.ExternalOperationId);
+        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
     }
 
     // Lines the answer did not name are uncertain: the job asks for a look, saying how many, beside any refusals.
