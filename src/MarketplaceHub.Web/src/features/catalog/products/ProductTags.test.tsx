@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Tag = { id: string; name: string; modelCount: number; updatedAt: string }
 type AssignReply = (body: Record<string, unknown>, call: number) => { modelCount: number; addedCount: number; removedCount: number }
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null, untagged: 7, taken: null as Tag | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null, untagged: 7, taken: null as Tag | null, listFails: false }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -15,6 +15,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       const method = init?.method ?? 'GET'
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       apiState.calls.push({ path, method, body })
+      if (path === '/catalog/product-tags' && method === 'GET' && apiState.listFails) throw new original.ApiRequestError('Etiketler okunamadı.', 500, 'INTERNAL_ERROR')
       if (path === '/catalog/product-tags' && method === 'GET') return { items: apiState.tags, untaggedModelCount: apiState.untagged }
       if (path === '/catalog/product-tags' && method === 'POST') {
         const tag = { id: `t-${String(body.name)}`, name: String(body.name), modelCount: 0, updatedAt: '2026-12-15T00:00:00Z' }
@@ -448,6 +449,24 @@ describe('ProductTagFilterField', () => {
     expect(document.body.querySelector('.rr-trigger')!.textContent).toContain('2 Etiket (Herhangi Biri)')
     await act(async () => { button('Hepsi').click() })
     expect(onChange).toHaveBeenLastCalledWith('all:t1,t2')
+  })
+
+  it('says the tag list could not be read instead of calling it empty', async () => {
+    apiState.listFails = true
+    try {
+      await render(<ProductTagFilterField value="" onChange={vi.fn()} />)
+      await openList()
+      await vi.waitFor(() => expect(document.body.querySelector('.ptag-fpop .ptag-note')?.textContent).toBe('Etiketler okunamadı. Sayfayı yenileyip yeniden deneyin.'))
+    } finally {
+      apiState.listFails = false
+    }
+  })
+
+  it('says there is no tag yet when the list was read empty', async () => {
+    apiState.tags = []
+    await render(<ProductTagFilterField value="" onChange={vi.fn()} />)
+    await openList()
+    expect(document.body.querySelector('.ptag-fpop .ptag-note')?.textContent).toBe('Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.')
   })
 
   it('drops a tag that no longer exists from the filter', async () => {

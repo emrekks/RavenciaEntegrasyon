@@ -24,6 +24,8 @@ export function ProductTagFilterField({ value, onChange, manage = true }: { valu
   const toast = useToastStack()
   const { ids, all } = parseTagFilter(value)
   const items = tags.data?.items
+  // Read here, not only in the open list: TanStack redraws the field on a change of what its render read.
+  const { isLoading: loading, isError: failed } = tags
   const list = useMemo(() => [...(items ?? [])].sort((left, right) => compareTagNames(left.name, right.name)), [items])
   // A deleted tag leaves the filter (Etiketsiz stays).
   useEffect(() => {
@@ -38,7 +40,7 @@ export function ProductTagFilterField({ value, onChange, manage = true }: { valu
     <RrAnchor trigger={(open, toggleOpen) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? toggleOpen() : whenOpen('filter', toggleOpen, () => toast.show(tagLoadFailedToast))} title={picked.join(', ') || undefined}><span>{label}</span><RrIcon name="chev" /></button>}>
       {close => { const Pop = loadedFilter()?.ProductTagFilterPop
-        return Pop ? <Pop list={list} untaggedCount={tags.data?.untaggedModelCount} ids={ids} all={all} loading={tags.isLoading} onChange={onChange} onManage={manage ? () => { close(); openTagManager() } : undefined} /> : null }}
+        return Pop ? <Pop list={list} untaggedCount={tags.data?.untaggedModelCount} ids={ids} all={all} loading={loading} failed={failed} onChange={onChange} onManage={manage ? () => { close(); openTagManager() } : undefined} /> : null }}
     </RrAnchor>
     {manage && managing && <Suspense fallback={null}><ProductTagManageDialog onClose={closeTagManager} /></Suspense>}
   </div>
