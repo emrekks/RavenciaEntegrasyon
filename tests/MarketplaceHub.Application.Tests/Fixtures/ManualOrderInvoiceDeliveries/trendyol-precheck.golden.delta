@@ -4,11 +4,11 @@
 +    {
 +      "Step": "1. read-fails-no-state",
 +      "Result": {
-+        "Kind": "ManualReview",
++        "Kind": "Retry",
 +        "ErrorCode": "GOLDEN_MANUAL_READ_DOWN",
-+        "ErrorSummary": "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi.",
-+        "RetryAfter": null,
-+        "RemoteRequestId": null,
++        "ErrorSummary": "Pazaryerindeki fatura durumu geçici bir hata yüzünden okunamadı; belge gönderilmedi, yeniden denenecek.",
++        "RetryAfter": "00:00:30",
++        "RemoteRequestId": "manual-invoice-delivery:document-r1:package-r1",
 +        "RefundAttempt": false,
 +        "BackOffConnection": false,
 +        "Succeeded": false,
@@ -24,9 +24,13 @@
 +      "ClockReads": 1
 +    },
 @ 3-24 "1. read-fails-no-state"→"2. read-fails-queued"  Runs[2. read-fails-queued]
-=4
+=3
+~        "Kind": "Blocked",
 ~        "ErrorCode": "GOLDEN_MANUAL_READ_REFUSED",
-=10
+~        "ErrorSummary": "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi. Nedeni giderip belgeyi yeniden iletebilirsiniz.",
+~        "RetryAfter": null,
+~        "RemoteRequestId": null,
+=7
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-r2:package-r2 op=Manual {\"ExternalReference\":\"PKG-r2\",\"OrderNumber\":\"r2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000002\",\"InvoiceLink\":\"https://documents.example.test/manual/r2/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
 =2
 ~        "no-transaction: Added IntegrationOutboxEvent x1, Modified ManualOrderInvoiceDeliveryState x1"
@@ -34,19 +38,23 @@
 ~      "ClockReads": 2
 =1
 @ 3-24 "1. read-fails-no-state"→"3. shown-another-number"  Runs[3. shown-another-number]
-=4
+=3
+~        "Kind": "ManualReview",
 ~        "ErrorCode": "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE",
 ~        "ErrorSummary": "Pazaryerinde farklı veya doğrulanamayan bir fatura var; üzerine yazılmadı.",
-=9
+~        "RetryAfter": null,
+~        "RemoteRequestId": null,
+=7
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-f1:package-f1 op=Manual {\"ExternalReference\":\"PKG-f1\",\"OrderNumber\":\"f1\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000003\",\"InvoiceLink\":\"https://documents.example.test/manual/f1/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
 =6
-@ 25-46 "2. read-fails-queued"→"4. shown-our-number-another-link"  Runs[4. shown-our-number-another-link]
-=4
-~        "ErrorCode": "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE",
-~        "ErrorSummary": "Pazaryerinde farklı veya doğrulanamayan bir fatura var; üzerine yazılmadı.",
-=9
+@ 47-68 "3. shown-another-number"→"4. shown-our-number-another-link"  Runs[4. shown-our-number-another-link]
+=15
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-f2:package-f2 op=Manual {\"ExternalReference\":\"PKG-f2\",\"OrderNumber\":\"f2\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000004\",\"InvoiceLink\":\"https://documents.example.test/manual/f2/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
-=6
+=2
+~        "no-transaction: Added IntegrationOutboxEvent x1, Modified ManualOrderInvoiceDeliveryState x1"
+=1
+~      "ClockReads": 2
+=1
 @ 47-68 "3. shown-another-number"→"5. shown-without-number-or-link"  Runs[5. shown-without-number-or-link]
 =15
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-f3:package-f3 op=Manual {\"ExternalReference\":\"PKG-f3\",\"OrderNumber\":\"f3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000005\",\"InvoiceLink\":\"https://documents.example.test/manual/f3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
@@ -146,7 +154,30 @@
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-a6:package-a6 op=Manual {\"ExternalReference\":\"PKG-a6\",\"OrderNumber\":\"a6\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000019\",\"InvoiceLink\":\"https://documents.example.test/manual/a6/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
 ~        "invoices.Deliver key=manual-invoice-delivery:document-a6:package-a6 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-a6\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-a6\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/a6/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000019\\\",\\\"micro\\\":true}\",\"RequestHash\":\"C20DB59253ACA3C1D1F1A64226C22AC2AA653EC35437045F0F2F4DEEF9B8EACB\",\"StoreFrontCode\":null}",
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-a6:package-a6 op=Manual {\"ExternalReference\":\"PKG-a6\",\"OrderNumber\":\"a6\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000019\",\"InvoiceLink\":\"https://documents.example.test/manual/a6/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=7
+@ 355-376 "17. in-review-finds-none"→"21. read-down-before-any-send"  Runs[21. read-down-before-any-send]
+=3
+~        "Kind": "Retry",
+~        "ErrorCode": "GOLDEN_MANUAL_READ_DOWN",
+~        "ErrorSummary": "Pazaryerindeki fatura durumu geçici bir hata yüzünden okunamadı; belge gönderilmedi, yeniden denenecek.",
+~        "RetryAfter": "00:00:30",
+~        "RemoteRequestId": "manual-invoice-delivery:document-r3:package-r3",
+=7
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-r3:package-r3 op=Manual {\"ExternalReference\":\"PKG-r3\",\"OrderNumber\":\"r3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000020\",\"InvoiceLink\":\"https://documents.example.test/manual/r3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
 =6
+@ 427-451 "20. retryable-is-sent-again"→"22. sent-once-the-read-is-back"  Runs[22. sent-once-the-read-is-back]
+=15
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-r3:package-r3 op=Manual {\"ExternalReference\":\"PKG-r3\",\"OrderNumber\":\"r3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000020\",\"InvoiceLink\":\"https://documents.example.test/manual/r3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
+~        "invoices.Deliver key=manual-invoice-delivery:document-r3:package-r3 op=Manual manualInvoiceDelivery {\"ExternalPackageId\":\"PKG-r3\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-r3\\\",\\\"invoiceLink\\\":\\\"https://documents.example.test/manual/r3/invoice.pdf\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"MAN2030000000020\\\",\\\"micro\\\":true}\",\"RequestHash\":\"50A664869358350F2FB947765C9B006EC65D294643067A71A99FEEED398FD526\",\"StoreFrontCode\":null}",
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-r3:package-r3 op=Manual {\"ExternalReference\":\"PKG-r3\",\"OrderNumber\":\"r3\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000020\",\"InvoiceLink\":\"https://documents.example.test/manual/r3/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=7
+@ 355-376 "17. in-review-finds-none"→"23. read-down-after-an-uncertain-send"  Runs[23. read-down-after-an-uncertain-send]
+=4
+~        "ErrorCode": "GOLDEN_MANUAL_READ_DOWN",
+~        "ErrorSummary": "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi.",
+=9
+~        "invoices.QueryDelivery key=manual-invoice-delivery:document-r4:package-r4 op=Manual {\"ExternalReference\":\"PKG-r4\",\"OrderNumber\":\"r4\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000021\",\"InvoiceLink\":\"https://documents.example.test/manual/r4/invoice.pdf\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
+=5
 ~    }
 +  ],
 +  "Tables": [
@@ -165,20 +196,28 @@
 +          "IdempotencyKey": "manual-invoice-delivery:document-r2:package-r2",
 +          "PackageId": "package-r2",
 +          "RequestHash": "<hash>",
-+          "Status": "MANUAL_REVIEW",
++          "Status": "FAILED",
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:03",
 +          "Version": 2
 +        },
-@ 457-473 "03"→"06"  Tables[ManualOrderInvoiceDeliveryState].Rows[1]
-=5
-~          "DocumentId": "document-f2",
-~          "ErrorCode": "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE",
-~          "ExternalReference": "remote-read",
-~          "Id": "state-f2",
-~          "IdempotencyKey": "manual-invoice-delivery:document-f2:package-f2",
-~          "PackageId": "package-f2",
-=6
++        {
++          "AttemptCount": 0,
++          "CompletedAt": "T+00:00:06",
++          "ConnectionId": "connection",
++          "CreatedAt": "T-00:30:00",
++          "DocumentId": "document-f2",
++          "ErrorCode": "MARKETPLACE_HAS_DIFFERENT_OR_UNVERIFIABLE_INVOICE",
++          "ExternalReference": "remote-read",
++          "Id": "state-f2",
++          "IdempotencyKey": "manual-invoice-delivery:document-f2:package-f2",
++          "PackageId": "package-f2",
++          "RequestHash": "<hash>",
++          "Status": "MANUAL_REVIEW",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:06",
++          "Version": 2
++        },
 +        {
 +          "AttemptCount": 0,
 +          "CompletedAt": "T+00:00:11",
@@ -196,7 +235,7 @@
 +          "UpdatedAt": "T+00:00:11",
 +          "Version": 2
 +        },
-@ 474-490 "06"→"17"  Tables[ManualOrderInvoiceDeliveryState].Rows[3]
+@ 543-559 "06"→"17"  Tables[ManualOrderInvoiceDeliveryState].Rows[3]
 =5
 ~          "DocumentId": "document-q2",
 ~          "ErrorCode": "MARKETPLACE_INVOICE_PRECHECK_NOT_CLEAR",
@@ -222,7 +261,7 @@
 +          "UpdatedAt": "T+00:00:21",
 +          "Version": 2
 +        },
-@ 525-541 "21"→"23"  Tables[ManualOrderInvoiceDeliveryState].Rows[5]
+@ 594-610 "21"→"23"  Tables[ManualOrderInvoiceDeliveryState].Rows[5]
 =5
 ~          "DocumentId": "document-a3",
 =2
@@ -230,7 +269,7 @@
 ~          "IdempotencyKey": "manual-invoice-delivery:document-a3:package-a3",
 ~          "PackageId": "package-a3",
 =6
-@ 542-558 "23"→"25"  Tables[ManualOrderInvoiceDeliveryState].Rows[6]
+@ 611-627 "23"→"25"  Tables[ManualOrderInvoiceDeliveryState].Rows[6]
 =5
 ~          "DocumentId": "document-a4",
 =2
@@ -255,6 +294,32 @@
 +          "UpdatedAt": "T+00:00:30",
 +          "Version": 2
 +        },
++        {
++          "AttemptCount": 1,
++          "CompletedAt": "T+00:00:44",
++          "ConnectionId": "connection",
++          "CreatedAt": "T-00:30:00",
++          "DocumentId": "document-r3",
++          "ErrorCode": null,
++          "ExternalReference": "PKG-r3",
++          "Id": "state-r3",
++          "IdempotencyKey": "manual-invoice-delivery:document-r3:package-r3",
++          "PackageId": "package-r3",
++          "RequestHash": "<hash>",
++          "Status": "CONFIRMED",
++          "TenantId": "tenant",
++          "UpdatedAt": "T+00:00:44",
++          "Version": 4
++        },
+@ 628-644 "25"→"46"  Tables[ManualOrderInvoiceDeliveryState].Rows[9]
+=5
+~          "DocumentId": "document-r4",
+~          "ErrorCode": "GOLDEN_MANUAL_READ_DOWN",
+~          "ExternalReference": null,
+~          "Id": "state-r4",
+~          "IdempotencyKey": "manual-invoice-delivery:document-r4:package-r4",
+~          "PackageId": "package-r4",
+=6
 +        {
 +          "AttemptCount": 2,
 +          "CompletedAt": "T+00:00:38",
@@ -312,75 +377,83 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 632-649 "a1"→"a2"  Tables[ManualOrderInvoiceDocument].Rows[1]
+@ 735-752 "a1"→"a2"  Tables[ManualOrderInvoiceDocument].Rows[1]
 =8
 ~          "InvoiceNumber": "MAN2030000000015",
 =9
-@ 632-649 "a1"→"a3"  Tables[ManualOrderInvoiceDocument].Rows[2]
+@ 735-752 "a1"→"a3"  Tables[ManualOrderInvoiceDocument].Rows[2]
 =8
 ~          "InvoiceNumber": "MAN2030000000016",
 =9
-@ 668-685 "a3"→"a4"  Tables[ManualOrderInvoiceDocument].Rows[3]
+@ 771-788 "a3"→"a4"  Tables[ManualOrderInvoiceDocument].Rows[3]
 =8
 ~          "InvoiceNumber": "MAN2030000000017",
 =9
-@ 686-703 "a4"→"a5"  Tables[ManualOrderInvoiceDocument].Rows[4]
+@ 789-806 "a4"→"a5"  Tables[ManualOrderInvoiceDocument].Rows[4]
 =8
 ~          "InvoiceNumber": "MAN2030000000018",
 =9
-@ 704-721 "a5"→"a6"  Tables[ManualOrderInvoiceDocument].Rows[5]
+@ 807-824 "a5"→"a6"  Tables[ManualOrderInvoiceDocument].Rows[5]
 =8
 ~          "InvoiceNumber": "MAN2030000000019",
 =9
-@ 722-739 "a6"→"f1"  Tables[ManualOrderInvoiceDocument].Rows[6]
+@ 825-842 "a6"→"f1"  Tables[ManualOrderInvoiceDocument].Rows[6]
 =8
 ~          "InvoiceNumber": "MAN2030000000003",
 =9
-@ 740-757 "f1"→"f2"  Tables[ManualOrderInvoiceDocument].Rows[7]
+@ 843-860 "f1"→"f2"  Tables[ManualOrderInvoiceDocument].Rows[7]
 =8
 ~          "InvoiceNumber": "MAN2030000000004",
 =9
-@ 758-775 "f2"→"f3"  Tables[ManualOrderInvoiceDocument].Rows[8]
+@ 861-878 "f2"→"f3"  Tables[ManualOrderInvoiceDocument].Rows[8]
 =8
 ~          "InvoiceNumber": "MAN2030000000005",
 =9
-@ 776-793 "f3"→"f4"  Tables[ManualOrderInvoiceDocument].Rows[9]
+@ 879-896 "f3"→"f4"  Tables[ManualOrderInvoiceDocument].Rows[9]
 =8
 ~          "InvoiceNumber": "MAN2030000000006",
 =9
-@ 794-811 "f4"→"f5"  Tables[ManualOrderInvoiceDocument].Rows[10]
+@ 897-914 "f4"→"f5"  Tables[ManualOrderInvoiceDocument].Rows[10]
 =8
 ~          "InvoiceNumber": null,
 =9
-@ 812-829 "f5"→"f6"  Tables[ManualOrderInvoiceDocument].Rows[11]
+@ 915-932 "f5"→"f6"  Tables[ManualOrderInvoiceDocument].Rows[11]
 =18
-@ 830-847 "f6"→"f7"  Tables[ManualOrderInvoiceDocument].Rows[12]
+@ 933-950 "f6"→"f7"  Tables[ManualOrderInvoiceDocument].Rows[12]
 =8
 ~          "InvoiceNumber": "MAN2030000000009",
 =9
-@ 848-865 "f7"→"f8"  Tables[ManualOrderInvoiceDocument].Rows[13]
+@ 951-968 "f7"→"f8"  Tables[ManualOrderInvoiceDocument].Rows[13]
 =8
 ~          "InvoiceNumber": "MAN2030000000010",
 =9
-@ 866-883 "f8"→"q1"  Tables[ManualOrderInvoiceDocument].Rows[14]
+@ 969-986 "f8"→"q1"  Tables[ManualOrderInvoiceDocument].Rows[14]
 =8
 ~          "InvoiceNumber": "MAN2030000000011",
 =9
-@ 884-901 "q1"→"q2"  Tables[ManualOrderInvoiceDocument].Rows[15]
+@ 987-1004 "q1"→"q2"  Tables[ManualOrderInvoiceDocument].Rows[15]
 =8
 ~          "InvoiceNumber": "MAN2030000000012",
 =9
-@ 902-919 "q2"→"q3"  Tables[ManualOrderInvoiceDocument].Rows[16]
+@ 1005-1022 "q2"→"q3"  Tables[ManualOrderInvoiceDocument].Rows[16]
 =8
 ~          "InvoiceNumber": "MAN2030000000013",
 =9
-@ 920-937 "q3"→"r1"  Tables[ManualOrderInvoiceDocument].Rows[17]
+@ 1023-1040 "q3"→"r1"  Tables[ManualOrderInvoiceDocument].Rows[17]
 =8
 ~          "InvoiceNumber": "MAN2030000000001",
 =9
-@ 938-955 "r1"→"r2"  Tables[ManualOrderInvoiceDocument].Rows[18]
+@ 1041-1058 "r1"→"r2"  Tables[ManualOrderInvoiceDocument].Rows[18]
 =8
 ~          "InvoiceNumber": "MAN2030000000002",
+=9
+@ 1059-1076 "r2"→"r3"  Tables[ManualOrderInvoiceDocument].Rows[19]
+=8
+~          "InvoiceNumber": "MAN2030000000020",
+=9
+@ 1077-1094 "r3"→"r4"  Tables[ManualOrderInvoiceDocument].Rows[20]
+=8
+~          "InvoiceNumber": "MAN2030000000021",
 =8
 ~        }
 +      ]
@@ -432,7 +505,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 995-1022 "id3"→"id4"  Tables[Order].Rows[1]
+@ 1134-1161 "id3"→"id4"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "a2",
 =1
@@ -440,7 +513,7 @@
 =4
 ~          "OrderNumber": "a2",
 =8
-@ 1023-1050 "id4"→"id5"  Tables[Order].Rows[2]
+@ 1162-1189 "id4"→"id5"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "a3",
 =1
@@ -448,7 +521,7 @@
 =4
 ~          "OrderNumber": "a3",
 =8
-@ 1051-1078 "id5"→"id6"  Tables[Order].Rows[3]
+@ 1190-1217 "id5"→"id6"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "a4",
 =1
@@ -456,7 +529,7 @@
 =4
 ~          "OrderNumber": "a4",
 =8
-@ 1079-1106 "id6"→"id7"  Tables[Order].Rows[4]
+@ 1218-1245 "id6"→"id7"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "a5",
 =1
@@ -464,7 +537,7 @@
 =4
 ~          "OrderNumber": "a5",
 =8
-@ 1107-1134 "id7"→"id8"  Tables[Order].Rows[5]
+@ 1246-1273 "id7"→"id8"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "a6",
 =1
@@ -472,7 +545,7 @@
 =4
 ~          "OrderNumber": "a6",
 =8
-@ 1135-1162 "id8"→"id9"  Tables[Order].Rows[6]
+@ 1274-1301 "id8"→"id9"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "f1",
 =1
@@ -480,7 +553,7 @@
 =4
 ~          "OrderNumber": "f1",
 =8
-@ 1163-1190 "id9"→"id10"  Tables[Order].Rows[7]
+@ 1302-1329 "id9"→"id10"  Tables[Order].Rows[7]
 =12
 ~          "ExternalOrderId": "f2",
 =1
@@ -488,7 +561,7 @@
 =4
 ~          "OrderNumber": "f2",
 =8
-@ 1191-1218 "id10"→"id11"  Tables[Order].Rows[8]
+@ 1330-1357 "id10"→"id11"  Tables[Order].Rows[8]
 =12
 ~          "ExternalOrderId": "f3",
 =1
@@ -496,7 +569,7 @@
 =4
 ~          "OrderNumber": "f3",
 =8
-@ 1219-1246 "id11"→"id12"  Tables[Order].Rows[9]
+@ 1358-1385 "id11"→"id12"  Tables[Order].Rows[9]
 =12
 ~          "ExternalOrderId": "f4",
 =1
@@ -504,7 +577,7 @@
 =4
 ~          "OrderNumber": "f4",
 =8
-@ 1247-1274 "id12"→"id13"  Tables[Order].Rows[10]
+@ 1386-1413 "id12"→"id13"  Tables[Order].Rows[10]
 =12
 ~          "ExternalOrderId": "f5",
 =1
@@ -512,7 +585,7 @@
 =4
 ~          "OrderNumber": "f5",
 =8
-@ 1275-1302 "id13"→"id14"  Tables[Order].Rows[11]
+@ 1414-1441 "id13"→"id14"  Tables[Order].Rows[11]
 =12
 ~          "ExternalOrderId": "f6",
 =1
@@ -520,7 +593,7 @@
 =4
 ~          "OrderNumber": "f6",
 =8
-@ 1303-1330 "id14"→"id15"  Tables[Order].Rows[12]
+@ 1442-1469 "id14"→"id15"  Tables[Order].Rows[12]
 =12
 ~          "ExternalOrderId": "f7",
 =1
@@ -528,7 +601,7 @@
 =4
 ~          "OrderNumber": "f7",
 =8
-@ 1331-1358 "id15"→"id16"  Tables[Order].Rows[13]
+@ 1470-1497 "id15"→"id16"  Tables[Order].Rows[13]
 =12
 ~          "ExternalOrderId": "f8",
 =1
@@ -536,7 +609,7 @@
 =4
 ~          "OrderNumber": "f8",
 =8
-@ 1359-1386 "id16"→"id17"  Tables[Order].Rows[14]
+@ 1498-1525 "id16"→"id17"  Tables[Order].Rows[14]
 =12
 ~          "ExternalOrderId": "q1",
 =1
@@ -544,7 +617,7 @@
 =4
 ~          "OrderNumber": "q1",
 =8
-@ 1387-1414 "id17"→"id18"  Tables[Order].Rows[15]
+@ 1526-1553 "id17"→"id18"  Tables[Order].Rows[15]
 =12
 ~          "ExternalOrderId": "q2",
 =1
@@ -552,7 +625,7 @@
 =4
 ~          "OrderNumber": "q2",
 =8
-@ 1415-1442 "id18"→"id19"  Tables[Order].Rows[16]
+@ 1554-1581 "id18"→"id19"  Tables[Order].Rows[16]
 =12
 ~          "ExternalOrderId": "q3",
 =1
@@ -560,7 +633,7 @@
 =4
 ~          "OrderNumber": "q3",
 =8
-@ 1443-1470 "id19"→"id20"  Tables[Order].Rows[17]
+@ 1582-1609 "id19"→"id20"  Tables[Order].Rows[17]
 =12
 ~          "ExternalOrderId": "r1",
 =1
@@ -568,7 +641,7 @@
 =4
 ~          "OrderNumber": "r1",
 =8
-@ 1471-1498 "id20"→"id21"  Tables[Order].Rows[18]
+@ 1610-1637 "id20"→"id21"  Tables[Order].Rows[18]
 =12
 ~          "ExternalOrderId": "r2",
 =1
@@ -576,7 +649,23 @@
 =4
 ~          "OrderNumber": "r2",
 =8
-@ 1499-1526 "id21"→"id22"  Tables[Order].Rows[19]
+@ 1638-1665 "id21"→"id22"  Tables[Order].Rows[19]
+=12
+~          "ExternalOrderId": "r3",
+=1
+~          "Id": "order-r3",
+=4
+~          "OrderNumber": "r3",
+=8
+@ 1666-1693 "id22"→"id23"  Tables[Order].Rows[20]
+=12
+~          "ExternalOrderId": "r4",
+=1
+~          "Id": "order-r4",
+=4
+~          "OrderNumber": "r4",
+=8
+@ 1694-1721 "id23"→"id24"  Tables[Order].Rows[21]
 =12
 ~          "ExternalOrderId": "spare-order",
 =1
@@ -611,7 +700,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1560-1577 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
+@ 1755-1772 "TRENDYOL"→"other store"  Tables[PlatformConnection].Rows[1]
 =5
 ~          "ExternalStoreId": "store-other",
 ~          "Id": "other-connection",
@@ -655,7 +744,7 @@
 +          "UpdatedAt": "T+00:00:30",
 +          "Version": 2
 +        },
-@ 1601-1630 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
+@ 1796-1825 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": null,
@@ -666,31 +755,31 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1631-1660 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
+@ 1826-1855 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1661-1690 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 1856-1885 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1601-1630 "a1"→"a5"  Tables[ShipmentPackage].Rows[4]
+@ 1796-1825 "a1"→"a5"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000018",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:34",
 =13
 ~          "UpdatedAt": "T+00:00:34",
 =2
-@ 1721-1750 "a5"→"a6"  Tables[ShipmentPackage].Rows[5]
+@ 1916-1945 "a5"→"a6"  Tables[ShipmentPackage].Rows[5]
 =12
 ~          "MarketplaceInvoiceNumber": "MAN2030000000019",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:38",
 =13
 ~          "UpdatedAt": "T+00:00:38",
 =2
-@ 1691-1720 "a4"→"f1"  Tables[ShipmentPackage].Rows[6]
+@ 1886-1915 "a4"→"f1"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1781-1810 "f1"→"f2"  Tables[ShipmentPackage].Rows[7]
+@ 1976-2005 "f1"→"f2"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1811-1840 "f2"→"f3"  Tables[ShipmentPackage].Rows[8]
+@ 2006-2035 "f2"→"f3"  Tables[ShipmentPackage].Rows[8]
 =30
-@ 1751-1780 "a6"→"f4"  Tables[ShipmentPackage].Rows[9]
+@ 1946-1975 "a6"→"f4"  Tables[ShipmentPackage].Rows[9]
 =12
 ~          "MarketplaceInvoiceNumber": " MAN2030000000006 ",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:09",
@@ -699,7 +788,7 @@
 =9
 ~          "UpdatedAt": "T+00:00:09",
 =2
-@ 1871-1900 "f4"→"f5"  Tables[ShipmentPackage].Rows[10]
+@ 2066-2095 "f4"→"f5"  Tables[ShipmentPackage].Rows[10]
 =12
 ~          "MarketplaceInvoiceNumber": "REMOTE-NUMBER",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:11",
@@ -708,21 +797,30 @@
 =9
 ~          "UpdatedAt": "T+00:00:11",
 =2
-@ 1841-1870 "f3"→"f6"  Tables[ShipmentPackage].Rows[11]
+@ 2036-2065 "f3"→"f6"  Tables[ShipmentPackage].Rows[11]
 =30
-@ 1931-1960 "f6"→"f7"  Tables[ShipmentPackage].Rows[12]
+@ 2126-2155 "f6"→"f7"  Tables[ShipmentPackage].Rows[12]
 =30
-@ 1961-1990 "f7"→"f8"  Tables[ShipmentPackage].Rows[13]
+@ 2156-2185 "f7"→"f8"  Tables[ShipmentPackage].Rows[13]
 =30
-@ 1991-2020 "f8"→"q1"  Tables[ShipmentPackage].Rows[14]
+@ 2186-2215 "f8"→"q1"  Tables[ShipmentPackage].Rows[14]
 =30
-@ 2021-2050 "q1"→"q2"  Tables[ShipmentPackage].Rows[15]
+@ 2216-2245 "q1"→"q2"  Tables[ShipmentPackage].Rows[15]
 =30
-@ 2051-2080 "q2"→"q3"  Tables[ShipmentPackage].Rows[16]
+@ 2246-2275 "q2"→"q3"  Tables[ShipmentPackage].Rows[16]
 =30
-@ 2081-2110 "q3"→"r1"  Tables[ShipmentPackage].Rows[17]
+@ 2276-2305 "q3"→"r1"  Tables[ShipmentPackage].Rows[17]
 =30
-@ 2111-2140 "r1"→"r2"  Tables[ShipmentPackage].Rows[18]
+@ 2306-2335 "r1"→"r2"  Tables[ShipmentPackage].Rows[18]
+=30
+@ 1946-1975 "a6"→"r3"  Tables[ShipmentPackage].Rows[19]
+=12
+~          "MarketplaceInvoiceNumber": "MAN2030000000020",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:44",
+=13
+~          "UpdatedAt": "T+00:00:44",
+=2
+@ 2336-2365 "r2"→"r4"  Tables[ShipmentPackage].Rows[20]
 =29
 ~        }
 +      ]
@@ -731,12 +829,12 @@
 +      "Table": "IntegrationOutboxEvent (counted)",
 +      "Rows": [
 +        "connections PlatformConnection created x2",
-+        "invoices ManualOrderInvoiceDocument created x20",
-+        "invoices ManualOrderInvoiceDocument updated x12",
++        "invoices ManualOrderInvoiceDocument created x22",
++        "invoices ManualOrderInvoiceDocument updated x16",
 +        "invoices MarketplaceInvoiceReferenceHistory created x1",
-+        "orders Order created x20",
-+        "orders ShipmentPackage created x19",
-+        "orders ShipmentPackage updated x5"
++        "orders Order created x22",
++        "orders ShipmentPackage created x21",
++        "orders ShipmentPackage updated x6"
 +      ]
 +    }
 +  ]
