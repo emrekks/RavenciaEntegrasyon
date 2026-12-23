@@ -94,6 +94,14 @@ public sealed class TrendyolFinanceSyncPostgreSqlTests(PostgreSqlTenantIsolation
             var asked = port.FailedCargoReads;
             Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(6)));
             Assert.Equal(asked, port.FailedCargoReads);
+            // The owner's "Görüldü" is a mark, not a state (SeenMarks): the invoice waits, is asked again and closes as before.
+            await using (var db = fixture.CreateContext())
+            {
+                SeenMarks.Mark(await db.OperationalIssues.SingleAsync(x => x.TenantId == tenantId && x.Code == TrendyolFinanceSyncJobHandler.CargoLinesFailureCode), Now, null, "Sahip");
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(7)));
+            Assert.Equal(asked, port.FailedCargoReads);
             Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(25)));
             Assert.Equal(asked + 1, port.FailedCargoReads);
             port.FailCargoOf = null;
