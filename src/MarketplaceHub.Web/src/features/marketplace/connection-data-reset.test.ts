@@ -7,6 +7,8 @@ describe('connection full reset', () => {
       'ORDERS', 'RETURNS', 'INVOICES', 'QUESTIONS', 'PRODUCTS', 'PRODUCT_LINKS', 'FINANCE', 'REFERENCES', 'MAPPINGS', 'COMMISSION_TARIFFS', 'PROMOTION_OFFERS', 'JOBS'
     ])
     expect(connectionFullResetItems.find(item => item.scope === 'INVOICES')?.description).toContain('Kesilmiş faturalar dahil')
+    // The server counts the ad reports with the promotion files (FullResetViewAsync), so the row names both.
+    expect(connectionFullResetItems.find(item => item.scope === 'PROMOTION_OFFERS')).toMatchObject({ label: 'Promosyon ve Reklam Dosyaları', description: 'Yüklenen promosyon teklif dosyaları ve Trendyol reklam raporları.' })
   })
 
   it('is offered on marketplaces, not on the e-invoice connection', () => {

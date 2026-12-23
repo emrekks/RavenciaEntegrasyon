@@ -16,7 +16,7 @@ export const connectionFullResetItems: ConnectionFullResetItem[] = [
   { scope: 'REFERENCES', label: 'Kategori ve Marka Listeleri', description: 'İndirilen kategori, özellik, değer ve marka listeleri.', unit: 'kayıt' },
   { scope: 'MAPPINGS', label: 'Eşleştirmeler', description: 'Kategori, marka, özellik ve değer eşleştirmeleri; eşleme şablonları ve varsayılan özellik değerleri dahil.', unit: 'eşleştirme' },
   { scope: 'COMMISSION_TARIFFS', label: 'Komisyon Tarifeleri', description: 'Yüklenen tarife dosyaları ve satırları.', unit: 'dosya' },
-  { scope: 'PROMOTION_OFFERS', label: 'Promosyon Teklifleri', description: 'Promosyonlar sayfasına yüklenen dosyalar.', unit: 'dosya' },
+  { scope: 'PROMOTION_OFFERS', label: 'Promosyon ve Reklam Dosyaları', description: 'Yüklenen promosyon teklif dosyaları ve Trendyol reklam raporları.', unit: 'dosya' },
   { scope: 'JOBS', label: 'İşlem Takibi Kayıtları', description: 'Bu bağlantının İşlem Takibi’ndeki iş geçmişi, içe aktarma oturumları ve okuma konumları silinir; bekleyen işler iptal edilir, çalışan iş kalır.', unit: 'iş' }
 ]
 

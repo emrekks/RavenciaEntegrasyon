@@ -297,6 +297,16 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(apiState.calls.some(call => call.path === '/connections/c1/data-reset')).toBe(false)
   })
 
+  it('names in Bağlantıyı Sil what goes with the connection, the uploaded files and the send records included', async () => {
+    await renderList('/integrations')
+    act(() => { container.querySelector<HTMLButtonElement>('.reference-menu-trigger')!.click() })
+    const remove = Array.from(container.querySelectorAll<HTMLButtonElement>('.reference-menu-popover button')).find(button => button.textContent === 'Bağlantıyı Sil')!
+    await act(async () => { remove.click() })
+    await settle()
+    expect(document.body.textContent).toContain('Bağlantı; sipariş, iade, fatura, ürün sorusu, eşleştirme, komisyon tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlarıyla kalıcı olarak silinir.')
+    expect(document.body.textContent).toContain('Finans ve hakediş hareketleri silinmez.')
+  })
+
   it('asks for the connection name above the field and starts the reset when it is typed in any case', async () => {
     await renderList('/integrations')
     act(() => { container.querySelector<HTMLButtonElement>('.reference-menu-trigger')!.click() })
