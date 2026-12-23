@@ -252,6 +252,7 @@ simulation_start="$(date -u -d '2026-11-03 20:30:00 UTC' +%s)"
   # shellcheck source=deploy/backup/backup.sh
   source "$repository_root/deploy/backup/backup.sh"
   for ((day = 0; day <= 258; day += 3)); do
+    # shellcheck disable=SC2030 # deliberately scoped to this subshell: backup.sh reads it
     BACKUP_NOW_EPOCH=$((simulation_start + day * 86400))
     make_sets "$(date -u -d "@$BACKUP_NOW_EPOCH" +%Y%m%dT%H%M%SZ)"
     prune_expired_backups
