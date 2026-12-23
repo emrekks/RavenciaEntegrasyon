@@ -1,4 +1,7 @@
 name: Deploy
+# The commit a run deploys (after a green Validate): GitHub's own head_sha is main's head at that moment, which can be a later
+# commit. ship-actions.sh covering_runs reads it. A manual run has none.
+run-name: Deploy ${{ github.event.workflow_run.head_sha }}
 
 on:
   workflow_run:

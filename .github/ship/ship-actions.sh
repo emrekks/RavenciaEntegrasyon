@@ -184,7 +184,9 @@ push_main() {
 
 # The Deploy run that carries <sha>. A Deploy run starts when a main commit's Validate ends, but GitHub names it after the head
 # of main at that moment (a workflow_run event), not after the commit it deploys: when the next ship pushed main meanwhile, no
-# Deploy run names this commit at all (21 Dec 2026: ships reported "not live yet" after 60 min while their code was live). So
+# Deploy run's head_sha is this commit (21 Dec 2026: ships reported "not live yet" after 60 min while their code was live),
+# and the next ship would take this one's run for its own. The run's title, "Deploy <sha>" (deploy.yml), names the commit it
+# deploys and comes first; a manual run has no sha there and counts by its head_sha. So
 # every Deploy run whose commit is this one or a later main commit that carries it counts, newest first: the newest decides
 # once it ended, and an older one that succeeded deployed this commit as well (the live check then reads the images). A
 # failure only of its step "SSH never connected" (GitHub's runner never reached the server, so nothing ran there) is rerun
@@ -256,8 +258,8 @@ deploy_wait() {
   return 1
 }
 
-# covering_runs <runs JSON> <sha>: "<id> <commit> <status> <conclusion> <attempt>" of every listed Deploy run whose commit is
-# <sha> or a main commit that carries it, newest first (git fetches main once when a commit is not known yet).
+# covering_runs <runs JSON> <sha>: "<id> <commit> <status> <conclusion> <attempt>" of every listed Deploy run whose commit (its
+# title's, else its head_sha) is <sha> or a main commit that carries it, newest first (git fetches main once when a commit is not known yet).
 covering_runs() {
   local id head status conclusion attempt fetched=""
   while read -r id head status conclusion attempt; do
@@ -267,7 +269,7 @@ covering_runs() {
       git merge-base --is-ancestor "$2" "$head" 2>/dev/null || continue
     fi
     echo "$id $head $status $conclusion $attempt"
-  done < <(jq -r '.workflow_runs[] | "\(.id) \(.head_sha) \(.status) \(.conclusion // "-") \(.run_attempt // 1)"' <<<"$1")
+  done < <(jq -r '.workflow_runs[] | "\(.id) \(((.display_title // "") | capture("^Deploy (?<sha>[0-9a-f]{40})$") | .sha) // .head_sha) \(.status) \(.conclusion // "-") \(.run_attempt // 1)"' <<<"$1")
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -1225,8 +1225,9 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun
    adını verir: arada bir sonraki yayın `main`'i ittiyse bu commit'in adını taşıyan çalışma hiç olmaz (21 Aralık 2026'da üç yayın kodu
-   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden commit'i ya da onu taşıyan daha yeni bir `main` commit'ini adlandıran her
-   Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
+   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden Deploy çalışmasının başlığı deploy ettiği commit'i yazar
+   (`Deploy <sha>`, `deploy.yml` › `run-name`; elle başlatılanda yoktur, `head_sha` sayılır) ve commit'i ya da onu taşıyan daha yeni
+   bir `main` commit'ini adlandıran her Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
    başarılıysa o da sayılır (canlı imajları adım 8 okur). Yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden
    koşturulur (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur; en yenisi iptal edilmiş ve başarılı bir çalışma
    yoksa `deploy cancelled: …` ile durur.
