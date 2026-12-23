@@ -28,7 +28,12 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
         await db.PlatformConnections.Where(x => x.Id == connectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson,
             """{"N11ShipmentTemplate":"Standart","ExternalWritesEnabled":true}"""));
         if (platform == "PTTAVM")
+        {
+            // Its update writes the state of every listing the card has there.
+            foreach (var variantId in await db.ProductVariants.Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync())
+                db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variantId, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 });
             db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = MarketplaceExternalWritePolicies.Manual, Enabled = true, UserDefined = true });
+        }
         // Pazarama's field ids are GUIDs, the others' plain numbers.
         var fieldId = platform == "PAZARAMA" ? "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" : "1192";
         var fields = await db.ReferenceSnapshots.SingleAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES");
@@ -91,6 +96,7 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
     [InlineData("HEPSIBURADA", true, "IMAGES")]
     [InlineData("N11", true, "DESCRIPTION")]
     [InlineData("PAZARAMA", true, "VAT_RATE")]
+    [InlineData("PTTAVM", true, "DESCRIPTION")]
     public async Task AChangeThatGoesOnItsOwn_GoesWithoutTheRequiredAttribute(string platform, bool mapped, params string[] fields)
     {
         var (answer, payloads) = await UpdateAsync(await SeedAsync(platform, mapped), fields);
@@ -128,6 +134,118 @@ public sealed class RequiredAttributeGapUpdatePostgreSqlTests(PostgreSqlTenantIs
         var payload = Assert.Single(payloads);
         Assert.DoesNotContain("attributes", payload, StringComparison.Ordinal);
         Assert.Equal(platform != "HEPSIBURADA", payload.Contains("Yumu", StringComparison.Ordinal));
+    }
+
+    // The delivery time picked beside it is empty too: both are named, under the attribute's code (the price and stock then still go).
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", "ATTRIBUTES")]
+    [InlineData("HEPSIBURADA", "DESCRIPTION")]
+    public async Task AnEmptyDeliveryTimeBesideIt_NamesBothReasons(string platform, string field)
+    {
+        var seeded = await SeedAsync(platform);
+        await using (var db = fixture.CreateContext())
+            await db.ProductModels.Where(x => x.TenantId == seeded.Tenant).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DeliveryDays, (int?)null));
+        var (answer, payloads) = await UpdateAsync(seeded, field, "DELIVERY");
+        Assert.Equal("REQUIRED_ATTRIBUTE_MISSING", answer.Error?.Code);
+        Assert.Contains("Menşei zorunlu ve boş olduğu için gönderilmedi.", answer.Error!.Message, StringComparison.Ordinal);
+        Assert.EndsWith(RequiredAttributeGaps.DeliveryEmptyMessage, answer.Error.Message, StringComparison.Ordinal);
+        Assert.Empty(payloads);
+    }
+
+    // The store's own default (Menşei = Türkiye) fills it: nothing is missing, the attributes go with it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", "ATTRIBUTES")]
+    [InlineData("HEPSIBURADA", "DESCRIPTION")]
+    [InlineData("N11", "ATTRIBUTES")]
+    public async Task AStoreDefault_FillsTheEmptyAttribute(string platform, string field)
+    {
+        var seeded = await SeedAsync(platform);
+        await AddDefaultAsync(seeded);
+        var (answer, payloads) = await UpdateAsync(seeded, field);
+        Assert.True(answer.Succeeded, answer.Error?.Message);
+        Assert.Null(answer.Value!.Held);
+        Assert.Contains(platform == "HEPSIBURADA" ? "rkiye" : "9001", Assert.Single(payloads), StringComparison.Ordinal);
+    }
+
+    private async Task AddDefaultAsync((Guid Tenant, Guid Card, Guid Connection) seeded)
+    {
+        await using var db = fixture.CreateContext();
+        var fields = await db.ReferenceSnapshots.SingleAsync(x => x.TenantId == seeded.Tenant && x.ConnectionId == seeded.Connection && x.ResourceType == "CATEGORY_ATTRIBUTES");
+        var field = await db.ReferenceItems.SingleAsync(x => x.SnapshotId == fields.Id && x.Name == "Menşei");
+        var value = Guid.TryParse(field.ExternalId, out _) ? "1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9" : "9001";
+        var values = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant, ConnectionId = seeded.Connection, ResourceType = "ATTRIBUTE_VALUES", ScopeExternalId = $"{fields.ScopeExternalId}/{field.ExternalId}", SourceVersion = "V", ContentHash = "hash-origin-values", FetchedAt = fields.FetchedAt, IsCurrent = true };
+        db.ReferenceSnapshots.Add(values);
+        db.ReferenceItems.Add(new ReferenceItem { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant, ConnectionId = seeded.Connection, SnapshotId = values.Id, ResourceType = "ATTRIBUTE_VALUES", ExternalId = value, Name = "Türkiye", NormalizedName = "TÜRKİYE", Path = "Türkiye", IsLeaf = true, IsActive = true, PayloadHash = "payload-turkiye" });
+        db.ConnectionAttributeDefaults.Add(new ConnectionAttributeDefault { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant, ConnectionId = seeded.Connection, ExternalAttributeId = field.ExternalId, AttributeName = "Menşei", ExternalValueId = value, ValueName = "Türkiye", UpdatedAt = fields.FetchedAt });
+        await db.SaveChangesAsync();
+    }
+
+    // A size added to a card already on the marketplace, published with Yayınla: a new variant is a new listing, so it stops for the
+    // empty attribute where the marketplace asks for it, and goes with the store's default. Shopify and PTT AVM have no such field.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("HEPSIBURADA", true)]
+    [InlineData("N11", true)]
+    [InlineData("PAZARAMA", true)]
+    [InlineData("PTTAVM", false)]
+    [InlineData("SHOPIFY", false)]
+    public async Task ANewSizeOfAPublishedCard_IsPublishedOnlyWhereTheAttributeIsNotAsked(string platform, bool asked)
+    {
+        var seeded = await SeedAsync(platform);
+        await AddSizeAsync(seeded);
+        var bare = await PublishAsync(seeded, platform);
+        if (!asked)
+        {
+            Assert.True(bare.Succeeded, bare.Error?.Message);
+            Assert.Contains(bare.Value!.Variants, variant => variant.Sku == "MZ300-0XL");
+            return;
+        }
+        Assert.Equal("REQUIRED_ATTRIBUTE_MISSING", bare.Error?.Code);
+        Assert.Contains("Menşei", bare.Error!.Message, StringComparison.Ordinal);
+        await AddDefaultAsync(seeded);
+        var filled = await PublishAsync(seeded, platform);
+        Assert.True(filled.Succeeded, filled.Error?.Message);
+        Assert.Contains(filled.Value!.Variants, variant => variant.Sku == "MZ300-0XL");
+        // n11 takes the whole card again (its own rule); the others only the new size.
+        Assert.Equal(platform == "N11" ? 3 : 1, filled.Value.Variants.Count);
+    }
+
+    private async Task<ServiceResult<ProductPublicationDraft>> PublishAsync((Guid Tenant, Guid Card, Guid Connection) seeded, string platform)
+    {
+        await using var db = fixture.CreateContext();
+        return platform == "SHOPIFY"
+            ? await new ShopifyProductPublicationComposer(db, Configuration).BuildAsync(seeded.Tenant, seeded.Card, seeded.Connection, CancellationToken.None)
+            : await new ProductPublicationComposer(db, Configuration).BuildAsync(seeded.Tenant, seeded.Card, seeded.Connection, CancellationToken.None, onlyUnsentVariants: true);
+    }
+
+    private async Task AddSizeAsync((Guid Tenant, Guid Card, Guid Connection) seeded)
+    {
+        await using var db = fixture.CreateContext();
+        var id = Guid.CreateVersion7();
+        db.ProductVariants.Add(new ProductVariant
+        {
+            Id = id,
+            TenantId = seeded.Tenant,
+            ProductId = seeded.Card,
+            SortOrder = 2,
+            Sku = "MZ300-0XL",
+            SkuNormalized = "MZ300-0XL",
+            Barcode = "869000000211",
+            BarcodeNormalized = "869000000211",
+            ModelCode = "MZ300",
+            OptionSignature = "Renk: Siyah | Beden: XL",
+            Desi = 1m,
+            CostPrice = 100m,
+            DefaultListPrice = 900m,
+            DefaultSalePrice = 630m,
+            Status = ProductStatus.Active,
+            CreatedAt = JobGolden.Start,
+            UpdatedAt = JobGolden.Start,
+            Version = 1
+        });
+        db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant, ConnectionId = seeded.Connection, VariantId = id, ListPrice = 900m, SalePrice = 630m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+        db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant, VariantId = id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 1, Version = 1 });
+        await db.SaveChangesAsync();
     }
 
     [PostgreSqlTheory]

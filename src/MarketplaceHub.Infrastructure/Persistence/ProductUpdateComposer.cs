@@ -99,6 +99,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);
         var publication = Split(productId, contentId, draft.PayloadJson, sections, splitContents);
+        // The attribute list stayed behind and the rest has nothing to send: both reasons are the answer.
+        if (stays is not null && publication.Error?.Code == NothingToSendCode) return gaps!.Refusal("Trendyol", whole: false, publication.Error.Message);
         if (!publication.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(publication.Error!.Code, publication.Error.Message, publication.Error.Status);
         return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, publication.Value!, draft.Variants) { LeftOutValues = leftOut.Count > 0 ? leftOut : null, Held = stays });
     }
@@ -180,6 +182,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         return root.ToJsonString();
     }
 
+    internal const string NothingToSendCode = "PRODUCT_UPDATE_NOTHING_TO_SEND";
+
     internal static ServiceResult<ProductUpdatePublication> Split(Guid productId, string? contentIdText, string createPayloadJson, ProductUpdateSections sections, bool splitContents = false)
     {
         var mode = contentIdText is null && !splitContents ? "UNAPPROVED" : "APPROVED";
@@ -239,8 +243,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
 
         // A pick with nothing behind it (the delivery alone on a product with no delivery time) makes no job.
         if (mode == "APPROVED" && contentItems.Count == 0 && variantItems.Count == 0 && deliveryItems.Count == 0)
-            return ServiceResult<ProductUpdatePublication>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", sections.Delivery && !sections.ContentFields.Any && !sections.VariantFields.Any
-                ? "Teslimat Süresi gönderilemedi: ürün kartında teslimat süresi yok. Ürün kartına teslimat süresini girip tekrar deneyin."
+            return ServiceResult<ProductUpdatePublication>.Fail(NothingToSendCode, sections.Delivery && !sections.ContentFields.Any && !sections.VariantFields.Any
+                ? RequiredAttributeGaps.DeliveryEmptyMessage
                 : "Seçilen ürün bilgileri için Trendyol'a gönderilecek değer yok.", 422);
         var contentPayload = JsonSerializer.Serialize(new Dictionary<string, object?> { ["items"] = contentItems }, JsonOptions);
         var variantPayload = JsonSerializer.Serialize(new Dictionary<string, object?> { ["items"] = variantItems }, JsonOptions);

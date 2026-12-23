@@ -944,7 +944,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   - Hepsiburada'da ürün paketi gitmez; yalnız Görseller seçimi ve Teslimat Süresi gider.
   - Pazarama'nın KDV'si, Shopify ve PttAVM gönderimleri zorunlu özellik aramaz.
   - Seçimde ikisi birden varsa gidebilen gider, kalan bölüm nedeni ve alan adıyla bildirimde ve gönderim özetinde yazar; gidecek bir şey
-    kalmıyorsa o mağazanın işi açılmaz, öteki mağazalar etkilenmez. Sorunlar'a kayıt düşmez.
+    kalmıyorsa o mağazanın işi açılmaz, öteki mağazalar etkilenmez. Sorunlar'a kayıt düşmez. Seçimdeki Teslimat Süresi de kartta
+    boşsa ret iki nedeni birlikte söyler; tek renkli üründe fiyat ve stok yine gider.
 - **Hızlı Güncelle**: pencere açmadan, ayar okundaki **Platformlarda Güncelle** penceresinde en son **Kaydet**lenen alan ve
   mağaza seçimini gönderir. Ayar yoksa yalnız **Fiyat + Stok** gider. **Seçim hesap başına sunucuda saklanır**
   (`GET/PUT /settings/platform-update`; doğrulanır, İşletme de kaydedebilir); her cihaz aynı seçimi gönderir. Tarayıcıda

@@ -22,10 +22,13 @@ internal sealed class RequiredAttributeGaps
             if (!unmapped.Contains(attribute.Trim())) Add(empty, attribute);
     }
 
+    internal const string DeliveryEmptyMessage = "Teslimat Süresi gönderilemedi: ürün kartında teslimat süresi yok. Ürün kartına teslimat süresini girip tekrar deneyin.";
+
     // whole: the request carries the whole product (Hepsiburada's package, a card Trendyol has not approved yet); else it is
-    // the attribute list alone, which the marketplace takes only complete.
-    public ServiceResult<ProductUpdateDraft> Refusal(string platform, bool whole) => ServiceResult<ProductUpdateDraft>.Fail(empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED",
-        (whole ? $"{platform} bu değişikliği ürünün bütün bilgileriyle alır; " : $"{platform} kategori özelliklerini yalnız tam listeyle alır; ") + $"{Reason} gönderilmedi. {ToDo}", 422);
+    // the attribute list alone, which the marketplace takes only complete. rest: why nothing else of the pick could go either
+    // (the delivery time picked beside it is empty too), so both reasons are named at once.
+    public ServiceResult<ProductUpdateDraft> Refusal(string platform, bool whole, string? rest = null) => ServiceResult<ProductUpdateDraft>.Fail(empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED",
+        (whole ? $"{platform} bu değişikliği ürünün bütün bilgileriyle alır; " : $"{platform} kategori özelliklerini yalnız tam listeyle alır; ") + $"{Reason} gönderilmedi. {ToDo}{(rest is null ? "" : $" {rest}")}", 422);
 
     public ProductUpdateHeld HeldAttributes() =>
         new($"Kategori Özellikleri gönderilmedi, {Reason} liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor. {ToDo}", [ProductUpdateFields.Attributes]);

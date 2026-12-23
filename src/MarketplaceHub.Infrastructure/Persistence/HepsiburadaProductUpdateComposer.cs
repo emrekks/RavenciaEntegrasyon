@@ -64,8 +64,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             var productDays = await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Id == productId).Select(product => product.DeliveryDays).SingleOrDefaultAsync(cancellationToken);
             dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
         }
+        // The package stayed behind for a required attribute and the card has no delivery time: both reasons are the answer.
+        if (payloadJson is null && dispatchJson is null && held is not null) return gaps.Refusal("Hepsiburada", whole: true, RequiredAttributeGaps.DeliveryEmptyMessage);
         if (payloadJson is null && dispatchJson is null)
-            return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
+            return ServiceResult<ProductUpdateDraft>.Fail(ProductUpdateComposer.NothingToSendCode, "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
         var productLinkExists = await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ProductId == productId, cancellationToken);
         var mode = productLinkExists ? "APPROVED" : "UNAPPROVED";
         var update = new ProductUpdatePublication(productId, mode, Hash(string.Join("\n", payloadJson ?? "", dispatchJson ?? "")),
