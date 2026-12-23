@@ -239,7 +239,11 @@ internal sealed partial class ReturnReadService
             var page = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"shopify-return-sync:{state.Cursor ?? "first"}"), new(state.ModifiedAfter, state.Anchor), new(state.Cursor, 100), cancellationToken);
             if (!page.IsSuccess) { TrackResultFailure(page.Error); throw JobProcessingException.FromAdapter(page.Error!); }
             foreach (var _ in page.Value!.Items) TrackReceived();
-            foreach (var claim in page.Value.Items) await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
+            foreach (var claim in page.Value.Items)
+            {
+                await ReadMissingShopifyOrderAsync(tenantId, connectionId, correlationId, claim, now, cancellationToken);
+                await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
+            }
             if (page.Value.HasMore)
             {
                 if (string.IsNullOrWhiteSpace(page.Value.NextCursor) || string.Equals(page.Value.NextCursor, state.Cursor, StringComparison.Ordinal))
@@ -264,6 +268,27 @@ internal sealed partial class ReturnReadService
         // KUYRUK-9 (16 Nov 2026): a run stopped between pages names its stop instead of the generic F3_JOB_REJECTED; it ends
         // as it did (blocked), the page saved before stays and the watermark does not move.
         throw new JobProcessingException(JobExecutionResult.Blocked("SHOPIFY_RETURN_READ_CANCELLED", "Shopify iade okuması tamamlanmadan durduruldu; okunmayan sayfalar okunmuş sayılmadı ve sonraki okuma kaldığı sayfadan devam edecek."));
+    }
+
+    // A Shopify return can be read before its order (the return read and the order read run apart), and later reads bring it
+    // only when its order changes again: the order is read by its id first, as n11's and Pazarama's returns do. Only a return
+    // asked for inside the order read's own history, whose order that read brings anyway, so no older order comes in with it.
+    // A passing failure stops the read before its watermark moves; an order Shopify does not give leaves the claim to its issue.
+    private async Task ReadMissingShopifyOrderAsync(Guid tenantId, Guid connectionId, string correlationId, RemoteReturnClaim claim, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (claim.RequestedAt is not { } requestedAt || requestedAt < ShopifyOrderHistoryPolicy.InitialWindowStart(now)) return;
+        if (!ReturnClaimStoragePolicy.ShouldPersist(MarketplaceReturnStatus.Canonicalize(claim.RawStatus))) return;
+        if (await db.Orders.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.ExternalOrderId == claim.ExternalOrderId || x.OrderNumber == claim.ExternalOrderId), cancellationToken)) return;
+        TrackRequest();
+        var order = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"shopify-return-order:{claim.ExternalOrderId}"), claim.ExternalOrderId, cancellationToken);
+        if (!order.IsSuccess)
+        {
+            if (order.Error?.Class is not (AdapterErrorClass.RateLimit or AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx)) return;
+            TrackResultFailure(order.Error);
+            throw JobProcessingException.FromAdapter(order.Error);
+        }
+        TrackReceived();
+        await orderIngestion.UpsertOrder(tenantId, connectionId, order.Value!, cancellationToken, persistFinancialObservations: true);
     }
 
     // Pazarama (like n11) lists claims by request date only, so a 45-day request window is re-read (every 30 minutes, see
