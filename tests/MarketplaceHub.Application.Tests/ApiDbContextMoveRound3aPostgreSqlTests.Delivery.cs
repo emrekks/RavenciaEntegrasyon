@@ -169,7 +169,7 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
             {
                 var foreign = await CallAsync(owner, csrf, HttpMethod.Post, $"/api/v1/invoices/{other.Invoice!.Id:D}/{route}", new { confirmed = true }, ifMatch: 1);
                 Assert.Equal((HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND"), (foreign.Status, foreign.Code));
-                Assert.Equal("Invoice not found.", foreign.Json.GetProperty("title").GetString());
+                Assert.Equal("Fatura kaydı bulunamadı.", foreign.Json.GetProperty("title").GetString());
                 var unknown = await CallAsync(owner, csrf, HttpMethod.Post, $"/api/v1/invoices/{Guid.NewGuid():D}/{route}", new { confirmed = true }, ifMatch: 1);
                 Assert.Equal((HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND"), (unknown.Status, unknown.Code));
                 Assert.Equal(HttpStatusCode.BadRequest, (await CallAsync(owner, csrf, HttpMethod.Post, $"/api/v1/invoices/{production.Invoice!.Id:D}/{route}", new { confirmed = true }, ifMatch: 1, withKey: false)).Status);
