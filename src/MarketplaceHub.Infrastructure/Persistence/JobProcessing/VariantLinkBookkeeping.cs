@@ -204,7 +204,8 @@ internal sealed class VariantLinkBookkeeping(
                 .SetProperty(x => x.HealthChangedAt, now), cancellationToken);
         if (missing > 0)
             await RecordIssue(tenantId, $"variant-link-not-found:{connectionId}", "VARIANT_LINK_NOT_FOUND",
-                $"{platform}: {missing.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} varyantın kodu art arda iki tam ürün taramasında pazaryerinde bulunamadı; kod pazaryerinde yeniden görülene kadar bu varyantlara fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden kontrol edin.", cancellationToken);
+                $"{platform}: {missing.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} varyantın kodu art arda iki tam ürün taramasında pazaryerinde bulunamadı; "
+                + "kod pazaryerinde yeniden görülene kadar bu varyantlara fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden kontrol edin.", cancellationToken);
         if (missing > 0) await db.SaveChangesAsync(cancellationToken);
     }
 
