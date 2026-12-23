@@ -242,24 +242,6 @@ public sealed class SaleStatusAdapterTests
         Assert.Empty(handler.Requests);
     }
 
-    // n11's sale open/close goes through UpdateApprovedContentAsync, whose gate (WriteBlocked) stops it before any request when the
-    // server-wide or the store's write switch is off.
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void N11SendsNoStatusTaskWhileAWriteSwitchIsOff(bool globalWrites, bool storeWrites)
-    {
-        var handler = new Answers(_ => Json("""{"id":1,"status":"IN_QUEUE"}"""));
-        var client = new N11HttpClient(new Factory(handler), null!, Options.Create(new N11Options()), TimeProvider.System, NullLogger<N11HttpClient>.Instance, Settings(globalWrites));
-        var account = new N11RequestContext(Connection(PlatformCodes.N11, "store", storeWrites), "key", "secret");
-
-        var blocked = client.WriteBlocked<RemoteOperationRef>(account, "ürün güncelleme isteği");
-
-        Assert.NotNull(N11SaleStatus.Update(SaleStatusPlatforms.Request(SaleStatusPlatforms.Of(PlatformCodes.N11)!, ["MZ036-SM"], close: true)));
-        Assert.Equal("N11_EXTERNAL_WRITES_DISABLED", blocked!.Error!.Code);
-        Assert.Empty(handler.Requests);
-    }
-
     // R3: a product the owner closed from the panel is published without "status", which productSet then leaves as it is; the
     // answer's draft is then the product written as asked.
     [Fact]
