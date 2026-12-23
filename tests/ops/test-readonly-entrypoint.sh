@@ -262,7 +262,8 @@ refused "block comments" "a block comment" <<<"SELECT 1 /* a */;"
 
 echo "-- sql: reads that write"
 for write in "WITH a AS (INSERT INTO t VALUES (1) RETURNING 1) SELECT * FROM a" 'WITH a AS(DELETE FROM"t"RETURNING 1) SELECT 1' \
-  'SELECT * INTO"t" FROM u' "EXPLAIN ANALYZE UPDATE t SET a = 1" "EXPLAIN ANALYZE CREATE TABLE t AS SELECT 1" "SELECT * FROM t FOR UPDATE" \
+  'SELECT * INTO"t" FROM u' "EXPLAIN ANALYZE WITH a AS (UPDATE t SET a = 1 RETURNING 1) SELECT 1" "SELECT * FROM t FOR UPDATE" \
+  "SELECT * FROM t FOR SHARE" "SELECT * FROM t FOR KEY SHARE" \
   "WITH a AS (MERGE INTO t USING u ON true WHEN MATCHED THEN DO NOTHING RETURNING 1) SELECT 1"; do
   refused "not allowed inside a statement" "$write" <<<"$write"
 done
@@ -271,6 +272,26 @@ for call in "pg_advisory_lock(1)" "pg_try_advisory_lock(1)" "pg_advisory_xact_lo
   $'set_config --\n(1)'; do
   refused "side effects" "$call" <<<"SELECT $call;"
 done
+# Calls that wait (a lock, a sleep) or change something, in every way SQL can spell a call.
+for name in pg_sleep pg_sleep_for pg_sleep_until pg_advisory_lock pg_advisory_lock_shared pg_advisory_xact_lock pg_advisory_xact_lock_shared \
+  pg_try_advisory_lock pg_try_advisory_lock_shared pg_try_advisory_xact_lock pg_try_advisory_xact_lock_shared pg_advisory_unlock_all \
+  pg_export_snapshot pg_current_xact_id pg_drop_replication_slot pg_read_file pg_ls_dir pg_stat_reset pg_stat_statements_reset pg_no_such_function \
+  txid_current loread lowrite lo_lseek64 lo_unlink binary_upgrade_set_next_pg_type_oid brin_summarize_new_values gin_clean_pending_list; do
+  for call in "$name(1)" "$name (1)" "$name"$'\n\t(1)' "$name -- (x"$'\n(1)' "\"$name\"(1)" "\"$name\" (1)" "pg_catalog.$name(1)" "pg_catalog . \"$name\" (1)" \
+    "\"pg_catalog\".\"$name\"(1)" "${name^^}(1)" "abs($name(1))" "pg_typeof($name(1))" "1+$name(1)"; do
+    refused "side effects" "${call//$'\n'/ }" <<<"SELECT $call"
+  done
+done
+refused "side effects" "a sleep in FROM" <<<"SELECT * FROM pg_sleep(50) AS s"
+for call in "integration.take_rate_token('k', 1, 1)" "\"integration\".\"take_rate_token\" ('k', 1, 1)" "marketplacehub.integration.take_rate_token('k', 1, 1)"; do
+  refused "schema" "$call" <<<"SELECT $call;"
+done
+
+for write in "EXPLAIN ANALYZE UPDATE t SET a = 1" "EXPLAIN (ANALYZE) DELETE FROM t" "EXPLAIN ANALYZE CREATE TABLE t AS SELECT 1" "EXPLAIN ANALYZE EXECUTE a" "EXPLAIN (ANALYZE) EXECUTE a" "EXPLAIN ANALYZE REFRESH MATERIALIZED VIEW a" "EXPLAIN (ANALYZE, VERBOSE) DECLARE c CURSOR FOR SELECT 1" \
+  "EXPLAIN" "EXPLAIN (ANALYZE)" "EXPLAIN (ANALYZE) COMMIT"; do
+  refused "EXPLAIN takes only" "$write" <<<"$write"
+done
+refused "$not_read" "a parenthesis before COMMIT" <<<"(COMMIT)"
 
 echo "-- sql: size"
 refused "larger than 100 KiB" "2 MiB" < <(printf 'SELECT 1\n'; padding 2048; printf ';\n')
@@ -282,6 +303,15 @@ accepted "quotes, ; and -- inside strings and names" <<<"SELECT 'it''s; COMMIT -
 accepted "words inside strings and quoted names" <<<"SELECT 'update into', \"update\", updated_at, \"DeletedAt\" FROM t WHERE x ~ '^[0-9]+\$';"
 accepted "Windows line ends" <<<$'-- note\r\nSELECT 1;\r\nSHOW max_wal_size;\r'
 accepted "several kinds" <<<$'WITH a AS (SELECT 1) SELECT * FROM a;\nVALUES (1);\nTABLE t;\nEXPLAIN (ANALYZE) SELECT 1;'
+accepted "EXPLAIN in its forms" <<<$'EXPLAIN SELECT 1;\nEXPLAIN ANALYZE VERBOSE SELECT 1;\nEXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) WITH a AS (SELECT 1) TABLE a;\nEXPLAIN(COSTS off)(SELECT 1);\nEXPLAIN (SELECT 1)'
+accepted "a statement that starts with a parenthesis" <<<'(SELECT 1) UNION ALL ( SELECT 2 ) ORDER BY 1'
+accepted "the read functions of the catalog" <<<'SELECT pg_size_pretty(pg_total_relation_size(c.oid)), pg_get_userbyid(c.relowner), pg_catalog.pg_get_indexdef(c.oid), "pg_typeof"(1), pg_is_in_recovery (), pg_blocking_pids(pg_backend_pid()), pg_stat_get_live_tuples(c.oid), pg_database_size(current_database()) FROM pg_class c'
+accepted "column lists, keywords before a parenthesis and pg_ relations" <<<'WITH x(a, b) AS (VALUES (1, 2)) SELECT count(*) FILTER (WHERE a IN (1)), now() - max(s."xact_start") OVER () FROM x JOIN pg_stat_activity s USING (pid) JOIN sales.orders AS o ON (true) WHERE o."Id" IN (SELECT 1)'
+accepted "names of refused functions inside a string or as a column" <<<"SELECT 'pg_sleep(5); COMMIT', pg_sleep, \"nextval\" FROM t"
+accepted "a line of a string that starts with --" <<<$'SELECT \'a\n-- b; c\nd\' AS x, "Order--No"\nFROM t -- son; not\nWHERE y = 1'
+# The text that reaches psql is the text that was sent, byte for byte.
+sql_request <<<$'SELECT \'ığüşöç; --\' AS "Ad",\n\t1 -- not\n;'
+assert_eq $'BEGIN READ ONLY;\nSELECT \'ığüşöç; --\' AS "Ad",\n\t1 -- not\n;\n;\nROLLBACK;' "$(cat "$STUB_DIR/psql-in" 2>/dev/null)" "a many-line query with ; and -- in a string arrives unchanged"
 for file in "$repository_root"/.github/live-checks/*.sql; do accepted "${file##*/}" < "$file"; done
 # What run.sh sends, with ssh replaced by the script itself.
 cat > "$work/bin/ssh" <<EOF

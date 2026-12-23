@@ -341,8 +341,10 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   metni psql'e `-c` ile verir (bu yolda psql komut, ters tırnak ya da `:değişken` aramaz); psql kapta root değil `nobody` olarak
   çalışır. Baştan reddedilenler: metnin herhangi bir yerinde ters bölü ya da ters tırnak (hiçbir psql komutu yok; genişletilmiş
   çıktı için `sql -x`, yani `run.sh -x`), sonunda `;` olmayan son ifade dahil SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW ile
-  başlamayan ifade (COMMIT, ROLLBACK, SET, RESET, BEGIN ...), ifade içinde INSERT/UPDATE/DELETE/MERGE/INTO/CREATE sözcüğü, yan
-  etkili fonksiyonlar, blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. Süzgeç sınır
+  başlamayan ifade (COMMIT, ROLLBACK, SET, RESET, BEGIN ...), bunlardan başkasını açıklayan EXPLAIN, ifade içinde
+  INSERT/UPDATE/DELETE/MERGE/INTO/CREATE/FOR SHARE sözcüğü, yan etkili ya da bekleten fonksiyonlar (`pg_` ile başlayanlardan
+  yalnız betikteki `pg_read_functions` listesi geçer; `pg_sleep`, danışma kilitleri ve listede olmayan her `pg_` adı reddedilir),
+  uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. Süzgeç sınır
   değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
   **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`
   elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:

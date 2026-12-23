@@ -134,6 +134,38 @@ sql_skeleton() {
   '
 }
 
+# The names called as a function in the skeleton on stdin (a name before "("), one per line, lower case and without quotes,
+# so every spelling (pg_sleep(, "pg_sleep" (, pg_catalog.pg_sleep() reads the same. Keywords before a "(" come out too.
+called_names() {
+  { grep -oE '[A-Za-z0-9_]+"?[[:space:]]*\(' || (( $? == 1 )); } \
+    | sed -E 's/[[:space:]]*\($//; s/^_(.*)_"$/\1/' | tr '[:upper:]' '[:lower:]' | sort -u
+}
+# PostgreSQL's pg_ functions that only read, one extended regex. A pg_ function outside this list is refused: that is where
+# the ones live that wait (pg_sleep, pg_advisory_lock), signal, write or read server files.
+pg_read_functions='pg_(get|stat_get|partition|control|timezone|current_wal|last|snapshot|available)_[a-z0-9_]+'
+pg_read_functions+='|pg_[a-z_]+_(is_visible|has_property)|pg_(database|tablespace|relation|table|indexes|total_relation|column)_size'
+pg_read_functions+='|pg_size_(pretty|bytes)|pg_(typeof|basetype|lsn|has_role|trigger_depth|my_temp_schema|is_other_temp_schema)'
+pg_read_functions+='|pg_(backend_pid|blocking_pids|safe_snapshot_blocking_pids|lock_status|postmaster_start_time|conf_load_time|jit_available)'
+pg_read_functions+='|pg_(is_in_recovery|is_wal_replay_paused|wal_lsn_diff|walfile_name|walfile_name_offset|split_walfile_name)'
+pg_read_functions+='|pg_(current_snapshot|current_xact_id_if_assigned|visible_in_snapshot|xact_status|xact_commit_timestamp)'
+pg_read_functions+='|pg_(describe_object|identify_object|identify_object_as_address|collation_for|encoding_to_char|char_to_encoding|client_encoding)'
+pg_read_functions+='|pg_(column_compression|column_toast_chunk_id|column_is_updatable|relation_(filenode|filepath|is_updatable|is_publishable))'
+pg_read_functions+='|pg_(sequence_last_value|sequence_parameters|options_to_table|tablespace_databases|tablespace_location|mcv_list_items)'
+pg_read_functions+='|pg_(input_is_valid|input_error_info|show_all_settings|settings_get_flags|notification_queue_usage|stat_statements|stat_statements_info)'
+# The other functions with side effects (sequences, settings, large objects, index maintenance, other databases) and the
+# ones that run SQL given as text, which these checks would not see.
+effect_functions='set_config|setval|nextval|lo_[a-z0-9_]+|loread|lowrite|dblink[a-z0-9_]*|binary_upgrade_[a-z_]+|brin_[a-z_]+|gin_[a-z_]+|txid_current'
+effect_functions+='|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|ts_rewrite'
+# What an EXPLAIN statement of the skeleton explains, without the EXPLAIN, its options and opening parentheses.
+explained() {
+  local rest="${1:7}"
+  local options='^[[:space:]]*\([[:space:]]*(analy[sz]e|verbose|costs|settings|generic_plan|buffers|serialize|wal|timing|summary|memory|format)([^A-Za-z0-9_()][^()]*)?\)'
+  local words='^([[:space:]]*(analy[sz]e|verbose))+'
+  rest="${rest,,}"
+  if [[ "$rest" =~ $options || "$rest" =~ $words ]]; then rest="${rest:${#BASH_REMATCH[0]}}"; fi
+  printf '%s' "${rest#"${rest%%[^[:space:](]*}"}"
+}
+
 case "$verb" in
   sql)
     expanded=()
@@ -152,29 +184,50 @@ case "$verb" in
     #  - no backslash and no backquote anywhere: neither a psql meta-command nor an escape;
     #  - every statement, the last one without ";" too, starts with SELECT, WITH, VALUES, TABLE, EXPLAIN or SHOW, so
     #    COMMIT, ROLLBACK, END, ABORT, BEGIN, START, SET, RESET, DO, COPY ... are refused wherever they start one;
-    #  - no writing word inside a statement (WITH ... AS (INSERT ...), SELECT ... INTO, EXPLAIN ANALYZE DELETE, FOR UPDATE);
-    #  - no server function with side effects, nor one that runs SQL given as text.
+    #  - EXPLAIN explains one of these reads (EXPLAIN ANALYZE runs what it explains: EXECUTE, REFRESH ...);
+    #  - no writing or locking word inside a statement (WITH ... AS (INSERT ...), SELECT ... INTO, EXPLAIN ANALYZE DELETE, FOR SHARE);
+    #  - no function with side effects or that waits: of the pg_ functions only pg_read_functions, none of effect_functions,
+    #    and no function of the application's own schemas (integration.take_rate_token writes).
     [[ "$sql" != *\\* ]] || fail "backslashes are not allowed (no psql commands: use sql -x for expanded rows and SELECT 'label' for a label; write [0-9] for a digit)"
     [[ "$sql" != *\`* ]] || fail "backquotes are not allowed"
     skeleton="$(sql_skeleton <<<"$sql")" || fail "${skeleton##*$'\n'}"
     # The skeleton goes to grep as a here-string, never through a pipe: a writer killed by grep leaving at its first match
     # would, under pipefail, read as "no match" and skip this check for a request larger than the pipe.
-    if grep -qiE '(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_create_restore_point|pg_logical_emit_message|pg_file_write|pg_notify|pg_(try_)?advisory[a-z_]*|set_config|setval|nextval|lo_[a-z_]+|dblink[a-z_]*|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|ts_rewrite)_?"?[[:space:]]*\(' <<<"$skeleton"; then
-      fail "server functions with side effects are not allowed"
-    fi
+    calls="$(called_names <<<"$skeleton")" || fail "the functions of the request could not be read"
+    while IFS= read -r name; do
+      if [[ "$name" =~ ^($effect_functions)$ || ( "$name" == pg_* && ! "$name" =~ ^($pg_read_functions)$ ) ]]; then
+        fail "server functions with side effects are not allowed, nor ones that wait (got: $name)"
+      fi
+    done <<<"$calls"
+    schemas="$({ grep -oE '[A-Za-z0-9_]+"?[[:space:]]*\.[[:space:]]*"?[A-Za-z0-9_]+"?[[:space:]]*\(' <<<"$skeleton" || (( $? == 1 )); } \
+      | sed -E 's/"?[[:space:]]*\..*//' | tr '[:upper:]' '[:lower:]' | sort -u)" || fail "the functions of the request could not be read"
+    while IFS= read -r name; do
+      case "$name" in ''|pg_catalog|_pg_catalog_|public|_public_|information_schema|_information_schema_) ;;
+        *) fail "functions of a schema other than pg_catalog and public are not allowed" ;;
+      esac
+    done <<<"$schemas"
     statements=0
     while IFS= read -r statement; do
       statement="${statement#"${statement%%[![:space:]]*}"}"
       [[ -n "$statement" ]] || continue
+      statement="${statement#"${statement%%[^[:space:](]*}"}"
       first="${statement%%[^A-Za-z]*}"
+      if [[ "${first,,}" == explain ]]; then
+        inner="$(explained "$statement")"
+        inner="${inner%%[^a-z]*}"
+        case "$inner" in
+          select|with|values|table) ;;
+          *) fail "EXPLAIN takes only a SELECT, WITH, VALUES or TABLE statement (got: ${inner:-?})" ;;
+        esac
+      fi
       case "${first,,}" in
         select|with|values|table|explain|show) statements=$(( statements + 1 )) ;;
         *) fail "only SELECT, WITH, VALUES, TABLE, EXPLAIN and SHOW statements are allowed (got: ${first:-?})" ;;
       esac
     done <<<"$skeleton"
     (( statements > 0 )) || fail "no statement on stdin"
-    if grep -qiE '(^|[^A-Za-z0-9_])(insert|update|delete|merge|into|create)([^A-Za-z0-9_]|$)' <<<"$skeleton"; then
-      fail "INSERT, UPDATE, DELETE, MERGE, INTO and CREATE are not allowed inside a statement (quote a column or alias of that name)"
+    if grep -qiE '(^|[^A-Za-z0-9_])(insert|update|delete|merge|into|create|for[[:space:]]+(key[[:space:]]+)?share)([^A-Za-z0-9_]|$)' <<<"$skeleton"; then
+      fail "INSERT, UPDATE, DELETE, MERGE, INTO, CREATE and FOR SHARE are not allowed inside a statement (quote a column or alias of that name)"
     fi
     psql_ro "${expanded[@]}" -c "$(printf 'BEGIN READ ONLY;\n%s\n;\nROLLBACK;' "${sql%$'\n'}")"
     ;;

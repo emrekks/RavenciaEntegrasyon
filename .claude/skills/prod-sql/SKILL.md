@@ -27,8 +27,12 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" -x -c 'SELECT * FROM s
   - any backslash or backquote, inside strings too: no psql command at all (`\echo`, `\x`, `\d`; use `-x` and
     `SELECT 'label'`), write `[0-9]` instead of a backslash class;
   - a statement, the last one without `;` too, that does not start with SELECT / WITH / VALUES / TABLE / EXPLAIN / SHOW;
-  - INSERT, UPDATE, DELETE, MERGE, INTO or CREATE as a word inside a statement (`FOR UPDATE` too; quote a column or alias of
-    that name) and functions with side effects such as `pg_terminate_backend`, `set_config`, `nextval` or advisory locks;
+  - EXPLAIN of anything but SELECT / WITH / VALUES / TABLE;
+  - INSERT, UPDATE, DELETE, MERGE, INTO or CREATE as a word inside a statement (`FOR UPDATE` and `FOR SHARE` too; quote a
+    column or alias of that name);
+  - functions with side effects or that wait (`set_config`, `nextval`, `pg_sleep`, advisory locks): of the `pg_` functions only
+    the reading ones listed in `pg_read_functions` pass (`pg_size_pretty`, `pg_get_*`, `pg_stat_get_*` ...); a reading one
+    missing there is added to that list. Functions of the application's schemas (`integration.take_rate_token`) are refused;
   - `/* */` comments (`--` is fine), `$` outside quotes (no dollar quoting), `U&` strings, an unclosed quote;
   - a request over 100 KiB.
 - Statements time out after 60 seconds.
