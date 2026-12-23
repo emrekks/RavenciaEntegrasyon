@@ -29,6 +29,7 @@ shared_files=(
   .claude/scripts/shadow-code-growth-gate.sh
   # read by web tests
   src/MarketplaceHub.Application/ProductRequiredFields.cs
+  src/MarketplaceHub.Application/HepsiburadaNarrowContent.cs
   src/MarketplaceHub.Application/MarketplaceContracts.cs
   src/MarketplaceHub.Application/InvoicingContracts.cs
   src/MarketplaceHub.Application/PanelFactoryResetContracts.cs

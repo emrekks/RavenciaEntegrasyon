@@ -65,8 +65,8 @@ cs_readers="$(cd "$repository_root" && grep -rlE '"[^"]*MarketplaceHub\.Web[/"]|
 assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs GuideBehaviourTests.cs GuideDocument.cs GuideStructureTests.cs HistoryRetentionPostgreSqlTests.cs InvoiceProblemNoticeTests.cs PublicationValueRuleAgreementPostgreSqlTests.cs RunbookReferenceTests.cs ShadowCodeRegistryArchitectureTests.cs " \
   "$cs_readers" "the C# tests that read web, docs or .claude files are the known ones"
 web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'MarketplaceHub\.(Api|Application|Domain|Infrastructure|Worker)/|\.\./\.\./src/MarketplaceHub\.' src scripts tests --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' | sed 's#.*/##' | sort | tr '\n' ' ')"
-# check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other three read one.
-assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
+# check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other four read one.
+assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
   "$web_readers" "the web tests that read C# files are the known ones"
 docs_job="$(awk '/^  doc-tests:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/doc-tests/ { exit } inside { print }' "$ci")"
 for class in GuideStructureTests GuideBehaviourTests DocReferenceTests RunbookReferenceTests; do

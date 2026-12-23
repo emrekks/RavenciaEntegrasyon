@@ -248,6 +248,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     onOpenGroupsChange={openGroups => setEditedPreferences({ ...preferences, openGroups })}
     submitting={submitting}
     sendBlocked={sendBlocked}
+    fromList
     previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).filter(record => !waitsForPictures(record, connection, preferences.fields)).map(record => record.id)}
     onClose={close}
     onSend={fields => void send(fields)}>
