@@ -335,7 +335,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   `integration.platform_credentials."ProtectedPayload"`, `integration.webhook_subscriptions."ProtectedVerifierSecret"`/
   `"RouteTokenHash"`; liste betikte, bu sütunları taşıyan tablolarda `SELECT *` reddedilir, sütun adı yazılır;
   sipariş, iade, fatura satırları ve alıcı bilgileri okunur kalır), `pg_read_all_stats`/`pg_read_all_settings`, rol ayarı olarak
-  `default_transaction_read_only=on` 60 sn `statement_timeout` (ifade başına) ve 120 sn `transaction_timeout` (isteğin tamamı), şifresiz (yalnız konteynerin unix soketinden,
+  `default_transaction_read_only=on`, 60 sn `statement_timeout` (ifade başına) ve 120 sn `transaction_timeout` (isteğin tamamı), şifresiz (yalnız konteynerin unix soketinden,
   yani root gerektiren `docker exec` ile girer; ağdan scram şifresi gerekir). Yazma, `COPY … TO PROGRAM` ve sunucu
   dosyası okuma rol izniyle reddedilir. İkinci katman olarak betik SQL'i `BEGIN READ ONLY … ROLLBACK` içine alır ve
   metni psql'e `-c` ile verir (bu yolda psql komut, ters tırnak ya da `:değişken` aramaz); psql kapta root değil `nobody` olarak
@@ -353,14 +353,16 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:
   ```bash
   cd ~/RavenciaEntegrasyon
-  sudo cp -p /usr/local/bin/ravencia-ro /root/ravencia-ro.onceki
+  sudo cp -p /usr/local/bin/ravencia-ro "/root/ravencia-ro.$(date +%Y%m%d-%H%M%S)"   # tarihli ad: önceki yedeğin üzerine yazılmaz
   bash -n deploy/scripts/readonly-entrypoint.sh && sudo install -o root -g root -m 0755 deploy/scripts/readonly-entrypoint.sh /usr/local/bin/ravencia-ro
-  bash deploy/scripts/install-readonly-db-role.sh   # yalnız bu betik değiştiyse (rolün izinleri ve süre sınırları)
+  bash deploy/scripts/install-readonly-db-role.sh
   ```
+  Son satır her kurulumda çalıştırılır: `ravencia_ro` rolünün izinlerini ve süre sınırlarını (`statement_timeout`,
+  `transaction_timeout`) yazar, tekrar çalıştırmak bir şey bozmaz. `install-readonly-access.sh` betiği ve rolü birlikte kurar, yedek almaz.
   Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@187.126.24.163 version` ile
   `git show origin/main:deploy/scripts/readonly-entrypoint.sh | sha256sum` aynı değeri vermeli; ardından `/prod-sql -c "SELECT 1"`,
-  `/prod-sql -x -c "SELECT 1"` ve `/prod-logs top-queries 5` yanıt vermeli. Geri alma:
-  `sudo install -o root -g root -m 0755 /root/ravencia-ro.onceki /usr/local/bin/ravencia-ro`.
+  `/prod-sql -x -c "SELECT 1"` ve `/prod-logs top-queries 5` yanıt vermeli. Geri alma
+  (yedekler: `sudo ls -1 /root | grep ravencia-ro`): `sudo install -o root -g root -m 0755 /root/ravencia-ro.<tarih> /usr/local/bin/ravencia-ro`.
 - Sunucu host key'i `StrictHostKeyChecking=yes` ile sabitlenir.
 - Deploy işi repo kodunu çalıştırmaz; yalnızca SSH ile SHA gönderir.
 - Actions'lar commit SHA ile sabitlenmiştir (yorumda sürüm). `.github/dependabot.yml` haftalık

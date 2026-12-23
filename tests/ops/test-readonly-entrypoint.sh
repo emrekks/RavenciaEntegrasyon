@@ -304,6 +304,11 @@ SELECT t.pg_sleep FROM unnest(ARRAY[50::float8]) t
 SELECT "t" . "pg_sleep" FROM unnest(ARRAY[50::float8]) t
 SELECT pg_catalog.pg_sleep FROM unnest(ARRAY[50::float8]) pg_catalog
 SELECT (t).PG_Sleep FROM unnest(ARRAY[50::float8]) t
+SELECT (ARRAY[50::float8])[1:2].pg_sleep
+SELECT a[1:2].pg_sleep FROM t
+SELECT (SELECT 50::float8).pg_sleep
+SELECT CAST(50 AS float8).pg_sleep
+SELECT (CAST(50 AS float8)).pg_sleep
 SELECT xpath_table('a', 'b', 'c', 'd', 'e')
 SELECT crosstab('SELECT 1')
 SQL
@@ -315,6 +320,8 @@ done <<'SQL'
 SELECT (t)."A" FROM t
 SELECT (t).b, (t).b.c, t."Lane", 1.5, .5 FROM t
 SELECT x[1], (x[1]).a FROM t
+SELECT sales.orders."Id", "sales"."orders"."Status", a[1:2], (SELECT o FROM sales.orders o LIMIT 1)."Id" FROM sales.orders
+SELECT information_schema.columns.column_name FROM information_schema.columns
 SELECT count(*), max(a.pg_username) FROM pg_catalog.pg_stat_activity, "pg_catalog"."pg_stat_user_tables", pg_catalog.pg_class
 SELECT 1 FROM t WHERE (t).pid IN (1)
 SELECT (c.oid::regclass).pg_total_relation_size FROM pg_catalog.pg_class c
