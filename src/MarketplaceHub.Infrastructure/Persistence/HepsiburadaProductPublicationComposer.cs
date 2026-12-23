@@ -59,7 +59,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // What the stages share. Each stage reads what the stages before it set; ImportAttributes and EmittedKeys are the
     // item being built, started again for each variant.
-    private sealed class HepsiburadaDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, PlatformConnection connection, ChannelListingProfile profile, bool onlyUnsentVariants, PublicationDryRun? run, bool vatRequired = true)
+    private sealed class HepsiburadaDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, PlatformConnection connection, ChannelListingProfile profile,
+        bool onlyUnsentVariants, PublicationDryRun? run, bool vatRequired = true)
     {
         public Guid TenantId { get; } = tenantId;
         public Guid ProductId { get; } = productId;

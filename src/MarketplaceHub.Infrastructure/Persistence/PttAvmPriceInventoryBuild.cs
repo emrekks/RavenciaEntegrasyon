@@ -294,7 +294,9 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             if (PttAvmPriceRefused(row.Offer, salePrice))
             {
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID",
-                        OfferModelVat.PriceUnknown(row.Offer, cards.GetValueOrDefault(row.Variant.ProductId).VatRate) ? $"{PttAvmPriceRefusal(row.Variant.Sku)} Fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş; ürünü açıp KDV Oranı seçip kaydedin." : PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
+                        OfferModelVat.PriceUnknown(row.Offer, cards.GetValueOrDefault(row.Variant.ProductId).VatRate)
+                            ? $"{PttAvmPriceRefusal(row.Variant.Sku)} Fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş; ürünü açıp KDV Oranı seçip kaydedin."
+                            : PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
                 productRefused = true;
                 refusedSkus.Add(row.Variant.Sku);
                 continue;

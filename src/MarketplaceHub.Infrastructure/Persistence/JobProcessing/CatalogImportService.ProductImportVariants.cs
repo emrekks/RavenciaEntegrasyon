@@ -436,7 +436,7 @@ internal sealed partial class CatalogImportService
 
     private Task RecordOfferVatUnknownAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         RecordIssue(tenantId, $"offer-vat-unknown:{connectionId:N}", OrphanedOperationalIssues.OfferVatUnknownCode,
-            "Pazar yeri ürün çekiminde KDV oranı bildirmedi ve ürünün modelinde de KDV yok; yeni açılan tekliflerin KDV oranı bilinmiyor olarak kaldı. Stok gönderilmeye devam eder; KDV isteyen gönderimler modelin KDV oranı girilene kadar durur. Ürünü açıp KDV Oranı seçip kaydedin.", cancellationToken);
+            "Pazar yeri ürün çekiminde KDV bildirmedi, modelde de KDV yok: yeni tekliflerin KDV oranı bilinmiyor. Stok gönderilir; KDV isteyen gönderimler durur. Ürünü açıp KDV Oranı seçip kaydedin.", cancellationToken);
 
     // The VAT an offer of a card takes when the marketplace reports none (review, 17 Nov 2026): the card's as every reader
     // reads it (EffectiveCatalog: its model's), and for a new colour card this import has not saved yet (whose copy is
@@ -473,9 +473,7 @@ internal sealed partial class CatalogImportService
     private async Task<decimal?> CardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
     {
         if (cardVatRates.TryGetValue(productId, out var known)) return known;
-        var rate = await ReadCardOrModelVatRateAsync(tenantId, productId, modelCode, cancellationToken);
-        if (rate is { } value) cardVatRates[productId] = value;
-        return rate;
+        return await ReadCardOrModelVatRateAsync(tenantId, productId, modelCode, cancellationToken) is { } rate ? cardVatRates[productId] = rate : null;
     }
 
     private async Task<decimal?> ReadCardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
@@ -501,8 +499,7 @@ internal sealed partial class CatalogImportService
         var local = loaded ?? db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
         var card = local is not null ? new { local.ProductId, local.ModelCode }
             : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
-        var modelVatRate = card is null ? null : await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
-        var vatRate = CatalogOfferVatRate(modelVatRate, remoteVatRate, null);
+        var vatRate = CatalogOfferVatRate(card is null ? null : await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken), remoteVatRate, null);
         if (vatRate is null) await RecordOfferVatUnknownAsync(tenantId, connectionId, cancellationToken);
         return vatRate;
     }
