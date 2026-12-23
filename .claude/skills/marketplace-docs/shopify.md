@@ -172,7 +172,7 @@ UTC, ISO with Z.
   digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`. The
   file's amounts are written once, on import; every later API read writes its own, a real 0 included.
 - Order amounts (`currentTotalPriceSet`, `currentTotalDiscountsSet`, `totalDiscountsSet`, `totalRefundedSet`): one that came without
-  a readable `amount` refuses the order (`ORDER_PACKAGE_INVALID` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
+  a readable `amount` refuses the order (`ORDER_TOTAL_UNREADABLE`, `ORDER_DISCOUNT_UNREADABLE` or `ORDER_REFUND_UNREADABLE` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
   never 0; a line without a readable `originalUnitPriceSet` is left out and counted on its package
   (`ShopifyHttpClient.MoneyAmount`, `IsReadableOrderLine`).
 

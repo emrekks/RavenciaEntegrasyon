@@ -4,6 +4,7 @@ using System.Reflection;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -23,6 +24,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // | LISTING_MISSING           | the link stays in the health state it was marked in                                      |
 // | SYNC_FAILING              | the same error class keeps failing, for a day from the mark                              |
 // | RECONCILE_OPEN_DIFF       | the open line count does not grow clearly past the count it was marked at               |
+// | a webhook note            | the note says the same reason (NoteMarkOutlived)                                         |
 // | any other kind            | the record stays open                                                                    |
 // A record that closes keeps its mark as history; one that opens again loses it (IssueRecorder.Reopen); a mark a new failure
 // or a new state undid makes the bell ring once more (UndoneByNewFailure). The order and return quarantines keep their own
@@ -181,6 +183,25 @@ internal static class SeenMarks
             && (issue.AcknowledgedStateCode is { } markedClass && OperationalProblemText.ErrorClass(lastError) is { } currentClass && currentClass != markedClass
                 || now - markedAt >= ReadMarkHoldsFor);
     }
+
+    // A webhook note (WebhookPendingNotes) keeps one record per connection and direction, so another reason lands on the same
+    // record: the mark was for the reason it was set on. A text that differs only in its numbers (a wait) says the same.
+    internal static bool NoteMarkOutlived(OperationalIssue issue, string code, string summary)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        return issue.AcknowledgedAt is not null && (issue.Code != code || WithoutDigits(issue.Summary) != WithoutDigits(summary));
+    }
+
+    private static string WithoutDigits(string text) => string.Concat(text.Where(character => !char.IsDigit(character)));
+
+    // UndoneByNewFailure for a writer that updates the row in one statement.
+    internal static void UndoneByNewFailure(UpdateSettersBuilder<OperationalIssue> setters) => setters
+        .SetProperty(x => x.AcknowledgedAt, (DateTimeOffset?)null)
+        .SetProperty(x => x.AcknowledgedByUserId, (Guid?)null)
+        .SetProperty(x => x.AcknowledgedByName, (string?)null)
+        .SetProperty(x => x.AcknowledgedStateAt, (DateTimeOffset?)null)
+        .SetProperty(x => x.AcknowledgedStateCode, (string?)null)
+        .SetProperty(x => x.OpenCount, x => x.OpenCount + 1);
 
     // RECONCILE_OPEN_DIFF: the open line count the mark was set at (null: no mark, or none recorded). The nightly check undoes
     // the mark when its count grows clearly past it (FullStockReconcileIssues).

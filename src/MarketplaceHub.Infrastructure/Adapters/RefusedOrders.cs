@@ -11,8 +11,9 @@ internal static class RefusedOrders
 {
     public const string IssueCode = "ORDER_PACKAGE_INVALID";
 
-    public static AdapterPageIssue Issue(string identity, string message, string? orderNumber) =>
-        new(IssueCode, identity, message, string.IsNullOrWhiteSpace(orderNumber) ? null : orderNumber.Trim());
+    // code: a more exact one where the caller knows which value it could not read.
+    public static AdapterPageIssue Issue(string identity, string message, string? orderNumber, string code = IssueCode) =>
+        new(code, identity, message, string.IsNullOrWhiteSpace(orderNumber) ? null : orderNumber.Trim());
 
     // The refusal of the order a numbered read asked for, if the page refused it; null when the page did not name it.
     public static AdapterError? ReadError(IEnumerable<AdapterPageIssue>? issues, string orderNumber) =>
