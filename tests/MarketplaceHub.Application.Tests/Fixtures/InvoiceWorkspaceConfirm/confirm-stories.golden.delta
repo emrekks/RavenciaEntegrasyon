@@ -566,7 +566,7 @@
 ~        "Queued": null,
 ~        "Status": "VALIDATION_FAILED",
 ~        "Action": "REVIEW",
-~        "Text": "FISCAL_POLICY_UNAPPROVED",
+~        "Text": "Fatura politikasının yuvarlama, vade ya da düzeltme kuralı onaylı değil; fatura kesilmedi.",
 =8
 ~        "Status": "ValidationFailed",
 =1
@@ -592,8 +592,8 @@
 -      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 =3
 ~      "-- COMMIT",
-~      "03DC3F4E2713 WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
-~      "2E9D028DC766 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
+~      "86F92719493C WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
+~      "D1204ACE7AC6 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
 ~      "376D3A0A6C66 SELECT o.\"OrderNumber\", c.\"PlatformCode\", c.\"DisplayName\", now() AS \"Now\" FROM sales.order",
 ~      "CDC6AEB4AB66 INSERT INTO ops.panel_notifications (\"Id\", \"TenantId\", \"UserId\", \"ClientKey\", \"Severity\", "
 -      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
@@ -929,8 +929,8 @@
 +      "56521BD6320D INSERT INTO ops.audit_logs (\"Action\", \"ActorUserId\", \"CorrelationId\", \"CreatedAt\", \"Reason",
 =60
 ~      "-- ROLLBACK"
--      "03DC3F4E2713 WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
--      "2E9D028DC766 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
+-      "86F92719493C WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
+-      "D1204ACE7AC6 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
 -      "376D3A0A6C66 SELECT o.\"OrderNumber\", c.\"PlatformCode\", c.\"DisplayName\", now() AS \"Now\" FROM sales.order",
 -      "CDC6AEB4AB66 INSERT INTO ops.panel_notifications (\"Id\", \"TenantId\", \"UserId\", \"ClientKey\", \"Severity\", "
 =1

@@ -3,9 +3,9 @@ using MarketplaceHub.Application;
 namespace MarketplaceHub.Infrastructure.Jobs;
 
 // Worker lanes step 2 (19 Nov 2026), connection fairness: when the worker last leased a job of each connection. The lease
-// orders a priority's candidates by it (JobFairness), so the connection served longest ago goes first. Process-wide (one
-// worker process) and kept in memory only, on purpose: after a restart every connection counts as never served, so the
-// first passes order by running load and age (the earlier order), which is fair too; nothing is lost that matters later.
+// orders a priority's candidates by it (JobFairness), so the connection served longest ago goes first. Process-wide (each
+// worker copy records only its own leases) and kept in memory only, on purpose: after a restart every connection counts as
+// never served, so the first passes order by running load and age (the earlier order), which is fair too; nothing is lost that matters later.
 public sealed class ConnectionLeaseClock
 {
     public static ConnectionLeaseClock Shared { get; } = new();

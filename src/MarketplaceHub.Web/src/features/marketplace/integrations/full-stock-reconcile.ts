@@ -15,10 +15,17 @@ export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
 /** The flow's name carries no schedule (owner, 6 Dec 2026); the schedule is the row's sub-line (scheduleText). */
 export const fullStockTitleFor = (_frequency?: string | null) => fullStockRunTitle
 
-/** The window's info hint (the hint beside its title). */
+/**
+ * The window's info hint (the hint beside its title) for the chosen way. An hourly schedule has two kinds of run, so the
+ * hint names each: what is said of the daily run is not true of an hourly cycle (a failed read makes the daily run send
+ * everything and the hourly cycle stop, FullStockReconcileNightly.FallBackAsync).
+ */
 export const fullStockHint =
-  (platformCode: string) =>
-  `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
+  (platformCode: string, mode?: string | null, cycleMode?: string | null) =>
+  `${mode === 'DIFF'
+    ? `${cycleMode ? 'Günlük tur önce' : 'Önce'} bu mağazadaki bağlı teklifleri okur; paneldeki stoğu ve geçerli fiyatı yalnız farklı ya da okunamayan tekliflere yazar, ` +
+      'sonra kanıt okumasıyla denetler. Okuma başarısız olursa bütün bağlı tekliflere yazar.'
+    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
 export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -52,7 +59,7 @@ export const defaultCycleMode = 'SHADOW'
 
 /** What an hourly cycle does with its method, in one sentence. */
 export const cycleModeHint = (mode?: string | null) => mode === 'DIFF'
-  ? 'Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz.'
+  ? 'Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz. Okuma başarısız olursa hiçbir şey göndermeden durur.'
   : 'Saatlik tur pazaryerini okur, karşılaştırır ve ne göndereceğini kaydeder; hiçbir şey göndermez.'
 
 export const weekdayOptions: Array<{ value: number; label: string }> = [
@@ -127,15 +134,16 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Devam Et ya da Çalışmayı Bitir ile karar verin.', detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
-  // An hourly cycle a breaker stopped (K7) sent nothing: the cap waits for the owner, any other stop says why.
+  // An hourly cycle a breaker stopped (K7) sent nothing and the next cycle measures again. Over the difference cap too
+  // (nightly.awaitingApproval): the panel has nothing to approve there, so it is a stopped cycle like any other, not a wait.
   if (run?.nightly?.breaker)
     return {
       ...base,
-      label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu',
+      label: 'Tur Durduruldu',
       glyph: 'partial',
       issue: true,
-      ownerWaits: run.nightly.awaitingApproval === true,
-      detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ')
+      // The server's note may be whole sentences: the reason then follows as its own sentence, not after a colon.
+      detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(/[.!?]$/.test(run.nightly.breakerLabel ?? '') ? ' ' : ': ')
     }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
@@ -181,7 +189,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
 
 export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'> & { nightly?: FullStockNightly | null }): string {
   const how = run.trigger === 'SCHEDULED' ? 'Zamanlanmış' : 'Elle başlatılan'
-  if (run.status === 'COMPLETED' && run.nightly?.breaker) return run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'
+  if (run.status === 'COMPLETED' && run.nightly?.breaker) return 'Tur Durduruldu'
   switch (run.status) {
     case 'RUNNING': return `${how} kontrol sürüyor`
     case 'PAUSED': return 'Duraklatıldı; Devam Et ile sürer'
@@ -378,7 +386,7 @@ export function lastCycleLine(item: FullStockOverview): string {
   const at = stamp(run.completedAt ?? run.createdAt)
   if (run.status === 'RUNNING') return `${at}, ${phaseText(run) || 'Sürüyor'}`
   const nightly = run.nightly
-  if (nightly?.breaker) return `${at}, ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
+  if (nightly?.breaker) return `${at}, Tur Durduruldu${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
   if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at}, ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
   if (nightly && nightly.listingsRead != null) {
     const sent = run.mode === 'SHADOW' && nightly.cycle === 'HOURLY' ? `${maybe(nightly.wouldSend)} gönderilirdi` : `${count(run.sent)} gönderildi`

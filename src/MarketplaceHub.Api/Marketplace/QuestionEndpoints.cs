@@ -61,7 +61,7 @@ public static class QuestionEndpoints
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            if (!HasIdempotencyKey(http)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key başlığı zorunludur.", 400);
+            if (!HasIdempotencyKey(http)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IDEMPOTENCY_KEY_REQUIRED", RefusedKeyMessage(http), 400);
             if (!string.IsNullOrWhiteSpace(request.PlatformCode) && !QuestionPlatforms.Contains(request.PlatformCode))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "QUESTION_SYNC_PLATFORM_INVALID", "Soru çekimi için desteklenen platformu seçin.", 400);
             var lookups = http.RequestServices.GetRequiredService<MarketplaceLookupQueryService>();
@@ -90,7 +90,7 @@ public static class QuestionEndpoints
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED",
-                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
+                    conflictingKeys ? "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin." : "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin.", 400);
             var result = await service.AnswerAsync(tenant.TenantId, tenant.UserId, id, command.Version, command.Text ?? "", key, http.TraceIdentifier, http.RequestAborted);
             // The answer is sent to the marketplace live; its status is mapped to the panel's.
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, MarketplaceErrorStatus.ForPanel(result.Error!));
@@ -112,7 +112,7 @@ public static class QuestionEndpoints
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys) || string.IsNullOrWhiteSpace(key) || key.Length > 200)
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, conflictingKeys ? "IDEMPOTENCY_KEY_CONFLICT" : "IDEMPOTENCY_KEY_REQUIRED",
-                    conflictingKeys ? "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır." : "Idempotency-Key başlığı zorunludur.", 400);
+                    conflictingKeys ? "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin." : RefusedKeyMessage(http), 400);
             var result = await service.ReportAsync(tenant.TenantId, tenant.UserId, id, command, key, http.TraceIdentifier, http.RequestAborted);
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, MarketplaceErrorStatus.ForPanel(result.Error!));
             http.Response.Headers.ETag = $"\"v{result.Value!.Version}\"";
@@ -136,7 +136,7 @@ public static class QuestionEndpoints
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            if (!TryVersion(http.Request.Headers.IfMatch, out var version)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IF_MATCH_REQUIRED", "Güncelleme için geçerli If-Match sürümü zorunludur.", 400);
+            if (!TryVersion(http.Request.Headers.IfMatch, out var version)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IF_MATCH_REQUIRED", "Güncelleme için kaydın geçerli sürümü gerekir; sayfayı yenileyip yeniden deneyin.", 400);
             var result = await service.SaveTemplateAsync(tenant.TenantId, id, version, command, http.RequestAborted);
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
             http.Response.Headers.ETag = $"\"v{result.Value!.Version}\"";
@@ -146,7 +146,7 @@ public static class QuestionEndpoints
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            if (!TryVersion(http.Request.Headers.IfMatch, out var version)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IF_MATCH_REQUIRED", "Silme için geçerli If-Match sürümü zorunludur.", 400);
+            if (!TryVersion(http.Request.Headers.IfMatch, out var version)) return MarketplaceHub.Api.Security.ApiProblems.Of(http, "IF_MATCH_REQUIRED", "Silme için kaydın geçerli sürümü gerekir; sayfayı yenileyip yeniden deneyin.", 400);
             var result = await service.DeleteTemplateAsync(tenant.TenantId, id, version, http.RequestAborted);
             return result.Succeeded ? Results.NoContent() : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces(StatusCodes.Status204NoContent).IfMatch().Idempotent(WriteReasons.VersionGuarded);
@@ -154,8 +154,18 @@ public static class QuestionEndpoints
     }
 
     // Any non-empty key: the panel prefixes its keys with a scope ("question-sync:{uuid}"), which a GUID-only check refused
-    // with "Idempotency-Key başlığı zorunludur" (20 Oct 2026, the questions page's Yenile button).
+    // as a missing key (20 Oct 2026, the questions page's Yenile button).
     private static bool HasIdempotencyKey(HttpContext http) => ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out _) && !string.IsNullOrWhiteSpace(key) && key.Length <= 200;
+
+    // A key that was sent but is too long, or sent twice with two values, is told so, not that it is missing.
+    internal static string RefusedKeyMessage(HttpContext http) => ApiIdempotencyHeaderPolicy.TryGetKey(http.Request.Headers, out var key, out var conflictingKeys)
+        ? key.Length > 200
+            ? "İstekteki işlem anahtarı çok uzun (en fazla 200 karakter); sayfayı yenileyip yeniden deneyin."
+            : "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin."
+        : conflictingKeys
+            ? "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin."
+            : "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin.";
+
     private static bool TryVersion(string? value, out long version)
     {
         version = 0;

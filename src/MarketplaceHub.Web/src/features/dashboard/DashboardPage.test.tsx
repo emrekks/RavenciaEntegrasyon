@@ -13,13 +13,14 @@ vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const respond = async (path: string) => {
     const route = path.split('?')[0]
-    if (apiState.failing.has(route)) throw new Error(`${route} failed`)
+    // '/orders/summary?resent': the Yeniden Gönderim card's read alone, not the Bekleyen Siparişler card's.
+    if (apiState.failing.has(route) || (path.includes('resentNotShipped') && apiState.failing.has(`${route}?resent`))) throw new Error(`${route} failed`)
     // The worker's snapshot is a step behind (9 against 4): the Bekleyen card reads the menu badge's /orders/summary instead.
     if (route === '/orders/summary') return { new: 3, processing: 1, pending: 4, resent: 2, pendingByConnection: { ty: 3, hb: 1 }, pendingUnitsByConnection: bootstrapOverride.units === undefined ? { ty: 34, hb: 1 } : bootstrapOverride.units }
     if (
       route === '/dashboard/bootstrap'
     ) return {
-      metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 } },
+      metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 }, recentJobCount: 1846, deadJobCount: 2, manualReviewJobCount: 1 },
       channels: [{ connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }]
     }
     if (route === '/dashboard/cancellations') return { stores: [
@@ -85,6 +86,8 @@ async function render() {
 const card = (label: string) => Array.from(container.querySelectorAll('.rr-opcard')).find(item => item.querySelector('small')?.textContent === label)?.querySelector('strong')?.textContent
 
 beforeEach(() => {
+  // Only the date is held (timers stay real): the payout days below are always days to come, whatever day the tests run.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T09:00:00Z') })
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.failing = new Set()
   payoutState.answer = undefined
@@ -98,6 +101,7 @@ afterEach(() => {
   act(() => root.unmount())
   client.clear()
   container.remove()
+  vi.useRealTimers()
 })
 
 describe('DashboardPage', () => {
@@ -137,7 +141,6 @@ describe('DashboardPage', () => {
   // Gelecek Hakediş (owner, 1 Dec 2026): the Hakediş tab's Sıradaki Ödeme, the nearest day only, with its date and marketplace.
   it('shows the nearest payout to come with its date and marketplace, and opens the Hakediş tab', async () => {
     // Hepsiburada's own next payout is a later day: only the nearest day's marketplace is named.
-    // (dates in 2027: a real payout day that is today would turn the card into Bugünkü Hakediş)
     payoutState.answer = payoutAnswer({ day: '2027-12-02', amount: 12345.67, platformCode: 'TRENDYOL' }, [
       { platformCode: 'TRENDYOL', nextDay: '2027-12-02', nextAmount: 12345.67 }, { platformCode: 'HEPSIBURADA', nextDay: '2027-12-07', nextAmount: 900 },
     ], true)
@@ -254,6 +257,45 @@ describe('DashboardPage', () => {
     expect(card('Geciken Siparişler')).toBe('—')
     expect(card('Yeniden Gönderim')).toBe('—')
     expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
+  })
+
+  const kpi = (label: string) => Array.from(container.querySelectorAll('.rr-kc')).find(item => item.querySelector('small')?.firstChild?.textContent === label)!
+
+  it('reads a dash, never 0, on the performance card when its answer fails, and says it could not be read', async () => {
+    apiState.failing = new Set(['/dashboard/performance'])
+    await render()
+    for (const label of ['Satış', 'Toplam Sipariş', 'Ortalama Sepet']) {
+      expect(kpi(label).querySelector('strong')?.textContent).toBe('—')
+      expect(kpi(label).textContent).not.toMatch(/[0-9]/)
+    }
+    expect(kpi('Aktif Ürün').querySelector('strong')?.textContent).toBe('8')
+    const body = container.querySelector('.rr-pf-body')!.textContent
+    expect(body).toContain('Gelir Verisi Okunamadı')
+    expect(body).toContain('Kanal Dağılımı Okunamadı')
+    expect(body).not.toContain('bulunmuyor')
+  })
+
+  it('reads a real 0 on the performance card when the period sold nothing', async () => {
+    await render()
+    expect(kpi('Satış').querySelector('strong')?.textContent).toBe('₺0')
+    expect(kpi('Toplam Sipariş').querySelector('strong')?.textContent).toBe('0Sipariş | 0 Net Adet')
+    const body = container.querySelector('.rr-pf-body')!.textContent
+    expect(body).toContain('Gelir Verisi Yok')
+    expect(body).toContain('Kanal Dağılımı Yok')
+  })
+
+  it.each([['Gelecek Hakediş', '/reports/payouts'], ['Yeniden Gönderim', '/orders/summary?resent']])('says data is missing when only the %s card is not read', async (label, route) => {
+    apiState.failing = new Set([route])
+    await render()
+    expect(card(label)).toBe('—')
+    expect(card('Bekleyen Siparişler')).toBe('4Paket | 35 Adet Ürün')
+    expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
+  })
+
+  // recentJobCount counts the jobs created in the last 24 hours (DashboardReadService), not the requests they sent.
+  it('names the last 24 hours\' count as jobs under the integration matrix', async () => {
+    await render()
+    expect(container.querySelector('.rr-mx-foot > span')?.textContent?.replace(/\s+/g, ' ')).toBe('Son 24 saatte 1.846 iş, Açıkta kalan: 2 tamamlanamayan, 1 karar bekleyen iş')
   })
 
   it('opens the failed jobs of the matrix row\'s 7 days and platform', async () => {

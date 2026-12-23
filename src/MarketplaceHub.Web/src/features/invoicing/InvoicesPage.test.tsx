@@ -328,7 +328,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))
 
-    expect(row?.querySelector('.invoice-reference-document-link')).toBeNull()
+    expect(row?.querySelector('a[href]')).toBeNull()
     expect(row?.querySelector('.invoice-reference-status')?.textContent).toContain('Faturası Mevcut')
     expect(row?.querySelector('.invoice-reference-status .status-ring.is-done')).not.toBeNull()
     expect(row?.querySelector('.invoice-reference-status')?.textContent).not.toContain('Fatura Bekliyor')
@@ -381,7 +381,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('does not present a stale marketplace document link while the platform says invoice pending', () => {
     const rows = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
     const row = rows.find(item => item.textContent?.includes('SH-1002'))!
-    expect(row.querySelector('.invoice-reference-document-link')).toBeNull()
+    expect(row.querySelector('a[href]')).toBeNull()
     expect(row.querySelector('.invoice-reference-status')?.textContent).toContain('Fatura Bekliyor')
   })
 

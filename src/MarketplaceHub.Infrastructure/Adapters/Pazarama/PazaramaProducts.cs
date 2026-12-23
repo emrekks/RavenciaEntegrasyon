@@ -17,7 +17,8 @@ namespace MarketplaceHub.Infrastructure.Adapters.Pazarama;
 //   "U:{pageIndex}:{firstCode}"     unapproved list, by page index (firstCode guards against a
 //                                   server that ignores the index and repeats page one)
 //   "C:{cursor}"                    unapproved list, by cursor
-// Product create, update and sale open/close come later (phase 9).
+// Product writes are in PazaramaProductWrites.cs (create, sale open/close) and PazaramaVatRate.cs
+// (VAT rate); Pazarama has no service to edit a listing's content, so content updates stay unsupported.
 public sealed partial class PazaramaHttpClient : IProductPort
 {
     internal const int ProductPageSize = 100;

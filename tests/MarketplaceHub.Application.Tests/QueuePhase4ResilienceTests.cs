@@ -1,11 +1,14 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure;
 using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Worker;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -149,12 +152,35 @@ public sealed class QueuePhase4ResilienceTests
         var circuits = new NpgsqlConnectionStringBuilder(PostgresSharedCircuitStore.ConnectionStringFor("Host=db;Maximum Pool Size=55"));
         Assert.Equal(PostgresSharedCircuitStore.MaxPoolSize, circuits.MaxPoolSize);
         Assert.Equal("marketplacehub-circuits", circuits.ApplicationName);
-        // Pool ceilings: API 25 + rate limiter 5 + circuits 3 = 33; worker 55 + 5 + lease 5 + circuits 3 = 68; 101 of
-        // max_connections=150, LISTEN and maintenance sessions besides.
-        var api = 25 + DependencyInjection.SharedRateLimiterMaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
-        var worker = 55 + DependencyInjection.SharedRateLimiterMaxPoolSize + LeaseControlDatabase.MaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
-        Assert.Equal(101, api + worker);
-        Assert.True(api + worker + 10 <= 150);
+    }
+
+    [Fact]
+    public void TheConnectionCeilingsOfOneApiAndTwoWorkersStayUnderMaxConnections()
+    {
+        // Read where live reads them; MARKETPLACEHUB_WORKER_REPLICAS=2 is set in production.env, which git does not hold.
+        const int workers = 2;
+        var apiPool = int.Parse(Setting("deploy/scripts/initialize-deployment.sh", @"Maximum Pool Size=(\d+)"), CultureInfo.InvariantCulture);
+        var workerPool = int.Parse(Setting("src/MarketplaceHub.Worker/appsettings.json", @"""MaxPoolSize"": (\d+)"), CultureInfo.InvariantCulture);
+        var maxConnections = int.Parse(Setting("deploy/compose/compose.yaml", @"- max_connections=(\d+)"), CultureInfo.InvariantCulture);
+
+        var api = apiPool + DependencyInjection.SharedRateLimiterMaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
+        var worker = WorkerReplicas.Share(workerPool, workers) + DependencyInjection.SharedRateLimiterMaxPoolSize + LeaseControlDatabase.MaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
+        Assert.Equal((33, 41), (api, worker));
+        // Outside the pools: the API's LISTEN, each worker's LISTEN and the scheduler leader's lock.
+        var steady = api + 1 + workers * (worker + 1) + 1;
+        Assert.Equal(119, steady);
+        Assert.True(steady < maxConnections, $"{steady} of {maxConnections}");
+        // A full release runs a second API copy beside the first for a moment (deploy/scripts/api-rollover.sh): another
+        // api + 1, so the ceilings then add up to 153, above max_connections. Nothing here holds that case.
+    }
+
+    private static string Setting(string file, string pattern)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MarketplaceHub.sln"))) directory = directory.Parent;
+        var match = Regex.Match(File.ReadAllText(Path.Combine(directory!.FullName, file)), pattern);
+        Assert.True(match.Success, $"{file}: {pattern}");
+        return match.Groups[1].Value;
     }
 
     // ---- 4. Shutdown hand-over ----

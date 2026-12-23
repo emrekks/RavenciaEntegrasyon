@@ -4,12 +4,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, version: 4, writes: false, credentialFailure: null as null | { code: string; message: string } }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, unanswered: [] as string[], version: 4, writes: false, credentialFailure: null as null | { code: string; message: string } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connection = () => (
+  // Every answer is typed by the API contract (generated/api-types.ts): when the contract moves, typecheck fails here.
+  const connection = (): ApiAnswer<'getConnectionsById'> => (
     {
       id: 'c1',
       publicId: 'c1',
@@ -24,10 +26,32 @@ vi.mock('../../../shared/api', async importOriginal => {
       lastErrorCode: null,
       hasCredential: true,
       externalWritesEnabled: apiState.writes,
+      version: apiState.version,
       invoiceCreationEnabled: false,
-      version: apiState.version
+      n11ShipmentTemplate: null,
+      n11PreparingDay: null,
+      disabledAt: null,
+      lastErrorAt: null,
+      webhookNotice: null,
+      webhookNoticeCode: null
     }
   )
+  const at = '2026-12-01T09:00:00Z'
+  const notifications: ApiAnswer<'getConnectionsByIdInstantNotifications'> = {
+    state: 'OFF', endpoint: 'https://panel.example.invalid/hooks/c1', registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null, setup: null, lastRejectedAt: null, lastRejectedReason: null,
+    previousPreparedAt: null, adoptableFrom: null, routeOnly: false, previousLastReceivedAt: null, previousLastRefusedAt: null, previousClosedByHandAt: null
+  }
+  const priceOffers: ApiAnswer<'getConnectionsByIdPanelPriceOffers'> = {
+    connectionId: 'c1', platformCode: 'TRENDYOL', opensOffers: false, automaticWritesOpen: false, linkedWithoutOffer: 0, openable: 0, missingPanelPrice: 0, missingVat: 0, following: 0, followingAtOtherPrice: 0,
+    followingWithoutPanelPrice: 0, customPrice: 0, differences: [], priceChangesOnFirstStockSend: 0
+  }
+  const syncPolicies: ApiAnswer<'getConnectionsByIdSyncPolicies'> = []
+  const capabilities: ApiAnswer<'getConnectionsByIdCapabilities'> = []
+  const writePermission: ApiAnswer<'getConnectionsByIdWritePermission'> = { connectionId: 'c1', platformCode: 'TRENDYOL', evaluatedAt: at, lines: [], note: '' }
+  const monitor: ApiAnswer<'getPriceStockMonitor'> = { generatedAt: at, connections: [] }
+  const fullStock: ApiAnswer<'getConnectionsFullStockReconcile'> = []
+  const fullReset: ApiAnswer<'getConnectionsByIdFullReset'> = { items: [{ scope: 'ORDERS', count: 3 }], keptProducts: 0, job: null }
+  const security: ApiAnswer<'getAuthSecurityStatus'> = { totpState: 'DISABLED', recoveryCodesRemaining: 0 }
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
@@ -36,14 +60,25 @@ vi.mock('../../../shared/api', async importOriginal => {
       apiState.version += 1
       return connection()
     }
-    if (path === '/connections/c1') return connection()
-    if (path.endsWith('/sync-policies') || path.endsWith('/capabilities')) return []
-    if (path.endsWith('/instant-notifications')) return { supported: false }
-    if (path === '/connections/c1/full-reset') return { items: [{ scope: 'ORDERS', count: 3 }], keptProducts: 0, job: null }
-    return []
+    if (path === '/connections/c1' && (method === 'GET' || method === 'PATCH')) return connection()
+    if (path === '/connections' && method === 'POST') return connection()
+    if (method === 'GET') {
+      if (path === '/connections/c1/sync-policies') return syncPolicies
+      if (path === '/connections/c1/capabilities') return capabilities
+      if (path === '/connections/c1/instant-notifications') return notifications
+      if (path === '/connections/c1/panel-price-offers') return priceOffers
+      if (path === '/connections/c1/write-permission') return writePermission
+      if (path === '/connections/c1/full-reset') return fullReset
+      if (path === '/price-stock-monitor') return monitor
+      if (path === '/auth/security-status') return security
+      if (path === '/connections/full-stock-reconcile?connectionId=c1') return fullStock
+    }
+    // An unanswered call fails its test (afterEach): a screen reading a new endpoint needs its contract answer here.
+    apiState.unanswered.push(`${method} ${path}`)
+    throw new Error(`Test API fixture does not handle ${method} ${path}`)
   }
   const api = vi.fn(respond)
-  return { ...original, hubApi: api, hubPoll: api, loadAllPages: vi.fn(async () => ({ items: [connection()], nextCursor: null, hasMore: false })) }
+  return { ...original, hubApi: api, hubPoll: api, loadAllPages: vi.fn(async (): Promise<ApiAnswer<'getConnections'>> => ({ items: [connection()], nextCursor: null, hasMore: false, totalCount: null, supportedFilters: null })) }
 })
 
 import { IntegrationDetailPage, IntegrationDetailRedirect, IntegrationsPage } from './IntegrationPages'
@@ -63,6 +98,7 @@ function setValue(element: HTMLInputElement, value: string) {
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.calls = []
+  apiState.unanswered = []
   apiState.version = 4
   apiState.writes = false
   apiState.credentialFailure = null
@@ -75,6 +111,7 @@ afterEach(() => {
   act(() => root?.unmount())
   client?.clear()
   container.remove()
+  expect(apiState.unanswered).toEqual([])
 })
 
 async function renderPage() {
@@ -258,6 +295,16 @@ describe('IntegrationsPage filters (W16)', () => {
     expect(container.querySelector('.connection-full-reset')).not.toBeNull()
     expect(apiState.calls.some(call => call.path === '/connections/c1/full-reset' && call.method === 'GET')).toBe(true)
     expect(apiState.calls.some(call => call.path === '/connections/c1/data-reset')).toBe(false)
+  })
+
+  it('names in Bağlantıyı Sil what goes with the connection, the uploaded files and the send records included', async () => {
+    await renderList('/integrations')
+    act(() => { container.querySelector<HTMLButtonElement>('.reference-menu-trigger')!.click() })
+    const remove = Array.from(container.querySelectorAll<HTMLButtonElement>('.reference-menu-popover button')).find(button => button.textContent === 'Bağlantıyı Sil')!
+    await act(async () => { remove.click() })
+    await settle()
+    expect(document.body.textContent).toContain('Bağlantı; sipariş, iade, fatura, ürün sorusu, eşleştirme, komisyon tarifesi, promosyon dosyası, reklam raporu, fiyat-stok gönderim kaydı ve ayarlarıyla kalıcı olarak silinir.')
+    expect(document.body.textContent).toContain('Finans ve hakediş hareketleri silinmez.')
   })
 
   it('asks for the connection name above the field and starts the reset when it is typed in any case', async () => {

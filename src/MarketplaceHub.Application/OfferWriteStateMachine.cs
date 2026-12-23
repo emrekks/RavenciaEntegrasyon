@@ -4,8 +4,8 @@ namespace MarketplaceHub.Application;
 
 // The offer write model (plan of 5 Dec 2026, §3): per offer two lanes, STOCK and PRICE, each with a desired value D and its
 // version, at most one send in flight F (job, version, value, phase) and a confirmed value C (value, state, version, code).
-// Pure functions over immutable lanes, no database: the shadow (phase F0) and later the send pipeline fold the pipeline's
-// events into a lane with them, and NeedsSend says whether the lane is due. In F0 nothing reads its answer to send.
+// Pure functions over immutable lanes, no database: the price/stock pipeline folds its events into a lane with them, and
+// NeedsSend says whether the lane is due. An automatic build takes its send decision from that answer (OfferWriteDecision).
 public static class OfferLaneModes
 {
     public const string Send = "SEND";
@@ -282,7 +282,7 @@ public static class OfferWriteStateMachine
     }
 
     // 10. GeceOkumasıFarklıGördü (K4): what the nightly read saw becomes the confirmed value only when nothing was in flight
-    // and no order moved the variant after the read; F0–F1 pass updateConfirmed: false (observation only).
+    // and no order moved the variant after the read. Nothing calls it today: what a read saw is measured only (OfferWriteDecision), except VerifiedByRead, below.
     public static OfferLane Observed(OfferLane lane, OfferLaneValue? seen, string? code, DateTimeOffset at, bool orderActivityAfterRead, bool updateConfirmed)
     {
         if (!updateConfirmed || seen is not { } value || lane.InFlight is not null || orderActivityAfterRead) return lane;

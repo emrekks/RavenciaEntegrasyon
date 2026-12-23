@@ -15,7 +15,7 @@ public static class ApiProblems
     public static IResult Of(HttpContext? http, string code, string message, int status, IReadOnlyDictionary<string, object?>? extensions = null) =>
         Of(http, new ServiceError(code, message, status), extensions);
 
-    public static IResult Unauthenticated(HttpContext? http) => Of(http, "AUTHENTICATION_REQUIRED", "Aktif tenant oturumu gereklidir.", 401);
+    public static IResult Unauthenticated(HttpContext? http) => Of(http, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı; yeniden giriş yapın.", 401);
 
     public static IResult NotFound(HttpContext? http, string message = "Kayıt bulunamadı.") => Of(http, "RESOURCE_NOT_FOUND", message, 404);
 

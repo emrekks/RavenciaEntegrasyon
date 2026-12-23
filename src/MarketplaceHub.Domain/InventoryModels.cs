@@ -24,6 +24,8 @@ public sealed class ConnectionInventoryPolicy : IConcurrencyVersioned
     public Guid TenantId { get; set; }
     public Guid ConnectionId { get; set; }
     public required string AuthorityMode { get; set; }
+    // ReservationMode, ReserveOnStatuses and ReleaseOnStatuses are stored columns with no effect: no order holds a reservation, it
+    // takes its units from stock when it is read (OrderInventoryStockPolicy).
     public required string ReservationMode { get; set; }
     public required string ReserveOnStatuses { get; set; }
     public required string ReleaseOnStatuses { get; set; }

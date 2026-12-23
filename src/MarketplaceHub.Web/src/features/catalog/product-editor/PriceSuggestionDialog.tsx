@@ -42,12 +42,10 @@ function Field({ label, hint, children }: { label: string; hint?: ReactNode; chi
   </div>
 }
 
-// The hint's card: the marketplaces' published women's-clothing figures, one row per marketplace, then the source.
+// The hint's card: the marketplaces' published women's-clothing figures, one row per marketplace.
 function AssumptionHint({ content }: { content: HintContent }) {
   return <span className="price-suggestion-hint">
     {content.rows.map(row => <span key={row.store} className="price-suggestion-hint-row"><strong>{row.store}</strong> {row.value}</span>)}
-    {content.notes.map(note => <small key={note}>{note}</small>)}
-    {content.source && <small>{content.source}</small>}
   </span>
 }
 

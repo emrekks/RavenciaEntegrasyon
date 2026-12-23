@@ -21,7 +21,8 @@ internal sealed class ReportFinance(
     public IReadOnlySet<(Guid ConnectionId, string Serial)> ItemizedInvoices { get; } = itemizedInvoices;
     // Every Trendyol production store of the report, with its read state (null: never read).
     public IReadOnlyDictionary<Guid, MarketplaceFinanceSyncState?> States { get; } = states;
-    // By store: the shipping cargo billed per order over the cargo invoices of the 60 days before the period's end.
+    // By store: the shipping cargo billed per order over the cargo invoices of the 30 days before the period's end (60 when none was
+    // dated then).
     public IReadOnlyDictionary<Guid, ReportCargoSample> CargoSamples { get; } = cargoSamples ?? new Dictionary<Guid, ReportCargoSample>();
 }
 
@@ -554,7 +555,7 @@ internal static class ReportCosts
             yield return cargo.UnbilledOrders == 0 && cargo.UnbilledReturns == 0
                 ? billed
                 : cargo.Estimated is not null && cargo.AveragePerOrder is { } average && (cargo.UnestimatedOrders == 0 || estimated > 0m)
-                    ? $"{billed} Trendyol kargoyu gönderiden haftalar sonra faturalar; faturası henüz gelmeyen {unbilled} mağazanın güncel kargo tarifesiyle ({Money(average)}: son 30 günün {cargo.SampleOrders.ToString("N0", tr)} faturalı siparişinde en sık kesilen tutar) tahmin edildi: {Money(estimated)}.{missing}"
+                    ? $"{billed} Trendyol kargoyu gönderiden haftalar sonra faturalar; faturası henüz gelmeyen {unbilled} mağazanın güncel kargo tarifesiyle ({Money(average)}: dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün {cargo.SampleOrders.ToString("N0", tr)} faturalı siparişinde en sık kesilen tutar) tahmin edildi: {Money(estimated)}.{missing}"
                     : $"{billed} Faturası henüz gelmeyen {unbilled} tahmin edilemedi (son 60 günde faturalanmış kargo yok); kargo eksiktir.";
         }
         if (CommissionGapNote(costs, tr) is { } gap) yield return gap;

@@ -573,7 +573,7 @@ internal sealed partial class OrderReadService
     // Bump the durable state version so the next order sync starts a bounded
     // three-month baseline instead of continuing the old incremental cursor.
     private const string OrderSyncStateVersion = "orders-v4";
-    private static readonly TimeSpan OrderStreamWindowSpan = TimeSpan.FromDays(14);
+    internal static readonly TimeSpan OrderStreamWindowSpan = TimeSpan.FromDays(14);
 
     // ISLEYICI-11 (16 Nov 2026): stream pages of 200 packages in one run (one million packages: far above a three-month
     // baseline of a large store), and pages of one storefront read; guards against a stream that never ends.

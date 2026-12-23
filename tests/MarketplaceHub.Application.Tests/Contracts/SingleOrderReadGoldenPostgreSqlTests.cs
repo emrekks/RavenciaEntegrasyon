@@ -14,7 +14,7 @@ public sealed class SingleOrderReadGoldenPostgreSqlTests(PostgreSqlTenantIsolati
     public static TheoryData<string, string> Scenarios => new()
     {
         { "HEPSIBURADA", "found" }, { "HEPSIBURADA", "found-with-package" }, { "HEPSIBURADA", "package-refused" }, { "HEPSIBURADA", "refused" },
-        { "TRENDYOL", "found" }, { "TRENDYOL", "not-found-package-fallback" }, { "TRENDYOL", "refused" }
+        { "TRENDYOL", "found" }, { "TRENDYOL", "not-found-package-fallback" }, { "TRENDYOL", "not-found-anywhere" }, { "TRENDYOL", "refused" }
     };
 
     [PostgreSqlTheory]
@@ -37,12 +37,21 @@ public sealed class SingleOrderReadGoldenPostgreSqlTests(PostgreSqlTenantIsolati
         var refused = AdapterResult<RemoteOrder>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Remote5xx, "REMOTE_5XX", 503));
         var notFound = AdapterResult<RemoteOrder>.Failure(GoldenMarketplace.Error(AdapterErrorClass.NotFound, "REMOTE_ORDER_NOT_FOUND", 404));
         port.Answers["orders.Get"] = _ => scenario == "refused" ? refused : AdapterResult<RemoteOrder>.Success(remote);
-        port.Answers["orders.GetHinted"] = _ => scenario switch { "refused" => refused, "not-found-package-fallback" => notFound, _ => AdapterResult<RemoteOrder>.Success(remote) };
+        port.Answers["orders.GetHinted"] = _ => scenario switch { "refused" => refused, "not-found-package-fallback" or "not-found-anywhere" => notFound, _ => AdapterResult<RemoteOrder>.Success(remote) };
         port.Answers["packages.Tracking"] = _ => scenario == "package-refused"
             ? AdapterResult<PackageTrackingStatusSnapshot>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Remote5xx, "REMOTE_5XX", 503))
             : AdapterResult<PackageTrackingStatusSnapshot>.Success(new("PKG-1", "Delivered", "HepsiJet", "TRK1", remote.OrderNumber));
-        var withPackage = scenario is "found-with-package" or "package-refused" or "not-found-package-fallback";
-        var payload = JsonSerializer.Serialize(new { connectionId = run.Connection.Id, externalOrderId = remote.ExternalOrderId, packageNumber = withPackage ? "PKG-1" : null });
+        // Trendyol's order query no longer lists the order, its package query still answers with the whole order.
+        port.Answers["orders.GetPackageLookup"] = args => scenario == "not-found-package-fallback" && remote.Packages.SingleOrDefault(package => package.ExternalPackageId == (string)args[0]!) is { } known
+            ? AdapterResult<RemoteOrderPackage>.Success(new(remote.ExternalOrderId, known, remote))
+            : AdapterResult<RemoteOrderPackage>.Failure(GoldenMarketplace.Error(AdapterErrorClass.NotFound, "REMOTE_PACKAGE_NOT_FOUND", 404));
+        var packageNumber = scenario switch
+        {
+            "found-with-package" or "package-refused" or "not-found-anywhere" => "PKG-1",
+            "not-found-package-fallback" => remote.Packages[0].ExternalPackageId,
+            _ => null
+        };
+        var payload = JsonSerializer.Serialize(new { connectionId = run.Connection.Id, externalOrderId = remote.ExternalOrderId, packageNumber });
         var jobType = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.OrderSync);
         await run.RunAsync("single", jobType, port, payload, run.NewId());
         await run.MatchesAsync($"SingleOrderReads/{platform.ToLowerInvariant()}-{scenario}.golden.json");

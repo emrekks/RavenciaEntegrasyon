@@ -477,7 +477,7 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> UploadImportSourceAsync(Guid id, HttpContext http, IImportService service)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http); var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
-        if (!http.Request.HasFormContentType) return Problem(http, new("VALIDATION_FAILED", "Multipart form-data gereklidir.", 422));
+        if (!http.Request.HasFormContentType) return Problem(http, new("VALIDATION_FAILED", "İstek dosya yükleme biçiminde gelmedi; dosyayı seçip yeniden deneyin.", 422));
         var form = await http.Request.ReadFormAsync(http.RequestAborted); var file = form.Files.GetFile("file"); if (file is null) return Problem(http, new("VALIDATION_FAILED", "file zorunludur.", 422));
         await using var source = file.OpenReadStream(); var result = await service.AttachSourceAsync(tenant.TenantId, id, new(file.FileName, file.ContentType, source, file.Length), http.RequestAborted);
         return WithEtag(http, result, x => x.Version);

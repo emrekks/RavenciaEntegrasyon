@@ -25,8 +25,8 @@ public static class ExternalEffectReconcilePolicy
     public static readonly TimeSpan LegacyCloseAfter = TimeSpan.FromDays(7);
 
     // An unclear outcome is closed as unresolved only after several unclear reads spread over at least
-    // UnresolvedAfter of verification actually done: the hours the worker was stopped (00:30-09:00) between
-    // two reads do not count, so the first unclear read after a restart no longer closes an older action.
+    // UnresolvedAfter of verification actually done: a time the worker was stopped (a deploy, a restart, an outage)
+    // between two reads does not count, so the first unclear read after it does not close an older action.
     public const int MinimumUnclearChecks = 5;
     // A longer pause between two reads means the worker (or the job) was not running; it is not counted.
     public static readonly TimeSpan MaximumCountedCheckGap = TimeSpan.FromMinutes(5);
@@ -70,9 +70,9 @@ public static class ExternalEffectReconcilePolicy
     }
 }
 
-// Daily (and longer) scheduled jobs run in the Istanbul afternoon, 14:00-17:00, instead of drifting to the
-// start-up catch-up after the night's stop (00:30-09:00). The policy's jitter shifts the start inside the
-// window. A policy that missed a whole window (the worker was down all afternoon) runs at once.
+// Daily (and longer) scheduled jobs run in the Istanbul afternoon, 14:00-17:00, instead of drifting to whatever
+// hour the worker last started at. The policy's jitter shifts the start inside the window. A policy that
+// missed a whole window (the worker was down all afternoon) runs at once.
 public static class DailyScheduleWindowPolicy
 {
     public const int DailyIntervalSeconds = 86_400;

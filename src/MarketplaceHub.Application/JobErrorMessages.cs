@@ -73,7 +73,7 @@ public static class JobErrorMessages
         ["PRICE_INVENTORY_PRICE_REFUSED_STOCK_WRITTEN"] = "Pazaryeri stoğu yazdı, fiyatı reddetti; reddedilen fiyat ve sebebi işin ayrıntısında. Fiyatı düzeltip yeniden gönderin.",
         ["PRICE_INVENTORY_REJECTED"] = "Pazaryeri fiyat-stok güncellemesindeki tüm ürünleri reddetti; sebepler işin ayrıntısında. Sebebi düzeltip yeniden gönderin.",
         ["PRICE_INVENTORY_SUPERSEDED"] = "Fiyat veya stok bu arada yeniden değişti; eski değerler gönderilmedi, yenileri gönderilecek.",
-        ["PRICE_INVENTORY_STATE_INCOMPLETE"] = "Fiyat-stok kontrolü için panelin stok hesabı eksik; pazaryerine stok gönderilmedi. Stok yeniden hesaplanınca otomatik denenecek.",
+        ["PRICE_INVENTORY_STATE_INCOMPLETE"] = "Fiyat ve stok pazaryerine gönderildi ama paneldeki teklif ya da stok kaydı eksik olduğu için sonucu işlenemedi; değerlerin geçip geçmediği bilinmiyor. Pazaryeri panelinde kontrol edin.",
         ["STOCK_PROJECTION_PAYLOAD_INVALID"] = "Stok hesaplama isteği hatalı hazırlandı; pazaryerine stok gönderilmedi.",
         ["PAZARAMA_BATCH_ID_MISSING"] = "Pazarama fiyat-stok isteğine işlem numarası vermedi; sonucu okunamayan bu kısım gönderilmemiş sayıldı ve bir sonraki fiyat-stok gönderiminde yeniden gönderilecek.",
         ["TRENDYOL_FINANCE_PAGE_CAP"] = "Trendyol finans kayıtları panelin bir okumada okuyabildiği sayfa sınırını aştı; kalan kayıtlar okunmadı ve bu dönem okunmuş sayılmadı. Kodu destekle paylaşın.",
@@ -99,7 +99,7 @@ public static class JobErrorMessages
         // TrendyolReferencePaging (18 Dec 2026): read while the job still retries and on the bell once its tries are used up.
         ["TRENDYOL_REFERENCE_PAGES_INCONSISTENT"] = "Trendyol marka ya da değer listesini sayfalar arasında eksik ya da kaymış gönderdi; hiçbir kayıt silinmedi, "
             + "paneldeki mevcut liste korunuyor. Okuma kısa aralıklarla yeniden denenir, olmazsa sonraki planlı okuma yeniden dener.",
-        ["REFERENCE_IDENTIFIERS_DUPLICATE"] = "Hepsiburada aynı değeri farklı bilgilerle iki kez döndürdü; paneldeki mevcut liste korunuyor.",
+        ["REFERENCE_IDENTIFIERS_DUPLICATE"] = "Pazaryeri listede aynı kaydı birden çok kez döndürdü; paneldeki mevcut liste korunuyor.",
 
         // Invoices
         ["INVOICE_PARTY_SNAPSHOT_INVALID"] = "Faturadaki alıcı bilgileri okunamadı; fatura gönderilmedi. Siparişi yenileyip faturayı yeniden hazırlayın.",
@@ -128,8 +128,8 @@ public static class JobErrorMessages
         ["INVALID_IMPORT_PAYLOAD"] = "İçe aktarma isteği okunamadı; hiçbir kayıt değişmedi. İçe aktarmayı yeniden başlatın.",
         ["UNSUPPORTED_JOB_TYPE"] = "Bu işlem türü panelde tanımlı değil; yapılmadı. Kodu destekle paylaşın.",
         ["DATABASE_CONSTRAINT_VIOLATION"] = "Kayıt panelin veri kurallarından birine takıldı (örneğin aynı kayıt iki kez); işlem durdu. Kodu destekle paylaşın.",
-        ["TRANSIENT_EXECUTION_FAILURE"] = "Geçici bir sunucu hatası oldu; işlem otomatik olarak yeniden denenecek.",
-        ["UNHANDLED_EXECUTION_FAILURE"] = "Beklenmeyen bir hata oldu; işlem otomatik deneme hakkı içinde yeniden denenecek."
+        ["TRANSIENT_EXECUTION_FAILURE"] = "Geçici bir sunucu hatası oldu; işlem yalnız otomatik deneme hakkı bitene kadar yeniden denenir.",
+        ["UNHANDLED_EXECUTION_FAILURE"] = "Beklenmeyen bir hata oldu; işlem yalnız otomatik deneme hakkı bitene kadar yeniden denenir."
     };
 
     /// <summary>The sentence a job screen shows for a stored code and summary: the plain one when the code has it.</summary>

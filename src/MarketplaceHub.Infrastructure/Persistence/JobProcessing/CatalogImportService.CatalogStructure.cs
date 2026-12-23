@@ -111,7 +111,7 @@ internal sealed partial class CatalogImportService
                 }
             }
             if (jobId is { } scanJob)
-                await UpdateProductSyncProgressAsync(tenantId, scanJob, received, result.Value.TotalCount, null, $"Ürünler okunuyor: {received:N0}", cancellationToken);
+                await UpdateProductSyncProgressAsync(tenantId, scanJob, received, result.Value.TotalCount, null, $"Ürünler okunuyor: {TrCount(received)}", cancellationToken);
             return new PageStep(!result.Value.HasMore || string.IsNullOrWhiteSpace(result.Value.NextCursor) ? null : result.Value.NextCursor);
         }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

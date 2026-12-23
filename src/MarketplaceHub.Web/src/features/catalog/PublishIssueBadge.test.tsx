@@ -134,7 +134,7 @@ describe('PublishIssueBadge chips', () => {
     act(() => { optional[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     expect(document.querySelector('[role="tooltip"]:not(.publish-issue-tooltip)')).toBeNull()
     expect(optional[0].hasAttribute('aria-describedby')).toBe(false)
-    expect(optional[0].getAttribute('aria-label')).toBe('Kalınlık. “Orta” için değer eşlemesi yok., “İnce” için değer eşlemesi yok.')
+    expect(optional[0].getAttribute('aria-label')).toBe('Kalınlık. “Orta” için değer eşlemesi yok. “İnce” için değer eşlemesi yok.')
     act(() => optional[0].click())
     expect(openKalinlik).toHaveBeenCalledOnce()
     expect(openKumas).not.toHaveBeenCalled()

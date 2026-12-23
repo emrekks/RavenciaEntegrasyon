@@ -142,10 +142,16 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             db.AuditLogs.Add(TariffAudit(tenantId, userId, connectionId, "COMMISSION_TARIFF_UPLOADED",
                 $"{safeName}: {imported} satır, {string.Join(", ", created.Select(x => x.PeriodText))}{days}", correlationId, now));
             try { await db.SaveChangesAsync(cancellationToken); }
-            catch (DbUpdateException)
+            catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
+                || exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
             {
-                // The same file for the same period was stored by a parallel upload: it is already there.
+                // A parallel upload may have stored the same file for the same periods (or, first, deleted the files both replace):
+                // "already uploaded" is said only when every period is there. Any other failure stored nothing and goes up as it is.
                 db.ChangeTracker.Clear();
+                var starts = created.Select(x => x.PeriodStart).ToArray();
+                var stored = await db.CommissionTariffs.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                    && x.FileHash == hash && starts.Contains(x.PeriodStart), cancellationToken);
+                if (stored < starts.Length) throw;
                 alreadyUploaded = true;
                 imported = 0;
                 warnings.RemoveAll(x => x.StartsWith(ReplacedWarning, StringComparison.Ordinal));

@@ -323,7 +323,6 @@ describe('integration settings parity', () => {
   it.each([
     ['held first prices', { priceHeld: 209, priceHeldReason: 'FIRST_PRICE' }, 'Fiyat Onayı Bekliyor'],
     ['prices held by the guard', { priceHeld: 10, priceHeldReason: 'PRICE_GUARD' }, 'Fiyat Onayı Bekliyor'],
-    ['an hourly round over the difference cap', { nightly: { breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde', awaitingApproval: true } }, 'Onay Bekliyor'],
     ['a paused run', { status: 'PAUSED', completedAt: null, pauseReason: 'Son partide reddedilen çok.' }, 'Duraklatıldı'],
   ])('lists %s under Dikkat İsteyenler and counts it in the badges and the Dikkat chip', async (_name, extra, label) => {
     apiState.fullRun = ownerRun(extra)
@@ -336,6 +335,17 @@ describe('integration settings parity', () => {
     openSection('Veri Eşitleme')
     const chip = Array.from(container.querySelectorAll('.cs-chip')).find(button => button.textContent?.startsWith('Dikkat'))!
     expect(chip.querySelector('b')!.textContent).toBe('1')
+  })
+
+  it('lists an hourly round over the difference cap as a stopped round that needs attention, not as a decision to give', async () => {
+    apiState.fullRun = ownerRun({ nightly: { breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde', awaitingApproval: true } })
+    await renderFor('HEPSIBURADA')
+    const rows = Array.from(attentionCard().querySelectorAll('.cs-issue'))
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('Tur Durduruldu')
+    expect(rows[0].textContent).not.toContain('Onay Bekliyor')
+    expect(rows[0].querySelector('svg')!.getAttribute('aria-label')).toBe('Dikkat gerekiyor')
+    expect(tabBadges()).toEqual(['1', '1'])
   })
 
   it('does not ask for attention while the stock and price control waits for its first run', async () => {

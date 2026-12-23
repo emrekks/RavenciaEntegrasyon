@@ -78,20 +78,40 @@ public sealed class TenantFilterShadowTests
         Assert.Equal(1L, shadow.UnfilteredQueries);
     }
 
+    // Stands in for the database: the connection is never opened and no statement is sent, only its text is kept.
+    private sealed class NoDatabase : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbConnectionInterceptor
+    {
+        public List<string> Sent { get; } = [];
+
+        public ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> ConnectionOpeningAsync(System.Data.Common.DbConnection connection,
+            Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult.Suppress());
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Sent.Add(command.CommandText);
+            return ValueTask.FromResult(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>.SuppressWithResult(0));
+        }
+    }
+
     [Fact]
     public async Task A_bulk_update_or_delete_is_judged_by_its_own_predicate()
     {
-        var (db, shadow) = Context();
-        using (db)
+        var shadow = new TenantFilterShadow();
+        Forward.Target = shadow;
+        var database = new NoDatabase();
+        using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>(Observed).AddInterceptors(database).Options))
         {
-            // The connection is never opened: EF compiles (and the shadow reads) the statement first, then fails to connect.
-            async Task Try(Func<Task> work) { try { await work(); } catch (Exception) { } }
-            await Try(() => db.Brands.Where(x => x.TenantId == Tenant && x.Name == "a").ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, "b")));
-            await Try(() => db.Brands.Where(x => x.TenantId == Tenant).ExecuteDeleteAsync());
-            await Try(() => db.Brands.Where(x => x.Name == "a").ExecuteDeleteAsync());
+            await db.Brands.Where(x => x.TenantId == Tenant && x.Name == "a").ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, "b"));
+            await db.Brands.Where(x => x.TenantId == Tenant).ExecuteDeleteAsync();
+            await db.Brands.Where(x => x.Name == "a").ExecuteDeleteAsync();
         }
+        // All three were translated into a statement, the first two with the tenant condition in it.
+        Assert.Equal(["UPDATE", "DELETE", "DELETE"], database.Sent.Select(x => x.TrimStart()[..6]).ToArray());
+        Assert.Equal([true, true, false], database.Sent.Select(x => x.Contains("\"TenantId\" = ", StringComparison.Ordinal)).ToArray());
+        Assert.Equal((3L, 3L, 1L), (shadow.QueriesCompiled, shadow.TenantScopedQueries, shadow.UnfilteredQueries));
         Assert.Equal(["Brand"], shadow.Entries.Select(x => x.Entity).ToArray());
-        Assert.Equal(1L, shadow.UnfilteredQueries);
     }
 
     [Fact]

@@ -125,13 +125,13 @@ public static class ReturnBulkActionPolicy
         if (IsProvablyNotSent(current.ErrorCode))
             return currentAttempt + 1 < MaximumAttempts
                 ? new(ReturnBulkStep.RetryNewKey, current.ErrorCode)
-                : new(ReturnBulkStep.Failed, current.ErrorCode, "Pazaryeri istek kotası dolu olduğu için karar gönderilemedi; iadeyi daha sonra yeniden onaylayın.");
+                : new(ReturnBulkStep.Failed, current.ErrorCode, "Pazaryeri istek kotası dolu olduğu için karar gönderilemedi; iade için kararı daha sonra yeniden verin.");
         return new(ReturnBulkStep.Failed, current.ErrorCode, FailedMessage(current.ErrorCode));
     }
 
     public static string FailedMessage(string? code) => code switch
     {
-        "EXTERNAL_EFFECT_NOT_APPLIED" => "Karar pazaryerine ulaşmamış görünüyor; iadeyi yeniden onaylayabilirsiniz.",
+        "EXTERNAL_EFFECT_NOT_APPLIED" => "Karar pazaryerine ulaşmamış görünüyor; iade için kararı yeniden verebilirsiniz.",
         "EXTERNAL_WRITES_DISABLED" or "EXTERNAL_WRITE_POLICY_DISABLED" => "Bu mağazada dış yazma kapalı; karar gönderilmedi.",
         _ => "Pazaryeri kararı kabul etmedi."
     };

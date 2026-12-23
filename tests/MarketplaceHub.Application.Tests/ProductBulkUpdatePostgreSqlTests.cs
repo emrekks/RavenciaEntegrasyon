@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -148,5 +152,69 @@ public sealed class ProductBulkUpdatePostgreSqlTests(ApiEndToEndFixture fixture)
         var (tooMany, manyAnswer) = await PostAsync(client, csrf, "/api/v1/products/bulk-update-jobs", new { items = Enumerable.Repeat<object>(good, 51).ToArray() }, Guid.NewGuid().ToString());
         Assert.Equal(HttpStatusCode.UnprocessableEntity, tooMany);
         Assert.Equal("VALIDATION_FAILED", manyAnswer.GetProperty("code").GetString());
+    }
+
+    // A card Trendyol can take a price and stock send of: one variant with a barcode, an offer (199,90 list, 149,90 sale) and 7 in stock.
+    private async Task<(Guid Product, Guid Variant)> SeedSendableCardAsync(Guid connectionId)
+    {
+        await using var db = NewContext();
+        var now = DateTimeOffset.UtcNow;
+        var code = $"869{Random.Shared.NextInt64(1_000_000_000, 10_000_000_000)}";
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = $"Gönderilecek kart {code}", Description = "Toplu güncelleme testi", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = product.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, OptionSignature = "Beden: S", CreatedAt = now, UpdatedAt = now };
+        db.Products.Add(product);
+        db.ProductVariants.Add(variant);
+        db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 7m, Available = 7m, ProjectionVersion = 1, Version = 1 });
+        db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connectionId, VariantId = variant.Id, ListPrice = 199.90m, SalePrice = 149.90m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = code, ExternalBarcode = code });
+        await db.SaveChangesAsync();
+        return (product.Id, variant.Id);
+    }
+
+    // An accepted item queues the part it picked: the price alone, the stock alone, or both when neither is named.
+    [PostgreSqlFact]
+    public async Task An_accepted_price_inventory_item_queues_the_part_it_picked_with_that_cards_price_and_stock()
+    {
+        var (connection, _, _) = await SeedAsync("AC");
+        var priceOnly = await SeedSendableCardAsync(connection);
+        var stockOnly = await SeedSendableCardAsync(connection);
+        var both = await SeedSendableCardAsync(connection);
+        // The fixture's host has external writes off; a send is only accepted with them on.
+        using WebApplicationFactory<SessionAuthMiddleware> host = fixture.Host!.WithWebHostBuilder(builder => builder.UseSetting("FeatureFlags:ExternalWrites", "true"));
+        using var client = host.CreateClient();
+        var csrf = await fixture.Host.CsrfAsync(client);
+        using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email = fixture.Email(MembershipRole.Operations), password = ApiEndToEndFixture.Password }));
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        var items = new object[]
+        {
+            new { productId = priceOnly.Product, connectionId = connection, kind = "PRICE_INVENTORY", price = true, stock = false },
+            new { productId = stockOnly.Product, connectionId = connection, kind = "PRICE_INVENTORY", price = false, stock = true },
+            new { productId = both.Product, connectionId = connection, kind = "PRICE_INVENTORY" }
+        };
+
+        var (status, body) = await PostAsync(client, csrf, "/api/v1/products/bulk-update-jobs", new { items }, Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var answers = body.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal([202, 202, 202], answers.Select(answer => answer.GetProperty("status").GetInt32()));
+        foreach (var (answer, card, holdPrice, holdStock) in new[] { (answers[0], priceOnly, false, true), (answers[1], stockOnly, true, false), (answers[2], both, false, false) })
+        {
+            await using var db = NewContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Id == answer.GetProperty("jobId").GetGuid());
+            Assert.Equal(MarketplaceJobTypes.PriceInventorySync, job.JobType);
+            Assert.Equal(connection, job.ConnectionId);
+            var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson)!;
+            Assert.Equal(card.Product, payload.ProductId);
+            Assert.Equal((holdPrice, holdStock), (payload.HoldPrice, payload.HoldStock));
+            var line = Assert.Single(payload.Lines);
+            Assert.Equal(card.Variant, line.VariantId);
+            Assert.Equal((149.90m, 199.90m, 7m), (line.SalePrice, line.ListPrice, line.Quantity));
+            // The request body carries only the picked part.
+            var sent = JsonDocument.Parse(payload.PayloadJson).RootElement.GetProperty("items")[0];
+            Assert.Equal(!holdPrice, sent.TryGetProperty("salePrice", out var salePrice));
+            if (!holdPrice) Assert.Equal(149.90m, salePrice.GetDecimal());
+            Assert.Equal(!holdStock, sent.TryGetProperty("quantity", out var quantity));
+            if (!holdStock) Assert.Equal(7m, quantity.GetDecimal());
+        }
     }
 }

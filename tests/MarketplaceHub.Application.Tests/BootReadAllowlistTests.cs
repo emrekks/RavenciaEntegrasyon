@@ -161,7 +161,7 @@ public sealed class BootReadCapture : DbCommandInterceptor
     }
 }
 
-/// <summary>A tenant with an owner and four stores (an order and a package each), on the API with counting ports and the capture.</summary>
+/// <summary>A tenant with an owner and one store of every marketplace (an order and a package each), on the API with counting ports and the capture.</summary>
 public sealed class BootReadFixture : IAsyncLifetime
 {
     private const string Password = "Ravencia-Test-Pass#2026";
@@ -188,7 +188,7 @@ public sealed class BootReadFixture : IAsyncLifetime
         Assert.True((await users.CreateAsync(user, Password)).Succeeded);
         db.UserSecurities.Add(new UserSecurity { UserId = user.Id, TotpState = TotpState.Disabled });
         db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
-        foreach (var platform in new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA" })
+        foreach (var platform in InvoiceWorkspaceMarketplacePolicy.PlatformCodes)
         {
             var (connectionId, orderId) = (Guid.CreateVersion7(), Guid.CreateVersion7());
             var tag = $"{platform.ToLowerInvariant()}-{run}";

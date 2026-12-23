@@ -93,19 +93,34 @@ public sealed class SchedulerLeaderLoopsTests
     [Fact]
     public async Task ThePolicyUpkeepLeavesAnotherProducerAlone()
     {
-        var (loops, logger) = NewLoops(new CountingProducer(0));
+        // The loop's last pass is long ago, so its first pass is due at once instead of after five minutes.
+        var memory = new PeriodicMemory();
+        memory.Record("policy-maintenance", DateTimeOffset.UtcNow.AddDays(-1));
+        memory.Use();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var producer = new CountingProducer(0);
+        var (loops, logger) = NewLoops(producer, asked.SetResult);
         using var stopping = new CancellationTokenSource();
         var loop = loops.RunPolicyMaintenanceAsync(stopping.Token);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await stopping.CancelAsync();
-        await loop.WaitAsync(TimeSpan.FromSeconds(10));
+        await loop.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(0, producer.Passes);
         Assert.Empty(logger.Lines);
     }
 
-    private static (SchedulerLeaderLoops Loops, ListLogger Logger) NewLoops(IScheduledJobProducer producer, params (string Key, string Value)[] values)
+    private static (SchedulerLeaderLoops Loops, ListLogger Logger) NewLoops(IScheduledJobProducer producer, params (string Key, string Value)[] values) =>
+        NewLoops(producer, null, values);
+
+    private static (SchedulerLeaderLoops Loops, ListLogger Logger) NewLoops(IScheduledJobProducer producer, Action? producerAsked, params (string Key, string Value)[] values)
     {
         var services = new ServiceCollection()
             .AddSingleton<IJobLeaseService>(new SchedulerLeaderLoopsCharacterizationTests.FakeLeases(new ConcurrentQueue<string>(), reaped: 0))
-            .AddSingleton<IScheduledJobProducer>(producer)
+            .AddTransient(_ =>
+            {
+                producerAsked?.Invoke();
+                return producer;
+            })
             .BuildServiceProvider();
         var settings = new Dictionary<string, string?> { ["Worker:HealthFile"] = Path.Combine(Path.GetTempPath(), $"mh-leader-loops-{Guid.NewGuid():N}") };
         foreach (var (key, value) in values) settings[key] = value;

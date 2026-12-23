@@ -100,8 +100,8 @@ public sealed record SaleStatusPlatform(string Code, bool WholeFamily, string Co
 // ExternalBarcode: the link keeps the marketplace's own variant id as ExternalId and the barcode a request names beside it.
 public enum SaleStatusLinkCode { ExternalId, ExternalBarcode }
 
-// How the panel'"'"'s own product write opens a closed product, so a product closed from the panel is published without it. ActiveFlag:
-// the request carries the product'"'"'s Active flag (PTT AVM'"'"'s UpdateProductsV3), left out by PttAvmProductPayloadRules.KeepSaleState.
+// How the panel's own product write opens a closed product, so a product closed from the panel is published without it. ActiveFlag:
+// the request carries the product's Active flag (PTT AVM's UpdateProductsV3), left out by PttAvmProductPayloadRules.KeepSaleState.
 // StatusField: the request carries the product's status (Shopify's productSet "status":"ACTIVE"), left out by
 // ShopifySaleStatus.KeepSaleState: productSet leaves an omitted field as it is.
 public enum SaleStatusReopeningWrite { None, ActiveFlag, StatusField }

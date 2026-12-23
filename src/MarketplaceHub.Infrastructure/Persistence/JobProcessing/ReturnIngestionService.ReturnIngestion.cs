@@ -50,7 +50,7 @@ internal sealed partial class ReturnIngestionService
         var order = await ClaimOrderAsync(tenantId, connectionId, remote, cancellationToken);
         if (order is null)
         {
-            await RecordIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", "RETURN_ORDER_NOT_FOUND", "Return claim yerel order ile eşleşmedi; sessiz kayıt oluşturulmadı.", cancellationToken);
+            await RecordIssue(tenantId, $"return-order:{connectionId}:{remote.ExternalOrderId}", "RETURN_ORDER_NOT_FOUND", "İade talebinin siparişi panelde bulunamadı; iade talebi kaydedilmedi.", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             run.ReadReturnFailReason = "Bağlı sipariş panelde bulunamadı; talep kaydedilmedi.";
             return;

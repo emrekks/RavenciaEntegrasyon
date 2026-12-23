@@ -53,6 +53,19 @@ describe('marketplace bulk reset', () => {
     expect(progress.b).toEqual({ state: 'waiting' })
   })
 
+  it('does not call a reset failed when only its state could not be read', async () => {
+    const progress: Record<string, BulkResetProgress> = {}
+    const requested: string[] = []
+    const ok = await runMarketplaceResets([{ id: 'a', displayName: 'A', version: 1 }, { id: 'b', displayName: 'B', version: 1 }], {
+      request: async item => { requested.push(item.id); return view('PENDING') }, poll: async () => { throw new Error('Sunucuya ulaşılamadı.') }, sleep: async () => undefined,
+      onProgress: (id, state) => { progress[id] = state }
+    })
+    expect(ok).toBe(false)
+    expect(requested).toEqual(['a'])
+    expect(progress.a.state).toBe('unknown')
+    expect(progressText(progress.a)).toBe('Durum okunamadı; silme arka planda sürüyor olabilir. İşlem Takibi’nden denetleyin.')
+  })
+
   it('reports a refused request on its row', async () => {
     const progress: Record<string, BulkResetProgress> = {}
     const ok = await runMarketplaceResets([{ id: 'a', displayName: 'A', version: 1 }], {
@@ -72,6 +85,11 @@ describe('a reset run that stopped part-way', () => {
     expect(isReauthRefusal(new ApiRequestError('Sunucu hatası.', 500, 'INTERNAL'))).toBe(false)
     const message = partialResetMessage({ reset: ['Trendyol'], notReset: ['N11', 'Pazarama'], panelLeft: true, reason: refused })
     expect(message).toBe("Trendyol sıfırlandı. N11, Pazarama pazaryeri bağlantıları ve seçilen panel verileri sıfırlanmadı: doğrulama kabul edilmedi. Doğrulama kodu bir kez kullanılabilir; yeni kodu girip Sıfırla'ya yeniden basın, yalnız kalanlar sıfırlanır.")
+  })
+
+  it('says a reset it could not watch may still be running, apart from what was not started', () => {
+    expect(partialResetMessage({ reset: ['Trendyol'], notReset: ['Pazarama'], unwatched: ['N11'], panelLeft: true, reason: new Error('x') }))
+      .toBe('Trendyol sıfırlandı. N11 sıfırlamasının durumu okunamadı; silme arka planda sürüyor olabilir, İşlem Takibi’nden denetleyin. Pazarama pazaryeri bağlantısı ve seçilen panel verileri sıfırlanmadı.')
   })
 
   it('says the catalog cleanup was not run after the marketplaces, with the server reason', () => {

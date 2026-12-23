@@ -888,15 +888,22 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
     {
         var seed = await SeedAsync();
         var conflict = new ConflictOnProductSave(times: 1);
-        await RunAsync(seed, new TrendyolCatalogPort(Read(Colours.Select(entry => Spec(entry.Colour)))), "{\"full\":true}", saveInterceptor: conflict);
+        // The run reports its progress on its job row (a finished one, so no lease test in this database takes it).
+        var jobId = Guid.CreateVersion7();
+        await using (var queue = fixture.CreateContext())
+        {
+            queue.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductSync, PayloadJson = "{\"full\":true}", PayloadHash = "h", JobDedupKey = $"product-sync:{jobId:N}", EffectIdempotencyKey = $"product-sync:{jobId:N}", CorrelationId = "trendyol-import-regression", ResourceType = "products", OperationType = "read", TriggerType = "user", Status = JobStatus.Succeeded, AvailableAt = fixture.Now.ToUniversalTime(), CreatedAt = fixture.Now.ToUniversalTime() });
+            await queue.SaveChangesAsync();
+        }
+        await RunAsync(seed, new TrendyolCatalogPort(Read(Colours.Select(entry => Spec(entry.Colour)))), "{\"full\":true}", saveInterceptor: conflict, jobId: jobId);
 
         Assert.Equal(1, conflict.Thrown);
         await using var db = fixture.CreateContext();
         Assert.Equal(Colours.Length, (await CardsAsync(db, seed)).Count);
         Assert.Equal(Colours.Length * Sizes.Length, await db.ProductVariants.CountAsync(row => row.TenantId == seed.TenantId));
         Assert.False(await db.ProductImportStagingRecords.AnyAsync(row => row.TenantId == seed.TenantId && row.State != "COMPLETED"));
-        var job = await db.IntegrationJobs.AsNoTracking().Where(row => row.TenantId == seed.TenantId && row.JobType == MarketplaceJobTypes.ProductSync).OrderByDescending(row => row.CreatedAt).FirstOrDefaultAsync();
-        if (job is not null) Assert.Equal(0, job.ProgressFailed);
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.Id == jobId);
+        Assert.Equal((Colours.Length, 0), (job.ProgressProcessed, job.ProgressFailed));
     }
 
     // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got a %0 offer and an OFFER_VAT_UNKNOWN
@@ -1336,7 +1343,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         return new(tenant.Id, connection.Id, brandId, categoryId);
     }
 
-    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null, bool allowImportFailures = false)
+    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null, bool allowImportFailures = false, Guid? jobId = null)
     {
         var counter = new QueryCounter();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(counter);
@@ -1344,7 +1351,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         await using var db = new AppDbContext(options.Options, fixture.TimeProvider);
         var processor = new MarketplaceJobProcessor(db, null!, references ?? new RefusingReferencePort(), port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, payload, $"trendyol-import-regression-{Guid.NewGuid():N}", CancellationToken.None);
+        var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, payload, $"trendyol-import-regression-{Guid.NewGuid():N}", CancellationToken.None, jobId);
         clock.Stop();
         var stats = new RunStats(counter.Commands, counter.AttributeReads, clock.Elapsed);
         Assert.True(result.Succeeded, result.ErrorSummary);
@@ -1420,6 +1427,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         async Task Add<T>(IQueryable<T> rows, Func<T, Guid> id) where T : class =>
             tables[typeof(T).Name] = (await rows.AsNoTracking().ToListAsync()).ToDictionary(id, row => JsonSerializer.Serialize(row));
         await Add(db.Products.Where(row => row.TenantId == tenant), row => row.Id);
+        await Add(db.ProductModels.Where(row => row.TenantId == tenant), row => row.Id);
         await Add(db.ProductVariants.Where(row => row.TenantId == tenant), row => row.Id);
         await Add(db.ProductMedia.Where(row => row.TenantId == tenant), row => row.Id);
         await Add(db.FileAssets.Where(row => row.TenantId == tenant), row => row.Id);

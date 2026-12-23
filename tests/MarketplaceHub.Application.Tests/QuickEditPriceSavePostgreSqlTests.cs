@@ -319,27 +319,29 @@ public sealed class QuickEditPriceSavePostgreSqlTests(ApiEndToEndFixture fixture
         Assert.Equal(actual, await SnapshotAsync(fixture.TenantId, batched));
     }
 
-    // Wall-clock of one Kaydet both ways, 24 and 48 cells over six marketplaces, in-process (no network: on live every
-    // request also pays its round trip, about 45 ms on 14 Dec, which only the one-request save avoids).
+    // One Kaydet both ways, 24 and 48 cells over six marketplaces: the same rows, in one request instead of seven a cell and with
+    // fewer SQL commands (each request reads its session again). Counted, not timed.
     [PostgreSqlFact]
-    public async Task OneRequest_TakesLessTimeThanOneRequestPerWrite()
+    public async Task OneRequest_SendsFewerSqlCommandsThanOneRequestPerWrite()
     {
         var connections = await SeedConnectionsAsync();
-        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
-        signIn.Dispose();
+        var commands = new SqlCommandCounter();
+        var (host, client, csrf) = await commands.SignInAsync(fixture, MembershipRole.Operations);
+        using var _ = host;
         foreach (var sizes in new[] { 3, 6 })
         {
             var cells = Cells(connections.Length, sizes, refusals: false);
             var perWrite = await SeedWorldAsync(connections, $"QE-T{sizes}");
             var batched = await SeedWorldAsync(connections, $"QE-U{sizes}");
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            commands.Take();
             var (_, requests) = await SaveOneRequestPerWriteAsync(client, csrf, perWrite, cells);
-            var perWriteTime = clock.Elapsed;
-            clock.Restart();
+            var perWriteCommands = commands.Take();
             await SaveInOneRequestAsync(client, csrf, batched, cells, $"quick-edit-prices:{Guid.NewGuid():N}");
-            var batchedTime = clock.Elapsed;
-            output.WriteLine(Invariant($"{cells.Count} cells: {requests} requests {perWriteTime.TotalMilliseconds:0} ms; one request {batchedTime.TotalMilliseconds:0} ms"));
+            var batchedCommands = commands.Take();
+            output.WriteLine(Invariant($"{cells.Count} cells: {requests} requests {perWriteCommands} commands; one request {batchedCommands} commands"));
             Assert.Equal(cells.Count * 7, requests);
+            // At least one command less for every request saved.
+            Assert.True(batchedCommands < perWriteCommands, Invariant($"one request {batchedCommands} commands, {requests} requests {perWriteCommands}"));
             Assert.Equal(await SnapshotAsync(fixture.TenantId, perWrite), await SnapshotAsync(fixture.TenantId, batched));
         }
     }

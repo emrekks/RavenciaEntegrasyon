@@ -216,7 +216,7 @@ internal sealed class BrandReferenceReader(AppDbContext db, IConfiguration? conf
             .Select(x => new BrandSnapshot(x.Id, x.FetchedAt, x.ItemCount, x.ContentHash, null))
             .FirstOrDefaultAsync(cancellationToken);
         if (snapshot is null)
-            return ServiceResult<BrandSnapshot>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
+            return ServiceResult<BrandSnapshot>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın marka listesi henüz alınmadı; Eşleştirmeler › Marka Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
         // D6: a connection that keeps no rows of its list (it lives in the store only) reads the store whatever the switch says; the switch
         // off sends only a connection that still has its own rows to them.
         var ownRows = await db.ReferenceItems.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id, cancellationToken);

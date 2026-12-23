@@ -226,27 +226,27 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
 
     // 20 colours × 19 sizes (380 variants, more than MZ056's 363) at 925 / 925 over six following marketplaces: 2.660 writes.
     // Three variants were changed meanwhile and two offers: the answers, rows and queued sends equal the 50-cell path's, the
-    // bulk write takes a fraction of its time, and a repeat under the same key replays the answer without writing again.
+    // bulk write sends fewer SQL commands than it has variants (nothing is read or saved per variant), and a repeat under the same key replays the answer without writing again.
     [PostgreSqlFact]
-    public async Task ThreeHundredEightyVariants_LeaveWhatThePerWritePathLeaves_InAFractionOfItsTime()
+    public async Task ThreeHundredEightyVariants_LeaveWhatThePerWritePathLeaves_WithoutACommandPerVariant()
     {
         var connections = await SeedConnectionsAsync();
         var perWrite = await SeedWorldAsync(connections, "VB-A", 20, 19);
         var bulk = await SeedWorldAsync(connections, "VB-B", 20, 19);
-        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
-        signIn.Dispose();
+        var commands = new SqlCommandCounter();
+        var (host, client, csrf) = await commands.SignInAsync(fixture, MembershipRole.Operations);
+        using var _ = host;
         var stale = new HashSet<int> { 7, 150, 379 };
         var staleOffers = new HashSet<(int, int)> { (20, 3), (200, 5) };
         var cells = Cells(perWrite, stale, staleOffers);
 
-        var clock = Stopwatch.StartNew();
+        commands.Take();
         var (expectedOutcomes, requests) = await SaveThroughPriceWritesAsync(client, csrf, perWrite, cells);
-        var perWriteTime = clock.Elapsed;
-        clock.Restart();
+        var perWriteCommands = commands.Take();
         var key = $"bulk-writes:{Guid.NewGuid():N}";
         var (outcomes, body) = await SaveThroughBulkWritesAsync(client, csrf, bulk, cells, key);
-        var bulkTime = clock.Elapsed;
-        output.WriteLine(Invariant($"{cells.Count} variants, {cells.Count * 7} writes: price-writes {requests} requests {perWriteTime.TotalMilliseconds:0} ms; bulk-writes 1 request {bulkTime.TotalMilliseconds:0} ms"));
+        var bulkCommands = commands.Take();
+        output.WriteLine(Invariant($"{cells.Count} variants, {cells.Count * 7} writes: price-writes {requests} requests {perWriteCommands} commands; bulk-writes 1 request {bulkCommands} commands"));
 
         Assert.Equal(8, requests);
         Assert.Equal(expectedOutcomes, outcomes);
@@ -261,7 +261,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         Assert.Equal(377 * 6 - 2, actual.Count(x => x.StartsWith($"job {MarketplaceJobTypes.StockProjectionDispatch} ", StringComparison.Ordinal) && x.Contains("key-ok=True source-ok=True", StringComparison.Ordinal)));
         Assert.Equal(377, actual.Count(x => x.StartsWith("change ", StringComparison.Ordinal)));
         Assert.Equal(377, actual.Count(x => x.StartsWith("audit ", StringComparison.Ordinal)));
-        Assert.True(bulkTime < perWriteTime / 3, Invariant($"bulk {bulkTime.TotalMilliseconds:0} ms, per write {perWriteTime.TotalMilliseconds:0} ms"));
+        Assert.True(bulkCommands < cells.Count, Invariant($"bulk {bulkCommands} commands for {cells.Count} variants, per write {perWriteCommands}"));
 
         var (replayed, replayBody) = await SaveThroughBulkWritesAsync(client, csrf, bulk, cells, key);
         Assert.Equal(outcomes, replayed);
