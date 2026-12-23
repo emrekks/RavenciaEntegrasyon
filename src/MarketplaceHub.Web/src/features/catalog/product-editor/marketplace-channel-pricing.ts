@@ -16,8 +16,14 @@ export type StagedOfferPrices = { listPrice: number; salePrice: number }
 export const stagedWithoutChannel = (staged: Record<string, StagedOfferPrices>, connectionId: string) =>
   Object.fromEntries(Object.entries(staged).filter(([key]) => !key.endsWith(`:${connectionId}`)))
 // Whether every variant has a price of its own waiting there: the marketplace's card then needs no amount (each variant's wins over it).
-export const everyVariantStaged = (rows: ReadonlyArray<{ key: string }>, staged: Readonly<Record<string, StagedOfferPrices>>, connectionId: string) =>
-  rows.length > 0 && rows.every(row => (staged[`${row.key}:${connectionId}`]?.salePrice ?? 0) > 0)
+// A variant without an offer there shows "—" in Toplu Düzenle and takes no price, so it is not waited for; with no offer at all (a
+// product not saved yet) every variant counts.
+type StagedRow = { key: string; platformStatuses?: ReadonlyArray<{ connectionId?: string | null; offerId?: string | null }> | null }
+export function everyVariantStaged(rows: readonly StagedRow[], staged: Readonly<Record<string, StagedOfferPrices>>, connectionId: string): boolean {
+  const offered = rows.filter(row => row.platformStatuses?.some(status => status.connectionId === connectionId && status.offerId))
+  const counted = offered.length ? offered : rows
+  return counted.length > 0 && counted.every(row => (staged[`${row.key}:${connectionId}`]?.salePrice ?? 0) > 0)
+}
 export const emptyChannelPricingDraft: ChannelPricingDraft = { listPrice: '0', salePrice: '0' }
 
 // What the inputs show: the special price when the switch is on, else 0 (the panel price is used, not these).
