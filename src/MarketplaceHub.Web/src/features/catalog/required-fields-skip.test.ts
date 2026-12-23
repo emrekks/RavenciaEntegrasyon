@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { requiredFieldsSkipHref, requiredFieldsSkipNotice, type RequiredFieldsSkipped } from './required-fields-skip'
 import { bulkStatusResultMessage } from './bulk-status-run'
 import { bulkFieldResultMessage } from './bulk-field-run'
-import { importTemplateColumns, importTemplateCsv, importTemplateFields } from './imports/import-template'
 
 const card = (productId: string, title: string, modelCode: string | null, missingFields: string[]): RequiredFieldsSkipped => ({ productId, title, modelCode, missingFields })
 
@@ -44,14 +43,5 @@ describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlası
     const clean = bulkFieldResultMessage({ doneIds: ['a'], remainingIds: [], error: null }, { updatedCount: 1, unchangedCount: 0, variantCount: 5, failures: [], skipped: [] }, 'status')
     expect(clean.kind).toBe('success')
     expect(clean.skipped).toBeUndefined()
-  })
-})
-
-describe('classic import template', () => {
-  it('offers Garanti Süresi (Ay) and Teslimat Süresi (Gün) with their mapping', () => {
-    expect(importTemplateColumns.slice(-2)).toEqual([{ header: 'Garanti Süresi (Ay)', field: 'warrantyMonths' }, { header: 'Teslimat Süresi (Gün)', field: 'deliveryDays' }])
-    expect(importTemplateFields.split(',')).toContain('deliveryDays')
-    expect(importTemplateCsv().charCodeAt(0)).toBe(0xfeff)
-    expect(importTemplateCsv().slice(1)).toMatch(/^Ürün Adı;Stok Kodu;.*;Garanti Süresi \(Ay\);Teslimat Süresi \(Gün\)\r\n$/)
   })
 })

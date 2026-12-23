@@ -1,6 +1,7 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -16,6 +17,8 @@ public static class OperationalIssueKeys
     public static string Sync(Guid connectionId, string resourceType) => $"{Prefix}{OperationalIssueKinds.SyncFailing}:{connectionId:N}:{resourceType}";
 
     public static string Stalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReadStalled}:{connectionId:N}:{OrderReadStallPolicy.Resource}";
+
+    public static string ReconcileStalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReconcileStalled}:{connectionId:N}";
 
     // A job with no connection (a tenant-wide job) is the tenant's.
     private static string Connection(Guid? connectionId) => connectionId is { } id ? id.ToString("N") : "tenant";
@@ -58,10 +61,12 @@ public static class OperationalIssueResolveRules
 //   STALE, never called solved.
 // - READ_STALLED: an active connection whose new-order read has not completed within its threshold (OrderReadStallPolicy,
 //   audit OPS-010). Closes AUTO when the read completes again, STALE when the connection leaves the rule.
+// - RECONCILE_STALLED: a connection's stock and price check that stands still (ReconcileStallPolicy). Closes AUTO on the next
+//   completed check, STALE when nothing expects a check any more (its schedule or its writes were turned off).
 // No other issue is touched; nothing outside ops.operational_issues is written. Each tenant is saved on its own; the
 // records carry PostgreSQL's xmin as a concurrency token, so an owner's "Görüldü" or close saved meanwhile is never
 // overwritten: the tenant's pass is read again and retried (MaxAttempts), else left to the next pass.
-public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvider)
+public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvider, IConfiguration? configuration = null)
 {
     public sealed record Result(int Opened, int Reopened, int Resolved);
 
@@ -85,6 +90,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncListingsAsync(now, counts, cancellationToken);
                     await SyncCursorsAsync(now, counts, cancellationToken);
                     await SyncStalledReadsAsync(now, counts, cancellationToken);
+                    await SyncReconcileStallsAsync(now, counts, cancellationToken);
                     await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
@@ -394,6 +400,63 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         // completed again); STALE when it left the rule (the connection or its order read turned off, the connection gone).
         var readAgain = judged.Where(x => !x.Stalled).Select(x => (x.TenantId, OperationalIssueKeys.Stalled(x.ConnectionId))).ToHashSet();
         counts.Resolved += CloseGone(issues, live, now, readAgain);
+    }
+
+    // RECONCILE_STALLED: one record per connection (ReconcileStalls). Only a check that completed after the record opened closes
+    // it AUTO: a run the owner ended, or one that only started, solved nothing yet and leaves it open. A pause already rang
+    // through the run's own notice, so the bell counts that open as announced; a check that merely stopped coming rings.
+    private async Task SyncReconcileStallsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
+    {
+        var judged = await ReconcileStalls.JudgeAsync(db, tenant, now, configuration, cancellationToken);
+        var issues = await IssuesAsync([OperationalIssueKinds.ReconcileStalled], cancellationToken);
+        var live = new HashSet<(Guid, string)>();
+        var completed = new HashSet<(Guid, string)>();
+        foreach (var check in judged)
+        {
+            var key = (tenant, OperationalIssueKeys.ReconcileStalled(check.ConnectionId));
+            issues.TryGetValue(key, out var issue);
+            if (check.Problem is not { } summary)
+            {
+                if (issue is not { Status: not IssueStatus.Resolved }) continue;
+                if (check.CompletedAt > (issue.ReopenedAt ?? issue.FirstSeenAt)) completed.Add(key);
+                else if (!check.Off) live.Add(key);
+                continue;
+            }
+            live.Add(key);
+            if (issue is null)
+            {
+                issue = new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    DedupeKey = key.Item2,
+                    Kind = OperationalIssueKinds.ReconcileStalled,
+                    ConnectionId = check.ConnectionId,
+                    Subject = FullStockReconcileHourly.HealthCursor,
+                    Code = OperationalIssueKinds.ReconcileStalled,
+                    Summary = summary,
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = check.Since,
+                    LastSeenAt = now,
+                    OccurrenceCount = 1
+                };
+                db.OperationalIssues.Add(issue);
+                if (check.Rang) issue.NotifiedOpenCount = issue.OpenCount;
+                counts.Opened++;
+                continue;
+            }
+            Describe(issue, OperationalIssueKinds.ReconcileStalled, check.ConnectionId, FullStockReconcileHourly.HealthCursor);
+            if (issue.Status == IssueStatus.Resolved)
+            {
+                IssueRecorder.Reopen(issue, now);
+                issue.OccurrenceCount++;
+                if (check.Rang) issue.NotifiedOpenCount = issue.OpenCount;
+                counts.Reopened++;
+            }
+            if (issue.Summary != summary) issue.Summary = summary;
+            issue.LastSeenAt = now;
+        }
+        counts.Resolved += CloseGone(issues, live, now, completed);
     }
 
     // The open records of these kinds whose condition no longer holds close AUTO (STALE where autoOnly is given and does not hold the

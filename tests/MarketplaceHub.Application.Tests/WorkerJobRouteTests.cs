@@ -19,7 +19,7 @@ public sealed class WorkerJobRouteTests
         foreach (var jobType in MarketplaceJobTypes.ProcessorJobTypes.Concat(InvoicingJobTypes.All).Concat(Constants(typeof(InvoicingJobTypes)))
                      .Concat(JobTypeRegistry.WritingJobTypes).Concat(JobTypeRegistry.OrderReadSyncJobTypes).Concat(JobTypeRegistry.ProductCatalogSyncJobTypes)
                      .Concat(JobTypeRegistry.ListingVerificationJobTypes).Concat(JobTypeRegistry.ProductMediaArchiveJobTypes)
-                     .Append(PanelJobTypes.FactoryReset).Append("IMPORT_PREVIEW").Append("IMPORT_APPLY")
+                     .Append(PanelJobTypes.FactoryReset)
                      .Distinct(StringComparer.Ordinal))
             data.Add(jobType);
         return data;
@@ -33,7 +33,7 @@ public sealed class WorkerJobRouteTests
         Assert.NotNull(route);
         var claims = new[]
         {
-            jobType is "IMPORT_PREVIEW" or "IMPORT_APPLY", jobType == PanelJobTypes.FactoryReset, ProductMediaJobTypes.IsProductMediaJob(jobType),
+            jobType == PanelJobTypes.FactoryReset, ProductMediaJobTypes.IsProductMediaJob(jobType),
             MarketplaceJobTypes.IsMarketplaceProcessorJob(jobType), InvoicingJobTypes.IsInvoicingJob(jobType)
         };
         Assert.Equal(1, claims.Count(claim => claim));

@@ -28,9 +28,10 @@ internal static class FullStockReconcileRuns
     }
 
     // Candidates: the active offers on a non-draft card the plan was built over (the nightly read's difference set is chosen from them).
+    // Refused: the offers left out for a reason the owner has to fix (PriceStockOfferIssueCodes), as the send words it.
     internal sealed record Plan(IReadOnlyList<PlannedLine> Lines, IReadOnlyList<IReadOnlyList<Guid>> Units,
         IReadOnlyList<FullStockReconcileExclusion> Excluded, IReadOnlyList<InvalidPriceInventoryOffer> DraftHeld,
-        IReadOnlyList<Guid>? Candidates = null)
+        IReadOnlyList<Guid>? Candidates = null, IReadOnlyList<InvalidPriceInventoryOffer>? Refused = null)
     {
         public int Zero => Lines.Count(line => line.Quantity == 0);
         public int NeverSent => Lines.Count(line => line.LastSentQuantity is null);
@@ -151,6 +152,7 @@ internal static class FullStockReconcileRuns
         "CHANNEL_OFFER_INVALID" => "Teklifin fiyatı, para birimi ya da kodu pazaryerinin kabul etmediği biçimde.",
         "HEPSIBURADA_LISTING_LINK_REQUIRED" => "Hepsiburada SKU eşleşmesi eksik.",
         "PAZARAMA_BARCODE_INVALID" => "Pazarama barkodu boş ya da çok uzun.",
+        PriceStockOfferIssueCodes.PttAvmProductCodeMissing => "PttAVM ürün kodu panelde kayıtlı değil.",
         _ => code
     };
 
@@ -171,7 +173,7 @@ internal static class FullStockReconcileRuns
         var candidates = byVariant.Values.Where(x => !x.Draft && (onlySet == null || onlySet.Contains(x.VariantId))).Select(x => x.VariantId).Order().ToList();
         var candidateSet = candidates.ToHashSet();
         var lines = new Dictionary<Guid, PriceInventoryPushLine>();
-        var invalid = new Dictionary<Guid, string>();
+        var invalid = new Dictionary<Guid, InvalidPriceInventoryOffer>();
         var draftHeld = new Dictionary<Guid, InvalidPriceInventoryOffer>();
         for (var start = 0; start < candidates.Count; start += PlanChunk)
         {
@@ -182,7 +184,7 @@ internal static class FullStockReconcileRuns
                 foreach (var line in build.Value!.Lines.Where(line => candidateSet.Contains(line.VariantId))) lines.TryAdd(line.VariantId, line);
             foreach (var refused in composer.InvalidOffers)
             {
-                invalid.TryAdd(refused.VariantId, refused.Code);
+                invalid.TryAdd(refused.VariantId, refused);
                 if (refused.Code == StockResendPolicy.PttAvmDraftSiblingCode) draftHeld.TryAdd(refused.VariantId, refused);
             }
         }
@@ -213,11 +215,26 @@ internal static class FullStockReconcileRuns
         var drafts = onlySet is null ? byVariant.Values.Count(x => x.Draft) : 0;
         if (drafts > 0) excluded.Add(new("Taslak kart; taslak hiçbir pazaryerine gönderilmez.", drafts));
         var left = candidates.Where(id => !lines.ContainsKey(id)).ToList();
-        foreach (var group in left.Where(invalid.ContainsKey).GroupBy(id => ExclusionLabel(invalid[id])))
+        foreach (var group in left.Where(invalid.ContainsKey).GroupBy(id => ExclusionLabel(invalid[id].Code)))
             excluded.Add(new(group.Key, group.Count()));
         var unexplained = left.Count(id => !invalid.ContainsKey(id));
         if (unexplained > 0) excluded.Add(new("Bağlı değil, ilan canlı değil, kodu pazaryerinde iki kez reddedildi, stoğu pazaryeri deposunda ya da panelde stok kaydı yok.", unexplained));
-        return new(ordered, units.Select(unit => (IReadOnlyList<Guid>)unit.Select(line => line.VariantId).ToList()).ToList(), excluded, draftHeld.Values.Where(x => !lines.ContainsKey(x.VariantId)).ToList(), candidates);
+        return new(ordered, units.Select(unit => (IReadOnlyList<Guid>)unit.Select(line => line.VariantId).ToList()).ToList(), excluded, draftHeld.Values.Where(x => !lines.ContainsKey(x.VariantId)).ToList(), candidates,
+            invalid.Values.Where(x => !lines.ContainsKey(x.VariantId) && PriceInventoryOfferIssues.IsOfferProblem(x.Code)).ToList());
+    }
+
+    // A difference the check read but the send could not take (scan of 22 Dec 2026, VG2-1): the offer's own issue, the one the
+    // automatic send writes, so the owner sees which product it is and what to fix. The nightly and the hourly check both write
+    // it, only for the variants they found different; the next send that carries the offer closes it.
+    internal static async Task RecordRefusedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Plan plan, IEnumerable<Guid> different, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (plan.Refused is not { Count: > 0 } refused) return;
+        var byVariant = refused.ToDictionary(x => x.VariantId);
+        var issues = new IssueRecorder(db);
+        // One issue where several offers were left out for one reason (IssueVariantId).
+        var holders = different.Where(byVariant.ContainsKey).Select(id => byVariant[id]).Select(x => byVariant.GetValueOrDefault(x.IssueVariantId ?? x.VariantId, x)).DistinctBy(x => x.VariantId);
+        foreach (var offer in holders)
+            await PriceInventoryOfferIssues.RecordAsync(db, issues, tenantId, connectionId, offer.VariantId, offer.Code, offer.Message, now, cancellationToken);
     }
 
     // A PTT AVM product held back because it holds a draft card: an issue per variant, so the owner sees it (the offer
@@ -480,7 +497,7 @@ internal static class FullStockReconcileRuns
     // Owner decision of 1 Dec 2026: a run whose connection stops being eligible (automatic writes off, passive, writes off) or
     // whose batch job was cancelled from the job list is cancelled outright, never resumed; the owner starts a new run with a
     // fresh summary. Its waiting jobs go, and the state and its one bell notice are written in one transaction.
-    internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.BumpVersion();
@@ -491,7 +508,7 @@ internal static class FullStockReconcileRuns
         await db.SaveChangesAsync(cancellationToken);
         var left = Math.Max(0, run.PlannedCount - run.ProcessedCount);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.CancelledKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.CancelledTitle,
-            FullStockReconcilePolicy.CancelledMessage(run.PauseReason, run.SentCount, left), now, cancellationToken);
+            message ?? FullStockReconcilePolicy.CancelledMessage(run.PauseReason, run.SentCount, left), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_CANCELLED", run.PauseReason);
     }
@@ -602,21 +619,27 @@ internal static class FullStockReconcileRuns
         var changed = 0;
         var global = GlobalWritesEnabled(configuration);
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
-        // An hourly cycle paused or still running past HourlyStuck is cancelled with its reason (the flow row and the bell show
-        // it), so the next cycles and the deep run are never blocked by it.
-        var stuckBefore = (now - HourlyStuck(configuration)).ToUniversalTime();
+        // An hourly cycle paused or still running past HourlyStuck, and a deep run its own schedule started that paused by itself
+        // and waited that long, are ended with their reason (the flow row and the bell show it), so they never block the next
+        // checks (22 Dec 2026: a deep run paused on refusals held Trendyol's hourly checks back for 26 hours).
+        var stuckAfter = HourlyStuck(configuration);
+        var stuckRule = StuckRule((now - stuckAfter).ToUniversalTime());
         foreach (var stuckId in await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").AsNoTracking()
-                     .Where(x => x.Cycle == FullStockReconcileCycles.Hourly && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < stuckBefore || x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < stuckBefore))
-                     .Select(x => x.Id).ToListAsync(cancellationToken))
+                     .Where(stuckRule).Select(x => x.Id).ToListAsync(cancellationToken))
         {
             try
             {
-                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
+                // Read again by the same rule: a run the owner resumed or ended meanwhile is left alone.
+                if (await db.FullStockReconcileRuns.AcrossTenants("FullStockReconcileRun@FullStockReconcileRuns.SweepAsync").Where(stuckRule)
+                        .SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
                 {
-                    var stuckConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == stuck.TenantId && x.Id == stuck.ConnectionId, cancellationToken);
-                    await CancelRunAsync(db, stuck, stuckConnection, FullStockReconcilePolicy.HourlyStuckReason(stuck.Status == FullStockReconcilePolicy.Paused, (int)HourlyStuck(configuration).TotalMinutes), now, cancellationToken);
+                    await EndStuckAsync(db, stuck, (int)stuckAfter.TotalMinutes, now, cancellationToken);
                     changed++;
                 }
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The owner's Devam Et or Çalışmayı Bitir came in between: the run is his, nothing failed.
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -637,7 +660,7 @@ internal static class FullStockReconcileRuns
             {
                 failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
                 db.ChangeTracker.Clear();
-                var reason = $"Başlatılamadı: {exception.GetType().Name}";
+                var reason = $"{FullStockReconcilePolicy.StartFailedPrefix}{exception.GetType().Name}";
                 try
                 {
                     await db.FullStockReconcileSchedules.AcrossTenants("FullStockReconcileSchedule@FullStockReconcileRuns.SweepAsync").Where(x => x.Id == due.Id)
@@ -669,12 +692,50 @@ internal static class FullStockReconcileRuns
         return changed;
     }
 
+    // A run the schedule started itself, never one the owner started (Eksikleri Gönder of a scheduled run included).
+    internal static bool StartedBySchedule(string trigger, Guid? requestedByUserId, string requestKey) =>
+        trigger == FullStockReconcilePolicy.ScheduledTrigger && requestedByUserId is null && !requestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal);
+
+    // Whether the owner pressed Devam Et on the run. The run keeps no such mark of its own; its paused time says it: only a run
+    // that left PAUSED has any (at least a second), and only Devam Et takes one out of it (FullStockReconcileService.ResumeAsync;
+    // Çalışmayı Bitir of a paused proof adds to it as well, but completes the run at once). A worker or sweep that ever resumes
+    // a run itself must not add to it, or this has to become a column.
+    internal static bool ResumedByOwner(int pausedSeconds) => pausedSeconds > 0;
+
+    // The runs the sweep ends itself: an hourly cycle paused or running too long, resumed or not (it would hold the next checks
+    // back until the day's deep run), and a deep run StartedBySchedule that paused by itself. A deep run the owner stopped
+    // (Durdur), started or resumed (ResumedByOwner) keeps waiting for him. EndsByItself says the same of a paused run.
+    private static System.Linq.Expressions.Expression<Func<FullStockReconcileRun, bool>> StuckRule(DateTimeOffset before) => x =>
+        x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < before
+            && (x.Cycle == FullStockReconcileCycles.Hourly
+                || x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.RequestedByUserId == null
+                    && !x.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix) && x.PausedSeconds == 0
+                    && x.PauseReason != FullStockReconcilePolicy.StoppedReason)
+        || x.Cycle == FullStockReconcileCycles.Hourly && x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < before;
+
+    // Whether the sweep will end a run that paused by itself (StuckRule).
+    internal static bool EndsByItself(string? cycle, string trigger, Guid? requestedByUserId, string requestKey, int pausedSeconds) =>
+        cycle == FullStockReconcileCycles.Hourly || StartedBySchedule(trigger, requestedByUserId, requestKey) && !ResumedByOwner(pausedSeconds);
+
+    // Ends a stuck run as Çalışmayı Bitir does: nothing is sent, its unsent lines wait for the next check. The reason it paused
+    // for is kept in its own reason.
+    private static async Task EndStuckAsync(AppDbContext db, FullStockReconcileRun run, int minutes, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
+        var paused = run.Status == FullStockReconcilePolicy.Paused;
+        if (paused && !string.IsNullOrWhiteSpace(run.PauseReason) && run.PauseReason != FullStockReconcilePolicy.StoppedReason)
+            await CancelRunAsync(db, run, connection, ReconcileStallPolicy.EndedReason(run.PauseReason, minutes), now, cancellationToken,
+                ReconcileStallPolicy.EndedMessage(minutes, Math.Max(0, run.PlannedCount - run.ProcessedCount)));
+        else
+            await CancelRunAsync(db, run, connection, FullStockReconcilePolicy.HourlyStuckReason(paused, minutes), now, cancellationToken);
+    }
+
     // How long the deep run waits for an hourly cycle that is sending its batches before it closes it.
     internal static readonly TimeSpan DeepRunWait = TimeSpan.FromMinutes(30);
 
-    // An hourly cycle paused or running this long is stuck (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
-    internal static TimeSpan HourlyStuck(IConfiguration configuration) =>
-        TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120), 30, 24 * 60));
+    // An hourly cycle paused or running this long is stuck; a scheduled deep run paused by itself this long is ended (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
+    internal static TimeSpan HourlyStuck(IConfiguration? configuration) =>
+        TimeSpan.FromMinutes(Math.Clamp(configuration?.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120) ?? 120, 30, 24 * 60));
 
     // K8: whether the connection's catalogue read (the comparison job) waits on a full quota bucket right now.
     internal static bool ReadQuotaFull(Guid connectionId, DateTimeOffset now) =>

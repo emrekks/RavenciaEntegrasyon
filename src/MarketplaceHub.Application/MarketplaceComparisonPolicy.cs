@@ -145,11 +145,13 @@ public static class MarketplaceComparisonPolicy
     };
 
     // What may make a stock difference only momentary, written beside it (the row is kept as read, never hidden).
-    public static string? StockNote(bool sendInFlight, bool sendPending, DateTimeOffset? lastSentAt, DateTimeOffset? lastOrderActivityAt, DateTimeOffset runStartedAt)
+    public static string? StockNote(bool sendInFlight, bool sendPending, DateTimeOffset? lastSentAt, DateTimeOffset? lastOrderActivityAt, DateTimeOffset runStartedAt, bool unsendable = false)
     {
         var notes = new List<string>();
         if (sendInFlight) notes.Add("Fiyat-stok gönderimi yolda");
-        if (sendPending) notes.Add("Panel stoğu değişti, gönderim bekliyor");
+        // The offer cannot go until the owner fixes it: nothing waits, and Sorunlar says why.
+        else if (unsendable) notes.Add("Bu teklif gönderilemiyor, nedeni Sorunlar'da");
+        else if (sendPending) notes.Add("Panel stoğu değişti, gönderim bekliyor");
         if (lastSentAt is { } sent && sent >= runStartedAt) notes.Add("Okuma sırasında stok gönderildi");
         if (lastOrderActivityAt is { } activity && activity >= runStartedAt - OrderActivityMargin) notes.Add("Okuma sırasında sipariş veya iptal var: fark geçici olabilir");
         return notes.Count == 0 ? null : string.Join("; ", notes);

@@ -109,7 +109,6 @@
         "IdempotencyMiddlewareGoldenPostgreSqlTests": 0.5,
         "IdempotencyMiddlewareInProgressLeasePostgreSqlTests": 0.1,
         "IdempotencyMiddlewareRacePostgreSqlTests": 0.1,
-        "ImportSessionDecisionPostgreSqlTests": 0.2,
         "ImportedListingProfilePostgreSqlTests": 1.1,
         "InlineRunHealthReadersPostgreSqlTests": 0.1,
         "InlineRunSecretsPostgreSqlTests": 0.1,

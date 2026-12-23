@@ -23,7 +23,8 @@ type Attempts = ApiAnswer<'getApiHealthSignalsByConnectionIdAttempts'>
 const REASONS: Record<string, string> = {
   CHANNEL_OFFER_INVALID: 'Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük',
   HEPSIBURADA_LISTING_LINK_REQUIRED: 'Hepsiburada ilan bağlantısı gerekli',
-  PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz'
+  PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz',
+  PTTAVM_PRODUCT_CODE_MISSING: 'PttAVM ürün kodu eksik'
 }
 export const reasonText = (code: string) => REASONS[code] ?? code
 

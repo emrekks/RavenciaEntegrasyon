@@ -209,47 +209,4 @@ public sealed class ProductRequiredFieldsPostgreSqlTests(PostgreSqlTenantIsolati
         var closed = await new ProductTransferService(check, fixture.TimeProvider).PreviewAsync(seed.Tenant.Id, "urunler.csv", new MemoryStream(Encoding.UTF8.GetBytes($"Stok Kodu;Marka\r\n{model}-S;kapalı\r\n")), [ProductTransferFields.Brand], CancellationToken.None);
         Assert.Equal((1, 0), (closed.Value!.Errors, closed.Value.ProductChanges!.Count));
     }
-
-    // Klasik içe aktarma (owner, 13 Nov 2026): the file's Garanti Süresi (Ay) and Teslimat Süresi (Gün) go to the new card
-    // as the editor stores them; a row without them gets a new card's defaults: 0 months (no warranty) and the default days.
-    [PostgreSqlFact]
-    public async Task TheClassicImport_WritesTheFilesWarrantyAndDeliveryDays_AndKeepsTheDefaultsWithoutThem()
-    {
-        var seed = await SeedAsync("import-terms");
-        var now = fixture.Now;
-        var code = $"IT{Guid.NewGuid():N}"[..10].ToUpperInvariant();
-        var session = new ImportSession { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, SourceType = ImportSourceType.Csv, Status = ImportSessionStatus.ReadyToApply, CreatedAt = now, UpdatedAt = now };
-        Dictionary<string, string> Row(string suffix, string? warranty, string? days)
-        {
-            var values = new Dictionary<string, string> { ["title"] = $"Bluz {suffix}", ["sku"] = $"{code}-{suffix}", ["barcode"] = $"{code}{suffix}", ["modelCode"] = $"{code}{suffix}M", ["brand"] = "Ravencia", ["category"] = "Bluz", ["desi"] = "1", ["listPrice"] = "120", ["salePrice"] = "100", ["vatRate"] = "10" };
-            if (warranty is not null) values["warrantyMonths"] = warranty;
-            if (days is not null) values["deliveryDays"] = days;
-            return values;
-        }
-        await using (var setup = fixture.CreateContext())
-        {
-            setup.ImportSessions.Add(session);
-            var rowNumber = 1;
-            foreach (var values in new[] { Row("A", "24", "3"), Row("B", null, null), Row("C", "0", "") })
-            {
-                var json = System.Text.Json.JsonSerializer.Serialize(values);
-                var staging = new ImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, SessionId = session.Id, RowNumber = ++rowNumber, RawJson = json, SafeValuesJson = json, ValidationErrorsJson = "[]", RowHash = $"hash-{code}-{rowNumber}", ReviewStatus = "PENDING" };
-                var candidate = new ImportMatchCandidate { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, SessionId = session.Id, StagingRecordId = staging.Id, MatchRule = "NEW", Status = "DECIDED", SafeSummary = "{}" };
-                setup.ImportStagingRecords.Add(staging);
-                setup.ImportMatchCandidates.Add(candidate);
-                setup.ImportDecisions.Add(new ImportDecision { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, CandidateId = candidate.Id, Decision = ImportDecisionKind.Create, ActorUserId = Guid.CreateVersion7(), DecidedAt = now });
-            }
-            await setup.SaveChangesAsync();
-        }
-
-        await using (var db = fixture.CreateContext())
-            Assert.True(await new MarketplaceHub.Infrastructure.Imports.ImportJobProcessor(db, null!, fixture.TimeProvider, new ConfigurationBuilder().Build()).ProcessAsync(seed.Tenant.Id, session.Id, "APPLY", CancellationToken.None));
-
-        await using var check = fixture.CreateContext();
-        var cards = await EffectiveCatalog.Products(check).Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Title);
-        Assert.Equal(((int?)24, (int?)3, ProductStatus.Active), (cards["Bluz A"].WarrantyMonths, cards["Bluz A"].DeliveryDays, cards["Bluz A"].Status));
-        Assert.Equal(((int?)0, (int?)1, ProductStatus.Active), (cards["Bluz B"].WarrantyMonths, cards["Bluz B"].DeliveryDays, cards["Bluz B"].Status));
-        // 0 is "no warranty", kept as 0 (owner, 15 Nov 2026: 0 and empty differ); an empty cell takes the default.
-        Assert.Equal(((int?)0, (int?)1), (cards["Bluz C"].WarrantyMonths, cards["Bluz C"].DeliveryDays));
-    }
 }

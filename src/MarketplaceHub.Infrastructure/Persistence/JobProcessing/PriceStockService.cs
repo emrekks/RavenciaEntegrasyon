@@ -501,7 +501,7 @@ internal sealed partial class PriceStockService(
             // An offer the user has to fix stays visible as an issue instead of a blocked job (G: no silent freeze).
             if (PriceInventoryOfferIssues.IsOfferProblem(code))
             {
-                foreach (var invalid in composer.InvalidOffers)
+                foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                     await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
                 if (composer.InvalidOffers.Count == 0) await RecordOfferIssue(tenantId, connectionId, variantId, code, build.Error.Message, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
@@ -525,9 +525,9 @@ internal sealed partial class PriceStockService(
     // carries its values to its own place (StockDecreaseFirst.RaiseSameValuesAsync).
     private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, StockDispatchOrigin.LateAnswer? followUp = null, StockSendTier tier = StockSendTier.PriceOrIncrease)
     {
-        foreach (var invalid in draft.InvalidOffers)
+        foreach (var invalid in draft.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
-        await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
+        await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), timeProvider.GetUtcNow(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         if (followUp is not null)
         {
@@ -576,18 +576,6 @@ internal sealed partial class PriceStockService(
         return JobExecutionResult.Success();
     }
 
-    private async Task ResolveOfferIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
-    {
-        if (variantIds.Count == 0) return;
-        var keys = variantIds.Select(variantId => PriceInventoryOfferIssues.Key(connectionId, variantId)).ToArray();
-        var now = timeProvider.GetUtcNow();
-        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
-    }
-
     // F: the catch-up for every platform. One pass builds one batch of the offers whose price or stock was not sent
     // (the platform's own batch limit: Trendyol 1,000, N11 and Pazarama their request caps, Hepsiburada its upload
     // limit, PTT AVM 1,000 products) and queues one push, so the platform's request rate is one request per pass.
@@ -634,7 +622,7 @@ internal sealed partial class PriceStockService(
             if (code == "INVENTORY_REQUIRED")
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", code, build.Error.Message, cancellationToken);
             // Every offer the pass could send is one the user has to fix: each is reported by itself.
-            foreach (var invalid in composer.InvalidOffers)
+            foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code)) return JobExecutionResult.Success();

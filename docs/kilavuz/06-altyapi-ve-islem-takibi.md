@@ -376,7 +376,6 @@ _Son doğrulama: 9 Aralık 2026._
 | `MANUAL_ORDER_INVOICE_DELIVERY` | Faturayı Elle İletme | Yazma | Kullanıcı |
 | `INVOICE_CANCELLATION` | Fatura İptali | Yazma | Kullanıcı |
 | `INVOICE_DUE_SCAN` | Fatura Süresi Taraması | Panel İçi | Zamanlayıcı: faturası olan her hesapta 30 dk'da bir (fatura kesmez) |
-| `IMPORT_PREVIEW` / `IMPORT_APPLY` | Dosya Önizleme / Dosyayı Uygulama | Panel İçi | Kullanıcı (İçe Aktarımlar) |
 | `CONNECTION_FULL_RESET` | Tam Sıfırlama | Panel İçi | Kullanıcı |
 | `PANEL_FACTORY_RESET` | Panel Verisi Sıfırlama | Panel İçi | Kullanıcı (Sistem Ayarları › Veri) |
 
@@ -496,7 +495,8 @@ ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az 
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Recovered". Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
 iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur. Okuması hiç tamamlanmamış yeni mağazada süre, ilk
-aktarımının bittiği andan sayılır; aktarım sürerken uyarı verilmez (`OrderReadStalls.cs` › `JudgeAsync`).
+aktarımının bittiği andan sayılır; aktarım sürerken uyarı verilmez (`OrderReadStalls.cs` › `JudgeAsync`). Stok ve fiyat kontrolünün durması
+healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
 
 **Yedekler**
 
@@ -618,7 +618,7 @@ _Son doğrulama: 9 Aralık 2026._
     | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
     | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
     | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |
-    | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), dosyadan içe aktarma (`IMPORT_PREVIEW`, `IMPORT_APPLY`), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
+    | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
     | Katalog | Ürün çekme, yapı aktarımı, yayın doğrulaması | 0 | 2 | |
     | Arka Plan | Uzlaştırma, soru, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
     | İlk Çekim | Yeni mağazanın ilk çekimi (öncelik -1) | 0 | 2 | |

@@ -209,6 +209,26 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
             Assert.Equal(jobId, again.Value!.JobId);
         }
         Assert.Single(await JobsAsync(seeded.Tenant.Id, MarketplaceJobTypes.ProductUpdate));
+
+        // 21-3, VLY-1: with another update of the card (other content, so another dedup key) still running, a new one is refused and
+        // the running one stays current; once it ended, the new one is taken.
+        async Task<ServiceResult<ProductUpdateQueued>> AskAsync()
+        {
+            await using var db = fixture.CreateContext(new FrozenClock(Start));
+            return await Catalog(db).EnqueueProductUpdateWithNoticesAsync(seeded.Tenant.Id, card.Id, connection.Id, "later", "golden-3", CancellationToken.None);
+        }
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.JobDedupKey, $"product-update:{connection.Id:N}:{card.Id:N}:other").SetProperty(x => x.Status, JobStatus.RetryScheduled));
+        var version = (await ProfileAsync(seeded.Tenant.Id, card.Id, connection.Id)).Version;
+        var refused = await AskAsync();
+        Assert.Equal((409, CatalogPublicationService.PublicationWriteInProgressCode), (refused.Error?.Status, refused.Error?.Code));
+        Assert.Single(await JobsAsync(seeded.Tenant.Id, MarketplaceJobTypes.ProductUpdate));
+        Assert.Equal(version, (await ProfileAsync(seeded.Tenant.Id, card.Id, connection.Id)).Version);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
+        var taken = await AskAsync();
+        Assert.True(taken.Succeeded, taken.Error?.Code);
+        Assert.NotEqual(jobId, taken.Value!.JobId);
     }
 
     // Çalışanlar (owner, 19 Dec 2026) names a send by what was picked: the job keeps the pick (an update of every field keeps

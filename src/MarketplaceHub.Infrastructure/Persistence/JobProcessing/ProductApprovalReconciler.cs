@@ -264,15 +264,20 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                     $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."),
                 cancellationToken, payload.NotSentVariantIds);
 
+        // The barcode PTT AVM keeps the family by, as this publication's create request named it: the link carries it to every
+        // later price and stock send (PttAvmPriceInventoryBuild).
+        var familyCode = isPttAvm && approvedContentIds.Count == 1
+            && (await jobs.PttAvmPublicationFamilyAsync(tenantId, connectionId, payload.ProductId, payload.PayloadHash, cancellationToken)).Family is { } sentFamily
+            ? sentFamily.Barcode.Trim() : null;
         return await ApplyApprovalStatuses(tenantId, connectionId, payload, profile, listings, candidates, states, remoteByBarcode, approvalKey, isTrendyol, isPazarama,
-            marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, placeholderProductLink, approvedBefore, cancellationToken);
+            marketplaceName, approvedContentIds, hasSplitApprovedContents, contentHeldByFamily, familyCode, placeholderProductLink, approvedBefore, cancellationToken);
     }
 
     // The candidates' statuses and links written in one transaction, the card's roll-up, and the job's outcome.
     private async Task<JobExecutionResult> ApplyApprovalStatuses(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload,
         ChannelListingProfile profile, List<ChannelListingVariant> listings, List<ChannelListingVariant> candidates, Dictionary<Guid, MarketplaceListingState> states,
         Dictionary<string, RemotePublicationStatus> remoteByBarcode, Func<ChannelListingVariant, string?> approvalKey, bool isTrendyol, bool isPazarama, string marketplaceName,
-        List<string> approvedContentIds, bool hasSplitApprovedContents, bool contentHeldByFamily, MarketplaceProductLink? placeholderProductLink,
+        List<string> approvedContentIds, bool hasSplitApprovedContents, bool contentHeldByFamily, string? familyCode, MarketplaceProductLink? placeholderProductLink,
         Dictionary<Guid, MarketplaceVariantLink> approvedBefore, CancellationToken cancellationToken)
     {
         var live = 0;
@@ -291,7 +296,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         if (placeholderProductLink is not null)
             await jobs.ReplacePlaceholderProductLink(placeholderProductLink.TenantId, placeholderProductLink.Id, contentHeldByFamily ? null : approvedContentIds[0], cancellationToken);
         else if (approvedContentIds.Count == 1 && !contentHeldByFamily)
-            await jobs.UpsertMarketplaceProductLink(tenantId, connectionId, payload.ProductId, approvedContentIds[0], cancellationToken);
+            await jobs.UpsertMarketplaceProductLink(tenantId, connectionId, payload.ProductId, approvedContentIds[0], familyCode, cancellationToken);
         foreach (var listing in candidates)
         {
             var remote = remoteByBarcode[approvalKey(listing)!];

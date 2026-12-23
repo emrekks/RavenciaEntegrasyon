@@ -246,7 +246,6 @@ internal static class ReplayStreams
         Steady(builder, 6, TimeSpan.FromMinutes(40), writes: true);
         for (var index = 0; index < 300; index++)
             builder.Add(TimeSpan.FromSeconds(60) + TimeSpan.FromMilliseconds(index * 5), MarketplaceJobTypes.ProductUpdate, 2, "t0", "c0", "TRENDYOL", builder.Seconds(2, 6));
-        builder.Add(TimeSpan.FromSeconds(65), "IMPORT_APPLY", 0, "t0", null, "", TimeSpan.FromMinutes(6));
         return new ReplayStream("300 Ürün Toplu Güncelleme", builder.Jobs);
     }
 

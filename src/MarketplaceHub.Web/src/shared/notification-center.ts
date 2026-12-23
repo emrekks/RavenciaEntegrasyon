@@ -11,12 +11,12 @@ import { scopedStorageKey } from './storage-scope'
 // appendNotification (shared/notifications.ts) as before, and the sink below sends each one here. Removing a
 // notification from the bell (Temizle) only dismisses it for the bell; the center keeps listing it until its week is over.
 
-export type NotificationCategory = 'ORDER' | 'PACKAGE' | 'INVOICE' | 'RETURN' | 'PRODUCT' | 'CONNECTION' | 'JOB' | 'MAPPING' | 'QUESTION' | 'IMPORT' | 'ACCOUNT' | 'ATTENTION' | 'OTHER'
+export type NotificationCategory = 'ORDER' | 'PACKAGE' | 'INVOICE' | 'RETURN' | 'PRODUCT' | 'CONNECTION' | 'JOB' | 'MAPPING' | 'QUESTION' | 'ACCOUNT' | 'ATTENTION' | 'OTHER'
 export type NotificationSeverity = 'SUCCESS' | 'ERROR' | 'WARNING' | 'INFO'
 
 export const notificationCategoryLabels: Record<NotificationCategory, string> = {
   ORDER: 'Sipariş', PACKAGE: 'Gönderi', INVOICE: 'Fatura', RETURN: 'İade', PRODUCT: 'Ürün', CONNECTION: 'Entegrasyon', JOB: 'İşlem',
-  MAPPING: 'Eşleştirme', QUESTION: 'Müşteri Sorusu', IMPORT: 'Aktarım', ACCOUNT: 'Hesap', ATTENTION: 'Arka Plan Uyarısı', OTHER: 'Diğer'
+  MAPPING: 'Eşleştirme', QUESTION: 'Müşteri Sorusu', ACCOUNT: 'Hesap', ATTENTION: 'Arka Plan Uyarısı', OTHER: 'Diğer'
 }
 export const notificationSeverityLabels: Record<NotificationSeverity, string> = { ERROR: 'Hata', WARNING: 'Uyarı', SUCCESS: 'Başarılı', INFO: 'Bilgi' }
 
@@ -27,11 +27,11 @@ export type CenterNotificationPage = Omit<ApiAnswer<'getNotifications'>, 'items'
 
 const subjectCategories: Record<NotificationSubjectKind, NotificationCategory> = {
   product: 'PRODUCT', order: 'ORDER', package: 'PACKAGE', invoice: 'INVOICE', return: 'RETURN', connection: 'CONNECTION',
-  job: 'JOB', mapping: 'MAPPING', question: 'QUESTION', import: 'IMPORT', account: 'ACCOUNT'
+  job: 'JOB', mapping: 'MAPPING', question: 'QUESTION', account: 'ACCOUNT'
 }
 const pathCategories: Array<[RegExp, NotificationCategory]> = [
   [/^\/orders/u, 'ORDER'], [/^\/shipments/u, 'PACKAGE'], [/^\/invoices/u, 'INVOICE'], [/^\/returns/u, 'RETURN'], [/^\/products/u, 'PRODUCT'],
-  [/^\/integrations/u, 'CONNECTION'], [/^\/jobs/u, 'JOB'], [/^\/mapping/u, 'MAPPING'], [/^\/questions/u, 'QUESTION'], [/^\/imports/u, 'IMPORT'], [/^\/settings/u, 'ACCOUNT']
+  [/^\/integrations/u, 'CONNECTION'], [/^\/jobs/u, 'JOB'], [/^\/mapping/u, 'MAPPING'], [/^\/questions/u, 'QUESTION'], [/^\/settings/u, 'ACCOUNT']
 ]
 
 /** The center's Tür of a bell notification: a background notice, else its record's kind, else its destination page. */

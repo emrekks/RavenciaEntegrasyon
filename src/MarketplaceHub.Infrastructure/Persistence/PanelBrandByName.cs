@@ -6,8 +6,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The one way an import turns a brand name into a panel brand (owner decision 12 Nov 2026: imports map brands like
 // categories), shared by Platformdan Ürün Aktar (MarketplaceJobProcessor.ImportBrandId, after the connection's own
-// mapping), the classic file import (/imports, ImportJobProcessor) and the products Excel import (ProductTransferService),
-// so one name always lands on one brand:
+// mapping) and the products Excel import (ProductTransferService), so one name always lands on one brand:
 //   - the name is trimmed and cut to 160 characters and compared by the shared catalog key (CatalogKeyNormalizer:
 //     "Gümüş Moda", "GUMUS-MODA" and " gümüş moda " are one brand), stored keys in their legacy forms included;
 //   - of the brands with that key an active one wins, then one stored with the current key form, then the oldest id;

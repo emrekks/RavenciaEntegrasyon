@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 // - PriorityToday is what the site sets for SampleJobType (0 when it sets nothing); AutoFillIdentical says whether
 //   JobPriorityPolicy.For(SampleJobType, UserInitiated) gives the same value.
 // - LockGroupToday is what the site writes (null: nothing; the lease then uses the type's group for marketplace processor
-//   types, but no group at all for invoicing, import and panel types, so filling one there would serialize them).
+//   types, but no group at all for invoicing and panel types, so filling one there would serialize them).
 // - Dedup is the site's rule; for CallerChecked sites CallerRule says what the caller checks itself. Unifying those
 //   rules is the owner's decision; they are listed here so it can be made from one place.
 // Today's verdict: auto-fill would change priority at 30 of the 64 sites (and the lock group of invoicing types), so
@@ -39,8 +39,6 @@ public static class JobEnqueueSites
             "Any job of the tenant with the key, any type and status, means no new job."),
         new("ExternalEffectSweep.SweepAsync (ExternalEffectReconcilePolicy.NewJob)", "EXTERNAL_EFFECT_RECONCILE", -3, false, false, "orders|returns", CallerChecked,
             "The next unused verification key, chosen from the statuses of the record's existing verification jobs."),
-        new("ImportService.EnqueuePreviewAsync", "IMPORT_PREVIEW", 0, false, false, null, ReuseAnyWithKey),
-        new("ImportService.EnqueueApplyAsync", "IMPORT_APPLY", 0, false, false, null, ReuseAnyWithKey),
         new("CatalogPublicationService.EnqueuePublicationAsync", "PRODUCT_CREATE", 3, true, true, null, CallerChecked,
             "Key lookup, then ReuseOrRetirePublicationJobAsync: an open (or succeeded, when asked) job is reused, else its key is retired; a duplicate-key save returns the concurrent job."),
         new("CatalogPublicationService.EnqueueProductUpdateCoreAsync", "PRODUCT_UPDATE", 3, true, true, null, CallerChecked,
@@ -152,7 +150,6 @@ public static class JobEnqueueSites
     public static readonly IReadOnlyDictionary<string, int> CreatingCallsPerFile = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Application/ScheduleCadencePolicies.cs"] = 1,
-        ["src/MarketplaceHub.Infrastructure/Imports/ImportService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/CatalogPublicationService.cs"] = 4,
         ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionReferencePlan.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobLeaseService.cs"] = 1,
