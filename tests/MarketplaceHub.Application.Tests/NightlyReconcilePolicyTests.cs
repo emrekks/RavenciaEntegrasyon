@@ -215,8 +215,8 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal("3.012 gönderildi, tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
             NightlySummaryText.IssueSummary(2));
-        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı; önceki geceden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(2, 27));
-        Assert.Equal("Son gece kontrolünde önceki geceden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(0, 27));
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı; önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(2, 27));
+        Assert.Equal("Son gece kontrolünde önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(0, 27));
     }
 
     // Scan of 22 Dec 2026, VG2-1 and B13-1: a read stock difference the send could not take is open; a line without a read value

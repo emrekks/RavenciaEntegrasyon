@@ -362,11 +362,11 @@ public static class NightlySummaryText
         return string.Join(", ", parts);
     }
 
-    // unanswered: differences an earlier night left open that this night could not read.
+    // unanswered: differences earlier nights left open that this night could not read.
     public static string IssueSummary(int count, int unanswered = 0) =>
         unanswered == 0 ? $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı."
         : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı;")
-            + $" önceki geceden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
+            + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
 
     // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time.
     public static string ClosedByHourly(int count, DateTimeOffset localAt) =>

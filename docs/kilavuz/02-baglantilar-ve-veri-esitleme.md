@@ -554,7 +554,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
   alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da bütün teklifleri okuyup açık fark
   bulmayan saatlik tur kaydı kapatır; farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
-  kaç gece sürerse sürsün; 30 günlük gece satırları silindiyse de kanıt yok diye kapanmaz (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur, gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
+  kaç gece sürerse sürsün. Gece satırları 30 gün saklanır: satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
+  kapansa bile hiç okunamayan başka varyant varken kayıt açık kalabilir (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur,
+  gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
   (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
