@@ -405,6 +405,8 @@ Ortak kurallar:
 
 **Trendyol E-Faturam** (fatura sağlayıcı; `.claude/skills/marketplace-docs/efaturam.md`): pazaryeri değildir; okuma akışı, Veri Eşitleme ve Tam
 Sıfırlama yok. Kalan kontör okunamaz; yetersiz bakiye yalnız fatura oluştururken hata olarak görünür (`.claude/skills/marketplace-docs/efaturam.md` › "Remaining credit").
+Bağlantı testi yalnız kimlik reddedilirse bağlantıyı **Test Edilmedi**'ye düşürür; ağ, zaman aşımı, sunucu ya da istek sınırı hatası son hata
+olarak yazılır, bağlantı çalışmaya devam eder (`InvoicingJobProcessor.cs` › `TestConnection`).
 
 ## 2.5 Pazaryerine yazma: kapılar
 _Son doğrulama: 10 Aralık 2026._
