@@ -529,7 +529,8 @@ Marka Eşleme'de de geçerlidir; 13 Kas, `mapping-workspace.css`):\n
 
 **Dışa Aktar / İçe Aktar**: kategori, seçenek, özellik ve eşlemeleri JSON yedeği olarak `ravencia-eslestirme-yedegi.json`
 dosyasına yazar ve geri yükler. İçe aktarma penceresinin seçenekleri: Kategoriler, Ürün Seçenekleri, Ürün Özellikleri,
-Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`).
+Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`). Yedeğe giren kayıtlı eşleştirmeler, panel kategorileri ya da panel
+özellikleri yüklenirken ya da okunamazken **Dışa Aktar** kapalıdır ve nedeni düğmenin ipucunda yazar.
 
 **Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
 
