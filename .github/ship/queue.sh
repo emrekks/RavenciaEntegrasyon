@@ -240,7 +240,7 @@ blocker() {
   # read per ticket and pass otherwise). Stale tickets ahead are removed on the way.
   tickets="$(names "$queue_prefix")" || return 1
   while IFS= read -r other; do
-    [[ -n "$other" ]] && older "$other" "$ticket" || break
+    if [[ -z "$other" ]] || ! older "$other" "$ticket"; then break; fi
     drop_stale "$queue_prefix" "$other" || { echo "ticket $other"; return 0; }
   done <<<"$tickets"
   locks="$(live_others "$lock_prefix" "$ticket")" || return 1
