@@ -62,7 +62,8 @@ function unpicturedColours(rows: ReadonlyArray<ColourRow>, savedVariantIds: Read
 // What the save says about those colours (a hint: the product was saved, nothing failed). The facts are the picture icon's
 // (variantMediaHint): `outgoing` gives, for a colour's first row, the pictures its icon's hint counts and whether its card's
 // gallery is shared by several colours (and "trimmed" by pictures assigned to other colours). A colour on a shared gallery
-// goes with the gallery's pictures (all of them, or those no other colour holds); a colour on a card of its own goes with the
+// has no picture of its own for the panel, which holds a send that takes pictures until some are assigned
+// (blockedByVariantPictures), so its sentence says that and counts the gallery's pictures; a colour on a card of its own goes with the
 // unassigned pictures only. Each colour's sentence is said once, the colours with the same one together.
 export function newColourPictureHint(
   rows: ReadonlyArray<ColourRow>,
@@ -72,13 +73,14 @@ export function newColourPictureHint(
 ): string | null {
   const colours = unpicturedColours(rows, savedVariantIds, isColourOption)
   if (!colours.length) return null
+  const waits = 'görsel isteyen gönderimler atamanızı bekler'
   const groups = new Map<string, { labels: string[]; each: boolean; shared: boolean }>()
   for (const colour of colours) {
     const { pictures, shared } = outgoing(colour.rowKey)
     const said = shared
       ? pictures === 0 ? { text: 'gidecek görsel kalmaz, hepsi başka renklere atanmış', each: false, shared: false }
-        : shared.trimmed ? { text: `başka renge atanmamış ${pictures} görselle gider`, each: true, shared: true }
-          : { text: pictures === 1 ? 'galerideki görselle gider' : `galerideki ${pictures} görselin hepsiyle gider`, each: true, shared: true }
+        : shared.trimmed ? { text: `görselsiz sayılır (başka renge atanmamış ${pictures} görsel var), ${waits}`, each: true, shared: true }
+          : { text: `görselsiz sayılır (galerideki ${pictures === 1 ? '' : `${pictures} `}görsel ortak), ${waits}`, each: true, shared: true }
       : pictures === 0 ? { text: 'kendi görselleri olmaz', each: false, shared: false } : { text: `yalnız atanmamış ${pictures} görselle gider`, each: true, shared: false }
     const group = groups.get(said.text) ?? { labels: [], each: said.each, shared: said.shared }
     group.labels.push(colour.label)

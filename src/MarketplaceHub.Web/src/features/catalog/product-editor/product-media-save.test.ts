@@ -156,24 +156,24 @@ describe('the hint after a save that added colours without pictures', () => {
   const outgoing = (table: Record<string, { pictures: number; shared?: { trimmed: boolean } }>) => (key: string) => table[key] ?? { pictures: 0 }
   const closing = "Seçeneklere Görsel Ata'dan"
 
-  it('says four colours of a shared gallery each go with all of its pictures', () => {
+  it('says colours of a shared gallery each count as without a picture and hold the send', () => {
     const shared = { pictures: 12, shared: { trimmed: false } }
     expect(newColourPictureHint(rows, saved, isColour, outgoing({ n1: shared, n2: shared, n3: shared })))
-      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri galerideki 12 görselin hepsiyle gider. ${closing} ayırabilirsiniz.`)
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler. ${closing} ayırabilirsiniz.`)
   })
 
-  it('says one colour in the singular, and one picture without "hepsi"', () => {
+  it('says one colour in the singular, and one picture without a number', () => {
     const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 12, shared: { trimmed: false } } })))
-      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız galerideki 12 görselin hepsiyle gider. ${closing} ayırabilirsiniz.`)
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler. ${closing} ayırabilirsiniz.`)
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 1, shared: { trimmed: false } } })))
-      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız galerideki görselle gider. ${closing} ayırabilirsiniz.`)
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız görselsiz sayılır (galerideki görsel ortak), görsel isteyen gönderimler atamanızı bekler. ${closing} ayırabilirsiniz.`)
   })
 
-  it('says a shared gallery trimmed by the other colours pictures goes with those no other colour holds', () => {
+  it('says a shared gallery trimmed by the other colours pictures counts those no other colour holds', () => {
     const trimmed = { pictures: 5, shared: { trimmed: true } }
     expect(newColourPictureHint(rows, saved, isColour, outgoing({ n1: trimmed, n2: trimmed, n3: trimmed })))
-      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri başka renge atanmamış 5 görselle gider. ${closing} ayırabilirsiniz.`)
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri görselsiz sayılır (başka renge atanmamış 5 görsel var), görsel isteyen gönderimler atamanızı bekler. ${closing} ayırabilirsiniz.`)
     const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 0, shared: { trimmed: true } } })))
       .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız gidecek görsel kalmaz, hepsi başka renklere atanmış. ${closing} atayabilirsiniz.`)
@@ -191,7 +191,7 @@ describe('the hint after a save that added colours without pictures', () => {
 
   it('names each group when the colours go differently', () => {
     expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 12, shared: { trimmed: false } }, n2: { pictures: 0 } })))
-      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo galerideki 12 görselin hepsiyle gider; Kahverengi kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler; Kahverengi kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
   })
 
   it('is nothing when every new colour has a picture, or no colour is new', () => {
