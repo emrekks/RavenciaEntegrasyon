@@ -49,7 +49,7 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
     </small>
   }
   return <RrModal title="Pazaryerlerine Özel Fiyat"
-    desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler Kaydet ile pazaryerlerine gider."
+    desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler ürünün Kaydet düğmesiyle kaydedilir."
     size="lg"
     modalClass="channel-pricing-modal"
     container={

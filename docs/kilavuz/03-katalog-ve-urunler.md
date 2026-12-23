@@ -391,6 +391,9 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   Kaydet'te silineceğini yazar. Temizlenen ya da çöp simgesiyle kaldırılan kayıtlı varyantlar tablonun üstünde "N Kayıtlı Varyant
   Kaydet'te Silinecek" diye durur; **Geri Getir** hepsini stok ve bağlantılarıyla yerine koyar. **Ürünleri Ekle** kaldırılmış bir
   varyantın seçeneklerini yeniden üretirse yeni satır açmaz, kayıtlı varyantı geri getirir (`use-variant-actions.ts` › `useVariantActions`).
+- **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
+  varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Taslakta pazaryeri fiyatı
+  tutulmaz: taslak kaydı bunu söyler, yazılan tutar formda kalır (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,
   eşitle/artır/azalt, **Uygula**; sonuç 0'ın altına inmez; kalıcı olması için Kaydet gerekir.
 - Ürün Seçenekleri'nde yazılan değer grupta yoksa ekleme düğmesi çıkar; bu yalnız panel değeri ekler, pazaryeri eşlemesi

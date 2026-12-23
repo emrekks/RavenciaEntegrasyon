@@ -380,6 +380,11 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     await settle()
     expect(document.querySelector('.channel-pricing-modal')).toBeNull()
     await submit('save')
+    // Özel Fiyat keeps the marketplace's own price (owner, 18 Nov 2026) and Kaydet is what stores it (L41-1, L100-1: the
+    // snapshot once pinned a save that dropped the amounts and still said saved).
+    const offerWrites = fixture.state.log.filter(entry => JSON.stringify(entry).includes('/channel-offers') && !JSON.stringify(entry).includes('panel-price-follow'))
+    expect(offerWrites.length).toBeGreaterThan(0)
+    for (const write of offerWrites) expect(JSON.stringify(write)).toMatch(/"listPrice":130,"salePrice":111,"followsPanelPrice":false/)
     expect(outcome()).toMatchSnapshot()
   })
 

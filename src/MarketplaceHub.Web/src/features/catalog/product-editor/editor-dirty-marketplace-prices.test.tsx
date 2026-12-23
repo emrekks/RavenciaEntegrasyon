@@ -39,17 +39,17 @@ const fixture = vi.hoisted(() => {
     options: {},
     attributes: []
   }
-  const state = { version: 1, holdWrites: false, description: 'x', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
+  const state = { version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
   const product = () => (
     {
       id: 'p1',
       version: state.version,
       title: 'Yonca Desen Elbise',
       description: state.description,
+      status: state.status,
       brandId: 'b1',
       categoryId: 'c1',
       warrantyMonths: 0,
-      status: 'ACTIVE',
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant],
       primaryImageUrl: null,
@@ -102,6 +102,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
+import { ToastStackProvider } from '../../../shared/components/ToastStack'
 import { NewProductPage } from './ProductEditorPages'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -114,6 +115,7 @@ beforeEach(() => {
   fixture.state.version = 1
   fixture.state.holdWrites = false
   fixture.state.description = 'x'
+  fixture.state.status = 'ACTIVE'
   fixture.state.patches = []
   container = document.createElement('div')
   document.body.append(container)
@@ -241,6 +243,25 @@ describe('editor dirty state with marketplace prices', () => {
     expect(container.querySelector('.product-stale-banner')).not.toBeNull()
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.checked).toBe(true)
   })
+})
+
+// L41-1: a draft keeps no marketplace price; the save says so, and what was typed stays in the form.
+it('a draft saved with an own price typed says the price is not saved and keeps it in the form', async () => {
+  fixture.state.status = 'DRAFT'
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await act(async () => { root.render(<QueryClientProvider client={client}><ToastStackProvider><MemoryRouter><main><NewProductPage editProductId="p1" /></main></MemoryRouter></ToastStackProvider></QueryClientProvider>) })
+  await settle()
+  await setTrendyolOwnPrice()
+  act(() => [...container.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal footer button')].find(button => button.textContent === 'Uygula')!.click())
+  await settle(2)
+  const draft = container.querySelector<HTMLButtonElement>('button[data-submit-intent="draft"]')!
+  await act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(draft) })
+  await settle()
+  expect(fixture.state.patches).toHaveLength(1)
+  expect(document.body.textContent).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi: taslak üründe pazaryeri fiyatı tutulmaz.')
+  act(() => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')!.click())
+  await settle(2)
+  expect([...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')].map(input => input.value)).toEqual(['150', '120'])
 })
 
 // Owner, 29 Nov 2026: Pazaryerlerine Özel Fiyat opens as a window. It opens on the editor's draft; Uygula keeps what was
