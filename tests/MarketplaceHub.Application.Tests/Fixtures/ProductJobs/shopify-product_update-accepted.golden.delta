@@ -10,40 +10,14 @@
 =4  Runs[update-1].JobType
 ~      "JobType": "PRODUCT_CREATE",
 =1  Runs[update-1].Result.Kind
-~        "Kind": "Retry",
-~        "ErrorCode": "PRODUCT_BATCH_PENDING",
-~        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#8>",
-~        "RetryAfter": "00:28:50",
-~        "RemoteRequestId": "product-op-1",
-=6  Runs[update-1].Calls[0]
+~        "Kind": "Succeeded",
+~        "ErrorCode": null,
+~        "ErrorSummary": null,
+=4  Runs[update-1].Result.Succeeded
+~        "Succeeded": true,
+=3  Runs[update-1].Calls[0]
 ~        "products.GetOperation key=product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>:poll \"product-op-1\""
-=1  Runs[update-1]
-+    },
-@ 21-38  Runs[update-2]
-=1
-~      "Run": "update-2",
-=5
-~        "RetryAfter": "00:26:45",
-=10
-@ 39-56  Runs[update-3]
-=1
-~      "Run": "update-3",
-=5
-~        "RetryAfter": "00:24:40",
-=10
-@ 57-74 "3"→"4"  Runs[update-4]
-=7
-~        "RetryAfter": "00:22:35",
-=10
-+    {
-+      "Run": "update-5",
-+      "JobType": "PRODUCT_CREATE",
-@ 78-88 "22:35"→"20:30"  Runs[update-5].Result
-=11
-+      "Calls": [
-+        "products.GetOperation key=product-create:connection-SHOPIFY:card-0:<sha256>:<sha256>:poll \"product-op-1\""
-+      ]
-=10  Tables[AttributeDefinition].Rows[0].Id
+=11  Tables[AttributeDefinition].Rows[0].Id
 ~          "Id": "id2",
 =14  Tables[AttributeValue].Rows[0].AttributeId
 ~          "AttributeId": "id2",
@@ -95,7 +69,7 @@
 =6  Tables[ChannelListingProfile].Rows[16].Id
 ~          "Id": "profile-connection-SHOPIFY-card-2",
 =12  Tables[ChannelListingProfile].Rows[17].ActualStatus
-~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "ActualStatus": "LIVE",
 =1  Tables[ChannelListingProfile].Rows[17].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
 =4  Tables[ChannelListingProfile].Rows[17].ExternalBrandId
@@ -103,29 +77,45 @@
 ~          "ExternalCategoryId": "",
 ~          "Id": "profile-connection-SHOPIFY-card-0",
 ~          "LastRejectionCode": null,
-=7  Tables[ChannelListingProfile].Rows[17].Version
-~          "Version": 8,
-=56  Tables[ChannelListingVariant].Rows[4].Id
+=64  Tables[ChannelListingVariant].Rows[4].Id
 ~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0M",
 ~          "ProfileId": "profile-connection-TRENDYOL-card-0",
 =53  Tables[ChannelListingVariant].Rows[9].Id
 ~          "Id": "listing-profile-connection-TRENDYOL-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-TRENDYOL-card-0",
 =269  Tables[ChannelListingVariant].Rows[34].ActualStatus
-~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "ActualStatus": "LIVE",
 ~          "DesiredStatus": "LIVE",
 =2  Tables[ChannelListingVariant].Rows[34].Id
 ~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0M",
 ~          "ProfileId": "profile-connection-SHOPIFY-card-0",
 ~          "RejectionCode": null,
 =4  Tables[ChannelListingVariant].Rows[35].ActualStatus
-~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "ActualStatus": "LIVE",
 ~          "DesiredStatus": "LIVE",
 =2  Tables[ChannelListingVariant].Rows[35].Id
 ~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-SHOPIFY-card-0",
 ~          "RejectionCode": null,
-=879  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=589  Tables[ChannelOffer].Rows[24].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869000000111",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[24].Version
+~          "Version": 2
+=6  Tables[ChannelOffer].Rows[25].LastPriceHash
+~          "LastPriceHash": "<hash>",
+~          "LastSentAt": "T+00:01:00",
+~          "LastSentCode": "869000000011",
+~          "LastSentListPrice": 900.0000,
+~          "LastSentQuantity": 5.0000,
+~          "LastSentSalePrice": 630.0000,
+=11  Tables[ChannelOffer].Rows[25].Version
+~          "Version": 2
+=248  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:05",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:03",
@@ -262,7 +252,7 @@
 +                    "alt": "Kadın Siyah Triko Bluz"
 +                  }
 +                },
-@ 2313-2342 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
+@ 2241-2270 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
 =4
 ~                      "value": "869000001011"
 =12
@@ -270,13 +260,13 @@
 =7
 ~                    "originalSource": "https://cdn.example.com/MZ300/1.jpg",
 =4
-@ 2373-2402 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
+@ 2301-2330 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
 =4
 ~                      "value": "869000001111"
 =16
 ~                      "name": "L"
 =8
-@ 2373-2402 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
+@ 2301-2330 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
 =4
 ~                      "value": "869000002011"
 =12
@@ -286,7 +276,7 @@
 =4
 +                {
 +                  "sku": "MZ300-2L",
-@ 2435-2439 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
+@ 2363-2367 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
 =5
 +                  "price": "630.00",
 +                  "compareAtPrice": "900.00",
@@ -295,9 +285,9 @@
 +                    "requiresShipping": true
 +                  },
 +                  "inventoryQuantity": 5,
-@ 2447-2456 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
+@ 2375-2384 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
 =10
-@ 2457-2461  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
+@ 2385-2389  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
 =5
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants
 ~              ],
@@ -338,29 +328,98 @@
 -            "GroupLeaderJobId": null,
 -            "SharedRequests": null,
 -            "GroupOutcome": null
-=116  Tables[MarketplaceListingState].Rows[0].ConnectionId
+=112  Tables[JobVariantResult].Table
++      "Table": "JobVariantResult",
++      "Rows": [
++        {
++          "Barcode": "869000000011",
++          "Id": "id41",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:02:13",
++          "Status": "SENT",
++          "StockCode": "MZ300-0M",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0M"
++        },
++        {
++          "Barcode": "869000000111",
++          "Id": "id42",
++          "JobId": "update-job",
++          "Reason": null,
++          "RecordedAt": "T+00:02:13",
++          "Status": "SENT",
++          "StockCode": "MZ300-0L",
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L"
++        }
++      ]
++    },
++    {
+=4  Tables[MarketplaceListingState].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=10  Tables[MarketplaceListingState].Rows[1].ConnectionId
+=1  Tables[MarketplaceListingState].Rows[0].Id
+~          "Id": "id43",
+=8  Tables[MarketplaceListingState].Rows[1].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=10  Tables[MarketplaceListingState].Rows[2].ConnectionId
+=1  Tables[MarketplaceListingState].Rows[1].Id
+~          "Id": "id44",
+=8  Tables[MarketplaceListingState].Rows[2].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=10  Tables[MarketplaceListingState].Rows[3].ConnectionId
+=1  Tables[MarketplaceListingState].Rows[2].Id
+~          "Id": "id45",
+=8  Tables[MarketplaceListingState].Rows[3].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=9  Tables[MarketplaceListingState].Rows[4].ActualStatus
-~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+=1  Tables[MarketplaceListingState].Rows[3].Id
+~          "Id": "id46",
+=8  Tables[MarketplaceListingState].Rows[4].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=2  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
+=1  Tables[MarketplaceListingState].Rows[4].Id
+~          "Id": "id47",
 ~          "LastRejectionCode": null,
 =3  Tables[MarketplaceListingState].Rows[4].Version
-~          "Version": 8
-=2  Tables[MarketplaceListingState].Rows[5].ActualStatus
-~          "ActualStatus": "SHOPIFY_IN_PROGRESS",
+~          "Version": 4
+=3  Tables[MarketplaceListingState].Rows[5].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=2  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
+=1  Tables[MarketplaceListingState].Rows[5].Id
+~          "Id": "id48",
 ~          "LastRejectionCode": null,
 =3  Tables[MarketplaceListingState].Rows[5].Version
-~          "Version": 8
-=273  Tables[PlatformCapability].Table
+~          "Version": 4
+=269  Tables[MarketplaceVariantLink].Rows[11]
++        },
+@ 2787-2808 "N11"→"SHOPIFY"  Tables[MarketplaceVariantLink].Rows[12]
+=3
+~          "ExternalId": "9002",
+=2
+~          "HealthChangedAt": "T+00:02:11",
+=2
+~          "Id": "id49",
+=2
+~          "LastSeenAt": "T+00:02:11",
+=9
++        {
++          "ConnectionId": "connection-SHOPIFY",
++          "ExternalBarcode": "869000000111",
++          "ExternalId": "9001",
++          "ExternalSku": "MZ300-0L",
++          "FulfilledByMarketplace": null,
++          "HealthChangedAt": "T+00:02:12",
++          "HealthReason": null,
++          "HealthStatus": null,
++          "Id": "id50",
++          "LastLookupAt": null,
++          "LastLookupOutcome": null,
++          "LastSeenAt": "T+00:02:12",
++          "PanelSaleRequest": null,
++          "PanelSaleRequestedAt": null,
++          "SaleState": null,
++          "SaleStateReadAt": null,
++          "SaleStateReason": null,
++          "TenantId": "tenant",
++          "VariantId": "variant-MZ300-0L",
++          "Version": 1
+=4  Tables[PlatformCapability].Table
 +      "Table": "PlatformCapability",
 +      "Rows": [
 +        {
@@ -375,79 +434,152 @@
 +          "RequiredScope": null,
 +          "SourceUrl": "https://shopify.dev/docs",
 +          "SourceVersion": "V1",
-+          "StoreScope": "store-id47",
++          "StoreScope": "store-id51",
 +          "SupportLevel": "Supported",
 +          "TenantId": "tenant",
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2969-2986 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2968-2985 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2987-3004 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2986-3003 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 3005-3022 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 3004-3021 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]
 +    },
 +    {
 =7  Tables[PlatformConnection].Rows[0].ExternalStoreId
-~          "ExternalStoreId": "store-id48",
+~          "ExternalStoreId": "store-id52",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
-~          "ExternalStoreId": "store-id49",
+~          "ExternalStoreId": "store-id53",
 =19  Tables[PlatformConnection].Rows[2].ExternalStoreId
-~          "ExternalStoreId": "store-id50",
+~          "ExternalStoreId": "store-id54",
 =17  Tables[PlatformConnection].Rows[3].ExternalStoreId
-~          "ExternalStoreId": "store-id51",
-=17  Tables[PlatformConnection].Rows[4].ExternalStoreId
-~          "ExternalStoreId": "store-id47",
-=7  Tables[PlatformConnection].Rows[4].SettingsJson
+~          "ExternalStoreId": "store-id55",
+=25  Tables[PlatformConnection].Rows[4].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },
-=17  Tables[PlatformConnection].Rows[5].SettingsJson
+=9  Tables[PlatformConnection].Rows[5].ExternalStoreId
+~          "ExternalStoreId": "store-id56",
+=7  Tables[PlatformConnection].Rows[5].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },
 =11  Tables[Product].Rows[0].BrandId
 ~          "BrandId": "id1",
-=23  Tables[Product].Rows[1].BrandId
+=7  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id57",
+=15  Tables[Product].Rows[1].BrandId
 ~          "BrandId": "id1",
-=23  Tables[Product].Rows[2].BrandId
+=7  Tables[Product].Rows[1].FamilyId
+~          "FamilyId": "id57",
+=15  Tables[Product].Rows[2].BrandId
 ~          "BrandId": "id1",
-=27  Tables[ProductAttributeAssignment].Rows[0].AttributeId
+=7  Tables[Product].Rows[2].FamilyId
+~          "FamilyId": "id57",
+=19  Tables[ProductAttributeAssignment].Rows[0].AttributeId
 ~          "AttributeId": "id2",
-=7  Tables[ProductAttributeAssignment].Rows[0].ValueId
+=1  Tables[ProductAttributeAssignment].Rows[0].Id
+~          "Id": "id58",
+=5  Tables[ProductAttributeAssignment].Rows[0].ValueId
 ~          "ValueId": "id3",
 =4  Tables[ProductAttributeAssignment].Rows[1].AttributeId
 ~          "AttributeId": "id2",
-=7  Tables[ProductAttributeAssignment].Rows[1].ValueId
+=1  Tables[ProductAttributeAssignment].Rows[1].Id
+~          "Id": "id59",
+=5  Tables[ProductAttributeAssignment].Rows[1].ValueId
 ~          "ValueId": "id3",
 =4  Tables[ProductAttributeAssignment].Rows[2].AttributeId
 ~          "AttributeId": "id2",
-=7  Tables[ProductAttributeAssignment].Rows[2].ValueId
+=1  Tables[ProductAttributeAssignment].Rows[2].Id
+~          "Id": "id60",
+=5  Tables[ProductAttributeAssignment].Rows[2].ValueId
 ~          "ValueId": "id3",
-=51  Tables[ProductModel].Rows[0].BrandId
+=10  Tables[ProductMedia].Rows[0].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[0].Id
+~          "Id": "id61",
+=9  Tables[ProductMedia].Rows[1].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[1].Id
+~          "Id": "id62",
+=9  Tables[ProductMedia].Rows[2].FamilyId
+~          "FamilyId": "id57",
+=1  Tables[ProductMedia].Rows[2].Id
+~          "Id": "id63",
+=14  Tables[ProductModel].Rows[0].BrandId
 ~          "BrandId": "id1",
-=24  Tables[ProductModelAttribute].Rows[0].AttributeId
+=6  Tables[ProductModel].Rows[0].Id
+~          "Id": "id57",
+=17  Tables[ProductModelAttribute].Rows[0].AttributeId
 ~          "AttributeId": "id2",
-=7  Tables[ProductModelAttribute].Rows[0].ValueId
+=1  Tables[ProductModelAttribute].Rows[0].Id
+~          "Id": "id64",
+~          "ModelId": "id57",
+=4  Tables[ProductModelAttribute].Rows[0].ValueId
 ~          "ValueId": "id3"
-=730  Tables[SyncCursor].Rows[0].ConnectionId
+=8  Tables[ProductModelSizeChart].Rows[0].Id
+~          "Id": "id65",
+=13  Tables[ProductModelSizeChart].Rows[0].ModelId
+~          "ModelId": "id57",
+=10  Tables[ProductSizeChart].Rows[0].Id
+~          "Id": "id66",
+=21  Tables[ProductSizeChart].Rows[1].Id
+~          "Id": "id67",
+=21  Tables[ProductSizeChart].Rows[2].Id
+~          "Id": "id68",
+=173  Tables[ReferenceItem].Rows[0].Id
+~          "Id": "id69",
+=19  Tables[ReferenceItem].Rows[1].Id
+~          "Id": "id70",
+=19  Tables[ReferenceItem].Rows[2].Id
+~          "Id": "id71",
+=19  Tables[ReferenceItem].Rows[3].Id
+~          "Id": "id72",
+=19  Tables[ReferenceItem].Rows[4].Id
+~          "Id": "id73",
+=19  Tables[ReferenceItem].Rows[5].Id
+~          "Id": "id74",
+=19  Tables[ReferenceItem].Rows[6].Id
+~          "Id": "id75",
+=19  Tables[ReferenceItem].Rows[7].Id
+~          "Id": "id76",
+=19  Tables[ReferenceItem].Rows[8].Id
+~          "Id": "id77",
+=19  Tables[ReferenceItem].Rows[9].Id
+~          "Id": "id78",
+=19  Tables[ReferenceItem].Rows[10].Id
+~          "Id": "id79",
+=19  Tables[ReferenceItem].Rows[11].Id
+~          "Id": "id80",
+=49  Tables[ReferenceSnapshot].Rows[2].Id
+~          "Id": "id81",
+=38  Tables[ReferenceSnapshot].Rows[5].Id
+~          "Id": "id82",
+=38  Tables[ReferenceSnapshot].Rows[8].Id
+~          "Id": "id83",
+=38  Tables[ReferenceSnapshot].Rows[11].Id
+~          "Id": "id84",
+=38  Tables[ReferenceSnapshot].Rows[14].Id
+~          "Id": "id85",
+=38  Tables[ReferenceSnapshot].Rows[17].Id
+~          "Id": "id86",
+=13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
 ~          "ConsecutiveFailureCount": 0,
-=3  Tables[SyncCursor].Rows[0].LastAttemptAt
-~          "LastAttemptAt": "T+00:10:27",
-=3  Tables[SyncCursor].Rows[0].LastError
+=2  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id87",
+=4  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": null,
 ~          "LastErrorAt": null,
 ~          "LastFailedCount": 0,
 =5  Tables[SyncCursor].Rows[0].LastRetryCount
 ~          "LastRetryCount": 0,
-=1  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": "T+00:10:31",
-=3  Tables[SyncCursor].Rows[0].ResourceType
+=2  Tables[SyncCursor].Rows[0].LastSuccessAt
+~          "LastSuccessAt": "T+00:02:14",
+=2  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "PRODUCT_CREATE",
-=1  Tables[SyncCursor].Rows[0].Version
-~          "Version": 13
-=14
+=16

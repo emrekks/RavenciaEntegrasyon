@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { hubApi } from '../../shared/api'
+import { ApiRequestError, hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { SearchInput, UiIcon } from '../../shared/components'
 import { RrModal } from '../../shared/ui/rr-components'
@@ -9,6 +9,12 @@ import { useBrandReferenceLookup, useBrandReferenceSearch, useBrandReferenceSumm
 import { mappingSaveErrorMessage } from '../marketplace/mappings/mapping-refresh'
 import { saveBrandMapping } from './mapping-saves'
 import './missing-value-mapping-dialog.css'
+
+function brandListUnreadMessage(reason: unknown, platformName: string) {
+  return reason instanceof ApiRequestError && reason.code === 'REFERENCE_SNAPSHOT_UNAVAILABLE'
+    ? `${platformName} marka listesi henüz alınmamış. Eşleştirmeler sayfasının Marka Eşleme sekmesinden listeyi yenileyin.`
+    : `${platformName} marka listesi okunamadı; birkaç dakika sonra pencereyi yeniden açın.`
+}
 
 // "Marka Eşle" over a publish window: the panel brand gets the store's brand the user picks, with Marka Eşleme's own search and
 // save. Nothing is looked up or matched by name for the user (owner's rule); the list is only searched.
@@ -63,7 +69,8 @@ export function BrandMappingDialog({ connectionId, platformName, brandId, onClos
     } finally { setSaving(false) }
   }
 
-  const unread = saved.isError ? 'Kayıtlı marka eşlemesi okunamadı; pencereyi kapatıp yeniden açın.' : list.isError ? `${platformName} marka listesi henüz alınmamış. Eşleştirmeler sayfasının Marka Eşleme sekmesinden listeyi yenileyin.` : ''
+  // Only the server's "no list yet" answer says the list was never fetched; any other failure is a failed read.
+  const unread = saved.isError ? 'Kayıtlı marka eşlemesi okunamadı; pencereyi kapatıp yeniden açın.' : list.isError ? brandListUnreadMessage(list.error, platformName) : ''
   return <RrModal label="Marka Eşle" title="Marka Eşle" desc={`${brandName} markasının ${platformName} karşılığı; bu markanın tüm ürünleri için geçerli olur`} size="md" modalClass="brand-mapping-dialog" locked={saving} onClose={onClose}
     foot={<>
       <button type="button" className="rr-btn" onClick={onClose} disabled={saving}>Vazgeç</button>

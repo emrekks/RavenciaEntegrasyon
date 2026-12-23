@@ -171,7 +171,8 @@ export function productsTableCheck() {
     counts.forEach((el, index) => { el.textContent = counted[index] })
     const scroll = wrap.scrollWidth - wrap.clientWidth
     if (innerWidth >= 1440 && scroll > 0.5) out.push(`ürün tablosu ${innerWidth} px'te sarmalayıcısına sığmıyor (${scroll} px kayıyor)`)
-    const most = { 1231: 111, 1262: 80, 1300: 51 }[innerWidth]
+    const most = { 1085: 257, 1231: 111, 1262: 80, 1300: 51 }[innerWidth]
+    if (innerWidth < 1440 && scroll > 0.5 && most === undefined) out.push(`ürün tablosu ${innerWidth} px'te ${scroll} px kayıyor; bu genişliğin sınırı productsTableCheck'te yazılı değil`)
     if (scroll > most) out.push(`ürün tablosu ${innerWidth} px'te ${scroll} px kayıyor (sütunların gereği ${most} px)`)
     if (scroll > 0.5 && !/(auto|scroll)/.test(getComputedStyle(wrap).overflowX)) out.push('ürün tablosu taşıyor ama sarmalayıcısı kaydırmıyor')
     wrap.scrollLeft = wrap.scrollWidth

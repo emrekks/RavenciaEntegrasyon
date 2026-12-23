@@ -120,6 +120,17 @@ describe('ProductsPage on the slim list answer', () => {
     expect(row.querySelector('img')?.getAttribute('src')).toBe('/api/v1/files/product-media/a/content')
   })
 
+  // The summary counts colour cards, the list's totals count models: each number's tip says which.
+  it('says beside each count whether it counts colour cards or models', async () => {
+    await render()
+    const tips = Array.from(container.querySelectorAll('.product-status-tabs [role="tab"] .rv-tab-text')).map(item => [item.textContent, item.getAttribute('title')])
+    expect(tips).toEqual([['Tüm Ürünler', 'Renk kartı sayısı'], ['Satışa Açık', 'Renk kartı sayısı'], ['Taslak', 'Model sayısı'], ['Satışa Kapalı', 'Model sayısı']])
+    expect(Array.from(container.querySelectorAll('.rr-metrics > *')).map(item => item.getAttribute('title'))).toEqual([
+      'Katalogdaki renk kartı sayısı', 'Tüm varyantların stok toplamı', 'Satışa açık renk kartı sayısı', 'Taslak kartı olan model sayısı', 'Tüm varyantları tükenen renk kartı sayısı', 'Stoğu azalan renk kartı sayısı'
+    ])
+    expect(container.querySelector('.rr-panel-h p')?.textContent).toContain('Toplam 2 model')
+  })
+
   // Only PttAVM and Pazarama take it, and only from the owner and administrators (the server refuses the others too).
   it('opens the sale menu on every marketplace mark, to the owner and administrators only', async () => {
     await render('OWNER')
@@ -131,7 +142,7 @@ describe('ProductsPage on the slim list answer', () => {
     // The one action stays in its place, disabled while there is nothing it could change.
     expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', true]])
     act(() => root.unmount())
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
   })
 
@@ -144,7 +155,7 @@ describe('ProductsPage on the slim list answer', () => {
     await render('OWNER')
     expect(item().disabled).toBe(false)
     act(() => root.unmount())
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(item().disabled).toBe(true)
   })
 
@@ -176,7 +187,7 @@ describe('ProductsPage on the slim list answer', () => {
     })
 
     it('is off with the bar reason while no store takes an update, whatever the role', async () => {
-      await render('OPERATOR')
+      await render('OPERATIONS')
       openMenu()
       const update = menuItems().find(button => button.textContent === 'Ürün Bilgilerini Güncelle')!
       expect(update.disabled).toBe(true)
@@ -206,8 +217,8 @@ describe('ProductsPage on the slim list answer', () => {
       expect(logo().getAttribute('aria-describedby')).toBe(tip().id)
     })
     it('opens on keyboard focus and on a tap, and Esc closes it', async () => {
-      await render('OPERATOR')
-      // A mark without the sale menu (an operator's): to the owner a tap on a marketplace mark opens that menu instead.
+      await render('OPERATIONS')
+      // A mark without the sale menu (the operations role's): to the owner a tap on a marketplace mark opens that menu instead.
       const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Hepsiburada"]')!
       const tip = () => document.getElementById(logo().getAttribute('aria-describedby')!)!
       vi.spyOn(logo(), 'matches').mockReturnValue(true) // :focus-visible
@@ -317,7 +328,7 @@ describe('ProductsPage on the slim list answer', () => {
     openPanel()
     act(() => menuItem('Satışa Kapat').click())
     const status = document.body.querySelector('[role="dialog"][aria-label="Satışa Kapat"]')
-    expect(status?.textContent).toContain('1 ürün kartı arşive alınacak.')
+    expect(status?.textContent).toContain('1 model arşive alınacak.')
     act(() => Array.from(status!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Vazgeç')!.click())
     openPanel()
     act(() => menuItem('Seçili Ürünleri Sil').click())
@@ -344,10 +355,10 @@ describe('ProductsPage on the slim list answer', () => {
     await render()
     const bar = () => container.querySelector('.rr-pbulk .rr-bulk-count')?.textContent ?? ''
     act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
-    expect(bar()).toContain('1 ürün kartı seçildi')
+    expect(bar()).toContain('1 model seçildi')
     act(() => container.querySelector<HTMLButtonElement>('.rr-pager button[aria-label="Sonraki"]')!.click())
     await until(() => nextPageRequests().length > 0 && !container.textContent?.includes('Triko Kazak'))
-    expect(bar()).toContain('1 ürün kartı seçildi')
+    expect(bar()).toContain('1 model seçildi')
     act(() => container.querySelector<HTMLButtonElement>('.rr-pager button[aria-label="Önceki"]')!.click())
     await until(() => Boolean(container.textContent?.includes('Triko Kazak')))
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.checked).toBe(true)

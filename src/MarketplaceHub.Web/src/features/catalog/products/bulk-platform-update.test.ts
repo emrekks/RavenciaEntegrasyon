@@ -116,14 +116,14 @@ describe('the pictures of a bulk update', () => {
 
   it('asks over a filter with the products, the stores and what waits', () => {
     expect(bulkUpdateConfirmation({ products: 223, stores: 6, pictureCodes: ['MZ1', 'MZ2', 'MZ3', 'MZ4', 'MZ5', 'MZ6', 'MZ7'], heldBack: 3 })).toEqual({
-      title: 'Filtredeki Ürünleri Güncelle', confirmLabel: '223 Ürünü Gönder',
+      title: 'Filtredeki Ürünleri Güncelle', confirmLabel: '223 Modeli Gönder',
       lines: [
-        'Filtredeki 223 ürünün seçili bilgileri 6 mağazaya gönderilecek.',
-        '7 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: MZ1, MZ2, MZ3, MZ4, MZ5 ve 2 ürün daha.',
-        '3 ürün zorunlu eksik ya da taslak olduğu için gönderilmeyecek.'
+        'Filtredeki 223 modelin seçili bilgileri 6 mağazaya gönderilecek.',
+        '7 modelin görseli eşlenmemiş; görsel giden mağazalara gönderilmeyecek: MZ1, MZ2, MZ3, MZ4, MZ5 ve 2 model daha.',
+        '3 model zorunlu eksik ya da taslak olduğu için gönderilmeyecek.'
       ]
     })
-    expect(bulkUpdateConfirmation({ products: 1250, stores: 1, pictureCodes: [], heldBack: 0 }).lines).toEqual(['Filtredeki 1.250 ürünün seçili bilgileri 1 mağazaya gönderilecek.'])
+    expect(bulkUpdateConfirmation({ products: 1250, stores: 1, pictureCodes: [], heldBack: 0 }).lines).toEqual(['Filtredeki 1.250 modelin seçili bilgileri 1 mağazaya gönderilecek.'])
   })
 })
 

@@ -89,6 +89,13 @@ describe('publishStatusSteps', () => {
     expect(partly.counts).toEqual({ partial: '18/21', missing: { count: 3, word: 'ret' } })
   })
 
+  it('reads a result that waits for a person as İnceleme Bekliyor, never as a refusal', () => {
+    const review = steps({ actualStatus: 'MANUAL_REVIEW', lastJobStatus: 'MANUAL_REVIEW', rejectionCode: 'EXTERNAL_EFFECT_AMBIGUOUS', missingVariants: 2 })
+    expect(review.label).toBe('İnceleme Bekliyor')
+    expect(review.steps).toEqual(['done', 'done', 'fail', 'idle'])
+    expect(review.counts.missing).toEqual({ count: 2, word: 'yok' })
+  })
+
   it('keeps an unknown share unknown: a ring with no number, never 0', () => {
     const result = steps({ actualStatus: 'PARTIAL_REJECTED' })
     expect(result.steps).toEqual(['done', 'done', 'fail', 'half'])

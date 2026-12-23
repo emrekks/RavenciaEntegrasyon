@@ -171,8 +171,11 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    doğruysa ileri sarılır.
    Kuyruk tektir: betiğin yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`) `main`'e dokunmadan önce aynı kuyruğun
    kilidini alır. Force-push yok.
-2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan, ops, backend-format,
-   backend-build, backend, backend-postgres, nuget-cache, image-app, image-edge, frontend, ui-layout (zorunlu), ui-design (bilgilendirici), gate.
+2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan (değişen içeriğe göre hangi
+   işlerin koşacağını seçer), ops, backend-format, backend-build, backend, doc-tests (kılavuz ve belge testleri; yalnız backend işleri
+   atlandığında), backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout, ui-design ve sonda gate. Bunların hepsi
+   zorunludur: biri kırmızıysa gate düşer, atlanan iş geçmiş sayılır. İki yardımcı iş Validate'i düşürmez: image-mirror (PostgreSQL imajını
+   GHCR'ye kopyalar) ve nuget-cache (yalnız `main` itişinde NuGet önbelleğini yazar). Ayrıntısı `docs/CI-CD-DEPLOY.md` "Hız" bölümünde.
 3. **Deploy** (`.github/workflows/deploy.yml`): yalnız `main`'in yeşil Validate'inden sonra (ya da elle). Aynı anda tek
    deploy. Sunucuya yalnız sha gönderir; sonunda dışarıdan `/health/live` dener.
 4. **Sunucu girişi** (`deploy/scripts/ci-entrypoint.sh`): sha `origin/main` üzerinde değilse reddeder; son başarılı deploy bu

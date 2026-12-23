@@ -55,7 +55,7 @@ const settle = () => settleWhileBusy(client, 4, 10)
 const line = (page: HTMLElement) => page.querySelector('.reports-refreshing')!
 
 describe('Raporlar loading line', () => {
-  it('stays on after the new period is fetched until its figures are drawn', async () => {
+  it('stays on after the new period is fetched until its figures are drawn, then goes off', async () => {
     ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     container = document.createElement('div')
     document.body.append(container)
@@ -66,11 +66,17 @@ describe('Raporlar loading line', () => {
     const page = container
     expect(line(page).classList.contains('is-active')).toBe(false)
     state.hold = true
-    const week = [...page.querySelectorAll<HTMLButtonElement>('.reports-segmented button')].find(button => button.textContent === 'Bu Hafta')!
-    await act(async () => { week.click() })
+    const pick = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('.reports-segmented button')].find(button => button.textContent === label)!
+    await act(async () => { pick('Bu Hafta').click() })
     await settle()
     expect(client.isFetching()).toBe(0)
     expect(line(page).classList.contains('is-active')).toBe(true)
     expect(line(page).textContent).toBe('Güncelleniyor')
+    // Another period, drawn as it arrives: the line goes off.
+    state.hold = false
+    await act(async () => { pick('Bugün').click() })
+    await settle()
+    expect(line(page).classList.contains('is-active')).toBe(false)
+    expect(line(page).textContent).toBe('')
   })
 })

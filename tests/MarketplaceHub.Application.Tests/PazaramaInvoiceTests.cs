@@ -42,12 +42,16 @@ public sealed class PazaramaInvoiceTests
     public void Links_pazarama_cannot_fetch_are_refused(string link) => Assert.NotNull(PazaramaInvoiceMapper.Request(Payload(link)).Error);
 
     [Fact]
-    public void A_stored_link_without_an_extension_gets_the_pdf_alias()
+    public void The_stored_panel_link_is_sent_as_its_pdf_alias()
     {
-        var request = PazaramaInvoiceMapper.Request(Payload("https://api.ravencia.com/api/v1/invoice-documents/abc/download"));
+        const string stored = "https://api.ravencia.com/api/v1/public/invoice-documents/abc/content";
 
-        // Whatever the alias rule does, the result must be a link Pazarama accepts or an explicit refusal.
-        Assert.True(request.Error is not null || request.Link!.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
+        var request = PazaramaInvoiceMapper.Request(Payload(stored));
+
+        Assert.Null(request.Error);
+        Assert.Equal("https://api.ravencia.com/api/v1/public/invoice-documents/abc/invoice.pdf", request.Link);
+        // The stored link itself proves the delivery later.
+        Assert.Equal(stored, request.StoredLink);
     }
 
     [Fact]

@@ -99,7 +99,8 @@ export function bulkFieldValueLabel(field: BulkFieldKey, value: string, names: {
     case 'status': return bulkStatusOptions.find(option => option.value === text)?.label ?? '—'
     case 'brandId': return names.brands?.find(brand => brand.id === text)?.name ?? '—'
     case 'categoryId': return names.categories?.find(category => category.id === text)?.path ?? '—'
-    case 'desi': return text ? text.replace('.', ',') : '—'
+    // The number that is sent, written the Turkish way: "1.250" is 1250, never "1,250".
+    case 'desi': return text ? decimalNumber(text)?.toLocaleString('tr-TR', { maximumFractionDigits: 20 }) ?? text.replace('.', ',') : '—'
     case 'warrantyMonths': return text ? (text === '0' ? '0 (garanti yok)' : `${text} ay`) : '—'
     case 'deliveryDays': return text ? `${text} gün` : '—'
     case 'description': {

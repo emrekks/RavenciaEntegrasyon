@@ -79,9 +79,8 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
     }
 
     // A panel price the owner changes (here from the product file) reaches the offers that follow it: Özel Fiyat off, or
-    // a choice never stored on a variant whose panel price was saved. Özel Fiyat on keeps its price; a choice never stored
-    // on a variant that had no panel price of its own keeps it too (the first panel price reprices nothing at once). Only
-    // the connection whose writes are open gets a send.
+    // a choice never stored, also on a variant that had no panel price of its own (the first panel price reprices it at
+    // once). Özel Fiyat on keeps its price. Only the connection whose writes are open gets a send.
     [PostgreSqlFact]
     public async Task APanelPriceChange_RepricesTheFollowers_KeepsOzelFiyat_AndSendsOnlyWhereWritesAreOpen()
     {
@@ -126,8 +125,8 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(2, jobs.Count(x => x.JobType == MarketplaceJobTypes.StockProjectionDispatch));
     }
 
-    // A stock change or the switch itself never reprices an offer: an offer whose choice was never stored keeps the price
-    // the marketplace gave it even when the panel price differs.
+    // A stock change or the switch itself never rewrites an offer: the record of one whose choice was never stored keeps
+    // the price the marketplace gave it even when the panel price differs (a send carries the price in force, the panel's).
     [PostgreSqlFact]
     public async Task TheSwitchAndAStockChange_NeverRepriceAnExistingOffer()
     {

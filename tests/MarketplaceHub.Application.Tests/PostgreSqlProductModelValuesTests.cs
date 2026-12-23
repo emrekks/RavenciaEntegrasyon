@@ -12,8 +12,9 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// KATALOG-14 phases B and C, KATALOG-6 (scan), KATALOG-13 (model chart): the model record holds its cards' shared values
-// after every write path and after the backfill, without changing a card, an editor response or a marketplace payload.
+// KATALOG-14 phases B to D, KATALOG-6 (scan), KATALOG-13 (model chart): the model record holds the values its colour cards
+// share. A save writes them to the model and every colour reads them from it; the backfill and the nightly scan write none
+// of the eight model fields.
 [Collection("postgres-integration")]
 public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -152,11 +153,11 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
     }
 
     // KATALOG-14 phase D5b (review, 17 Nov 2026): the backfill (deploy) and the nightly scan write none of the eight model
-    // fields: a model keeps its name, description and missing desi though its colours' copies say otherwise; a colour whose
-    // VAT differs from its model's opens PRODUCT_MODEL_VALUES_DIFFER and nothing is written (no card, no variant, no model
-    // field, no link); idempotent; the readers read the copies' text.
+    // fields: a model keeps its name, description and missing desi though its colours' copies say otherwise; a colour copy
+    // whose VAT differs from its model's opens no PRODUCT_MODEL_VALUES_DIFFER and nothing is written (no card, no variant,
+    // no model field, no link); idempotent; the readers read each card's own name and the model's description.
     [PostgreSqlFact]
-    public async Task TheBackfill_WritesNoModelField_AVatDifferenceOpensAWarning_AndIsIdempotent()
+    public async Task TheBackfill_WritesNoModelField_AVatCopyDifferenceOpensNoWarning_AndIsIdempotent()
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
@@ -396,7 +397,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         AddCard(db, seed, seed.Ravencia, "MZ500", "Mavi", "Kadın Mavi Etek", 1);
         await db.SaveChangesAsync();
         var model = await ModelOfAsync(db, siyah.Id);
-        // KATALOG-14 phase D5b: the refresh writes only a missing desi of the eight model fields.
+        // A model left without a desi: the refresh writes none of the eight model fields, so it stays without one.
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "Desi" = NULL WHERE "Id" = {model.Id}""");
 
         await using (await LockModelAsync(model.Id))
@@ -411,8 +412,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
             Assert.Equal([$"SET LOCAL lock_timeout = '{ProductModelValues.LockTimeout}'", "model lock", $"failed: {Npgsql.PostgresErrorCodes.LockNotAvailable}"], log.Events);
         }
         Assert.Null((await ModelOfAsync(db, siyah.Id)).Desi);
-        // KATALOG-14 D5 step B2b: the variants' desi copies are empty, so the refresh has
-        // no desi to open the model's from (it reads the copies): it writes nothing.
+        // KATALOG-14 D5 step C: the refresh reads no variant desi copy and opens none for the model: it writes nothing.
         Assert.Equal((1, 0, 0), await RefreshAsync());
 
         await using (await db.Database.BeginTransactionAsync())
@@ -533,8 +533,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
-        // Owner rule "uyarı yalnız KDV farkında" (review, 18 Nov 2026): what is left for the tenant's warning is a VAT the
-        // colours hold apart (an older release wrote one card alone).
+        // A VAT copy the colours hold apart (an older release wrote one card alone) opens no tenant warning any more; only
+        // one an earlier release left open remains to be resolved.
         var siyah = AddCard(db, seed, seed.Ravencia, "MZ800", "Siyah", "Kadın Siyah Etek", 0);
         var mavi = AddCard(db, seed, seed.Ravencia, "MZ800", "Mavi", "Kadın Mavi Etek", 1);
         await db.SaveChangesAsync();
@@ -575,8 +575,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
     // Owner rule "uyarı yalnız KDV farkında" (review, 18 Nov 2026): colours of one model holding different category
     // attributes (a colour's fabric) open no PRODUCT_MODEL_VALUES_DIFFER warning in the scan or the deploy refresh; they are
-    // only counted for the log. A tenant warning an older release opened for them is resolved by the next run; a VAT
-    // difference still warns.
+    // only counted for the log. A tenant warning an older release opened for them is resolved by the next run; a VAT copy
+    // the colours hold apart opens none either.
     [PostgreSqlFact]
     public async Task ColoursWithDifferentCategoryAttributes_AreOnlyLogged_AndAnOldWarningOfThemCloses()
     {
@@ -706,10 +706,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal(versions, await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.Version));
     }
 
-    // KATALOG-14 phase D5b: new colour cards in one save open a model with the oldest colour's values (most colours, on a
-    // tie the oldest; the name the oldest card's) and a colour that came with another name takes the model's, without a
-    // warning; a marketplace import that rewrites one colour's description never moves the model (the colour takes the
-    // model's back, warned); Toplu Değer Ata on one colour gives the value to the model and every colour.
+    // KATALOG-14 phase D5b: new colour cards in one save open a model with the oldest colour's values (not the majority's)
+    // and a colour that came with another name takes the model's, without a warning; a marketplace import that rewrites one
+    // colour's description or VAT never moves the model (the colour takes the model's back; only the VAT difference is
+    // warned); Toplu Değer Ata on one colour gives the value to the model and every colour.
     [PostgreSqlFact]
     public async Task AnImportAndABulkEdit_LeaveNoColourWithAValueOfItsOwn()
     {
@@ -1004,7 +1004,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
     // KATALOG-14 phase D5b review: the owner deletes every product before the re-import. The models (an own "#id" model
     // included) go in the delete's own transaction, even when the reconcile after it fails, and no model warning stays
-    // open (the import's, the startup pass's, the tenant's and an ambiguous code's).
+    // open (the import's and an ambiguous code's).
     [PostgreSqlFact]
     public async Task DeletingEveryProduct_LeavesNoModel_AndNoOpenModelWarning_EvenWhenTheReconcileFails()
     {
@@ -1019,8 +1019,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
             await setup.SaveChangesAsync();
             ids = [siyah.Id, mavi.Id, kodsuz.Id];
             Assert.Equal(2, await setup.ProductModels.CountAsync(x => x.TenantId == seed.Tenant.Id));
-            // An import brought another VAT (the model's warning), the previous release wrote one card alone (the startup
-            // pass's and the tenant's warnings), a code was shared by two brands (an ambiguity warning).
+            // An import brought another VAT (the model's warning), an older release wrote one card alone (no warning opens
+            // for it), a code was shared by two brands (an ambiguity warning).
             setup.ChangeTracker.Clear();
             setup.MarketplaceCatalogImport = true;
             setup.GiveModelVat(await setup.Products.SingleAsync(x => x.Id == mavi.Id), 20m, "INCLUDED");

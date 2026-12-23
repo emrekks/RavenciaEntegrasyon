@@ -22,7 +22,7 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" path/to/query.sql
 - The script logs in as the read-only `ravencia-ro` user (key `~/.ssh/ravencia_ro`); the server adds the wrapper and
   refuses, before running anything: statements other than SELECT / WITH / VALUES / TABLE / EXPLAIN / SHOW, psql
   commands other than `\echo` and `\x`, `/* */` comments, backslashes inside strings (write `[0-9]`, not `\d`) and
-  side-effect functions such as `pg_terminate_backend` or `set_config`. Statements time out after 5 minutes.
+  side-effect functions such as `pg_terminate_backend` or `set_config`. Statements time out after 60 seconds.
 - The first error stops the run; check the column names with `--columns` instead of guessing.
 - Secret columns are not readable (password hashes, security stamps, TOTP secrets, recovery code digests, session and
   webhook token hashes, marketplace credentials, `iam.user_tokens."Value"`; `deploy/scripts/install-readonly-db-role.sh`).

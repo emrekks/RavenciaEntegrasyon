@@ -2,7 +2,7 @@
 // for women's clothing, one short value each (owner, 6 Nov 2026: "kısa kısa, uyarı olmasın"). Sources (6 Nov 2026):
 // commission Ideasoft / Paraşüt (Oct 2026); cargo the marketplaces' contracted cargo lists (Oct 2026, 1–3 desi, KDV
 // included); fees docs/KARGO-TARIFELERI-2026.md. The measured endpoint (GET /reports/price-assumptions) stays unused.
-export type HintRow = { store: string; value: string }
+type HintRow = { store: string; value: string }
 export type HintContent = { rows: HintRow[]; notes: string[]; source: string }
 
 export const commissionHint: HintContent = {

@@ -13,6 +13,11 @@ import { useIsReadOnlyRole } from '../../elevated-role'
 // In the editor's own chunk, not loaded on demand: a chunk lost to a deploy must never take the editor and its draft down.
 import { ChannelPricingDialog } from './ChannelPricingDialog'
 
+// The card's prices seed only rows added later, while Hesapla's Fiyatı Uygula writes every row: the hint says both.
+const pricingHint = (manyVariants: boolean) => !manyVariants ? 'Başlangıç değerleri varyantlara uygulanır.'
+  : 'Buradaki liste ve satış fiyatı yalnız yeni eklenen varyantlara uygulanır. '
+  + 'Hesapla ile Fiyatı Uygula ise bütün varyantların satış fiyatını değiştirir; liste fiyatı daha düşük olan varyantınki de bu fiyata yükselir.'
+
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   const {
     editProductId,
@@ -41,7 +46,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
-          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">Başlangıç değerleri varyantlara uygulanır.</TitleHint></h2>
+          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">{pricingHint(manyVariants)}</TitleHint></h2>
             {/* On the new and the edit page alike. A card with variants takes the suggested price on every variant row too
                 (each row's list price is raised to it only when lower); the cost comes from the card or its first costed row. */}
             <PriceSuggestionLink fields={

@@ -1,4 +1,5 @@
 using System.Net;
+using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.Http;
 using MarketplaceHub.Infrastructure.Adapters.N11;
@@ -74,9 +75,17 @@ public sealed class MarketplaceTransportTests
             await Task.Delay(TimeSpan.FromSeconds(10), token);
             return new HttpResponseMessage(HttpStatusCode.OK);
         })), callerRequest, TimeSpan.FromSeconds(5), cancelled.Token));
-        Assert.Equal($"{prefix}_LOCAL_QUOTA_WAIT", transport.LocalQuotaWait().Code);
-        Assert.Equal(AdapterErrorClass.RateLimit, transport.LocalQuotaWait().Class);
-        Assert.Equal(429, transport.LocalQuotaWait().HttpStatus);
+        // The quota wait ran out before a token was handed out: never sent. The wait is capped at the request timeout plus
+        // MaximumQuotaWait, so a request timeout that far below zero makes the cap expire in 100 ms.
+        using var waiting = new HttpRequestMessage(HttpMethod.Get, "https://example.invalid/x");
+        using var unsent = await transport.SendAsync(new Factory(new Handler(async (_, token) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), token);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        })), waiting, TimeSpan.FromMilliseconds(100) - QuotaAwareTimeout.MaximumQuotaWait, CancellationToken.None);
+        Assert.Equal($"{prefix}_LOCAL_QUOTA_WAIT", unsent.Error!.Code);
+        Assert.Equal(AdapterErrorClass.RateLimit, unsent.Error.Class);
+        Assert.Equal(429, unsent.Error.HttpStatus);
     }
 
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler

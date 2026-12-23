@@ -281,10 +281,46 @@ public sealed class AdapterRemoteValueTests
 
         // Wired: a broken limiter does not stop an order call, and the catalog call is still sent (after its wait).
         using var downstream = new Recording();
-        using var handler = new HepsiburadaRateLimitHandler(TimeProvider.System, new BrokenLimiter()) { InnerHandler = downstream };
+        var clock = new HeldTimers(now);
+        using var handler = new HepsiburadaRateLimitHandler(clock, new BrokenLimiter()) { InnerHandler = downstream };
         using var client = new HttpClient(handler);
         using var orders = await client.GetAsync("https://oms-external.hepsiburada.com/orders");
         Assert.Equal(1, downstream.Requests);
+        Assert.Empty(clock.Waits);
+
+        // The two places taken above are in front of this call: it is held back for both, and goes out when the wait ends.
+        var catalog = client.GetAsync("https://mpop.hepsiburada.com/product/api/products");
+        Assert.Equal([2 * HepsiburadaRateLimitHandler.CatalogFallbackSpacing], clock.Waits);
+        Assert.Equal(1, downstream.Requests);
+        clock.EndWaits();
+        using var sent = await catalog;
+        Assert.Equal(2, downstream.Requests);
+    }
+
+    // A clock that stands still; a wait on it ends only when the test says so.
+    private sealed class HeldTimers(DateTimeOffset now) : TimeProvider
+    {
+        private readonly List<Action> pending = [];
+
+        public List<TimeSpan> Waits { get; } = [];
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Waits.Add(dueTime);
+            pending.Add(() => callback(state));
+            return new Held();
+        }
+
+        public void EndWaits() => pending.ForEach(end => end());
+
+        private sealed class Held : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     private sealed class BrokenLimiter : ISharedRateLimiter

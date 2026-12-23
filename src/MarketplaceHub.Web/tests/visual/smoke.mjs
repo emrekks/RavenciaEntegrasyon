@@ -7,7 +7,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
-import { appFontFaces, appFontProblem, readWaitingPanels } from './settle.mjs'
+import { appFontFaces, appFontProblem, readWaitingPanels, settle, settleInPage } from './settle.mjs'
 import { missingFixtureReporter } from './fixture-coverage.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
@@ -17,13 +17,27 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, inde
 const root = resolve(import.meta.dirname, '../..')
 const only = args.only ? new Set(args.only.split(',')) : null
 const widths = (args.widths ?? '1280,375').split(',').map(Number)
-
+// A mistyped name or width would measure nothing and end green.
+const unknown = [...(only ?? [])].filter(name => !routes.some(([route]) => route === name))
+if (unknown.length) { console.error(`Unknown route: ${unknown.join(', ')} (${routes.map(([name]) => name).join(', ')})`); process.exit(2) }
+if (widths.some(width => !Number.isInteger(width) || width < 200 || width > 4000)) { console.error(`Unusable --widths: ${args.widths} (whole pixels between 200 and 4000)`); process.exit(2) }
 
 const missingFixtures = await missingFixtureReporter()
 const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
-const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => widths.map(width => [route, width]))
+const measured = routes.filter(([name]) => !only || only.has(name))
+const queue = measured.flatMap(route => widths.map(width => [route, width]))
+// Opens a page and waits for the part a step needs. A page that did not come up (a busy runner) is opened once more, and the log
+// says so; what it threw or logged the first time still counts.
+async function visit(page, path, ready) {
+  const open = async () => { await page.goto(server.origin + path); await ready(page).first().waitFor({ timeout: 15000 }) }
+  try { await open() } catch (error) {
+    console.log(`opened again: ${path} (${String(error.message).split(/\r?\n/)[0]})`)
+    await open()
+  }
+}
+const mainArea = page => page.locator('.app-shell main')
 async function worker() {
   for (let job = queue.shift(); job; job = queue.shift()) {
     const [[name, path], width] = job
@@ -37,16 +51,14 @@ async function worker() {
     page.on('pageerror', error => problems.push(`page error: ${error.message}`))
     page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|net::ERR|negotiation|Failed to start the connection/.test(message.text())) problems.push(`console: ${message.text().split('\n')[0]}`) })
     try {
-      await page.goto(server.origin + path)
-      await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
+      await visit(page, path, mainArea)
       await page.waitForLoadState('networkidle').catch(() => undefined)
       await readWaitingPanels(page)
-      await page.waitForTimeout(600)
-      await page.evaluate(() => document.fonts.ready)
+      await page.evaluate(settleInPage)
       const fontProblem = appFontProblem(await page.evaluate(appFontFaces))
       if (fontProblem) problems.push(fontProblem)
       // Raporlar's blocks below the first screen come a moment later (data-deferred boxes): all of them, within 10 s.
-      for (let waited = 0; waited < 10000 && await page.locator('[data-deferred]').count(); waited += 100) await page.waitForTimeout(100)
+      await page.waitForFunction(() => !document.querySelector('[data-deferred]'), undefined, { timeout: 10000 }).catch(() => undefined)
       if (await page.locator('[data-deferred]').count()) problems.push(`${await page.locator('[data-deferred]').count()} deferred blocks still waiting after 10 s`)
       if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) problems.push(`error screen: ${(await page.locator('.rv-state.is-error').first().innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
       if (!(await page.locator('.app-shell main').first().innerText()).trim()) problems.push('empty page')
@@ -64,18 +76,16 @@ async function layerStep(name, path, open, close) {
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   try {
-    await page.goto(server.origin + path)
-    await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
+    await visit(page, path, mainArea)
     await page.waitForLoadState('networkidle').catch(() => undefined)
-    await page.waitForTimeout(600)
-    const dockHidden = () => page.evaluate(() => { const layer = document.querySelector('.rv-dock-layer'); const style = layer && getComputedStyle(layer); return Boolean(layer && layer.hasAttribute('inert') && style.visibility === 'hidden') })
-    if (await dockHidden()) failures.push(`layer step ${name}: the bar is hidden before the layer opens`)
+    await settle(page)
+    // Whether the bar gets hidden (or comes back) within 5 s.
+    const dockBecomes = hidden => page.waitForFunction(wanted => { const layer = document.querySelector('.rv-dock-layer'); return Boolean(layer && layer.hasAttribute('inert') && getComputedStyle(layer).visibility === 'hidden') === wanted }, hidden, { timeout: 5000 }).then(() => true, () => false)
+    if (!(await dockBecomes(false))) failures.push(`layer step ${name}: the bar is hidden before the layer opens`)
     await open(page)
-    await page.waitForTimeout(500)
-    if (!(await dockHidden())) failures.push(`layer step ${name}: the bar stays visible while the layer is open`)
+    if (!(await dockBecomes(true))) failures.push(`layer step ${name}: the bar stays visible while the layer is open`)
     await close(page)
-    await page.waitForTimeout(500)
-    if (await dockHidden()) failures.push(`layer step ${name}: the bar does not come back when the layer closes`)
+    if (!(await dockBecomes(false))) failures.push(`layer step ${name}: the bar does not come back when the layer closes`)
   } catch (error) { failures.push(`layer step ${name}: ${String(error.message).split(/\r?\n/)[0]}`) }
   await context.close()
 }
@@ -87,8 +97,7 @@ async function badgeStep() {
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   try {
-    await page.goto(server.origin + '/dashboard')
-    await page.locator('.rv-dock').waitFor({ timeout: 15000 })
+    await visit(page, '/dashboard', view => view.locator('.rv-dock'))
     await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
     for (const text of ['5', '12', '99+']) {
       const bad = await page.evaluate(label => {
@@ -125,8 +134,7 @@ async function glideStep(width) {
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   try {
-    await page.goto(server.origin + '/dashboard')
-    await page.locator('.rv-dock').waitFor({ timeout: 15000 })
+    await visit(page, '/dashboard', view => view.locator('.rv-dock'))
     await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
     const measure = () => page.evaluate(() => {
       const dockEl = document.querySelector('.rv-dock'); const slotsEl = [...dockEl.querySelectorAll('.rv-dock-slot')]; const early = []
@@ -174,8 +182,10 @@ async function glideStep(width) {
       for (const item of bad) failures.push('dock pill @' + width + ': ' + item)
       for (const item of await measure()) failures.push('dock still @' + width + ': ' + item)
       // Scrolled down: the capsule, its icons and its labels are exactly the same (the dock has one size).
-      for (let step = 0; step < 14; step += 1) { await page.mouse.wheel(0, 120); await page.waitForTimeout(40) }
-      await page.waitForTimeout(500)
+      const scrolled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY)))))
+      for (let step = 0; step < 60 && await scrolled() < 1000; step += 1) await page.mouse.wheel(0, 120)
+      if (await scrolled() < 1000) failures.push('dock scrolled @' + width + ': the page did not scroll')
+      await settle(page)
       for (const item of await measure()) failures.push('dock scrolled @' + width + ': ' + item)
   } catch (error) { failures.push('dock pill step @' + width + ': ' + String(error.message).split(String.fromCharCode(10))[0]) }
   await context.close()
@@ -189,8 +199,9 @@ async function questionDetailStep() {
     await page.clock.setFixedTime(frozenNow)
     await installApiMock(page, { unhandled: new Set() })
     try {
-      await page.goto(server.origin + '/questions')
-      await page.getByText('Merhaba, tuniği', { exact: false }).first().click()
+      const question = view => view.getByText('Merhaba, tuniği', { exact: false })
+      await visit(page, '/questions', question)
+      await question(page).first().click()
       await page.locator('.qi-detail-body .qi-history-item').first().waitFor({ timeout: 15000 })
       await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
       const bad = await page.evaluate(() => {
@@ -223,8 +234,7 @@ async function questionSyncStripStep() {
     await page.clock.setFixedTime(frozenNow)
     await installApiMock(page, { unhandled: new Set(), overrides: [['GET /questions/sync-state', longStates]] })
     try {
-      await page.goto(server.origin + '/questions')
-      await page.locator('.qi-sync .rv-questions-sync-item').first().waitFor({ timeout: 15000 })
+      await visit(page, '/questions', view => view.locator('.qi-sync .rv-questions-sync-item'))
       await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
       const bad = await page.evaluate(() => {
         const problems = []
@@ -252,8 +262,7 @@ async function questionHeadStep() {
     await page.clock.setFixedTime(frozenNow)
     await installApiMock(page, { unhandled: new Set() })
     try {
-      await page.goto(server.origin + '/questions')
-      await page.locator('.qi-acts > button').nth(1).waitFor({ timeout: 15000 })
+      await visit(page, '/questions', view => view.locator('.qi-acts > button').nth(1))
       await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
       const bad = await page.evaluate(() => {
         const problems = []
@@ -279,8 +288,7 @@ async function orderCardsStep() {
     await page.clock.setFixedTime(frozenNow)
     await installApiMock(page, { unhandled: new Set() })
     try {
-      await page.goto(server.origin + '/orders')
-      await page.locator('.rr-metrics > article').first().waitFor({ timeout: 15000 })
+      await visit(page, '/orders', view => view.locator('.rr-metrics > article'))
       await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
       const bad = await page.evaluate(() => {
         const problems = []
@@ -310,13 +318,13 @@ async function bellFooterStep() {
     await installApiMock(page, { unhandled: new Set() })
     await page.addInitScript(value => { try { localStorage.setItem('ravencia.visualTheme', value) } catch { /* no storage */ } }, theme)
     try {
-      await page.goto(server.origin + '/dashboard')
-      await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
-      await page.waitForTimeout(600)
+      await visit(page, '/dashboard', mainArea)
+      await page.waitForLoadState('networkidle').catch(() => undefined)
+      await settle(page)
       if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) { await page.locator('.rv-topbar-theme').click(); await page.locator(`html[data-theme="${theme}"]`).waitFor() }
       await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
       await page.locator('.rv-notification-foot').first().waitFor({ timeout: 10000 })
-      await page.waitForTimeout(500)
+      await settle(page)
       const measure = longLabel => page.evaluate(long => {
         const problems = []
         let cards = 0
@@ -368,5 +376,5 @@ try {
   }
 } finally { await browser.close(); await server.close() }
 if (missingFixtures.note()) console.log(missingFixtures.note())
-console.log(failures.length ? `Smoke failures:\n  ${failures.join('\n  ')}` : `smoke ok: ${routes.length} routes x ${widths.length} widths`)
+console.log(failures.length ? `Smoke failures:\n  ${failures.join('\n  ')}` : `smoke ok: ${measured.length} routes x ${widths.length} widths`)
 process.exitCode = failures.length ? 1 : 0

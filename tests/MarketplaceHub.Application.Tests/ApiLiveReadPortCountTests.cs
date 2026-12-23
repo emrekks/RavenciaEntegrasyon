@@ -20,7 +20,7 @@ namespace MarketplaceHub.Application.Tests;
 // API-GUVENLIK-7: a GET that calls a marketplace live must declare it (.LiveMarketplaceRead(): Working gate, same-origin
 // only). ApiEndpointRulesTests holds the declarations to the path rule; this test finds a live call the path rule does
 // not know about. Every marketplace port is a fake that counts its calls and fails; a signed-in owner calls every GET
-// of the API once per seeded store (Trendyol, Hepsiburada, N11, Pazarama: each with an order and a package), and every
+// of the API once per seeded store (one of every marketplace, each with an order and a package), and every
 // GET that moved the counter must declare itself a live read. What it cannot see: a read that needs a record of a
 // kind not seeded here (a return, a question, a product), or one that calls a marketplace client without a port.
 [Collection("postgres-integration")]
@@ -135,7 +135,7 @@ public sealed class LivePortCountingFixture : IAsyncLifetime
         Assert.True((await users.CreateAsync(user, Password)).Succeeded);
         db.UserSecurities.Add(new UserSecurity { UserId = user.Id, TotpState = TotpState.Disabled });
         db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = user.Id, Role = MembershipRole.Owner, CreatedAt = now, UpdatedAt = now });
-        foreach (var platform in new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA" })
+        foreach (var platform in InvoiceWorkspaceMarketplacePolicy.PlatformCodes)
         {
             var store = new Store(platform, Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
             var tag = $"{platform.ToLowerInvariant()}-{run}";

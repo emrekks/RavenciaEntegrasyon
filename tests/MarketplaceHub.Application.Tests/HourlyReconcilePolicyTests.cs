@@ -43,8 +43,11 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(Local(5, 13, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 14, 0), 45));
         Assert.Null(FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 16, 0), 45));
         Assert.Equal(Local(5, 1, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 2, 30), 45));
-        // Past midnight: 21:45 of the day before.
+        // The day's last slot, before midnight.
         Assert.Equal(Local(4, 21, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(4, 23, 0), 45));
+        // Past midnight: 23:45 of the day before (03, 07, 11, 15, 19, 23), once.
+        Assert.Equal(Local(4, 23, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 3, 1, null, Local(5, 0, 30), 45));
+        Assert.Null(FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 3, 1, Local(4, 23, 45), Local(5, 0, 30), 45));
         // The deep slot keeps the daily grace (it may wait for an open cycle); an hourly slot only half its interval.
         Assert.Equal(Local(5, 1, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 3, 30), 45));
         Assert.Null(FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 16, 0), 45));

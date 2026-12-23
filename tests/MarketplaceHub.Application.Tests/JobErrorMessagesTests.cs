@@ -14,8 +14,12 @@ public sealed class JobErrorMessagesTests
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex JobResult = new(
-        @"JobExecutionResult\.(?:Blocked|ManualReview|Dead|Retry|Deferred|SuccessWithNote)\(\s*""(?<code>[A-Z0-9_]+)""\s*,\s*\$?@?""(?<summary>(?:[^""\\]|\\.)*)""",
+        @"JobExecutionResult\.(?:Blocked|ManualReview|Dead|Retry|Deferred|SuccessWithNote)\(\s*(?:""(?<code>[A-Z0-9_]+)""|(?<constant>[A-Za-z_][\w.]*))\s*,\s*\$?@?""(?<summary>(?:[^""\\]|\\.)*)""",
         RegexOptions.CultureInvariant);
+
+    private static readonly Regex Interpolation = new(@"\{[^{}]*\}", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Constant = new(@"\bconst string (?<name>\w+)\s*=\s*""(?<value>[^""]*)""", RegexOptions.CultureInvariant);
 
     private static readonly Regex Turkish = new("[çğışöüÇĞİŞÖÜ]", RegexOptions.CultureInvariant);
 
@@ -24,21 +28,31 @@ public sealed class JobErrorMessagesTests
     {
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         var scanned = 0;
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories))
+        var scannedConstants = 0;
+        var sources = Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(File.ReadAllText).ToArray();
+        var constants = sources.SelectMany(source => Constant.Matches(source)).ToLookup(match => match.Groups["name"].Value, match => match.Groups["value"].Value, StringComparer.Ordinal);
+        foreach (var source in sources)
         {
-            if (file.Contains($"{Path.DirectorySeparatorChar}Migrations{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
-            foreach (Match match in JobResult.Matches(File.ReadAllText(file)))
+            foreach (Match match in JobResult.Matches(source))
             {
                 scanned++;
-                var code = match.Groups["code"].Value;
+                var constant = match.Groups["constant"].Value;
+                if (constant.Length > 0) scannedConstants++;
+                // A code given as a constant is read by the constant's own name; several classes may use one name.
+                string[] codes = constant.Length > 0 ? [.. constants[constant.Split('.')[^1]]] : [match.Groups["code"].Value];
                 var summary = match.Groups["summary"].Value;
                 // An interpolated expression with its own quotes ({(a ? "x" : "y")} …) cannot be read here.
                 if (summary.StartsWith("{(", StringComparison.Ordinal)) continue;
                 var developerWorded = Jargon.IsMatch(summary) || !Turkish.IsMatch(summary);
-                if (developerWorded && !JobErrorMessages.Messages.ContainsKey(code)) missing.Add($"{code}: {summary}");
+                // A summary made only of interpolated values has no words of its own to judge here.
+                if (constant.Length > 0 && !Interpolation.Replace(summary, string.Empty).Any(char.IsLetter)) continue;
+                if (developerWorded && (codes.Length == 0 || !codes.All(JobErrorMessages.Messages.ContainsKey))) missing.Add($"{(codes.Length == 0 ? constant : string.Join("/", codes))}: {summary}");
             }
         }
         Assert.True(scanned > 100, $"Only {scanned} job results found; the scan no longer reads the source.");
+        Assert.True(scannedConstants > 40, $"Only {scannedConstants} job results with a constant code found; the scan no longer reads them.");
         Assert.True(missing.Count == 0, "Add a plain JobErrorMessages entry for:\n" + string.Join("\n", missing));
     }
 

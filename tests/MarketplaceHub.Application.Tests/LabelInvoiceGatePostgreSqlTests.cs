@@ -35,9 +35,11 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
     [InlineData("""{"micro":true}""", MarketplaceInvoiceStatus.Invoiced)]
     public async Task ADomesticOrderOrAnInvoicedMicroExportIsNotHeld(string customerJson, MarketplaceInvoiceStatus invoiceStatus)
     {
-        var (tenant, order, _) = await SeedAsync(customerJson, invoiceStatus);
+        var (tenant, order, package) = await SeedAsync(customerJson, invoiceStatus);
         await using var db = fixture.CreateContext();
-        var printed = await Service(db).MarkLabelPrintedAsync(tenant.Id, order.Id, CancellationToken.None);
+        var sales = Service(db);
+        await AssertLabelRequestedAsync(db, sales, package);
+        var printed = await sales.MarkLabelPrintedAsync(tenant.Id, order.Id, CancellationToken.None);
         Assert.True(printed.Succeeded, printed.Error?.Message);
         Assert.True(printed.Value);
         Assert.NotNull((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == order.Id)).LabelPrintedAt);
@@ -61,8 +63,13 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
         var sales = Service(db);
         foreach (var (target, status) in new[] { (package, first), (other, second) })
         {
+            if (status == MarketplaceInvoiceStatus.Invoiced)
+            {
+                await AssertLabelRequestedAsync(db, sales, target);
+                continue;
+            }
             var job = await sales.EnqueueCommonLabelAsync(tenant.Id, target.Id, target.Version, 1, 1, $"label-gate-{Guid.NewGuid():N}", "label-gate", CancellationToken.None);
-            Assert.Equal(status == MarketplaceInvoiceStatus.NotInvoiced, job.Error?.Code == LabelInvoiceGatePolicy.Code);
+            Assert.Equal(LabelInvoiceGatePolicy.Code, job.Error?.Code);
         }
         var row = Assert.Single((await sales.OrdersAsync(tenant.Id, 50, 1, null, new OrderListQuery(), CancellationToken.None)).Items);
         var printed = await sales.MarkLabelPrintedAsync(tenant.Id, order.Id, CancellationToken.None);
@@ -95,19 +102,31 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(400, (await Service(db).MarkLabelsPrintedAsync(tenant.Id, new LabelsPrintedCommand([]), CancellationToken.None)).Error?.Status);
     }
 
+    // The label request goes through: one queued common-label job of the package's connection.
+    private static async Task AssertLabelRequestedAsync(AppDbContext db, MarketplaceSalesService sales, ShipmentPackage package)
+    {
+        var job = await sales.EnqueueCommonLabelAsync(package.TenantId, package.Id, package.Version, 1, 1, $"label-gate-{Guid.NewGuid():N}", "label-gate", CancellationToken.None);
+        Assert.True(job.Succeeded, job.Error?.Message);
+        var queued = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == package.TenantId && x.JobType == MarketplaceJobTypes.CommonLabel);
+        Assert.Equal((job.Value, package.ConnectionId), (queued.Id, queued.ConnectionId));
+        Assert.Contains(package.Id.ToString(), queued.PayloadJson, StringComparison.OrdinalIgnoreCase);
+        await db.IntegrationJobs.Where(x => x.Id == queued.Id).ExecuteDeleteAsync();
+    }
+
     private MarketplaceSalesService Service(AppDbContext db) =>
-        new(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
+        new(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), null!, null!, null!, null!, TimeProvider.System);
 
     private async Task<(Tenant Tenant, Order Order, ShipmentPackage Package)> SeedAsync(string customerJson, MarketplaceInvoiceStatus invoiceStatus = MarketplaceInvoiceStatus.NotInvoiced)
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"lg-{Guid.NewGuid():N}"[..16], DisplayName = "lg", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "lg", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "lg", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
         var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = now, LastRemoteModifiedAt = now, CustomerSnapshotJson = customerJson, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 }.Derived();
         var package = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = $"P{Guid.NewGuid():N}"[..12], RawStatus = "Picking", Status = ShipmentPackageStatus.Processing, StatusOccurredAt = now, CargoProviderExternalId = "ARASMP", CargoTrackingNumber = "7330000000001", MarketplaceInvoiceStatus = invoiceStatus, CreatedAt = now, UpdatedAt = now, Version = 1 };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
+        db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = MarketplaceExternalWritePolicies.Shipment, IntervalSeconds = 0, Enabled = true, Version = 1 });
         db.Orders.Add(order);
         db.ShipmentPackages.Add(package);
         await db.SaveChangesAsync();

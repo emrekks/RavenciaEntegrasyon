@@ -96,12 +96,15 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
+        // The check counts every tenant's cards: what other tests left behind is counted first.
+        var others = await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         await db.ProductModels.Where(x => x.Id == model.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, (int?)null));
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = NULL WHERE "TenantId" = {seeded.Tenant.Id}""");
         var draft = seeded.Cards[1].Id;
         await db.Products.Where(x => x.Id == draft).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ProductStatus.Draft));
 
-        Assert.True(await ProductWarranty.CountEmptyAsync(db, CancellationToken.None) >= 2);
+        // The two cards on sale, not the draft.
+        Assert.Equal(others + 2, await ProductWarranty.CountEmptyAsync(db, CancellationToken.None));
         Assert.Null((await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).WarrantyMonths);
         // Nothing written: the cards' old warranty columns stay empty.
         Assert.Equal(0, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM catalog.products WHERE "TenantId" = {seeded.Tenant.Id} AND "WarrantyMonths" IS NOT NULL""").SingleAsync());

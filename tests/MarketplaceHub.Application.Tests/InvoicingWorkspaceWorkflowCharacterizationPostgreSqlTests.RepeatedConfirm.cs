@@ -1,6 +1,8 @@
 using System.Data.Common;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -55,7 +57,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // The 40001 case every time: the first confirmation is held at its commit until the second has asked for the order lock,
+    // The 40001 case every time: the first confirmation is held at its commit until the second waits for its order lock,
     // so the second reads before the first committed. Its draft meets the first invoice and PostgreSQL refuses it with 40001:
     // the item is answered CONFLICT, nothing of it is saved.
     [PostgreSqlFact]
@@ -66,20 +68,17 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         {
             var row = await RowAsync(world);
             var firstAtCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var secondAtLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            async Task<InvoiceWorkspaceConfirmItemResult> PressAsync(IInterceptor interceptor, string key)
+            async Task<InvoiceWorkspaceConfirmItemResult> PressAsync(AppDbContext context, string key)
             {
-                await using var db = fixture.CreateContextWith(interceptor);
+                await using var db = context;
                 var confirmed = await Service(db, world).ConfirmWorkspaceInvoicesAsync(world.Tenant.Id,
                     new InvoiceWorkspacePreviewConfirmRequest([new(row.OrderId, row.PackageId, row.ProviderConnectionId, row.PreviewDigest)], true), key, $"corr-{key}", CancellationToken.None);
                 Assert.True(confirmed.Succeeded, confirmed.Error?.Message);
                 return Assert.Single(confirmed.Value!.Items);
             }
-            // The second's lock statement is on its way when the first commits (half a second for it to reach the server and wait).
-            var release = secondAtLock.Task.ContinueWith(_ => Task.Delay(500), TaskScheduler.Default).Unwrap();
-            var first = Task.Run(() => PressAsync(new HoldCommit(firstAtCommit, release), "wf-confirm-40001-1"));
+            var first = Task.Run(() => PressAsync(fixture.CreateContextWith(new HoldCommit(firstAtCommit, UntilAStatementWaitsForAsync)), "wf-confirm-40001-1"));
             await firstAtCommit.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            var second = Task.Run(() => PressAsync(new SignalOrderLock(secondAtLock), "wf-confirm-40001-2"));
+            var second = Task.Run(() => PressAsync(fixture.CreateContext(), "wf-confirm-40001-2"));
 
             Assert.Equal("QUEUED", (await first).Status);
             var conflict = await second;
@@ -89,27 +88,24 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // Holds the confirmation's commit until `release`; says when it got there.
-    private sealed class HoldCommit(TaskCompletionSource reached, Task release) : DbTransactionInterceptor
+    // Until PostgreSQL shows another backend waiting for a lock that `holderPid` holds.
+    private async Task UntilAStatementWaitsForAsync(int holderPid)
+    {
+        await using var watcher = fixture.CreateContext();
+        for (var until = DateTime.UtcNow.AddSeconds(30); DateTime.UtcNow < until; await Task.Delay(25))
+            if ((await watcher.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE {holderPid} = ANY(pg_blocking_pids(pid))""").ToListAsync())[0] > 0) return;
+        Assert.Fail("The second confirmation never waited for the first one's order lock.");
+    }
+
+    // Says when the confirmation got to its commit and holds it there until `release` of its backend's pid is done.
+    private sealed class HoldCommit(TaskCompletionSource reached, Func<int, Task> release) : DbTransactionInterceptor
     {
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
             TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
         {
             reached.TrySetResult();
-            await release.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            await release(((NpgsqlConnection)transaction.Connection!).ProcessID);
             return result;
-        }
-    }
-
-    // Says when the confirmation sends its order lock (InvoiceOrderMutationLock's SELECT … FOR UPDATE).
-    private sealed class SignalOrderLock(TaskCompletionSource sent) : DbCommandInterceptor
-    {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
-            CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)) sent.TrySetResult();
-            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 }

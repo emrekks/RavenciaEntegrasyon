@@ -2,9 +2,6 @@
 
 # 3. Katalog ve Ürünler
 
-> (canlı, 12 Kas 2026) `catalog.products`, `catalog.product_variants`, etkin marka ve etkin yaprak kategori sayısı **0**:
-> panel kataloğu boş. Aşağıdaki kurallar koddan okundu, canlı veriyle sınanamadı.
-
 Sık geçen dosyalar: `ProductEditorPages.tsx` (ürün düzenleyici), `ProductsPage.tsx` (liste), `MappingPages.tsx`
 (Eşleştirmeler), `CatalogService.cs`, `CatalogImportService.ProductImport.cs` (içe aktarma işleri), `MarketplaceSalesService.cs`.
 
@@ -25,13 +22,12 @@ alır (`ModelMirror.cs` › `ModelMirror`; `EffectiveCatalog.cs` › `EffectiveC
 kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori özellikleri de model düzeyinde tutulur
 (`product_model_attributes`). Renk, varyant kodları, stok, fiyatlar, maliyet ve görseller kartta/satırda kalır.
 
-- **Okuma** (D5 B2a, 27 Kas 2026): ekranlar, raporlar, faturalar, Excel ve pazaryeri gönderimleri kartı ve varyantı
+- **Okuma**: ekranlar, raporlar, faturalar, Excel ve pazaryeri gönderimleri kartı ve varyantı
   `EffectiveCatalog` üzerinden okur. **Yedi alan yalnız modelden** gelir: açıklama, KDV oranı, KDV dahil mi, desi (bütün renk
   ve bedenler için tek değer; bedene özel desi yok), teslimat süresi, garanti, marka, kategori (`EffectiveCatalog.Products`,
   `EffectiveCatalog.Variants`). **Ad kartta kalır**: her renk kartı kendi adını taşır (pazaryerlerindeki adlar bunlardır);
-  hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Modelinde desi yoksa varyant kendi
-  desisini gösterir; modele bağlı olmayan kart (B1 ile canlıda yok) kendi sütunlarını okur. Fatura modelin KDV'siyle kesilir; modelin KDV'si
-  bilinmiyorsa fatura durur.
+  hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Desisi olmayan modelin
+  desisi "bilinmiyor" okunur. Fatura modelin KDV'siyle kesilir; modelin KDV'si bilinmiyorsa fatura durur.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer
   Ata ve Excel sonucu "Model İçindeki N Renge Uygulandı" diye kaç renge ulaştığını söyler. Aynı kayıtta bir modelin renklerine
@@ -55,16 +51,16 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   oluşur (`ProductModelLinks.cs` › `FirstBroughtIn`; `ProductModelValues.cs` › `ModelDesi`).
 - **Otomatik yollar** (deploy yenilemesi, Worker açılış geçişi, gece model taraması) bu sekiz alanın hiçbirini yazmaz ve
   pazaryeri bağlarını işaretlemez. Kart kopyaları yazılmadığı ve okunmadığı için kopya-model farkı aranmaz ve uyarı açılmaz
-  (eski `ReportGapsAsync` 29 Kas 2026'da kaldırıldı; daha önce açılmış `product-model-gap:` uyarısını gece taraması kapatır);
+  (açık kalmış bir `product-model-gap:` uyarısını gece taraması kapatır);
   renklerin kategori özellikleri farklıysa uyarı açılmaz, yalnız loglarda sayılır.
 - **Eşzamanlı kayıt**: model alanı veren kayıt, kart yazmadan önce ilgili model satırlarını kimlik sırasıyla kilitler; iki
   kardeş renk kaydı sırayla çalışır. Yine de kilitlenme (deadlock) olursa Toplu Değer Ata ve Excel modeli "İşlem sırasında başka
   bir kayıtla değişti" diye atlar, pazaryeri çekimi modeli yeniden dener (`ProductModelLinkCapture.cs` › `LockPendingModelsAsync`; `CatalogImportService.ProductImport.cs` › `retryModel`). Model satırını bekleyen kayıt en çok 30 sn bekler
   (55P03); editör (Yeni Ürün dahil) ve diğer API yolları bunu `SAVE_CONFLICT_RETRY` 409 "Tekrar deneyin" diye yanıtlar, 500 değil
   (`ProductEditorRules.SaveConflict`, `ApiExceptionHandler`).
-- **Model alanları yalnız modelde** (D5 C birinci sürüm, sahip kararı 29 Kas 2026 "Yeniden yaz, sil"): kartın açıklama,
-  kategori, KDV oranı/dahil, garanti ve teslimat sütunları EF'de eşlenmez (veritabanında durur, ikinci sürümde düşer); varyantın
-  desi sütunu da eşlenmez (2a): desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Ad ve marka kartta yazılmaya devam eder (ad rengin kendi adı, marka
+- **Model alanları yalnız modelde** (sahip kararı, 29 Kas 2026): kartın açıklama,
+  kategori, KDV oranı/dahil, garanti ve teslimat sütunları EF'de eşlenmez (veritabanında durur, okunmaz ve yazılmaz); varyantın
+  desi sütunu da eşlenmez: desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Ad ve marka kartta yazılmaya devam eder (ad rengin kendi adı, marka
   kartın modele bağı). Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur.
 - **Yazma kanalı**: yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu Değer Ata, yeni renk) değeri kart
   özelliğine yazmaz, `AppDbContext.GiveModelVat / GiveModelCategory / GiveModelWarranty / GiveModelDeliveryDays /
@@ -81,11 +77,7 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   Worker'ın günlük garanti kontrolü modele bakarak yalnız sayar (`ProductWarranty.CountEmptyAsync`). Geri alma:
   `RUNBOOK-GERI-ALMA.md` bölüm 12.
 
-**Model kaydı aşamaları (KATALOG-14)**: D1–D4, D5 A, D5 B1, B2a (okuyucular modelde), B2b (kopyalar yazılmaz) ve C'nin
-birinci sürümü (yazma kanalı modele, kart sütunları eşlenmez) tamam. Kalan: C'nin ikinci sürümü, sütunları düşüren migration
-(korumalı: veri kaybedecekse çalışmaz). Düşürmeden sonra geri dönüş veritabanı yedeği + önceki sürümdür (`RUNBOOK-GERI-ALMA.md`
-bölüm 12).
-**B1 (her kartın bir modeli var)**: kart kodlu ise markasının o koddaki modeline, kodsuzsa (taslak dahil) kendi modeline
+**Her kartın bir modeli vardır**: kart kodlu ise markasının o koddaki modeline, kodsuzsa (taslak dahil) kendi modeline
 (`#<kart kimliği>`) bağlıdır. Yeni kart kaydedilirken modeli aynı kayıtta, karttan önce yazılır; kodu silinen kart doğrudan
 kendi modeline geçer (`ProductModelLinkCapture.GiveNewCardsModels`, `GiveOwnModelsAsync`). Veritabanında
 `catalog.products.FamilyId` NOT NULL (`20261127111010_ProductFamilyRequired`); model bağı `ON DELETE RESTRICT`
@@ -95,12 +87,9 @@ kayıt noktasına dönüp yeniden dener ve modeli korur, üç denemede de redded
 (`PRODUCT_MODEL_GAINED_CARD`, 409) diye durur (`ProductModelLinks.DeleteModelsWithoutCardsAsync`). Ürün silme, Bağlantıyı Sil, Tam Sıfırlama ve Ürünler sıfırlaması önce
 kartları siler; Marka Listesi sıfırlaması kartları önce modelden ayırır (`PanelFactoryResetInventory.Detaches`). Migration
 modelsiz kart bulursa sayısını yazıp hiçbir şeyi değiştirmeden durur (`RUNBOOK-GERI-ALMA.md`).
-**B2 sırası**: B2a (okuyucular modele, yukarıda) önce tek başına canlıya çıkar; B2b (yazmayı bırakmak) ancak B2a canlıda
-oturduktan sonra gelir, çünkü B2b geri alınırsa dönülen sürüm kopyalardan okumamalıdır (ikisi de canlıda). B2b'ye kadar kart
-sütunu modele giden yazma kanalıydı (EF değişiklik izi); C'nin birinci sürümünden beri yazıcılar değeri doğrudan modele verir
-(yukarıda "Yazma kanalı"). **Marka** kopya değildir: kartın `BrandId` alanı modele bağlanma anahtarıdır (uzlaştırma, `ProductFamilyScope`),
-yazılmaya devam eder. **Açıklama ve desi** B2a ile modelden okunur (yukarıda). **Ad** kartındır (sahip kararı, 27 Kas
-2026): her renk kartının adı kendi sütunudur, okuyucular ve SQL arama/sıralama onu okur; B2 adı türetmez, yeniden yazmaz.
+**Marka** kopya değildir: kartın `BrandId` alanı modele bağlanma anahtarıdır (uzlaştırma, `ProductFamilyScope`) ve kartta
+yazılır. **Ad** kartındır (sahip kararı, 27 Kas 2026): her renk kartının adı kendi sütunudur; okuyucular ve SQL
+arama/sıralama onu okur.
 
 **Yeni renk eklenirse** aynı kayıtta o renge yeni renk kartı açılır; açılan kartın alanları kopyalanır, başlıktaki renk
 kelimesi yeni renkle değişir (yoksa sona eklenir), Trendyol Web Color kopyalanmaz (`ProductFamilyNewColorCard.cs` › `ProductFamilyNewColorCard`).
@@ -124,7 +113,7 @@ _Son doğrulama: 9 Aralık 2026._
 | 4 | Model Kodu | |
 | 5 | Stok Kodu | **Barkodları Otomatik Oluştur** açıkken ya da kartta birden çok varyant varken sorulmaz (`required-fields.ts` › `missingRequiredEditorFields`) |
 | 6 | Barkod | aynı istisna |
-| 7 | Desi | 0'dan büyük, en çok 9.999, en çok iki ondalık; her yolda aynı sınır (`ProductDesi.cs`; Toplu Değer Ata ve Excel eskiden 9.999 / 10.000 diye ayrışırdı) |
+| 7 | Desi | 0'dan büyük, en çok 9.999, en çok iki ondalık; her yolda aynı sınır (`ProductDesi.cs`) |
 | 8 | Garanti Süresi | 0 = garanti yok; boş = eksik |
 | 9 | Teslimat Süresi | 1–30 gün |
 | 10 | Liste Fiyatı | 0'dan büyük olmalı |
@@ -216,6 +205,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Excel"), **Platformdan Ürün Çek** ("Ürün Çek"),
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
+Kartların ve sekmelerin ipucu neyin sayıldığını söyler: Toplam (Tüm Ürünler), Aktif (Satışa Açık), Stoksuz ve Düşük Stok
+renk kartı; Taslak ve Satışa Kapalı model sayar.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
 iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kodu alana yazıp arar (`ProductSearchField.tsx` › `ProductSearchField`).
@@ -236,14 +227,14 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   işlem kapalı görünür ve sınırı söyler: Stok ve Fiyatı Gönder en çok 50 model ve 500 kayıt, Satış Durumunu Güncelle 250 model ve
   1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.
 - **Liste başlığındaki Toplu İşlemler** (sahip, 19 Ara 2026; `ProductSelectionBar.tsx` › `ProductFilterBulk`, `FilterBulkPanel.tsx` ›
-  `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N ürün"
-  (model). Düğme hep açıktır. Panelin üst satırı sayfanın filtresidir (`FilterBulkFilters.tsx`): Durum, Stok Durumu, Etiket
+  `FilterBulkPanel`): "Ürün Kataloğu" satırında Sayfa Başına'nın solunda **Toplu İşlemler (N)**; N, başlıktaki "Toplam N model"
+  yazısındaki sayıdır. Düğme hep açıktır. Panelin üst satırı sayfanın filtresidir (`FilterBulkFilters.tsx`): Durum, Stok Durumu, Etiket
   (Etiketsiz dahil; ayar simgesi yok), Platform ve kısa Ürün Ara. Tek filtre vardır: panelde seçilen filtre listeyi de süzer,
   sayfada seçilen panelde dolu gelir. Filtre yokken (sayılanlar arama, durum, platform, stok durumu, etiket; sıralama sayılmaz)
   işlemler kapalıdır ve alt satır "Önce Filtre Seçin" der. Filtre seçilince filtredeki bütün ürünler 200'lük sayfalarla okunur ve
   kimlikleri o an sabitlenir: onayda yazan sayı işlemin uygulandığı sayıdır, arada eklenen ürün dahil olmaz. Filtre değişince
   okuma baştan yapılır, yeni okuma bitene kadar işlemler kapalı kalır ("Filtredeki ürünler okunuyor"); filtre boşsa "Filtrede ürün
-  yok". Panel ilk basışta yüklenir; metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N ürün için 12 işlem". Seçime
+  yok". Panel ilk basışta yüklenir; metinler "Seçili" yerine "Filtredeki" der, alt satır "Filtredeki N model için 12 işlem". Seçime
   dokunmaz. Telefonda düğme simge ve sayıdır, "Sayfa Başına" yazısı gizlenir; filtre alanları alt sayfada alt alta, gruplar altında
   açılır. Filtrede açık işlemler: Fiyat Düzenle ve Stok Düzenle (kısa pencere, `FilterPriceStockWindow.tsx`: bir kural bütün
   varyantlara; fiyatta Değeri Yaz, Yüzde ve Tutar Artır / Azalt, Panel Fiyatı ya da bir mağaza; stokta Değeri Yaz, Artır, Azalt;
@@ -252,10 +243,10 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   satış fiyatının altındaysa ona yükseltir (1.500 / 999'a 1.200: 1.500 / 1.200; 999 / 999'a 1.200: 1.200 / 1.200), onay kaç liste
   fiyatının yükseleceğini söyler; yazılan liste fiyatı yazıldığı gibi geçer; aynı seçenek Toplu Düzenleme'nin fiyat satırının altında
   da vardır, orada taslak hücreler yeni liste fiyatını gösterir; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
-  kalan varyant nedeniyle atlanır; onay "Filtredeki 223 ürünün 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
+  kalan varyant nedeniyle atlanır; onay "Filtredeki 223 modelin 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
   büyük değişim ayrıca söylenir; yazılamayan varyantlar bildirimde nedenleriyle), Değer Ata (Uygula bir kez daha sorar:
   "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
-  Satışa Aç ve Satışa Kapat ("Filtredeki N ürün satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
+  Satışa Aç ve Satışa Kapat ("Filtredeki N model satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
 
@@ -316,7 +307,7 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   düşer. N11 Pazarama gibidir: kapalıyken durur, açınca hemen ardından gönderilir. Shopify'da taslak
   ürünün fiyat ve stoğu gönderilmeye devam eder (PttAVM gibi).
 - **Panelden kapatılan kapalı kalır**: Yayınla, Güncelle, fiyat-stok gönderimi ve gece okumaları onu açmaz
-  (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe eski davranış sürer: Yayınla (yeni varyant dahil)
+  (`SaleStatusScope.cs` › `KeptSaleStateAsync`). PttAVM'nin kendisinin kapattığı üründe Yayınla (yeni varyant dahil)
   ürünü açar, Güncelle satış durumuna dokunmaz. Shopify'da panelden taslağa alınan ürün Yayınla ve Güncelle ile "status" alanı olmadan
   gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
   taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
@@ -420,7 +411,7 @@ alt düğme **Bu Değerin Görsellerini Kaldır**.
 **Yeni varyantın ön seçimi** (sahip, 12 Kas 2026; `family-gallery-save.ts` › `inheritAssignments`): sonradan eklenen satır, kendi
 **renginin** mevcut satırlarının **hepsinde** ortak olan görsellerle ve **bedeninin** başka renklerdeki satırlarının hepsinde
 ortak olanlarla (en az iki renk varsa) seçili gelir. Bu bir kez, satır eklenirken olur; ad ya da görünüme göre eşleme
-yapılmaz. Yeni renge hiç görsel atanmadıysa kaydette uyarı: "Yeni renge görsel atanmadı: …".
+yapılmaz. Yeni renge hiç görsel atanmadıysa kaydette uyarı: "Görsel atanmayan renk: …".
 
 **Beden tablosu her zaman sondadır** (`size-chart-order.ts` › `pinSizeChartLast`; `SizeChartPlacement.cs` › `SizeChartPlacement`; `SizeChartPlacement.cs` › `TakeKeepingChart`; `SizeChartPlacement.cs` › `FamilyAssetIdAsync`):
 
@@ -454,7 +445,6 @@ Akış:
 Hata kodları: `SIZE_CHART_NO_SIZES` (Beden seçeneği yok), `SIZE_CHART_INVALID` (ölçü kuralı), `AI_SKILL_MISSING` (beceri
 yüklenmemiş), `AI_IMAGE_INVALID` (çizim SVG değil), `SIZE_CHART_WRONG_SIZE` (1200×1800 değil), `SIZE_CHART_NOT_ON_PRODUCT`
 (`SizeChartService.cs` › `GenerateAsync`). **Beden Tablosu Seç** ile elle yüklenmiş bir görsel de beden tablosu olarak işaretlenebilir.
-Canlıda katalog boş olduğu için üretim canlıda doğrulanmadı (12 Kas'ta 3 başarısız çağrı, 7.3).
 
 ## 3.8 Toplu Değer Ata
 
@@ -596,8 +586,8 @@ kaydedin (3.11); 3. **Kayıtlı Marka Eşleştirmeleri**. Marka seçici yalnız 
 yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli. Kayıt tek kaynak taşır: liste değeri, serbest metin
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
-durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır; artık ekrandan
-ayarlanır.
+durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
+ekrandan ayarlanır.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;
@@ -644,7 +634,7 @@ yok · Çakışma.
 - Yalnız Fiyat ve/veya Stok işaretli, içerik kutusu kapalıysa **yalnız fiyat/stok** yazılır; kategori, özellik, görsel,
   içerik, desi, marka, bağ yazılmaz (`CatalogImportService.ProductImportUpsert.cs` › `ApplyFocusedPriceStock`).
 - Fiyat ve stok gerçekte yalnız **Trendyol ve Shopify** için uygulanır; sunucu HB, N11, Pazarama, PttAVM'de bu seçenekleri
-  siler (`SalesJobService.Jobs.cs` › `EnqueueProductSyncAsync`). Pencere bunu artık baştan söyler: yalnız bu platformlar seçiliyse ilgili
+  siler (`SalesJobService.Jobs.cs` › `EnqueueProductSyncAsync`). Pencere bunu baştan söyler: yalnız bu platformlar seçiliyse ilgili
   kutuları hiç göstermez, karışık seçimde "Yalnız Trendyol ve Shopify'da uygulanır." notunu yazar; gözlem kipindeki platform
   için "panelde var olan ürünün bilgisi, fiyatı ve stoğu yazılmaz" notu çıkar (`product-import-options.ts` › `productImportOptionVisibility`).
 - Trendyol'da Mevcut Ürünleri Güncelle modunda hiçbir kutu işaretli değilse **Çekimi Başlat** pasif olur.
@@ -663,8 +653,7 @@ eşler; Shopify dışındaki her pazaryerinde):
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
-- **Marka** (sahip kararı 12 Kas 2026; 28 Ekim'deki "yalnız kullanıcı eşlemesini oku" kuralının yerine; canlı 12 Kas
-  19:10Z): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
+- **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
   1. bu bağlantıda ilanın marka numarasına bir eşleme varsa o panel markası (doğrulanmamışsa doğrulanır);
   2. yoksa **aynı adlı panel markası** alınır ve eşlenir;
@@ -715,7 +704,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 - **Fiyat koruması** (gece kontrolünün sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
   %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: anlık gönderim ilk fiyatı gönderir, K1)
   önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
-  `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya önceki gibi yazılır ve gönderilir.
+  `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya yazılır ve gönderilir.
   Koruma tek istek başına ve yalnız fiyatlara bakar: dosyayı parçalara bölmek onu aşar, stok değişikliği hiç ölçülmez;
   bu yüzden pazaryerine ulaşan bu alanlar ayrıca yalnız sahip ve yöneticilere açıktır. Panel fiyatı değişince Özel Fiyat
   seçili olmayan mağaza fiyatları da güncellenip gönderilir; fiyat kaydı olmayan bağlı varyant panel fiyatıyla gider.
@@ -762,7 +751,7 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify
   yalnız ad, açıklama, görsel, varyant ve kategori ister. Zorunlu eksiği olan kart seçilemez (**Zorunlu Eksik**); "Kategori
   Eşle", "Marka Eşle" ve "Şimdi eşle" (**Eksik Değer Eşlemeleri**) buradan açılır.
-- **Reddedilecek mağaza seçilemez** (sahip, 22 Ara 2026: Pazarama hazır göründü, Yayınla'dan sonra marka hatası verdi). Üç yayın
+- **Reddedilecek mağaza seçilemez** (sahip, 22 Ara 2026). Üç yayın
   yeri de mağaza seçilmeden önce sunucuya sorar (`POST /products/publication-readiness`): sunucu, Yayınla'nın kendi hazırlığını
   (mağaza koşulları ve pazaryerinin ürün derleyicisi) hiçbir şey göndermeden ve yazmadan çalıştırır, bulduğu **bütün** nedenleri
   döner (`CatalogPublicationService.cs` › `CheckAsync`, `PublicationDryRun.cs`, `PublicationReadinessService.cs`). Kural tek yerdedir:
@@ -810,7 +799,7 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
   (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`;
   `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
-  Sarı uyarı yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Hepsiburada'da kural değişmedi. Üründe değeri
+  Sarı uyarı yalnız Trendyol'da hiç olmayan kartın ilk yayınındadır. Üründe değeri
   olmayan isteğe bağlı alan gönderilmez, uyarı da yazılmaz; zorunlu alan boşsa yine eksiktir. Sarı uyarı bunun dışında eşlenmemiş
   aynı adlı alan için de yazılır (değer o alana gitmez). Kontrol ile yayın aynı kuralı kullanır; iki taraf aynı vakaları çalıştırır
   (`publication-attribute-readiness.ts` › `checkFieldValues`; `PublicationValueRefusal.cs`; vakalar
@@ -842,29 +831,27 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Kartın kendisi başka bir durumda olsa da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
   aktarılmış kart, panelden güncellendiyse gönderim başına bir kez kontrol edilir; hiç gönderimi yoksa durumunu katalog okumaları yazar:
-  Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`). Neden: MZ048'in 19 Aralık'taki ikinci, aynı içerikli güncellemesi
-  kontrolsüz kaldı ve kart üç gün "Onay Bekliyor" yazdı.
+  Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`).
 - **Trendyol'da artık olmayan onaylı ürün** (22 Ara 2026; `ApprovedListingAnswers.cs` › `ApprovedListingAnswers`): onay kontrolü daha önce onaylanmış bir
   varyantı Trendyol'un onaylı, onaysız ve arşiv listelerinin hiçbirinde bulamazsa 15 dakika sonra bir kez daha sorar; ikinci kez de yoksa bağı
   **Bulunamadı** olur, kart listede "Trendyol: Pazaryerinde Bulunamadı" (kırmızı) yazar ve bildirim kalır. Fiyat ve stok ilk "bulunamadı"
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
-  hiç onaylanmamış ürün eski kuralla 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
+  hiç onaylanmamış ürün 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
 - **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
   onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
   ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da
   ilandır); tarama ve ardından tekil sorgu bulamadıysa bağ **Bulunamadı**, bedenin durumu bilinmiyor olur. Yalnız ilk taramada görülmeyen beden
   olduğu gibi bekler. Reddedilen ve Hepsiburada'nın "incelemede" dediği beden bu yolla değişmez. Bakım geçişi (beş dakikada bir) yalnız
-  panelin kendi kaydını okur; Hepsiburada'ya istek atmaz, hiçbir şey göndermez. Neden: aynı içerikle dört kez güncellenen RYP003T'nin 15 bedeni
-  1 Aralık'taki ilk kontrolün anahtarı yüzünden sonraki kontrollerini alamadı ve her gece listede görüldüğü hâlde 22 Aralık'a kadar bekledi.
+  panelin kendi kaydını okur; Hepsiburada'ya istek atmaz, hiçbir şey göndermez.
 - **Hepsiburada'da onayı okunamamış kendi ürünümüz** (sahip, 21 Ara 2026; `OwnCreatedListingLinks.cs` › `OwnCreatedListingLinks`): panelin
   oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa (kontrolü yanıtsız bitip incelemeye düşen beden dahil),
   gece ürün doğrulama taraması mağazanın listesinde tam o stok kodunu tek bir HB SKU ile görünce bağı onay okuması gibi yazar
   (HB SKU ile), bedeni Yayında yapar ve kartın her bedeni bağlandıysa takılı onay kontrolünü kapatır
   (`PRODUCT_APPROVAL_SETTLED_BY_READ`). Yalnız kesin durumda: bağlantıda o stok koduyla tek liste satırı, bağı olmayan beden, başka
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
-  Neden: 1 Aralık'ta oluşturulan RYP003T 2XL bedenleri (6 beden) Hepsiburada'da vardı ama bağsızdı ve 5 onay kontrolü incelemede kaldı.
-- Toplu: Ürünler › **Platformlara Yayınla**; tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+- Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
+  **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
 
 **Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
 pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
@@ -917,13 +904,12 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   denetlenir (`POST /products/update-readiness`, `ProductUpdatePreviewService.cs` › `ReadinessAsync`; zorunlu alan kuralı sunucunun,
   `ProductRequiredFields.cs` › `ProductRequiredFields`), işler 50'şer işlik isteklerle kuyruğa alınır (`POST /products/bulk-update-jobs`,
   `ProductBulkUpdateEndpoints.cs` › `ProductBulkUpdateEndpoints`). Her iş tek istekteki gibi çalışır: aynı yazma anahtarları, aynı
-  içerik denetimleri ve Trendyol özellik kuralı, aynı tekrar engeli; birinin reddi ötekileri durdurmaz. Bin kart ve altı mağaza
-  eskiden on binlerce istek ve dakikada 1.800 istek sınırının üstüydü. **Görsel şartı** (sahip, 19 Ara 2026; düzenleyicinin kuralı):
+  içerik denetimleri ve Trendyol özellik kuralı, aynı tekrar engeli; birinin reddi ötekileri durdurmaz. **Görsel şartı** (sahip, 19 Ara 2026; düzenleyicinin kuralı):
   seçim görselleri bir mağazaya götürüyorsa (Görseller, Hepsiburada paketi, onay bekleyen Trendyol kartına herhangi bir ürün
   bilgisi), rengine ait görseli olmayan varyantı bulunan kart o mağazaya gönderilmez, ne ürün bilgisi ne fiyat-stok işi; diğer
   mağazalara gider. Penceredeki listede "Görseli eşlenmemiş: N varyant" diye en üstte durur. Denetim için her model bir kez okunur
   (`use-bulk-update-checks.ts` › `useBulkUpdateChecks`; kural `variant-pictures.ts` › `savedVariantsWithoutPicture`). Filtre
-  kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 ürünün seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
+  kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 modelin seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
   ürünler model koduyla ve tutulanlar ayrı satırda; `bulk-platform-update.ts` › `bulkUpdateConfirmation`); sonuç bildirimi görsel
   yüzünden gönderilmeyenleri de yazar.
 - **Otomatik fiyat/stok kapalıyken de** bu düğmeler fiyat ve stoğu gönderir; yalnız Dış Yazma Ana Anahtarı'na bakarlar
@@ -953,9 +939,9 @@ Yer: İşlem Takibi › Loglar › **Ürün Hareketleri** (diğer sekme **Pazary
   Açılış Stoğu, Pazaryeri Stoğu, İade Stoğa Eklendi, İade Stoğa Eklenmedi, Mağaza Fiyatı, Panel Fiyatı, Satış Durumu.
   "İlk Fiyatları Göster" varsayılan kapalı (`product-activity.ts` › `emptyActivityFilters`).
 - Kaynak: Sipariş, İade, Elle, Ürün Düzenleme, Toplu Düzenleme, Fiyat Düzenleme, Excel, Pazaryerinden Çekim, Toplu Yayın,
-  İçe Aktarım, Hızlı Güncelle, Platformlarda Güncelle (iki son kaynak mağaza fiyatını artık "Fiyat Düzenleme" değil kendi
-  adıyla yazar; 12 Kas'tan önceki satırlar ikisini ayıramaz ve Platformlarda Güncelle sayılır).
-- Arama (stok kodu, barkod, model kodu, ürün adı) artık 1000 varyantta kesilmez; eşleşen bütün varyantlar taranır
+  İçe Aktarım, Hızlı Güncelle, Platformlarda Güncelle (iki son kaynak mağaza fiyatını kendi
+  adıyla yazar; 12 Kas 2026'dan önceki satırlar ikisini ayıramaz ve Platformlarda Güncelle sayılır).
+- Arama (stok kodu, barkod, model kodu, ürün adı) eşleşen bütün varyantları tarar
   (`ProductActivityService.cs` › `search_variants`).
 - Veri ayrı bir tablodan değil; stok defteri, iade stok kararları, kanal fiyat geçmişi ve durum/panel fiyatı değişiklikleri
   (4 Kas 2026'dan itibaren) birleştirilir (`ProductActivityService.cs` › `ProductActivityService`).

@@ -85,7 +85,7 @@ public sealed class MarketplaceSalesInvoiceLabelTests
     }
 
     [Fact]
-    public void N11OrderWithAnEmptyInvoiceLinkCannotBeVerified() =>
+    public void N11OrderWithAnEmptyInvoiceLinkStillWaitsForAnInvoice() =>
         Assert.Equal("FATURA_BEKLIYOR", InvoiceLabelPolicy.InvoiceLabelForPlatform(null, MarketplaceInvoiceStatus.Unknown, """{"invoiceLink":"","invoiceDate":""}""", ["Delivered"], "N11"));
 
     [Fact]

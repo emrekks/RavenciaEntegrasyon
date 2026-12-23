@@ -28,7 +28,7 @@ describe('publish gaps, one per field', () => {
   it('makes one gap of a field the panel and the store both miss, with both findings', () => {
     const issues = onHepsiburada(publicationProductChecks({ ...draft, brandId: 'b1', attributeSelections: { kal: ['kal-0'] } }, state), [noValue('Materyal', 'mat', 'Materyal')])
     expect(namesOf(issues)).toEqual(['Materyal'])
-    expect(issues[0].detail).toBe('Materyal zorunludur., Zorunlu Hepsiburada özelliği (Materyal) için değer yok.')
+    expect(issues[0].detail).toBe('Materyal zorunludur. Zorunlu Hepsiburada özelliği (Materyal) için değer yok.')
     expect(issues[0].field).toBe('attribute:mat')
     expect(gapNeedText(issues[0], 'Hepsiburada')).toBe('Panelde zorunlu; Hepsiburada da istiyor.')
   })
@@ -37,6 +37,11 @@ describe('publish gaps, one per field', () => {
     const issues = onHepsiburada(publicationProductChecks({ ...draft, brandId: 'b1', attributeSelections: { kal: ['kal-0'] } }, state), [noValue('Kumaş Tipi', 'mat', 'Materyal')])
     expect(namesOf(issues)).toEqual(['Materyal'])
     expect(gapNeedText(issues[0], 'Hepsiburada')).toBe('Panelde zorunlu; Hepsiburada (Kumaş Tipi) da istiyor.')
+  })
+
+  it('joins findings that are no sentences by a comma, each once', () => {
+    const [issue] = publishGapIssues([], [{ attribute: 'Marka', detail: 'eşleme yok' }, { attribute: 'Marka', detail: 'onay bekliyor' }, { attribute: 'Marka', detail: 'eşleme yok' }], [], [])
+    expect(issue.detail).toBe('eşleme yok, onay bekliyor')
   })
 
   it('takes a field only the store asks for as the product field it is', () => {
