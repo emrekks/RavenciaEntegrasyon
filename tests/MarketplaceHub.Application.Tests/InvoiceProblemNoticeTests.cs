@@ -17,8 +17,8 @@ public sealed class InvoiceProblemNoticeTests
     public static TheoryData<string> UncertainResultCodes => [.. InvoiceProblemNoticePolicy.UncertainResultCodes];
 
     [Fact]
-    public void TheUncertainResultCodesAreTheReceiverStopAndTheTwoStopsOfAReplacedDraft() =>
-        Assert.Equal(new[] { "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN", "INVOICE_REPLACED_DRAFT_AT_PROVIDER", "INVOICE_REPLACED_DRAFT_UNREAD" }, InvoiceProblemNoticePolicy.UncertainResultCodes.Order(StringComparer.Ordinal));
+    public void TheUncertainResultCodesAreTheCreditRefusalAndTheStopsAfterAnUncertainSend() =>
+        Assert.Equal(new[] { "EFATURAM_INSUFFICIENT_CREDIT", "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN", "INVOICE_REPLACED_DRAFT_AT_PROVIDER", "INVOICE_REPLACED_DRAFT_UNREAD", "INVOICE_SEARCH_REQUIRED_BEFORE_SEND" }, InvoiceProblemNoticePolicy.UncertainResultCodes.Order(StringComparer.Ordinal));
 
     // A stop after which an earlier send may have issued the invoice: neither the bell nor the row says that
     // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
@@ -26,17 +26,21 @@ public sealed class InvoiceProblemNoticeTests
     [MemberData(nameof(UncertainResultCodes))]
     public void AStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued(string code)
     {
-        const InvoiceStatus status = InvoiceStatus.ManualReview;
+        var credit = code == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
+        var status = credit ? InvoiceStatus.Rejected : InvoiceStatus.ManualReview;
         Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(status, code, null, 0, null));
-        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false));
-        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false, InvoiceProblemNotices.MayStillExist(code, null, attemptMayHaveIssued: false)));
+        if (!credit) Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));
         foreach (var text in new[] { InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.ResultUnknown, "Trendyol", null, status, code, null), InvoiceReviewReasonTexts.Help("result-unknown", status, code, null, false)! })
         {
             Assert.DoesNotContain("hiçbir fatura kesilmedi", text, StringComparison.Ordinal);
             Assert.Contains("bilinmiyor", text, StringComparison.Ordinal);
         }
         // The draft that was never sent keeps its own state.
-        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(status, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null));
+        // The same stop after an attempt that may have issued the invoice does not; an invoice with its reference is not touched by it.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null, attemptMayHaveIssued: true));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(InvoiceStatus.Rejected, "REMOTE_STATUS_405", "r", 0, null, attemptMayHaveIssued: true));
     }
 
     // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): every İncelenecekler reason, in each of its forms, explains why the
@@ -65,7 +69,9 @@ public sealed class InvoiceProblemNoticeTests
             (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false),
             (InvoiceReviewPolicy.ReplacedInvoiceFound, InvoiceStatus.Completed, null, "r", false),
             ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.FoundCode, null, false),
-            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.UnreadCode, null, false)
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.UnreadCode, null, false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.SearchRequiredCode, null, false),
+            ("result-unknown", InvoiceStatus.Rejected, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, null, false)
         };
         var titles = Enum.GetValues<InvoiceProblemNoticePolicy.State>().Select(InvoiceProblemNoticePolicy.Title).ToHashSet(StringComparer.Ordinal);
         foreach (var (reason, status, code, reference, resend) in forms)

@@ -33,7 +33,7 @@ public sealed class InvoiceProblemNoticeFailureLogTests
         Assert.Equal(1, unlogged);
     }
 
-    // The notice of a refusal "no invoice needed" (the order read fails) and its write (the database refuses): the call
+    // The notice of a refusal "no invoice needed" (the reads of its earlier sends and of its order fail) and its write (the database refuses): the call
     // returns as before, and each failing step leaves one warning; the same steps failing again within the minute do not.
     [Fact]
     public async Task ANoticeStepThatFailsIsLoggedAndTheCallStillReturns()
@@ -46,12 +46,12 @@ public sealed class InvoiceProblemNoticeFailureLogTests
 
         await InvoiceProblemNotices.RecordAsync(db, [change]);
 
-        Assert.Equal([InvoiceProblemNotices.NoInvoiceDueStep, InvoiceProblemNotices.WriteStep],
+        Assert.Equal([InvoiceProblemNotices.EarlierSendsStep, InvoiceProblemNotices.NoInvoiceDueStep, InvoiceProblemNotices.WriteStep],
             logs.Warnings.Select(x => StepOf(x.Message)).ToArray());
         Assert.All(logs.Warnings, x => Assert.IsType<InvalidOperationException>(x.Exception));
 
         await InvoiceProblemNotices.RecordAsync(db, [change]);
-        Assert.Equal(2, logs.Warnings.Count);
+        Assert.Equal(3, logs.Warnings.Count);
     }
 
     // Before: SaveChanges(bool) was its own copy of the save (EF's synchronous save, its synchronous interceptors). Now it

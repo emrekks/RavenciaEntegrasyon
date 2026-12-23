@@ -216,7 +216,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     // invoice has none (the bell never announces one either). Null: no problem.
     internal static InvoiceProblemNoticePolicy.State? WorkspaceProblem(WorkspaceCandidate candidate) =>
         candidate.Invoice is { } invoice
-            ? InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt)
+            ? InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.AttemptMayHaveIssued)
             : null;
 
     // Ties always fall back to the shipment date and package id so pages stay stable between requests.
@@ -469,7 +469,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 false,
                 invoice.DeliveryRetryAttempts,
                 invoice.DeliveryRetryNextAt,
-                invoice.InvoiceType))
+                invoice.InvoiceType,
+                db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == tenantId && attempt.InvoiceId == invoice.Id)))
             .ToListAsync(cancellationToken);
         return invoices;
     }
@@ -523,7 +524,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             ? manual == "FATURA_KONTROLDE"
             : package.MarketplaceInvoiceStatus is MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received;
         var nothingIssued = InvoiceNoInvoiceDuePolicy.NothingIssued(invoice?.Status, invoice?.ExternalReference, invoice?.InvoiceNumber,
-            invoice is not null && InvoiceProblemNotices.ProvenNotIssued(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference), marketplaceHolds);
+            invoice is not null && InvoiceProblemNotices.ProvenNotIssued(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference), marketplaceHolds,
+            mayStillExist: invoice is not null && InvoiceProblemNotices.MayStillExist(invoice.LastErrorCode, invoice.ExternalReference, invoice.AttemptMayHaveIssued));
         var hasInvoice = InvoiceNoInvoiceDuePolicy.HasInvoice(invoice?.ExternalReference, invoice?.InvoiceNumber, marketplaceHolds);
         return new(orderKind == NoInvoiceDueKind.Cancelled, scope, hasInvoice, nothingIssued, movedOrderIds.Contains(order.Id));
     }

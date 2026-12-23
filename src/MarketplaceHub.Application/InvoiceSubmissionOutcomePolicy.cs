@@ -184,6 +184,8 @@ public static class InvoiceReplacedDraftPolicy
 {
     public const string FoundCode = "INVOICE_REPLACED_DRAFT_AT_PROVIDER";
     public const string UnreadCode = "INVOICE_REPLACED_DRAFT_UNREAD";
+    // Where the provider keeps its own ids, "not found" proves nothing: nothing is sent until the owner says he searched by the order number.
+    public const string SearchRequiredCode = "INVOICE_SEARCH_REQUIRED_BEFORE_SEND";
     public const string WatchUnreadableCode = "INVOICE_REPLACED_DRAFT_WATCH_UNREADABLE";
 }
 

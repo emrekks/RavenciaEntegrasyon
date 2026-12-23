@@ -18,7 +18,7 @@ internal sealed record WorkspaceConnectionProjection(Guid Id, string PlatformCod
 internal sealed record WorkspaceInvoiceProjection(
     Guid Id, Guid OrderId, Guid? PackageId, InvoiceStatus Status, string? InvoiceNumber, string? LastErrorCode, string? ExternalReference,
     DateTimeOffset CreatedAt, string? CurrentDeliveryStateStatus, bool HasConfirmedHistoricalAttempt, int DeliveryRetryAttempts = 0,
-    DateTimeOffset? DeliveryRetryNextAt = null, string? InvoiceType = null)
+    DateTimeOffset? DeliveryRetryNextAt = null, string? InvoiceType = null, bool AttemptMayHaveIssued = false)
 {
     public bool HasConfirmedMarketplaceDelivery => MarketplaceInvoiceDeliveryEvidencePolicy.HasConfirmedDelivery(CurrentDeliveryStateStatus, HasConfirmedHistoricalAttempt);
 }

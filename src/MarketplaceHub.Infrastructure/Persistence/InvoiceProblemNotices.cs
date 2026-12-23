@@ -62,10 +62,18 @@ internal static class InvoiceProblemNotices
         && (InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
             || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference));
 
+    // An earlier send of the invoice may have issued it, though the record has no provider reference: its last code says so, or one of its
+    // attempts does (InvoiceBillingRules.MayHaveIssued), whatever stopped the invoice since. The owner's own "Sağlayıcıda Fatura Yok" ends it.
+    internal static bool MayStillExist(string? lastErrorCode, string? externalReference, bool attemptMayHaveIssued) =>
+        string.IsNullOrWhiteSpace(externalReference) && lastErrorCode != InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode
+        && (attemptMayHaveIssued || InvoiceProblemNoticePolicy.UncertainResultCodes.Contains(lastErrorCode ?? string.Empty));
+
     // The panel's one problem state of an invoice (InvoiceProblemNoticePolicy.Classify) from its stored fields: the notices,
-    // the Faturalar row's InvoiceProblem, the Sorunlu Faturalar card and the PROBLEM tab all read it.
-    internal static State? StateOf(InvoiceStatus status, string? lastErrorCode, string? externalReference, int attempts, DateTimeOffset? nextAt) =>
-        InvoiceProblemNoticePolicy.Classify(status, lastErrorCode, externalReference, attempts, nextAt, ProvenNotIssued(status, lastErrorCode, externalReference));
+    // the Faturalar row's InvoiceProblem, the Sorunlu Faturalar card and the PROBLEM tab all read it. A refusal never reads as "none was
+    // issued" while an earlier send may have issued the invoice (MayStillExist).
+    internal static State? StateOf(InvoiceStatus status, string? lastErrorCode, string? externalReference, int attempts, DateTimeOffset? nextAt, bool attemptMayHaveIssued = false) =>
+        InvoiceProblemNoticePolicy.Classify(status, lastErrorCode, externalReference, attempts, nextAt, ProvenNotIssued(status, lastErrorCode, externalReference)) is var state
+            && state == State.CreationRefused && MayStillExist(lastErrorCode, externalReference, attemptMayHaveIssued) ? State.ResultUnknown : state;
 
     // Null when the save changes no sale invoice in a way a notice cares about.
     internal static List<Change>? Capture(ChangeTracker tracker)
@@ -216,7 +224,7 @@ internal static class InvoiceProblemNotices
         foreach (var given in changes)
         {
             if (given.RecheckOrderId is not null) continue;
-            var change = given;
+            var change = await WithEarlierSendsAsync(db, given);
             // Owner's rule of 1 Dec 2026: an invoice stopped because its order needs no invoice rings no bell while the order's
             // current data still says so (InvoiceNoInvoiceDuePolicy); the code alone never silences it.
             if (change.Raise == State.CreationRefused && InvoiceNoInvoiceDuePolicy.IsNoInvoiceDueCode(change.LastErrorCode)
@@ -228,6 +236,26 @@ internal static class InvoiceProblemNotices
         }
         foreach (var tenant in changes.Where(change => change.RecheckOrderId is not null).GroupBy(change => change.TenantId))
             await GuardedAsync(db, () => RecheckNoInvoiceDueAsync(db, tenant.Key, tenant.Select(change => change.RecheckOrderId!.Value).Distinct().ToArray()));
+    }
+
+    // The save's state is read from the record alone; its attempts may say that an earlier send can have issued the invoice (StateOf): then
+    // the refusal is announced as an unknown result, and an open notice of that result is not closed as "fatura kesilmedi".
+    private static async Task<Change> WithEarlierSendsAsync(AppDbContext db, Change change)
+    {
+        var refused = change.Raise == State.CreationRefused || change.Status == InvoiceStatus.Rejected && change.Close.Any(close => close.Item1 == State.ResultUnknown);
+        if (!refused || !string.IsNullOrWhiteSpace(change.ExternalReference)) return change;
+        try
+        {
+            var uncertain = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(attempt => attempt.TenantId == change.TenantId && attempt.InvoiceId == change.InvoiceId)
+                .AnyAsync(InvoiceBillingRules.MayHaveIssued, CancellationToken.None);
+            if (!MayStillExist(change.LastErrorCode, change.ExternalReference, uncertain)) return change;
+            return change with { Raise = change.Raise is null ? null : State.ResultUnknown, Close = [.. change.Close.Where(close => close.Item1 != State.ResultUnknown)] };
+        }
+        catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception) || exception is OperationCanceledException)
+        {
+            LogFailure(db, EarlierSendsStep, exception);
+            return change;
+        }
     }
 
     private static async Task<bool> NeedsNoInvoiceAsync(AppDbContext db, Guid tenantId, Guid orderId)
@@ -265,11 +293,22 @@ internal static class InvoiceProblemNotices
         var stopped = (await db.Invoices.AsNoTracking()
                 .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null)
                 .OrderByDescending(invoice => invoice.CreatedAt)
-                .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.UpdatedAt })
+                .Select(invoice => new
+                {
+                    invoice.Id,
+                    invoice.OrderId,
+                    invoice.Status,
+                    invoice.LastErrorCode,
+                    invoice.ExternalReference,
+                    invoice.DeliveryRetryAttempts,
+                    invoice.DeliveryRetryNextAt,
+                    invoice.UpdatedAt,
+                    MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == tenantId && attempt.InvoiceId == invoice.Id)
+                })
                 .ToListAsync(CancellationToken.None))
             .GroupBy(invoice => invoice.OrderId).Select(group => group.First())
             .Where(invoice => invoice.LastErrorCode is { } code && codes.Contains(code)
-                && StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt) == State.CreationRefused)
+                && StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.MayHaveIssued) == State.CreationRefused)
             .ToList();
         if (stopped.Count == 0) return;
         var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, stopped.Select(invoice => invoice.OrderId).ToArray(), CancellationToken.None);
@@ -337,6 +376,7 @@ internal static class InvoiceProblemNotices
     // The steps whose failure is swallowed (the invoice flow never fails because of a notice) and logged.
     internal const string CaptureStep = "capture";
     internal const string NoInvoiceDueStep = "no-invoice-due-read";
+    internal const string EarlierSendsStep = "earlier-sends-read";
     internal const string WriteStep = "write";
     internal const string SavepointStep = "savepoint-rollback";
     private static readonly ConcurrentDictionary<string, RateLimitedLog> FailureLogs = new(StringComparer.Ordinal);

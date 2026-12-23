@@ -61,6 +61,10 @@ public static class InvoiceReviewReasonTexts
             "E-Faturam portalında siparişin eski faturasını bulun; geçersizse orada iptal edin, sonra Tekrar Dene'yi seçin. Eski fatura iptal görünmeden yenisi gönderilmez.",
         State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.UnreadCode =>
             "birkaç dakika sonra Tekrar Dene'yi seçin; panel eski faturaya yeniden bakar.",
+        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.SearchRequiredCode =>
+            "E-Faturam portalında sipariş numarasıyla arayın. Fatura yoksa İşlemler menüsündeki “Sağlayıcıda Fatura Yok, Yeniden Gönder”i, ardından Tekrar Dene'yi seçin.",
+        State.ResultUnknown when lastErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode =>
+            "E-Faturam portalında faturayı arayın. Yoksa hesabınıza kontör yükleyip Tekrar Dene'yi seçin.",
         State.ResultUnknown =>
             $"E-Faturam portalında faturayı arayın. Kesilmişse {Mark}'yi seçin; kesilmemişse yeniden gönderim yalnız sizin onayınızla açılır.",
         State.ReviewRequired =>

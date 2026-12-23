@@ -16,6 +16,9 @@ internal static class InvoiceBillingRules
     internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = x =>
         x.Outcome != "FAILED" || x.ErrorCode == InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode || x.ErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
 
+    // The same rule over attempts already read.
+    internal static readonly Func<InvoiceSubmissionAttempt, bool> AttemptMayHaveIssued = MayHaveIssued.Compile();
+
     // Whether the provider holds, or may hold, the invoice from what is stored of it and its attempts: such an invoice is drafted again only after the owner's "Sağlayıcıda Fatura Yok".
     internal static async Task<bool> MayBeAtProviderAsync(AppDbContext db, Invoice invoice, CancellationToken cancellationToken) =>
         !string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber)

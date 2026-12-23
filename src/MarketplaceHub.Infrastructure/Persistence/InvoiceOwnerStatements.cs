@@ -228,14 +228,14 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         if (invoice is null) return InvoicingResults.NotFound<bool>();
         // E-Faturam holds a commercial invoice the buyer rejected (105): "no invoice at the provider" is false there.
         if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return InvoicingResults.BuyerRejected<bool>();
-        // Refused for lack of credit: the documentation does not say that nothing was created, so it is an uncertain send too
-        // (InvoiceBillingRules.MayHaveIssued); without the statement it could never take the order's new content (owner, 23 Dec 2026).
+        var attempts = await db.InvoiceSubmissionAttempts.Where(item => item.TenantId == tenantId && item.InvoiceId == invoice.Id).ToListAsync(cancellationToken);
+        // Refused for lack of credit: the documentation does not say that nothing was created, so it is an uncertain send too, as any refusal
+        // after an uncertain send is (InvoiceBillingRules.MayHaveIssued); without the statement it could never take the order's new content (owner, 23 Dec 2026).
         if (invoice.Status is not (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.ManualReview)
-            && !(invoice.Status == InvoiceStatus.Rejected && invoice.LastErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode))
+            && !(invoice.Status == InvoiceStatus.Rejected && (invoice.LastErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode || attempts.Any(InvoiceBillingRules.AttemptMayHaveIssued))))
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderim sonucu belirsiz değil; yeniden gönderim açılamaz.", 409);
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
             return ServiceResult<bool>.Fail("INVOICE_REMOTE_REFERENCE_EXISTS", "Faturanın sağlayıcıda kaydı var; yeniden gönderilemez. Durumu uzlaştırın.", 409);
-        var attempts = await db.InvoiceSubmissionAttempts.Where(item => item.TenantId == tenantId && item.InvoiceId == invoice.Id).ToListAsync(cancellationToken);
         if (attempts.Any(item => item.Outcome == "SUCCEEDED"))
             return ServiceResult<bool>.Fail("INVOICE_REMOTE_REFERENCE_EXISTS", "Bu fatura için başarılı bir gönderim kaydı var; yeniden gönderilemez.", 409);
         // E-Faturam took the request (2xx) and only its answer was lost: the invoice may exist, so its result is awaited.

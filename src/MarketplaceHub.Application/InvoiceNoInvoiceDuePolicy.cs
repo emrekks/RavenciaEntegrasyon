@@ -105,11 +105,12 @@ public static class InvoiceNoInvoiceDuePolicy
     /// <summary>
     /// No invoice issued and none on its way. invoiceStatus null: no sale invoice record. provenNotIssued: the stored code
     /// proves the provider created nothing (InvoiceProblemNotices.ProvenNotIssued). marketplaceHoldsInvoice: the marketplace
-    /// shows an invoice on the order or the seller marked one uploaded by hand.
+    /// shows an invoice on the order or the seller marked one uploaded by hand. mayStillExist: an earlier send may have issued it, whatever
+    /// the record's last code says (InvoiceProblemNotices.MayStillExist).
     /// </summary>
-    public static bool NothingIssued(InvoiceStatus? invoiceStatus, string? externalReference, string? invoiceNumber, bool provenNotIssued, bool marketplaceHoldsInvoice)
+    public static bool NothingIssued(InvoiceStatus? invoiceStatus, string? externalReference, string? invoiceNumber, bool provenNotIssued, bool marketplaceHoldsInvoice, bool mayStillExist = false)
     {
-        if (marketplaceHoldsInvoice) return false;
+        if (marketplaceHoldsInvoice || mayStillExist) return false;
         if (invoiceStatus is not { } status) return true;
         if (!string.IsNullOrWhiteSpace(externalReference) || !string.IsNullOrWhiteSpace(invoiceNumber)) return false;
         return status switch
