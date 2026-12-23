@@ -106,8 +106,6 @@ gerekirse yukarıdaki `rollback.sh` de olur; veritabanı değişikliği yoktur.
 | `HoldPollsWhileFailing:Enabled` | Zamanlanmış bir okuma pazaryeri kesintisiyle tekrar beklerken o bağlantıya yeni arka plan okuması açılmaz | Açılır (eski davranış) |
 | `JobFailureAlerts:Enabled` | Ölü / incelemedeki / bir gündür engelli iş zile düşer (günde en çok 30 + bir özet; fatura kesimi ve fatura durumu işleri bundan ayrı en çok 10 + bir özet) | Uyarı yazılmaz |
 
-Kontrol: `.local-docs/kuyruk-faz1a-verify.sql` (salt okunur, `prod-sql` ile) önce/sonra sayıları verir.
-
 ### 2b. Şerit modeli: esnek, dağıtıcı, eski (Kuyruk Faz 2)
 
 `Worker:LaneModel` hangi şerit modelinin çalıştığını seçer; değer **iki dosyada aynı** yazılıdır:
@@ -343,11 +341,17 @@ Drive and decryption ...` der: indirme ve çözme bu satırla kanıtlanmış **d
    aynılığı denetler ve seti geçici bir volume'den `restore-drill.sh` ile atılacak konteynerlere geri yükler (şemalar,
    migration'lar, API ve Worker sağlığı). Arşivde normal dosya ve dizin dışında bir üye (sembolik/sert bağlantı, aygıt)
    varsa açmadan durur; dosyalar `--no-same-owner` ile açılır. **Çözülmüş set diske yazılır:** `mktemp -d` ile
-   `$TMPDIR`'ın (verilmezse `/tmp`, sunucuda kök diskte) altında yalnız root'un okuyabildiği (0700) bir dizine; en yüksek
-   anda kopyanın yaklaşık iki katı (bugün ~140 MB'lık kopya için ~300 MB), ayrıca geçici Docker volume'ünde bir kat
-   daha (`/var/lib/docker`). Başka bir diske almak için: `sudo TMPDIR=/mnt/bos-disk bash deploy/backup/offsite-drill.sh
-   restore …`; `df -h /tmp /var/lib/docker` ile yeri önce görün. Çözülmüş dosyalar, geçici volume ve konteynerler her
-   durumda silinir.
+   `$TMPDIR`'ın (verilmezse `/tmp`) altında yalnız root'un okuyabildiği (0700) bir dizine. **Gereken boş yer** (K =
+   `<set>.tar.age` boyutu; betikler boş yeri denetlemez, önce siz bakın):
+   - `$TMPDIR`: 2 × K (çözülmüş tar ile açılmış set kısa süre yan yana durur).
+   - `/var/lib/docker`: K (setin geçici volume'ü) + `private-volumes.tar.gz`'nin açılmış hâli + geri yüklenen veritabanının
+     tam boyutu ve WAL'ı (döküm sıkıştırılmıştır, veritabanı ondan büyüktür).
+   - İkisi aynı diskteyse iki satırın toplamı kadar yer güvenlidir. Kopyanın kendisi `/dev/shm`'dedir: RAM'den K kadar yer alır.
+
+   Ölçmek için: `ls -lh /dev/shm/*.tar.age`, `df -h /tmp /var/lib/docker /dev/shm` ve veritabanı boyutu
+   `sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select pg_size_pretty(pg_database_size('marketplacehub'))"`.
+   Çözülmüş seti başka bir diske almak için: `sudo TMPDIR=/mnt/bos-disk bash deploy/backup/offsite-drill.sh restore …`.
+   Çözülmüş dosyalar, geçici volume ve konteynerler her durumda silinir.
    Beklenen son satır: `Off-site restore drill passed: set=... decrypted=yes checksums=ok restore=ok`.
 4. Ne çıkarsa çıksın anahtarı ve kopyayı silin: `shred -u /dev/shm/anahtar.txt && rm -f /dev/shm/*.tar.age`.
 Başarısızlık "wrong key or a damaged copy", "does not match the worker's upload record" ya da bir sağlama hatası
@@ -406,8 +410,7 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
 4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
    redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
-   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski VERITABANI-DAGITIM-1 yaması (eski yamalar klasöründeydi) uygulandı
-   ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
+   (Compose ve deploy betikleri dosyayı kendileri bulur). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
 5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
    ```bash
    sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
@@ -485,7 +488,7 @@ her deploy ve her felaket kurulumu aynı ayarlarla açılır, sunucuda elle ayar
    `pg-wal-archive-volume` servisi başarısız olursa (volume bağlanamadı, `chown` hata verdi) `depends_on` yüzünden postgres
    HİÇ başlamaz: belirtisi deploy'un `up` adımında "dependency failed to start: container marketplacehub-pg-wal-archive-volume-1
    exited (1)" ve `postgres` konteynerinin hiç yaratılmamasıdır (`sudo docker logs marketplacehub-pg-wal-archive-volume-1`).
-   Çözüm: nedeni düzeltin; acil durumda bölüm 9a'nın sonundaki ACİL dönüş komutlarıyla eski compose'tan postgres'i başlatın `ALTER SYSTEM` ile yazılan
+   Çözüm: nedeni düzeltin; acil durumda bölüm 9a'nın sonundaki ACİL dönüş komutlarıyla eski compose'tan postgres'i başlatın. `ALTER SYSTEM` ile yazılan
    `postgresql.auto.conf` değerleri (`log_parameter_max_length = 0`, 10 Aralık) `pg_data` içinde kalır; komut satırı `-c`
    ayarı auto.conf'tan **önceliklidir**, ikisi çelişmez (değerler aynı). İsteğe bağlı temizlik: `ALTER SYSTEM RESET
    log_parameter_max_length` + `SELECT pg_reload_conf()`.
@@ -543,7 +546,7 @@ ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır
 PSQL='sudo docker exec marketplacehub-postgres-1 psql -X -U marketplacehub -d marketplacehub -Atc'
 $PSQL "show wal_level"                                    # replica (arşiv için yeterli; minimal olsaydı postgres açılmazdı)
 $PSQL "select name, setting, sourcefile from pg_file_settings where sourcefile like '%postgresql.auto.conf'"   # yalnız log_parameter_max_length=0
-df -h /                                                   # %70'in altında (bugün %21)
+df -h /                                                   # %70'in altında
 $PSQL "select pg_size_pretty(sum(size)) from pg_ls_waldir()"   # pg_wal boyutu: beklenen 1-2 GB civarı; çok büyükse önce nedenini bulun
 sudo test -s deploy/secrets/alert_webhook_url.txt && echo alarm-kanali-var   # yoksa healthwatch/arşiv alarmı DIŞARI gitmez (panel e-postası ayrıca)
 sudo docker inspect -f '{{.Config.Image}}' marketplacehub-postgres-1          # compose.yaml'daki postgres:18.7@sha256:64c8... ile AYNI
@@ -563,8 +566,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   en çok ~5 dk geridedir.
 - **Arşiv hata verirse:** PostgreSQL parçayı `pg_wal`'da tutmaya devam eder, silmez ve **sınırlamaz**: disk dolabilir.
   Sınırlayan mekanizma yoktur, alarm vardır: `healthwatch.sh` arşivleme hatası (son başarıdan sonra hata) ya da 20 dk'dır
-  arşivlenmeyen parça için alarm verir (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`), ayrıca kök disk ≥ %85 alarmı (disk 193 GB,
-  %21 dolu). Alarm gelince: `sudo bash deploy/backup/wal-archive.sh status` ve `/prod-logs logs postgres --grep archive`.
+  arşivlenmeyen parça için alarm verir (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`), ayrıca kök disk ≥ %85 alarmı. Alarm gelince: `sudo bash deploy/backup/wal-archive.sh status` ve `/prod-logs logs postgres --grep archive`.
   **Arşiv takıldıysa** (`failed_count` artıyor): önce hangi parça: `/prod-sql "select last_failed_wal, last_failed_time, last_archived_wal from pg_stat_archiver"`
   ve `/prod-logs logs postgres --grep "archive command failed"`. Yaygın nedenler: disk dolu (`df -h /`), volume yazılamıyor, aynı adla
   FARKLI içerikli bir dosya (yeni küme sonrası eski arşiv; aşağıdaki "Yeni küme, eski arşiv"). Neden giderilince PostgreSQL aynı
@@ -928,10 +930,8 @@ label=com.docker.compose.service=<servis>)` komutları. Sunucudaki `ravencia-ro`
 5. Caddy `exiting` → `serving initial configuration` arası: bu ilk deploy'da hâlâ ~10 sn (eski Caddy eski ayarıyla
    kapanır), sonraki her sürümde ~2-3 sn.
 
-**Kalan:** `rollback.sh` api, worker ve Caddy'yi hâlâ tek çağrıda (`--no-deps api worker caddy`) değiştirir: geri almada
-site eski worker kapanana dek kapalı kalabilir. Seyrek; ayrı iş. Hazır yamanın `.local-docs/sahip-yamalari/` içindeki
-dosyaları artık gerekmez (`test-api-rollover.sh` uyarlanarak `tests/ops/`'a taşındı; `test-owner-patches.sh` yalnız
-uygulanmamış yamaları denediğinden düştü).
+**Geri almada:** `rollback.sh` api, worker ve Caddy'yi tek çağrıda (`--no-deps api worker caddy`) değiştirir:
+site eski worker kapanana dek kapalı kalabilir.
 
 ## 11. Marka listesi fark yazımı (Kuyruk Faz 1B, `References:BrandDiffWrites`)
 
@@ -969,8 +969,7 @@ kaybolan):
 Uygulama sırasında arama beklemez: 60 bin satırda 30 bin değişiklik 1,0 s, en yavaş arama 23 ms; arama ya eski ya yeni
 listenin tamamını görür. Taze 993 bin satırlık tablo 530 MB (canlıda 1.067 MB); tablo artık büyümez.
 
-Canlı kontrol sorguları (salt okuma, boyut ve sayaçlar): `.local-docs/kuyruk-faz1b-verify.sql` (git dışı); boşalan
-alanın geri kazanılması (VACUUM FULL / pg_repack / REINDEX CONCURRENTLY, ~500 MB) sahibin ayrı kararıdır, otomatik yapılmaz.
+Boşalan alanın geri kazanılması (VACUUM FULL / pg_repack / REINDEX CONCURRENTLY, ~500 MB) sahibin ayrı kararıdır, otomatik yapılmaz.
 
 ## 12. Model alanları yalnız modelde (KATALOG-14 D5 C; birinci sürüm 29 Kas 2026)
 
@@ -999,15 +998,12 @@ alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varya
 varsayılanını ve eksik kategori bağını fark etmez. Bu sürümde kaydedilen kartların eski sütunları boş/eski kalır; önceki sürüm
 de onları okumaz (B2a/B2b). Yeni kartların `"Description"` sütunu `''` olur.
 
-**İkinci sürüm iki adımdır**, çünkü birinci sürüm varyantın `Desi` sütununu hâlâ eşler ve okur: deploy migration'ı eski
-yığın çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"), o sırada sütunu düşürmek eski yığının isteklerini ve
-birinci sürüme kod geri dönüşünü bozardı.
+**İkinci sürüm:**
 - **2a (yalnız kod + şema değiştirmeyen migration `20261129194413_VariantDesiUnmapped`):** varyantın `Desi` sütunu EF'de
   eşlenmez, hiç okunmaz; desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Yeni varyantın
   getirdiği desi kayıtta modele verilir (`ModelMirror`). Geri alma: yalnız kod (§2); sütun yerinde, birinci sürüm çalışır.
-- **2b (sütunları düşüren migration):** 2a canlıda doğrulandıktan sonra. Ayrıntı aşağıda.
-
-Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).
+- **Sütunlar veritabanında durur:** kartın altı sütununu ve varyantın `Desi` sütununu düşüren bir migration depoda yoktur; bu
+  yüzden kod geri dönüşü bunlar için veritabanı geri yüklemesi istemez.
 
 ## 13. Silinen kullanılmayan tablolar (ARC-016 adım 2 ve 3, ARC-001 çıkışı; migration `20261209181530_DropUnusedReconciliationTables`, `20261219010945_DropUnusedFeatureFlagsTable` ve `20261221010004_DropOfferWriteShadowDiffs`)
 
