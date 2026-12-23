@@ -315,7 +315,7 @@ internal sealed partial class OrderQueryService
         // placeholder) neither match a tab nor count as invoice targets.
         var currentPackages = CurrentShipmentPackages();
         query = ApplyInvoiceFilter(query, options, tenantId, currentPackages);
-        query = ApplyInvoiceTypeFilter(query, options);
+        query = OrderBuyerTypeFilter.ApplyInvoiceTypeFilter(query, options);
         query = ApplyInvoiceRegionFilter(query, options, tenantId);
         query = ApplyStatusFilter(query, options, tenantId, currentPackages);
         query = ApplySearchFilter(query, options);
@@ -452,25 +452,6 @@ internal sealed partial class OrderQueryService
                             && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Unknown)
                         && !db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
                             && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
-
-    private static IQueryable<Order> ApplyInvoiceTypeFilter(IQueryable<Order> query, OrderListQuery options)
-    {
-        var invoiceType = options.InvoiceType?.Trim().ToUpperInvariant();
-        // The buyer kind stored on the order by the invoice's own rule (OrderBuyerTypes), the value the row label shows:
-        // Kurumsal is every corporate buyer, "Kurumsal (Vergi No Yok)" one without a tax number and "Kurumsal (Vergi No
-        // Belirsiz)" one whose tax number was sent but cannot be used. An order the backfill has not reached yet (BuyerType
-        // null, minutes after the column is cleared) matches no kind.
-        if (invoiceType == "KURUMSAL")
-            query = query.Where(x => x.BuyerType == OrderBuyerTypeView.Corporate || x.BuyerType == OrderBuyerTypeView.CorporateTaxIdMissing
-                || x.BuyerType == OrderBuyerTypeView.CorporateTaxIdUnclear);
-        else if (invoiceType == "KURUMSAL_VERGI_NO_YOK")
-            query = query.Where(x => x.BuyerType == OrderBuyerTypeView.CorporateTaxIdMissing);
-        else if (invoiceType == "KURUMSAL_VERGI_NO_BELIRSIZ")
-            query = query.Where(x => x.BuyerType == OrderBuyerTypeView.CorporateTaxIdUnclear);
-        else if (invoiceType == "BIREYSEL")
-            query = query.Where(x => x.BuyerType == OrderBuyerTypeView.Individual);
-        return query;
-    }
 
     private IQueryable<Order> ApplyInvoiceRegionFilter(IQueryable<Order> query, OrderListQuery options, Guid tenantId)
     {

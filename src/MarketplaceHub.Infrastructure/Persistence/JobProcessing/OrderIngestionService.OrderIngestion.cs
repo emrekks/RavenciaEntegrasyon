@@ -228,7 +228,8 @@ internal sealed partial class OrderIngestionService
         upsert.ExternalLineIdsById = upsert.Lines.Values.ToDictionary(line => line.Id, line => line.ExternalLineId);
         foreach (var remotePackage in upsert.Remote.Packages) await UpsertPackage(upsert, remotePackage, cancellationToken);
         CloseAndLinkStoredPackages(upsert);
-        await TrackUnreadableOrderLines(upsert, cancellationToken);
+        if (upsert.IsHepsiburada)
+            await unreadableLines.TrackUnreadableOrderLines(tenantId, connectionId, upsert.PlatformCode, upsert.Remote, upsert.Order!, upsert.Lines, upsert.PackagesByExternalId, upsert.Now, cancellationToken);
         ProjectLineQuantities(upsert);
         ProjectHepsiburadaAmounts(upsert);
         ProjectOrderStatus(upsert);

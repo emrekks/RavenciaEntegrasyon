@@ -439,7 +439,7 @@ internal static partial class HepsiburadaJsonMapper
         // A line item that cannot be read is left out, never filled in; the package holding it counts it (Packages). The
         // documented detail lists no packages, so the lines left out are also named on the order (UnreadableLines).
         var (lineItems, lines, _) = ReadableLines(allLineItems, missingStatus: null);
-        var unreadableLines = UnreadableLines(allLineItems);
+        var unreadableLines = HepsiburadaOrderDetailLines.UnreadableLines(allLineItems);
         var gross = Money(order, "totalPrice", "TotalPrice", "totalAmount", "TotalAmount", "grossAmount", "GrossAmount")
             ?? lines.Sum(line => line.UnitPrice * line.Quantity);
         var discount = Money(order, "discountAmount", "DiscountAmount", "totalDiscount", "TotalDiscount") ?? 0m;
@@ -496,16 +496,6 @@ internal static partial class HepsiburadaJsonMapper
             UnreadableLines: unreadableLines);
     }
 
-    // The detail's line items that could not be read (TryMapLine), a cancelled one aside: it is no longer sold.
-    private static IReadOnlyList<RemoteUnreadableLine> UnreadableLines(IEnumerable<JsonElement> lineItems) =>
-        lineItems
-            .Where(item => !TryMapLine(item, out _, out _, missingStatus: null)
-                && Text(item, "status", "Status", "lineStatus", "LineStatus")?.Contains("cancel", StringComparison.OrdinalIgnoreCase) != true)
-            .Select(item => new RemoteUnreadableLine(
-                Text(item, "id", "Id", "lineItemId", "LineItemId", "orderLineId", "OrderLineId")?.Trim(),
-                Text(item, "packageNumber", "PackageNumber")?.Trim()))
-            .ToArray();
-
     private static string? ConsistentLineItemStatus(IReadOnlyList<RemoteOrderLine> lines)
     {
         var statuses = lines
@@ -526,7 +516,7 @@ internal static partial class HepsiburadaJsonMapper
 
     // The line, or why it cannot be read: no line id, no SKU, no positive quantity or no price (neither a unit price nor
     // a line total). Such a line is never filled in with 0 (UnreadableOrderLines): the order is kept without it.
-    private static bool TryMapLine(JsonElement line, out RemoteOrderLine? mapped, out string reason, string? missingStatus = "Open")
+    internal static bool TryMapLine(JsonElement line, out RemoteOrderLine? mapped, out string reason, string? missingStatus = "Open")
     {
         mapped = null;
         reason = "";
@@ -622,26 +612,9 @@ internal static partial class HepsiburadaJsonMapper
             if (allocations.Count == 0 && unreadable == 0) continue;
             var occurred = Date(package, "shippedDate", "ShippedDate", "createdAt", "CreatedAt") ?? orderDate;
             var cargoBarcode = Text(package, "barcode", "Barcode")
-                ?? (itemGroups.TryGetValue(packageId.Trim(), out var packageLines) ? LineCargoBarcode(packageLines) : null);
+                ?? (itemGroups.TryGetValue(packageId.Trim(), out var packageLines) ? HepsiburadaOrderDetailLines.LineCargoBarcode(packageLines) : null);
             packages.Add(new RemotePackage(packageId, null, status, occurred, Text(package, "cargoCompany", "CargoCompany"), tracking, allocations, Invoice: invoice, UnreadableLineCount: unreadable, CargoBarcode: cargoBarcode));
         }
         return packages;
-    }
-
-    // The cargo barcode the order detail's lines of one package carry: a line's "barcode" is its package's cargo barcode
-    // and its own product barcode is "productBarcode" (live 4890000001: 62700000000002 and 0000RYP003T13). Taken only
-    // when every line names a product barcode that differs from it and all lines agree; otherwise unknown.
-    internal static string? LineCargoBarcode(IReadOnlyList<JsonElement> lines)
-    {
-        string? found = null;
-        foreach (var line in lines)
-        {
-            var barcode = Text(line, "barcode", "Barcode")?.Trim();
-            var productBarcode = Text(line, "productBarcode", "ProductBarcode")?.Trim();
-            if (string.IsNullOrEmpty(barcode) || string.IsNullOrEmpty(productBarcode) || string.Equals(barcode, productBarcode, StringComparison.Ordinal)) return null;
-            if (found is not null && !string.Equals(found, barcode, StringComparison.Ordinal)) return null;
-            found = barcode;
-        }
-        return found;
     }
 }

@@ -187,7 +187,7 @@ internal sealed partial class OrderReadService
             }
             TrackReceived();
             tally.Answered();
-            recoveredOrders.Add(WithHepsiburadaListedCancelTimes(result.Value!, hepsiburadaListedCancellations));
+            recoveredOrders.Add(HepsiburadaListedCancellations.WithHepsiburadaListedCancelTimes(result.Value!, hepsiburadaListedCancellations));
             await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
             if (!isHepsiburada) await ResolveIssue(tenantId, OpenOrderMissingIssueKey(connectionId, externalOrderId), cancellationToken);
         }
@@ -533,7 +533,7 @@ internal sealed partial class OrderReadService
             await RecordIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{externalOrderId}", error.Code,
                 $"Hepsiburada siparişinin paket durumu yenilenemedi; sıradaki siparişlere geçildi, bu sipariş sonraki denetimde yeniden sorulacak. {error.SafeMessage}", cancellationToken);
 
-        SyncCursorWrites.SetCursor(cursor, HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
+        SyncCursorWrites.SetCursor(cursor, OrderReconcileCursors.HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -568,7 +568,7 @@ internal sealed partial class OrderReadService
         // set, and an offset then skipped the packages that slid forward. The cursor keeps the last package id read; an
         // older numeric offset starts the pass again from the first package.
         var reconcilePackages = db.ShipmentPackages.AsNoTracking();
-        if (HepsiburadaPackageReconcileAfter(cursor.OpaqueCursor) is { } afterPackageId)
+        if (OrderReconcileCursors.HepsiburadaPackageReconcileAfter(cursor.OpaqueCursor) is { } afterPackageId)
             reconcilePackages = reconcilePackages.Where(package => package.Id.CompareTo(afterPackageId) > 0);
         var packageBatch = await (from package in reconcilePackages
                                   join order in db.Orders.AsNoTracking()
@@ -597,7 +597,8 @@ internal sealed partial class OrderReadService
     // One order of the pass: its detail is read once, each of its packages is observed, and the observed ones are stored.
     // Read: Hepsiburada answered for the order. Failure: the order's own error that left it, or a package of it, unread; the
     // connection's failure (OpenOrderReadTally.IsConnectionLevel) ends the pass here.
-    private async Task<(bool Read, AdapterError? Failure)> ReconcileHepsiburadaOrderPackages(Guid tenantId, Guid connectionId, string correlationId, IGrouping<string, HepsiburadaReconcilePackage> orderGroup, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(bool Read, AdapterError? Failure)> ReconcileHepsiburadaOrderPackages(Guid tenantId, Guid connectionId, string correlationId,
+        IGrouping<string, HepsiburadaReconcilePackage> orderGroup, DateTimeOffset now, CancellationToken cancellationToken)
     {
         TrackRequest();
         var orderResult = await orders.GetAsync(
@@ -765,17 +766,4 @@ internal sealed partial class OrderReadService
             IsStatusObservation: true,
             CargoBarcode: cargoBarcode), null);
     }
-
-
-    private const string HepsiburadaPackageReconcileCursorPrefix = "after-package:";
-
-    internal static string HepsiburadaPackageReconcileCursor(Guid lastPackageId) =>
-        HepsiburadaPackageReconcileCursorPrefix + lastPackageId.ToString("D", CultureInfo.InvariantCulture);
-
-    // The last package id a pass read; null (start from the first package) for none or an older numeric offset.
-    internal static Guid? HepsiburadaPackageReconcileAfter(string? opaqueCursor) =>
-        opaqueCursor is { } saved && saved.StartsWith(HepsiburadaPackageReconcileCursorPrefix, StringComparison.Ordinal)
-            && Guid.TryParse(saved.AsSpan(HepsiburadaPackageReconcileCursorPrefix.Length), out var after)
-            ? after
-            : null;
 }

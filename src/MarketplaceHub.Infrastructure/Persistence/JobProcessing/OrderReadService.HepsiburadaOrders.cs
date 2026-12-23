@@ -118,7 +118,7 @@ internal sealed partial class OrderReadService
             foreach (var _ in page.Value!.Items) TrackReceived();
             // A paid-order line the list could not map stops neither the page nor the job: its order was read by number
             // instead, or is named here and read again later (HepsiburadaHttpClient.PollAsync).
-            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd)).ToList();
+            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd)).ToList();
             foreach (var issue in pageIssues)
                 await RecordIssue(tenantId, $"order-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
             NoteRefusedOrders(pageIssues);
@@ -147,17 +147,6 @@ internal sealed partial class OrderReadService
                 throw new JobProcessingException(JobExecutionResult.Continue("Hepsiburada sipariş okumasının sonraki günü birkaç saniye içinde okunacak."));
         }
     }
-
-    // The paid-order list carries Open and Unpacked orders only; an item that names no status at all is unknown, not another
-    // status, so it is not passed over in silence: its order is named in an issue and read by its number, whose answer says
-    // what it is (without a status there either it is stored as İnceleme Gerekli). An item older than the import window stays out.
-    internal static IReadOnlyList<AdapterPageIssue> HepsiburadaOrdersWithoutStatus(IReadOnlyList<RemoteOrder> items, DateTimeOffset anchor) =>
-        items.Where(order => string.IsNullOrWhiteSpace(order.LifecycleStatus) && order.OrderedAt >= HepsiburadaOrderHistoryPolicy.InitialWindowStart(anchor)
-                && order.Lines.Any(line => string.IsNullOrWhiteSpace(line.RawStatus)))
-            .Select(order => order.ExternalOrderId)
-            .Distinct(StringComparer.Ordinal)
-            .Select(orderNumber => Adapters.RefusedOrders.Issue(orderNumber, $"Hepsiburada {orderNumber} numaralı siparişi durum bilgisi olmadan listeledi; sipariş numarasıyla yeniden okunacak.", orderNumber))
-            .ToList();
 
     private const string HepsiburadaOrderSyncStateVersion = "hepsiburada-orders-v2";
     // PageTotal: the totalCount the window's first page gave; Moved: a later page gave another one; Rereads: how many times

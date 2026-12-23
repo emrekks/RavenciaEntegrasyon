@@ -310,7 +310,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
             // A walk position near the end of a later window, with the later start its rotation began with.
             var cursor = await db.SyncCursors.SingleAsync(x => x.TenantId == tenantId && x.ResourceType == "ORDER_RECONCILE_1D");
             var last = await db.Orders.Where(x => x.TenantId == tenantId && x.ExternalOrderId == "TIER-NEW-0028").Select(x => new { x.OrderedAt, x.Id }).SingleAsync();
-            cursor.OpaqueCursor = OrderReadService.OrderReconcilePosition(last.OrderedAt, last.Id, Start.AddDays(2));
+            cursor.OpaqueCursor = OrderReconcileCursors.OrderReconcilePosition(last.OrderedAt, last.Id, Start.AddDays(2));
             await db.SaveChangesAsync();
         }
         clock.Advance(TimeSpan.FromDays(3));

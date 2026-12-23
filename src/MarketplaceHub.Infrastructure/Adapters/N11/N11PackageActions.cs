@@ -40,14 +40,9 @@ public sealed partial class N11HttpClient
         var result = await SendAsync(account, method, path, cancellationToken, new StringContent(body, Encoding.UTF8, "application/json"));
         if (!result.IsSuccess) return AdapterResult<PackageActionResult>.Failure(result.Error!, result.RateLimit);
         using var document = result.Value!;
-        var refused = N11PackageActionMapper.RefusedLines(document.RootElement);
-        // n11 judges each line on its own: the lines it accepted are moved on although others were refused.
-        var accepted = N11PackageActionMapper.AcceptedLines(document.RootElement);
-        return refused is null
-            ? AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "ACCEPTED", null), result.RateLimit)
-            : accepted is not null
-            ? Failure<PackageActionResult>(AdapterErrorClass.Validation, N11PackageActionMapper.PartlyRejectedCode, $"N11 işlemin yalnız bir kısmını kabul etti. Kabul edilen: {accepted}. Reddedilen: {refused}", HttpStatusCode.UnprocessableEntity)
-            : Failure<PackageActionResult>(AdapterErrorClass.Validation, "N11_PACKAGE_ACTION_REJECTED", $"N11 işlemi reddetti: {refused}", HttpStatusCode.UnprocessableEntity);
+        return N11PackageActionMapper.Refusal(document.RootElement) is { } refusal
+            ? Failure<PackageActionResult>(AdapterErrorClass.Validation, refusal.Code, refusal.Message, HttpStatusCode.UnprocessableEntity)
+            : AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "ACCEPTED", null), result.RateLimit);
     }
 }
 
@@ -208,6 +203,14 @@ public static class N11PackageActionMapper
 
     // The action was applied to some of the package's lines only (AcceptedLines): the order is read again at once.
     internal const string PartlyRejectedCode = "N11_PACKAGE_ACTION_PARTLY_REJECTED";
+
+    // The refusal n11's answer holds, or null when it took the whole action. n11 judges each line on its own: the lines it
+    // accepted are moved on although others were refused.
+    internal static (string Code, string Message)? Refusal(JsonElement root) =>
+        RefusedLines(root) is not { } refused ? null
+        : AcceptedLines(root) is { } accepted
+            ? (PartlyRejectedCode, $"N11 işlemin yalnız bir kısmını kabul etti. Kabul edilen: {accepted}. Reddedilen: {refused}")
+            : ("N11_PACKAGE_ACTION_REJECTED", $"N11 işlemi reddetti: {refused}");
 
     // The lines n11 accepted in a per-line answer, or null when it accepted none (or did not answer per line).
     public static string? AcceptedLines(JsonElement root)
