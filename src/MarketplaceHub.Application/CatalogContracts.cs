@@ -336,8 +336,8 @@ public sealed record BulkProductFieldResult(int UpdatedCount, int UnchangedCount
     int LeftFilledModels = 0, int OverwrittenModels = 0);
 // Variant ekleme append-only'dir: envanter veya dış listeye bağlı mevcut satış satırları sessizce silinmez.
 // Product list "Platformlara Yayınla": every selected card to every selected marketplace. A new offer takes its VAT
-// from the product card (Product.VatRate/VatInclusion), then a sibling offer of the same variant, then the connection's
-// DefaultVatRate. VatRate is kept only so older callers still bind: the panel no longer sends it and it is ignored.
+// from the product model (KDV Oranı and KDV Dahil mi), never from a sibling offer or a store default: without it the card is
+// refused (VAT_RATE_REQUIRED). VatRate is kept only so older callers still bind: the panel no longer sends it and it is ignored.
 public sealed record BulkPublicationCommand(IReadOnlyList<Guid> ProductIds, IReadOnlyList<Guid> ConnectionIds, decimal? VatRate = null);
 // Gap: the same reason as the publish window shows it (PublicationReadinessContracts.cs), with where to fix it.
 public sealed record BulkPublicationFailure(Guid ProductId, string ProductTitle, Guid ConnectionId, string Code, string Message, PublicationGap? Gap = null);

@@ -6,8 +6,8 @@ namespace MarketplaceHub.Application;
 // Per-connection defaults kept in PlatformConnection.SettingsJson.
 public static class ConnectionDefaults
 {
-    // "DefaultVatRate": the VAT rate (0-100) used for an offer when the marketplace or the import file gives
-    // none. Null when the connection has no valid default, so callers never silently assume 0 %.
+    // "DefaultVatRate": the VAT rate (0-100) an offer opened by a file import is recorded with when the file gives
+    // none (ImportJobProcessor). No send reads it: every request carries the product model's rate. Null when the connection has no valid default, so callers never silently assume 0 %.
     public static decimal? VatRate(string? settingsJson)
     {
         if (string.IsNullOrWhiteSpace(settingsJson)) return null;
