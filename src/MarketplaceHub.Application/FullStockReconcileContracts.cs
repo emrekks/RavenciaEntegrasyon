@@ -322,6 +322,8 @@ public static class FullStockReconcilePolicy
         PlatformProfile.TryOf(platformCode.ToUpperInvariant()) is { } profile ? (profile.ReconcileStartHour, profile.ReconcileStartMinute) : (1, 10);
     public const string DefaultedAuditAction = "FULL_STOCK_SCHEDULE_DEFAULTED";
     public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir stok ve fiyat kontrolü vardı; zamanlanmış çalışma atlandı.";
+    // A schedule whose start failed in the sweep: this and the error's type.
+    public const string StartFailedPrefix = "Başlatılamadı: ";
     public const string SkippedNothingReason = "Gönderilecek bağlı teklif yoktu.";
     // Hourly checking (plan of 5 Dec 2026, S1): the deep run never waits behind an hourly cycle for long; a stuck cycle ends;
     // a cycle does not start on a full read quota (K8).

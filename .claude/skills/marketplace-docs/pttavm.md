@@ -72,6 +72,7 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   (`PTTAVM_REMOTE_VARIANT_UNREADABLE`), so the update window locks a PttAVM family with more than one active variant
   (`update-record.ts`, 12 Dec 2026). A family read back with no variant at all is refused
   (`PTTAVM_FAMILY_VARIANTS_NOT_READ`): without `Variants` the upsert deletes every variant (`pttavm-api-son.md:726`).
+  A create that adds variants to a listed product read back with none is refused with the same code (`UnreadOnCreate`).
 
 ## Opening and closing for sale (AktifYap, 16 Dec 2026)
 - SOAP `AktifYap(req: AktifUrunRequest)`, soapAction `http://tempuri.org/IService/AktifYap`; `AktifUrunRequest {Aktif:
@@ -210,3 +211,6 @@ PTTAVM_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORD
   other colour card holds PTT AVM variant links; the rest wait for the next import's evidence).
 - Family publication adds the model link's barcode to the parent-barcode check (can only stop a send); price/stock of a
   card without its own link goes under the model link's barcode before the model-code rule (`TrendyolWriteComposers`).
+- The approval writes the family's parent barcode (from the create request) as the product link's ExternalCode; a link without
+  one is filled by the listing scan when PTT AVM's `Barkod` for that `UrunId` equals the panel's own succeeded create request
+  (`PttAvmCreatedProductCodes`, 23 Dec 2026: five panel-opened families, 137 variants, had sent no stock or price since opening).

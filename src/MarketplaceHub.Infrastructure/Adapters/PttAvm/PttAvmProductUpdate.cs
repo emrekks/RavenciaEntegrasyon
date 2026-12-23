@@ -80,6 +80,17 @@ public static class PttAvmProductUpdateRules
             ? (FamilyVariantsNotReadCode, $"PttAVM'de '{draft.Barcode}' modelinin varyantları okunamadı (PttAVM bu ürün için hiç varyant vermedi). "
                 + "Varyant listesi olmadan giden güncelleme PttAVM'deki bütün varyantları sileceği için gönderilmedi; değişikliği PttAVM satıcı panelinden yapın.")
             : null;
+
+    // A create that adds variants to a family (L04-1): an entry that could not be read, or a product on the list with no variant
+    // read at all. Whether that product has none or the answer left them out is unknown, and the send would delete those the
+    // panel does not hold.
+    public static (string Code, string Message)? UnreadOnCreate(string barcode, IReadOnlyList<RemoteCatalogProduct> listed, int remoteVariants, IReadOnlyList<PttAvmProductPayloadRules.RemoteVariant> unreadable) =>
+        unreadable.Count > 0 ? (PttAvmProductPayloadRules.RemoteVariantUnreadableCode, PttAvmProductPayloadRules.RemoteVariantUnreadableMessage(unreadable))
+        : remoteVariants == 0 && PttAvmProductPayloadRules.FamilyProduct(barcode, listed) is not null
+            ? (FamilyVariantsNotReadCode, $"PttAVM'de '{barcode}' ürünü var ama varyantları okunamadı. PttAVM'de olup panelde olmayan varyantlar silinebileceği için yeni varyantlar gönderilmedi; "
+                + "biraz sonra yeniden deneyin, sürerse varyantları PttAVM satıcı panelinden ekleyin.")
+            : null;
+
     public const int MaxWarrantyMonths = 24;
     public const int MaxCourierDeliveryDays = 30;
     public const decimal MaxDesi = 300;

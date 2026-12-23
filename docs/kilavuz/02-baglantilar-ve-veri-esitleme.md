@@ -242,7 +242,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 | Diğer Akışlar | Kargo Bilgisi Takibi · Müşteri Soruları | `ORDER_CARGO_INFO`, `QUESTIONS` |
 
 Yazma izinleri (`PRICE_WRITE`, `STOCK_WRITE`, `SHIPMENT_WRITE`, `RETURN_WRITE`, `MANUAL_WRITE`) bu tabloda görünmez;
-Pazaryerine Yazma sekmesindedir.
+Pazaryerine Yazma sekmesindedir. Birini açmak ya da kapatmak denetim kaydına kimin, ne zaman yaptığıyla yazılır
+(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`).
 
 ## 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._
@@ -514,7 +515,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `PriceStockSendPolicies.cs` › `PanelPriceStockSendPolicy`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
+  sipariş önce stoktan düşer (`PriceStockSendPolicies.cs` › `OrderFreshnessGatePolicy`). PttAVM'de varyantlı
+  bir ürünün ürün kodu panelde yoksa değişikliği sessizce geçilmez: ürün başına bir sorun kaydı açılır ve değişiklik bekler
+  (`PriceStockOfferIssueCodes.PttAvmProductCodeMissing`); ürünü taşıyan ilk gönderim kaydı kapatır.
+  Ürün kodunu onay kontrolü açma isteğinden yazar; kodsuz kalan bağa, PttAVM listesi ile panelin başarılı açma isteği
+  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
@@ -546,6 +551,13 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
+- **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
+  iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
+  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da bütün teklifleri okuyup açık fark
+  bulmayan saatlik tur kaydı kapatır; farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
+  kaç gece sürerse sürsün; 30 günlük gece satırları silindiyse de kanıt yok diye kapanmaz (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur, gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
+  (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
+  (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
   da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
@@ -559,6 +571,19 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (gece) okuma bütün satırları tutar. `MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows=true` eski davranışı (satır olarak
   tutma) geri getirir (`FullStockReconcileHourly.cs` › `DropSameRowsAsync`; `MarketplaceComparisonSameLedger.cs` › `MarketplaceComparisonSameLedger`;
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
+- **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
+  duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
+  yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
+  çalışma kendiliğinden kapanır (**İptal Edildi**, duraklama nedeni korunur) ve sıradaki kontrol başlar
+  (`MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes`, varsayılan 120 dakika). Kapatma hiçbir şey göndermez. Sahibin başlattığı ya da
+  Durdur ile durdurduğu ya da Devam Et dediği derin çalışma onu bekler; o sürede kontroller atlanır. Saatlik tur, Devam Et denmiş olsa da
+  duraklı ya da sürüyor halde aynı sürenin sonunda kapanır. **Eksik Bitti** bitmiş bir
+  çalışmadır, hiçbir kontrolü engellemez (`FullStockReconcileRuns.cs` › `StuckRule`).
+- **Duran Stok ve Fiyat Kontrolü** (Sorunlar, bağlantı başına tek kayıt): çalışma kendiliğinden duraklayınca ya da kapatılınca hemen; hangi
+  nedenle olursa olsun zamanlaması açık bağlantıda kontrol eşik süresince tamamlanmayınca da açılır (saatlik 4, 2 saatte bir 6, 4 saatte bir
+  12, günlük 30 saat, haftalık 7 gün 6 saat). Sonraki tamamlanan kontrol kaydı kapatır; yazması ya da zamanlaması kapatılan bağlantının kaydı
+  çözüldü sayılmadan kapanır (`ReconcileStallPolicy.cs` › `ReconcileStallPolicy`; `ReconcileStalls.cs` › `ReconcileStalls`;
+  `OperationalIssueSync.cs` › `SyncReconcileStallsAsync`).
 - **Liste kayması ve "Okunamadı"** (9 Ara 2026): Hepsiburada ilanları sıra numarasıyla sayfalanır (sıralama ya da imleç yok); 8 Aralık'ta
   bir ilan iki kez okunup komşusu hiç okunmadığı için bağlı bir varyant "Pazaryerinde Yok" göründü. Bir okumada aynı
   `hepsiburadaSku` ikinci kez gelirse düşürülür; sıra numarasıyla okunan her pazaryerinde (Hepsiburada, n11, Trendyol, PttAVM) tekrar
@@ -572,6 +597,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   değil, ayrı ilandır: Karşılaştırma'da **Panelde Eşleşme Yok** görünür (stoğu varsa işaretlenir). Bağlı varyantın satış durumu da kendi
   barkodundan okunur. Gönderimler değişmedi (bağlantının barkoduna gider) (`MarketplaceComparisonJob.cs` › `Match`;
   `ListingSaleStateReads.cs` › `ListingSaleStateReads`).
+- **Stok farkının yanındaki not** (Pazaryeri Karşılaştırması): "Fiyat-stok gönderimi yolda" yalnız o teklifin stoğu süren bir işte gidiyorsa,
+  "Panel stoğu değişti, gönderim bekliyor" sıradaki gönderimi bekliyorsa yazar. Teklifin açık bir Gönderilemeyen Teklif kaydı varsa (kodu eksik
+  PttAVM ürününde bütün bedenlerinde) "Bu teklif gönderilemiyor, nedeni Sorunlar'da" yazar (`MarketplaceComparisonJob.cs` › `NoteStockDifferences`).
 - **Karşılaştırma okuması satış durumunu da yazar** (19 Ara 2026): Trendyol, Hepsiburada, N11, Pazarama ve Shopify'da Pazaryeri
   Karşılaştırması ve Stok ve Fiyat Kontrolü'nün saatlik/gece okuması, sayfada adı geçen bağlı varyantların satış durumunu gece
   doğrulamasıyla aynı kuralla kaydeder; bağlantının sağlığına, görülme zamanına ve gönderimlere dokunmaz. Önce gün içinde
@@ -595,6 +623,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - Hepsiburada: her varyant ayrı ilan, `VaryantGroupID` ile gruplanır.
 - N11: aynı model kodu tek ürün. Pazarama: `groupCode` ile tek ürün.
 - PttAVM: onay adımı yok; **varyant listesi olmadan gönderim tüm varyantları siler** (`.claude/skills/marketplace-docs/pttavm.md` › "Quirks").
+  PttAVM ürünü listeleyip hiç varyantını vermezse ne güncelleme ne de yeni varyant ekleyen yayın gider; iş nedeniyle reddedilir
+  (`PttAvmProductUpdate.cs` › `UnreadOnCreate`).
 - Shopify: her seferinde tüm varyant listesi gider (listede olmayanı siler).
 - Panelin ürün kartı kazanır; profili olmayan kart için **Platformlarda Güncelle** reddedilir, önce ürün çekimi gerekir.
 
