@@ -1,0 +1,55 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-claim-in-transit.golden.json
+=23  Tables[OperationalIssue].Table
+~      "Table": "OperationalIssue",
+=2  Tables[OperationalIssue].Rows[0].AcknowledgedAt
+~          "AcknowledgedAt": null,
+~          "AcknowledgedByName": null,
+~          "AcknowledgedByUserId": null,
+~          "AcknowledgedStateAt": null,
+~          "AcknowledgedStateCode": null,
+~          "Code": "EXTERNAL_EFFECT_NOT_APPLIED",
+~          "ConnectionId": null,
+~          "DedupeKey": "external-effect:effect",
+~          "FirstSeenAt": "T+00:00:05",
+~          "Id": "id1",
+~          "Kind": null,
+~          "LastJobId": null,
+~          "LastSeenAt": "T+00:00:05",
+~          "NotifiedOpenCount": 0,
+~          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": null,
++          "Summary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
++          "TenantId": "tenant"
+=12  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=200  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=11  Tables[PackageLineAllocation].Rows[1].Id
+~          "Id": "id5",
+=51  Tables[ReturnClaim].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=13  Tables[ReturnClaim].Rows[0].Status
+~          "Status": "ActionRequired",
+~          "TabGroup": "ACTION_REQUIRED",
+=13  Tables[ReturnDecision].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:01",
+=1  Tables[ReturnDecision].Rows[0].ErrorCode
+~          "ErrorCode": "EXTERNAL_EFFECT_NOT_APPLIED",
+=6  Tables[ReturnDecision].Rows[0].Status
+~          "Status": "FAILED",
+=15  Tables[ReturnLine].Rows[0].Id
+~          "Id": "id6",
+=3  Tables[ReturnLine].Rows[0].RawStatus
+~          "RawStatus": "WaitingInAction",
+=8  Tables[ReturnLine].Rows[1].Id
+~          "Id": "id7",
+=3  Tables[ReturnLine].Rows[1].RawStatus
+~          "RawStatus": "WaitingInAction",
+=52
