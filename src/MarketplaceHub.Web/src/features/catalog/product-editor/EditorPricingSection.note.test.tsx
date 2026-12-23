@@ -72,6 +72,6 @@ describe('Fiyat, Stok ve Vergi hint', () => {
 
   it('leaves that out for a one-variant product', async () => {
     await render(editor([{ key: 'a' }], false))
-    expect(await hint()).toBe('Başlangıç değerleri varyantlara uygulanır.')
+    expect(await hint()).toBe('Tek varyantlı üründe buradaki fiyatlar satılan fiyattır; varyant tablosundaki fiyatla birlikte değişir.')
   })
 })

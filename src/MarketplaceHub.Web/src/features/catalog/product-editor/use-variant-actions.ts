@@ -1,4 +1,7 @@
 // The variant table's rows: generating, clearing, removing, editing, bulk values and picture assignment.
+import { useEffect } from 'react'
+import { readMoneyField } from './seeded-fields'
+import { priceFieldText } from '../quick-price-edit'
 import { restoreRemovedVariantRows } from '../variant-row-removal'
 import { applyVariantBulkModes, variantBulkEditIssue, type VariantBulkEditField, type VariantBulkInputs, type VariantBulkMode } from '../variant-bulk-edit'
 import { generatedRowsReplacePlaceholder, mergeGeneratedVariantRows } from '../variant-generation'
@@ -60,8 +63,18 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     variantsWithoutMediaCount,
     platformCards,
     setFeedback,
-    setWizardStep
+    setWizardStep,
+    updateField
   } = c
+  // One variant: a price changed in its row (typed, Toplu Düzenle, Toplu Değiştir) shows in section 2 too, so the page never
+  // shows two prices for the one thing sold (L40-1). What is typed in section 2 reaches the row there (EditorPricingSection).
+  const only = variantRows.length === 1 ? variantRows[0] : null
+  useEffect(() => {
+    if (!only) return
+    for (const field of ['listPrice', 'salePrice'] as const) if (!Object.is(readMoneyField(field, form[field]), only[field])) updateField(field, Number.isFinite(only[field]) ? priceFieldText(only[field]) : '')
+  // Only a price that changed is carried over; the text being typed in section 2 already reads as the row's price.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [only?.key, only?.listPrice, only?.salePrice])
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
       if (automaticBarcodeGeneration && !form.modelCode.trim()) {

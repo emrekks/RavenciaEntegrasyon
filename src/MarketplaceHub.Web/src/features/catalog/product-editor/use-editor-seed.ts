@@ -116,8 +116,10 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     const removedMediaKeys = mode === 'copy' ? copyRemovedMedia.current : []
     const savedMediaUrls = withoutCopyRemovedMedia(orderMediaUrlsByVariants(product.variants, product.mediaUrls ?? [], product.primaryImageUrl, product.hasCustomMediaOrder, product.id), removedMediaKeys)
     const savedFamilyMediaUrls = withoutCopyRemovedMedia(product.familyMediaUrls ?? product.familyMediaItems?.map(item => item.url) ?? [], removedMediaKeys)
-    const initialListPrice = product.defaultListPrice ?? primary?.listPrice ?? primary?.salePrice ?? 0
-    const initialSalePrice = product.defaultSalePrice ?? primary?.salePrice ?? 0
+    // One variant: section 2 shows the price its row sells at (use-variant-actions.ts keeps the two equal).
+    const soldPrice = product.variants.length === 1 ? panelPrices(primary, product) : null
+    const initialListPrice = soldPrice?.listPrice ?? product.defaultListPrice ?? primary?.listPrice ?? primary?.salePrice ?? 0
+    const initialSalePrice = soldPrice?.salePrice ?? product.defaultSalePrice ?? primary?.salePrice ?? 0
     initialEditModelCode.current = initialModelCode.trim()
     const openedDesi = editorOpenedDesi(product.variants)
     initialEditDesi.current = openedDesi ?? 0

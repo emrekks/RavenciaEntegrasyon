@@ -385,6 +385,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 | **Ürün Seçenek Grupları** | Varyant tablosu: Seçenek, Barkod, Stok Kodu, Stok, Satış Fiyatı, Maliyet, Liste Fiyatı; araç çubuğu: Oluşan Varyantları Temizle, Pazaryeri Kodları, Toplu Düzenle |
 
 - Kategori değişince seçilen özellikler ve (yeni kartta) varyant satırları sıfırlanır.
+- **Tek varyantlı** kartta 2. bölümün Liste/Satış Fiyatı ile varyant satırının fiyatı tek fiyattır: biri değişince öteki de değişir,
+  Kaydet ikisini aynı yazar (`EditorPricingSection.tsx` › `EditorPricingSection`).
 - Varyantlı kartta 2. bölümün Liste/Satış Fiyatı **sonra eklenecek** satırların ilk fiyatıdır; var olan satırlar değişmez.
   Yeni satırın stoğu 0 başlar.
 - **Oluşan Varyantları Temizle** kayıtlı varyant varsa önce sorar: kaç varyantın, kaç pazaryeri bağlantısının ve kaç adet stoğun

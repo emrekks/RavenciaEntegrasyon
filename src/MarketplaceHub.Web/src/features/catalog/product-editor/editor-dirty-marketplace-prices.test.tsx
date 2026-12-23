@@ -245,6 +245,26 @@ describe('editor dirty state with marketplace prices', () => {
   })
 })
 
+// L40-1: on a one-variant product the row's price is what is sold; section 2's boxes changed only the card's own default.
+it('a one-variant product has one price: section 2 and the variant row change together, and Kaydet sends it', async () => {
+  await openEditor()
+  const card = (field: string) => container.querySelector<HTMLInputElement>(`input[data-gap-field="${field}"]`)!
+  const row = (label: string) => container.querySelector<HTMLInputElement>(`.variant-table-row input[aria-label$="${label}"]`)!
+  expect(unloadBlocked()).toBe(false)
+  setValue(card('listPrice'), '110')
+  setValue(card('salePrice'), '95')
+  await settle(2)
+  expect([row('liste fiyatı').value, row('satış fiyatı').value]).toEqual(['110', '95'])
+  setValue(row('satış fiyatı'), '96,5')
+  await settle(2)
+  expect(card('salePrice').value).toBe('96,5')
+  await act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(container.querySelector<HTMLButtonElement>('button[data-submit-intent="save"]')!) })
+  await settle()
+  const body = fixture.state.patches[0].body as { defaultSalePrice: number; variantUpdates: Array<{ defaultListPrice: number; defaultSalePrice: number }> }
+  expect(body.variantUpdates.map(update => [update.defaultListPrice, update.defaultSalePrice])).toEqual([[110, 96.5]])
+  expect(body.defaultSalePrice).toBe(96.5)
+})
+
 // L41-1: a draft keeps no marketplace price; the save says so, and what was typed stays in the form.
 it('a draft saved with an own price typed says the price is not saved and keeps it in the form', async () => {
   fixture.state.status = 'DRAFT'

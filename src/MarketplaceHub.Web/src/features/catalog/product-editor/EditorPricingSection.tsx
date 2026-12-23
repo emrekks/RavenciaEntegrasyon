@@ -14,7 +14,8 @@ import { useIsReadOnlyRole } from '../../elevated-role'
 import { ChannelPricingDialog } from './ChannelPricingDialog'
 
 // The card's prices seed only rows added later, while Hesapla's Fiyatı Uygula writes every row: the hint says both.
-const pricingHint = (manyVariants: boolean) => !manyVariants ? 'Başlangıç değerleri varyantlara uygulanır.'
+const pricingHint = (variantCount: number) => variantCount === 1 ? 'Tek varyantlı üründe buradaki fiyatlar satılan fiyattır; varyant tablosundaki fiyatla birlikte değişir.'
+  : variantCount < 1 ? 'Başlangıç değerleri varyantlara uygulanır.'
   : 'Buradaki liste ve satış fiyatı yalnız yeni eklenen varyantlara uygulanır. '
   + 'Hesapla ile Fiyatı Uygula ise bütün varyantların satış fiyatını değiştirir; liste fiyatı daha düşük olan varyantınki de bu fiyata yükselir.'
 
@@ -41,12 +42,14 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
     applySizeChart
   } = editor
   const manyVariants = variantRows.length > 1
+  // On a one-variant product the row's price is what is sold and saved: typed here, it goes to the row as well (L40-1).
+  const updatePrice = (field: 'listPrice' | 'salePrice', text: string) => { updateField(field, text); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, field, text) }
   // READONLY is not given the unit cost by the server (CostVisibility): the field is left out, not shown empty.
   const costHidden = useIsReadOnlyRole()
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
-          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">{pricingHint(manyVariants)}</TitleHint></h2>
+          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">{pricingHint(variantRows.length)}</TitleHint></h2>
             {/* On the new and the edit page alike. A card with variants takes the suggested price on every variant row too
                 (each row's list price is raised to it only when lower); the cost comes from the card or its first costed row. */}
             <PriceSuggestionLink fields={
@@ -70,14 +73,14 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
               variantRows.length > 1 ? 'Yeni eklenen varyantların ilk liste fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
             }>
               <RequiredLabel>Liste Fiyatı</RequiredLabel>
-              <input data-gap-field="listPrice" value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updateField('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <input data-gap-field="listPrice" value={form.listPrice} aria-invalid={requiredFieldInvalid('listPrice')} onChange={event => updatePrice('listPrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
               <EditorFieldError message={requiredError('listPrice')} />
             </label>
             <label title={
               variantRows.length > 1 ? 'Yeni eklenen varyantların ilk satış fiyatı; mevcut varyantların fiyatı değişmez.' : undefined
             }>
               <RequiredLabel>Satış Fiyatı</RequiredLabel>
-              <input data-gap-field="salePrice" value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updateField('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
+              <input data-gap-field="salePrice" value={form.salePrice} aria-invalid={requiredFieldInvalid('salePrice')} onChange={event => updatePrice('salePrice', event.target.value)} type="text" inputMode="decimal" placeholder="0,00" />
               <EditorFieldError message={requiredError('salePrice') ?? fieldErrors.prices} />
             </label>
             {/* Review 23 Nov (iii): a phone keyboard set to Turkish may show only a point; on a touch screen the comma rule is said here. */}
