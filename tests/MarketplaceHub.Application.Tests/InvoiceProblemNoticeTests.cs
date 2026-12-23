@@ -14,13 +14,19 @@ namespace MarketplaceHub.Application.Tests;
 // Invented order numbers only; nothing is sent to a provider or a marketplace.
 public sealed class InvoiceProblemNoticeTests
 {
-    // A receiver changed after a send whose result is uncertain: the invoice may exist at E-Faturam, so neither the bell nor the row says that
-    // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
+    public static TheoryData<string> UncertainResultCodes => [.. InvoiceProblemNoticePolicy.UncertainResultCodes];
+
     [Fact]
-    public void AReceiverStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued()
+    public void TheUncertainResultCodesAreTheReceiverStopAndTheTwoStopsOfAReplacedDraft() =>
+        Assert.Equal(new[] { "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN", "INVOICE_REPLACED_DRAFT_AT_PROVIDER", "INVOICE_REPLACED_DRAFT_UNREAD" }, InvoiceProblemNoticePolicy.UncertainResultCodes.Order(StringComparer.Ordinal));
+
+    // A stop after which an earlier send may have issued the invoice: neither the bell nor the row says that
+    // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
+    [Theory]
+    [MemberData(nameof(UncertainResultCodes))]
+    public void AStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued(string code)
     {
         const InvoiceStatus status = InvoiceStatus.ManualReview;
-        const string code = InvoiceIssuePolicy.PreIssueReceiverUncertainCode;
         Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(status, code, null, 0, null));
         Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false));
         Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));

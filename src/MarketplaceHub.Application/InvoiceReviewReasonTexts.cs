@@ -43,6 +43,10 @@ public static class InvoiceReviewReasonTexts
             $"pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız {Mark}'yi seçin{(canResend ? "; yoksa İşlemler menüsündeki Tekrar Gönder ile yeniden iletin" : "")}. Yeni fatura kesilmez.",
         State.RetriesStopped =>
             $"pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız {Mark}'yi seçin{(canResend ? "; yoksa İşlemler menüsündeki Tekrar Gönder ile iletin" : "; yoksa nedenini giderin")}.",
+        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.FoundCode =>
+            "E-Faturam portalında siparişin eski faturasını bulun; geçersizse orada iptal edin, sonra Tekrar Dene'yi seçin. Eski fatura iptal görünmeden yenisi gönderilmez.",
+        State.ResultUnknown when lastErrorCode == InvoiceReplacedDraftPolicy.UnreadCode =>
+            "birkaç dakika sonra Tekrar Dene'yi seçin; panel eski faturaya yeniden bakar.",
         State.ResultUnknown =>
             $"E-Faturam portalında faturayı arayın. Kesilmişse {Mark}'yi seçin; kesilmemişse yeniden gönderim yalnız sizin onayınızla açılır.",
         State.ReviewRequired =>

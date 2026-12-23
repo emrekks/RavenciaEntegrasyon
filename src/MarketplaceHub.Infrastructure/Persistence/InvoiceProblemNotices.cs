@@ -55,10 +55,10 @@ internal static class InvoiceProblemNotices
     internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close,
         bool EnteredProblem = false, Guid? RowMarkPackageId = null, Guid? RecheckOrderId = null);
 
-    // The stored code proves the provider created nothing: the two rules the panel's resend gates read, but for the stop of a receiver
-    // changed after an uncertain send. Its own run sent nothing, yet the earlier send may have issued the invoice, so its result is unknown.
+    // The stored code proves the provider created nothing: the two rules the panel's resend gates read, but for the codes that say
+    // an earlier send may have issued the order's invoice (InvoiceProblemNoticePolicy.UncertainResultCodes).
     internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
-        lastErrorCode != InvoiceIssuePolicy.PreIssueReceiverUncertainCode
+        !InvoiceProblemNoticePolicy.UncertainResultCodes.Contains(lastErrorCode ?? string.Empty)
         && (InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
             || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference));
 

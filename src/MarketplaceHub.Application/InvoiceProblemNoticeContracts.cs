@@ -113,6 +113,16 @@ public static class InvoiceProblemNoticePolicy
         InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, "EFATURAM_RATE_LIMITED", "EFATURAM_CONFIGURATION_UNAVAILABLE"
     };
 
+    /// <summary>
+    /// The stops whose own run sent nothing while an earlier send of the order may have issued an invoice, or did: a receiver or amount
+    /// changed after an uncertain send, and a set-aside draft found (or not readable) at the provider. They never read as "no invoice was
+    /// issued" (InvoiceProblemNotices.ProvenNotIssued), though the resend gates take them. The one list of such codes.
+    /// </summary>
+    public static readonly IReadOnlySet<string> UncertainResultCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        InvoiceIssuePolicy.PreIssueReceiverUncertainCode, InvoiceReplacedDraftPolicy.FoundCode, InvoiceReplacedDraftPolicy.UnreadCode
+    };
+
     // The owner's own "Sağlayıcıda Fatura Yok, Yeniden Gönder" puts the invoice in review on purpose.
     public const string OperatorConfirmedNoRemoteInvoiceCode = "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE";
 
