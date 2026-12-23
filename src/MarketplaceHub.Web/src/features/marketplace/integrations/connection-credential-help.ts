@@ -79,6 +79,7 @@ export function connectionTestHelp(item: Connection) {
   if (
     item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_SCOPE'
   ) return 'Shopify uygulama tokenında read_products, read_inventory, read_orders ve read_locations okuma izinleri açık olmalı. Fiyat/stok dış yazması için write_products ve write_inventory gerekir. Son 60 günden eski siparişler için ayrıca read_all_orders erişimi gerekir. İzinleri açtıktan sonra yeni token oluşturup burada şifreli kaydedin.'
+  if (item.platformCode === 'SHOPIFY' && item.lastErrorCode === 'SHOPIFY_REQUIRED_READ_CAPABILITY') return 'Ürün veya sipariş okuması doğrulanamadı; Shopify izin eksikliği bildirmedi. Biraz sonra Bağlantıyı Test Et’e basın.'
   if (item.platformCode === 'SHOPIFY') return item.lastErrorCode ? `Shopify doğrulaması başarısız: ${item.lastErrorCode}` : 'Mağaza, izinler, para birimi ve depolar son testte kontrol edilir.'
   return item.lastErrorCode ?? 'Hata kaydı yok'
 }
