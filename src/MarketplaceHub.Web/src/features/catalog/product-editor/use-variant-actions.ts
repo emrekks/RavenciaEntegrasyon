@@ -1,5 +1,5 @@
 // The variant table's rows: generating, clearing, removing, editing, bulk values and picture assignment.
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { readMoneyField } from './seeded-fields'
 import { priceFieldText } from '../quick-price-edit'
 import { restoreRemovedVariantRows } from '../variant-row-removal'
@@ -69,12 +69,28 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
   // One variant: a price changed in its row (typed, Toplu Düzenle, Toplu Değiştir) shows in section 2 too, so the page never
   // shows two prices for the one thing sold (L40-1). What is typed in section 2 reaches the row there (EditorPricingSection).
   const only = variantRows.length === 1 ? variantRows[0] : null
+  // Section 2's own prices while a removed variant can still come back: Geri Getir makes them the first price of new rows again,
+  // unless section 2 was typed in meanwhile.
+  const sectionPrices = useRef<{ before: { listPrice: string; salePrice: string }; carried: { listPrice: string; salePrice: string } } | null>(null)
+  const removedCount = removedVariantRows.length
   useEffect(() => {
-    if (!only) return
-    for (const field of ['listPrice', 'salePrice'] as const) if (!Object.is(readMoneyField(field, form[field]), only[field])) updateField(field, Number.isFinite(only[field]) ? priceFieldText(only[field]) : '')
+    if (!only) {
+      const kept = sectionPrices.current
+      if (!variantRows.length || !kept) return
+      sectionPrices.current = null
+      if (removedCount === 0) for (const field of ['listPrice', 'salePrice'] as const) if (form[field] === kept.carried[field]) updateField(field, kept.before[field])
+      return
+    }
+    // What was carried here last: a price typed in section 2 since is not it, and stays.
+    const carried = { ...(sectionPrices.current?.carried ?? { listPrice: form.listPrice, salePrice: form.salePrice }) }
+    for (const field of ['listPrice', 'salePrice'] as const) if (!Object.is(readMoneyField(field, form[field]), only[field])) {
+      carried[field] = Number.isFinite(only[field]) ? priceFieldText(only[field]) : ''
+      updateField(field, carried[field])
+    }
+    sectionPrices.current = removedCount ? { before: sectionPrices.current?.before ?? { listPrice: form.listPrice, salePrice: form.salePrice }, carried } : null
   // Only a price that changed is carried over; the text being typed in section 2 already reads as the row's price.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [only?.key, only?.listPrice, only?.salePrice])
+  }, [only?.key, only?.listPrice, only?.salePrice, variantRows.length, removedCount])
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
       if (automaticBarcodeGeneration && !form.modelCode.trim()) {

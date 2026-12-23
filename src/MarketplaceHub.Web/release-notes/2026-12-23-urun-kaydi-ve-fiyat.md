@@ -1,3 +1,3 @@
 Tek varyantlı üründe iki fiyat alanı artık aynı; yazdığın özel fiyat Kaydet'le saklanır.
-Hızlı Düzenle'de stok ekleme, o arada gelen siparişin düştüğü stoğun üstüne yapılır.
+Hızlı Stok Güncelleme'de eklenen miktar, o an okunan güncel stoğun üstüne yazılır.
 Temizlenen varyantlar geri gelebilir; görsel silmek başka sekmenin kaydını ezmez.

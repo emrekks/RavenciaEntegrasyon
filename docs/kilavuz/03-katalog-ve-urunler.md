@@ -252,12 +252,16 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
 
-**Stok Düzenle ve Fiyat Düzenle penceresi** (satır menüsü ve seçim çubuğu; `ProductQuickEditModal.tsx` › `ProductQuickEditModal`):
+**Hızlı Stok Güncelleme ve Toplu Düzenleme penceresi** (liste satırından ve seçim çubuğundaki Stok Düzenle, Fiyat Düzenle'den açılır; `ProductQuickEditModal.tsx` ›
+`ProductQuickEditModal`):
 yazılan değer Kaydet'e kadar taslaktır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
 eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
-(`quick-edit-stock-drafts.ts` › `useStockDrafts`). Yanıtı gelmeyen ekleme ikinci kez eklenmez. Hiçbir şey yazılmadıysa bildirim
-"Değişiklik Yok" der, "Kaydedildi" demez.
+(`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
+düşülürken sipariş stoğu 4 yaptıysa sonuç 3'tür); Filtredeki Stokları Değiştir'in Artır ve Azalt'ı da öyledir (`ManualStockSets.cs` ›
+`AlreadyThere`). Yanıtı gelmeyen ekleme ikinci kez eklenmez; stok o arada değiştiyse taslak düşer ve miktar yeniden istenir. İstek
+baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta kalır. Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve
+eşit değerli taslak kalkar.
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
@@ -386,7 +390,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 
 - Kategori değişince seçilen özellikler ve (yeni kartta) varyant satırları sıfırlanır.
 - **Tek varyantlı** kartta 2. bölümün Liste/Satış Fiyatı ile varyant satırının fiyatı tek fiyattır: biri değişince öteki de değişir,
-  Kaydet ikisini aynı yazar (`EditorPricingSection.tsx` › `EditorPricingSection`).
+  Kaydet ikisini aynı yazar (`EditorPricingSection.tsx` › `EditorPricingSection`). Çok varyantlı karttan tek satır kalınca bölüm o
+  satırın fiyatını gösterir; Geri Getir bölümün önceki fiyatını da geri koyar.
 - Varyantlı kartta 2. bölümün Liste/Satış Fiyatı **sonra eklenecek** satırların ilk fiyatıdır; var olan satırlar değişmez.
   Yeni satırın stoğu 0 başlar.
 - **Oluşan Varyantları Temizle** kayıtlı varyant varsa önce sorar: kaç varyantın, kaç pazaryeri bağlantısının ve kaç adet stoğun
@@ -669,7 +674,7 @@ yok · Çakışma.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
-  seçenek, kod ve görseller Trendyol'dakiyle yazılır, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
+  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
   pazaryerlerinde ürün bilgisi değişmez (`product-import-options.ts` › `statusLookupMessage`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve

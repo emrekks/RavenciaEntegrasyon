@@ -42,6 +42,7 @@ describe('Mevcut Ürünleri Güncelle choices (owner, 12 Nov 2026)', () => {
     expect(updateExistingHint(true)).toContain('Ürün adı, açıklama, marka, kategori, KDV ve desi değişmez, yalnız boş olan doldurulur.')
     expect(updateExistingHint(false)).toContain('değişmez')
     expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).toContain("Paneldeki özellik, seçenek, varyant kodu ve görseller Trendyol'dakiyle değişebilir")
+    expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).toContain("Trendyol'da olup panelde olmayan beden ve renkler eklenebilir.")
     expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).not.toContain('Ürün bilgileri değiştirilmez')
     expect(statusLookupMessage('N11', 'n11', 'MZ001')).toBe('n11 mağazasında MZ001 aranıyor; bulunursa varyantlar eşleştirilir ve durum güncellenir. Ürün bilgileri değiştirilmez.')
   })

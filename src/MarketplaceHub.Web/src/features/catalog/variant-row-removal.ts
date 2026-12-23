@@ -41,6 +41,7 @@ export function variantClearConfirmText(rows: readonly RemovableRow[]) {
     `${rows.length.toLocaleString('tr-TR')} kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir.`,
     linked ? `${linked.toLocaleString('tr-TR')} varyantın pazaryeri bağlantısı da silinir; pazaryerindeki ilanlara dokunulmaz.` : '',
     stock > 0 ? `Paneldeki ${stock.toLocaleString('tr-TR')} adet stok da silinir.` : '',
+    'Siparişi veya stok hareketi olan varyantı sunucu silmez; biri bile öyleyse hiçbir değişiklik kaydedilmez, varyantlar geri gelir ve nedeni gösterilir.',
     'Kaydet’e basana kadar Geri Getir ile geri alabilirsiniz.'
   ].filter(Boolean).join(' ')
 }

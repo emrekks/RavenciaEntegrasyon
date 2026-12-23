@@ -223,6 +223,23 @@ describe('Oluşan Varyantları Temizle', () => {
     expect(patch.variantUpdates.map(update => update.id)).toEqual(['v1', 'v2'])
   }, 30000)
 
+  // L40-1: with one row left section 2 shows that row's price; the variant coming back brings section 2's own price back too.
+  it('one row left shows its price in section 2, and Geri Getir puts back what section 2 held', async () => {
+    fixture.product.defaultSalePrice = 80
+    try {
+      await openEditor()
+      const sale = () => document.querySelector<HTMLInputElement>('input[data-gap-field="salePrice"]')!.value
+      expect(sale()).toBe('80')
+      await press(container.querySelector<HTMLButtonElement>('[data-variant-row-key="v1"] .variant-row-action-delete') ?? undefined)
+      await press(button('Varyantı Sil'))
+      expect(rowKeys()).toEqual(['v2'])
+      expect(sale()).toBe('100')
+      await press(button('Geri Getir'))
+      expect(rowKeys()).toEqual(['v1', 'v2'])
+      expect(sale()).toBe('80')
+    } finally { fixture.product.defaultSalePrice = 100 }
+  }, 30000)
+
   it('Ürünleri Ekle brings a saved variant of the same options back as itself, not as a new row', async () => {
     await openEditor(); await clear()
     await press(button('Ürünleri Ekle'))
@@ -239,7 +256,7 @@ describe('variant row removal helpers', () => {
     expect(variantClearConfirmText([
       { key: 'v1', loadedStock: 3, platformStatuses: [{ platform: 'Trendyol', isLinked: true }] },
       { key: 'v2', loadedStock: 1000, stock: 5, platformStatuses: [] }
-    ])).toBe('2 kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir. 1 varyantın pazaryeri bağlantısı da silinir; pazaryerindeki ilanlara dokunulmaz. Paneldeki 1.003 adet stok da silinir. Kaydet’e basana kadar Geri Getir ile geri alabilirsiniz.')
+    ])).toBe('2 kayıtlı varyant tablodan kalkar ve Kaydet’te panelden silinir. 1 varyantın pazaryeri bağlantısı da silinir; pazaryerindeki ilanlara dokunulmaz. Paneldeki 1.003 adet stok da silinir. Siparişi veya stok hareketi olan varyantı sunucu silmez; biri bile öyleyse hiçbir değişiklik kaydedilmez, varyantlar geri gelir ve nedeni gösterilir. Kaydet’e basana kadar Geri Getir ile geri alabilirsiniz.')
   })
 
   it('names what the panel knows is tied to the variant', () => {

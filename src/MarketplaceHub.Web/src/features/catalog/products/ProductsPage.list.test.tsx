@@ -398,6 +398,26 @@ describe('ProductsPage on the slim list answer', () => {
     } finally { vi.mocked(hubPoll).mockImplementation(before) }
   })
 
+  it('a page past the end after the list shrank goes to page 1 when the way to the last page is unknown, not to page 1\'s rows as page 2', async () => {
+    fixture.totalCount = 40
+    const { hubPoll } = await import('../../../shared/api')
+    const before = vi.mocked(hubPoll).getMockImplementation()!
+    vi.mocked(hubPoll).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (!path.startsWith('/products?') || path.includes('limit=1&') || path.endsWith('limit=1')) return before(path, init) as never
+      const first = !new URLSearchParams(path.split('?')[1]).get('after')
+      const page = listPage(null)
+      return { ...page, items: first ? page.items.map(item => ({ ...item, title: 'Birinci Sayfa Ürünü' })) : [], nextCursor: first ? 'cursor-2' : undefined, hasMore: first } as never
+    })
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      busyClient = client
+      root = createRoot(container)
+      await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products?page=3&after=cursor-3']}><ProductsPage /></MemoryRouter></QueryClientProvider>) })
+      await until(() => Boolean(container.textContent?.includes('Birinci Sayfa Ürünü')))
+      expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('1')
+    } finally { vi.mocked(hubPoll).mockImplementation(before) }
+  })
+
   it('reads the next page ahead only after this page, not at once', async () => {
     await render()
     // The page is on screen and its answer named a next page, but the next page is not read with it.
