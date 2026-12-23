@@ -774,7 +774,7 @@ fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yaz
 tutar. Yedi politika vardır: **Rejects** (koruma ya da denetim: hiçbir şey yazılmadan hata fırlatır; `AppendOnlyGuard` ve üç `…Check`),
 **Throws** (hata kaydı düşürür, kayıt geri alınır; çoğu adım), **ThrowsInTransactionElseLogged** (`ReturnCardColumnsBefore/After`: işlem
 içinde kaydı düşürür, dışında günlüğe yazıp sürer, kart sütunları saatlik onarımı bekler), **ThrowsInTransactionElseRecordedAsIssue**
-(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar), **RecordedAsIssue**
+(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar; günlük model taraması bütün bağları yeniden kurunca sorunu kapatır, `ProductModelScan.cs` › `RunTenantAsync`), **RecordedAsIssue**
 (`DeferredModelValuesRefresh`, `CommitDeferredModelValuesRefresh`: commit sonrası, sorun açılır, commit durur), **SwallowedAndLogged**
 (`InvoiceProblemCapture/Record`, `CommitInvoiceProblemFlush`: fatura akışı bildirim yüzünden asla düşmez; adım başına dakikada en çok bir uyarı)
 ve **Bookkeeping** (bellek içi defter tutma). Politikası "kaydı düşürür"ten fazlası olan adımlar kendini gösteren testi tabloda adıyla

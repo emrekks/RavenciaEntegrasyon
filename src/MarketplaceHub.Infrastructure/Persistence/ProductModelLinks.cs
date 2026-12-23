@@ -735,6 +735,17 @@ public static class ProductModelLinks
         catch (Exception recordFailure) when (DatabaseFaults.IsStoreFault(recordFailure)) { }
     }
 
+    // Closes that issue once the daily scan (ProductModelScan) linked every card of the tenant and refreshed every model again. A
+    // failure recorded after the scan began (at) stays open for the next one.
+    internal static Task ResolveLinkFailureAsync(AppDbContext db, Guid tenantId, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var scannedAt = at.ToUniversalTime();
+        return db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE ops.operational_issues SET "Status" = 'Resolved', "ResolvedAt" = {scannedAt}, "LastSeenAt" = {scannedAt}
+            WHERE "TenantId" = {tenantId} AND "DedupeKey" = {LinkFailedDedupeKey} AND "Status" <> 'Resolved' AND "LastSeenAt" <= {scannedAt}
+            """, cancellationToken);
+    }
+
     private static Task ResolveAmbiguityAsync(AppDbContext db, Guid tenantId, string key, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var dedupeKey = AmbiguousDedupeKey(key);
