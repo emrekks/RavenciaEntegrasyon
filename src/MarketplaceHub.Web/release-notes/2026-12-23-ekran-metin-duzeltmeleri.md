@@ -1,3 +1,3 @@
-Okunamayan veriler artık 0 ya da "kayıt yok" yerine "—" ve "okunamadı" olarak görünür.
-Sıfırlama, bağlantı silme ve fatura önizleme metinleri gerçekte olanı eksiksiz anlatır.
-Sipariş, tarife ve stok kontrolü ipuçlarındaki yanlış açıklamalar düzeltildi.
+Genel Bakış, Entegrasyon Durumu ve Eşleştirmeler okunamayan veriyi 0 yerine "—" gösterir.
+Sıfırlama ve bağlantı silme metinleri silinen kayıt türlerini tek tek sayar.
+Fatura önizleme, sipariş, tarife ve stok kontrolü ipuçlarındaki yanlışlar düzeltildi.
