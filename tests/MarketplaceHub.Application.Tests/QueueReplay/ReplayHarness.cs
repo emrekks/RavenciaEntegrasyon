@@ -1,3 +1,4 @@
+using System.Globalization;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Worker;
@@ -25,7 +26,11 @@ namespace MarketplaceHub.Application.Tests.QueueReplay;
 // "freed" when a run ends), jobs queued for later through the due-time wake, with a delay and a loss rate.
 // Still simplified: lease latency is a constant; the candidate limit (20 per owner) and the "first job of each lock group" rule
 // are not modelled (with the busy check they change no pick unless an owner has more than 20 leasable jobs); quota waits inside a
-// run are part of its recorded duration; a quota hold is set by the stream, not learned; one worker process.
+// run are part of its recorded duration; a quota hold is set by the stream, not learned.
+// Worker copies (ReplayOptions.Workers, dispatcher only): each copy is a dispatcher of its own over the one queue, with the
+// settings Program.cs gives a copy (WorkerReplicas.Overrides: its share of every lane's slots), and every lease counts the lanes'
+// running jobs over all copies (WorkerReplicas.FleetSlots, JobLaneSlots.HasRoom), as JobFleetSlots does. Notifications reach
+// every copy; a restart stops all copies at once (a deploy).
 internal enum ReplayModel
 {
     Legacy,
@@ -68,6 +73,8 @@ internal sealed record ReplayOptions(bool Signals = true, TimeSpan? LeaseLatency
     // The share of notifications (job and "freed") lost, by a fixed seed.
     public double NotifyLoss { get; init; }
     public DispatcherSettings Dispatcher { get; init; } = DispatcherSettings.Default;
+    // Worker copies sharing the queue (Worker:Replicas).
+    public int Workers { get; init; } = 1;
 }
 
 // One attempt's measurement. StartDelay: eligible to started, less the time a job of the same type held the same store's lock
@@ -78,6 +85,8 @@ internal sealed record ReplayAttempt(int JobId, int Attempt, string WorkType, st
     public DateTimeOffset Started { get; init; }
     public TimeSpan Duration { get; init; }
     public string JobType { get; init; } = "";
+    // The worker copy that ran it (0 with one copy).
+    public int Copy { get; init; }
 }
 
 internal sealed record ReplayResult(ReplayModel Model, string Stream, IReadOnlyList<ReplayAttempt> Attempts, long Leases, long Censuses,
@@ -104,7 +113,8 @@ internal static class ReplayHarness
             var queue = new ReplayQueue(clock, options.Dispatcher) { NotifyGrace = options.NotifyDelay + TimeSpan.FromMilliseconds(15) };
             var bus = new SignalBus(clock, options);
             Func<CancellationToken, IReplayRunner> create = token => model == ReplayModel.Dispatcher
-                ? new DispatcherRunner(clock, queue, options, bus, token)
+                ? options.Workers == 1 ? new DispatcherRunner(clock, queue, options, bus, 0, token)
+                    : new WorkerCopies([.. Enumerable.Range(0, options.Workers).Select(copy => new DispatcherRunner(clock, queue, options, bus, copy, token))])
                 : new LaneLoopRunner(clock, queue, options, bus, model == ReplayModel.Flexible, token);
             var stopping = new CancellationTokenSource();
             var runner = create(stopping.Token);
@@ -184,6 +194,24 @@ internal static class ReplayHarness
         void Due(IReadOnlyCollection<(string JobType, int Priority)> kinds);
         void Freed();
         void QuotaReleased();
+    }
+
+    // Several worker copies: every signal reaches each of them, a different copy first each time (none is always the faster).
+    private sealed class WorkerCopies(IReadOnlyList<DispatcherRunner> copies) : IReplayRunner
+    {
+        private int first;
+
+        private void Each(Action<IReplayRunner> deliver)
+        {
+            for (var index = 0; index < copies.Count; index++) deliver(copies[(first + index) % copies.Count]);
+            first = (first + 1) % copies.Count;
+        }
+
+        public void Start() => Each(copy => copy.Start());
+        public void Notify(string jobType, int priority) => Each(copy => copy.Notify(jobType, priority));
+        public void Due(IReadOnlyCollection<(string JobType, int Priority)> kinds) => Each(copy => copy.Due(kinds));
+        public void Freed() => Each(copy => copy.Freed());
+        public void QuotaReleased() => Each(copy => copy.QuotaReleased());
     }
 
     // Today's lane loops (flexible: own and borrowing slots over LaneSlotPool; legacy: own slots only), wired as Worker.ExecuteAsync.
@@ -282,10 +310,10 @@ internal static class ReplayHarness
         private readonly LaneDispatcher dispatcher;
         private readonly CancellationToken stopping;
 
-        public DispatcherRunner(ReplayClock clock, ReplayQueue queue, ReplayOptions options, SignalBus bus, CancellationToken stopping)
+        public DispatcherRunner(ReplayClock clock, ReplayQueue queue, ReplayOptions options, SignalBus bus, int copy, CancellationToken stopping)
         {
             this.stopping = stopping;
-            var settings = options.Dispatcher;
+            var (settings, fleetSlots) = CopyOf(options.Dispatcher, options.Workers);
             var lanes = DispatcherLanes.All(WorkerLanes.DefaultHotPriorityCeiling, settings);
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "dispatcher" }).Build();
             var bulkheads = BulkheadSettings.From(configuration, true);
@@ -305,7 +333,7 @@ internal static class ReplayHarness
                     foreach (var filter in lane.Filters)
                         if (queue.Lease(filter.MaximumPriority, filter.MinimumPriority, filter.IncludedJobTypes, filter.ExcludedJobTypes,
                             bulkheads.For(lane.Definition.Name, WorkerLanes.DefaultHotPriorityCeiling), cap.Cap > 0 ? cap : null,
-                            DispatcherLanes.DeferralFor(lane.Definition.Name, settings)) is { } job) return job;
+                            DispatcherLanes.DeferralFor(lane.Definition.Name, settings), fleetSlots?.GetValueOrDefault(lane.Definition.Name), copy) is { } job) return job;
                     return null;
                 },
                 async _ =>
@@ -318,7 +346,22 @@ internal static class ReplayHarness
                 new LaneDispatcher.Options(settings.SafetyTick, settings.LeaseTimeout, DispatcherSettings.ShortTickLanes, DispatcherSettings.ShortSafetyTick),
                 clock.WaitAsync);
             dispatcher = created;
-            queue.CountQueries = () => (dispatcher.Leases, dispatcher.Censuses);
+            queue.CountQueriesOf(copy, () => (dispatcher.Leases, dispatcher.Censuses));
+        }
+
+        // A copy's own slots and the fleet's, through the worker's configuration as Program.cs builds it.
+        private static (DispatcherSettings Settings, IReadOnlyDictionary<string, Application.JobLaneSlots>? FleetSlots) CopyOf(DispatcherSettings fleet, int workers)
+        {
+            if (workers == 1) return (fleet, null);
+            var configuration = new ConfigurationManager();
+            configuration.AddInMemoryCollection(DispatcherLanes.Names.SelectMany(lane => new KeyValuePair<string, string?>[]
+            {
+                new($"Worker:Dispatcher:Reserved:{lane}", fleet.ReservedOf(lane).ToString(CultureInfo.InvariantCulture)),
+                new($"Worker:Dispatcher:Share:{lane}", fleet.ShareOf(lane).ToString(CultureInfo.InvariantCulture))
+            }).Append(new(WorkerReplicas.Key, workers.ToString(CultureInfo.InvariantCulture))));
+            configuration.AddInMemoryCollection(WorkerReplicas.Overrides(configuration));
+            var own = DispatcherSettings.From(configuration);
+            return (fleet with { Reserved = own.Reserved, Share = own.Share }, WorkerReplicas.FleetSlots(configuration));
         }
 
         public void Start()
@@ -562,10 +605,13 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
 
     public Action<ReplayJob>? Arrived { get; set; }
     public Action<string, string>? BackoffEnded { get; set; }
-    public Func<(long Leases, long Censuses)>? CountQueries { get; set; }
 
-    public long Leases => CountQueries is { } count ? count().Leases : leases;
-    public long Censuses => CountQueries is { } count ? count().Censuses : censuses;
+    // The dispatcher's own query counts, by worker copy (a restarted copy counts anew).
+    private readonly Dictionary<int, Func<(long Leases, long Censuses)>> queryCounts = [];
+    public void CountQueriesOf(int copy, Func<(long Leases, long Censuses)> count) => queryCounts[copy] = count;
+
+    public long Leases => queryCounts.Count > 0 ? queryCounts.Values.Sum(count => count().Leases) : leases;
+    public long Censuses => queryCounts.Count > 0 ? queryCounts.Values.Sum(count => count().Censuses) : censuses;
     public int MaxRunning { get; private set; }
     public int MaxStoreCounted { get; private set; }
     public int OrderMinimumViolations { get; private set; }
@@ -656,9 +702,11 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
     }
 
     public Application.LeasedJob? Lease(int? maximumPriority, int? minimumPriority, IReadOnlyList<string> included, IReadOnlyList<string> excluded,
-        Application.JobBulkhead? bulkhead, Application.JobConnectionCap? cap, Application.JobDeferral? deferral)
+        Application.JobBulkhead? bulkhead, Application.JobConnectionCap? cap, Application.JobDeferral? deferral, Application.JobLaneSlots? laneSlots = null, int copy = 0)
     {
         leases++;
+        // The lanes' running jobs over every worker copy (JobFleetSlots).
+        if (laneSlots is not null && !laneSlots.HasRoom(running.Values.GroupBy(job => job.Lane, StringComparer.Ordinal).ToDictionary(lane => lane.Key, lane => lane.Count(), StringComparer.Ordinal))) return null;
         var now = clock.UtcNow;
         var pick = queued.Where(candidate => candidate.RunnableAt <= now && Leasable(candidate, maximumPriority, minimumPriority, included, excluded, bulkhead, cap, deferral, now))
             .OrderBy(candidate => candidate.Job.Priority)
@@ -675,7 +723,7 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         var id = Guid.NewGuid();
         running[id] = pick;
         if (pick.Job.Connection is { } leasedConnection) lastLeased[leasedConnection] = now;
-        Measure(pick, now);
+        Measure(pick, now, copy);
         if (pick.Job.Connection is { } store && pick.LockGroup is { } group)
         {
             if (!runs.TryGetValue((store, group), out var list)) runs[(store, group)] = list = [];
@@ -700,7 +748,7 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         return new Guid(bytes);
     }
 
-    private void Measure(QueuedJob pick, DateTimeOffset now)
+    private void Measure(QueuedJob pick, DateTimeOffset now, int copy)
     {
         var sameType = TimeSpan.Zero;
         var free = pick.RunnableAt;
@@ -721,7 +769,7 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         var delay = now - pick.RunnableAt - sameType;
         measured.Add(new ReplayAttempt(pick.Job.Id, pick.Attempt, ReplayHarness.WorkType(pick.Job.JobType, pick.Job.Priority), pick.Job.Connection,
             delay < TimeSpan.Zero ? TimeSpan.Zero : delay, now - free < TimeSpan.Zero ? TimeSpan.Zero : now - free)
-        { Started = now, Duration = pick.Job.Attempt(pick.Attempt).Duration, JobType = pick.Job.JobType });
+        { Started = now, Duration = pick.Job.Attempt(pick.Attempt).Duration, JobType = pick.Job.JobType, Copy = copy });
     }
 
     // The census: each kind per connection with the store that alone holds it now (its busy lock group, the cap, its order read
@@ -770,12 +818,18 @@ internal sealed class ReplayQueue(ReplayClock clock, DispatcherSettings settings
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:LaneModel"] = "dispatcher" }).Build();
         var bulkhead = BulkheadSettings.From(configuration, true).For(lane.Name, WorkerLanes.DefaultHotPriorityCeiling);
         // A job queued at this very moment may be announced a step after another one of the same moment: not a wait.
-        var waiting = queued.Where(candidate => candidate.Lane == DispatcherLanes.OrderReads && candidate.RunnableAt < now - NotifyGrace
+        var waiting = queued.Where(candidate => candidate.Lane == DispatcherLanes.OrderReads && candidate.RunnableAt < now - NotifyGrace && !JustOpenedByAnotherCopy(candidate, now)
             && Leasable(candidate, lane.MaximumPriority, lane.MinimumPriority, lane.IncludedJobTypes, lane.ExcludedJobTypes, bulkhead, null, null, now)).ToList();
         if (waiting.Count == 0) return;
         OrderMinimumViolations++;
         if (ViolationNotes.Count < 20) ViolationNotes.Add($"{now:HH:mm:ss.fff} {leasingLane}: {state?.Invoke()}; leasable {string.Join(",", waiting.Select(item => $"{item.Job.JobType}@{item.Job.Connection}"))}");
     }
+
+    // With more than one copy, the end of a run on another copy reaches this one only with its "freed" notification: a lock group
+    // opened less than the notification's delay ago is not a wait either.
+    private bool JustOpenedByAnotherCopy(QueuedJob job, DateTimeOffset now) =>
+        queryCounts.Count > 1 && job.Job.Connection is { } connection && job.LockGroup is { } group
+        && lastOpened.TryGetValue((connection, group), out var opened) && opened >= now - NotifyGrace;
 
     public void Complete(Application.LeasedJob leased)
     {

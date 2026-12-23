@@ -324,7 +324,10 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
             UpdatedAt = now,
             Version = 1,
         })).ToList();
-        var connections = platforms.Select(code => new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = code, Environment = "PRODUCTION", DisplayName = code, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 }).ToList();
+        var connections = platforms.Select(code => new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = code, Environment = "PRODUCTION", DisplayName = code, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = code == "N11" ? """{"N11ShipmentTemplate":"Standart"}""" : "{}", Version = 1 }).ToList();
+        // Pazarama's category and brand ids are GUIDs; the others take plain numbers.
+        string CategoryRef(string platform) => platform == "PAZARAMA" ? "0f9b1b51-6a2f-4c55-9d4e-3a2c1e0b7a11" : "123";
+        string BrandRef(string platform) => platform == "PAZARAMA" ? "5d0e8c2a-1f3b-4e6d-8a9c-7b1e2d3f4a55" : "456";
 
         await using (var seed = fixture.CreateContext())
         {
@@ -346,12 +349,24 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
                 ReferenceItem Item(Guid snapshotId, string type, string externalId, string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = snapshotId, ResourceType = type, ExternalId = externalId, Name = name, NormalizedName = name.ToUpperInvariant(), Path = name, Depth = 0, IsLeaf = true, IsActive = true, PayloadHash = $"payload-{type}-{externalId}" };
                 var categories = Snapshot("CATEGORIES", "");
                 var brands = Snapshot("BRANDS", "");
-                seed.ReferenceSnapshots.AddRange(categories, brands, Snapshot("CATEGORY_ATTRIBUTES", "123"));
-                seed.ReferenceItems.AddRange(Item(categories.Id, "CATEGORIES", "123", "Bluz"), Item(brands.Id, "BRANDS", "456", "Ravencia"));
-                seed.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = categories.Id, LocalId = categoryId, ExternalId = "123", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
-                seed.BrandMappings.Add(new BrandMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = brands.Id, LocalId = brandId, ExternalId = "456", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+                var categoryRef = CategoryRef(connection.PlatformCode);
+                var brandRef = BrandRef(connection.PlatformCode);
+                seed.ReferenceSnapshots.AddRange(categories, brands, Snapshot("CATEGORY_ATTRIBUTES", categoryRef));
+                seed.ReferenceItems.AddRange(Item(categories.Id, "CATEGORIES", categoryRef, "Bluz"), Item(brands.Id, "BRANDS", brandRef, "Ravencia"));
+                seed.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = categories.Id, LocalId = categoryId, ExternalId = categoryRef, Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+                seed.BrandMappings.Add(new BrandMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = brands.Id, LocalId = brandId, ExternalId = brandRef, Status = "VERIFIED", VerifiedAt = now, Version = 1 });
                 foreach (var card in cards)
-                    seed.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = card.Id, Enabled = true, DesiredStatus = "ACTIVE", ActualStatus = "DRAFT", Version = 1 });
+                {
+                    var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = card.Id, Enabled = true, DesiredStatus = "ACTIVE", ActualStatus = "DRAFT", Source = connection.PlatformCode == "TRENDYOL" ? ChannelListingProfileSource.MarketplaceImport : null, Version = 1 };
+                    seed.ChannelListingProfiles.Add(profile);
+                    // The publication the updates address: every variant listed under the marketplace's own codes.
+                    foreach (var variant in variants.Where(variant => variant.ProductId == card.Id))
+                        seed.ChannelListingVariants.Add(new ChannelListingVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProfileId = profile.Id, VariantId = variant.Id, ExternalSku = variant.Sku, ExternalBarcode = variant.Barcode, DesiredStatus = "ACTIVE", ActualStatus = "LIVE" });
+                }
+                // Trendyol's price/stock send and n11's and Hepsiburada's updates address a variant by its link.
+                if (connection.PlatformCode is "TRENDYOL" or "HEPSIBURADA" or "N11")
+                    foreach (var variant in variants)
+                        seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = connection.PlatformCode switch { "N11" => variant.Sku, "HEPSIBURADA" => $"HB{variant.Barcode}", _ => variant.Barcode! }, ExternalBarcode = variant.Barcode, ExternalSku = variant.Sku, LastSeenAt = now });
                 foreach (var variant in variants)
                     seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = 630m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
             }
@@ -392,7 +407,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
                             break;
                         case "PTTAVM":
                             Add($"{key} publication", await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None));
-                            Add($"{key} update", await new PttAvmProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, [.. ProductUpdateFields.Known.Order(StringComparer.Ordinal)], CancellationToken.None));
+                            Add($"{key} update", await new PttAvmProductUpdateComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, [.. ProductUpdateFields.SupportedBy("PTTAVM").Order(StringComparer.Ordinal)], CancellationToken.None));
                             break;
                         case "SHOPIFY":
                             Add($"{key} publication", await new ShopifyProductPublicationComposer(db, configuration).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None));
@@ -406,9 +421,11 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         // The card exactly as the previous code stored a user's 0: null. Where its own warranty would go, the new code
         // refuses it as missing; everything else builds as for any card.
         var stored = await PayloadsAsync();
-        string[] cardWarrantyReaders = ["HEPSIBURADA zero publication", "HEPSIBURADA zero update"];
+        string[] cardWarrantyReaders = ["HEPSIBURADA zero publication", "HEPSIBURADA zero update", "PTTAVM zero update"];
         foreach (var key in cardWarrantyReaders)
             Assert.Contains($"\"Code\":\"{ProductWarranty.RequiredCode}\"", stored[key], StringComparison.Ordinal);
+        // Every other request is really built: two equal refusals would say nothing about the warranty.
+        Assert.All(stored.Where(pair => !cardWarrantyReaders.Contains(pair.Key)), pair => Assert.True(Succeeded(pair.Value), $"{pair.Key}: {pair.Value}"));
 
         // The migration writes 0 (its own statement, narrowed to this tenant).
         await using (var db = fixture.CreateContext())
@@ -421,13 +438,21 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(stored.Keys.Order(StringComparer.Ordinal), migrated.Keys.Order(StringComparer.Ordinal));
         foreach (var (key, payload) in stored.Where(pair => !cardWarrantyReaders.Contains(pair.Key)))
             Assert.Equal(payload, migrated[key]);
-        Assert.Equal(2, migrated.Count(pair => pair.Key.StartsWith("TRENDYOL", StringComparison.Ordinal) && pair.Key.EndsWith("publication", StringComparison.Ordinal) && pair.Value.Contains("\"Succeeded\":true", StringComparison.Ordinal)));
         // The migrated card's Hepsiburada publication is built and carries GarantiSuresi 0, what the previous code's
         // `product.WarrantyMonths ?? 0` sent for its null: the payload is the 24-month card's with that card's own codes
-        // and 0 in place of 24, nothing else differs. Its update now stops where the 24-month card's does (no HB code).
+        // and 0 in place of 24, nothing else differs. The same holds for its Hepsiburada update and for PttAVM's.
         Assert.Equal(HepsiburadaPayload(migrated["HEPSIBURADA 24 publication"], twentyFour, 24), HepsiburadaPayload(migrated["HEPSIBURADA zero publication"], zero, 0));
         Assert.Contains("\"GarantiSuresi\":0", PayloadJson(migrated["HEPSIBURADA zero publication"]), StringComparison.Ordinal);
-        Assert.Equal(migrated["HEPSIBURADA 24 update"].Replace(twentyFour.Id.ToString(), zero.Id.ToString(), StringComparison.Ordinal), migrated["HEPSIBURADA zero update"]);
+        Assert.Equal(Comparable(UpdateJson(migrated["HEPSIBURADA 24 update"]), twentyFour, "\"warrantyPeriod\":\"24\""), Comparable(UpdateJson(migrated["HEPSIBURADA zero update"]), zero, "\"warrantyPeriod\":\"0\""));
+        Assert.Contains("\"warrantyPeriod\":\"0\"", UpdateJson(migrated["HEPSIBURADA zero update"]), StringComparison.Ordinal);
+        Assert.Equal(Comparable(UpdateJson(migrated["PTTAVM 24 update"]), twentyFour, "\"warrantyDuration\":24"), Comparable(UpdateJson(migrated["PTTAVM zero update"]), zero, "\"warrantyDuration\":0"));
+        Assert.Contains("\"warrantyDuration\":0", UpdateJson(migrated["PTTAVM zero update"]), StringComparison.Ordinal);
+
+        static bool Succeeded(string result)
+        {
+            using var document = JsonDocument.Parse(result);
+            return document.RootElement.GetProperty("Succeeded").GetBoolean();
+        }
 
         static string PayloadJson(string result)
         {
@@ -436,18 +461,36 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
             return document.RootElement.GetProperty("Value").GetProperty("PayloadJson").GetString()!;
         }
 
-        string HepsiburadaPayload(string result, Product card, int warranty)
+        static string UpdateJson(string result)
+        {
+            using var document = JsonDocument.Parse(result);
+            Assert.True(document.RootElement.GetProperty("Succeeded").GetBoolean(), result);
+            return document.RootElement.GetProperty("Value").GetProperty("Publication").GetProperty("UnapprovedPayloadJson").GetString()!;
+        }
+
+        string HepsiburadaPayload(string result, Product card, int warranty) => Comparable(PayloadJson(result), card, $"\"GarantiSuresi\":{warranty}");
+
+        // The request without what names the card (its codes, title and picture) and with its own warranty replaced.
+        string Comparable(string payload, Product card, string warranty)
         {
             var index = card.Id == zero.Id ? 0 : 1;
-            var normalized = PayloadJson(result)
+            var normalized = payload
                 .Replace(card.Title, "TITLE", StringComparison.Ordinal)
                 .Replace($"MZ41{index}", "MODEL", StringComparison.Ordinal)
                 .Replace($"86941000{index}", "BARCODE", StringComparison.Ordinal)
                 .Replace($"mz41/{index}.jpg", "IMAGE", StringComparison.Ordinal)
-                .Replace($"\"GarantiSuresi\":{warranty},", "\"GarantiSuresi\":-1,", StringComparison.Ordinal);
+                .Replace(warranty, "\"warranty\":-1", StringComparison.Ordinal);
             // One item per variant; the two sizes' order is the variants' id order, which differs between the cards.
-            using var items = JsonDocument.Parse(normalized);
-            return string.Join("\n", items.RootElement.EnumerateArray().Select(item => item.GetRawText()).Order(StringComparer.Ordinal));
+            using var document = JsonDocument.Parse(normalized);
+            return string.Join("\n", Rows(document.RootElement).Order(StringComparer.Ordinal));
+
+            static IEnumerable<string> Rows(JsonElement root)
+            {
+                if (root.ValueKind == JsonValueKind.Array) return root.EnumerateArray().Select(item => item.GetRawText());
+                return root.EnumerateObject().SelectMany(property => property.Value.ValueKind == JsonValueKind.Array
+                    ? property.Value.EnumerateArray().Select(item => $"{property.Name}: {item.GetRawText()}")
+                    : [$"{property.Name}: {property.Value.GetRawText()}"]);
+            }
         }
     }
 }

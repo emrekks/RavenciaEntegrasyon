@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -228,13 +229,14 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
             decision: ("APPROVE", "SUCCEEDED", pendingStock: true));
         try
         {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var manualReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var interceptor = new SavingInterceptor(async context =>
             {
                 if (!context.ChangeTracker.Entries<ReturnStockDisposition>().Any(e => e.State == EntityState.Added)) return;
                 manualReady.TrySetResult();
-                // Hold the line while the automatic settlement runs; without the lock it would finish in this time.
-                await Task.Delay(TimeSpan.FromSeconds(1.5));
+                // Holds the line until the automatic settlement is seen waiting for it.
+                await release.Task;
             });
             var manual = Task.Run(async () =>
             {
@@ -243,9 +245,20 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
                     new(seed.LineId, "QUARANTINE", 1m, "Karantina"), "y04m:manual", "y04m", CancellationToken.None);
                 return result.Error is null ? "OK" : result.Error.Code;
             });
-            await Task.WhenAny(manualReady.Task, Task.Delay(TimeSpan.FromSeconds(10)));
-            Assert.True(manualReady.Task.IsCompleted, "manual disposition did not reach its save");
-            var auto = Task.Run(() => UpsertReturnAsync(seed, AcceptedRead("Y04M", seed)));
+            await ReachedAsync(manualReady.Task, manual, "manual disposition did not reach its save");
+            var waiterName = WaiterName();
+            var auto = Task.Run(async () =>
+            {
+                await using var db = NewContext(null, waiterName);
+                await UpsertReturnAsync(db, seed, AcceptedRead("Y04M", seed));
+            });
+            try { await WaitUntilBlockedAsync(waiterName, auto); }
+            finally
+            {
+                release.TrySetResult();
+                // Ended before the clean-up also when the wait failed (WhenAny does not throw).
+                await Task.WhenAny(manual);
+            }
             Assert.Equal("OK", await manual);
             await auto;
             await using var verify = fixture.CreateContext();
@@ -308,28 +321,36 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
             decision: ("APPROVE", "SUCCEEDED", pendingStock: true));
         try
         {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var autoReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var interceptor = new SavingInterceptor(async context =>
             {
                 if (!context.ChangeTracker.Entries<ReturnStockDisposition>().Any(e => e.State == EntityState.Added)) return;
                 autoReady.TrySetResult();
-                // Hold the line while the manual disposition runs; without the lock it would finish in this time.
-                await Task.Delay(TimeSpan.FromSeconds(1.5));
+                // Holds the line until the manual disposition is seen waiting for it.
+                await release.Task;
             });
             var auto = Task.Run(async () =>
             {
                 await using var db = NewContext(interceptor);
                 await UpsertReturnAsync(db, seed, AcceptedRead("Y04A", seed));
             });
-            await Task.WhenAny(autoReady.Task, Task.Delay(TimeSpan.FromSeconds(10)));
-            Assert.True(autoReady.Task.IsCompleted, "automatic settlement did not reach its save");
+            await ReachedAsync(autoReady.Task, auto, "automatic settlement did not reach its save");
+            var waiterName = WaiterName();
             var manual = Task.Run(async () =>
             {
-                await using var db = NewContext(null);
+                await using var db = NewContext(null, waiterName);
                 var result = await SalesService(db, new RecordingReturnPort("Y04A", ["CI-1"])).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId,
                     new(seed.LineId, "QUARANTINE", 1m, "Karantina"), "y04a:manual", "y04a", CancellationToken.None);
                 return result.Error is null ? "OK" : result.Error.Code;
             });
+            try { await WaitUntilBlockedAsync(waiterName, manual); }
+            finally
+            {
+                release.TrySetResult();
+                // Ended before the clean-up also when the wait failed (WhenAny does not throw).
+                await Task.WhenAny(auto);
+            }
             await auto;
             Assert.Equal("RETURN_QUANTITY_EXCEEDED", await manual);
             await using var verify = fixture.CreateContext();
@@ -435,9 +456,11 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         await (Task)method.Invoke(processor, [seed.TenantId, seed.ConnectionId, remote, CancellationToken.None])!;
     }
 
-    private static AppDbContext NewContext(IInterceptor? interceptor)
+    // applicationName: the session's name in pg_stat_activity, for a test that watches it wait (WaitUntilBlockedAsync).
+    private static AppDbContext NewContext(IInterceptor? interceptor, string? applicationName = null)
     {
-        var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString);
+        var connectionString = applicationName is null ? ConnectionString : new NpgsqlConnectionStringBuilder(ConnectionString) { ApplicationName = applicationName, Pooling = false }.ConnectionString;
+        var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString);
         if (interceptor is not null) builder.AddInterceptors(interceptor);
         return new AppDbContext(builder.Options);
     }
@@ -468,6 +491,29 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         await db.ConnectionSyncPolicies.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformConnections.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.Tenants.Where(row => row.Id == tenantId).ExecuteDeleteAsync();
+    }
+
+    private static string WaiterName() => $"return-wait-{Guid.NewGuid():N}";
+
+    // The marker, unless the run ends (or hangs) without reaching it.
+    private static async Task ReachedAsync(Task reached, Task run, string message)
+    {
+        await Task.WhenAny(reached, run, Task.Delay(TimeSpan.FromSeconds(30)));
+        Assert.True(reached.IsCompleted, message);
+    }
+
+    // Returns once the named session waits for a lock another session holds; a run that ends first did not wait for the line.
+    private async Task WaitUntilBlockedAsync(string applicationName, Task run)
+    {
+        await using var db = fixture.CreateContext();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE application_name = {applicationName} AND cardinality(pg_blocking_pids(pid)) > 0").SingleAsync() == 1) return;
+            Assert.False(run.IsCompleted, "the second run ended without waiting for the return line");
+            await Task.Delay(20);
+        }
+        throw new TimeoutException("The second run neither waited for the return line nor ended.");
     }
 
     private sealed class Rendezvous(int parties, TimeSpan timeout)
