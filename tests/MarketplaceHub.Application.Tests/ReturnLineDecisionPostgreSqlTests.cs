@@ -46,6 +46,9 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
             {
                 var stocked = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[2], "PASS", 1m, "Kontrol edildi"), "rl-two:stock-3", "rl-two", CancellationToken.None);
                 Assert.Null(stocked.Error);
+                // Scan row 94-5: half a piece is refused by the server too, as the screen refuses it.
+                var half = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[2], "PASS", 0.5m, "Kontrol edildi"), "rl-two:stock-half", "rl-two", CancellationToken.None);
+                Assert.Equal("VALIDATION_FAILED", half.Error!.Code);
                 var refused = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[0], "PASS", 1m, "Kontrol edildi"), "rl-two:stock-1", "rl-two", CancellationToken.None);
                 Assert.Equal("RETURN_DISPOSITION_NOT_ALLOWED", refused.Error!.Code);
             }
