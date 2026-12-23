@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MarketplaceHub.Application;
 
 // Owner, 2 Dec 2026: "PTT AVM'de hepsi gidiyor ... sadece stoğu azalan ürünü gönderebiliyorsa o da öyle çalışsın." PTT AVM's
@@ -184,16 +186,19 @@ public static class PttAvmPartialVariantPolicy
             return (PttAvmPartialVerdict.Inconclusive, $"PttAVM'de {product.ProductCode} ürün ailesi iki okuma arasında başka bir gönderimle ya da panelde bir stok hareketiyle değişti; karşılaştırma yapılamadı.");
         // Nothing sent a price: the product's price and every record's difference must be as they were.
         if (after.PriceWithVat != before.PriceWithVat)
-            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün fiyatı fiyat gönderilmeden {before.PriceWithVat:0.00} TL'den {after.PriceWithVat:0.00} TL'ye değişti.");
+            return (PttAvmPartialVerdict.Unsafe, string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün fiyatı fiyat gönderilmeden "
+                + $"{before.PriceWithVat:0.00} TL'den {after.PriceWithVat:0.00} TL'ye değişti."));
         // 3 Dec 2026: live a product with variants answers KDVli 0 and its price as KDVsiz with KDVOran; both must be as they
         // were (compared whenever the read before the send gave them).
         if (before.PriceWithoutVat is not null && (after.PriceWithoutVat != before.PriceWithoutVat || after.VatRate != before.VatRate))
             return (PttAvmPartialVerdict.Unsafe,
-                $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti ({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##}).");
+                string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti "
+                    + $"({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##})."));
         var repriced = before.Variants.Where(x => afterByKey[x.Key].PriceDifference != x.PriceDifference).ToList();
         if (repriced.Count > 0)
             return (PttAvmPartialVerdict.Unsafe,
-                $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti ({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL).");
+                string.Create(CultureInfo.InvariantCulture, $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti "
+                    + $"({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL)."));
         // A record's Limit (live on every colour and size value record) is compared where the read before the send gave one.
         var relimited = before.Variants.Where(x => x.Limit is not null && afterByKey[x.Key].Limit != x.Limit).ToList();
         if (relimited.Count > 0)

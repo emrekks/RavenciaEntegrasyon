@@ -331,7 +331,7 @@ public sealed class HourlyReconcilePolicyTests
             Assert.False(HourlyBreakers.ReadTrusted(code));
             Assert.Contains("hiçbir şey göndermedi", HourlyBreakers.Label(code), StringComparison.Ordinal);
         }
-        Assert.StartsWith("Onay Bekliyor", HourlyBreakers.Label(HourlyBreakers.DiffCap), StringComparison.Ordinal);
+        Assert.Equal("Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi", HourlyBreakers.Label(HourlyBreakers.DiffCap));
     }
 
     [Fact]

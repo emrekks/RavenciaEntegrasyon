@@ -205,8 +205,8 @@ public sealed class FullStockReconcileRun : IConcurrencyVersioned
     // Variants the composer legitimately left out at build or send time (its own reasons): never missing. Null: a run of
     // the version before this was tracked, whose skipped count also held failed batches.
     public string? ExcludedJson { get; set; }
-    // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §5.1). Nothing uses these yet: every run
-    // is FULL (FullStockReconcileModes) and keeps the mode it started with to its end. Phase (null: a FULL run, or one from
+    // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §5.1): the run's mode
+    // (FullStockReconcileModes; FULL unless it was started as SHADOW or DIFF), kept to its end. Phase (null: a FULL run, or one from
     // before) is READ, SEND, VERIFY_WAIT, VERIFY or DONE; the comparison runs it read and proved with; the counts of its
     // read and proof (null: not computed); OutcomeJson: outcome code to count; WouldSendCount: what a DIFF run would send
     // (SHADOW).
@@ -245,7 +245,7 @@ public sealed class FullStockReconcileRun : IConcurrencyVersioned
 // One line of a nightly run (plan of 2 Dec 2026, §5.4): a variant whose read found a difference or could not be read, with
 // what the read saw, what was sent and what the proof read found (Outcome, §4.3). Values are copied, so a purged comparison
 // leaves the line whole; linked to its run by RunId (no foreign key, as the runs' other records). Operational data, kept 30
-// days. Nothing writes it yet.
+// days. Written by the SHADOW and DIFF runs (FullStockReconcileNightly).
 public sealed class FullStockReconcileLine
 {
     public Guid Id { get; set; }

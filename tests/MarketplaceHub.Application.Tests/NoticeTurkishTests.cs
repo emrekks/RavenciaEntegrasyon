@@ -91,6 +91,9 @@ public sealed class NoticeTurkishTests
             JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, MarketplaceJobTypes.OrderSync, "Pazaryeri · yanıt vermedi"));
         Assert.Equal("ORD-1 numaralı sipariş içeri alınamadı. Neden: Hepsiburada sipariş kaydı eksik ya da okunamıyor. Panel siparişi numarasıyla yeniden okuyacak.",
             OrderQuarantinePolicy.Message("ORD-1", "HEPSIBURADA_ORDER_CONTRACT_INVALID"));
+        // A package number conflict waits for the owner: no re-read is promised.
+        Assert.Equal("ORD-1 numaralı sipariş içeri alınamadı. Neden: Siparişin paket numarası başka bir siparişe ait görünüyor; panel bunu kendiliğinden yeniden okumaz, elle inceleme gerekir.",
+            OrderQuarantinePolicy.Message("ORD-1", OrderQuarantinePolicy.PackageIdConflict));
         Assert.Equal("Stok ve fiyat kontrolü bitti ve 1.200 teklifin stoğu ve fiyatı gönderildi: 1.190 uygulandı, 6 reddedildi, 4 belirsiz.", FullStockReconcilePolicy.DoneMessage(1200, 1190, 6, 4));
         Assert.StartsWith("Stok ve fiyat kontrolü eksik bitti ve 3 teklif", FullStockReconcilePolicy.IncompleteMessage(3), StringComparison.Ordinal);
         Assert.StartsWith("Stok ve fiyat kontrolü iptal edildi (neden: Durduruldu); 2 teklif", FullStockReconcilePolicy.CancelledMessage("Durduruldu.", 2, 5), StringComparison.Ordinal);

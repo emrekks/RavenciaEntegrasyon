@@ -32,7 +32,7 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
 | Kısım | Kaynak | Yenilenme |
 |---|---|---|
 | Bekleyen Siparişler | **Canlı sorgu** (Siparişler › Bekleyen İşler ve menü rozetiyle aynı) | Sekme ekrandayken: gerçek zamanlı kanal kapalıysa 15 sn'de bir; açıkken sipariş değişince hemen, yedek olarak 2 dk'da bir (`order-navigation-count.ts` › `pendingOrdersQuery`). |
-| Geciken Siparişler, Entegrasyon Durumu'ndaki "Son 24 saatte N istek" sayısı | **Pano özet tablosu** (`dashboard.snapshot`) | Worker 15 sn'de bir bakar; değişiklikten en erken 30 sn sonra, değişiklik olmasa da 5 dk'da bir yeniden kurar; panel 60 sn'de bir okur (`DashboardSnapshotRefresher.cs` › `Tick`; `DashboardSnapshotRefresher.cs` › `DashboardSnapshotRefreshPolicy`) |
+| Geciken Siparişler, Entegrasyon Durumu'ndaki "Son 24 saatte N iş" sayısı | **Pano özet tablosu** (`dashboard.snapshot`) | Worker 15 sn'de bir bakar; değişiklikten en erken 30 sn sonra, değişiklik olmasa da 5 dk'da bir yeniden kurar; panel 60 sn'de bir okur (`DashboardSnapshotRefresher.cs` › `Tick`; `DashboardSnapshotRefresher.cs` › `DashboardSnapshotRefreshPolicy`) |
 | Bekleyen İadeler, Tamamlanamayan ve Karar Bekleyen iş sayıları | Canlı: özet tablodan değil, istek anında sayılır (`DashboardReadService.cs` › `BootstrapAsync`) | 60 sn |
 | Faturalar | Canlı (fatura çalışma alanı özeti) | 60 sn |
 | İptal | Canlı (bugünün iptalleri) | 60 sn |
@@ -75,7 +75,7 @@ Başlık "Genel Bakış", üst satırda "Operasyon Merkezi". Açılış dönemi 
   Tarih, Para Birimi, Ciro (İadeler Dahil), Sipariş (İadeler Dahil), Ürün Adedi, Paket, İade Tutarı, İade Sipariş.
 
 **5.2.4 Entegrasyon Durumu.** Mağaza başına son 7 günün Sipariş, Ürün, Stok, Fiyat, İade, Fatura akışı (Güncel / Gecikiyor /
-Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N istek · Açıkta kalan: N tamamlanamayan · N karar bekleyen iş".
+Hata Var / İşlem Yok) ve Webhook. Alt satır: "Son 24 saatte N iş, Açıkta kalan: N tamamlanamayan, N karar bekleyen iş".
 Performans kartı yanıt verdikten sonra, bölüm ekrana 300 px yaklaşınca okunur (geniş masaüstünde açılışta, telefonda
 kaydırınca), sonra 5 dk'da bir (`IntegrationStatusPanel.tsx` › `useIntegrationHealth`,
 `use-near-viewport.ts`); İşlem Takibi › API Sağlık aynı bölümü hemen okur.

@@ -185,6 +185,7 @@ export function SystemSettingsPage() {
     // The marketplaces first, one after the other; then the catalog cleanup.
     const chosen = (resetConnections.data ?? []).filter(item => marketplacePicked.includes(item.id))
     const resetIds: string[] = []
+    const unwatchedIds: string[] = []
     let refused: unknown = null
     // A run that stopped part-way says exactly what was and was not reset. The reset marketplaces leave the choice, so a
     // second press resets only what is left; a refused authenticator code is emptied, since a code works once and the
@@ -193,7 +194,7 @@ export function SystemSettingsPage() {
       setMarketplacePicked(current => current.filter(id => !resetIds.includes(id)))
       if (isReauthRefusal(reason)) setResetFactor('')
       const names = (keep: (id: string) => boolean) => chosen.filter(item => keep(item.id)).map(item => item.displayName)
-      fail(partialResetMessage({ reset: names(id => resetIds.includes(id)), notReset: names(id => !resetIds.includes(id)), panelLeft, reason }))
+      fail(partialResetMessage({ reset: names(id => resetIds.includes(id)), notReset: names(id => !resetIds.includes(id) && !unwatchedIds.includes(id)), unwatched: names(id => unwatchedIds.includes(id)), panelLeft, reason }))
     }
     try {
       if (chosen.length) {
@@ -202,7 +203,7 @@ export function SystemSettingsPage() {
             .catch((reason: unknown) => { refused = reason; throw reason }),
           poll: item => hubPoll<ApiAnswer<'getConnectionsByIdFullReset'>>(`/connections/${item.id}/full-reset`),
           sleep: ms => new Promise(resolve => window.setTimeout(resolve, ms)),
-          onProgress: (id, state) => { if (state.state === 'done') resetIds.push(id); setMarketplaceProgress(current => ({ ...current, [id]: state })) },
+          onProgress: (id, state) => { if (state.state === 'done') resetIds.push(id); if (state.state === 'unknown') unwatchedIds.push(id); setMarketplaceProgress(current => ({ ...current, [id]: state })) },
           isCancelled: () => resetCancelled.current
         })
         // A cancelled run (the page left) takes the reset marketplaces off the choice too, so nothing resets them twice.

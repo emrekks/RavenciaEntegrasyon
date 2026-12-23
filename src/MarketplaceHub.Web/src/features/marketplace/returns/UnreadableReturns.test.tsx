@@ -3,6 +3,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { queryKeys } from '../../../shared/api/query-keys'
+import type { UserRole } from '../../settings/user-management'
 
 // İadeler › Okunamayan İadeler (scan 4 Dec 2026, B8): the header link shows only while claims wait, with their count; the
 // page lists them and marks them "Görüldü".
@@ -13,7 +16,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
-    if (path === '/return-quarantine/count') return { openCount: apiState.open, unseenCount: apiState.unseen }
+    if (path === '/return-quarantine/count') return { openCount: apiState.open, unseenCount: apiState.unseen } satisfies ApiAnswer<'getReturnQuarantineCount'>
     if (path === '/return-quarantine') return {
       items: [
         {
@@ -35,8 +38,8 @@ vi.mock('../../../shared/api', async importOriginal => {
         }
       ],
       openCount: 1, unseenCount: 1
-    }
-    if (path === '/return-quarantine/seen' && method === 'POST') return { marked: 1 }
+    } satisfies ApiAnswer<'getReturnQuarantine'>
+    if (path === '/return-quarantine/seen' && method === 'POST') return { marked: 1 } satisfies ApiAnswer<'postReturnQuarantineSeen'>
     throw new Error(`Test API fixture does not handle ${method} ${path}`)
   }
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond) }
@@ -51,10 +54,10 @@ let busyClient: QueryClient | null = null
 let container: HTMLDivElement
 let root: Root
 
-async function render(element: React.ReactNode, role = 'OWNER') {
+async function render(element: React.ReactNode, role: UserRole = 'OWNER') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   busyClient = client
-  client.setQueryData(['me'], { role })
+  client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>) })
   await settleWhileBusy(busyClient, 1, 15)
@@ -88,7 +91,7 @@ describe('Okunamayan İadeler', () => {
 
   it('does not ask for the count for a role that may not read it', async () => {
     apiState.open = 3
-    await render(<UnreadableReturnsLink />, 'OPERATOR')
+    await render(<UnreadableReturnsLink />, 'OPERATIONS')
     expect(container.textContent).toBe('')
     expect(apiState.calls).toHaveLength(0)
   })

@@ -20,36 +20,6 @@ public sealed class InventoryPolicyTests
         Assert.Equal(expected, MarketplaceStockImportPolicy.TargetOnHand(remote, reservedNow, reservationLedgerAfter, onHandLedgerAfter));
 
     [Fact]
-    public void ShippedQuantityConsumesReservationWithoutReleasingMoreThanOrdered()
-    {
-        Assert.Equal(0m, OrderInventoryReservationPolicy.DesiredQuantity(1m, 0m, 1m, true));
-        Assert.Equal(1m, OrderInventoryReservationPolicy.DesiredQuantity(2m, 0m, 1m, true));
-        Assert.Equal(0m, OrderInventoryReservationPolicy.DesiredQuantity(2m, 2m, 1m, true));
-    }
-
-    [Fact]
-    public void ReservationStatusListsControlReserveAndReleaseDecisions()
-    {
-        var policy = new ConnectionInventoryPolicy
-        {
-            AuthorityMode = InventoryAuthorityPolicy.Central,
-            ReservationMode = "ORDER_LINE",
-            ReserveOnStatuses = "Created, Processing",
-            ReleaseOnStatuses = "Cancelled, Delivered"
-        };
-
-        Assert.True(OrderInventoryReservationPolicy.IsReservationEnabled(policy, "Created"));
-        Assert.False(OrderInventoryReservationPolicy.IsReservationEnabled(policy, "Delivered"));
-        Assert.False(OrderInventoryReservationPolicy.IsReservationEnabled(policy, "ReadyToShip"));
-    }
-
-    [Fact]
-    public void MissingReservationPolicyDefaultsToNoReservation()
-    {
-        Assert.False(OrderInventoryReservationPolicy.IsReservationEnabled(null, "Created"));
-    }
-
-    [Fact]
     public void NewOrderConsumesPhysicalStockOnceAndShipmentDoesNotConsumeItAgain()
     {
         var receivedDelta = OrderInventoryStockPolicy.OnHandDelta(

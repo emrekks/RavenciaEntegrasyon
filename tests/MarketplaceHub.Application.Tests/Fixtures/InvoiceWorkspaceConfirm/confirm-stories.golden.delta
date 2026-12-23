@@ -566,7 +566,7 @@
 ~        "Queued": null,
 ~        "Status": "VALIDATION_FAILED",
 ~        "Action": "REVIEW",
-~        "Text": "FISCAL_POLICY_UNAPPROVED",
+~        "Text": "Fatura politikasının yuvarlama, vade ya da düzeltme kuralı onaylı değil; fatura kesilmedi.",
 =8
 ~        "Status": "ValidationFailed",
 =1

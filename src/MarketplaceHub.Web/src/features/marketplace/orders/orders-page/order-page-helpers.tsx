@@ -83,7 +83,7 @@ export function addressDataText(
     seen.add(normalized);
     return true
   });
-  return parts.length ? pointPrefix + parts.join(separator) : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Trendyol adres bilgisini maskeledi'
+  return parts.length ? pointPrefix + parts.join(separator) : platformCode === 'SHOPIFY' ? 'Shopify adres bilgisi bulunamadı' : 'Adres bilgisi yok'
 }
 
 export function customerDisplayName(item: Order) {

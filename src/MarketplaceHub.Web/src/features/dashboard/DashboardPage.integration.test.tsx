@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, settleWhileBusy } from '../../test/render'
 import { bootLayoutKey } from '../../shared/boot'
 
-const hub = vi.hoisted(() => ({ calls: [] as string[], performance: null as null | Promise<void> }))
+const hub = vi.hoisted(() => ({ calls: [] as string[], performance: null as null | Promise<void>, matrix: 'stores' as 'stores' | 'none' | 'fails', problems: 0 }))
 vi.mock('../../shared/api', async importOriginal => {
   const respond = async (path: string) => {
     hub.calls.push(path)
@@ -13,10 +13,11 @@ vi.mock('../../shared/api', async importOriginal => {
       await hub.performance
       return { from: '2026-12-22', to: '2026-12-22', previousFrom: '2026-12-21', previousTo: '2026-12-21', current: [], previous: [], channels: [], partialDay: false, currentEnd: '2026-12-22T09:00:00Z' }
     }
-    if (path === '/dashboard/integration-matrix') return ['ty', 'hb'].map(id => ({ connectionId: id, platformCode: id === 'ty' ? 'TRENDYOL' : 'HEPSIBURADA', displayName: 'Mağaza ' + id, externalStoreId: '1', status: 'ACTIVE', cells: {}, issue: null }))
+    if (path === '/dashboard/integration-matrix' && hub.matrix === 'fails') throw new Error('matrix failed')
+    if (path === '/dashboard/integration-matrix') return hub.matrix === 'none' ? [] : ['ty', 'hb'].map(id => ({ connectionId: id, platformCode: id === 'ty' ? 'TRENDYOL' : 'HEPSIBURADA', displayName: 'Mağaza ' + id, externalStoreId: '1', status: 'ACTIVE', cells: {}, issue: null }))
     if (path.endsWith('/nightly')) return []
     if (path.endsWith('/instant-notifications')) return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
-    if (path === '/operational-issues/counts') return { open: 0, seen: 0, connections: [] }
+    if (path === '/operational-issues/counts') return { open: hub.problems, seen: 0, connections: hub.problems ? [{ connectionId: 'ty', open: hub.problems, seen: 0 }] : [] }
     throw new Error('not part of this test')
   }
   return { ...await importOriginal<typeof import('../../shared/api')>(), hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(async () => ({ items: [], totalCount: 0 })) }
@@ -38,7 +39,7 @@ const open = async (page = <DashboardPage />) => {
 }
 
 beforeEach(() => {
-  hub.calls = []; hub.performance = null; observed = []
+  hub.calls = []; hub.performance = null; hub.matrix = 'stores'; hub.problems = 0; observed = []
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void, private readonly options?: IntersectionObserverInit) {}
     observe(element: Element) { observed.push({ element, root: this.options?.root, margin: this.options?.rootMargin, notify: near => this.callback([{ isIntersecting: near }]) }) }
@@ -69,6 +70,34 @@ describe('Entegrasyon Durumu on the overview', () => {
     expect(panel().hasAttribute('data-waits-near')).toBe(false)
     expect(panel().textContent).toContain('Mağaza ty')
     expect(panel().querySelector('.rr-hpill')?.textContent).toBe('Her şey yolunda')
+  })
+
+  const openNear = async () => {
+    const { panel, settle } = await open()
+    await settle()
+    act(() => observed.find(item => item.element === panel())!.notify(true))
+    await settle()
+    return panel()
+  }
+
+  it('says the connections could not be read when the matrix fails, neither "no store" nor "all is well"', async () => {
+    hub.matrix = 'fails'
+    const panel = await openNear()
+    expect(panel.querySelector('tbody')?.textContent).toBe('Pazar yeri bağlantıları okunamadı.')
+    expect(panel.querySelector('.rr-hpill')?.textContent).toBe('Bağlantılar okunamadı')
+  })
+
+  it('still counts the open problems when only the matrix fails', async () => {
+    hub.matrix = 'fails'; hub.problems = 2
+    const panel = await openNear()
+    expect(panel.querySelector('tbody')?.textContent).toBe('Pazar yeri bağlantıları okunamadı.')
+    expect(panel.querySelector('.rr-hpill .rr-lbl-long')?.textContent).toBe('2 konu dikkatinizi bekliyor')
+  })
+
+  it('says there is no active connection only when the matrix was read and holds none', async () => {
+    hub.matrix = 'none'
+    const panel = await openNear()
+    expect(panel.querySelector('tbody')?.textContent).toBe('Aktif pazar yeri bağlantısı bulunmuyor.')
   })
 
   it('looks ahead from the element that scrolls: the window\'s margin does not reach into a scrolling content area', async () => {

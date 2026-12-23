@@ -7,6 +7,7 @@ import { PanelFactoryResetSection } from '../PanelFactoryResetSection'
 import { dataResetConfirmWord, panelResetConfirmed } from '../panel-factory-reset'
 import { ReauthInputs, reauthReady } from '../../../shared/reauth'
 import { SettingsIcon, SettingsPaneHead } from '../settings-ui'
+import { connectionFullResetRemovedText } from '../../marketplace/connection-data-reset'
 
 // The categories of Ayarlar › Veri come from the server (PanelFactoryResetInventory): together they are Paneli Tamamen
 // Sıfırla, so nothing of the tenant's records is left out of them.
@@ -17,6 +18,10 @@ export function resetGroupsOf(view: { groups: ReadonlyArray<{ key: string; label
     { label: section, description: '', options: view.groups.filter(group => group.section === section).map(group => ({ scope: group.key, label: group.label, description: group.description, unit: 'kayıt', ownerOnly: group.ownerOnly === true })) }
   ))
 }
+// What a connection's Tam Sıfırlama removes and keeps (ConnectionDataInventory.Removed and .Kept on the server): the
+// note names every kind once, each row points at it.
+const marketplaceResetNote = `Tam Sıfırlama bağlantının şu kayıtlarını siler: ${connectionFullResetRemovedText}. Kimlik bilgileri ve bağlantı ayarları korunur.`
+const marketplaceResetScope = 'Yukarıda sayılan bütün kayıtları silinir; kimlik bilgileri ve bağlantı ayarları korunur.'
 const resetNumber = (value: number) => value.toLocaleString('tr-TR')
 // The panel's own menu icons (Siparişler, Ürünler, Entegrasyonlar, İşlem Takibi), not drawings of their own.
 const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'orders', Katalog: 'products', 'Pazaryeri Kayıtları': 'connect', 'Sistem Kayıtları': 'jobs' }
@@ -126,21 +131,21 @@ export function SettingsDataReset({
       {marketplaces.length === 0 && marketplacesPending && reservedMarketplaces > 0 && <section className="ss-dr-group" aria-label="Pazaryerleri" aria-busy="true">
         <header className="ss-dr-gh">
           <span className="ss-tile is-sm ss-dr-ico"><SettingsIcon name="truck" /></span>
-          <div><h3>Pazaryerleri</h3><p>Tam Sıfırlama: bağlantının tüm kayıtları silinir, bağlantı ayarları korunur.</p></div>
+          <div><h3>Pazaryerleri</h3><p>{marketplaceResetNote}</p></div>
           <span className="ss-tag ss-dr-sel">0/{reservedMarketplaces} Seçili</span>
           <button type="button" className="ss-btn is-xs" disabled>Tümünü Seç</button>
         </header>
         <div className="ss-dr-list">{Array.from({ length: reservedMarketplaces }, (_, index) => <label key={index} className="ss-dr-opt is-mk">
           <input type="checkbox" className="ss-cb" disabled />
           <span className="ss-tile is-sm" aria-hidden="true" />
-          <span className="ss-dr-text"><b>…</b><small>Sipariş, iade, fatura, ürün bağı, kategori listeleri ve finans kayıtları; ayarlar korunur.</small></span>
+          <span className="ss-dr-text"><b>…</b><small>{marketplaceResetScope}</small></span>
           <span className="ss-tag ss-dr-count">Sayılıyor…</span>
         </label>)}</div>
       </section>}
       {marketplaces.length > 0 && <section className="ss-dr-group" aria-label="Pazaryerleri">
         <header className="ss-dr-gh">
           <span className="ss-tile is-sm ss-dr-ico"><SettingsIcon name="truck" /></span>
-          <div><h3>Pazaryerleri</h3><p>Tam Sıfırlama: bağlantının tüm kayıtları silinir, bağlantı ayarları korunur.</p></div>
+          <div><h3>Pazaryerleri</h3><p>{marketplaceResetNote}</p></div>
           <span className={`ss-tag ss-dr-sel${goingMarketplaces.length ? ' is-on' : ''}`}>{goingMarketplaces.length}/{marketplaces.length} Seçili</span>
           <button type="button"
             className="ss-btn is-xs"
@@ -160,7 +165,7 @@ export function SettingsDataReset({
           return <label key={entry.id} className={`ss-dr-opt is-mk${on ? ' is-on' : ''}`}>
             <input type="checkbox" className="ss-cb" checked={on} disabled={busy} onChange={event => onToggleMarketplaces([entry.id], event.target.checked)} />
             <PlatformSquareMark code={entry.platformCode} name={entry.displayName} />
-            <span className="ss-dr-text"><b>{entry.displayName}</b><small>Sipariş, iade, fatura, ürün bağı, kategori listeleri ve finans kayıtları; ayarlar korunur.{entry.passive ? ' Bağlantı pasif.' : ''}</small>
+            <span className="ss-dr-text"><b>{entry.displayName}</b><small>{marketplaceResetScope}{entry.passive ? ' Bağlantı pasif.' : ''}</small>
               {text && <span className={`ss-dr-prog is-${state?.state}`} role="status">{state?.state === 'running' && <i style={{ width: `${state.percent ?? 0}%` }} />}<em>{text}</em></span>}</span>
             {entry.count !== undefined ? <span className="ss-tag ss-dr-count">{resetNumber(entry.count)} kayıt</span> : <span className="ss-tag ss-dr-count">Sayılıyor…</span>}
           </label>
@@ -168,6 +173,8 @@ export function SettingsDataReset({
       </section>}
       <div className="ss-callout ss-dr-note">
         <p className="is-warn"><SettingsIcon name="alert" /><span><b>Geri alınamaz.</b> Yetkili işlemi: bağlı alt kayıtlar güvenli sırayla temizlenir.</span></p>
+        {goingMarketplaces.length > 0 && <p className="is-warn" role="alert"><SettingsIcon name="alert" />
+          <span><b>Seçilen pazaryerlerinin kesilmiş faturaları da silinir.</b> Faturalar E-Faturam’da ve GİB’de geçerli kalır. Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.</span></p>}
         <p>
           <SettingsIcon name="info" />
           <span>Denetim kaydı (kim, ne zaman, ne yaptı) hiçbir sıfırlamada silinmez; her sıfırlama oraya kim, ne zaman, hangi türler ve kaç kayıt diye yazılır. <b>Loglar</b>'ı{

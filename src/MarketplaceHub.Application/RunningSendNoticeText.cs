@@ -33,7 +33,7 @@ public static class RunningSendNoticePolicy
 
 public static class RunningSendNoticeText
 {
-    public enum Result { Done, Partial, Failed, Reported, Cancelled, Replaced }
+    public enum Result { Done, Partial, Failed, Reported, Cancelled, Replaced, Unknown }
 
     // One job of the send: what became of it and why it was not done (the job's own text).
     public sealed record JobOutcome(Result Result, string? Reason);
@@ -46,12 +46,22 @@ public static class RunningSendNoticeText
         if (errorCode?.Trim() == SupersededCode && status is "BLOCKED" or "DEAD" or "CANCELLED") return Result.Replaced;
         return status switch
         {
-            "SUCCEEDED" => allRefused ? Result.Failed : someRefused ? Result.Partial : Result.Done,
+            "SUCCEEDED" => allRefused ? Result.Failed : someRefused ? Result.Partial : EndedUnknown(errorCode) ? Result.Unknown : Result.Done,
             "CANCELLED" => Result.Cancelled,
             "BLOCKED" when summary?.TrimStart().StartsWith(ReportedLead, StringComparison.Ordinal) == true => Result.Reported,
             _ => Result.Failed
         };
     }
+
+    // A job that ended well without learning its result: a create batch that did not list every variant (the approval check
+    // reads them), or a sale status request the marketplace took and the panel could not read back.
+    private static bool EndedUnknown(string? errorCode) =>
+        errorCode?.Trim() is { } code && (code == ProductBatchResultPolicy.IncompleteResultCode || code.EndsWith(SaleStatusUnconfirmedSuffix, StringComparison.Ordinal));
+
+    // SaleStatusJobReport.Quiet: "{platform}_SALE_STATUS_UNCONFIRMED".
+    public const string SaleStatusUnconfirmedSuffix = "_SALE_STATUS_UNCONFIRMED";
+
+    private const string UnknownWords = "gönderildi ama sonucu bilinmiyor";
 
     // An update a newer update of the same product replaced before it reached the marketplace (MarketplaceJobProcessor): the
     // newer one tells the result.
@@ -88,17 +98,19 @@ public static class RunningSendNoticeText
         var partial = counted.Count(job => job.Result == Result.Partial);
         var failed = counted.Where(job => job.Result is Result.Failed or Result.Reported).ToList();
         var cancelled = counted.Count(job => job.Result == Result.Cancelled);
+        var unknown = counted.Count(job => job.Result == Result.Unknown);
         var reportedOnly = failed.Count > 0 && failed.All(job => job.Result == Result.Reported) && done == 0;
 
         var parts = new List<string>();
         if (counted.Count == 1)
         {
-            parts.Add(done == 1 ? partial == 1 ? $"kısmen {words.Done}" : words.Done : cancelled == 1 ? "durduruldu" : reportedOnly ? "Hepsiburada ret bildirdi" : words.NotDone);
+            parts.Add(done == 1 ? partial == 1 ? $"kısmen {words.Done}" : words.Done : unknown == 1 ? UnknownWords : cancelled == 1 ? "durduruldu" : reportedOnly ? "Hepsiburada ret bildirdi" : words.NotDone);
         }
         else
         {
             if (done > 0) parts.Add($"{done} / {counted.Count} kart {words.Done}{(partial > 0 ? $" ({partial} kartta bazı varyantlar reddedildi)" : "")}");
             if (failed.Count > 0) parts.Add($"{failed.Count} kart {(reportedOnly ? "için Hepsiburada ret bildirdi" : words.NotDone)}");
+            if (unknown > 0) parts.Add($"{unknown} kart {UnknownWords}");
             if (cancelled > 0) parts.Add($"{cancelled} kart durduruldu");
         }
         // A reported refusal's text leads with the report and the reads to come; its reason is what follows that sentence.
@@ -108,10 +120,12 @@ public static class RunningSendNoticeText
         var message = $"{lead}, {platformName}: {string.Join(", ", parts)}{(reasons.Length > 0 ? $": {reasons}" : "")}.";
 
         var title = reportedOnly ? "Hepsiburada Ret Bildirdi"
-            : failed.Count == 0 && partial == 0 ? done == 0 ? $"{words.Noun} Durduruldu" : $"{words.Noun} Tamamlandı"
+            : unknown > 0 && failed.Count == 0 && done == 0 ? $"{words.Noun} Sonucu Bilinmiyor"
+            : failed.Count == 0 && partial == 0 && unknown == 0 ? done == 0 ? $"{words.Noun} Durduruldu" : $"{words.Noun} Tamamlandı"
             : done > 0 ? $"{words.Noun} Kısmen Tamamlandı" : $"{words.Noun} Tamamlanamadı";
         var severity = reportedOnly ? PanelNotificationSeverities.Warning
-            : failed.Count == 0 && partial == 0 ? done == 0 ? PanelNotificationSeverities.Info : PanelNotificationSeverities.Success
+            : unknown > 0 && failed.Count == 0 && done == 0 ? PanelNotificationSeverities.Info
+            : failed.Count == 0 && partial == 0 && unknown == 0 ? done == 0 ? PanelNotificationSeverities.Info : PanelNotificationSeverities.Success
             : done > 0 ? PanelNotificationSeverities.Warning : PanelNotificationSeverities.Error;
         // The card's own links (Çalışanlar): the product of a send about one model, else the send's jobs in İşlem Takibi.
         var (href, action) = productId is { } id ? ($"/products/{id}", "Ürünü Aç") : ($"/jobs?ara={Uri.EscapeDataString(correlationId)}", "İşlem Takibi");

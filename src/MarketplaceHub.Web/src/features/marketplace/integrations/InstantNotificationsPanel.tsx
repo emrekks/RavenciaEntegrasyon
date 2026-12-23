@@ -11,7 +11,6 @@ import { formatIstanbul } from '../../../shared/format-date'
 import { IntegrationFeedback } from '../shared'
 import { IntegrationFeedbackToast } from './IntegrationFeedbackToast'
 
-// Pazarama: close mapped products for sale (or reopen them) by barcode. A closed product takes no orders and no price/stock updates.
 // Order notifications (webhook). Trendyol: turning them on registers the panel's address at
 // Trendyol, so it is done only here, after the user confirms what will be registered.
 // Hepsiburada registers by hand: the panel prepares the address and credentials and shows, once,
@@ -138,7 +137,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <>
           <span className="rr-note" />
           <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
-          <button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Hazırlanıyor…' : 'Hazırla'}</button>
+          <button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Hazırlanıyor…' : 'Hazırla'}</button>
         </>
       }>
       <ul className="instant-notifications-terms">
@@ -162,7 +161,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <>
           <span className="rr-note" />
           <button type="button" className="rr-btn" disabled={change.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
-          <button type="button" className="rr-btn pri" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button>
+          <button type="button" className="rr-btn rr-primary" disabled={change.isPending} onClick={() => change.mutate(true)}>{change.isPending ? 'Açılıyor…' : 'Webhook’u Aç'}</button>
         </>
       }>
       <ul className="instant-notifications-terms">
@@ -239,7 +238,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
       <>
         <span className="rr-note" />
         <button type="button" className="rr-btn" disabled={restore.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
-        <button type="button" className="rr-btn pri" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? 'Geri Yükleniyor…' : 'Geri Yükle'}</button>
+        <button type="button" className="rr-btn rr-primary" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? 'Geri Yükleniyor…' : 'Geri Yükle'}</button>
       </>
       }>
       <ul className="instant-notifications-terms">
@@ -266,7 +265,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
         <>
           <span className="rr-note" />
           <button type="button" className="rr-btn" disabled={adopt.isPending} onClick={() => setConfirm(null)}>Vazgeç</button>
-          <button type="button" className="rr-btn pri" disabled={adopt.isPending} onClick={() => adopt.mutate()}>{adopt.isPending ? 'Taşınıyor…' : 'Taşı'}</button>
+          <button type="button" className="rr-btn rr-primary" disabled={adopt.isPending} onClick={() => adopt.mutate()}>{adopt.isPending ? 'Taşınıyor…' : 'Taşı'}</button>
         </>
       }>
       <ul className="instant-notifications-terms">

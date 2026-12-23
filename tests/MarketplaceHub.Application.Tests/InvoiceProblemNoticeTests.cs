@@ -59,6 +59,10 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Contains("kesildi ama pazaryerine iletilemedi", notice, StringComparison.Ordinal);
         Assert.Contains(why[why.IndexOf("Neden: ", StringComparison.Ordinal)..], notice, StringComparison.Ordinal);
         Assert.StartsWith("Trendyol siparişinin faturası", notice, StringComparison.Ordinal);
+        // An invoice that needs its cancellation: the panel's own button for an e-Arşiv, the portal where the panel has none.
+        var adjustment = InvoiceReviewReasonTexts.Help("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false)!;
+        Assert.Contains("E-Arşiv İptal İsteği Gönder ile panelden iptal edin", adjustment, StringComparison.Ordinal);
+        Assert.Contains("E-Faturam portalında", adjustment, StringComparison.Ordinal);
         // Shopify "İncelenecek": unknown stays unknown, and the two ways out the row offers.
         var shopify = InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false)!;
         Assert.Contains("faturalanıp faturalanmadığını bilemiyor", shopify, StringComparison.Ordinal);
