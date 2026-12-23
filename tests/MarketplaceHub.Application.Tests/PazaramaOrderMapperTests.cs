@@ -94,6 +94,10 @@ public sealed class PazaramaOrderMapperTests
     [InlineData(6, "Cancelled", ShipmentPackageStatus.Cancelled)]
     [InlineData(13, "Cancelled", ShipmentPackageStatus.Cancelled)]
     [InlineData(10, "Returned", ShipmentPackageStatus.Returned)]
+    // Pazarama's return codes: 7 return started and 9 return refused leave the item delivered, 8 return approved does not.
+    [InlineData(7, "Delivered", ShipmentPackageStatus.Delivered)]
+    [InlineData(8, "Returned", ShipmentPackageStatus.Returned)]
+    [InlineData(9, "Delivered", ShipmentPackageStatus.Delivered)]
     public void ItemStatusesBecomeThePanelPackageStatuses(int code, string raw, ShipmentPackageStatus expected)
     {
         Assert.Equal(raw, PazaramaOrderMapper.ItemStatus(code));

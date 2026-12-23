@@ -175,8 +175,10 @@ içerebilirler: yalnız sahip saklar, paylaşılmaz.
 K=~/olay-kanit/$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$K"
 date -u > "$K/zaman.txt"; uptime >> "$K/zaman.txt"
 sudo journalctl --since -7d -o export | gzip > "$K/journal.export.gz"            # tüm loglar (SSH, sudo, konteynerler)
-for c in api worker caddy postgres; do
-  sudo docker inspect marketplacehub-$c-1 > "$K/inspect-$c.json"
+for s in api worker caddy postgres; do      # her servisin bütün kopyaları, durmuş olanlar dahil (api'nin numarası her tam yayında değişir)
+  for c in $(sudo docker ps -aq --filter label=com.docker.compose.service=$s); do
+    sudo docker inspect "$c" > "$K/inspect-$(basename "$(sudo docker inspect --format '{{.Name}}' "$c")").json"
+  done
 done
 sudo docker ps -a --no-trunc > "$K/docker-ps.txt"; sudo docker image ls --digests > "$K/docker-images.txt"
 sudo ss -tupan > "$K/ss.txt"; ps auxww > "$K/ps.txt"; last -aF > "$K/last.txt"; sudo lastb -aF > "$K/lastb.txt" 2>/dev/null || true
@@ -186,9 +188,16 @@ cp ~/deploy-logs/releases.tsv "$K/" 2>/dev/null || true
 git -C ~/RavenciaEntegrasyon log -20 --format='%H %ci %an %s' > "$K/git-log.txt"
 sudo docker exec marketplacehub-postgres-1 pg_dump -U marketplacehub -Fc marketplacehub > "$K/database.dump"
 sha256sum "$K"/* > "$K/SHA256SUMS"
-# Sahip açık anahtarıyla şifreleyip sunucu dışına alın (age kurulumu: CI-CD-DEPLOY.md "Sunucu dışı yedek"):
-sudo tar -C "$(dirname "$K")" -cf - "$(basename "$K")" | age -R deploy/secrets/backup_age_recipient.txt > "$K.tar.age"
+# Sahibin panelde kayıtlı açık anahtarıyla, uygulama imajındaki age ile şifreleyin (sunucuya age kurmak gerekmez):
+A="$(bash -c '. deploy/backup/offsite-extra-lib.sh; extra_recipient deploy/secrets')"; echo "$A"      # age1…: sahibin anahtarı mı, karşılaştırın
+IMG="$(sudo docker inspect --format '{{.Image}}' $(sudo docker ps -aq --filter label=com.docker.compose.service=api | head -n 1))"
+sudo tar -C "$(dirname "$K")" -cf - "$(basename "$K")" | sudo docker run --rm -i --network none --entrypoint age "$IMG" --encrypt --recipient "$A" > "$K.tar.age"
+head -c 22 "$K.tar.age"; echo                                                    # age-encryption.org/v1
 ```
+
+Açık anahtar `deploy/secrets/backup_age_recipient.txt` varsa o dosyadan, yoksa veritabanındaki panel ayarından okunur (Sistem Ayarları ›
+Google Drive Yedeği); `A` boşsa ya da sahibin anahtarı değilse (sunucu ele geçirilmişse dosya ya da ayar değiştirilmiş olabilir) sahibin elindeki `age1…` anahtarını `A='age1…'` diye elle yazın. `$K.tar.age`'yi `scp` ile
+alın; açma, sahibin bilgisayarında: `age -d -i ravencia-yedek-anahtari.txt <dosya>.tar.age | tar -x`.
 
 - Hostinger snapshot'ı kanıt olarak tutulur; silinmez.
 - Konteynerleri silmeyin; gerekirse `docker stop` ile durdurun (dosya sistemi incelenebilir kalır).

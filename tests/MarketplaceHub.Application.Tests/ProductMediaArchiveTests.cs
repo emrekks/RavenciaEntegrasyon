@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Files;
 using MarketplaceHub.Infrastructure.Jobs;
@@ -318,13 +319,28 @@ public sealed class ProductMediaArchiveTests
         Assert.NotEqual(ImageFetchStatus.Ok, result.Status);
     }
 
-    [Fact]
-    public void AnAddressOnAPrivateNetwork_IsRefusedByTheHandler_WithItsOwnException()
+    [Theory]
+    [InlineData("127.0.0.1")]
+    // A name is judged by the address it resolves to (the hosts file: no DNS server is asked).
+    [InlineData("localhost")]
+    public async Task AnAddressOnAPrivateNetwork_IsRefusedByTheHandler_WithItsOwnException(string host)
     {
-        // The handler refuses at connect time; what it throws is recognised by type wherever the HTTP stack wraps it.
-        var refused = new PublicNetworkRefusedException("internal.example");
-        Assert.True(PublicNetwork.IsRefusedAddress(new HttpRequestException("wrapped", refused)));
-        Assert.Contains("genel internette olmayan", refused.Message, StringComparison.Ordinal);
+        // Something listens at the address, so only the handler's own check keeps the read from connecting.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var client = new HttpClient(PublicNetwork.Handler()) { Timeout = TimeSpan.FromSeconds(30) };
+        // A regression would connect and wait for a TLS answer: the listener hangs up, so the test fails at once.
+        var accepted = listener.AcceptTcpClientAsync();
+        var hangUp = accepted.ContinueWith(task => task.Result.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+
+        var fault = await Assert.ThrowsAnyAsync<Exception>(() => PublicNetwork.FetchImageAsync(client, new Uri($"https://{host}:{port}/a.jpg"), 1024, ProductMediaArchivePolicy.Accept, null, null, CancellationToken.None));
+
+        // What it throws is recognised by type wherever the HTTP stack wraps it, and no connection was opened.
+        Assert.True(PublicNetwork.IsRefusedAddress(fault), fault.ToString());
+        Assert.Equal(ProductMediaArchivePolicy.RefusedAddress, ProductMediaArchivePolicy.ReasonFor(fault));
+        Assert.False(accepted.IsCompleted);
+        Assert.Contains("genel internette olmayan", new PublicNetworkRefusedException(host).Message, StringComparison.Ordinal);
         Assert.False(PublicNetwork.IsPublic(IPAddress.Parse("10.0.0.5")));
         Assert.False(PublicNetwork.IsPublic(IPAddress.Parse("169.254.169.254")));
     }

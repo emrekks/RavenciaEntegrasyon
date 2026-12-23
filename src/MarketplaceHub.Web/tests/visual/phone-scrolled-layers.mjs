@@ -6,7 +6,7 @@
 //   in both: the page is where it was after the layer closed, and no lock is left behind.
 // The Home Screen app path (display-mode standalone: the body is not pinned) and the browser tab path (body pinned) are both measured for the
 // notification panel; the other layers run as a Home Screen app. A page that scrolls less than 200 px, or a bar that cannot slide away
-// (a sticky table head keeps it shown), is recorded as skipped, not as a failure.
+// (a sticky table head keeps it shown), is recorded as skipped; a bar that does not slide away or come back without that reason is a failure.
 
 const BAR_ROW = 30
 // Colour of a pixel column of a PNG at x for each y (decoded in a blank page of the same browser).
@@ -70,8 +70,8 @@ export async function checkScrolledLayers({ browser, context, page, load, path, 
       if (!await page.evaluate(({ selector, index }) => Boolean(document.querySelectorAll(selector)[index]), layer)) { record.skipped = 'no opener'; continue }
       await placeState(page, state, base.max)
       const before = await page.evaluate(probe)
-      if (state === 'hidden' && before.mark !== 'hidden') { record.skipped = before.stuck ? 'bar stays shown (sticky head)' : 'bar did not slide away'; continue }
-      if (state === 'shown' && (before.barTop !== 0 || before.mark === 'hidden')) { record.skipped = 'bar did not come back'; continue }
+      if (state === 'hidden' && before.mark !== 'hidden') { if (before.stuck) record.skipped = 'bar stays shown (sticky head)'; else fail('the bar did not slide away on scrolling down'); continue }
+      if (state === 'shown' && (before.barTop !== 0 || before.mark === 'hidden')) { fail(`the bar did not come back on scrolling up (top ${before.barTop})`); continue }
       // Fully visible under the bar: a button only partly in view is scrolled into view by the focus that goes back to it when the layer closes (not a lock's doing).
       const inView = await page.evaluate(({ selector, index, clear }) => { const r = document.querySelectorAll(selector)[index].getBoundingClientRect(); return r.top >= clear && r.bottom <= innerHeight && r.width > 0 }, { ...layer, clear: state === 'shown' ? before.barHeight : 0 })
       const ys = [Math.max(4, Math.round(before.insetTop / 2) || 10), before.insetTop + BAR_ROW]

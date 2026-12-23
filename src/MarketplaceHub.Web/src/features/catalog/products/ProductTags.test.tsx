@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Tag = { id: string; name: string; modelCount: number; updatedAt: string }
 type AssignReply = (body: Record<string, unknown>, call: number) => { modelCount: number; addedCount: number; removedCount: number }
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null, untagged: 7, taken: null as Tag | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body: Record<string, unknown> }>, tags: [] as Tag[], assign: null as AssignReply | null, untagged: 7, taken: null as Tag | null, listFails: false }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -15,6 +15,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       const method = init?.method ?? 'GET'
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       apiState.calls.push({ path, method, body })
+      if (path === '/catalog/product-tags' && method === 'GET' && apiState.listFails) throw new original.ApiRequestError('Etiketler okunamadı.', 500, 'INTERNAL_ERROR')
       if (path === '/catalog/product-tags' && method === 'GET') return { items: apiState.tags, untaggedModelCount: apiState.untagged }
       if (path === '/catalog/product-tags' && method === 'POST') {
         const tag = { id: `t-${String(body.name)}`, name: String(body.name), modelCount: 0, updatedAt: '2026-12-15T00:00:00Z' }
@@ -281,7 +282,7 @@ describe('a tag assignment over 2.000 records', () => {
     await act(async () => { box('İndirim').click() })
     await act(async () => { button('Uygula').click() })
     await settle()
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('1.999 ürün kartına uygulandı; kalan 1 katalog kaydına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('1.999 modele uygulandı; kalan 1 renk kartına uygulanamadı: Sunucuya ulaşılamadı. Uygula ile yeniden deneyin (uygulananlar değişmez).')
     expect(close).not.toHaveBeenCalled()
 
     // Write-flow review (20 Dec 2026): Uygula again sends the whole change again under new keys, the saved part too; the server
@@ -338,7 +339,7 @@ describe('the selection bar\'s Etiket group', () => {
     // The bar's panel is the dialog: the list inside is not a second one, and has no popover frame of its own.
     expect(panel()!.querySelectorAll('[role="dialog"]')).toHaveLength(0)
     expect(panel()!.querySelector('[data-testid="ptag-pop"]')!.className).toBe('ptag-pop ptag-in')
-    expect(panel()!.querySelector('.ptag-scope')?.textContent).toBe('2 ürün kartı')
+    expect(panel()!.querySelector('.ptag-scope')?.textContent).toBe('2 model')
     expect([box('Penye Bluz').checked, box('Penye Bluz').indeterminate]).toEqual([true, false])
     expect([box('Yazlık').checked, box('Yazlık').indeterminate, box('Yazlık').getAttribute('aria-checked')]).toEqual([false, true, 'mixed'])
     expect([box('İndirim').checked, box('İndirim').indeterminate]).toEqual([false, false])
@@ -450,6 +451,24 @@ describe('ProductTagFilterField', () => {
     expect(onChange).toHaveBeenLastCalledWith('all:t1,t2')
   })
 
+  it('says the tag list could not be read instead of calling it empty', async () => {
+    apiState.listFails = true
+    try {
+      await render(<ProductTagFilterField value="" onChange={vi.fn()} />)
+      await openList()
+      await vi.waitFor(() => expect(document.body.querySelector('.ptag-fpop .ptag-note')?.textContent).toBe('Etiketler okunamadı. Sayfayı yenileyip yeniden deneyin.'))
+    } finally {
+      apiState.listFails = false
+    }
+  })
+
+  it('says there is no tag yet when the list was read empty', async () => {
+    apiState.tags = []
+    await render(<ProductTagFilterField value="" onChange={vi.fn()} />)
+    await openList()
+    expect(document.body.querySelector('.ptag-fpop .ptag-note')?.textContent).toBe('Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.')
+  })
+
   it('drops a tag that no longer exists from the filter', async () => {
     const onChange = vi.fn()
     await render(<ProductTagFilterField value="t1,gone" onChange={onChange} />)
@@ -462,7 +481,7 @@ describe('ProductTagManageDialog', () => {
     await render(<ProductTagManageDialog onClose={vi.fn()} />)
     const rows = () => [...document.body.querySelectorAll('.ptag-mlist > li')].map(item => item.textContent)
     expect(rows()[0]).toContain('İndirim')
-    expect(rows().find(text => text?.includes('Penye Bluz'))).toContain('3 ürün kartı')
+    expect(rows().find(text => text?.includes('Penye Bluz'))).toContain('3 model')
 
     const penyeRow = () => [...document.body.querySelectorAll<HTMLLIElement>('.ptag-mlist > li')].find(item => item.textContent?.includes('Penye Bluz'))!
     await act(async () => { [...penyeRow().querySelectorAll('button')].find(item => item.textContent?.includes('Yeniden Adlandır'))!.click() })
@@ -473,7 +492,7 @@ describe('ProductTagManageDialog', () => {
 
     const row = [...document.body.querySelectorAll<HTMLLIElement>('.ptag-mlist > li')].find(item => item.textContent?.includes('Penye Tişört'))!
     await act(async () => { [...row.querySelectorAll('button')].find(item => item.textContent?.includes('Sil'))!.click() })
-    expect(document.body.textContent).toContain('“Penye Tişört” etiketi 3 ürün kartından kaldırılacak.')
+    expect(document.body.textContent).toContain('“Penye Tişört” etiketi 3 modelden kaldırılacak.')
     await act(async () => { button('Etiketi Sil').click() })
     await settle()
     expect(apiState.calls.find(call => call.method === 'DELETE')?.path).toBe('/catalog/product-tags/t1')

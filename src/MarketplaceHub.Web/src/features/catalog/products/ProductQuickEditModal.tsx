@@ -530,10 +530,10 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       if (!channel) return null
       const original = channelOriginal(variant.id, channel.connectionId)
       const both = activeTab.field === 'both'; const sides = both ? ['sale', 'list'] as const : ['sale'] as const
-      if (!original) return <span className="rr-mx-follow" title={draft?.isNewProduct ? `Önce ürünü kaydedin: pazaryeri fiyatı kayıttan sonra yazılır., ${identity}` : `${channel.name}: bu varyantın bu pazaryerinde teklifi yok., ${identity}`}>—</span>
+      if (!original) return <span className="rr-mx-follow" title={draft?.isNewProduct ? `Önce ürünü kaydedin: pazaryeri fiyatı kayıttan sonra yazılır. ${identity}` : `${channel.name}: bu varyantın bu pazaryerinde teklifi yok. ${identity}`}>—</span>
       if (!channel.custom || followsInMixed(variant.id, channel)) {
         const panel = draftValues[variant.id]
-        const title = channel.custom ? `${channel.name}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır., ${identity}` : `${channel.name} panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın., ${identity}`
+        const title = channel.custom ? `${channel.name}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. ${identity}` : `${channel.name} panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın. ${identity}`
         const follow = (side: 'sale' | 'list') => <span key={side} className="rr-mx-follow" title={both ? undefined : title}>{formatPriceField(side === 'list' ? panel.listPrice : panel.salePrice) || '—'}</span>
         return both ? <span className="rr-mx-pair" title={title}>{sides.map(follow)}</span> : follow('sale')
       }
@@ -567,8 +567,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     const isPanel = column.id === PANEL_PRICE_CHOICE; const offer = channelOffer(variant, column.id); const panel = panelPrices(variant, item.product)
     const panelSide = (field: PriceSide) => field === 'list' ? panel.listPrice : panel.salePrice
     // A marketplace at the panel price shows it read-only (a dash where the variant has no offer there), as does a following variant of a mixed one.
-    const follow = !isPanel && !customChannels[column.id] ? { title: offer ? `${column.label} ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir., ${identity}` : `${column.label}: bu varyantın bu pazaryerinde fiyatı yok., ${identity}`, value: (field: PriceSide) => offer ? panelSide(field) : null }
-      : !isPanel && channelMixed(column.id) && offer && offerFollowsPanel(offer) ? { title: `${column.label}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır., ${identity}`, value: panelSide } : null
+    const follow = !isPanel && !customChannels[column.id] ? { title: offer ? `${column.label} ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir. ${identity}` : `${column.label}: bu varyantın bu pazaryerinde fiyatı yok. ${identity}`, value: (field: PriceSide) => offer ? panelSide(field) : null }
+      : !isPanel && channelMixed(column.id) && offer && offerFollowsPanel(offer) ? { title: `${column.label}: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. ${identity}`, value: panelSide } : null
     const original = freshPriceTexts(item, column.id); const key = priceKey(variant.id, column.id); const entry = priceDrafts.get(key)
     const target = isPanel ? panelPriceTarget(variant) : quickPriceTarget(variant, column.id, connections.length)
     return <QuickPriceCell fields={activeTab.field === 'both' ? ['sale', 'list'] : [activeTab.field as PriceSide]} where={where} identity={identity} name={itemLabel(item)} follow={follow} original={original}

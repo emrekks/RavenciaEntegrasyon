@@ -30,6 +30,7 @@ for (const width of widths) {
   await page.waitForTimeout(1200)
   const count = await page.locator('.rr-opgrid > .rr-opcard').count()
   for (const mode of ['hover', 'focus']) {
+    let shown = 0
     for (let index = 0; index < count; index++) {
       await page.mouse.move(2, 2)
       await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
@@ -64,9 +65,11 @@ for (const width of widths) {
       }, index)
       if (!verdict.shown) continue
       checked++
+      shown++
       if (verdict.covered) failures.push(`${width} px, card ${index} (${mode}): the breakdown is under "${verdict.covered}" at frame 0 (${verdict.over} sample points lie over the next section)`)
       if (args.shot && width === widths[0] && mode === 'hover' && verdict.over) await page.screenshot({ path: args.shot.replace('.png', `-${index}.png`) })
     }
+    if (!shown) failures.push(`${width} px (${mode}): no breakdown opened on ${count} cards, nothing was measured`)
   }
   await context.close()
 }

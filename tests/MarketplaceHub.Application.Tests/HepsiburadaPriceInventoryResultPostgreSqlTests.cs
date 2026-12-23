@@ -79,7 +79,8 @@ public sealed class HepsiburadaPriceInventoryResultPostgreSqlTests(PostgreSqlTen
 
         var result = await Poll(seed, new RemoteOperationStatus("LISTING_SPLIT:LISTING_INVENTORY:71|LISTING_STOCK:72", "COMPLETED", [], UnconfirmedPart: RemoteOperationParts.StockOnly));
 
-        Assert.NotEqual(JobCompletionKind.Succeeded, result.Kind);
+        Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
+        Assert.Equal("PRICE_INVENTORY_PARTIAL_FAILURE", result.ErrorCode);
         await using var check = fixture.CreateContext();
         var offers = await Offers(check, seed);
         var priced = offers.Single(x => x.Id == seed.Lines[0].OfferId);

@@ -131,9 +131,14 @@ public sealed partial class GuideBehaviourTests
         var scan = Regex.Match(workerSettings, "\"SchedulerScanSeconds\":\\s*(\\d+)", RegexOptions.CultureInvariant);
         Assert.True(scan.Success, "src/MarketplaceHub.Worker/appsettings.json no longer sets Worker:SchedulerScanSeconds.");
 
+        // The lower bound is a number in the producer's own clamp, not a constant.
+        var clamp = Regex.Match(GuideDocument.Read("src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"),
+            @"Math\.Clamp\(row\.Policy\.IntervalSeconds, (\d+), ScheduledOrderPollingCadencePolicy\.MaximumIntervalSeconds\)", RegexOptions.CultureInvariant);
+        Assert.True(clamp.Success, "ScheduledJobProducer.EnqueueDueAsync no longer clamps the policy interval the way this test reads it.");
+
         Pin("Scheduler scan", @"`Worker:SchedulerScanSeconds`, varsayılan (\d+)\)", ("Worker appsettings.json Worker:SchedulerScanSeconds", long.Parse(scan.Groups[1].Value, CultureInfo.InvariantCulture)));
         Pin("Kontrol Sıklığı bounds", @"\*\*Kontrol Sıklığı\*\* (\d+) sn – (\d+) gün arasına sıkıştırılır",
-            ("the lower bound of ScheduledJobProducer.EnqueueDueAsync", 30),
+            ("the lower bound of ScheduledJobProducer.EnqueueDueAsync", long.Parse(clamp.Groups[1].Value, CultureInfo.InvariantCulture)),
             ("ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds in days", ScheduledOrderPollingCadencePolicy.MaximumIntervalSeconds / 86_400));
         Pin("Daily window", @"yalnız (\d+):00–(\d+):00 İstanbul arasında\*\*",
             ("DailyScheduleWindowPolicy.WindowStart", (long)DailyScheduleWindowPolicy.WindowStart.TotalHours), ("DailyScheduleWindowPolicy.WindowEnd", (long)DailyScheduleWindowPolicy.WindowEnd.TotalHours));

@@ -10,7 +10,7 @@
 //   moves      the layer moves of the change by file, layer before and layer after (cascade-allow.mjs): what a rule of
 //              cascade-allow.json is matched against.
 //   removed    declarations that are gone: harmless when they always lost on their own selector (`dominated`), cannot
-//              match (`dead`) or came back unchanged on another selector (`moved`); `changed` is the rest, listed.
+//              match (`dead`) or came back unchanged on a selector of the same markup (`moved`); `changed` is the rest, listed.
 import { collect, compareCascades, competes, splitTopLevel, wins } from './cascade.mjs'
 import { layerMoves } from './cascade-allow.mjs'
 import { isDeadSelector, liveClassTest, requiredClasses } from './dead-selectors.mjs'
@@ -62,6 +62,8 @@ function separate(files, own, other) {
     return [...compound.matchAll(/:(?:is|where|matches)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g)].some(group => splitTopLevel(group[1], [',']).every(branch => requiredClasses(branch).some(away)))
   })
 }
+// The classes a selector's element is known by: those of its last compound that has any (`.line > small` is held by `line`).
+const holders = selector => splitTopLevel(selector, [' ', '>', '+', '~']).map(compound => [...compound.matchAll(/\.([A-Za-z_][\w-]*)/g)].map(match => match[1])).findLast(classes => classes.length) ?? []
 const separated = (files, a, b) => separate(files, a, b) || separate(files, b, a)
 
 export function analyse(beforeSource, afterSource, { indexHtml = '' } = {}) {
@@ -75,12 +77,15 @@ export function analyse(beforeSource, afterSource, { indexHtml = '' } = {}) {
   const dead = removed.filter(declaration => !declaration.dominated && isDeadSelector(declaration.selector, isLive))
   const live = removed.filter(declaration => !declaration.dominated && !isDeadSelector(declaration.selector, isLive))
   // …or when the same property and value is set again by an added declaration (a class renamed, a rule moved to a new
-  // selector): the value is the same wherever the two selectors meet one element.
-  const reappears = declaration => added.some(next => next.property === declaration.property && next.value === declaration.value && next.important === declaration.important)
+  // selector): same media, and a class both selectors name or a source file that names a class of each. The same value added
+  // to an unrelated element does not bring the removed one back.
+  const files = classFiles(afterSource)
+  const filesBefore = classFiles(beforeSource)
+  const related = (gone, next) => holders(gone.selector).some(name => holders(next.selector).some(other => name === other || [...(filesBefore.get(name) ?? [])].some(file => files.get(other)?.has(file))))
+  const reappears = declaration => added.some(next => next.property === declaration.property && next.value === declaration.value && next.important === declaration.important && next.media === declaration.media && related(declaration, next))
   const moved = live.filter(reappears)
   const changedRemovals = live.filter(declaration => !reappears(declaration))
 
-  const files = classFiles(afterSource)
   const classify = declaration => {
     if (isDeadSelector(declaration.selector, isLive)) return { kind: 'dead' }
     if (requiredClasses(declaration.selector).some(name => !wasLive(name))) return { kind: 'onNewHook' }

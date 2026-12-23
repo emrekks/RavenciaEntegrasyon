@@ -35,7 +35,7 @@ function findOpeners({ max, unsafeSource }) {
   const unsafe = new RegExp(unsafeSource, 'i')
   const selector = [
     'main [aria-haspopup]:not([aria-haspopup="false"])', 'main [aria-expanded]', '.rv-topbar [aria-haspopup]:not([aria-haspopup="false"])', '.rv-topbar [aria-expanded]',
-    'main .rr-vhover:not(.rr-vhover-none)', 'main .rr-omark[data-tip]', 'main .rr-metrics article.rr-metric-tipped', 'main .rr-reason-tip',
+    'main .rr-vhover:not(.rr-vhover-none)', 'main .rr-omark[data-tip]', 'main .rr-metrics article.rr-metric-tipped .rr-tip-mark', 'main .rr-reason-tip',
     'main .reports-tip-host .reports-tip-trigger', 'main .connection-auth-badge', 'main [aria-describedby^="rr-row-tip"]','main .rr-qbtn',
     'main button.rv-filter-toggle', 'main summary',
   ].join(',')
@@ -68,8 +68,24 @@ function markVisible() {
   }
 }
 
-// Runs in the page: puts the opener just above the dock (or the bottom of the window).
-function placeLow({ selector, index, at }) {
+// Runs in the page right before a press: keeps the opener with the state it shows; false when the press would land on something
+// else (a window, a sticky bar or the dock lies over the opener), so a missing layer says nothing about the opener.
+function rememberOpener({ selector, index, x, y }) {
+  const element = document.querySelectorAll(selector)[index]
+  window.__swOpener = { element, expanded: element?.getAttribute('aria-expanded') ?? null, open: element?.closest('details')?.open ?? null }
+  return Boolean(element?.contains(document.elementFromPoint(x, y)))
+}
+// Runs in the page after a press that showed no layer: did the opener promise one? A disclosure (a summary, an aria-expanded control
+// that announces neither a popup nor a tip) opens in place, and an opener that was open closes: those must have changed their state.
+function stayedShut() {
+  const { element, expanded, open } = window.__swOpener
+  if (element.matches('summary')) return element.closest('details')?.open === open
+  const inPlace = expanded !== null && !element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-describedby]')
+  return inPlace || expanded === 'true' ? element.getAttribute('aria-expanded') === expanded : true
+}
+
+// Runs in the page: puts the opener just above the dock (or the bottom of the window); `still` only reads where it is now.
+function placeLow({ selector, index, at, still }) {
   const element = document.querySelectorAll(selector)[index]
   if (!element) return false
   // A variant table as tall as a real product's (the fixtures have one or two colours): 12 rows, so it opens upward over
@@ -81,7 +97,7 @@ function placeLow({ selector, index, at }) {
   let scroller = element.parentElement
   while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight + 2)) scroller = scroller.parentElement
   scroller ??= document.scrollingElement
-  for (let pass = 0; pass < 3; pass += 1) {
+  for (let pass = 0; pass < 3 && !still; pass += 1) {
     const rect = element.getBoundingClientRect()
     const goal = at === 'low' ? dockTop - 12 : Math.round(dockTop * at)
     const delta = (at === 'low' ? rect.bottom : rect.top + rect.height / 2) - goal
@@ -206,6 +222,7 @@ const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
 const records = []
+const covered = []
 
 async function newPage(width, height) {
   const phone = width <= 760
@@ -229,6 +246,32 @@ async function load(page, path) {
   await page.waitForTimeout(500)
 }
 
+// One press of an opener. A busy machine draws a layer late or loses the tap: a promised layer gets 3 s here, and the caller
+// presses once more on a fresh page that has come to rest (a scroll closes a tip) before it
+// counts as not opening.
+async function pressOpener(page, { path, phone, selector, opener, again = false }) {
+  const place = { selector, index: opener.index, at: opener.at }
+  let at = await page.evaluate(placeLow, place)
+  // An earlier press put the opener away (a section it closed, a tab it changed): the fresh page has it again.
+  if (!at?.width) { await load(page, path); at = await page.evaluate(placeLow, place) }
+  if (!at?.width) return { at: null }
+  await page.waitForTimeout(150)
+  if (again) { await page.waitForTimeout(1500); at = await page.evaluate(placeLow, { ...place, still: true }) }
+  await page.evaluate(markVisible)
+  const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at.x, y: at.y })
+  if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
+  await page.waitForTimeout(450)
+  if (!page.url().includes(path.split('?')[0])) return { at, left: true }
+  const measure = () => page.evaluate(measureLayers, { phone, openerWidth: at.width })
+  let measured = await measure()
+  let shut = false
+  for (let wait = 0; pressable && !measured.results.length && (shut = await page.evaluate(stayedShut)) && wait < 10; wait += 1) {
+    await page.waitForTimeout(300)
+    if ((await measure()).results.length) { await page.waitForTimeout(300); measured = await measure() }
+  }
+  return { at, measured, covered: !pressable, shut: shut && !measured.results.length }
+}
+
 const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => sizes.map(size => [route, size]))
 async function worker() {
   for (let job = queue.shift(); job; job = queue.shift()) {
@@ -242,14 +285,13 @@ async function worker() {
         if (dirty || !page.url().endsWith(path.replace(/^\//, '')) && !page.url().includes(path)) { await load(page, path); dirty = false }
         const label = `${name}@${width}x${height} "${opener.text || opener.kind}" (${opener.at})`
         try {
-          const at = await page.evaluate(placeLow, { selector, index: opener.index, at: opener.at })
-          if (!at) continue
-          await page.waitForTimeout(150)
-          await page.evaluate(markVisible)
-          if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
-          await page.waitForTimeout(450)
-          if (!page.url().includes(path.split('?')[0])) { dirty = true; continue }
-          const measured = await page.evaluate(measureLayers, { phone, openerWidth: at.width })
+          let press = await pressOpener(page, { path, phone, selector, opener })
+          if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+          const { at, measured } = press
+          if (!at) { failures.push(`${label}: the opener is not on the page any more`); continue }
+          if (press.covered) covered.push(label)
+          if (press.left) { dirty = true; continue }
+          if (press.shut) { failures.push(`${label}: nothing opened`); dirty = true; continue }
           for (const result of measured.results) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, at: opener.at, dockTop: measured.dockTop, anchor: [Math.round(at.top), Math.round(at.bottom)], ...result })
             for (const problem of result.problems) failures.push(`${label} -> ${result.layer}: ${problem}`)
@@ -271,5 +313,6 @@ try {
 } finally { await browser.close(); await server.close() }
 if (args.json) await writeFile(args.json, JSON.stringify(records, null, 1))
 console.log(`${records.length} opened layers measured`)
+if (covered.length) console.log(`Openers under something else, so not judged when nothing opened (${covered.length}):\n  ${covered.join('\n  ')}`)
 console.log(failures.length ? `Phone layer failures:\n  ${failures.join('\n  ')}` : 'phone layers ok')
 process.exitCode = failures.length && !desktop ? 1 : 0

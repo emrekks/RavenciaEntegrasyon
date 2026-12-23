@@ -16,8 +16,8 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 | Görünüm | Okunabilirlik ve Tema (`read`), Renk Paleti (`palette`), Kayıtlı Temalar (`themes`), Bildirimler (`notify`) | Okuma herkes; kaydetme Sahip ve Yönetici |
 
 Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsEndpoints`). Kaydetme sürüm kontrolüyle yapılır; başka bir
-oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). (canlı: `ai` v4,
-`alert-email` v1, `appearance` v64, `shipping-label` v4, `orders-resend-reminder` v3.)
+oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
+sürüm numarası kendi satırındadır ve her kayıtta bir artar; bu yüzden numaralar burada yazılmaz.
 
 ## 7.1 Güvenlik ve Oturumlar
 _Son doğrulama: 9 Aralık 2026._
@@ -28,12 +28,19 @@ _Son doğrulama: 9 Aralık 2026._
 2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
    Anahtarını Elle Göster**. Ardından 6 haneli kod.
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
-   Sakladım** ile. **Kopyala** panoya alır.
+   Sakladım** ile. **Kopyala** panoya alır. 10 kod verilir, her biri bir kez kullanılır (`RecoveryCodes.cs` › `RecoveryCodes`).
+
+QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır (`AuthEndpoints.cs` › `MfaConfirmAsync`). Bundan sonra
+girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
 
 Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). Yükseltilmiş rollerde doğrulama
-zorunluluğu ayarı varsayılan **kapalı** (`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). (canlı: tek kullanıcı, Sahip; TOTP kurulumu
-tamamlanmamış.)
+Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
+
+**Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
+Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;
+`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). Yalnız Sahip, parolasını (doğrulama açıksa kodunu da) girerek **Zorunlu Kıl** ya da
+**Zorunluluğu Kaldır** ile değiştirir; açmak için önce kendi doğrulaması etkin olmalıdır (`SecurityPolicyEndpoints.cs` › `SaveAsync`). Sunucu ayarı
+`Security:RequireMfaForElevatedRoles` aynı kuralı panelden bağımsız açar; o zaman kartta "Sunucuda Açık" yazar.
 
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
@@ -97,7 +104,7 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 | | Finans, Hakediş ve Kargo Faturaları | Finans hareketleri, hakediş siparişleri, kargo faturası kalemleri, finans eşitleme durumu |
 | Katalog | Stok ve Fiyatlar | Stok kalemleri ve hareketleri, rezervasyonlar, kanal teklifleri ve fiyatları, fiyat geçmişi |
 | | Ürün Seçenekleri | Seçenek grupları, değerleri, varyant bağları |
-| | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
+| | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, etiket atamaları (etiket adları kalır), beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
 | | Kategori Özellikleri | Özellik başlıkları ve değerleri, kategori gereksinimleri, özellik/değer eşlemeleri, eşleme şablonları |
 | | Varsayılan Özellik Değerleri | Bağlantıların sabit özellik değerleri (Platform Varsayılanları; ör. Menşei) |
 | | Kategori Listesi | Kategori ağacı ve eşlemeleri; ürünlerin kategori bağı boşalır |
@@ -148,7 +155,8 @@ bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla 
 - Onay kelimesi **PANELİ SIFIRLA**. Türkçe büyük harfe çevrilerek karşılaştırılır; baş/son ve çift boşluklar yok sayılır:
   "paneli sıfırla" kabul edilir, noktasız "PANELI SIFIRLA" reddedilir (`PanelFactoryResetService.cs` › `NormalizeConfirmation`).
 - 19 kategorinin tamamını seçmekle aynı iştir (sunucu ikisini ayırmaz). **Silinenler** listesi kategori sayılarını gösterir.
-- **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları", "Denetim kaydı (kim, ne zaman, ne yaptı)"
+- **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları",
+  "Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)", "Denetim kaydı (kim, ne zaman, ne yaptı)"
   (`PanelFactoryResetInventory.cs` › `KeptForPanel`).
 - Uyarılar: **Geri alınamaz** notu sade metindir (yalnız uyarı simgesi, sarı bant yok; `DataResetSection.tsx` › `SettingsDataReset`; `PanelFactoryResetSection.tsx` › `PanelFactoryResetSection`; `settings-sade.css` › `ss-dr-note`); bu oturum açık kalır, diğer cihazlardaki oturumlar kapanır. **Açık bağlantılar sıfırlamadan sonra
   pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker**; hiç veri gelmesin isteniyorsa önce bağlantılar
@@ -163,7 +171,8 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
 | Kargo firması eşleşmeleri | `sales.cargo_provider_mappings` |
 | Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
-| Yetenek ve webhook kaydı | bağlantı kayıtları |
+| Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
+| Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
 | Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
 
@@ -293,23 +302,35 @@ _Son doğrulama: 9 Aralık 2026._
 | Fatura PDF ve belgelerini açma | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Etiket ve gönderi belgeleri, içe aktarma hata dosyası | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Pazaryerini canlı sorgulayan okumalar | Salt Okunur hariç hepsi | `RoleAuthorizationMiddleware.cs` › `IsLiveMarketplaceRead` |
-| Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil) | Sahip, Yönetici. Paneli Tamamen Sıfırla'yı ve Loglar kategorisini yalnız Sahip başlatır (403 `OWNER_REQUIRED`; 7.2) | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Bildirim merkezi (okuma, okundu, zilden kaldırma) | Çalışan roller yazar; Salt Okunur okur. Tarayıcı yalnız kendi kişisel bildirimini yazar; herkese görünen (paylaşılan) ve `attention:` dikkat bildirimlerini yalnız sunucu yazar (`/jobs/attention` okunurken); bağlantı yalnız `/` ile başlayan panel içi yol olabilir (güvenlik taraması, 13 Kas). **Paylaşılan bildirimi her kişi kendisi için okur ve zilden kaldırır** (8 Ara 2026): kişinin işareti `ops.panel_notification_user_states` tablosunda kişi başına tutulur, listeler, okunmamış sayacı ve zil o kişinin kendi işaretini okur; panelde "herkes için" işaretleme yoktur. Bildirimi yeniden yeni yapan yazıcılar (büyüyen dikkat salvosu, yeni yeniden etkinleştirme, büyüyen sorun özeti) herkesin okundu işaretini de siler. İşaret yalnız bu çalışma alanının var olan paylaşılan bildirimine yazılır; kaldırılmış, başka çalışma alanına ait ya da kişisel bildirime işaret yazılmaz | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `NotificationEndpoints.cs`; `PanelNotificationService.cs` › `PanelNotificationService` |
 | Telefon bildirimleri: kendi türlerini açıp kapatma, kendi telefonunu kaydetme ve kaldırma | Bütün roller, Salt Okunur dahil (yalnız kendi kayıtları). Okunamayan Siparişler türü yalnız Sahip ve Yönetici'ye sunulur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `PushEndpoints.cs` |
 | Ürün silme (tek, toplu ve düzenleyicide varyant silme) | **Sahip ve Yönetici** her kartı siler. **İşletme yalnız düz taslağı** siler: pazaryeri ürün ya da varyant bağı, kanal teklifi, stok hareketi ve sipariş satırı olmayan taslak. Bir pazaryerinden eksik alanla içe aktarılmış kart taslak sayılsa da bağları ve satışı olduğundan İşletme silemez (`403 PRODUCT_DELETE_NOT_DRAFT` / `PRODUCT_DELETE_DRAFT_IN_USE`). Karar, kartların kilidi altında yeniden verilir (aynı anda satışa açılan kart silinmez); toplu silmede kimlikler ya hep ya hiç. Her silinen kart `PRODUCT_DELETED`, kayıtla silinen her varyant `VARIANT_DELETED` denetim satırı bırakır (8 Ara 2026) | `ProductDeleteService.cs` › `NotDraftDeleteCode` |
 | Maliyet, kâr, sermaye ve kâr oranı görme | Sahip, Yönetici, İşletme, Muhasebe (ürün çalışma kitabını indirebilen roller). **Salt Okunur bunların hiçbirini görmez** (8 Ara 2026): ürün maliyeti, ürün hareketlerindeki maliyet değişimi, tarife ve promosyon kâr rozetleri/süzgeçleri, sipariş kârlılığı, Stok'taki sermaye ve kâr ile eksik maliyet sayısı; Genel Bakış'ta kâr, marj, ürün maliyeti ve net KDV satırları, kâr köprüsü ve Kârlılık kartı yoktur, Raporlar'da Kârlılık yerine Platformlar ve Sipariş Kârlılığı sekmesi yoktur; **En Çok Sermaye** ona hiç gönderilmez. Satışlar, adetler, pazaryeri kesintileri ve stok adetleri görünür; süzgeç ve sıralamalar ona uygulanmaz. Yalnız yanıt değişir, depodaki veri aynıdır | `CostProfitVisibility.cs` › `CostProfitVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeeCostAndProfit` |
 | Alıcı kişisel verisini görme | Sahip, Yönetici, İşletme, Muhasebe. **Salt Okunur** alıcı adını baş harfe indirgenmiş, adres, telefon, e-posta ve vergi/kimlik numarasını maskeli görür (yer adları kalır); iade satır notları ve soru yazarları da maskelenir; sipariş, iade ve fatura listelerinde alıcı adı, telefon ya da e-postayla **arama yapamaz** (sipariş no, talep no, SKU, barkod, başlık ve neden aramaları aynı kalır) (SEC-009) | `PersonalDataVisibility.cs` › `PersonalDataVisibility`; `RoleAuthorizationMiddleware.cs` › `CanSeePersonalData` |
 | Google Drive Yedeği: hedefi değiştiren her şey (kaydetme, Google ile Bağlan, Bağlantıyı Kes) | Yalnız Sahip; okuma, Bağlantıyı Test Et ve Şimdi Gönder Sahip ve Yönetici. age anahtarı ya da Google hesabı değişince Sahip'e Alarm Bildirimleri e-postası ve paylaşılan bildirim gider (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `OffsiteBackupChangeAlert.cs` |
-| Sipariş işleri (işleme alma, paket vb.) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| **Sahip ve Yöneticiler İçin Zorunlu** iki adımlı doğrulama ayarını değiştirme | Yalnız Sahip (7.1) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Sipariş işleri (işleme alma, paket vb.) | Sahip, Yönetici, İşletme. Yeniden gönderim kayıtları, değişim paketinin işareti, pakete fatura bilgisi bildirme (`INVOICED`) ve test ortamı etiket denemesi (`label-capability-probes`) yalnız Sahip ve Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | "Etiket yazdırıldı" kaydı | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Ürün, katalog, stok, eşleştirme, iade ve soru işleri | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Ürün, katalog, stok, eşleştirme, iade ve soru işleri | Sahip, Yönetici, İşletme. Aşağıda ayrı satırı olan işlemler bunun dışındadır | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| İadeler'de **Değişim Onaylandı Olarak İşaretle** ve **İşareti Kaldır** | Sahip, Yönetici. Yalnız panelde bir işarettir, pazaryerine bir şey gitmez | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog` |
+| Siparişler › Yeniden Gönderimler'de **Kargoya Verildi Olarak İşaretle** ve **İşareti Kaldır** (değişim paketi ve elle eklenen kayıt); elle yeniden gönderim ekleme ve kaldırma | Sahip, Yönetici. Yalnız panelde bir kayıttır; listeyi herkes okur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ExchangeResendShipDialog.tsx`; `ManualResendShipDialog.tsx`; `ManualResendDialog.tsx` |
 | Toplu Değer Ata | Sahip, Yönetici. Tek kategori özelliğini modele yazma da (3.8) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Ürünler sayfasından tek pazaryerinde satışa açma, kapatma | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
+| Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
+| Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
+| Marka listesinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice` |
 | Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Faturalar'da **Çözüldü Olarak İşaretle** ve **İşareti Kaldır**, **İadeler’e Taşı** ve **Geri Al** | Sahip, Yönetici. Yalnız panelde bir işaret ya da liste yeridir; fatura durumu değişmez | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `InvoiceReferenceActionsMenu.tsx` › `InvoiceReferenceActionsMenu` |
+| Faturalar'da **Sağlayıcıda Fatura Yok, Yeniden Gönder**, **Pazaryerinde Gördüm, Tamamla** / **İletildi Say**, **Portalda İptal Ettim, Yeni Fatura Kes**, **Sağlayıcı Reddetti, Yeni Fatura Kes** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `InvoiceReferenceActionsMenu.tsx` › `InvoiceReferenceActionsMenu` |
+| Alıcının reddettiği faturanın yerine manuel belge ekleme | Sahip, Yönetici. Diğer manuel belgeleri fatura işlerini yapan her rol ekler (4.4) | `ManualOrderInvoiceDocumentService.cs`; `BuyerRejectedInvoices.cs` › `ElevatedRequiredCode` |
 | Diğer fatura işleri | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantı oluşturma, kimlik değiştirme, test siparişi, veri sıfırlama ve Tam Sıfırlama, webhook kaydı, dış yazma anahtarları | Sahip, Yönetici. Tam Sıfırlama, Bağlantıyı Sil ve Paneli Tamamen Sıfırla / Veritabanı Temizliği ayrıca **parolayı (doğrulama açıksa kodu da) yeniden ister**; bir doğrulama aynı oturumun 5 dakika içindeki sıfırlamalarını kapsar (Ayarlar › Veri birden çok pazaryerini sırayla sıfırlar) (13 Kas; `AuthEndpoints.ReauthenticateForResetAsync`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | E-Faturam test ortamı yetki kontrolü (`stage-capability-probe-jobs`) | Sahip, Yönetici (13 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Diğer bağlantı değişiklikleri | İşletme de | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| **Eksik Teklifleri Aç**, PttAVM **REST Okumasını Dene**, Hepsiburada **Sayfa Boyutunu Dene** ve **10'luk Sayfaya Dön** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Bağlantının Tam Sıfırlama sayıları ve ilerlemesi | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
+| Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı ya da fatura oluşturmayı açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say**; işten **Faturayı Bir Kez İlet** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

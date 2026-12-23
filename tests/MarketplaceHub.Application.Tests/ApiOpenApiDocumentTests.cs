@@ -1,4 +1,5 @@
 using MarketplaceHub.Api.Common;
+using MarketplaceHub.Application.Tests.Contracts;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
@@ -27,7 +28,10 @@ public sealed class ApiOpenApiDocumentTests(ApiPipelineHost fixture) : IClassFix
     {
         var actual = await GenerateAsync();
         var path = Path.Combine(Here(), ContractFile);
-        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_OPENAPI") == "1")
+        // The switch names this one file; GoldenUpdatePolicy refuses the rewrite on CI.
+        var update = GoldenUpdatePolicy.Decide(ContractFile, Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_OPENAPI") == "1" ? ContractFile : null, null, Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        if (update.Rewrite)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, actual);

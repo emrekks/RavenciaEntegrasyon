@@ -1,0 +1,90 @@
+using MarketplaceHub.Application.Tests.Contracts;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs.Handlers;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// QUESTION_SYNC runs that read nothing, through the handler and the real service: a store whose marketplace has no question
+// service is refused before a call, and a run cancelled between pages is neither a success nor a failure of the marketplace.
+[Collection("postgres-integration")]
+public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    [PostgreSqlTheory]
+    [InlineData("SHOPIFY")]
+    [InlineData("PTTAVM")]
+    public async Task AStoreWhoseMarketplaceHasNoQuestionsIsRefusedBeforeACall(string platform)
+    {
+        var run = new GoldenRun(fixture, platform);
+        await run.SeedAsync();
+        var port = new QuestionPort();
+
+        var outcome = await RunAsync(run, port, CancellationToken.None);
+
+        Assert.Equal((JobCompletionKind.Blocked, "QUESTION_SYNC_CONNECTION_UNAVAILABLE"), (outcome.Result.Kind, outcome.Result.ErrorCode));
+        Assert.Equal((1, 0), (outcome.Telemetry.Failed, outcome.Telemetry.Received));
+        Assert.Equal(0, port.Lists);
+        Assert.Null(await StateAsync(run));
+    }
+
+    [PostgreSqlFact]
+    public async Task ACancelledRunIsNoSuccessAndTheNextRunReadsFromTheSamePlace()
+    {
+        var run = new GoldenRun(fixture, "TRENDYOL");
+        await run.SeedAsync();
+        using var stop = new CancellationTokenSource();
+        // The job is cancelled while its second page is on its way.
+        var port = new QuestionPort { BeforeList = number => { if (number == 2) stop.Cancel(); } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(run, port, stop.Token));
+
+        Assert.Equal(2, port.Lists);
+        var stopped = (await StateAsync(run))!;
+        Assert.Equal((null, null, false), (stopped.LastSuccessAt, stopped.LastError, stopped.HistoryImported));
+        Assert.NotEqual("FAILED", stopped.ProgressStatus);
+
+        var next = new QuestionPort();
+        var outcome = await RunAsync(run, next, CancellationToken.None);
+        Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorCode);
+        // The first page the cancelled run asked for is asked for again: it was not counted as read.
+        Assert.Equal((port.Requests[0].Kind, port.Requests[0].Status, port.Requests[0].Page), (next.Requests[0].Kind, next.Requests[0].Status, next.Requests[0].Page));
+        Assert.NotNull((await StateAsync(run))!.LastSuccessAt);
+    }
+
+    private async Task<JobOutcome> RunAsync(GoldenRun run, QuestionPort port, CancellationToken cancellationToken)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
+        var service = new MarketplaceQuestionService(db, port, run.Clock, NullLogger<MarketplaceQuestionService>.Instance);
+        return await new QuestionSyncJobHandler(service).HandleAsync(new JobRequest(run.Tenant.Id, run.Connection.Id, MarketplaceJobTypes.QuestionSync, "{}", "corr", null), cancellationToken);
+    }
+
+    private async Task<MarketplaceQuestionSyncState?> StateAsync(GoldenRun run)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.MarketplaceQuestionSyncStates.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.Tenant.Id);
+    }
+
+    // Every list is empty; no question is ever opened, answered or reported.
+    private sealed class QuestionPort : IQuestionPort
+    {
+        public List<QuestionPollRequest> Requests { get; } = [];
+        public int Lists => Requests.Count;
+        public Action<int>? BeforeList { get; init; }
+
+        public Task<AdapterResult<MarketplaceQuestionPage>> ListQuestionsAsync(AdapterContext context, QuestionPollRequest request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            BeforeList?.Invoke(Requests.Count);
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(AdapterResult<MarketplaceQuestionPage>.Success(new([], request.Page, request.Page, 0)));
+        }
+
+        public Task<AdapterResult<RemoteMarketplaceQuestion>> GetQuestionAsync(AdapterContext context, string questionId, string kind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteQuestionAnswerResult>> AnswerQuestionAsync(AdapterContext context, string questionId, string kind, string answer, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteQuestionReportResult>> ReportQuestionAsync(AdapterContext context, string questionId, string kind, RemoteQuestionReport report, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public QuestionReportCapability ReportCapability(string platformCode) => throw new NotSupportedException();
+    }
+}

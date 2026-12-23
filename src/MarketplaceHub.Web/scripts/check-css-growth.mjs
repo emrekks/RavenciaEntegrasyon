@@ -34,7 +34,8 @@ const files = Object.fromEntries(cssFiles(sourceDirectory).map(file => [relative
 const current = measureAll(files, importedIntoLayers(files['src/app.css'] ?? ''))
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
 const { failures, lowered } = compare(current, baseline)
-const failureText = () => `CSS özgüllüğü ya da dondurulmuş sayfalar büyüdü. Yeni kuralı !important, ek :root ya da tekrarlanan sınıf olmadan, ilgili özelliğin CSS'ine ve @layer içinde yazın (tarih/iş adlı ve dondurulmuş global sayfalara kural, bildirim ya da seçici eklenmez):\n${failures.join('\n')}`
+const failureText = () => 'CSS özgüllüğü ya da dondurulmuş sayfalar büyüdü. Yeni kuralı !important, ek :root ya da tekrarlanan sınıf olmadan, ilgili özelliğin CSS\'ine ' +
+  `ve @layer içinde yazın (tarih/iş adlı ve dondurulmuş global sayfalara kural, bildirim ya da seçici eklenmez):\n${failures.join('\n')}`
 
 if (process.argv.includes('--write-baseline')) {
   const next = lowerBaseline(current, baseline)
@@ -48,7 +49,10 @@ if (process.argv.includes('--write-baseline')) {
     process.exitCode = 1
   }
 } else {
-  const totals = Object.values(current).reduce((sum, counts) => ({ important: sum.important + counts.important, rootBumps: sum.rootBumps + counts.rootBumps, classRepeats: sum.classRepeats + counts.classRepeats, unlayered: sum.unlayered + counts.unlayered }), { important: 0, rootBumps: 0, classRepeats: 0, unlayered: 0 })
+  const totals = Object.values(current).reduce((sum, counts) => ({
+    important: sum.important + counts.important, rootBumps: sum.rootBumps + counts.rootBumps,
+    classRepeats: sum.classRepeats + counts.classRepeats, unlayered: sum.unlayered + counts.unlayered
+  }), { important: 0, rootBumps: 0, classRepeats: 0, unlayered: 0 })
   console.log(`CSS büyüme kontrolü: ${Object.keys(current).length} dosya, ${totals.important} !important, ${totals.rootBumps} :root tekrarı, ${totals.classRepeats} sınıf tekrarı, ${totals.unlayered} katmansız kural.`)
   if (lowered.length) console.log(`Taban düşürülebilir (node scripts/check-css-growth.mjs --write-baseline):\n${lowered.join('\n')}`)
   if (failures.length) {

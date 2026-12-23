@@ -4,6 +4,7 @@ using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -21,6 +22,15 @@ internal static class ModelOnlyContext
     {
         Assert.False(result.Succeeded);
         return (result.Error!.Code, result.Error.Status);
+    }
+
+    // The call goes on to a query: what fails is the connection to the closed port, not anything before it.
+    public static async Task ReachesTheDatabaseAsync(Func<Task> call)
+    {
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(call);
+        for (var cause = thrown; cause is not null; cause = cause.InnerException)
+            if (cause is NpgsqlException) return;
+        Assert.Fail($"Not a database failure: {thrown}");
     }
 
     public static string OnlyField<T>(ServiceResult<T> result) => Assert.Single(result.Error!.FieldErrors!.Keys);
@@ -51,7 +61,7 @@ public sealed class CatalogTaxonomyServiceDirectTests
         var tooLong = await Service(db).CreateAttributeAsync(Guid.NewGuid(), new CreateAttributeCommand(new string('k', 97), "Renk", "TEXT", null, null, []), CancellationToken.None);
         Assert.Equal("code", ModelOnlyContext.OnlyField(tooLong));
         // 96 characters pass every rule the class checks by itself: the next step is the database read.
-        await Assert.ThrowsAnyAsync<Exception>(() => Service(db).CreateAttributeAsync(Guid.NewGuid(), new CreateAttributeCommand(new string('k', 96), "Renk", "TEXT", null, null, []), CancellationToken.None));
+        await ModelOnlyContext.ReachesTheDatabaseAsync(() => Service(db).CreateAttributeAsync(Guid.NewGuid(), new CreateAttributeCommand(new string('k', 96), "Renk", "TEXT", null, null, []), CancellationToken.None));
     }
 
     [Fact]
@@ -159,7 +169,7 @@ public sealed class CatalogBulkEditServiceDirectTests
         Assert.Equal(("BULK_PRODUCT_LIMIT", 422), ModelOnlyContext.Error(await service.BulkSetStatusAsync(Guid.NewGuid(), new BulkProductStatusCommand([], "ACTIVE"), CancellationToken.None)));
         // 600 copies of one card are one card: past the limit check, the next step is the database read.
         var one = Guid.NewGuid();
-        await Assert.ThrowsAnyAsync<Exception>(() => service.BulkSetStatusAsync(Guid.NewGuid(), new BulkProductStatusCommand([.. Enumerable.Repeat(one, 600)], "ARCHIVED"), CancellationToken.None));
+        await ModelOnlyContext.ReachesTheDatabaseAsync(() => service.BulkSetStatusAsync(Guid.NewGuid(), new BulkProductStatusCommand([.. Enumerable.Repeat(one, 600)], "ARCHIVED"), CancellationToken.None));
     }
 }
 
@@ -213,7 +223,7 @@ public sealed class ProductDeleteServiceDirectTests
         using var db = ModelOnlyContext.Create();
         var placeholder = Variant(signature);
         // A candidate: the class goes on to read what ties it (the model-only context cannot answer).
-        await Assert.ThrowsAnyAsync<Exception>(() => Service(db).RemovablePlaceholderVariantIdsAsync(Guid.NewGuid(), [placeholder], [placeholder.Id], [], 1, new HashSet<Guid>(), CancellationToken.None));
+        await ModelOnlyContext.ReachesTheDatabaseAsync(() => Service(db).RemovablePlaceholderVariantIdsAsync(Guid.NewGuid(), [placeholder], [placeholder.Id], [], 1, new HashSet<Guid>(), CancellationToken.None));
     }
 }
 
@@ -257,7 +267,7 @@ public sealed class CatalogPublicationServiceDirectTests
         Assert.Equal(("productIds", "Tek seferde en fazla 1000 ürün kartı yayınlanabilir."), (ModelOnlyContext.OnlyField(tooMany), tooMany.Error!.Message));
         // A repeated card counts once: 1001 copies of one card reach the database read.
         var one = Guid.NewGuid();
-        await Assert.ThrowsAnyAsync<Exception>(() => Send([.. Enumerable.Repeat(one, 1001)], [Guid.NewGuid()]));
+        await ModelOnlyContext.ReachesTheDatabaseAsync(() => Send([.. Enumerable.Repeat(one, 1001)], [Guid.NewGuid()]));
     }
 }
 

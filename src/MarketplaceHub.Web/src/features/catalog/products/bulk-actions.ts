@@ -25,7 +25,7 @@ export type BulkSelection = {
   scope?: BulkScope
   // The catalog records (colour cards) the actions reach.
   ids: readonly string[]
-  // The rows (models) those records make: the bar's "ürün kartı", the list head's "ürün".
+  // The rows (models) those records make: "model" on the bar and on the list head.
   cardCount: number
   // The signed-in role is below the owner and administrators (useLacksElevatedRole).
   elevatedDenied: boolean

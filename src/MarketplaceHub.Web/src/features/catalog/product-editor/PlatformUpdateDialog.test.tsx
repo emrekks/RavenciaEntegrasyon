@@ -43,21 +43,19 @@ const groupCount = (index: number) => document.querySelectorAll('.platform-updat
 
 describe('PlatformUpdateDialog', () => {
   it('shows only the fields the selected stores take, grouped, without naming stores beside a field (the cards below say what goes where)', () => {
-    render(['hb'], ['TITLE', 'PRICE'])
-    expect([...document.querySelectorAll('.platform-update-group-check strong')].map(node => node.textContent)).toEqual(['Ürün Bilgileri', 'Kargo ve Teslimat', 'Satış Bilgileri'])
-    expect(fieldLabels()).toContain('Garanti Süresi')
-    expect(fieldLabels()).toContain('Teslimat Süresi')
-    act(() => root?.unmount()); root = undefined
-    render(['hb', 'ty'], ['TITLE', 'PRICE'])
-    expect(fieldLabels()).toContain('Teslimat Süresi')
-    expect(fieldLabels()).not.toContain('Menşei')
-    expect(document.querySelector('.platform-update-field:not(.is-linked) small')).toBeNull()
-    act(() => root?.unmount()); root = undefined
-    // Pazarama takes the VAT rate, price and stock: the content and shipping fields are Trendyol's alone beside it.
-    render(['pz'], ['VAT_RATE'])
-    expect(fieldLabels()).toEqual(['Fiyat', 'Stok', 'KDV Oranı'])
-    act(() => root?.unmount()); root = undefined
-    render(['ty', 'pz'], ['TITLE', 'PRICE'])
+    const groupNames = () => [...document.querySelectorAll('.platform-update-group-check strong')].map(node => node.textContent)
+    const shownFor = (ids: string[]) => {
+      render(ids, ['PRICE'])
+      const shown = { groups: groupNames(), fields: fieldLabels() }
+      expect(document.querySelector('.platform-update-field:not(.is-linked) small')).toBeNull()
+      act(() => root?.unmount()); root = undefined; document.body.innerHTML = ''
+      return shown
+    }
+    expect(shownFor(['hb'])).toEqual({ groups: ['Ürün Bilgileri', 'Kargo ve Teslimat', 'Satış Bilgileri'], fields: ['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'Teslimat Süresi', 'Fiyat', 'Stok', 'KDV Oranı'] })
+    // Pazarama takes the VAT rate, price and stock: no content or shipping field, so those groups are not drawn.
+    expect(shownFor(['pz'])).toEqual({ groups: ['Satış Bilgileri'], fields: ['Fiyat', 'Stok', 'KDV Oranı'] })
+    // Two stores show the union of what each takes.
+    expect(shownFor(['ty', 'pz'])).toEqual({ groups: ['Ürün Bilgileri', 'Kargo ve Teslimat', 'Satış Bilgileri'], fields: ['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Desi', 'Teslimat Süresi', 'Fiyat', 'Stok', 'KDV Oranı'] })
   })
 
   it('shows a linked field as a locked box that follows the field it rides with', () => {

@@ -282,11 +282,11 @@ Ayrıntılar:
 - **Toparlanma:** arıza bitince ilk deneme isteği en geç kırılma süresi (30 sn) sonra gider, başarıyla devre her süreçte kapanır;
   ertelenmiş işler kalan süre + en çok %30 (en az 3 sn) sonra yeniden çalışır: hedef 2 dk içinde. Devre açılmadan önce gerçek
   5xx almış ilk birkaç iş (devre başına eşik kadar, artı her başarısız deneme isteği) normal geri çekilme zincirinde kalır.
-- **Bağlantı hesabı (worker, 20 slot):** önce en kötü durumda ana havuzdan 20 (her koşan işin kilit/çalışma bağlantısı, kota
+- **Bağlantı hesabı (tek worker, 20 slot; iki kopyada `docs/RUNBOOK-GERI-ALMA.md` §17):** önce en kötü durumda ana havuzdan 20 (her koşan işin kilit/çalışma bağlantısı, kota
   beklerken de tutulur) + 20 (eşzamanlı kira yenileme/tamamlama) + 10 (döngüler) = 50 / 55. Şimdi ana havuzdan 20 + 10 = 30 / 55
   (25 boş pay); kira yazmaları ayrı 5'lik havuzda (yalnız worker'da kayıtlı), işlerin bağlantıları onu aç bırakamaz. Havuz üst
   sınırları toplamı: API 25 + 5 kota + 3 devre = 33, worker 55 + 5 kota + 5 kira + 3 devre = 68, birlikte 101 / 150 (LISTEN ve
-  bakım oturumları ayrıca). `deploy/compose/compose.production.yaml` içindeki eski "About 92" notu güncel değil (dokunulmadı).
+  bakım oturumları ayrıca).
 - **Devir kapsamı (izin listesi):** gönderi aksiyonu, iade aksiyonu, ortak etiket, ürün güncelleme, ürün arşivi. Bunların
   sonraki koşusu kaydı olan bir yazmayı yeniden göndermez: açık kayıt okunarak doğrulanır ya da incelemeye düşer. Bir iş en çok
   3 kez deneme harcamadan devredilir, sonrakiler normal `LEASE_EXPIRED` gibi bir deneme harcar. İşaret denemenin satırındadır;

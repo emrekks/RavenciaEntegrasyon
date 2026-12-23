@@ -92,7 +92,7 @@ describe('the list head’s Toplu İşlemler', () => {
     expect(panel.filters.setStatus).toHaveBeenCalledWith('ACTIVE')
     // The page answers with its filter: the panel, still open, reads it and the actions come on.
     draw({ panel, filterKey: 'status=ACTIVE' })
-    await until(() => foot() === 'Filtredeki 60 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 60 model için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path)).toEqual(['/products?status=ACTIVE'])
     expect(item('status.archive').disabled).toBe(false)
   })
@@ -103,7 +103,7 @@ describe('the list head’s Toplu İşlemler', () => {
     draw({ panel, onOpen })
     act(() => button().click())
     expect(button().getAttribute('aria-busy')).toBe('true')
-    await until(() => foot() === 'Filtredeki 60 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 60 model için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path)).toEqual(['/products?tags=t1'])
     expect(button().getAttribute('aria-busy')).toBeNull()
     expect(button().getAttribute('aria-expanded')).toBe('true')
@@ -142,7 +142,7 @@ describe('the list head’s Toplu İşlemler', () => {
     const { panel } = options()
     draw({ panel })
     act(() => button().click())
-    await until(() => foot() === 'Filtredeki 60 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 60 model için 12 işlem')
     let release = () => {}
     answer.hold = new Promise<void>(resolve => { release = resolve })
     answer.items = answer.items.slice(0, 20)
@@ -152,7 +152,7 @@ describe('the list head’s Toplu İşlemler', () => {
     await until(() => foot() === 'Filtredeki ürünler okunuyor')
     expect(items().every(entry => entry.disabled)).toBe(true)
     await act(async () => { release() })
-    await until(() => foot() === 'Filtredeki 20 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 20 model için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path)).toEqual(['/products?tags=t1', '/products?tags=t2'])
   })
 
@@ -164,7 +164,7 @@ describe('the list head’s Toplu İşlemler', () => {
     act(() => button().click())
     await until(() => Boolean(document.body.querySelector('.rr-layer > .pbulk-sheet [role="menuitem"]:not(:disabled)')))
     const sheet = document.body.querySelector('.rr-layer > .pbulk-sheet')!
-    expect(sheet.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Filtredeki 60 ürün için toplu işlemler')
+    expect(sheet.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe('Filtredeki 60 model için toplu işlemler')
     expect(sheet.querySelector('[role="menu"] > .pbulk-filters')).not.toBeNull()
     act(() => Array.from(sheet.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(entry => entry.textContent?.includes('Satışa Kapat'))!.click())
     expect(document.body.querySelector('.rr-layer > .pbulk-sheet')).toBeNull()

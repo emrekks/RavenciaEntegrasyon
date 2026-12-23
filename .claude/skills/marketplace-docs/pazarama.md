@@ -60,7 +60,10 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   after its `orderDate`: live 500000001, orderDate 29 Oct 17:48, status 3 at 30 Oct 17:48:55 Istanbul time, read by
   the panel three minutes later (674000001: 15 min after its orderDate). The hot read re-reads 2 days, the recovery
   read (15 min) 7 days since 6 Nov 2026 (`PazaramaOrderHistoryPolicy.RecoveryLookbackDays`).
-- Status changes of older orders: open orders re-read by number every 3 min until closed or 45 days old.
+- Status changes of older orders: the open-order scan (`ORDER_LIFECYCLE`, default every 2 min, queued only while a
+  package is open) re-reads open orders by number, 25 a run. With more than 25 open orders placed in the last 3 months
+  it re-reads the order-date windows from the oldest of them and reads only older open orders by number. No age cuts an
+  open order off (`OrderReadService.OrderLifecycle`, `OrderReadService.PazaramaOpenOrders`, `PazaramaOpenOrderPolicy`).
 - `success:false` with "İşleminiz şu anda gerçekleştirilemiyor. Lütfen daha sonra tekrar deneyiniz." is a busy
   answer (live on getOrdersForApi 28 Oct 23:25 and 5/6 Nov 00:07-00:11 Istanbul time; the next run passed): since
   6 Nov 2026 it is PAZARAMA_REMOTE_BUSY (Remote5xx, 60 s), no longer a refusal (`PazaramaHttpClient.SaysTryLater`).
@@ -184,8 +187,10 @@ Turkey time without offset; finance dates sent in Turkey time with milliseconds.
   window with `null` or `[]` needs a read-only look at live logs first (report item 15, left as is on 5 Nov 2026).
 
 ## Job types
-PAZARAMA_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (60 s), _ORDER_RECOVERY_SYNC (15 min), _ORDER_STATUS_SYNC,
-_FINANCE_SYNC (issue code PAZARAMA_FINANCE_SYNC_FAILED).
+PAZARAMA_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (2 min), _ORDER_RECOVERY_SYNC (15 min), _ORDER_STATUS_SYNC
+(2 min, only while a package is open), _FINANCE_SYNC (issue code PAZARAMA_FINANCE_SYNC_FAILED). The minutes are the
+application defaults (`ScheduledJobProducer.DefaultPolicies`, `ScheduledOrderPollingCadencePolicy`); the panel can change
+them per connection, and a STAGE connection is read every 10 min at most.
 
 ## Returns, invoices, buyer (stage 5, 5 Nov 2026)
 - `order/getRefund` rows name the product as `productCode` (barcode) and `productStockCode` (the field table spells it

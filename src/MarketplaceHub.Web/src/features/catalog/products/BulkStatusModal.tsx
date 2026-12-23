@@ -13,8 +13,8 @@ export type BulkStatusRequest = { productIds: string[]; status: 'ACTIVE' | 'ARCH
 // The line under the title: how many products it reaches (over a filter, the filter's).
 export function statusRequestText(count: number, status: 'ACTIVE' | 'ARCHIVED', scope: BulkScope = 'selection') {
   const amount = count.toLocaleString('tr-TR')
-  if (scope === 'filter') return `Filtredeki ${amount} ürün ${status === 'ACTIVE' ? 'satışa açılacak' : 'satışa kapatılacak'}.`
-  return `${amount} ürün kartı ${status === 'ACTIVE' ? 'satışa açılacak' : 'arşive alınacak'}.`
+  if (scope === 'filter') return `Filtredeki ${amount} model ${status === 'ACTIVE' ? 'satışa açılacak' : 'satışa kapatılacak'}.`
+  return `${amount} model ${status === 'ACTIVE' ? 'satışa açılacak' : 'arşive alınacak'}.`
 }
 
 type Props = { request: BulkStatusRequest; recordOf: (id: string) => Product | undefined; progress: { done: number; total: number } | null; onClose: () => void; onConfirm: () => void }
@@ -31,7 +31,7 @@ export function BulkStatusModal({ request, recordOf, progress, onClose, onConfir
     <div className="rr-sum">{groups.slice(0, 6).map(group => <div key={group.id}><RrThumb src={productGroupImage(group)} alt={group.primary.title} />
       <span>{group.primary.title}<small>{group.primary.modelCode || '—'}, {group.variantCount} varyant</small></span>
       <RrBadge label={group.products.every(product => product.status === 'ACTIVE') ? 'Satışa Açık' : titleTr(productStatusLabel(group.primary.status))} /></div>)}</div>
-    {groups.length > 6 && <p className="rr-lead">ve {groups.length - 6} ürün kartı daha</p>}
+    {groups.length > 6 && <p className="rr-lead">ve {(groups.length - 6).toLocaleString('tr-TR')} model daha</p>}
     {(request.skippedCount ?? 0) > 0 && <p className="rr-lead">{(request.skippedCount ?? 0).toLocaleString('tr-TR')} kayıt zaten {opening ? 'satışa açık' : 'satışa kapalı'}; bu kayıtlar gönderilmez.</p>}
     {(request.draftCount ?? 0) > 0 && <p className="rr-lead">{(request.draftCount ?? 0).toLocaleString('tr-TR')} taslak kayıt değişmez; taslaklar ürün düzenleme ekranında tamamlanıp Kaydet ile satışa açılır.</p>}
     {opening && <p className="rr-lead">Zorunlu alanı eksik kartlar atlanır ve bildirimlerde eksik alanlarıyla listelenir; diğerleri satışa açılır.</p>}

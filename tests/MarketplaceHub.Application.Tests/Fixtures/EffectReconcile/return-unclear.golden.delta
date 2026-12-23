@@ -1,4 +1,4 @@
-# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-not-applied.golden.json
+# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-claim-in-transit.golden.json
 =6  Runs[check].Result.Kind
 ~        "Kind": "Retry",
 ~        "ErrorCode": "SLICE_CONTINUES",

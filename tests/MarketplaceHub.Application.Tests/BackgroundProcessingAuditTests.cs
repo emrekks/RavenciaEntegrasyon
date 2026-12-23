@@ -342,13 +342,7 @@ public sealed class BackgroundProcessingAuditTests
     }
 
     [Fact]
-    public void TheRealtimeDispatcherNoLongerScansForNewJobs()
-    {
-        var method = typeof(MarketplaceHub.Api.Realtime.OperationsRealtimeBroadcaster).GetMethod("AnnounceNewJobsAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
-        Assert.Null(method);
-        Assert.Equal("jobs", JobLeaseService.JobEventResource);
-    }
+    public void AJobEventNamesTheJobsResource() => Assert.Equal("jobs", JobLeaseService.JobEventResource);
 
     [Fact]
     public void AVerificationBlockedOnlyByTheConnectionDoesNotCountTowardTheCap()

@@ -67,6 +67,16 @@ describe('cascade report', () => {
     expect(report.problems).toEqual([])
   })
 
+  it('lists a removal although an unrelated element, or only another media, is given the same value', () => {
+    const tsx = { ...markup, 'Other.tsx': 'export const Other = () => <p className="other">x</p>' }
+    const before = source({ sheets: { 'a.css': '.title { margin: 4px; }' }, tsx })
+    for (const css of ['.other { margin: 4px; }', '@media print { .title { margin: 4px; } }']) {
+      const { removed } = analyse(before, source({ sheets: { 'a.css': css }, tsx }))
+      expect(removed.moved).toEqual([])
+      expect(removed.changed.map(declaration => declaration.selector)).toEqual(['.title'])
+    }
+  })
+
   it('lists a removal that sets a value nowhere else', () => {
     const before = source({ sheets: { 'a.css': '.title { color: red; margin: 4px; }' }, tsx: markup })
     const after = source({ sheets: { 'a.css': '.title { color: red; }' }, tsx: markup })

@@ -62,16 +62,17 @@ function codeLines(source, text, count) {
 
 /**
  * The measures of one file, in code lines (comments and blank lines left out): its code lines, the number of code lines longer than
- * the limit (0 in a test file) and the code lines of every function over the limit, keyed by name (the same name twice in a file
- * keeps the longer; a function without a name is named after the nearest named function around it, `outer/<anonymous>`).
+ * the limit (0 in a test file) and the code lines of every function over the limit, keyed by name (the same name again in a file
+ * is `name (2)`, `name (3)`, the longest first, so an edit above them does not swap their keys; a function without a name is
+ * named after the nearest named function around it, `outer/<anonymous>`).
  */
 export function measureFile(path, text) {
   const all = lines(text)
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /\.[cm]?js$/.test(path) ? ts.ScriptKind.JS : path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   const code = codeLines(source, text, all.length)
   const codeBetween = (first, last) => { let count = 0; for (let line = first; line <= last; line += 1) if (code[line]) count += 1; return count }
   const longLines = isTestFile(path) ? 0 : all.filter((line, index) => code[index] && line.length > limits.lineLength).length
-  const functions = {}
+  const sizes = new Map()
   const nameOf = node => {
     if (node.name && ts.isIdentifier(node.name)) return node.name.text
     if (node.name) return node.name.getText(source)
@@ -90,11 +91,13 @@ export function measureFile(path, text) {
       const start = source.getLineAndCharacterOfPosition(node.getStart(source)).line
       const end = source.getLineAndCharacterOfPosition(node.end).line
       const size = codeBetween(start, end)
-      if (size > limits.functionLines) functions[name] = Math.max(functions[name] ?? 0, size)
+      if (size > limits.functionLines) sizes.set(name, [...sizes.get(name) ?? [], size])
     }
     ts.forEachChild(node, child => visit(child, current))
   }
   visit(source, '')
+  const functions = {}
+  for (const [name, found] of sizes) found.sort((a, b) => b - a).forEach((size, index) => { functions[index ? `${name} (${index + 1})` : name] = size })
   return { fileLines: codeBetween(0, all.length - 1), longLines, functions }
 }
 

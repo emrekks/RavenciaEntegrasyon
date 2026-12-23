@@ -8,8 +8,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests.Contracts;
 
-// KATALOG-14 phase D (safety net): every marketplace's create and update payload (and Trendyol's price/stock payload) for
-// a seeded model is pinned in a golden file, so moving the composers onto the effective-value reader, and later turning
+// KATALOG-14 phase D (safety net): every marketplace's create and update payload (and Trendyol's price/stock answer: the
+// refusal of a card not on sale there, and in its own golden the request of one on sale) for a seeded model is pinned in a golden file, so moving the composers onto the effective-value reader, and later turning
 // the writers to the model, shows every byte that changes. Two models: "same" (three colours holding one name with
 // their colour word and one description) and "differs" (two colours, the second with a name and description of its
 // own, as 85 live models do). Ids and times are replaced by stable tokens; the golden is written only with
@@ -47,6 +47,32 @@ public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantI
         var payloads = await PayloadsAsync(fixture, seeded, reader: db);
         ContractFixture.MatchesGolden($"Catalog/model-composers-{shape}.golden.json", Normalize(payloads, seeded));
         await transaction.RollbackAsync();
+    }
+
+    // The seeded cards have no live listing on Trendyol, so the goldens above pin the price/stock refusal (LIVE_OFFER_REQUIRED).
+    // With every variant live and its link confirmed, the same cards build the request.
+    [PostgreSqlTheory]
+    [MemberData(nameof(Models))]
+    public async Task TrendyolPriceStock_OfLiveCards_BuildsThePinnedRequest(string shape)
+    {
+        var seeded = await SeedAsync(fixture, shape);
+        var trendyol = seeded.Connections.Single(x => x.PlatformCode == "TRENDYOL");
+        await using var db = fixture.CreateContext();
+        foreach (var variant in await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync())
+        {
+            db.MarketplaceListingStates.Add(new MarketplaceListingState { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 });
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, ExternalId = variant.Barcode!, ExternalBarcode = variant.Barcode, ExternalSku = variant.Sku, LastSeenAt = seeded.Now });
+        }
+        await db.SaveChangesAsync();
+
+        var payloads = new List<string>();
+        foreach (var (card, index) in seeded.Cards.Select((card, index) => (card, index)))
+        {
+            var built = await new PriceInventoryComposer(db).BuildAsync(seeded.Tenant.Id, trendyol.Id, new() { ProductId = card.Id }, CancellationToken.None);
+            Assert.True(built.Succeeded, built.Error?.Message);
+            payloads.Add($"TRENDYOL card{index} price-stock: {JsonSerializer.Serialize(built)}");
+        }
+        ContractFixture.MatchesGolden($"Catalog/model-price-stock-{shape}.golden.json", Normalize(payloads, seeded));
     }
 
     internal sealed record Seeded(Tenant Tenant, IReadOnlyList<Product> Cards, IReadOnlyList<PlatformConnection> Connections, DateTimeOffset Now);

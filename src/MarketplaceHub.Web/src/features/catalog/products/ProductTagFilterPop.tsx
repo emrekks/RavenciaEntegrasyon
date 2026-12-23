@@ -14,12 +14,14 @@ export type ProductTagFilterPopProps = {
   ids: readonly string[]
   all: boolean
   loading: boolean
+  /** The tag list could not be read: said so, never shown as no tags. */
+  failed?: boolean
   onChange: (value: string) => void
   // Without it (the Toplu İşlemler panel's field) the list has no settings icon.
   onManage?: () => void
 }
 
-export function ProductTagFilterPop({ list, untaggedCount, ids, all, loading, onChange, onManage }: ProductTagFilterPopProps) {
+export function ProductTagFilterPop({ list, untaggedCount, ids, all, loading, failed = false, onChange, onManage }: ProductTagFilterPopProps) {
   const [search, setSearch] = useState('')
   const key = tagSearchKey(search)
   const shown = key ? list.filter(tag => tagSearchKey(tag.name).includes(key)) : list
@@ -40,7 +42,8 @@ export function ProductTagFilterPop({ list, untaggedCount, ids, all, loading, on
     </div>}
     <div className="ptag-list" role="group" aria-label="Etiketler">
       {loading && <div className="ptag-note">Etiketler yükleniyor…</div>}
-      {!loading && !list.length && <div className="ptag-note">Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.</div>}
+      {!loading && failed && !list.length && <div className="ptag-note" role="alert">Etiketler okunamadı. Sayfayı yenileyip yeniden deneyin.</div>}
+      {!loading && !failed && !list.length && <div className="ptag-note">Henüz etiket yok. Ürün satırındaki etiket düğmesiyle ekleyin.</div>}
       {showUntagged && <label className={`ptag-opt ptag-none${untagged ? ' ptag-on' : ''}`}>
         <input type="checkbox" className="rr-cb" checked={untagged} onChange={() => toggle(UNTAGGED)} />
         <span className="ptag-name">{UNTAGGED_LABEL}</span>

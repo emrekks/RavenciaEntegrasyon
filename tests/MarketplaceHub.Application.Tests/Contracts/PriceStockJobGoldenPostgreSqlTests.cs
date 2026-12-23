@@ -10,9 +10,10 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests.Contracts;
 
 // ISLEYICI-9 stage 5 step 3c (16 Nov 2026): the price and stock writes (PRICE_INVENTORY_SYNC) and the automatic stock
-// paths (STOCK_PROJECTION_DISPATCH, STOCK_RECONCILIATION), pinned before they move out of the processor. Automatic price
-// and stock writes are off on every live connection by the owner's choice: the goldens pin that nothing is sent and no
-// send is queued while the switches are off, as well as the exact body sent when a user sends by hand, the poll of its
+// paths (STOCK_PROJECTION_DISPATCH, STOCK_RECONCILIATION), pinned before they move out of the processor. A write needs the
+// server's FeatureFlags:ExternalWrites (set on here) and the connection's own ExternalWritesEnabled, an automatic one its
+// write policies too: the goldens pin that nothing is sent and no send is queued while the connection's switch or the
+// policies are off, as well as the exact body sent when a user sends by hand, the poll of its
 // batch, an unclear answer sent again, the repeat-request refusals of Trendyol and PTT AVM, Pazarama's own record, a
 // batch that outlives its window, Shopify's NOT_SENT and SHOPIFY_PRICE_ONLY_APPLIED lines, a refused unknown code and the
 // automatic send queue when an owner has turned the switches on.

@@ -169,6 +169,12 @@
     "idempotency.js": [
       1212
     ],
+    "index.css": [
+      463745
+    ],
+    "index.js": [
+      163242
+    ],
     "instant-notification-status.css": [
       2695
     ],
@@ -632,6 +638,18 @@
     ],
     "VariantMediaPickerModal.js": [
       8484
+    ],
+    "vendor-integration.js": [
+      54923
+    ],
+    "vendor-query.js": [
+      41528
+    ],
+    "vendor-react.js": [
+      308465
+    ],
+    "vendor-sanitize.js": [
+      30447
     ],
     "view-tabs.css": [
       11462

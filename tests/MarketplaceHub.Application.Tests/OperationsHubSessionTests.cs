@@ -40,8 +40,9 @@ public sealed class OperationsHubSessionTests
         using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
         var sql = MarketplaceHub.Infrastructure.Persistence.OperationsSessionCheck.ValidSessions(db, [Guid.NewGuid()], DateTimeOffset.UtcNow).ToQueryString();
 
-        Assert.Contains("ExpiresAt", sql, StringComparison.Ordinal);
-        Assert.Contains("AbsoluteExpiresAt", sql, StringComparison.Ordinal);
+        // Both expiries are exclusive, as in the request check: a session that expires now is closed.
+        Assert.Matches(@"\.""ExpiresAt"" > @", sql);
+        Assert.Matches(@"\.""AbsoluteExpiresAt"" > @", sql);
         Assert.Contains("SessionVersion", sql, StringComparison.Ordinal);
         Assert.Contains("tenant_memberships", sql, StringComparison.Ordinal);
     }

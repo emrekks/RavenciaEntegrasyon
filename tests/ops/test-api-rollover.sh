@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # OPS-006 (VERITABANI-DAGITIM-4): the release step of fast-deploy.sh (deploy/scripts/api-rollover.sh). api_rollover starts
 # the new api next to the old one and stops the old one only once the new one is healthy; release_up runs the steps of
-# each release path. docker and compose are shell functions over a state file (no docker, no chmod needed).
+# each release path, with two worker copies as well (MARKETPLACEHUB_WORKER_REPLICAS=2) and up to the verification of
+# lib.sh; two deploys at once take turns on the lock of ci-entrypoint.sh. docker and compose are shell functions over a
+# state file (no docker, no chmod needed).
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -200,7 +202,7 @@ fi
 assert_not_contains "$(compose_calls)" "migrate" "the finished migrate is not run again"
 assert_not_contains "$(compose_calls)" "worker caddy" "worker and caddy are never replaced in one call (caddy would wait for the old worker)"
 assert_not_contains "$(compose_calls)" "scale worker" "the worker is never scaled"
-assert_eq "1" "$(compose_calls | grep -c worker)" "one worker call: Compose replaces the single worker, old one first"
+assert_eq "1" "$(compose_calls | grep -c worker)" "one worker call: Compose replaces every worker copy, old ones first"
 
 status="$(release rollover scale)"
 assert_eq "1" "$status" "a failed rollover fails the release"
@@ -226,11 +228,149 @@ status="$(release elsewhere)"
 assert_eq "2" "$status" "an unknown release path is refused"
 assert_eq "" "$(compose_calls)" "an unknown release path changes nothing"
 
+echo "two workers"
+
+# The release step and then the verification of fast-deploy.sh, over two running worker copies. worker_fleet holds one
+# "<id> <image> <health> <looks until healthy>" line per copy. As Compose does, an `up` that names worker replaces every
+# copy (none with --no-recreate) and runs as many as --scale worker=<n> says, else compose.yaml's scale (two here).
+# shellcheck source=deploy/scripts/lib.sh
+source "$repository_root/deploy/scripts/lib.sh"
+eval "api_docker() $(declare -f docker | tail -n +2)"
+eval "api_compose() $(declare -f fake_compose | tail -n +2)"
+worker_fleet="$work/workers"
+second_worker="starting 3"
+
+# shellcheck disable=SC2317,SC2329 # called by api-rollover.sh and lib.sh through the compose array
+fake_compose() {
+  if [[ "$*" == "ps -q worker" ]]; then awk '{ print $1 }' "$worker_fleet"; return; fi
+  api_compose "$@" || return
+  [[ " $* " == *" up "* && " $* " == *" worker "* && " $* " != *" --no-recreate "* ]] || return 0
+  local copies=2
+  [[ ! " $* " =~ \ --scale\ worker=([0-9]+)\  ]] || copies="${BASH_REMATCH[1]}"
+  echo "worker-new-1 $new_image starting 1" > "$worker_fleet"
+  ((copies < 2)) || echo "worker-new-2 $new_image $second_worker" >> "$worker_fleet"
+}
+# shellcheck disable=SC2317,SC2329 # called by api-rollover.sh and lib.sh as "docker"
+docker() {
+  local id="${*: -1}"
+  if [[ "$1" != inspect || "$id" != worker-* ]]; then api_docker "$@"; return; fi
+  echo "docker $*" >> "$calls"
+  # Each look at a starting copy brings it one step closer to healthy.
+  awk -v id="$id" '$1 == id && $3 == "starting" && --$4 < 0 { $3 = "healthy" } { print }' "$worker_fleet" > "$worker_fleet.new"
+  mv -- "$worker_fleet.new" "$worker_fleet"
+  awk -v id="$id" '$1 == id { print $3 }' "$worker_fleet"
+}
+# The parts of verify_stack that ask the site itself, and its waits.
+# shellcheck disable=SC2317,SC2329 # called by verify_stack
+wait_for_readiness() { return 0; }
+# shellcheck disable=SC2317,SC2329 # called by verify_stack
+verify_frontend() { echo "frontend checked" >> "$calls"; }
+# shellcheck disable=SC2317,SC2329 # called by api-rollover.sh and lib.sh
+sleep() { :; }
+
+# two_workers <path> <state of the second new worker>: release_up and verify_stack as fast-deploy.sh chains them.
+two_workers() {
+  second_worker="$2"
+  printf '%s\n' "worker-1 img-old healthy 0" "worker-2 img-old healthy 0" > "$worker_fleet"
+  local status
+  status="$(release "$1")"
+  if [[ "$status" == 0 ]]; then verify_stack panel.example.invalid >> "$work/output" 2>&1 || status=$?; fi
+  echo "$status"
+}
+worker_states() { awk '{ print $1 " " $2 " " $3 }' "$worker_fleet" | paste -sd, -; }
+
+for path in rollover stop-start; do
+  status="$(two_workers "$path" "starting 3")"
+  assert_eq "0" "$status" "$path: a release over two workers completes"
+  assert_eq "worker-new-1 img-new healthy,worker-new-2 img-new healthy" "$(worker_states)" \
+    "$path: both workers run the new image and the release waited until the slower one was healthy"
+  assert_contains "$(cat "$calls")" "frontend checked" "$path: the site is checked after both workers"
+
+  status="$(two_workers "$path" "unhealthy 0")"
+  assert_eq "1" "$status" "$path: a second worker that is not healthy fails the release"
+  assert_contains "$(cat "$work/output")" "Worker is not healthy: unhealthy" "$path: and the deploy log says so"
+done
+status="$(two_workers web-only "unhealthy 0")"
+assert_eq "0" "$status" "web-only: the release completes"
+assert_eq "worker-1 img-old healthy,worker-2 img-old healthy" "$(worker_states)" "web-only: neither worker is touched"
+
+echo "two deploys at once"
+
+# ci-entrypoint.sh, the deploy key's command, with a fast-deploy.sh that runs until its release file appears. flock is
+# the real one; the wrapper only cuts the hour the entrypoint waits to $LOCK_WAIT seconds and notes that it waits.
+unset -f docker sleep
+export HOME="$work/home" GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=ops-test GIT_AUTHOR_EMAIL=ops-test@example.invalid
+export GIT_COMMITTER_NAME=ops-test GIT_COMMITTER_EMAIL=ops-test@example.invalid
+export DEPLOY_EVENTS="$work/events" DEPLOY_RELEASE="$work/release" LOCK_ASKED="$work/asked"
+real_flock="$(command -v flock)"
+export real_flock
+mkdir -p "$HOME" "$work/bin" "$work/author/deploy/scripts"
+cat > "$work/bin/flock" <<'STUB'
+#!/usr/bin/env bash
+echo asked >> "$LOCK_ASKED"
+[[ "$1 $2" == "-w 3600" ]] || { echo "unexpected flock call: $*" >&2; exit 98; }
+exec "$real_flock" -w "$LOCK_WAIT" "${@:3}"
+STUB
+chmod +x "$work/bin/flock"
+cat > "$work/author/deploy/scripts/fast-deploy.sh" <<'STUB'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+echo "start $DEPLOY_REVISION" >> "$DEPLOY_EVENTS"
+for ((i = 0; i < 600; i++)); do [[ ! -e "$DEPLOY_RELEASE" ]] || break; sleep 0.05; done
+echo "end $DEPLOY_REVISION" >> "$DEPLOY_EVENTS"
+printf '%s\n' "$DEPLOY_REVISION" > "$HOME/deploy-logs/.last-success"
+STUB
+author() { git -C "$work/author" "$@"; }
+git init --quiet --bare --initial-branch=main "$work/origin.git"
+git init --quiet --initial-branch=main "$work/author"
+author add --all && author commit --quiet -m a
+author push --quiet "$work/origin.git" main
+git clone --quiet "$work/origin.git" "$work/checkout"
+author commit --quiet --allow-empty -m b
+rev_b="$(author rev-parse HEAD)"
+author commit --quiet --allow-empty -m c
+rev_c="$(author rev-parse HEAD)"
+author push --quiet "$work/origin.git" main
+
+ci_deploy() { # $1 = revision, $2 = seconds it waits for the lock
+  SSH_ORIGINAL_COMMAND="$1" LOCK_WAIT="$2" PATH="$work/bin:$PATH" RAVENCIA_REPOSITORY_ROOT="$work/checkout" \
+    bash "$repository_root/deploy/scripts/ci-entrypoint.sh"
+}
+# Waits (up to 20 s) until file $1 has $2 lines.
+lines_in() { local i; for ((i = 0; i < 400; i++)); do [[ ! -e "$1" ]] || (($(wc -l < "$1") < $2)) || return 0; sleep 0.05; done; return 1; }
+
+ci_deploy "$rev_b" 30 > "$work/first" 2>&1 &
+first=$!
+lines_in "$DEPLOY_EVENTS" 1 || fail "the first deploy started ($(cat "$work/first"))"
+
+status=0
+output="$(ci_deploy "$rev_c" 1 2>&1)" || status=$?
+assert_eq "75" "$status" "a deploy that waited its whole time for a running one is refused"
+assert_contains "$output" "Another deployment is still running" "and says why"
+assert_eq "start $rev_b" "$(cat "$DEPLOY_EVENTS")" "the refused deploy never started"
+assert_eq "$rev_b" "$(git -C "$work/checkout" rev-parse HEAD)" "the checkout stays on the revision being deployed"
+
+ci_deploy "$rev_c" 30 > "$work/second" 2>&1 &
+second=$!
+# The first, the refused and the waiting deploy have asked for the lock; one that ignored it would start within a second.
+lines_in "$LOCK_ASKED" 3 || fail "the second deploy asked for the lock ($(cat "$work/second"))"
+sleep 1
+assert_eq "start $rev_b" "$(cat "$DEPLOY_EVENTS")" "a second deploy waits while the first one runs"
+: > "$DEPLOY_RELEASE"
+status=0; wait "$first" || status=$?
+assert_eq "0" "$status" "the first deploy finishes"
+status=0; wait "$second" || status=$?
+assert_eq "0" "$status" "the second deploy finishes after it ($(tail -n 1 "$work/second"))"
+assert_eq "start $rev_b,end $rev_b,start $rev_c,end $rev_c" "$(paste -sd, "$DEPLOY_EVENTS")" "the deploys ran one after the other"
+
 deploy_text="$(cat "$repository_root/deploy/scripts/fast-deploy.sh")"
 # shellcheck disable=SC2016 # the literal lines of fast-deploy.sh
 assert_contains "$deploy_text" 'source "$script_dir/api-rollover.sh"' "fast-deploy.sh loads the release step"
 # shellcheck disable=SC2016 # the literal lines of fast-deploy.sh
 assert_contains "$deploy_text" 'release_up "$release_path" "$app_image" || release_status=$?' "fast-deploy.sh releases through release_up"
+# shellcheck disable=SC2016 # the literal lines of fast-deploy.sh
+assert_contains "$deploy_text" 'verify_stack "$site_address" || release_status=$?' "and verifies through verify_stack"
 # shellcheck disable=SC2016 # the literal lines of fast-deploy.sh
 assert_contains "$deploy_text" 'read_env_or MARKETPLACEHUB_API_ROLLOVER true' "the rollover is on unless production.env turns it off"
 assert_not_contains "$deploy_text" "release_services=" "fast-deploy.sh keeps no release list of its own"

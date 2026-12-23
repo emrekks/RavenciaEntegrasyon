@@ -60,7 +60,7 @@ describe('OrderProfitability paging', () => {
 
     await render('2026-09-01')
     expect(lastPage()).toBe('0')
-    expect(apiState.paths.some(path => path.includes('from=2026-09-01') && pageOf(new URLSearchParams(path.split('?')[1])) === 2)).toBe(false)
+    expect(apiState.paths.some(path => path.includes('dateFrom=2026-09-01') && pageOf(new URLSearchParams(path.split('?')[1])) === 2)).toBe(false)
 
     await act(async () => { next().click() })
     await settle()

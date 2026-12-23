@@ -144,7 +144,7 @@ export class TagAssignPartialError extends Error {
 /** What the popover says after a partial assignment; `reason` is the failed request's own message. */
 export function tagPartialMessage(error: TagAssignPartialError, reason: string) {
   const count = (value: number) => value.toLocaleString('tr-TR')
-  return `${count(error.appliedModels)} ürün kartına uygulandı; kalan ${count(error.remainingRecords)} katalog kaydına uygulanamadı: ${reason} Uygula ile yeniden deneyin (uygulananlar değişmez).`
+  return `${count(error.appliedModels)} modele uygulandı; kalan ${count(error.remainingRecords)} renk kartına uygulanamadı: ${reason} Uygula ile yeniden deneyin (uygulananlar değişmez).`
 }
 
 /**

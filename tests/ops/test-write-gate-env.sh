@@ -33,3 +33,5 @@ families="$(sed -n '/^internal enum WriteGateFamily/,/^}/p' "$repository_root/sr
 for family in $families; do
   assert_contains "$production" "MarketplaceSync__WriteGates__${family}__UseWritePermission:" "$family has a compose line"
 done
+
+finish "write gate env"

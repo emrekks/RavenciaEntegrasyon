@@ -12,7 +12,9 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // effect record (a picking, a cargo provider change, a package creation, a return approval or rejection) and runs the
 // check: what it reads from the marketplace (an order or a claim, by the record's idempotency key), the result, and the
 // record, the decision, the issue and the stored order or claim afterwards. Repeated unclear reads close the record as
-// unresolved; a clear "not applied" releases it; the owner job still open makes the check wait.
+// unresolved; a clear "not applied" releases it; the owner job still open makes the check wait. A return decision counts as
+// applied once its claim no longer waits for the seller, so a rejection whose claim is still on its way back
+// ("return-reject-claim-in-transit") closes as applied; it is released only while the claim waits (WaitingInAction).
 [Collection("postgres-integration")]
 public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -23,7 +25,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
         "payload-invalid", "already-completed", "owner-open",
         "picking-applied", "picking-not-applied", "picking-unclear",
         "cargo-change-applied", "create-package-applied", "create-package-not-applied",
-        "return-approve-applied", "return-reject-not-applied", "return-unclear"
+        "return-approve-applied", "return-reject-not-applied", "return-reject-claim-in-transit", "return-unclear"
     };
 
     private static RemoteOrder Order(string packageStatus, string? cargoProvider = "ARAS", bool secondPackage = false)
@@ -35,6 +37,16 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
             [new RemoteOrderLine("L1", "SKU-1", "8690000000001", "Ürün", 2m, 50m, 20m, packageStatus)],
             secondPackage ? [Package("P1", 1m), Package("P2", 1m)] : [Package("P1", 2m)], "{}");
     }
+
+    // The claim as it stands before the check: on its way back (Created), or waiting for the seller.
+    private static RemoteReturnClaim Claim(string scenario)
+    {
+        var claim = TrendyolJsonMapper.Returns(ContractFixture.Read("Trendyol/getClaims-docs-sample.json")).Items[0];
+        return scenario == "return-reject-not-applied" ? WithStatus(claim, "WaitingInAction") : claim;
+    }
+
+    private static RemoteReturnClaim WithStatus(RemoteReturnClaim claim, string status) =>
+        claim with { RawStatus = status, Lines = [.. claim.Lines.Select(line => line with { RawStatus = status })] };
 
     [PostgreSqlTheory]
     [MemberData(nameof(Scenarios))]
@@ -49,7 +61,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
         {
             var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start.AddMinutes(-30)));
             if (isReturn)
-                await processor.UpsertReturn(run.Tenant.Id, run.Connection.Id, TrendyolJsonMapper.Returns(ContractFixture.Read("Trendyol/getClaims-docs-sample.json")).Items[0], CancellationToken.None);
+                await processor.UpsertReturn(run.Tenant.Id, run.Connection.Id, Claim(scenario), CancellationToken.None);
             else
                 await processor.UpsertOrders(run.Tenant.Id, run.Connection.Id, [Order("Created")], CancellationToken.None);
         }
@@ -72,7 +84,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
             _ when scenario.StartsWith("cargo-change", StringComparison.Ordinal) => "CHANGE_CARGO_PROVIDER",
             _ when scenario.StartsWith("create-package", StringComparison.Ordinal) => "CREATE_PACKAGE",
             "return-approve-applied" or "return-unclear" => "RETURN_APPROVE",
-            "return-reject-not-applied" => "RETURN_REJECT",
+            "return-reject-not-applied" or "return-reject-claim-in-transit" => "RETURN_REJECT",
             _ => "PICKING"
         };
         var effect = new ExternalEffectRecord
@@ -111,7 +123,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
         }
 
         var port = new GoldenMarketplace();
-        var claimRemote = isReturn ? TrendyolJsonMapper.Returns(ContractFixture.Read("Trendyol/getClaims-docs-sample.json")).Items[0] : null;
+        var claimRemote = isReturn ? Claim(scenario) : null;
         switch (scenario)
         {
             case "picking-applied":
@@ -131,9 +143,10 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
                 port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(Order("Created", secondPackage: true));
                 break;
             case "return-approve-applied":
-                port.Answers["returns.Get"] = _ => AdapterResult<RemoteReturnClaim>.Success(claimRemote! with { RawStatus = "Accepted", LastModifiedAt = Start.AddMinutes(-1), Lines = [.. claimRemote.Lines.Select(line => line with { RawStatus = "Accepted" })] });
+                port.Answers["returns.Get"] = _ => AdapterResult<RemoteReturnClaim>.Success(WithStatus(claimRemote!, "Accepted") with { LastModifiedAt = Start.AddMinutes(-1) });
                 break;
             case "return-reject-not-applied":
+            case "return-reject-claim-in-transit":
                 port.Answers["returns.Get"] = _ => AdapterResult<RemoteReturnClaim>.Success(claimRemote!);
                 break;
             case "return-unclear":

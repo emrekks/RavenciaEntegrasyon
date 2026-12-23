@@ -47,7 +47,10 @@ asked for, in their words where it matters.
    ```
 
    Open `http://127.0.0.1:4319/reports` in the built-in browser. Build from the web folder (from anywhere else
-   `--emptyOutDir` empties the output and fails). Add fields the change needs to `report-data.mjs`. The panel keeps
+   `--emptyOutDir` empties the output and fails). Add fields the change needs under
+   `src/MarketplaceHub.Web/tests/visual/fixtures/`: `report-sales.mjs` (`/reports/sales`) or `report-more.mjs` (stock,
+   payouts, order profitability); `report-data.mjs` and `more-data.mjs` only re-export them. The ad report and commission
+   tariff answers are in `serve.mjs`. The panel keeps
    query results in `sessionStorage` (`rv-query-snapshot`): after changing the server's answers, open a new tab or
    clear it, or the page shows the old answer.
 4. Audit the layout: run the contents of `audit.js` in the page (javascript tool), then read `window.__reportsAudit`
