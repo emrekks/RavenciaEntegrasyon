@@ -195,8 +195,8 @@ sudo tar -C "$(dirname "$K")" -cf - "$(basename "$K")" | sudo docker run --rm -i
 head -c 22 "$K.tar.age"; echo                                                    # age-encryption.org/v1
 ```
 
-Açık anahtar veritabanından okunur (Sistem Ayarları › Google Drive Yedeği); `A` boşsa ya da sahibin anahtarı değilse (sunucu ele
-geçirilmişse ayar değiştirilmiş olabilir) sahibin elindeki `age1…` anahtarını `A='age1…'` diye elle yazın. `$K.tar.age`'yi `scp` ile
+Açık anahtar `deploy/secrets/backup_age_recipient.txt` varsa o dosyadan, yoksa veritabanındaki panel ayarından okunur (Sistem Ayarları ›
+Google Drive Yedeği); `A` boşsa ya da sahibin anahtarı değilse (sunucu ele geçirilmişse dosya ya da ayar değiştirilmiş olabilir) sahibin elindeki `age1…` anahtarını `A='age1…'` diye elle yazın. `$K.tar.age`'yi `scp` ile
 alın; açma, sahibin bilgisayarında: `age -d -i ravencia-yedek-anahtari.txt <dosya>.tar.age | tar -x`.
 
 - Hostinger snapshot'ı kanıt olarak tutulur; silinmez.
