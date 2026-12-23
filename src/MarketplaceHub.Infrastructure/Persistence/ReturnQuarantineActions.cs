@@ -52,7 +52,7 @@ public static class ReturnQuarantineActions
                 Action = SeenAction,
                 TargetType = "ReturnQuarantine",
                 TargetId = row.Id.ToString("D"),
-                Reason = $"{row.PlatformCode} · {row.ExternalClaimId}",
+                Reason = $"{row.PlatformCode}: {row.ExternalClaimId}",
                 CorrelationId = correlationId,
                 CreatedAt = now
             });
