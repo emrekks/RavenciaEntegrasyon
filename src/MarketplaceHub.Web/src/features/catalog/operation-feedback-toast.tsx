@@ -53,8 +53,9 @@ export function operationFeedbackToast(feedback: OperationFeedback): ToastInput 
   // A structured result names its own tone: "kuyruğa alındı" in a line must not turn a started publication blue.
   const kind = feedback.title ? feedback.kind : normalizeNotificationKind(feedback.message, feedback.kind)
   return {
-    // A persistent info toast is work in progress; a persistent error (a refused publication) stays until closed.
-    kind: feedback.persistent && feedback.kind !== 'error' ? 'pending' : kind,
+    // A persistent info toast is work in progress; a persistent warning or error (a partial or refused send) is a finished result
+    // that stays until closed, also after its screen is left.
+    kind: feedback.persistent && feedback.kind === 'info' ? 'pending' : kind,
     title: feedback.title ?? (/yayın uyarısı/iu.test(feedback.message) ? 'Yayın Uyarısı' : undefined),
     message: feedback.message,
     lines: feedback.lines,

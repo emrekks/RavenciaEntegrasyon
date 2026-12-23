@@ -338,7 +338,7 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > create
       "title": "Ürün Oluşturuldu",
     },
     {
-      "kind": "pending",
+      "kind": "success",
       "lines": [
         "Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.",
         "Satışa açmadan önce tamamlanacak 2 eksik: Açıklama zorunludur. Her varyantta liste ve satış fiyatı 0'dan büyük olmalı.",
@@ -433,7 +433,7 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > create
       "title": "Ürün Oluşturuldu",
     },
     {
-      "kind": "pending",
+      "kind": "success",
       "lines": [
         "Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.",
         "Zorunlu alanlar boş olduğu için taslak kaldı: Marka, Panel Kategorisi, Model Kodu, Barkod, Liste Fiyatı, Satış Fiyatı.",
@@ -1154,7 +1154,7 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > publis
       "title": "Yayın Kuyruğa Alınıyor",
     },
     {
-      "kind": "pending",
+      "kind": "warning",
       "lines": [
         "Trendyol: ürün (4 varyant) gönderiliyor.",
         "N11: gönderilmedi — Kategori eşleşmesi eksik.",
