@@ -183,7 +183,10 @@ tiplerle (`PRODUCT_SYNC`, `PRICE_INVENTORY_SYNC`, `SHIPMENT_ACTION`, `INVOICE_MA
 - **4. aşama (fiyat/stok, yazma kapısı arkasında):** `UpdateProductsStockPrice` en çok 1000 barkod alır. Gönderilenler: KDV dahil fiyat,
   KDV oranı (yalnız 0/1/10/20; başka oranda alan gönderilmez) ve 0–9999 stok. Sonuç `GetProductsTrackingResult` ile barkod barkod okunur.
   Belirsiz sonuç 6 dk sonra yeniden gönderilir (aynı istek 5 dk içinde reddedilir). İçe aktarılan teklifler "gönderilmiş" sayılır.
-  Panelden gönderim elle başlatılır ve yalnız dış yazma anahtarına bağlıdır.
+  Stok ve fiyat değişikliği kendiliğinden gönderilir (anlık gönderim, Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece
+  kontrolü); otomatik gönderim dış yazma anahtarıyla birlikte `PRICE_WRITE` ve `STOCK_WRITE` izinlerini ister
+  (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`). Panelden elle başlatılan gönderim dış yazma anahtarına ve
+  bağlantının "Manuel Dış Yazmalar" (`MANUAL_WRITE`) iznine bağlıdır (`PriceStockSendPolicies.cs` › `PriceInventoryOutboxPolicy`).
   Sınırlama: PTT AVM varyantları özellikle eşler; varyant barkodu tek başına gönderilir, kabul edilmezse takip sonucu gösterir.
 - **5. aşama (kargo): engelli.** Kargo servisi ayrı bir REST API (`shipment.pttavm.com`); `Api-Key` ve `Access-Token` ister. Satıcı panelinde
   yalnız Mağaza ID + API kullanıcı adı + şifre var. Bu bilgiler PTT AVM'den alınınca açılır.
@@ -297,7 +300,7 @@ tiplerle (`PRODUCT_SYNC`, `PRICE_INVENTORY_SYNC`, `SHIPMENT_ACTION`, `INVOICE_MA
     satır `VariantBarkod` ile panel varyantına bağlanır.
   - Fiyat/stok gönderimi `FK4530/7101` gibi kimlikle bağlı varyantta panel barkodunu, barkodu olmayan varyantta stok kodunu
     gönderir (PTT AVM barkod alanında barkod yoksa stok kodu kullanır; siparişlerdeki `VariantBarkod` da böyle). PTT AVM barkodu kabul etmezse takip sonucunda satır hatası görünür.
-  - Ürün gönderimi bu varyantlara model ailesi olarak gider; şimdilik kuru çalıştırmadır (7. aşama, varyantlı ürün).
+  - Ürün gönderimi bu varyantlara model ailesi olarak gider ve gerçek gönderimdir (7. aşama, varyantlı ürün).
 - **Canlıda doğrulanacak:**
   - Varyant eşleştirmesinin yeniden çalıştırılmış sonucu (25/198'den ne kadar yükseldiği).
   - Model varyantında panel barkoduyla fiyat/stok gönderiminin kabul edildiği (tek ürünle).
