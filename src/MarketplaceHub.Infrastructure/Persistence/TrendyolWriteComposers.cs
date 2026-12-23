@@ -28,7 +28,12 @@ internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJso
     public IReadOnlyList<Guid>? ModelFirstPriceHolds { get; init; }
 }
 
-internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message);
+// IssueVariantId: several offers left out for one shared reason keep one issue, on this variant (null: the offer's own).
+internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? IssueVariantId = null)
+{
+    internal bool HoldsIssue => IssueVariantId is null || IssueVariantId == VariantId;
+}
 
 // What a price and stock build is for (PriceInventoryComposer.BuildAsync; P7 of the 9 Dec 2026 review gathered its fifteen
 // parameters here). Every option defaults to what the parameter it replaced defaulted to (null or false), so a call that

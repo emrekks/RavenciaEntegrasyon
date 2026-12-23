@@ -862,6 +862,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal(("QU2410121", "QU2410121"), (lines[singleVariant.Id].Barcode, lines[singleVariant.Id].ExternalVariantId));
         Assert.False(lines.ContainsKey(staleVariant.Id));
         Assert.DoesNotContain("/7101", draft.Value.PayloadJson, StringComparison.Ordinal);
+        // The one left out is named with its reason; its change waited without a word before (scan of 22 Dec 2026, 24-1).
+        Assert.Equal((staleVariant.Id, PriceStockOfferIssueCodes.PttAvmProductCodeMissing), Assert.Single(draft.Value.InvalidOffers.Select(x => (x.VariantId, x.Code))));
     }
 
     // A PTT AVM model variant that cannot be named (no colour or size), and a model whose variant stocks add up to more

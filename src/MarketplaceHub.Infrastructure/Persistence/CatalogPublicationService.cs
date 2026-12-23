@@ -226,7 +226,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);
         // A PTT AVM family send that finished may still not have done what it should (PTT AVM ignored the variants of an
         // earlier request): a resend goes out again. The adapter reads PTT AVM first and adds only the variants it lacks,
-        // and sends nothing when it holds them all.
+        // and sends nothing when it holds them all; a listed product whose variants it cannot read is refused
+        // (PTTAVM_FAMILY_VARIANTS_NOT_READ), never sent its variants a second time.
         var isPttAvm = connection!.PlatformCode == PlatformCodes.PttAvm;
         // A card whose variant the marketplace no longer knows goes again even when its payload did not change: the
         // earlier send succeeded, but what it created is gone.
@@ -500,6 +501,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
+        // The update before it is still running (21-3, VLY-1): a second one would stop it at its next step, its unsent fields and
+        // the marketplace's answer lost. Refused as a second publication is.
+        if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
         profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
@@ -931,6 +935,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
+        // The update before it is still running (21-3, VLY-1): a second one would stop it at its next step, its unsent fields and
+        // the marketplace's answer lost. Refused as a second publication is.
+        if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
         profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();

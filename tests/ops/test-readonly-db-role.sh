@@ -19,6 +19,8 @@ for forbidden in "pg_write_all_data TO" "pg_execute_server_program TO" "pg_read_
 done
 assert_contains "$sql" "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS" "an ordinary role"
 assert_contains "$sql" "ALTER ROLE ravencia_ro SET default_transaction_read_only = on;" "read-only sessions"
+assert_contains "$sql" "ALTER ROLE ravencia_ro SET statement_timeout = '60s';" "a statement ends after 60 seconds"
+assert_contains "$sql" "ALTER ROLE ravencia_ro SET transaction_timeout = '120s';" "and a transaction, however many statements it has, after 120"
 assert_contains "$sql" "GRANT pg_read_all_stats, pg_read_all_settings TO ravencia_ro;" "statistics and settings stay readable"
 assert_contains "$sql" "GRANT SELECT ON ALL TABLES IN SCHEMA %I TO ravencia_ro" "every application table is readable"
 assert_contains "$sql" "REVOKE SELECT ON %I.%I FROM ravencia_ro" "a table with a secret column loses table-level SELECT"

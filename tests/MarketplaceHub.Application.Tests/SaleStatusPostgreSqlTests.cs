@@ -748,7 +748,7 @@ public sealed class SaleStatusJobPostgreSqlTests(PostgreSqlTenantIsolationFixtur
     }
 
     // A product published from the panel has no PTT AVM barcode here until a product pull. A product with variants is sent by that
-    // barcode only, so the build leaves it out as "no change" although its stock changed: it is not opened over that.
+    // barcode only, so the build refuses it with the missing code: it is not opened over that.
     [PostgreSqlFact]
     public async Task OnPttAvmAProductWhoseStockCannotBeSentStaysClosed()
     {

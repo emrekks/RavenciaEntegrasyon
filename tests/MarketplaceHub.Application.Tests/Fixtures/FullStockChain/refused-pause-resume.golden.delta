@@ -204,7 +204,7 @@
 +          "PaceHalved": false,
 +          "PauseReason": null,
 +          "PausedAt": null,
-+          "PausedSeconds": 0,
++          "PausedSeconds": 1,
 +          "Phase": null,
 +          "PhaseChangedAt": null,
 +          "PlannedCount": 6,
