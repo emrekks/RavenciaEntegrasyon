@@ -52,6 +52,7 @@ pattern_arg() {
   [[ -z "${1:-}" || "$1" == - ]] && return 0
   [[ "$1" =~ ^[A-Za-z0-9+/=]+$ ]] || fail "pattern must be base64"
   decoded="$(printf '%s' "$1" | base64 -d 2>/dev/null)" || fail "pattern must be base64"
+  (( $(printf '%s' "$decoded" | wc -c) <= 500 )) || fail "the pattern is longer than 500 bytes"
   printf '%s' "$decoded"
 }
 # A service's containers are found by their Compose labels, never by the -1 name: a release that runs two api copies
@@ -78,8 +79,18 @@ service_logs() {
     for container in "${containers[@]}"; do docker logs "$@" "$container" 2>&1; done | sort -s -k1,1
   fi
 }
+# A pattern runs here on the host, so it gets 60 seconds. No match is an answer; a pattern that ran out of time or is no
+# regular expression fails, it does not read as "nothing found".
 filter() {
-  if [[ -n "$1" ]]; then grep -E -i -- "$1" || true; else cat; fi
+  local status=0
+  [[ -n "$1" ]] || { cat; return; }
+  timeout 60 grep -E -i -- "$1" || status=$?
+  case "$status" in
+    0|1) ;;
+    124) fail "the pattern took longer than 60 seconds: narrow the time or simplify it" ;;
+    2) fail "the pattern is not a valid extended regex" ;;
+    *) fail "the pattern search failed (exit $status)" ;;
+  esac
 }
 # How many of the matched lines are printed (the last ones): 400 unless asked, never more than 20000 (a day of the
 # Caddy access log is ~10000 lines; counting it needs them all).

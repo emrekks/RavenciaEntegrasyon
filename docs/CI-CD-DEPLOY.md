@@ -347,6 +347,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   sonraki ad da çağrı sayılır, çünkü PostgreSQL `(50::float8).pg_sleep` yazımını `pg_sleep(50)` olarak çalıştırır, yalnız `pg_catalog` tablo ve görünümleri hariç),
   uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. 8 MiB'ı aşan yanıt orada kesilir (açık uyarı ve çıkış kodu 3). Süzgeç sınır
   değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
+  `logs` ve `journal` deseni en çok 500 bayttır ve 60 saniye çalışır; süresi dolan ya da bozuk desen "bulunamadı" gibi görünmez, hata verir.
   **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`
   elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:
   ```bash

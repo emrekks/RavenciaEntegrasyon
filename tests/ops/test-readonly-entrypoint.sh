@@ -35,7 +35,7 @@ case "$1" in
       elif [[ "$all" == true || "$state" == running ]]; then echo "$name"; fi
     done < "$STUB_DIR/containers"
     ;;
-  logs) cat "$STUB_DIR/log.${*: -1}" 2>/dev/null || { echo "Error: No such container: ${*: -1}"; } ;;
+  logs) [[ ! -e "$STUB_DIR/slow" ]] || sleep 5; cat "$STUB_DIR/log.${*: -1}" 2>/dev/null || { echo "Error: No such container: ${*: -1}"; } ;;
   inspect) shift; shift; shift; printf 'img:%s\n' "$@" ;;
   exec)
     # printenv POSTGRES_DB answers the database name; psql keeps the SQL it was handed, in -c or on stdin.
@@ -378,6 +378,30 @@ assert_contains "$(cat "$STUB_DIR/psql-in" 2>/dev/null)" "table_schema = 'sales'
 prod_sql -x -c "SELECT 1"
 assert_eq "0" "$status" "/prod-sql -x -c passes ($out)"
 assert_contains "$(calls)" " -x -c BEGIN READ ONLY" "and asks for expanded rows"
+
+echo "-- a pattern ends, and is refused when it is too long or no regular expression"
+echo "api running marketplacehub-api-1" > "$STUB_DIR/containers"
+b64() { printf '%s' "$1" | base64 -w0; }
+long="$(printf 'a%.0s' {1..501})"
+for request in logs journal; do
+  slot=""; [[ "$request" == journal ]] || slot="- "
+  reset; status=0; run "$request api 1h $slot$(b64 "$long")" >/dev/null 2>"$work/err" || status=$?
+  assert_eq "2" "$status" "$request: a pattern of 501 bytes is refused"
+  assert_contains "$(cat "$work/err")" "pattern is longer than 500 bytes" "and says so"
+  assert_eq "" "$(calls)" "before anything runs"
+  status=0; run "$request api 1h $slot$(b64 "${long%a}")" >/dev/null 2>&1 || status=$?
+  assert_eq "0" "$status" "$request: one of 500 bytes is accepted"
+  status=0; run "$request api 1h $slot$(b64 '(a')" >/dev/null 2>"$work/err" || status=$?
+  assert_eq "2" "$status" "$request: a broken pattern fails instead of finding nothing"
+  assert_contains "$(cat "$work/err")" "pattern is not a valid extended regex" "and says so"
+done
+assert_contains "$(cat "$work/entrypoint.sh")" "timeout 60 grep -E -i" "the pattern gets 60 seconds"
+sed 's/timeout 60 grep/timeout 1 grep/' "$work/entrypoint.sh" > "$work/entrypoint-1s.sh"
+touch "$STUB_DIR/slow"
+status=0; PATH="$work/bin:$PATH" bash "$work/entrypoint-1s.sh" "logs api 1h - $(b64 boom)" >/dev/null 2>"$work/err" || status=$?
+rm -f "$STUB_DIR/slow"
+assert_eq "2" "$status" "a pattern that runs out of time fails"
+assert_contains "$(cat "$work/err")" "pattern took longer than 60 seconds" "and says so"
 
 echo "-- /prod-logs: an option a request cannot apply is refused, never dropped"
 prod_logs() { reset; status=0; out="$(RAVENCIA_SSH_HOST='' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-logs/run.sh" "$@" 2>&1)" || status=$?; }
