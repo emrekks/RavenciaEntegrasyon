@@ -445,4 +445,22 @@ assert_contains "$(calls)" "docker exec -u nobody" "top-queries does not run as 
 sed -i "s#^self=.*#self=$work/entrypoint.sh#" "$work/entrypoint.sh"
 assert_eq "$(sha256sum "$work/entrypoint.sh" | cut -d' ' -f1)" "$(run version | cut -d' ' -f1)" "version prints the installed file's SHA-256"
 
+echo "-- install-readonly-access.sh installs no broken copy"
+mkdir -p "$work/scripts"
+cp "$repository_root/deploy/scripts/install-readonly-access.sh" "$work/scripts/"
+# shellcheck disable=SC2016 # expanded by the stub
+printf '#!/usr/bin/env bash\necho "role $*" >> "$STUB_DIR/calls"\n' > "$work/scripts/install-readonly-db-role.sh"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\necho "sudo $*" >> "$STUB_DIR/calls"\n' > "$work/bin/sudo"
+chmod +x "$work/scripts/install-readonly-db-role.sh" "$work/bin/sudo"
+head -n 40 "$repository_root/deploy/scripts/readonly-entrypoint.sh" > "$work/scripts/readonly-entrypoint.sh"
+printf 'if true; then\n' >> "$work/scripts/readonly-entrypoint.sh"
+reset; status=0; PATH="$work/bin:$PATH" bash "$work/scripts/install-readonly-access.sh" >/dev/null 2>&1 || status=$?
+if (( status != 0 )); then pass "a file that does not parse stops the installation"; else fail "a file that does not parse stops the installation"; fi
+assert_eq "" "$(calls)" "and the installed copy stays"
+cp "$repository_root/deploy/scripts/readonly-entrypoint.sh" "$work/scripts/"
+reset; status=0; PATH="$work/bin:$PATH" bash "$work/scripts/install-readonly-access.sh" >/dev/null 2>&1 || status=$?
+assert_eq "0" "$status" "a file that parses is installed"
+assert_contains "$(calls)" "/usr/local/bin/ravencia-ro" "at its place"
+
 finish "read-only entrypoint"

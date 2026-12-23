@@ -353,7 +353,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   ```bash
   cd ~/RavenciaEntegrasyon
   sudo cp -p /usr/local/bin/ravencia-ro /root/ravencia-ro.onceki
-  sudo install -o root -g root -m 0755 deploy/scripts/readonly-entrypoint.sh /usr/local/bin/ravencia-ro
+  bash -n deploy/scripts/readonly-entrypoint.sh && sudo install -o root -g root -m 0755 deploy/scripts/readonly-entrypoint.sh /usr/local/bin/ravencia-ro
+  bash deploy/scripts/install-readonly-db-role.sh   # yalnız bu betik değiştiyse (rolün izinleri ve süre sınırları)
   ```
   Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@187.126.24.163 version` ile
   `git show origin/main:deploy/scripts/readonly-entrypoint.sh | sha256sum` aynı değeri vermeli; ardından `/prod-sql -c "SELECT 1"`,
