@@ -64,7 +64,8 @@ function unpicturedColours(rows: ReadonlyArray<ColourRow>, savedVariantIds: Read
 // gallery is shared by several colours (and "trimmed" by pictures assigned to other colours). A colour on a shared gallery
 // has no picture of its own for the panel, which holds a send that takes pictures until some are assigned
 // (blockedByVariantPictures), so its sentence says that and counts the gallery's pictures; a colour on a card of its own goes with the
-// unassigned pictures only. Each colour's sentence is said once, the colours with the same one together.
+// unassigned pictures only. Each colour's sentence is said once, the colours with the same one together;
+// each reads right both after "Atamazsanız" and after the colours' names.
 export function newColourPictureHint(
   rows: ReadonlyArray<ColourRow>,
   savedVariantIds: ReadonlySet<string>,
@@ -78,10 +79,10 @@ export function newColourPictureHint(
   for (const colour of colours) {
     const { pictures, shared } = outgoing(colour.rowKey)
     const said = shared
-      ? pictures === 0 ? { text: 'gidecek görsel kalmaz, hepsi başka renklere atanmış', each: false, shared: false }
+      ? pictures === 0 ? { text: 'görselsiz kalır, galeridekilerin hepsi başka renklere atanmış', each: false, shared: false }
         : shared.trimmed ? { text: `görselsiz sayılır (başka renge atanmamış ${pictures} görsel var), ${waits}`, each: true, shared: true }
           : { text: `görselsiz sayılır (galerideki ${pictures === 1 ? '' : `${pictures} `}görsel ortak), ${waits}`, each: true, shared: true }
-      : pictures === 0 ? { text: 'kendi görselleri olmaz', each: false, shared: false } : { text: `yalnız atanmamış ${pictures} görselle gider`, each: true, shared: false }
+      : pictures === 0 ? { text: 'kendi görseli olmadan kalır', each: false, shared: false } : { text: `yalnız atanmamış ${pictures} görselle gider`, each: true, shared: false }
     const group = groups.get(said.text) ?? { labels: [], each: said.each, shared: said.shared }
     group.labels.push(colour.label)
     groups.set(said.text, group)

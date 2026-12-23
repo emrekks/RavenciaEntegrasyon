@@ -176,7 +176,7 @@ describe('the hint after a save that added colours without pictures', () => {
       .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi, Lacivert. Atamazsanız her biri görselsiz sayılır (başka renge atanmamış 5 görsel var), görsel isteyen gönderimler atamanızı bekler. ${closing} ayırabilirsiniz.`)
     const one = [row('s1', 'Siyah'), row('n1', 'Bordo')]
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 0, shared: { trimmed: true } } })))
-      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız gidecek görsel kalmaz, hepsi başka renklere atanmış. ${closing} atayabilirsiniz.`)
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız görselsiz kalır, galeridekilerin hepsi başka renklere atanmış. ${closing} atayabilirsiniz.`)
   })
 
   it('says a new colour of its own card goes with the unassigned pictures only, or with none of its own', () => {
@@ -184,14 +184,19 @@ describe('the hint after a save that added colours without pictures', () => {
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 3 } })))
       .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız yalnız atanmamış 3 görselle gider. ${closing} atayabilirsiniz.`)
     expect(newColourPictureHint(one, saved, isColour, outgoing({ n1: { pictures: 0 } })))
-      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
+      .toBe(`Görsel atanmayan renk: Bordo. Atamazsanız kendi görseli olmadan kalır. ${closing} atayabilirsiniz.`)
     expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 3 }, n2: { pictures: 3 } })))
       .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız her biri yalnız atanmamış 3 görselle gider. ${closing} atayabilirsiniz.`)
   })
 
   it('names each group when the colours go differently', () => {
     expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 12, shared: { trimmed: false } }, n2: { pictures: 0 } })))
-      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler; Kahverengi kendi görselleri olmaz. ${closing} atayabilirsiniz.`)
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler; Kahverengi kendi görseli olmadan kalır. ${closing} atayabilirsiniz.`)
+  })
+
+  it('names a colour left with nothing of a shared gallery beside one that takes the unassigned pictures', () => {
+    expect(newColourPictureHint(rows.slice(0, 3), saved, isColour, outgoing({ n1: { pictures: 0, shared: { trimmed: true } }, n2: { pictures: 3 } })))
+      .toBe(`Görsel atanmayan renkler: Bordo, Kahverengi. Atamazsanız Bordo görselsiz kalır, galeridekilerin hepsi başka renklere atanmış; Kahverengi yalnız atanmamış 3 görselle gider. ${closing} atayabilirsiniz.`)
   })
 
   it('is nothing when every new colour has a picture, or no colour is new', () => {
