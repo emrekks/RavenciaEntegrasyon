@@ -138,7 +138,7 @@ internal sealed partial class ReturnReadService
             }
         }
         // What Hepsiburada listed per status in this pass, kept for diagnosis; the follow-up itself keeps no cursor.
-        SyncCursorWrites.SetCursor(cursor, JsonSerializer.Serialize(new { at = now, open = open.Select(claim => claim.ExternalClaimId), seen, unresolved = pending.Keys }));
+        SyncCursorWrites.SetCursor(cursor, HepsiburadaFollowUpNote(now, open.Select(claim => claim.ExternalClaimId).ToArray(), seen, pending.Keys));
         SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
         cursor.LastError = null;
         cursor.LastErrorAt = null;
@@ -146,6 +146,19 @@ internal sealed partial class ReturnReadService
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    // The length of sync_cursors' cursor column.
+    internal const int CursorTextLimit = 4096;
+
+    // The pass's diagnosis text: every claim while it fits the cursor column, otherwise the counts and as many of the
+    // unresolved claims as fit. It is only a note, so a long list never fails the pass that already stored its claims.
+    internal static string HepsiburadaFollowUpNote(DateTimeOffset at, IReadOnlyCollection<string> open, IReadOnlyDictionary<string, List<string>> seen, IReadOnlyCollection<string> unresolved)
+    {
+        var note = JsonSerializer.Serialize(new { at, open, seen, unresolved });
+        for (var kept = unresolved.Count; note.Length > CursorTextLimit; kept /= 2)
+            note = JsonSerializer.Serialize(new { at, openCount = open.Count, seenCount = seen.ToDictionary(x => x.Key, x => x.Value.Count), unresolvedCount = unresolved.Count, unresolved = unresolved.Take(kept) });
+        return note;
     }
 
     private async Task<bool> SyncHepsiburadaReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
