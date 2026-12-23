@@ -46,12 +46,14 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
     // packages, and a package met in a status list judges no lines, so nothing else would say the order is short of a line:
     // each one is counted on the live package it names (or on the order's first), which stops the invoice; an order without a
     // package carries the issue itself. The order is read again until every line is there; a line the panel already holds is
-    // not missing.
+    // not missing. A read older than the order (orderIsFresh false) lowers no count and closes no issue, unless it brought a
+    // line the order did not have: the detail may carry no change time, so the read that fills the line in is often the older one.
     public async Task TrackUnreadableOrderLines(Guid tenantId, Guid connectionId, string? platformCode, RemoteOrder remote, Order order, IReadOnlyDictionary<string, OrderLine> lines,
-        IReadOnlyDictionary<string, ShipmentPackage> packagesByExternalId, DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyDictionary<string, ShipmentPackage> packagesByExternalId, bool orderIsFresh, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (remote.UnreadableLines is not { } unreadable) return;
-        var missing = unreadable.Where(line => line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId)).ToList();
+        if (remote.UnreadableLines is null) return;
+        var missing = Missing(remote, lines);
+        var mayClear = orderIsFresh || lines.Values.Any(line => db.Entry(line).State == EntityState.Added);
         var judgedHere = remote.Packages.Where(package => package.UnreadableLineCount is not null).Select(package => package.ExternalPackageId).ToHashSet(StringComparer.Ordinal);
         var packages = packagesByExternalId.Values
             .Where(package => package.Status != ShipmentPackageStatus.Cancelled && !judgedHere.Contains(package.ExternalPackageId))
@@ -62,6 +64,7 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
         {
             var package = packages[index];
             var count = missing.Count(line => line.PackageNumber == package.ExternalPackageId) + (index == 0 ? withoutPackage : 0);
+            if (count < package.UnreadableLineCount && !mayClear) continue;
             if (!await ApplyUnreadableLines(tenantId, connectionId, platformCode, order.OrderNumber, package, count, cancellationToken)) continue;
             package.UpdatedAt = now;
             if (db.Entry(package).State != EntityState.Added) package.BumpVersion();
@@ -70,10 +73,14 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
         var orderIssueKey = UnreadableOrderLines.OrderIssueKey(connectionId, remote.ExternalOrderId);
         if (withoutPackage > 0 && packages.Count == 0)
             await RecordIssue(tenantId, orderIssueKey, UnreadableOrderLines.IssueCode, UnreadableOrderLines.OrderIssueSummary(platformCode, order.OrderNumber, withoutPackage), cancellationToken);
-        else
+        else if (mayClear)
             await ResolveIssue(tenantId, orderIssueKey, cancellationToken);
         if (missing.Count > 0) run.RereadOrderIds.Add(remote.ExternalOrderId);
     }
+
+    // The lines the read left out as unreadable that the order does not hold.
+    public static List<RemoteUnreadableLine> Missing(RemoteOrder remote, IReadOnlyDictionary<string, OrderLine> lines) =>
+        [.. (remote.UnreadableLines ?? []).Where(line => line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId))];
 
     private const string MissingLinesIssueCode = "ORDER_PACKAGE_LINES_MISSING";
 }

@@ -37,7 +37,8 @@ _Son doğrulama: 9 Aralık 2026._
 hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderIngestionService.PackageEvents.cs` › `SkipRefusedOrEchoedPackageEvent`).
 
 **Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
-siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Paketi olmayan siparişte Sorunlar'a kayıt
+siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Satır gelene kadar
+Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı ancak eksik satırı getirirse kapatır. Paketi olmayan siparişte Sorunlar'a kayıt
 düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).

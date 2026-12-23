@@ -62,6 +62,41 @@ public sealed class HepsiburadaUnreadableDetailLinePostgreSqlTests(PostgreSqlTen
             Assert.All(await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).ToListAsync(), package => Assert.Equal(0, package.UnreadableLineCount));
     }
 
+    // A read older than the order does not clear the count by itself; one that brings the missing line does, whatever its time
+    // (an order detail may carry no change time of its own, so the re-read is often the older one).
+    [PostgreSqlFact]
+    public async Task AnOlderReadClearsTheCountOnlyWhenItBringsTheMissingLine()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        async Task<int> CountAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.UnreadableLineCount).SingleAsync();
+        }
+        await StoreAsync(run, Remote(["H1"], [new("H2", "PKG-A")], Shipped("PKG-A")));
+        Assert.Equal(1, await CountAsync());
+
+        await StoreAsync(run, Remote(["H1"], []) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal(1, await CountAsync());
+
+        await StoreAsync(run, Remote(["H1", "H2"], []) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal(0, await CountAsync());
+    }
+
+    // The total Hepsiburada states stays while a line is missing: the known lines alone would understate it.
+    [PostgreSqlFact]
+    public async Task AnOrderWithoutAPackageKeepsItsStatedAmountWhileALineIsMissing()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+
+        await StoreAsync(run, Remote(["H1"], [new("H2", null)]) with { GrossAmount = 130m, NetAmount = 130m });
+
+        await using var db = fixture.CreateContext();
+        Assert.Equal((130m, 130m), await db.Orders.Where(x => x.TenantId == run.Tenant.Id).Select(x => new ValueTuple<decimal, decimal>(x.GrossAmount, x.NetAmount)).SingleAsync());
+    }
+
     [PostgreSqlFact]
     public async Task AnOrderWithoutAPackageSaysItsMissingLineInAnIssue()
     {

@@ -165,6 +165,19 @@ internal sealed partial class OrderIngestionService
             .ToArray();
         var gross = lines.Sum(line => line.UnitPrice * line.Quantity);
         var discount = Math.Min(gross, discountSources.Sum(remote => remote.DiscountAmount));
+        // A read that left out a line none of the copies carries keeps the amount it states: the lines at hand are not all of it.
+        var shortRead = matches.FirstOrDefault(remote => (remote.UnreadableLines ?? []).Any(line => line.ExternalLineId is null || !seenLines.Contains(line.ExternalLineId)));
+        if (shortRead is not null && shortRead.GrossAmount >= gross)
+            return latest with
+            {
+                LastModifiedAt = matches.Max(remote => remote.LastModifiedAt),
+                GrossAmount = shortRead.GrossAmount,
+                DiscountAmount = shortRead.DiscountAmount,
+                NetAmount = shortRead.NetAmount,
+                Lines = lines,
+                Packages = packages,
+                UnreadableLines = shortRead.UnreadableLines
+            };
         return latest with
         {
             LastModifiedAt = matches.Max(remote => remote.LastModifiedAt),
@@ -229,7 +242,8 @@ internal sealed partial class OrderIngestionService
         foreach (var remotePackage in upsert.Remote.Packages) await UpsertPackage(upsert, remotePackage, cancellationToken);
         CloseAndLinkStoredPackages(upsert);
         if (upsert.IsHepsiburada)
-            await unreadableLines.TrackUnreadableOrderLines(tenantId, connectionId, upsert.PlatformCode, upsert.Remote, upsert.Order!, upsert.Lines, upsert.PackagesByExternalId, upsert.Now, cancellationToken);
+            await unreadableLines.TrackUnreadableOrderLines(tenantId, connectionId, upsert.PlatformCode, upsert.Remote, upsert.Order!, upsert.Lines,
+                upsert.PackagesByExternalId, upsert.OrderIsFresh, upsert.Now, cancellationToken);
         ProjectLineQuantities(upsert);
         ProjectHepsiburadaAmounts(upsert);
         ProjectOrderStatus(upsert);
@@ -661,7 +675,7 @@ internal sealed partial class OrderIngestionService
         var (tenantId, remote, order, isHepsiburada, lines, packagesByExternalId) = (upsert.TenantId, upsert.Remote, upsert.Order!, upsert.IsHepsiburada, upsert.Lines, upsert.PackagesByExternalId);
         // A Hepsiburada order with a product line the panel could not read keeps the amount Hepsiburada stated: its known
         // lines are not all of it, so summing them would understate the order (UnreadableOrderLines).
-        var hasUnreadableLines = isHepsiburada && (remote.Packages.Any(package => package.UnreadableLineCount > 0)
+        var hasUnreadableLines = isHepsiburada && (UnreadableOrderLineTracker.Missing(remote, lines).Count > 0 || remote.Packages.Any(package => package.UnreadableLineCount > 0)
             || packagesByExternalId.Values.Concat(db.ShipmentPackages.Local.Where(x => x.TenantId == tenantId && x.OrderId == order.Id))
                 .Any(package => package.Status != ShipmentPackageStatus.Cancelled && package.UnreadableLineCount > 0));
         if (isHepsiburada && !hasUnreadableLines)
