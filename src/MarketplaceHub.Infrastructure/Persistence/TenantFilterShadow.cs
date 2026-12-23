@@ -7,10 +7,8 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Names a flow that reads every tenant's rows on purpose, for the shadow only: queries compiled inside the scope are counted as
-// named "all tenants" reads (with the reason) and not as queries that lost their tenant condition. It changes nothing for the
-// query and does not pass the global tenant filter (TenantQueryFilter.AcrossTenants does). No production path opens it today: those
-// reads are classified by TenantFilterShadowKnownPaths, so the named count of the summary line stays 0.
+// Names a flow that reads every tenant's rows on purpose, for the shadow only (it does not pass the global filter): its queries count
+// as named "all tenants" reads, not as lost tenant conditions. No production path opens it today, so the named count stays 0.
 public static class TenantScope
 {
     private static readonly AsyncLocal<string?> Reason = new();
@@ -31,9 +29,8 @@ public static class TenantScope
     }
 }
 
-// ARC-011, F1 (10 Dec 2026): the shadow beside the hand-written TenantId conditions. The global tenant filter (TenantQueryFilter, F2)
-// is the second line of defence; this only measures the first, and changes and refuses nothing. When EF starts to compile a query,
-// the shadow reads its expression tree as the code wrote it (TenantFilterAnalyzer; the global filter's condition is not in it yet)
+// ARC-011, F1 (10 Dec 2026): the shadow beside the hand-written TenantId conditions; the global filter (TenantQueryFilter, F2) is the
+// second defence. Nothing is changed or refused; when EF starts to compile a query, the shadow reads its tree (TenantFilterAnalyzer)
 // and counts the tenant-scoped roots whose chain carries no TenantId condition, by entity and by the code that asked.
 // - It measures query SHAPES: EF compiles a shape once and caches it, and the shadow runs only on that compile, so a query that
 //   runs a million times costs the shadow nothing after the first run (the time spent is summed: AnalysisMicroseconds). A shape
