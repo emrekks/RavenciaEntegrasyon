@@ -794,7 +794,9 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings, null, cancellationToken, payload.PayloadHash, states);
         await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash, [.. candidates.Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
+        // Right after a send Shopify may still answer from before its publication: nothing is said then.
         return remote.Any(status => status.Hidden)
+            && !await ShopifyPublicationHistory.SentLatelyAsync(db, tenantId, connectionId, [.. candidates.Select(x => x.ExternalSku!)], timeProvider.GetUtcNow(), cancellationToken)
             ? JobExecutionResult.SuccessWithNote(ShopifyHiddenCode, "Ürün Shopify'da etkin ama Online Store'da gizli; panel görünürlüğüne dokunmadı. Göstermek için Shopify yönetim panelinde ürünü Online Store kanalında yayınlayın.")
             : JobExecutionResult.Success();
     }

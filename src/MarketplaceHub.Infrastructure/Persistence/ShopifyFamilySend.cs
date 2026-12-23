@@ -46,7 +46,7 @@ internal static class ShopifyFamilySend
         return Covering(own, payloads.Select(Read).OfType<ProductPublicationJobPayload>(), now);
     }
 
-    private static ProductPublicationJobPayload? Read(string payloadJson)
+    internal static ProductPublicationJobPayload? Read(string payloadJson)
     {
         try { return JsonSerializer.Deserialize<ProductPublicationJobPayload>(payloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
         catch (JsonException) { return null; }

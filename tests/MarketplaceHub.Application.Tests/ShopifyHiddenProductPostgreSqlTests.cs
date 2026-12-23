@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Shopify;
+using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -27,17 +29,110 @@ public sealed class ShopifyHiddenProductPostgreSqlTests(PostgreSqlTenantIsolatio
     [InlineData("changed", true, false)]
     [InlineData("unchanged", false, false)]
     [InlineData("publish-only", false, true)]
+    [InlineData("half-published", true, true)]
     public async Task OnlyTheSendThatCreatesTheProductPublishesIt(string scenario, bool writes, bool publishes)
     {
         var shop = new Shop { Exists = scenario != "new", StoredHash = scenario == "unchanged" ? "NEW" : "OLD" };
         await using var db = fixture.CreateContext();
         var (client, context) = await ClientAsync(db, shop);
 
-        var result = await client.CreateAsync(context, new ProductPublication(Guid.NewGuid(), "NEW", scenario == "publish-only" ? ShopifyHttpClient.MarkPublishOnly(Payload) : Payload), CancellationToken.None);
+        var result = await client.CreateAsync(context, new ProductPublication(Guid.NewGuid(), "NEW", scenario switch
+        {
+            "publish-only" => ShopifyHttpClient.MarkPublishOnly(Payload),
+            "half-published" => ShopifyHttpClient.MarkPublishOnly(Payload, ShopifyHttpClient.FinishPublicationKey),
+            _ => Payload
+        }), CancellationToken.None);
 
         Assert.True(result.IsSuccess, $"{result.Error?.Code} {result.Error?.SafeMessage}");
         Assert.Equal((writes, publishes), (shop.Asked("productSet("), shop.Asked("publishablePublish(")));
     }
+
+    // A send of the product (another colour card, or Güncelle) finishes the publication an earlier one left half done, until a
+    // send was accepted or a check saw the product in the store: hidden after that, it was hidden by the owner.
+    [PostgreSqlTheory]
+    [InlineData("stopped", true)]
+    [InlineData("never-stopped", false)]
+    [InlineData("other-product", false)]
+    [InlineData("finished-by-send", false)]
+    [InlineData("seen-by-check", false)]
+    [InlineData("hidden-by-check", true)]
+    public async Task ALaterSendFinishesOnlyAPublicationLeftHalfDone(string story, bool finishes)
+    {
+        await using var db = fixture.CreateContext();
+        var (tenantId, connectionId) = await StoreAsync(db);
+        var profileId = Guid.NewGuid();
+        var stoppedAt = DateTimeOffset.UtcNow.AddHours(-2);
+        var stopped = Job(tenantId, connectionId, MarketplaceJobTypes.ProductCreate, stoppedAt, "product-create:x", Send(profileId, story == "other-product" ? Payload.Replace("model-x", "model-y", StringComparison.Ordinal) : Payload));
+        stopped.Status = JobStatus.Blocked;
+        db.IntegrationJobs.Add(stopped);
+        if (story == "finished-by-send") db.IntegrationJobs.Add(Job(tenantId, connectionId, MarketplaceJobTypes.ProductCreate, stoppedAt.AddHours(1), "product-create:y", Send(Guid.NewGuid(), Payload, stoppedAt.AddHours(1))));
+        if (story is "seen-by-check" or "hidden-by-check")
+        {
+            var check = Job(tenantId, connectionId, MarketplaceJobTypes.ProductApprovalReconcile, stoppedAt.AddHours(1), $"product-approval:{connectionId:N}:{profileId:N}:hash", "{}");
+            check.LastErrorCode = story == "hidden-by-check" ? ProductApprovalReconciler.ShopifyHiddenCode : null;
+            db.IntegrationJobs.Add(check);
+        }
+        await db.SaveChangesAsync();
+        if (story != "never-stopped")
+        {
+            db.JobAttempts.Add(new JobAttempt { Id = Guid.NewGuid(), TenantId = tenantId, JobId = stopped.Id, AttemptNumber = 1, StartedAt = stoppedAt, CompletedAt = stoppedAt, ErrorCode = ShopifyHttpClient.PublishFailedCode, ErrorSummary = "Yayına alınamadı" });
+            await db.SaveChangesAsync();
+        }
+
+        var sent = await ShopifyPublicationHistory.WithUnfinishedPublicationAsync(db, tenantId, connectionId, Payload, CancellationToken.None);
+
+        Assert.Equal(finishes, sent.Contains(ShopifyHttpClient.FinishPublicationKey, StringComparison.Ordinal));
+    }
+
+    // Two workers: the check may run on the one that did not send, so what was sent lately is read from the jobs.
+    [PostgreSqlTheory]
+    [InlineData(-5, "SKU-1", true)]
+    [InlineData(-15, "SKU-1", false)]
+    [InlineData(-5, "SKU-2", false)]
+    public async Task ACheckSoonAfterASendOfTheProductDoesNotCallItHidden(int minutes, string sku, bool lately)
+    {
+        await using var db = fixture.CreateContext();
+        var (tenantId, connectionId) = await StoreAsync(db);
+        var now = DateTimeOffset.UtcNow;
+        db.IntegrationJobs.Add(Job(tenantId, connectionId, MarketplaceJobTypes.ProductCreate, now.AddMinutes(minutes), "product-create:x", Send(Guid.NewGuid(), Payload, now.AddMinutes(minutes))));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(lately, await ShopifyPublicationHistory.SentLatelyAsync(db, tenantId, connectionId, [sku], now, CancellationToken.None));
+    }
+
+    private static async Task<(Guid TenantId, Guid ConnectionId)> StoreAsync(AppDbContext db)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"hidden-{Guid.NewGuid():N}", DisplayName = "hidden", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = ShopifyOrderCsvSeed.Connection(tenant.Id);
+        db.AddRange(tenant, connection);
+        await db.SaveChangesAsync();
+        return (tenant.Id, connection.Id);
+    }
+
+    private static string Send(Guid profileId, string payload, DateTimeOffset? acceptedAt = null) => JsonSerializer.Serialize(new ProductPublicationJobPayload(Guid.NewGuid(), Guid.NewGuid(), profileId,
+        acceptedAt is null ? "SUBMIT" : "POLL", "HASH", payload, acceptedAt is null ? null : ShopifyHttpClient.EncodeCompletedOperation([new RemoteOperationLine("SKU-1", true, "1", null, false, "COMPLETED")]), acceptedAt));
+
+    private static IntegrationJob Job(Guid tenantId, Guid connectionId, string type, DateTimeOffset at, string dedup, string payload) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        ConnectionId = connectionId,
+        JobType = type,
+        ResourceType = "product",
+        OperationType = "publish",
+        TriggerType = "user",
+        PayloadJson = payload,
+        PayloadVersion = 1,
+        PayloadHash = "HASH",
+        JobDedupKey = dedup,
+        EffectIdempotencyKey = $"{dedup}:{Guid.NewGuid():N}",
+        Status = JobStatus.Succeeded,
+        CorrelationId = "corr",
+        CreatedAt = at,
+        AvailableAt = at,
+        CompletedAt = at
+    };
 
     [PostgreSqlFact]
     public async Task TheStatusCheckTellsAHiddenProductAndLeavesItHidden()
@@ -53,7 +148,7 @@ public sealed class ShopifyHiddenProductPostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     // Every write switch and permission is on: what is not published is left alone by the rule, not by a closed switch.
-    private static async Task<(ShopifyHttpClient Client, AdapterContext Context)> ClientAsync(MarketplaceHub.Infrastructure.Persistence.AppDbContext db, Shop shop)
+    private static async Task<(ShopifyHttpClient Client, AdapterContext Context)> ClientAsync(AppDbContext db, Shop shop)
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"hidden-{Guid.NewGuid():N}", DisplayName = "hidden", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -82,8 +177,7 @@ public sealed class ShopifyHiddenProductPostgreSqlTests(PostgreSqlTenantIsolatio
     // A store with one location, one Online Store and, when it Exists, the active product hidden from it.
     private sealed class Shop : HttpMessageHandler, IHttpClientFactory
     {
-        // A product id of its own: the client remembers for a while what it has just published.
-        private readonly string product = $"gid://shopify/Product/{Random.Shared.NextInt64(1, long.MaxValue)}";
+        private const string product = "gid://shopify/Product/9";
         private readonly List<string> queries = [];
         public bool Exists { get; init; }
         public string StoredHash { get; init; } = "OLD";
