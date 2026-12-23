@@ -146,7 +146,8 @@ bilgi kutusu "Yukarıdaki veri türleri bütün pazaryerleri için birlikte sili
 bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla menüsünü kullanın." der.
 
 - Önce pazaryerleri sıfırlanır, **sırayla**, her biri bitene kadar 2,5 sn'de bir izlenerek; **biri başarısız olursa** kalanlar
-  ve kategori silme hiç başlamaz; sonra kategori silme başlar. Sayfadan çıkılırsa izleme durur, başlamış sunucu işi sürer
+  ve kategori silme hiç başlamaz; başlatmasının sonucu bilinmeyen ya da durumu okunamayan bağlantıda da kalanlar başlamaz (o
+  bağlantının silmesi arka planda sürüyor olabilir); sonra kategori silme başlar. Sayfadan çıkılırsa izleme durur, başlamış sunucu işi sürer
   (`marketplace-bulk-reset.ts` › `runMarketplaceResets`).
 - (canlı: 12 Kas'ta 6 `CONNECTION_FULL_RESET` başarılı.)
 

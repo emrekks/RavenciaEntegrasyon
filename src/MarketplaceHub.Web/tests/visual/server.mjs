@@ -1,4 +1,5 @@
 // A tiny static server for the built panel (dist/): files by path, index.html for every other route (the SPA fallback).
+// A missing /assets/ file is a 404: index.html in its place would let a lost chunk or stylesheet pass as loaded.
 // The API is never reached through it: the capture script answers /api and /hubs requests inside the browser.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
@@ -14,6 +15,7 @@ export async function startStaticServer(root) {
     try {
       if (!(await stat(file)).isFile()) throw new Error('not a file')
     } catch {
+      if (pathname.startsWith('/assets/')) { response.writeHead(404).end(); return }
       file = join(root, 'index.html')
     }
     const body = await readFile(file)

@@ -93,7 +93,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         changes = command.Changes ?? [];
         productChanges = command.ProductChanges ?? [];
         if (changes.Count == 0 && productChanges.Count == 0) return Invalid("PRODUCT_TRANSFER_CHANGES_REQUIRED", "Kaydedilecek değişiklik yok.");
-        if (changes.Count > MaximumChanges || productChanges.Count > MaximumChanges) return Invalid("PRODUCT_TRANSFER_CHANGES_TOO_MANY", $"Tek seferde en fazla {MaximumChanges:N0} varyant kaydedilebilir.");
+        if (changes.Count > MaximumChanges || productChanges.Count > MaximumChanges) return Invalid("PRODUCT_TRANSFER_CHANGES_TOO_MANY", $"Tek seferde en fazla {TurkishNumber.Count(MaximumChanges)} varyant kaydedilebilir.");
         if (changes.Select(change => change.VariantId).Distinct().Count() != changes.Count || productChanges.Select(change => change.ProductId).Distinct().Count() != productChanges.Count)
             return Invalid("PRODUCT_TRANSFER_CHANGES_DUPLICATE", "Aynı varyant ya da ürün birden çok kez gönderildi.");
         if (changes.Any(change => !change.WritesVariant() && change.Stock is null && (change.Prices ?? []).Count == 0)
@@ -251,7 +251,8 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
                 : (null, null)));
         if (guard.Trips && !command.ConfirmLargePriceChange)
             return ServiceResult<ProductTransferApplyResult>.Fail(ProductTransferPriceGuard.GuardCode,
-                $"Dosya {guard.Changes:N0} fiyatı değiştiriyor{(guard.LargestShare >= ProductTransferPriceGuard.MaximumShownShare ? "; aralarında çok büyük değişen fiyat var" : $"; en büyük değişim %{guard.LargestShare * 100:N0}")}. "
+                $"Dosya {TurkishNumber.Count(guard.Changes)} fiyatı değiştiriyor"
+                    + $"{(guard.LargestShare >= ProductTransferPriceGuard.MaximumShownShare ? "; aralarında çok büyük değişen fiyat var" : $"; en büyük değişim %{guard.LargestShare * 100:N0}")}. "
                 + "Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; "
                 + "önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.", 409);
         return null;

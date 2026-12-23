@@ -73,7 +73,7 @@ public static class OrderQuarantineActions
             Action = RereadAction,
             TargetType = "OrderQuarantine",
             TargetId = id.ToString("D"),
-            Reason = $"{entry.PlatformCode} · {entry.ExternalOrderId}",
+            Reason = $"{entry.PlatformCode}: {entry.ExternalOrderId}",
             CorrelationId = correlationId,
             CreatedAt = now
         });
@@ -106,7 +106,7 @@ public static class OrderQuarantineActions
                 Action = SeenAction,
                 TargetType = "OrderQuarantine",
                 TargetId = row.Id.ToString("D"),
-                Reason = $"{row.PlatformCode} · {row.ExternalOrderId}",
+                Reason = $"{row.PlatformCode}: {row.ExternalOrderId}",
                 CorrelationId = correlationId,
                 CreatedAt = now
             });

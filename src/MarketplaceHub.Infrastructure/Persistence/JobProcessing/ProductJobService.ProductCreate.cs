@@ -82,7 +82,7 @@ internal sealed partial class ProductJobService
                 : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevi işleniyor."
                     : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma işlemi sürüyor."
                     : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi işleniyor."
-                    : "Trendyol create batch işlemi sürüyor.";
+                    : "Trendyol ürün oluşturma işlemi sürüyor.";
             return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", runningMessage, TimeSpan.FromSeconds(15), payload.ExternalOperationId);
         }
         if (WholeBatchRejection(platformCode, operationStatus.Status) is { } refusal)
@@ -252,7 +252,7 @@ internal sealed partial class ProductJobService
             : string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün açma görevinin sonucu bekleniyor."
                 : string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) ? "Pazarama ürün açma sonucu bekleniyor."
                 : string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase) ? "PttAVM ürün gönderimi sonucu bekleniyor."
-                : "Trendyol create batch sonucu bekleniyor.";
+                : "Trendyol ürün oluşturma sonucu bekleniyor.";
         return JobExecutionResult.Retry("PRODUCT_BATCH_PENDING", waitingMessage, TimeSpan.FromSeconds(15), operation.ExternalOperationId);
     }
 

@@ -49,12 +49,13 @@ function isSizeAttribute(attribute: Pick<LocalAttribute, 'name' | 'code'>) { ret
 
 // The "Kategori Alanları ve Değerleri" window: the Eşleştirmeler page opens it from its category list, a product's publish
 // card from a gap of its badge.
-// A failed read is not "no conflicts": the header shows a dash and the window says it could not be read.
+// Neither a read on its way nor a failed one is "no conflicts": the header shows a dash and the window says which it is.
 function useMappingConflicts(connectionId: string) {
   const query = useQuery({ queryKey: queryKeys.mappingConflicts(connectionId), queryFn: ({ signal }) => hubApi<ApiAnswer<'getMappingsConflicts'>>(`/mappings/conflicts?connectionId=${encodeURIComponent(connectionId)}`, { signal }), retry: false, staleTime: 30_000, enabled: !!connectionId })
-  return { data: query.data, unread: query.isError && !query.data }
+  const unread = query.data ? '' : query.isError ? 'failed' : 'loading'
+  return { data: query.data, unread }
 }
-const conflictsEmptyState = (unread: boolean) => unread
+const conflictsEmptyState = (unread: string) => unread === 'loading' ? <Busy text="Eşlemeler yükleniyor…" /> : unread
   ? <EmptyState icon="alert" title="Eşlemeler Okunamadı">Gözden geçirilecek eşleme olup olmadığı bilinmiyor.</EmptyState>
   : <EmptyState icon="circleCheck" title="Eşleme Yok">Gözden geçirilecek eşleme yok.</EmptyState>
 

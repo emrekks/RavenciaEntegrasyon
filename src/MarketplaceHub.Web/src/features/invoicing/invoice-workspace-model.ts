@@ -5,9 +5,9 @@ import { invoiceDueText } from './invoice-due-text'
 import { fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, statusLabel } from '../../shared/status-labels'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
 import { type InvoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
-import { invoiceFailureReason } from './invoice-failure-reasons'
+import { adjustmentRequiredCode, invoiceFailureReasonFor } from './invoice-failure-reasons'
 import { formatDate, fromDateTimeLocal } from '../../shared/format-date'
-import { type SaleReturnScope } from './invoice-copy'
+import { adjustmentRequiredStatus, type SaleReturnScope } from './invoice-copy'
 import { personName } from '../../shared/person-name'
 
 // Platforms whose invoice state is kept by hand (the API server's ManualInvoiceStatusPlatforms): Shopify has no invoice
@@ -84,8 +84,12 @@ export function orderRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind) 
   if (kind === 'cancelled') return 'Sipariş kapandı'
   return undefined
 }
+/** Why a failed row failed: a row in correction reads the correction reason of its document type, whatever code it carries. */
+export function invoiceRowFailureReason(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode' | 'invoiceType'>) {
+  return invoiceFailureReasonFor(item.invoiceStatus === adjustmentRequiredStatus ? adjustmentRequiredCode : item.invoiceErrorCode, item.invoiceType)
+}
 export function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind, failed: boolean) {
-  if (failed) return invoiceFailureReason(item.invoiceErrorCode ?? null)
+  if (failed) return invoiceRowFailureReason(item)
   if (kind === 'waiting') return item.invoiceDueAt ? invoiceDueText(item.invoiceDueAt).text : undefined
   if (kind === 'sending') return 'Yanıt bekleniyor'
   if (kind === 'done') return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
