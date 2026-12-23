@@ -254,7 +254,11 @@ internal sealed partial class OrderIngestionService
         var (tenantId, now, knownEventIds) = (upsert.TenantId, upsert.Now, upsert.KnownEventIds);
         var (remotePackage, target, eventId, package) = (read.Remote, read.Target, read.EventId, read.Package);
         var rejectedEventId = PackageIngestionSafety.RejectedEventId(eventId);
-        if (package is not null && knownEventIds.Contains(rejectedEventId))
+        // A refusal stands for good unless the package now takes the status: a raw status the panel did not know read as
+        // ManualReview and was refused, and once the panel knows it the same event moves the package on (ApplyPackageEvent).
+        // A package waiting for review takes any status, so its refusals stay as they are.
+        if (package is not null && knownEventIds.Contains(rejectedEventId)
+            && (package.Status == ShipmentPackageStatus.ManualReview || package.Status == target || !AcceptsStatus(upsert, read, package)))
         {
             // This exact event was refused before; it is not evaluated
             // again, only cargo details it carries are still taken.
@@ -281,6 +285,11 @@ internal sealed partial class OrderIngestionService
         return false;
     }
 
+    // Whether the package moves from the status it holds to the one the read reports.
+    private static bool AcceptsStatus(OrderUpsert upsert, PackageRead read, ShipmentPackage package) => upsert.IsHepsiburada
+        ? HepsiburadaPackageStatusReconciliationPolicy.ShouldAcceptStatusObservation(package.Status, package.StatusOccurredAt, read.Target, read.StatusAt, read.Remote.IsStatusObservation)
+        : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, read.Target, read.StatusAt, read.Remote.RawStatus);
+
     // A new package event: the package created, its status moved on, or the transition refused (recorded once, a terminal
     // conflict sent to manual review); an applied event stores its history row and line allocations.
     private async Task ApplyPackageEvent(OrderUpsert upsert, PackageRead read, CancellationToken cancellationToken)
@@ -290,14 +299,7 @@ internal sealed partial class OrderIngestionService
         var (remotePackage, target, eventId, package) = (read.Remote, read.Target, read.EventId, read.Package);
         var (statusAt, legacyTrendyolHoldCorrection, safeAllocations, packageObservation) = (read.StatusAt, read.LegacyTrendyolHoldCorrection, read.SafeAllocations, read.Observation);
         var rejectedEventId = PackageIngestionSafety.RejectedEventId(eventId);
-        var accept = package is null || legacyTrendyolHoldCorrection || (isHepsiburada
-            ? HepsiburadaPackageStatusReconciliationPolicy.ShouldAcceptStatusObservation(
-                package.Status,
-                package.StatusOccurredAt,
-                target,
-                statusAt,
-                remotePackage.IsStatusObservation)
-            : PackageIngestionSafety.ShouldAccept(package.Status, package.StatusOccurredAt, target, statusAt, remotePackage.RawStatus));
+        var accept = package is null || legacyTrendyolHoldCorrection || AcceptsStatus(upsert, read, package);
         // A newer modification date with the same status is not a status change: no history row for it.
         var statusUnchanged = package is not null && package.Status == target && string.Equals(package.RawStatus, remotePackage.RawStatus, StringComparison.Ordinal);
         if (package is null)
