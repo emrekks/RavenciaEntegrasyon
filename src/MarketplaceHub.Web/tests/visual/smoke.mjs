@@ -52,6 +52,8 @@ async function worker() {
     const problems = []
     page.on('pageerror', error => problems.push(`page error: ${error.message}`))
     page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|net::ERR|negotiation|Failed to start the connection/.test(message.text())) problems.push(`console: ${message.text().split('\n')[0]}`) })
+    // The browser reports a missing chunk or stylesheet as "Failed to load resource", which the console filter above drops.
+    page.on('response', response => { const { pathname } = new URL(response.url()); if (response.status() >= 400 && pathname.startsWith('/assets/')) problems.push(`missing file: ${pathname} (${response.status()})`) })
     try {
       await visit(page, path, mainArea)
       await page.waitForLoadState('networkidle').catch(() => undefined)
