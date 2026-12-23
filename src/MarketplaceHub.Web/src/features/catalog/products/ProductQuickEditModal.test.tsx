@@ -588,6 +588,14 @@ describe('ProductQuickEditModal with the products list copies', () => {
     expect(switches().every(item => !item.checked)).toBe(true)
   })
 
+  it('ends the tip of a price that follows the panel as a sentence before the stock code', async () => {
+    await renderInTurn([readCopy(true)])
+    const tips = Array.from(document.body.querySelectorAll('.rr-pc-row [title*="Trendyol"]')).map(item => item.getAttribute('title'))
+    expect(tips).toHaveLength(4)
+    expect(tips[0]).toBe('Trendyol ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir. SKU-b-s')
+    expect(tips.filter(tip => tip?.includes('.,'))).toEqual([])
+  })
+
   it('keeps a marketplace ticked when its read offers keep their own price', async () => {
     await renderInTurn([listCopy], [readCopy(false)])
     expect(switches().every(item => item.checked)).toBe(true)
