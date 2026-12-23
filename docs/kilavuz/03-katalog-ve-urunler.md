@@ -669,6 +669,8 @@ eşler; Shopify dışındaki her pazaryerinde):
   dokunmaz, yalnız eşleşen panel ürününe bağlanır; panelde olmayan ürünü açarken marka ve eşlenen kategoriyi verir.
   Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
   (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
+  Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
+  bağlı açılır; yalnız çekimin kendi açtığı kategori pazaryerinin zorunlularını alır (`CatalogAttributeService.cs` › `EnsureMappedAttribute`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse

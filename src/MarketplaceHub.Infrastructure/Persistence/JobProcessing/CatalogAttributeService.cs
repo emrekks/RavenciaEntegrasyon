@@ -118,10 +118,11 @@ internal sealed partial class CatalogAttributeService(
         IReadOnlyList<ReferenceItem> values,
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         CancellationToken cancellationToken,
-        string codePrefix = "TRD")
+        string codePrefix = "TRD",
+        bool keepPanelRequirements = false)
     {
         var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
-        var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, cancellationToken);
+        var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, keepPanelRequirements, cancellationToken);
         await EnsureAttributeMappingAsync(tenantId, connectionId, remoteCategory, attributeSnapshot, remoteAttribute, attribute, cancellationToken);
 
         // Web Color is a marketplace presentation field, not a second local
@@ -220,9 +221,12 @@ internal sealed partial class CatalogAttributeService(
         return attribute;
     }
 
-    // The category's requirement of the attribute, opened or refreshed. Returns its role.
+    // The category's requirement of the attribute, opened or refreshed. Returns its role. With keepPanelRequirements (an
+    // observe-only read: n11, Pazarama, Hepsiburada, PTT AVM) the panel category keeps its own rule: a stored requirement is not
+    // touched, and a field new to it is opened as optional, so a product save never starts asking for what it did not ask for
+    // before. A category this very read opens has no rule of its own yet and takes the marketplace's.
     private async Task<string> EnsureAttributeRequirementAsync(Guid tenantId, Category category, ReferenceItem remoteAttribute, AttributeDefinition attribute,
-        CancellationToken cancellationToken)
+        bool keepPanelRequirements, CancellationToken cancellationToken)
     {
         // The same canonical option can be represented by multiple marketplace
         // fields. Reuse a requirement already added in this import context
@@ -244,14 +248,14 @@ internal sealed partial class CatalogAttributeService(
                 TenantId = tenantId,
                 CategoryId = category.Id,
                 AttributeId = attribute.Id,
-                IsRequired = remoteAttribute.IsRequired == true,
+                IsRequired = remoteAttribute.IsRequired == true && (!keepPanelRequirements || db.Entry(category).State == EntityState.Added),
                 AllowsCustomValue = remoteAttribute.AllowsCustomValue == true,
                 IsPanelScoped = true,
                 DisplayOrder = remoteAttribute.SortOrder ?? 0,
                 Role = role,
                 Version = 1
             });
-        else
+        else if (!keepPanelRequirements)
         {
             requirement.IsRequired = remoteAttribute.IsRequired == true;
             requirement.AllowsCustomValue = remoteAttribute.AllowsCustomValue == true;

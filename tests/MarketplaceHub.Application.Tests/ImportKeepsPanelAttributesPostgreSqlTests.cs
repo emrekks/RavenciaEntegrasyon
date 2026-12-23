@@ -7,7 +7,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// What an observe-only pull (n11, Pazarama) may not take from the panel: an existing card's shared attributes stay as they are.
+// What an observe-only pull (n11, Pazarama) may not take from the panel: an existing card's shared attributes and the category's
+// required-attribute rule stay as they are.
 [Collection("postgres-integration")]
 public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -25,6 +26,43 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal(2, shared.Count);
         Assert.All(shared, row => Assert.Equal((null, 1L), (row.VariantId, row.Version)));
         Assert.Contains(shared, row => row.Id == pulled.SharedId);
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public async Task AnObservedPull_KeepsTheCategorysRequiredRule(string platform)
+    {
+        var pulled = await PullOntoAPanelCardAsync(platform);
+
+        await using var check = fixture.CreateContext();
+        var rules = await check.CategoryAttributeRequirements.AsNoTracking().Where(x => x.TenantId == pulled.Seed.TenantId && x.CategoryId == pulled.Seed.CategoryId).ToDictionaryAsync(x => x.Id);
+        Assert.Equal((true, true, 1L), (rules[pulled.RequiredId].IsRequired, rules[pulled.RequiredId].IsPanelScoped, rules[pulled.RequiredId].Version));
+        Assert.Equal((false, true, 1L), (rules[pulled.OptionalId].IsRequired, rules[pulled.OptionalId].IsPanelScoped, rules[pulled.OptionalId].Version));
+        // Yaka is asked for by the panel and mapped, but this listing does not carry it: it is not hidden either.
+        Assert.Equal((true, true, 1L), (rules[pulled.UnlistedId].IsRequired, rules[pulled.UnlistedId].IsPanelScoped, rules[pulled.UnlistedId].Version));
+        // Materyal is new to the panel: it is there to fill in, but the category does not start asking for it.
+        var material = await check.AttributeDefinitions.AsNoTracking().SingleAsync(x => x.TenantId == pulled.Seed.TenantId && x.Name == "Materyal");
+        Assert.False(rules.Values.Single(x => x.AttributeId == material.Id).IsRequired);
+    }
+
+    // A category the pull itself opens has no rule of the panel's yet: it takes the marketplace's.
+    [PostgreSqlFact]
+    public async Task ACategoryThePullOpens_TakesTheMarketplacesRequiredFields()
+    {
+        var seed = await SeedAsync("N11", mapped: false);
+        await using (var db = fixture.CreateContext())
+        {
+            AddField(db, seed, "3", "Materyal", required: true, ("31", "Pamuk"));
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed);
+
+        await using var check = fixture.CreateContext();
+        var opened = await check.CategoryMappings.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+        Assert.NotEqual(seed.CategoryId, opened.LocalId);
+        Assert.True((await check.CategoryAttributeRequirements.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.CategoryId == opened.LocalId)).IsRequired);
     }
 
     private sealed record Pulled(Seed Seed, Guid ProductId, Guid SharedId, Guid RequiredId, Guid OptionalId, Guid UnlistedId);
