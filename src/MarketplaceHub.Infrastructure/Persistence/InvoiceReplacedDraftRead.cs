@@ -22,6 +22,7 @@ internal static class InvoiceReplacedDraftRead
     internal const string FoundCode = InvoiceReplacedDraftPolicy.FoundCode;
     // The read right before the new invoice's request failed: nothing was sent, the owner tries again.
     internal const string UnreadCode = InvoiceReplacedDraftPolicy.UnreadCode;
+    internal const string SearchRequiredCode = InvoiceReplacedDraftPolicy.SearchRequiredCode;
 
     internal const string FoundMessage = "Bu siparişin eski faturası E-Faturam'da kesilmiş görünüyor. İki fatura oluşmasın diye yeni fatura gönderilmedi. "
         + "E-Faturam portalında eski faturayı kontrol edin; geçersizse portalda iptal edip Tekrar Dene'yi seçin.";
@@ -30,13 +31,37 @@ internal static class InvoiceReplacedDraftRead
     internal const string VanishedMessage = "Bu siparişin eski faturası daha önce E-Faturam'da görünmüştü, şimdi bulunamıyor. İptal edildiği okunmadığı için yeni fatura gönderilmedi. "
         + "E-Faturam portalında eski faturayı kontrol edin.";
 
+    internal const string SearchRequiredMessage = "E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; önceki gönderimin fatura oluşturup oluşturmadığını panel okuyamaz. "
+        + "Fatura gönderilmedi. E-Faturam portalında sipariş numarasıyla arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i, ardından Tekrar Dene'yi seçin.";
+
     // NotThere: the provider knows none of the references. Void: it holds the invoice cancelled, or a document it calls faulty for
     // certain; no valid invoice. Found: any other answer.
     internal enum Outcome { NotThere, Void, Found, Unread }
 
+    // The provider showed the replaced record as a valid invoice: a set-aside draft that turned up, or a refused one it reads as accepted now.
+    internal static bool SeenValid(Invoice invoice) => invoice.LastErrorCode is FoundCode or InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode;
+
     // Whether the record may give way to a new invoice: never by "not found" once the provider showed the invoice.
     internal static bool OpensTheWay(Invoice invoice, Answer answer) =>
-        answer.Outcome == Outcome.Void || answer.Outcome == Outcome.NotThere && invoice.LastErrorCode != FoundCode;
+        answer.Outcome == Outcome.Void || answer.Outcome == Outcome.NotThere && !SeenValid(invoice);
+
+    // The replaced records of an order read once more right before its new invoice is sent: the set-aside drafts, and the documents
+    // E-Faturam called faulty (29, 405), since nothing says that answer is final. A cancelled or buyer-rejected (105) one is not read.
+    internal static readonly System.Linq.Expressions.Expression<Func<Invoice, bool>> ReadBeforeTheNewInvoice = x => x.SequencePurpose == "REPLACED"
+        && (x.LastErrorCode == RedraftedCode || x.LastErrorCode == FoundCode || x.LastErrorCode == InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode
+            || x.Status == InvoiceStatus.Rejected && x.ExternalReference != null && (x.LastErrorCode == "REMOTE_STATUS_29" || x.LastErrorCode == "REMOTE_STATUS_405"));
+
+    // K2-5: where E-Faturam keeps its own ids "not found" is no proof, so the way rests on the owner's word alone, and that word must be a
+    // search by the order number (it may have been given before the panel learned this of the connection). One such last word on any of the
+    // order's given records is enough.
+    internal static async Task<bool> SearchMissingAsync(AppDbContext db, Guid tenantId, Guid providerConnectionId, IReadOnlyList<Guid> invoiceIds, CancellationToken cancellationToken)
+    {
+        if (!await InvoiceBillingRules.ProviderKeepsOwnIdAsync(db, tenantId, providerConnectionId, cancellationToken)) return false;
+        foreach (var target in invoiceIds.Select(id => id.ToString("D")))
+            if (await db.AuditLogs.AsNoTracking().Where(log => log.TenantId == tenantId && log.Action == InvoiceOwnerStatements.NoRemoteInvoiceAuditAction && log.TargetId == target)
+                    .OrderByDescending(log => log.Id).Select(log => log.Reason).FirstOrDefaultAsync(cancellationToken) == InvoiceOwnerStatements.SearchedByOrderNumberReason) return false;
+        return true;
+    }
 
     internal sealed record Answer(Outcome Outcome, string? Reference = null, InvoiceRemoteStatus? Remote = null, AdapterError? Error = null);
 

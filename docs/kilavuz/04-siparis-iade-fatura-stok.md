@@ -396,21 +396,28 @@ _Son doğrulama: 9 Aralık 2026._
   `DifferenceAsync`). Yol iki onaydır: önce satırdaki **Sağlayıcıda Fatura Yok, Yeniden Gönder** ("E-Faturam'da baktım, bu fatura
   kesilmemiş"), sonra **Tekrar Dene** ile güncel önizlemenin onayı. İkinci onayda eski taslak kapanır, fatura yeni bilgilerle yeni bir
   kimlikle hazırlanır. Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
-  (`InvoiceProblemNotices.cs` › `ProvenNotIssued`).
-- **Kapatılan eski taslak gözetim altındadır** (`InvoiceReplacedDraftRead.cs` › `InvoiceReplacedDraftRead`): panel onu E-Faturam'da taslağı
-  kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
+  (`InvoiceProblemNotices.cs` › `MayStillExist`). Kural son hata koduna değil gönderim denemelerine bakar: fatura oluşturmuş olabilecek bir
+  denemeden sonra Tekrar Dene başka bir nedenle dursa da "kesilmedi" denmez ve sipariş tümüyle iptal olsa da "fatura gerekmiyor" sayılmaz;
+  bunu yalnız sahibin **Sağlayıcıda Fatura Yok** beyanı ya da E-Faturam'ın yanıtı değiştirir.
+- **Kapatılan eski taslak gözetim altındadır** (`InvoiceReplacedDraftRead.cs` › `InvoiceReplacedDraftRead`): beyan anında E-Faturam'a
+  bakılmaz; panel eski taslağı onaydan sonra kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
   bulunursa yeni fatura hazırlanmaz, eski kayıt kesilmiş fatura olarak sürer. Göndermeden önce bulunursa yeni fatura gönderilmez, ikisi de
   incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`, satırda **Fatura Sonucu Belirsiz**); eskisi portalda iptal edilince **Tekrar Dene**
-  yenisini gönderir. Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal ya da hatalı (29,
-  405) demesi açar ve eski kayıt o okumada kapanır (`OpensTheWay`, `CloseFoundAsync`). Sonradan bulunursa eski kayıt incelemeye
+  yenisini gönderir. Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal (305) demesi
+  ya da e-Fatura'da hatalı (29, 405) demesi açar; e-Arşivde 29 ve 405 yolu açmaz, fatura bulunmuş sayılır. Eski kayıt o okumada kapanır
+  (`OpensTheWay`, `CloseFoundAsync`). Hatalı dendiği için kapanan eski kayıt da yeni fatura gönderilmeden hemen önce yeniden okunur
+  (`ReadBeforeTheNewInvoice`). Sonradan bulunursa eski kayıt incelemeye
   alınır ve zil çalar; yeni faturanın kaydına yazılmaz, ama siparişin satırı İncelenecekler'e girer ve her sekmede **Eski Fatura da Kesilmiş
   Görünüyor** uyarısını taşır (`InvoiceReviewContracts.cs` › `ReplacedInvoiceFound`). Satırın kendi sorunu da varsa açıklaması ikisini
   birden söyler. Uyarı eski fatura iptal okununca ya da **Çözüldü Olarak İşaretle** ile kalkar. Bulunan eski fatura, bulunduğu günden sonra 30 gün daha günde bir okunur; iptal
-  okununca kaydı ve zili kapanır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
+  okununca kaydı ve zili kapanır. 30 gün dolunca günlük okuma durur ama uyarı açık kalır; bundan sonra portalda yapılan iptali panel
+  kendiliğinden görmez, uyarıyı **Çözüldü Olarak İşaretle** kaldırır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
   yapılamazsa sahip bir kez uyarılır.
 - **E-Faturam'ın kendi kimliğini kullandığı bağlantı** (`INVOICE_PROVIDER_UUID_MISMATCH` uyarısı): orada panelin "bulunamadı" okuması kanıt
   değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;
-  uyarıdan önce verilmiş düz beyan yetmez, onayda yeniden istenir (`InvoiceWorkspaceConfirmedIssue.cs` › `StatementMissesTheSearchAsync`).
+  uyarıdan önce verilmiş düz beyan yetmez; onayda ve gönderimden hemen önce yeniden istenir (`InvoiceReplacedDraftRead.cs` ›
+  `SearchMissingAsync`; gönderimde `INVOICE_SEARCH_REQUIRED_BEFORE_SEND`). Sonucu belirsiz kalmış faturanın içeriği değişmeden yeniden
+  gönderiminde de aynıdır; yalnız kontör reddinden sonra yeniden gönderim beyan istemez. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
   Okuma eski faturayı bulursa yine durur.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
