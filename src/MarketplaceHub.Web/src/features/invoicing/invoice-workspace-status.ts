@@ -9,6 +9,13 @@ export type InvoiceWorkspaceStatusInput = {
   fiscalStatus?: string | null
   // The server's one problem state of the invoice (InvoiceProblemNoticePolicy.Classify), null when none.
   invoiceProblem?: string | null
+  manualInvoiceStatus?: string | null
+}
+
+// Delivered, but waiting for the owner's review: "İnceleme Gerekli", as the orders page says (the server's filter reads the same,
+// InvoiceWorkspaceLabels.WorkspaceInvoiceDisplayStatus). A status set by hand still decides.
+export function isDeliveredInvoiceInReview(item: Pick<InvoiceWorkspaceStatusInput, 'invoiceStatus' | 'fiscalStatus' | 'manualInvoiceStatus'>) {
+  return item.invoiceStatus === 'FATURA_KONTROLDE' && item.fiscalStatus?.replace('_', '').toUpperCase() === 'MANUALREVIEW' && !item.manualInvoiceStatus?.trim()
 }
 
 // "Fatura İşleniyor (Otomatik Yeniden Denenecek)": a submission a job retries by itself (sign-in, rate limit).
@@ -38,6 +45,8 @@ export function isInvoiceFailureStatus(value: string | null | undefined) {
  */
 export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { value: string; tone: InvoiceWorkspaceStatusTone } {
   if (item.invoiceStatus === adjustmentRequiredStatus) return { value: item.invoiceStatus, tone: 'warning' }
+  // Display only: the row's actions still read the label itself.
+  if (isDeliveredInvoiceInReview(item)) return { value: 'FATURA_INCELEME_GEREKLI', tone: 'warning' }
   // Display only, as the server's status filter (InvoiceWorkspaceLabels.IsAcceptedInTransit): an accepted invoice with no
   // error is on its way, not "İletilemedi"; the row's actions still read the label itself.
   if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }

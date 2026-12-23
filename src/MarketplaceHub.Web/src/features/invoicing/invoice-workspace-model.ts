@@ -2,6 +2,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { hubApi } from '../../shared/api'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceDueText } from './invoice-due-text'
+import { isDeliveredInvoiceInReview } from './invoice-workspace-status'
 import { fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, statusLabel } from '../../shared/status-labels'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
 import { type InvoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
@@ -88,7 +89,8 @@ export function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind
   if (failed) return invoiceFailureReason(item.invoiceErrorCode ?? null)
   if (kind === 'waiting') return item.invoiceDueAt ? invoiceDueText(item.invoiceDueAt).text : undefined
   if (kind === 'sending') return 'Yanıt bekleniyor'
-  if (kind === 'done') return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
+  // The invoice exists while it waits for the review, so its number stays in the row.
+  if (kind === 'done' || isDeliveredInvoiceInReview(item)) return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
   if (kind === 'cancelled') return item.invoiceStatus === fullyReturnedNoInvoiceStatus ? 'Tüm Ürünler İade Edildi' : item.invoiceStatus === fullyCancelledNoInvoiceStatus ? 'Tüm Ürünler İptal Edildi' : 'İptal Edildi'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_BILINMIYOR') return 'Pazaryeri bildirmiyor'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_DOGRULANAMADI') return 'Panelde yüklediyseniz işaretleyin'

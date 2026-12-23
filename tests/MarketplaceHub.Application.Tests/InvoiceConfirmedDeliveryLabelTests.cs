@@ -6,7 +6,8 @@ namespace MarketplaceHub.Application.Tests;
 
 // The invoice page's label of an issued invoice follows the delivery's evidence: confirmed on the marketplace it reads "Faturası
 // Mevcut" (FATURA_KONTROLDE) whatever the invoice's own state still says; without it the invoice is on its way or not on the
-// platform. The current delivery state decides over an older confirmed attempt.
+// platform. The current delivery state decides over an older confirmed attempt. This is the label the row's actions read; the page
+// shows an invoice in review as "İnceleme Gerekli" (WorkspaceInvoiceDisplayStatus, MarketplaceSalesInvoiceLabelTests).
 public sealed class InvoiceConfirmedDeliveryLabelTests
 {
     [Theory]

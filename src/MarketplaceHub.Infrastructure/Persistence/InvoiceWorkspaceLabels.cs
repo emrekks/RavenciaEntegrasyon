@@ -30,6 +30,10 @@ internal static class InvoiceWorkspaceLabels
     internal static string WorkspaceInvoiceDisplayStatus(WorkspaceCandidate candidate)
     {
         if (candidate.InvoiceStatus == AdjustmentRequiredLabel) return candidate.InvoiceStatus;
+        // Display only: an invoice in the owner's review reads "İnceleme Gerekli" as on the orders page (IssuedInvoiceNeedsReview),
+        // also when the marketplace has it; a status set by hand still decides. The label, and so the row's actions, stays.
+        if (candidate.InvoiceStatus == "FATURA_KONTROLDE" && candidate.Invoice?.Status == InvoiceStatus.ManualReview
+            && InvoiceLabelPolicy.ManualInvoiceLabel(candidate.Package.ManualInvoiceStatus) is null) return InvoiceLabelPolicy.InvoiceNeedsReviewLabel;
         // Display only (review 29 Nov 2026): an accepted invoice with no error is on its way, not "İletilemedi"; its label
         // (and so every action the row offers) stays as it was.
         if (IsAcceptedInTransit(candidate.InvoiceStatus, candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode)) return "FATURA_ISLENIYOR";
