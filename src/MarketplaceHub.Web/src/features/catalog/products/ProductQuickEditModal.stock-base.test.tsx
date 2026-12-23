@@ -156,6 +156,22 @@ describe('quick edit stock against a stock that moves', () => {
     expect(writes.filter(write => write.id === 'S')).toHaveLength(1)
   })
 
+  it('an amount taken off that never arrived is not taken as done when an order brought the stock to that very number', async () => {
+    server = { S: 5, M: 7 }
+    await show({ ...server }); await selectAll()
+    await apply('Bu Kadar Çıkar', '1')
+    dead = true
+    await save()
+    dead = false
+    server.S = 4
+    await save()
+    expect(server).toEqual({ S: 4, M: 6 })
+    expect(results.at(-1)?.[1]).toContain('miktarı yeniden uygulayın')
+    expect(box('S').value).toBe('4')
+    await apply('Bu Kadar Çıkar', '1')
+    expect(box('S').value).toBe('3')
+  })
+
   it.each([401, 403, 429])('a request refused whole (%i) wrote nothing: the amount stays an amount', async status => {
     server = { S: 5, M: 7 }
     await show({ ...server }); await selectAll()

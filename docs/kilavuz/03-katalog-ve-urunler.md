@@ -259,10 +259,11 @@ eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
 (`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
 düşülürken sipariş stoğu 4 yaptıysa sonuç 3'tür); Filtredeki Stokları Değiştir'in Artır ve Azalt'ı da öyledir (`ManualStockSets.cs` ›
-`AlreadyThere`). Yanıtı gelmeyen ekleme ikinci kez eklenmez; stok o arada değiştiyse taslak düşer ve miktar yeniden istenir. İstek
-baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme
-reddedilirse ilk istek yazılmış olabileceği için miktar yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve
-eşit değerli taslak kalkar.
+`AlreadyThere`). Yanıtı gelmeyen ekleme ya da çıkarma yeniden gönderilirken de miktardır, ikinci kez uygulanmaz; stok ilk
+okunandan farklıysa taslak düşer ve miktar yeniden istenir. İstek baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta
+kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedilirse ilk istek yazılmış olabileceği için miktar
+yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
+değerli taslak kalkar.
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
