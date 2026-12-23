@@ -18,10 +18,12 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persi
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
 line="$(grep -n 'Database__TenantFilterShadow__Enabled' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
-# The default and the override as compose substitutes them (${VAR:-true}): unset gives true, =false gives false.
-resolve() { local value="${1-}"; if [ -z "$value" ]; then echo "true"; else echo "$value"; fi; }
-assert_eq "true" "$(resolve "")" "key absent: on"
-assert_eq "false" "$(resolve "false")" "MARKETPLACEHUB_TENANT_FILTER_SHADOW=false: off"
+# The default and the override as compose substitutes them: the value(s) compose.production.yaml gives the key, expanded by bash
+# (${VAR:-default} means the same in both). A second line for the key (an api or worker override) would add a line here.
+shadow_value="$(sed -nE 's/^ *Database__TenantFilterShadow__Enabled: "?([^"]*)"?$/\1/p' "$compose")"
+resolve() { env -u MARKETPLACEHUB_TENANT_FILTER_SHADOW "$@" bash -c "printf '%s\n' \"$shadow_value\""; }
+assert_eq "true" "$(resolve)" "key absent: on"
+assert_eq "false" "$(resolve MARKETPLACEHUB_TENANT_FILTER_SHADOW=false)" "MARKETPLACEHUB_TENANT_FILTER_SHADOW=false: off"
 
 # ARC-011 F2: the tenant filter's own switch, in the same shared list, default on since 21 Dec 2026 (the code's default is on as well;
 # MARKETPLACEHUB_TENANT_FILTER_ENFORCE=false in production.env is the way back).
