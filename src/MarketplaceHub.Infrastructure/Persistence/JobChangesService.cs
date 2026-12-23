@@ -182,7 +182,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         var total = filter is null ? 0 : await CountAsync(tenantId, filter, cancellationToken);
         if (total > JobChangesQuery.MaximumExportRows)
             return ServiceResult<JobExportFile>.Fail("JOB_EXPORT_TOO_LARGE",
-                $"Liste {total:N0} satır; Excel en çok {JobChangesQuery.MaximumExportRows:N0} satır alır. Arama ya da sonuç süzgeciyle daraltıp tekrar deneyin.", 422);
+                $"Liste {TurkishNumber.Count(total)} satır; Excel en çok {TurkishNumber.Count(JobChangesQuery.MaximumExportRows)} satır alır. Arama ya da sonuç süzgeciyle daraltıp tekrar deneyin.", 422);
         var lines = filter is null ? EmptyLines() : AllLinesAsync(tenantId, filter, cancellationToken);
         var file = await JobExportWorkbook.WriteAsync("Değişenler", JobChangesExportRows.Header, JobChangesExportRows.Widths,
             RowsAsync(lines, scope.Job.JobType, cancellationToken), cancellationToken);

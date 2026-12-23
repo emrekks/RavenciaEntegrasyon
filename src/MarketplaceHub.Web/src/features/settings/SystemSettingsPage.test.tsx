@@ -3,8 +3,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ApiAnswer } from '../../shared/api/api-answer'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null, unreadableReset: null as string | null }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string; headers?: Record<string, string> }>, failShippingSave: null as string | null, alertVersion: 2, aiForbidden: false, resetForbidden: false, resetRunning: false, aiVersion: 1, uploadedFile: null as string | null, refuseCodeOnce: null as string | null, unreadableReset: null as string | null, unansweredStart: null as string | null }))
 
 const offsiteView = vi.hoisted(() => ({
   enabled: true, ageRecipient: 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p', folderMode: 'NAME', folderValue: 'Ravencia Yedek', keepDays: 14, keepMonths: 12,
@@ -16,6 +17,7 @@ const offsiteView = vi.hoisted(() => ({
 
 vi.mock('../../shared/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../../shared/api')>()
+  const { testConnection } = await import('../../test/connection')
   const respond = async (requestedPath: string, init?: RequestInit) => {
     // Security calls go through hubApi under /auth; the fixture answers them by their auth path.
     const path = requestedPath.replace(/^\/auth(?=\/)/, '')
@@ -73,13 +75,14 @@ vi.mock('../../shared/api', async importOriginal => {
       job: method === 'POST' ? { jobId: 'pj', status: 'PENDING', full: false, categories: JSON.parse(body ?? '{}').categories ?? [], steps: ['Süren işlerin bitmesi bekleniyor', 'Tamamlandı'], step: 0, progressLabel: null, progressPercent: 0, error: null, createdAt: '2026-11-12T10:00:00Z', completedAt: null } : null
     }
     if (path === '/connections') return { items: [
-      { id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE', version: 5 },
-      { id: 'c-n11', platformCode: 'N11', displayName: 'N11', status: 'ACTIVE', version: 2 },
-      { id: 'c-ef', platformCode: 'TRENDYOL_EFATURAM', displayName: 'Trendyol E-Faturam', status: 'ACTIVE', version: 1 },
-      { id: 'c-off', platformCode: 'PAZARAMA', displayName: 'Pazarama', status: 'DISABLED', version: 1 }
-    ], nextCursor: null, hasMore: false }
+      testConnection({ id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', version: 5 }),
+      testConnection({ id: 'c-n11', platformCode: 'N11', displayName: 'N11', version: 2 }),
+      testConnection({ id: 'c-ef', platformCode: 'TRENDYOL_EFATURAM', displayName: 'Trendyol E-Faturam' }),
+      testConnection({ id: 'c-off', platformCode: 'PAZARAMA', displayName: 'Pazarama', status: 'DISABLED' })
+    ], nextCursor: null, hasMore: false, totalCount: null, supportedFilters: null } satisfies ApiAnswer<'getConnections'>
     const fullReset = path.match(/^\/connections\/([^/]+)\/full-reset$/)
     if (fullReset) {
+      if (method === 'POST' && fullReset[1] === apiState.unansweredStart) throw new TypeError('Failed to fetch')
       // The reset starts and keeps running, and the read that follows it fails.
       if (fullReset[1] === apiState.unreadableReset && apiState.calls.some(call => call.method === 'POST' && call.path === path)) {
         if (method === 'GET') throw new actual.ApiRequestError('Sunucuya ulaşılamadı.', 503, 'UNAVAILABLE')
@@ -149,7 +152,7 @@ beforeEach(() => {
   apiState.resetForbidden = false
   apiState.resetRunning = false
   apiState.refuseCodeOnce = null
-  apiState.unreadableReset = null
+  Object.assign(apiState, { unreadableReset: null, unansweredStart: null })
   apiState.aiVersion = 1
   localStorage.clear()
   container = document.createElement('div')
@@ -774,16 +777,20 @@ describe('SystemSettingsPage › marketplace reset texts', () => {
     expect(container.querySelector('.ss-dr-note [role="alert"]')?.textContent).toContain('Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.')
   })
 
-  it('says a reset whose state could not be read may still be running, not that it was not reset', async () => {
-    apiState.unreadableReset = 'c-ty'
+  it.each(['unreadableReset', 'unansweredStart'] as const)('says a reset of unknown outcome (%s) may still be running, not that it was not reset', async fault => {
+    apiState[fault] = 'c-ty'
     await renderPage('/settings?tab=database')
     await settle()
     const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
     click(group.querySelector<HTMLInputElement>('.ss-dr-opt input')!)
     input(container.querySelector<HTMLInputElement>('#settings-reset-password')!, 'Owner-Password#1')
     input(container.querySelector<HTMLInputElement>('#settings-reset-confirm')!, 'Verileri sil')
-    click(container.querySelector<HTMLButtonElement>('.ss-dr-go')!)
-    await vi.waitFor(() => expect(group.querySelector('.ss-dr-prog')?.textContent).toContain('silme arka planda sürüyor olabilir'), { timeout: 4000 })
+    vi.useFakeTimers()
+    try {
+      click(container.querySelector<HTMLButtonElement>('.ss-dr-go')!)
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+    } finally { vi.useRealTimers() }
+    expect(group.querySelector('.ss-dr-prog')?.textContent).toContain('silme arka planda sürüyor olabilir')
     await settle()
     expect(container.textContent).toMatch(/Trendyol [Ss]ıfırlamasının [Dd]urumu [Oo]kunamadı/u)
     expect(container.textContent).not.toMatch(/[Ss]ıfırlanmadı/u)

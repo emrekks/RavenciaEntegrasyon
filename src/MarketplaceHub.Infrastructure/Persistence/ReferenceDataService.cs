@@ -744,7 +744,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         "brands" => db.BrandMappings,
         "attributes" => db.AttributeMappings,
         "attribute-values" => db.AttributeValueMappings,
-        _ => throw new ArgumentException("Geçersiz mapping türü.", nameof(type))
+        _ => throw new ArgumentException("Geçersiz eşleştirme türü.", nameof(type))
     };
 
     private static CatalogMapping New(string type) => type switch
@@ -753,7 +753,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         "brands" => new BrandMapping { ExternalId = "", Status = "" },
         "attributes" => new AttributeMapping { ExternalId = "", Status = "" },
         "attribute-values" => new AttributeValueMapping { ExternalId = "", Status = "" },
-        _ => throw new ArgumentException("Geçersiz mapping türü.", nameof(type))
+        _ => throw new ArgumentException("Geçersiz eşleştirme türü.", nameof(type))
     };
 
     private Task<bool> LocalExistsAsync(Guid tenantId, string type, Guid localId, CancellationToken cancellationToken) => type switch

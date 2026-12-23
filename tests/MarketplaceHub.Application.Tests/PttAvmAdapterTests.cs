@@ -1675,8 +1675,8 @@ public sealed class PttAvmAdapterTests
 
         Assert.Empty(merge.Unreadable);
         // A price difference is carried (owner decision of 18 Nov 2026); a price of its own or a passive variant is not.
-        Assert.Equal(["mzdb003b: kendi fiyatı 300 TL", "mzdb003c: pasif", "mzdb003d: pasif"], merge.NotCarriable.Select(x => $"{x.Variant.Barcode}: {x.Reason}"));
-        Assert.Contains("mzdb003b: kendi fiyatı 300 TL; mzdb003c", PttAvmProductPayloadRules.RemoteVariantNotCarriableMessage(merge.NotCarriable));
+        Assert.Equal(["mzdb003b: kendi fiyatı 300,00 TL", "mzdb003c: pasif", "mzdb003d: pasif"], merge.NotCarriable.Select(x => $"{x.Variant.Barcode}: {x.Reason}"));
+        Assert.Contains("mzdb003b: kendi fiyatı 300,00 TL; mzdb003c", PttAvmProductPayloadRules.RemoteVariantNotCarriableMessage(merge.NotCarriable));
     }
 
     [Fact]

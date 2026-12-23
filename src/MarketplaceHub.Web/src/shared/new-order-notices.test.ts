@@ -131,6 +131,11 @@ describe('job alerts in the bell', () => {
     expect(alerts()).toHaveLength(2)
   })
 
+  it('names İşlem Takibi on an alert whose card says no operation', () => {
+    syncNewOrderNotices([{ ...dead, payload: JSON.stringify({ code: 'PTTAVM_NETWORK_ERROR' }) }])
+    expect(alerts()[0].operation).toBe('İşlem Takibi')
+  })
+
   it('is the server’s record: never sent to the center as the person’s own', async () => {
     vi.useFakeTimers()
     try {
