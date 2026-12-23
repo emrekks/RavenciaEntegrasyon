@@ -181,7 +181,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal(((decimal?)null, "eski"), ((await ModelOfAsync(db, majority.Id)).Desi, (await ModelOfAsync(db, majority.Id)).Description));
         // The stale copy: the model keeps 10, the colour's untouched copy keeps 20, and nobody is warned (nothing reads it).
         Assert.Equal((10m, (decimal?)20m), ((await ModelOfAsync(db, agreeing.Id)).VatRate, await db.Database.SqlQuery<decimal?>($"""SELECT "VatRate" AS "Value" FROM catalog.products WHERE "Id" = {agreeingMavi.Id}""").SingleAsync()));
-        Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey.StartsWith(ModelMirror.GapDedupePrefix)));
+        Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode));
 
         // Again: nothing to write.
         var second = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
