@@ -16,7 +16,10 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == resourceType && x.ScopeExternalId == scope
                 && x.IsCurrent)
             .OrderByDescending(x => x.FetchedAt).Select(x => new { x.Id, x.ResourceType, x.FetchedAt }).FirstOrDefaultAsync(cancellationToken);
-        if (snapshot is null) return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
+        if (snapshot is null)
+            return ServiceResult<ReferenceDataView>.Fail("REFERENCE_SNAPSHOT_UNAVAILABLE", resourceType == "BRANDS"
+                ? "Bu mağazanın marka listesi henüz alınmadı; Eşleştirmeler › Marka Eşleme'de Senkronize Et ile listeyi yenileyin."
+                : "Bu mağazanın kategori ve özellik listesi henüz alınmadı; Eşleştirmeler › Kategori Eşleme'de Senkronize Et ile listeyi yenileyin.", 422);
         var query = db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == snapshot.Id && x.ResourceType == resourceType);
         if (parentExternalId is not null) query = query.Where(x => x.ParentExternalId == parentExternalId);
         var rows = await query.OrderBy(x => x.SortOrder).ThenBy(x => x.Name)
@@ -744,7 +747,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         "brands" => db.BrandMappings,
         "attributes" => db.AttributeMappings,
         "attribute-values" => db.AttributeValueMappings,
-        _ => throw new ArgumentException("Geçersiz mapping türü.", nameof(type))
+        _ => throw new ArgumentException("Geçersiz eşleştirme türü.", nameof(type))
     };
 
     private static CatalogMapping New(string type) => type switch
@@ -753,7 +756,7 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
         "brands" => new BrandMapping { ExternalId = "", Status = "" },
         "attributes" => new AttributeMapping { ExternalId = "", Status = "" },
         "attribute-values" => new AttributeValueMapping { ExternalId = "", Status = "" },
-        _ => throw new ArgumentException("Geçersiz mapping türü.", nameof(type))
+        _ => throw new ArgumentException("Geçersiz eşleştirme türü.", nameof(type))
     };
 
     private Task<bool> LocalExistsAsync(Guid tenantId, string type, Guid localId, CancellationToken cancellationToken) => type switch
