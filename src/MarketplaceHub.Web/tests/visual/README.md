@@ -127,7 +127,8 @@ node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list
 - Fails when an opened layer leaves the visual viewport, runs under the dock, is clipped by an ancestor's overflow, is a
   sliver that scrolls content which would fit, is narrower than its trigger and under 180 px, widens the page, or a
   window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
-  the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. About 6 minutes with 6 workers (`--workers`).
+  the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. An opener that shows nothing within 3 s, twice, fails too
+  (here, in the phone sheets check and in the design sweep, rule D0); one that lies under something else (a window, a sticky bar) is not judged. About 6 minutes with 6 workers (`--workers`).
 
 ## Phone sheets check
 
