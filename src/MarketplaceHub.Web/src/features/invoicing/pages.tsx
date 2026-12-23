@@ -90,6 +90,7 @@ import {
 } from './invoice-workspace-model'
 import { AdjustmentRequiredCallout, InvoiceOrderNumber, InvoiceProductSummary, Badge, InvoiceDetailLineImage, ReturnDocumentCallout, SaleReturnCallout } from './InvoiceWorkspaceParts'
 import { InvoiceReferenceActionsMenu } from './InvoiceReferenceActionsMenu'
+import { OldInvoiceModal } from './OldInvoiceModal'
 import { InvoiceDetailAddresses, InvoiceRecipientSection } from './InvoiceRecipientParts'
 import { BuyerTypeTag } from '../marketplace/orders/order-row-marks'
 import { InvoiceManualConfirmationModal } from './InvoiceManualConfirmationModal'
@@ -269,6 +270,7 @@ export function InvoicesPage() {
   useEffect(() => { if (!query.isPlaceholderData && serverPageNumber !== undefined && serverPageNumber !== pageNumber) setPageNumber(serverPageNumber) }, [query.isPlaceholderData, serverPageNumber, pageNumber])
   const [previewTargets, setPreviewTargets] = useState<InvoicePreviewTarget[] | null>(null)
   const [manualConfirmation, setManualConfirmation] = useState<{ kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean } | null>(null)
+  const [oldInvoiceItem, setOldInvoiceItem] = useState<InvoiceWorkspace | null>(null)
   // İncelenecekler: the rows "Çözüldü Olarak İşaretle" asks about, and the undo of a mark.
   const [reviewMarkRows, setReviewMarkRows] = useState<InvoiceWorkspace[] | null>(null)
   const clearReviewMarks = useClearReviewMarks((text, kind) => setMessage(text, kind, { title: kind === 'error' ? 'İşaret Kaldırılamadı' : 'İşaret Kaldırıldı', operation: 'İncelenecekler' }))
@@ -457,6 +459,7 @@ export function InvoicesPage() {
               onReplaceCancelledInvoice={() => setManualConfirmation({ kind: 'replace', item })}
               onReplaceRejectedInvoice={() => setManualConfirmation({ kind: 'replaceRejected', item })}
               onConfirmNoRemoteInvoice={() => setManualConfirmation({ kind: 'noRemote', item })}
+              onUseOldInvoice={() => setOldInvoiceItem(item)}
               onAddManualInvoice={() => setManualUploadItem(item)}
               onSendManualInvoice={() => manualInvoiceDelivery.mutate(item)}
               onMarkReviewed={() => setReviewMarkRows([item])}
@@ -484,6 +487,7 @@ export function InvoicesPage() {
     {manualUploadItem && <InvoiceWorkspaceUploadModal item={manualUploadItem} onClose={() => setManualUploadItem(null)} onFeedback={setMessage} />}
     {manualStatusBatch && <InvoiceWorkspaceBulkStatusModal items={manualStatusBatch} onClose={() => setManualStatusBatch(null)} onFeedback={setMessage} />}
     {reviewMarkRows && <InvoiceReviewMarkModal rows={reviewMarkRows.map(row => ({ packageId: row.packageId, orderNumber: displayInvoiceOrderNumber(row.orderNumber), reviewReason: row.reviewReason, reviewKey: row.reviewKey }))} onClose={() => setReviewMarkRows(null)} onDone={() => { selection.remove(reviewMarkRows.map(row => row.packageId)); setReviewMarkRows(null) }} onFeedback={(text, kind) => setMessage(text, kind, { title: kind === 'error' ? 'İşaretlenemedi' : 'Çözüldü Olarak İşaretlendi', operation: 'İncelenecekler' })} />}
+    {oldInvoiceItem && <OldInvoiceModal item={oldInvoiceItem} onClose={() => setOldInvoiceItem(null)} onDone={text => { setMessage(`#${oldInvoiceItem.orderNumber} nolu sipariş: ${text}`, 'success', invoiceOrderContext(oldInvoiceItem, 'Eski Fatura Kullanıldı', 'Eski faturayı kullanma')); setOldInvoiceItem(null) }} />}
     {manualConfirmation && <InvoiceManualConfirmationModal key={String(manualConfirmation.orderNumberSearch)} kind={manualConfirmation.kind} item={manualConfirmation.item} orderNumberSearch={manualConfirmation.orderNumberSearch} onCancel={() => setManualConfirmation(null)} onConfirm={runManualConfirmation} />}
     {previewTargets && <InvoiceWorkspacePreviewModal targets={previewTargets} onClose={() => setPreviewTargets(null)} onNotice={(text, kind, context) => setMessage(text, kind, context)} onComplete={() => { selection.remove(previewTargets.map(target => target.packageId)); void Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), ...invoiceCopies().map(queryKey => client.invalidateQueries({ queryKey }))]) }} />}
   </section>

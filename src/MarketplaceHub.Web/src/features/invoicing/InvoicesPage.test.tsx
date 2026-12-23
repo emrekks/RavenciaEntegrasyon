@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, oldInvoice: null as unknown, useOldRequests: [] as unknown[], useOldError: null as string | null, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -70,6 +70,12 @@ vi.mock('../../shared/api', () => ({
       apiState.noRemoteRequests.push(body)
       if (!body.searchedByOrderNumber) throw Object.assign(new Error('Sipariş numarasıyla arayın.'), { code: 'INVOICE_ORDER_NUMBER_SEARCH_REQUIRED' })
       return { confirmed: true }
+    }
+    if (path.endsWith('/old-invoice')) return apiState.oldInvoice
+    if (path.endsWith('/use-old-invoice')) {
+      apiState.useOldRequests.push(JSON.parse(String(init?.body)))
+      if (apiState.useOldError) throw new Error(apiState.useOldError)
+      return { used: true, message: 'Eski fatura siparişin faturası oldu; yeni taslak kapatıldı.' }
     }
     if (path.endsWith('/replace-cancelled-invoice')) {
       apiState.replaceRequests.push(path)
@@ -126,6 +132,8 @@ beforeEach(async () => {
   apiState.retryRequests = []
   apiState.replaceRequests = []
   apiState.noRemoteRequests = []
+  apiState.useOldRequests = []
+  apiState.useOldError = null
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -571,6 +579,43 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }
+  })
+
+  // Owner, 23 Dec 2026: only the row whose draft waits for its old invoice offers "Eski Faturayı Kullan"; the window shows what differs, and
+  // nothing is sent before the box is ticked. A refusal stays in the window with its reason.
+  it('uses the old invoice only from the stopped row, after the owner saw the difference and ticked the box', async () => {
+    const row0 = { ...invoiceFixtures[2], id: 'inv-keep', invoiceId: 'invoice-keep', orderId: 'order-keep', packageId: 'ty-package-keep', orderNumber: 'TY-KEEP', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: null, invoiceErrorCode: 'INVOICE_REPLACED_DRAFT_AT_PROVIDER', fiscalStatus: 'MANUAL_REVIEW', canUseOldInvoice: true }
+    invoiceFixtures.push(row0 as unknown as typeof invoiceFixtures[number])
+    apiState.oldInvoice = { oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep', oldInvoiceNumber: null, oldIssuedAt: '2026-12-20T09:00:00Z', issueDateCertain: false, oldReceiver: 'Test Alıcı', oldTotal: '120,00 TL', differences: [{ label: 'Adres', old: 'İzmir', new: 'Bursa' }] }
+    apiState.useOldError = 'Eski fatura E-Faturam\'dan okunamadı; hiçbir şey değişmedi.'
+    const opener = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!
+    const entry = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Eski Faturayı Kullan'))
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      act(() => opener(invoiceFixtures[2].orderNumber).click())
+      expect(entry()).toBeUndefined()
+      act(() => opener(invoiceFixtures[2].orderNumber).click())
+      act(() => opener('TY-KEEP').click())
+      act(() => entry()!.click())
+      await settle()
+      const modal = () => document.body.querySelector<HTMLElement>('.invoice-old-modal')!
+      expect(modal().textContent).toContain('Bursa')
+      expect(modal().textContent).toContain('Eski faturanın tarihi doğrulanamadı')
+      expect(modal().textContent).not.toContain(' · ')
+      const confirm = () => modal().querySelector<HTMLButtonElement>('button.primary')!
+      expect(confirm().disabled).toBe(true)
+      act(() => modal().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+      await act(async () => { confirm().click() })
+      await settle()
+      expect(apiState.useOldRequests).toEqual([{ confirmed: true, oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep' }])
+      expect(modal().textContent).toContain('okunamadı; hiçbir şey değişmedi')
+      apiState.useOldError = null
+      await act(async () => { confirm().click() })
+      await settle()
+      expect(apiState.useOldRequests).toHaveLength(2)
+      expect(document.body.querySelector('.invoice-old-modal')).toBeNull()
+    } finally { invoiceFixtures.splice(invoiceFixtures.findIndex(item => (item as { id: string }).id === 'inv-keep'), 1) }
   })
 
   // B14A-05 (third review): the server never re-issues an e-Archive, so its re-issue action is shown closed with the way

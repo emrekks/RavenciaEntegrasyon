@@ -140,7 +140,7 @@ export function invoiceFailureGuidance(code: string | null) {
     ORDER_LINE_UNREADABLE: 'Sipariş pazaryerinden yeniden okunuyor; satır gelince önizlemeyi yeniden açın. Gelmezse faturayı E-Faturam portalında düzenleyip siparişe manuel belge olarak ekleyin.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Güncel önizlemeyi açın, değişikliği kontrol edin ve faturayı yeniden onaylayın.',
     INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'E-Faturam portalında bu faturayı arayın; yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin, fatura yeni bilgilerle onayınıza gelir.',
-    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında iki faturayı karşılaştırın; fazla olanı portalda iptal edin. Yeni fatura gönderilmediyse eskisini iptal ettikten sonra Tekrar Dene’yi seçin.',
+    INVOICE_REPLACED_DRAFT_AT_PROVIDER: 'E-Faturam portalında iki faturayı karşılaştırın; fazla olanı portalda iptal edin. Yeni fatura gönderilmediyse Eski Faturayı Kullan’ı seçebilir ya da eskisini iptal edip Tekrar Dene’yi seçebilirsiniz.',
     INVOICE_REPLACED_DRAFT_UNREAD: 'Birkaç dakika sonra Tekrar Dene’yi seçin.',
     INVOICE_SEARCH_REQUIRED_BEFORE_SEND: 'E-Faturam portalında sipariş numarasıyla arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i, ardından Tekrar Dene’yi seçin.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada satıcı panelinde siparişin faturasını kontrol edin; fatura yoksa Tekrar Gönder ile yeniden gönderin.',
