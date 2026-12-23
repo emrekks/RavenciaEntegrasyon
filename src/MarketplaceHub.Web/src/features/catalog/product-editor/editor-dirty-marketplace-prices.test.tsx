@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { settleUntilQuiet, settleWhileBusy } from '../../../test/render'
+import { settleUntilQuiet, settleWhileBusy, until } from '../../../test/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A store-specific price changed in "Pazaryerlerine Özel Fiyat" is an unsaved change of the editor.
@@ -150,12 +150,17 @@ async function openEditor() {
   await settle()
 }
 
-async function setTrendyolOwnPrice() {
-  const open = container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')
-  expect(open).not.toBeNull()
-  act(() => open!.click())
-  // The Özel Fiyat window is loaded on its first open.
+// The button comes with the store list, and the Özel Fiyat window is a chunk of its own, loaded on its first open.
+async function openPriceWindow() {
+  const button = () => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')
+  await until(button, 'the Pazaryerlerine Özel Fiyat button')
+  act(() => button()!.click())
+  await until(() => container.querySelector('.channel-pricing-modal'), 'the Özel Fiyat window')
   await settle(2)
+}
+
+async function setTrendyolOwnPrice() {
+  await openPriceWindow()
   const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')
   expect(toggle).not.toBeNull()
   act(() => toggle!.click())
@@ -279,8 +284,7 @@ it('a draft saved with an own price typed says the price is not saved and keeps 
   await settle()
   expect(fixture.state.patches).toHaveLength(1)
   expect(document.body.textContent).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi: taslak üründe pazaryeri fiyatı tutulmaz.')
-  act(() => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')!.click())
-  await settle(2)
+  await openPriceWindow()
   expect([...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')].map(input => input.value)).toEqual(['150', '120'])
 })
 
@@ -292,11 +296,7 @@ describe('the Pazaryerlerine Özel Fiyat window', () => {
   const fields = () => [...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
   const footButton = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent === text)!
   const summary = () => container.querySelector('.marketplace-pricing-open small')?.textContent
-  async function open() {
-    act(() => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')!.click())
-    await settle(2)
-    expect(dialog()).not.toBeNull()
-  }
+  const open = openPriceWindow
   async function press(element: HTMLElement) { act(() => element.click()); await settle(2) }
 
   it('opens from the compact row in the price card, not inline, and Vazgeç takes back the switch and the prices', async () => {
