@@ -292,11 +292,12 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         {
             var barcode = variant.Barcode!.Trim();
             var offer = offers[variant.Id];
+            // Before the price: without the rate a price kept without VAT is unknown, not wrong.
+            if (offer.VatRate is null && run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return unrated;
             var salePrice = PazaramaPriceInventoryRules.Price(PriceInventoryComposer.OutboundSalePrice(offer));
             var listPrice = PazaramaPriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
-            if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
+            if (!OfferModelVat.PriceUnknown(offer, offer.VatRate) && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice))
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
-            if (offer.VatRate is null && run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return unrated;
             var vatRate = offer.VatRate ?? 0m;
             if (vatRate != decimal.Truncate(vatRate) || !VatRates.Contains((int)vatRate))
                 if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır."), variant.Sku) is { } refusal) return refusal;

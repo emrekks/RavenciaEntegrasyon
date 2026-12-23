@@ -112,13 +112,14 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", "Varyant için etkin PttAVM fiyat teklifi gerekir.")) is { } refusal) return refusal;
         if (inventory is null)
             if (run.Stops(Fail("INVENTORY_REQUIRED", "Varyant için MAIN stok kaydı gerekir.")) is { } refusal) return refusal;
-        // The price in force, from the function the price-stock send uses (review of 18 Nov 2026).
-        var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
-        if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1))
-            if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
-        var vatRate = PttAvmPriceInventoryRules.VatRate(product.VatRate);
+        // The rate before the price: without it a price kept without VAT is unknown, not wrong.
         if (offer is not null && product.VatRate is null)
             if (run.Stops(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku))) is { } unrated) return unrated;
+        // The price in force, from the function the price-stock send uses (review of 18 Nov 2026).
+        var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
+        if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1) && !OfferModelVat.PriceUnknown(offer, product.VatRate))
+            if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
+        var vatRate = PttAvmPriceInventoryRules.VatRate(product.VatRate);
         if (offer is not null && product.VatRate is not null && vatRate is null)
             if (run.Stops(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.")) is { } refusal) return refusal;
         if (variant.Desi is not > 0)
@@ -329,10 +330,10 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                 return Refuse("PTTAVM_VARIANT_OPTIONS_INVALID", $"{Name(row)} varyantının renk veya beden değeri {PttAvmProductPayloadRules.MaxVariantValueLength} karakterden uzun.");
             if (row.SalePrice is not { } price)
                 return Refuse("CHANNEL_OFFER_REQUIRED", $"PttAVM için her varyantta etkin fiyat teklifi gerekir; {Name(row)} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
-            if (!string.Equals(row.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || price <= 1)
-                return Refuse("CHANNEL_OFFER_INVALID", $"{Name(row)} için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
             if (row.VatRate is null)
                 return Refuse(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(row.Sku));
+            if (!string.Equals(row.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || price <= 1)
+                return Refuse("CHANNEL_OFFER_INVALID", $"{Name(row)} için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
             if (PttAvmPriceInventoryRules.VatRate(row.VatRate) is null)
                 return Refuse("VAT_RATE_INVALID", $"{Name(row)} için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.");
             if (!row.HasInventory || row.Quantity is null)
