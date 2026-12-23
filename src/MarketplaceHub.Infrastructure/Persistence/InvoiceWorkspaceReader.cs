@@ -186,7 +186,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     }
 
     internal static string ReturnDocumentKey(string summary) =>
-        InvoiceReviewPolicy.ReasonKey(InvoiceReviewPolicy.ReturnDocument, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(summary)))[..16]);
+        InvoiceReviewPolicy.ReasonKey(InvoiceReviewPolicy.ReturnDocument, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(InvoiceAdjustmentTracking.SameSituation(summary))))[..16]);
 
     // A mark holds for the occurrence it was set on (review 1 Dec 2026, O-2): the same reason key AND the same invoice (none
     // for a row reason without one). A new invoice of the package refused with the same code is a new occurrence and is
