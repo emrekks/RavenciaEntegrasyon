@@ -534,11 +534,17 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         if (command.Status != null)
         {
             product.Status = productStatus;
+            product.ArchivedAt = ArchivedAtAfter(product, productStatus, statusChanged, product.UpdatedAt);
             foreach (var variant in existingVariants.Where(variant => statusChanged && variant.Status != productStatus && (variant.ProductId == id || familyStatusProductIds.Contains(variant.ProductId))))
             { variant.Status = productStatus; variant.UpdatedAt = product.UpdatedAt; variant.BumpVersion(); }
         }
         (save.OpenedValues, save.ChangedAt) = (openedValues, changedAt);
     }
+
+    // When the card was closed, as Toplu Satışa Aç / Kapat writes it: a card that is not closed holds no closing time (one left
+    // behind kept its variants out of Eksik Teklifleri Aç); a card already closed keeps what it has.
+    private static DateTimeOffset? ArchivedAtAfter(Product card, ProductStatus status, bool statusChanged, DateTimeOffset now) =>
+        status != ProductStatus.Archived ? null : statusChanged ? card.ArchivedAt ?? now : card.ArchivedAt;
 
     // The card's attributes are the ones the save sends.
     internal async Task ReplaceCardAttributes(ProductSave save, CancellationToken cancellationToken)
@@ -565,7 +571,7 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             {
                 var siblingStatusBefore = sibling.Status;
                 if (emptiedFamilyProductIds.Contains(sibling.Id)) { sibling.Status = ProductStatus.Archived; sibling.ArchivedAt ??= product.UpdatedAt; }
-                else if (familyStatusProductIds.Contains(sibling.Id)) sibling.Status = productStatus;
+                else if (familyStatusProductIds.Contains(sibling.Id)) { sibling.Status = productStatus; sibling.ArchivedAt = ArchivedAtAfter(sibling, productStatus, statusChanged: true, product.UpdatedAt); }
                 if (ProductChangeLog.Status(tenantId, sibling.Id, null, siblingStatusBefore, sibling.Status, ProductChangeSources.Editor, actorUserId, null, correlation, changedAt,
                         emptiedFamilyProductIds.Contains(sibling.Id) ? "Tüm varyantları silindi" : "Aynı model kodlu ürünle birlikte") is { } siblingChange)
                     db.ProductChangeEntries.Add(siblingChange);

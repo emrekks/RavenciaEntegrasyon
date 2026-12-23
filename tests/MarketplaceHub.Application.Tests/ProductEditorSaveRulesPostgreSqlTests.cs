@@ -145,6 +145,39 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(("DRAFT", 2), (kept.Value!.Status, kept.Value.Variants.Count));
     }
 
+    // L20-02: a card closed in bulk and put on sale again in the editor holds no closing time (Eksik Teklifleri Aç skips a
+    // card that holds one); a card the editor closes gets it, and keeps it on a later save.
+    [PostgreSqlFact]
+    public async Task ACardOpenedAgainInTheEditor_HoldsNoClosingTime()
+    {
+        var seed = await SeedAsync();
+        var card = await CreateAsync(seed, "ACTIVE", "M");
+        async Task<DateTimeOffset?> ClosedAtAsync()
+        {
+            await using var read = fixture.CreateContext();
+            return (await read.Products.AsNoTracking().SingleAsync(x => x.Id == card.Id)).ArchivedAt;
+        }
+        async Task<ProductView> ViewAsync()
+        {
+            await using var read = fixture.CreateContext();
+            return (await Service(read, fixture.TimeProvider).GetProductAsync(seed.TenantId, card.Id, CancellationToken.None)).Value!;
+        }
+        await using (var bulk = fixture.CreateContext())
+            Assert.Equal(1, (await Service(bulk, fixture.TimeProvider).BulkSetStatusAsync(seed.TenantId, new BulkProductStatusCommand([card.Id], "ARCHIVED"), CancellationToken.None)).Value!.UpdatedCount);
+        Assert.NotNull(await ClosedAtAsync());
+
+        var opened = await UpdateAsync(seed, await ViewAsync(), Save(seed));
+        Assert.True(opened.Succeeded, opened.Error?.Message);
+        Assert.Null(await ClosedAtAsync());
+
+        var closed = await UpdateAsync(seed, opened.Value!, Save(seed, "ARCHIVED"));
+        Assert.True(closed.Succeeded, closed.Error?.Message);
+        var closedAt = await ClosedAtAsync();
+        Assert.NotNull(closedAt);
+        Assert.True((await UpdateAsync(seed, closed.Value!, Save(seed, "ARCHIVED") with { Description = "Yeni açıklama" })).Succeeded);
+        Assert.Equal(closedAt, await ClosedAtAsync());
+    }
+
     private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
     {
         public bool Ran { get; private set; }
