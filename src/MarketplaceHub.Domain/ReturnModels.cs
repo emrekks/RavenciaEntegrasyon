@@ -85,9 +85,17 @@ public static class ReturnLineStatusPolicy
     public static bool IsActionable(string? rawStatus) =>
         string.IsNullOrWhiteSpace(rawStatus) || MarketplaceReturnStatus.Canonicalize(rawStatus) == ReturnClaimStatus.ActionRequired;
 
+    // The status word of a claim whose marketplace gives only its items' (Trendyol): the first item's that is not cancelled,
+    // so one cancelled product does not cancel the others; cancelled only when every item is. No item: empty (unknown).
+    public static string ClaimWord(IEnumerable<string> itemWords)
+    {
+        var words = itemWords.ToList();
+        return words.Find(word => MarketplaceReturnStatus.Canonicalize(word) != ReturnClaimStatus.Cancelled) ?? words.FirstOrDefault() ?? "";
+    }
+
     // Per-line statuses decide the claim while some line still waits for the seller; otherwise the claim-level status
     // the marketplace reported stands, except for a claim whose lines were decided both ways: some approved, some
-    // rejected (Trendyol reports the claim as its first item). It is approved in part, so it stays Approved (Completed
+    // rejected (a Trendyol claim's status is its first item's, ClaimWord). It is approved in part, so it stays Approved (Completed
     // once the marketplace closed it) and its approved lines reach the invoice (InvoiceAdjustmentTracking).
     public static ReturnClaimStatus Resolve(ReturnClaimStatus claimLevel, IReadOnlyCollection<string?> lineStatuses)
     {

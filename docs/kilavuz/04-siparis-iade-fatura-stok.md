@@ -191,6 +191,10 @@ _Son doğrulama: 9 Aralık 2026._
 | (görünüm) | Trendyol'un reddettiği, sahibin elle işaretlediği değişim talebi (aşağıda) | **Değişim Onaylandı** |
 | (görünüm) | Talebin satırlarından bir kısmı onaylanmış, bir kısmı reddedilmiş | **Kısmen Onaylandı** |
 
+Trendyol durumu talebe değil her ürüne verir: talebin durumu, **iptal edilmemiş ilk ürününkidir**. Talepte bir ürün iptal edilip
+diğerleri sürerse iade listede kalır ve kalan ürünler onaylanır ya da reddedilir; talep ancak bütün ürünleri iptalse iptal
+sayılır (`ReturnModels.cs` › `ReturnLineStatusPolicy.ClaimWord`).
+
 **n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
 Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Talep **Aksiyon Bekleyen**'dedir
 ve onay/ret düğmeleri çıkar. n11'in belgelerinde olmayan her durum kelimesi **Bilinmiyor** kalır (başka pazaryerinin tanıdık bir kelimesi

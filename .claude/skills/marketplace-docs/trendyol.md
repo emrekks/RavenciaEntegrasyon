@@ -349,7 +349,9 @@ purpose (`TurkeyTime.cs`).
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.
 - Claims read: Created, WaitingInAction, WaitingFraudCheck (accepted as a request parameter: **unverified**),
   Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
-  starts waiting.
+  starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
+  (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
+  (0 of 377 live claims, Dec 2026).
 - Invoice: NotInvoiced, Received, Rejected, Invoiced.
 
 ## Quirks
