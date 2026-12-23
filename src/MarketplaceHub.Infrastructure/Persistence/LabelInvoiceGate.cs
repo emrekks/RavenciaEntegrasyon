@@ -42,7 +42,7 @@ internal static class LabelInvoiceGate
         var invoicesByOrder = (await db.Invoices.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && held.Contains(x.OrderId) && x.OriginalInvoiceId == null
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(x => x.CreatedAt)
+                .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt)
                 .ToListAsync(cancellationToken))
             .ToLookup(x => x.OrderId);
         var invoiceIds = invoicesByOrder.SelectMany(group => group).Where(x => x.SequencePurpose == "SALE").Select(x => x.Id).ToArray();

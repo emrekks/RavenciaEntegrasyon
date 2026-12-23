@@ -123,7 +123,8 @@ internal sealed partial class OrderQueryService
         var invoices = await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId)
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
+                // The order's own invoice before one it replaced, whatever their dates ("Eski Faturayı Kullan" closes the newer record).
+                .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         var confirmedDeliveryInvoiceIds = await ConfirmedDeliveryInvoiceIdsAsync(tenantId, invoices, packages, cancellationToken);
         // Each order's lines in the one line order of every screen (OrderLineOrdering): the read itself has no ORDER BY.
         var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
@@ -364,8 +365,9 @@ internal sealed partial class OrderQueryService
             "FATURA_BELIRSIZ" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && i.Status == InvoiceStatus.UnknownResult)),
-            "FATURA_IPTAL" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+            // A replaced record counts only while the order has no invoice of its own: the row then shows it.
+            "FATURA_IPTAL" => query.Where(x => activeProviderInvoices.Any(i => i.OrderId == x.Id
+                && (i.SequencePurpose != "REPLACED" || !activeProviderInvoices.Any(own => own.OrderId == x.Id && own.SequencePurpose != "REPLACED"))
                 && (i.Status == InvoiceStatus.Cancelled || i.Status == InvoiceStatus.CancelledLocal))),
             "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))

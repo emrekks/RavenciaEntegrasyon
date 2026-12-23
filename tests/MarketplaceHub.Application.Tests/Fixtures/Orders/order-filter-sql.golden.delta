@@ -241,11 +241,20 @@
 +      "        WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" = 'UnknownResult')"
 +    ]
 +  },
-@ 322-335 "FATURA_BELIRSIZ"→"FATURA_IPTAL"  [invoice FATURA_IPTAL]
-=11
-~      "        WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" IN ('Cancelled', 'CancelledLocal'))"
+@ 272-287 "FATURA_INCELEME_GEREKLI"→"FATURA_IPTAL"  [invoice FATURA_IPTAL]
+=6
+~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND EXISTS (",
+~      "    SELECT 1",
+=4
+~      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"OrderId\" = o.\"Id\" AND (i.\"SequencePurpose\" <> 'REPLACED' OR NOT EXISTS (",
+~      "        SELECT 1",
++      "        FROM billing.invoices AS i0",
++      "        WHERE i0.\"TenantId\" = @p0 AND i0.\"OriginalInvoiceId\" IS NULL AND EXISTS (",
++      "            SELECT 1",
++      "            FROM integration.platform_connections AS p0",
++      "            WHERE p0.\"TenantId\" = @p0 AND p0.\"Id\" = i0.\"ProviderConnectionId\" AND p0.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i0.\"OrderId\" = o.\"Id\" AND i0.\"SequencePurpose\" <> 'REPLACED')) AND i.\"Status\" IN ('Cancelled', 'CancelledLocal'))"
 =2
-@ 336-349 "FATURA_IPTAL"→"FATURA_PLATFORMA_BEKLIYOR"  [invoice FATURA_PLATFORMA_BEKLIYOR]
+@ 322-335 "FATURA_BELIRSIZ"→"FATURA_PLATFORMA_BEKLIYOR"  [invoice FATURA_PLATFORMA_BEKLIYOR]
 =8
 ~      "    WHERE i.\"TenantId\" = o.\"TenantId\" AND i.\"OrderId\" = o.\"Id\" AND i.\"OriginalInvoiceId\" IS NULL AND i.\"SequencePurpose\" = 'SALE' AND EXISTS (",
 =2
@@ -346,7 +355,7 @@
 +      "        WHERE p7.\"TenantId\" = o.\"TenantId\" AND p7.\"Id\" = i0.\"ProviderConnectionId\" AND p7.\"Status\" IN ('ACTIVE', 'VERIFIED')))))))"
 +    ]
 +  },
-@ 336-349 "FATURA_IPTAL"→"FATURA_ISLENIYOR"  [invoice FATURA_ISLENIYOR]
+@ 322-335 "FATURA_BELIRSIZ"→"FATURA_ISLENIYOR"  [invoice FATURA_ISLENIYOR]
 =11
 ~      "        WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND (i.\"Status\" IN ('Draft', 'Validating', 'Ready', 'Submitting', 'Submitted') OR (i.\"Status\" IN ('Accepted', 'MarketplacePending') AND i.\"LastErrorCode\" IS NULL)))"
 =2
@@ -358,19 +367,19 @@
 =5
 ~      "WHERE FALSE"
 =2
-@ 546-553 "invoice NO_SUCH"→"invoice-type KURUMSAL"  [invoice-type KURUMSAL]
+@ 553-560 "invoice NO_SUCH"→"invoice-type KURUMSAL"  [invoice-type KURUMSAL]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" IN ('Corporate', 'CorporateTaxIdMissing', 'CorporateTaxIdUnclear')"
 =2
-@ 554-561 "KURUMSAL"→"KURUMSAL_VERGI_NO_YOK"  [invoice-type KURUMSAL_VERGI_NO_YOK]
+@ 561-568 "KURUMSAL"→"KURUMSAL_VERGI_NO_YOK"  [invoice-type KURUMSAL_VERGI_NO_YOK]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" = 'CorporateTaxIdMissing'"
 =2
-@ 562-569 "KURUMSAL_VERGI_NO_YOK"→"KURUMSAL_VERGI_NO_BELIRSIZ"  [invoice-type KURUMSAL_VERGI_NO_BELIRSIZ]
+@ 569-576 "KURUMSAL_VERGI_NO_YOK"→"KURUMSAL_VERGI_NO_BELIRSIZ"  [invoice-type KURUMSAL_VERGI_NO_BELIRSIZ]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" = 'CorporateTaxIdUnclear'"
 =2
-@ 570-577 "KURUMSAL_VERGI_NO_BELIRSIZ"→"BIREYSEL"  [invoice-type BIREYSEL]
+@ 577-584 "KURUMSAL_VERGI_NO_BELIRSIZ"→"BIREYSEL"  [invoice-type BIREYSEL]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"BuyerType\" = 'Individual'"
 =2
@@ -425,17 +434,17 @@
 +      ")"
 +    ]
 +  },
-@ 594-642 "MICRO_EXPORT"→"TR"  [region TR]
+@ 601-649 "MICRO_EXPORT"→"TR"  [region TR]
 =4
 ~      "-- p1='0'",
 =44
-@ 594-642 "MICRO_EXPORT"→"UNKNOWN"  [region UNKNOWN]
+@ 601-649 "MICRO_EXPORT"→"UNKNOWN"  [region UNKNOWN]
 =4
 ~      "-- p1='2'",
 =44
-@ 586-593 "invoice-type"→"region"  [region OTHER]
+@ 593-600 "invoice-type"→"region"  [region OTHER]
 =8
-@ 741-748 "region OTHER"→"status ALL"  [status ALL]
+@ 748-755 "region OTHER"→"status ALL"  [status ALL]
 =8
 +  {
 +    "Name": "status LATE",
@@ -512,7 +521,7 @@
 +      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0))))"
 +    ]
 +  },
-@ 790-831 "CANCELLED"→"PARTIALLY_CANCELLED"  [status PARTIALLY_CANCELLED]
+@ 797-838 "CANCELLED"→"PARTIALLY_CANCELLED"  [status PARTIALLY_CANCELLED]
 =21
 ~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
 =1
@@ -550,7 +559,7 @@
 +      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = ANY (@p2)))"
 +    ]
 +  },
-@ 832-870 "PARTIALLY_CANCELLED"→"NEW"  [status NEW]
+@ 839-877 "PARTIALLY_CANCELLED"→"NEW"  [status NEW]
 =5
 +      "-- @p2={ 'New' } (DbType = Object)",
 +      "-- @p3='0e7d0000-0000-7000-8000-000000000001'",
@@ -576,7 +585,7 @@
 +      "            FROM sales.shipment_packages AS s4",
 +      "            WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = @p3 AND s2.\"OrderId\" = o2.\"Id\" AND s2.\"Status\" <> 'Cancelled') AND o2.\"Id\" = o.\"Id\"))))"
 =2
-@ 832-870 "PARTIALLY_CANCELLED"→"PROCESSING"  [status PROCESSING]
+@ 839-877 "PARTIALLY_CANCELLED"→"PROCESSING"  [status PROCESSING]
 =4
 ~      "-- @p1={ 'PROCESSING', 'READY_TO_SHIP' } (DbType = Object)",
 +      "-- @p2={ 'Processing', 'ReadyToShip' } (DbType = Object)",
@@ -588,32 +597,32 @@
 -      "    FROM sales.order_lines AS o2",
 -      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0))))"
 =2
-@ 953-989 "PROCESSING"→"SHIPPED"  [status SHIPPED]
+@ 960-996 "PROCESSING"→"SHIPPED"  [status SHIPPED]
 =4
 ~      "-- @p1={ 'SHIPPED' } (DbType = Object)",
 ~      "-- @p2={ 'Shipped' } (DbType = Object)",
 =16
 ~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND EXISTS (",
 =14
-@ 896-952 "NEW"→"DELIVERED"  [status DELIVERED]
+@ 903-959 "NEW"→"DELIVERED"  [status DELIVERED]
 =5
 ~      "-- @p2={ 'Delivered' } (DbType = Object)",
 =18
 ~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (EXISTS (",
 =32
-@ 1027-1083 "DELIVERED"→"ON_HOLD"  [status ON_HOLD]
+@ 1034-1090 "DELIVERED"→"ON_HOLD"  [status ON_HOLD]
 =5
 ~      "-- @p2={ 'OnHold' } (DbType = Object)",
 =51
-@ 990-1026 "SHIPPED"→"RETURNED"  [status RETURNED]
+@ 997-1033 "SHIPPED"→"RETURNED"  [status RETURNED]
 =5
 ~      "-- @p2={ 'Returned' } (DbType = Object)",
 =31
-@ 1141-1177 "RETURNED"→"RETURN_IN_TRANSIT"  [status RETURN_IN_TRANSIT]
+@ 1148-1184 "RETURNED"→"RETURN_IN_TRANSIT"  [status RETURN_IN_TRANSIT]
 =5
 ~      "-- @p2={ 'ReturnInTransit' } (DbType = Object)",
 =31
-@ 1178-1214 "RETURN_IN_TRANSIT"→"MANUAL_REVIEW"  [status MANUAL_REVIEW]
+@ 1185-1221 "RETURN_IN_TRANSIT"→"MANUAL_REVIEW"  [status MANUAL_REVIEW]
 =5
 ~      "-- @p2={ 'ManualReview' } (DbType = Object)",
 =16
@@ -633,11 +642,11 @@
 +      "        FROM sales.shipment_packages AS s4",
 +      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" <> 'Cancelled')))))"
 =2
-@ 1178-1214 "RETURN_IN_TRANSIT"→"PAYMENT_PENDING"  [status PAYMENT_PENDING]
+@ 1185-1221 "RETURN_IN_TRANSIT"→"PAYMENT_PENDING"  [status PAYMENT_PENDING]
 =5
 ~      "-- @p2={ 'PaymentPending' } (DbType = Object)",
 =31
-@ 1215-1263 "MANUAL_REVIEW"→"UNDELIVERED"  [status UNDELIVERED]
+@ 1222-1270 "MANUAL_REVIEW"→"UNDELIVERED"  [status UNDELIVERED]
 =5
 ~      "-- @p2={ 'Undelivered' } (DbType = Object)",
 =28
@@ -652,7 +661,7 @@
 +      "        FROM integration.platform_connections AS p3",
 +      "        WHERE p3.\"TenantId\" = o.\"TenantId\" AND p3.\"Id\" = o.\"ConnectionId\" AND p3.\"PlatformCode\" = 'SHOPIFY'))))))))"
 =2
-@ 1264-1300 "PAYMENT_PENDING"→"RESENT"  [status RESENT]
+@ 1271-1307 "PAYMENT_PENDING"→"RESENT"  [status RESENT]
 =4
 ~      "-- @p1={  } (DbType = Object)",
 ~      "-- @p2={ 'transfer', 'resend', 'replacement' } (DbType = Object)",
@@ -667,18 +676,18 @@
 +      "    FROM sales.manual_resends AS m",
 +      "    WHERE m.\"TenantId\" = o.\"TenantId\" AND m.\"OrderId\" = o.\"Id\"))))"
 =2
-@ 871-895 "PENDING"→"UNVERIFIED"  [status UNVERIFIED]
+@ 878-902 "PENDING"→"UNVERIFIED"  [status UNVERIFIED]
 =4
 ~      "-- @p1={ 'UNVERIFIED' } (DbType = Object)",
 ~      "-- @p2='UNVERIFIED'",
 =16
 ~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = @p2))"
 =2
-@ 896-952  [status  new ]
+@ 903-959  [status  new ]
 =1
 ~    "Name": "status  new ",
 =55
-@ 1356-1398 "RESENT"→"RESENT not shipped"  [status RESENT not shipped]
+@ 1363-1405 "RESENT"→"RESENT not shipped"  [status RESENT not shipped]
 =34
 ~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"OriginExternalPackageId\" IS NOT NULL AND s.\"Status\" <> 'Cancelled' AND s.\"CreatedBy\" IS NOT NULL AND s.\"CreatedBy\" = ANY (@p2) AND s.\"Status\" IN ('New', 'Processing', 'ReadyToShip')) OR EXISTS (",
 =2
@@ -744,7 +753,7 @@
 +      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND (replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(o0.\"TitleSnapshot\", 'İ', 'i'), 'I', 'i'), 'ı', 'i'), 'Î', 'i'), 'î', 'i'), 'i̇', 'i'), 'Â', 'a'), 'â', 'a'), 'Û', 'u'), 'û', 'u'), 'Ş', 'ş'), 'Ğ', 'ğ'), 'Ü', 'ü'), 'Ö', 'ö'), 'Ç', 'ç'), 'É', 'é') ILIKE @p2 ESCAPE '\\' OR o0.\"Sku\" ILIKE @p3 ESCAPE '\\' OR (o0.\"Barcode\" IS NOT NULL AND o0.\"Barcode\" ILIKE @p3 ESCAPE '\\'))))"
 +    ]
 +  },
-@ 749-756 "status ALL"→"search blank"  [search blank]
+@ 756-763 "status ALL"→"search blank"  [search blank]
 =8
 +  {
 +    "Name": "platforms",
@@ -758,23 +767,23 @@
 +      "    WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED') AND p.\"PlatformCode\" = ANY (@p0))"
 +    ]
 +  },
-@ 1590-1601 "platforms"→"platform"  [platform]
+@ 1597-1608 "platforms"→"platform"  [platform]
 =3
 ~      "-- @p0='N11'",
 =5
 ~      "    WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED') AND p.\"PlatformCode\" = @p0)"
 =2
-@ 1582-1589 "search blank"→"platform ALL"  [platform ALL]
+@ 1589-1596 "search blank"→"platform ALL"  [platform ALL]
 =8
-@ 1614-1621 "platform ALL"→"listing OPEN"  [listing OPEN]
+@ 1621-1628 "platform ALL"→"listing OPEN"  [listing OPEN]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" NOT IN ('DELIVERED', 'CANCELLED', 'RETURNED')"
 =2
-@ 1622-1629 "OPEN"→"CLOSED"  [listing CLOSED]
+@ 1629-1636 "OPEN"→"CLOSED"  [listing CLOSED]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" IN ('DELIVERED', 'CANCELLED', 'RETURNED')"
 =2
-@ 594-642 "region MICRO_EXPORT"→"micro-export"  [micro-export]
+@ 601-649 "region MICRO_EXPORT"→"micro-export"  [micro-export]
 =49
 +  {
 +    "Name": "partial-cancel",
@@ -808,9 +817,9 @@
 +      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"CargoProviderExternalId\" IS NOT NULL AND s.\"CargoProviderExternalId\" = ANY (@p0))"
 +    ]
 +  },
-@ 1614-1621 "platform"→"cargo"  [cargo ALL]
+@ 1621-1628 "platform"→"cargo"  [cargo ALL]
 =8
-@ 1698-1718 "cargo"→"cargo company"  [cargo company]
+@ 1705-1725 "cargo"→"cargo company"  [cargo company]
 =3
 ~      "-- @p0={ 'PTT Kargo', 'PTT Kargo Marketplace', 'ptt' } (DbType = Object)",
 =17
@@ -824,7 +833,7 @@
 +      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"OrderedAt\" >= @p0 AND o.\"OrderedAt\" <= @p1"
 +    ]
 +  },
-@ 1602-1613 "platform"→"cancel range"  [cancel range]
+@ 1609-1620 "platform"→"cancel range"  [cancel range]
 =3
 ~      "-- @p0='2026-11-30T21:00:00.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 +      "-- @p1='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
@@ -832,7 +841,7 @@
 ~      "    FROM sales.order_lines AS o0",
 ~      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"CancelledQuantity\" > 0.0 AND (o0.\"CancelledAt\" IS NOT NULL OR o0.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") >= @p0 AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") <= @p1)"
 =2
-@ 1758-1770 "range"→"from"  [cancel from]
+@ 1765-1777 "range"→"from"  [cancel from]
 =4
 -      "-- @p1='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 =5
