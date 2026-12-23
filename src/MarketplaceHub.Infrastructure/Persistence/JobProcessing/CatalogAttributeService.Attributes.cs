@@ -44,8 +44,7 @@ internal sealed partial class CatalogAttributeService
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         IDictionary<string, CategoryAttributeContext> cache,
         string correlationId,
-        CancellationToken cancellationToken,
-        bool keepPanelRequirements = false)
+        CancellationToken cancellationToken, bool keepPanelRequirements = false)
     {
         var externalCategoryId = Short(snapshot.CategoryExternalId, 256);
         if (string.IsNullOrWhiteSpace(externalCategoryId)) return null;

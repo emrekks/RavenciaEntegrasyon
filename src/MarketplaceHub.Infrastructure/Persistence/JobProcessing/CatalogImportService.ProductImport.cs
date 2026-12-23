@@ -792,9 +792,9 @@ internal sealed partial class CatalogImportService
         var (catalogOrderStamp, writesWholeProducts, attemptAddedProductIds) = (sync.CatalogOrderStamp, sync.WritesWholeProducts, attempt.AddedProductIds);
         var (attemptAddedVariantIds, attemptWrittenProductIds) = (attempt.AddedVariantIds, attempt.WrittenProductIds);
         if (categoryReferencesWanted && !sync.CategoryReferencesLoaded) await LoadCategoryReferencesAsync(sync, cancellationToken);
-        var categoryContext = sync.CategoryReferences is null
-            ? null
-            : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken, keepPanelRequirements: isShopify || isHepsiburada || flatCatalog);
+        var categoryContext = sync.CategoryReferences is null ? null
+            : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken,
+                keepPanelRequirements: isShopify || isHepsiburada || flatCatalog);
         run.ProductUnaddedSizeCount = 0;
         run.ProductImportedNewVariantCount = 0;
         var changed = await UpsertCatalogProduct(tenantId, connectionId, snapshot, categoryContext, inventoryPolicy, cancellationToken, saveChanges: false, onlyNewVariants: newOnly && productAlreadyLinked, observeOnly: isShopify || isHepsiburada || flatCatalog, preferBarcode: isShopify, matchBySku: isN11, onlyExistingVariants: existingOnly && isShopify, updateExistingProducts: updateExistingProducts, overwriteLocalChanges: ProductImportMergePolicy.OverwriteLocalChanges(updateExistingProducts, singleLookup, existingOnly, isShopify || isHepsiburada || flatCatalog, fullScanRequested: fullScan && updateExistingProductsRequested), updatePrices: updatePrices, updateStock: updateStock, isHepsiburada: isHepsiburada, observedPlatformName: isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : null, createdAt: CatalogImportOrdering.RemoteCreatedAt(snapshot, catalogOrderStamp) ?? catalogOrderStamp.AddMilliseconds(-sync.CatalogOrderPosition++), allowNewProduct: !existingOnly, onlyAddExternalVariantIds: newOnlyAddIds, brandMappedByExternalId: ConnectionReferencePlan.SupportsBrands(connection.PlatformCode));

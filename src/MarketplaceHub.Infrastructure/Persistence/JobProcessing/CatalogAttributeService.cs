@@ -118,8 +118,7 @@ internal sealed partial class CatalogAttributeService(
         IReadOnlyList<ReferenceItem> values,
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         CancellationToken cancellationToken,
-        string codePrefix = "TRD",
-        bool keepPanelRequirements = false)
+        string codePrefix = "TRD", bool keepPanelRequirements = false)
     {
         var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
         var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, keepPanelRequirements, cancellationToken);
