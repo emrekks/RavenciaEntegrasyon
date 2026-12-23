@@ -264,8 +264,9 @@ _Son doğrulama: 9 Aralık 2026._
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`). (canlı:
   `billing.invoice_policies` 2 satır, ikisinde de `AutoSubmit=f`.)
 - Kesim yalnız önizlemedeki **Onayla ve Faturayı Kes** (çoklu: "Onayla ve Faturayı Kes (n)") ile yapılır
-  (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici. Canlı sağlayıcıda korumalı işler açık onay ister;
-  yoksa "Dış mali işlem için açık onay zorunludur." (`InvoicingEndpoints.cs` › `EnqueueProtected`).
+  (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici. Canlı sağlayıcıda fatura iptalini
+  sunucu açık onaysız almaz: "Dış mali işlem için açık onay zorunludur." (`InvoicingEndpoints.cs` › `EnqueueProtected`). Fatura gönderme ve
+  pazaryerine iletme uçları ayrıca onay aramaz; fatura ayrıntısında bu düğmeleri ekrandaki "Bu dış mali işlemi açıkça onaylıyorum." kutusu açar.
 - Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
   düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
   (`InvoiceDueScan.cs` › `ScanDue`).
