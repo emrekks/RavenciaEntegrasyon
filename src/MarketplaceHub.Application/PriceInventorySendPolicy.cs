@@ -19,10 +19,10 @@ public sealed record ChannelOfferChange(bool Price, bool SafetyStock, bool Statu
 
 public static class ChannelOfferChangePolicy
 {
-    public static ChannelOfferChange Classify(ChannelOffer offer, decimal listPrice, decimal salePrice, string currency, decimal vatRate, string vatInclusion, string roundingMode, decimal safetyStock, string status) => new(
+    public static ChannelOfferChange Classify(ChannelOffer offer, decimal listPrice, decimal salePrice, string currency, decimal? vatRate, string vatInclusion, string roundingMode, decimal safetyStock, string status) => new(
         offer.ListPrice != listPrice || offer.SalePrice != salePrice
             || !string.Equals(offer.Currency?.Trim(), currency, StringComparison.OrdinalIgnoreCase)
-            || offer.VatRate != vatRate
+            || vatRate is not null && offer.VatRate != vatRate
             || !string.Equals(offer.VatInclusion?.Trim(), vatInclusion, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(offer.RoundingMode?.Trim(), roundingMode, StringComparison.OrdinalIgnoreCase),
         offer.SafetyStock != safetyStock,

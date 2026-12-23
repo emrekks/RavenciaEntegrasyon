@@ -28,15 +28,17 @@ internal sealed class PazaramaProductUpdateComposer(AppDbContext db)
             return Fail("PRODUCT_BATCH_LIMIT_EXCEEDED", $"Tek KDV oranı isteğinde en fazla {PazaramaVatRateRules.MaxItemsPerRequest} barkod gönderilebilir.");
 
         var variantIds = listings.Select(x => x.Id).ToArray();
-        var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
+        var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").Select(x => x.VariantId).ToHashSetAsync(cancellationToken);
+        var modelRate = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.VatRate).SingleOrDefaultAsync(cancellationToken);
         var rates = new List<(string Barcode, int VatRate)>(listings.Count);
         foreach (var listing in listings)
         {
-            // The rate is the channel offer's, as the create sent it; a card without one has nothing to send.
-            if (!offers.TryGetValue(listing.Id, out var offer)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{listing.Sku}' için etkin Pazarama fiyat teklifi gerekir.");
-            if (offer.VatRate != decimal.Truncate(offer.VatRate) || !PazaramaVatRateRules.ValidRates.Contains((int)offer.VatRate))
-                return Fail("VAT_RATE_INVALID", $"'{listing.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır.");
-            rates.Add((listing.ExternalBarcode!.Trim(), (int)offer.VatRate));
+            // The rate is the model's, as in the create (OfferModelVat); a variant without an active offer is not sold here.
+            if (!offers.Contains(listing.Id)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{listing.Sku}' için etkin Pazarama fiyat teklifi gerekir.");
+            if (modelRate is not { } vatRate) return Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(listing.Sku));
+            if (vatRate != decimal.Truncate(vatRate) || !PazaramaVatRateRules.ValidRates.Contains((int)vatRate))
+                return Fail("VAT_RATE_INVALID", $"'{listing.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır.");
+            rates.Add((listing.ExternalBarcode!.Trim(), (int)vatRate));
         }
         if (rates.Select(x => x.Barcode).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rates.Count)
             return Fail("BARCODE_DUPLICATE", "Pazarama barkodları yineleniyor; KDV oranı güncellemesi durduruldu.");

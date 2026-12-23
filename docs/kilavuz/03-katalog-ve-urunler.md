@@ -27,7 +27,14 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   ve bedenler için tek değer; bedene özel desi yok), teslimat süresi, garanti, marka, kategori (`EffectiveCatalog.Products`,
   `EffectiveCatalog.Variants`). **Ad kartta kalır**: her renk kartı kendi adını taşır (pazaryerlerindeki adlar bunlardır);
   hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Desisi olmayan modelin
-  desisi "bilinmiyor" okunur. Fatura modelin KDV'siyle kesilir; modelin KDV'si bilinmiyorsa fatura durur.
+  desisi "bilinmiyor" okunur. Fatura satırı, pazaryeri oran bildirmediyse modelin KDV'siyle kesilir; o da
+  bilinmiyorsa fatura durur (4.4).
+- **Pazaryerine giden KDV her zaman modelinkidir** (`OfferModelVat.cs`): ürün açma ve güncelleme istekleri, PttAVM'nin fiyat-stok
+  isteği ve KDV hariç tutulan bir mağaza fiyatına eklenen KDV modelin oranını taşır. Mağaza kaydında (teklifte) duran oran
+  gönderilmez. Modelin KDV'si boşsa KDV isteyen gönderim durur ve oranı ister (`VAT_RATE_REQUIRED`); %0 ya da tahmini oran gitmez.
+  Stok gitmeye devam eder: PttAVM'nin fiyat-stok isteğinde yalnız KDV alanı boş bırakılır, KDV hariç tutulan fiyat gönderilmez.
+  PttAVM KDV hariç tutulan fiyatın KDV'si bilinmeden stoğu da almaz. Modelin KDV'sini değiştirmek tek başına bir şey
+  göndermez; yeni oran bir sonraki KDV gönderiminde gider.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer
   Ata ve Excel sonucu "Model İçindeki N Renge Uygulandı" diye kaç renge ulaştığını söyler. Aynı kayıtta bir modelin renklerine
@@ -471,7 +478,7 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
   Sonuç "N model dolu olduğu için değişmedi" ve "N modelin dolu değerinin üzerine yazıldı" der; üzerine yazılan kartın etkinlik
   kaydı bunu belirtir. Satış Durumu ve Güvenlik Stoğu hep bir değer taşıdığından bayraktan etkilenmez. Yayın kartının "Doldur"u
   (3.13) `overwrite: false` ile aynı isteği kullanır.
-- **Pazaryerine hiçbir şey gönderilmez.** Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
+- **Pazaryerine hiçbir şey gönderilmez.** KDV Oranı değiştiyse ilanlara yeni oran bir sonraki KDV gönderiminde gider (3.1). Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
   **Ürün Bilgilerini Güncelle** gerekir.
 - Arada başka kayıtla değişen (ya da aynı anda kaydedilip kilitlenen) model adıyla bildirilir ve atlanır; diğerleri yazılır.
 - Sınırlar: istekte 1–500 kayıt; istemci modelleri bölmeden 500'lük parçalarla gönderir. Garanti ≤240, desi ≤9999 (Excel ve

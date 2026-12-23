@@ -140,14 +140,20 @@
 =7
 @ 590-599 "adding send, its only new variant without a desi"→"vat rate Trendyol does not take"  [vat rate Trendyol does not take]
 =2
-~    "Refusal": "VAT_RATE_INVALID 422: 'MZ500-02 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
+~    "Refusal": "VAT_RATE_INVALID 422: 'MZ500-01 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
 =7
 @ 144-285 "whole, every flag"→"vat rate Trendyol does not take, sales data optional"  [vat rate Trendyol does not take, sales data optional]
 =3
-~    "SalesDataIssue": "VAT_RATE_INVALID 422: 'MZ500-02 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
+~    "SalesDataIssue": "VAT_RATE_INVALID 422: 'MZ500-01 ' için KDV oranı 18; Trendyol için 0, 1, 10 veya 20 olmalıdır.",
 =6
-~    "PayloadHash": "B39154AE7AA33473B2A68531C1432638E558E09E3E559DFD3778F411657090EC",
-=72
+~    "PayloadHash": "04359A24F461AAB52518280E54A574E9EE373B2CE8D0E7B25032D10F3EFBCAFD",
+=9
+~          "quantity": null,
+=3
+~          "listPrice": null,
+~          "salePrice": null,
+~          "vatRate": null,
+=56
 ~          "quantity": null,
 =3
 ~          "listPrice": null,
@@ -161,7 +167,15 @@
 @ 610-751 "vat rate Trendyol does not take"→"no active price"  [no active price, sales data optional]
 =3
 ~    "SalesDataIssue": "CHANNEL_OFFER_REQUIRED 422: Her varyant için etkin Trendyol fiyat teklifi gerekir.",
-=138
+=6
+~    "PayloadHash": "B39154AE7AA33473B2A68531C1432638E558E09E3E559DFD3778F411657090EC",
+=9
+~          "quantity": 5,
+=3
+~          "listPrice": 900.00,
+~          "salePrice": 630.00,
+~          "vatRate": 10,
+=115
 @ 752-761 "no active price"→"size value without a value mapping"  [size value without a value mapping]
 =2
 ~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Beden: L' için doğrulanmış Trendyol değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Trendyol değeriyle eşleyin.",

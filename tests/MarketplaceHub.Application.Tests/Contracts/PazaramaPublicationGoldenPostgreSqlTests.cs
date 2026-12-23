@@ -314,8 +314,8 @@ public sealed class PazaramaPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
         await Build("description override blank", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.DescriptionOverride, "  ")));
         await Build("title and description overrides", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.TitleOverride, " Özel Bluz ").SetProperty(p => p.DescriptionOverride, " Özel açıklama. ")));
         await Build("price in another currency", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.Currency, "EUR")));
-        await Build("vat rate Pazarama does not take", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.VatRate, 18m)));
-        await Build("vat rate with a fraction", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.VatRate, 10.5m)));
+        await Build("vat rate Pazarama does not take", () => db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.VatRate, 18m)));
+        await Build("vat rate with a fraction", () => db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.VatRate, 10.5m)));
         await Build("stock under the safety stock", () => db.InventoryItems.Where(x => x.VariantId == blackLarge.Id).ExecuteUpdateAsync(x => x.SetProperty(i => i.Available, 1m).SetProperty(i => i.OnHand, 1m)));
         await Build("no desi", () => Model(null));
         await Build("whole desi", () => Model(3m));

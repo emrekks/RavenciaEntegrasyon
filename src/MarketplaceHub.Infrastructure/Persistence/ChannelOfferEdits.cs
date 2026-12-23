@@ -38,7 +38,7 @@ internal static class ChannelOfferEdits
         var listPrice = decimal.Round(command.ListPrice, 4, MidpointRounding.ToEven);
         var salePrice = decimal.Round(command.SalePrice, 4, MidpointRounding.ToEven);
         var currency = command.Currency.Trim().ToUpperInvariant();
-        var vatRate = decimal.Round(command.VatRate, 4, MidpointRounding.ToEven);
+        var vatRate = Rate(command.VatRate) ?? offer.VatRate;
         var vatInclusion = command.VatInclusion.Trim().ToUpperInvariant();
         var roundingMode = command.RoundingMode.Trim().ToUpperInvariant();
         var safetyStock = decimal.Round(command.SafetyStock, 4, MidpointRounding.ToEven);
@@ -87,9 +87,11 @@ internal static class ChannelOfferEdits
         return new(true, change.Price || change.SafetyStock || change.Status ? OfferQueuedChange.Of(offer, change.Price) : null);
     }
 
-    // An offer kept without VAT is grossed up with its own rate when it is sent, so the VAT mode and
+    internal static decimal? Rate(decimal? given) => given is { } rate ? decimal.Round(rate, 4, MidpointRounding.ToEven) : null;
+
+    // An offer kept without VAT is grossed up with the model's rate when it is sent, so the VAT mode and
     // the rounding mode must be ones the outbound price rule knows.
-    internal static ServiceResult<ChannelOfferView>? ValidatePricing(string vatInclusion, string roundingMode, decimal vatRate)
+    internal static ServiceResult<ChannelOfferView>? ValidatePricing(string vatInclusion, string roundingMode, decimal? vatRate)
     {
         if (!ChannelOfferPricePolicy.IsKnownVatInclusion(vatInclusion)) return CatalogResults.Invalid<ChannelOfferView>("vatInclusion", "KDV durumu INCLUDED veya EXCLUDED olmalıdır.");
         if (!ChannelOfferPricePolicy.IsKnownRoundingMode(roundingMode)) return CatalogResults.Invalid<ChannelOfferView>("roundingMode", "Yuvarlama modu HALF_EVEN, HALF_UP, UP, DOWN, CEILING veya FLOOR olmalıdır.");

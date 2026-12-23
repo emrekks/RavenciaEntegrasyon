@@ -219,6 +219,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
+        OfferModelVat.Apply(offers, state.Product.VatRate);
         if (offers.Count != variants.Count)
             if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.Hepsiburada, "'da", cancellationToken))) is { } refusal) return Stop(refusal);
         if (inventories.Count != variants.Count)
@@ -292,7 +293,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         // The outbound price carries VAT for an offer kept without it and is rounded to the two
         // decimals Hepsiburada accepts, so a four-decimal panel price no longer blocks the import.
         var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
-        if (offer.VatRate < 0 || offer.VatRate > 100 || decimal.Truncate(offer.VatRate) != offer.VatRate)
+        if (offer.VatRate is null && state.Run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return Stop(unrated);
+        var vatRate = offer.VatRate ?? 0m;
+        if (vatRate < 0 || vatRate > 100 || decimal.Truncate(vatRate) != vatRate)
             if (state.Run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır."), variant.Sku) is { } refusal) return Stop(refusal);
 
         var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken, makeCopies: state.Run is null);
@@ -307,7 +310,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             ["UrunAdi"] = title,
             ["UrunAciklamasi"] = description,
             ["Marka"] = brandName,
-            ["tax_vat_rate"] = ((int)offer.VatRate).ToString(CultureInfo.InvariantCulture),
+            ["tax_vat_rate"] = ((int)vatRate).ToString(CultureInfo.InvariantCulture),
             ["price"] = salePrice.ToString("0.00", CultureInfo.GetCultureInfo("tr-TR")),
             ["stock"] = checked((int)Math.Min(int.MaxValue, Math.Floor(Math.Max(0, inventory.Available - offer.SafetyStock)))).ToString(CultureInfo.InvariantCulture)
         };

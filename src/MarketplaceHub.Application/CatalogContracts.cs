@@ -477,13 +477,14 @@ public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason
 // Sets MAIN on-hand stock to an absolute value only while it still equals ExpectedOnHand (the value the user saw).
 public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId);
 public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
-    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
+    decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
     bool? FollowsPanelPrice = null);
 // FollowsPanelPrice: the "Özel Fiyat" choice stored with the offer (true follows the panel price, false keeps its own);
-// null in a request leaves the stored choice as it is.
+// null in a request leaves the stored choice as it is. VatRate: null is "unknown" (no send reads it, the model's rate goes);
+// an edit without one keeps the stored rate.
 public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
-    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
-public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
+    decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
+public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 // Stores the "Özel Fiyat" choice on the variants' existing offers of one connection without a price change (a variant
 // without an offer there gets none). No price changes, so nothing is sent to a marketplace.
 public sealed record SetChannelOfferPanelFollowCommand(Guid ConnectionId, IReadOnlyList<Guid> VariantIds, bool FollowsPanelPrice);

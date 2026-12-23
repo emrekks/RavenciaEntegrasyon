@@ -91,7 +91,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                     continue;
                 }
                 // The store's missing price rows, planned as the publish window's check plans them (PublicationOfferPlan).
-                var (newOffers, priceRefusal) = PublicationOfferPlan.Missing(tenantId, connectionId, ConnectionDefaults.VatRate(connections.Single(x => x.Id == connectionId).SettingsJson),
+                var (newOffers, priceRefusal) = PublicationOfferPlan.Missing(tenantId, connectionId,
                     product, productVariants, offers, variant => FamilyOffer(variant, product.BrandId));
                 if (priceRefusal is not null)
                 {

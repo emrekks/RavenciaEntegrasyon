@@ -116,8 +116,10 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
         if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1))
             if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
-        var vatRate = PttAvmPriceInventoryRules.VatRate(offer?.VatRate);
-        if (offer is not null && vatRate is null)
+        var vatRate = PttAvmPriceInventoryRules.VatRate(product.VatRate);
+        if (offer is not null && product.VatRate is null)
+            if (run.Stops(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku))) is { } unrated) return unrated;
+        if (offer is not null && product.VatRate is not null && vatRate is null)
             if (run.Stops(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.")) is { } refusal) return refusal;
         if (variant.Desi is not > 0)
             if (run.Stops(Fail("DESI_REQUIRED", $"'{variant.Sku}' için PttAVM'nin istediği desi değeri girilmemiş.")) is { } refusal) return refusal;
@@ -195,6 +197,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         if (await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, product.FamilyId, cancellationToken) is { ExternalCode: { } modelBarcode } && !string.IsNullOrWhiteSpace(modelBarcode))
             externalCodes.Add(modelBarcode);
         var titles = members.ToDictionary(x => x.Id, x => x.Title);
+        var modelVatRates = members.ToDictionary(x => x.Id, x => x.VatRate);
         // The product price and each variant's difference from the price in force, as the price-stock send computes them.
         var cardPrices = await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, familyVariants.Select(x => x.ProductId), cancellationToken);
         var rows = familyVariants.Select(variant =>
@@ -204,7 +207,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             var attributes = PriceInventoryComposer.PttAvmVariantAttributes(variant.OptionSignature);
             return new FamilyVariantRow(variant.Id, titles[variant.ProductId], variant.Sku, variant.Barcode, variant.ModelCode,
                 attributes.FirstOrDefault(x => x.Definition == "Renk")?.Value, attributes.FirstOrDefault(x => x.Definition == "Beden")?.Value, variant.Desi,
-                offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, offer?.VatRate,
+                offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, modelVatRates[variant.ProductId],
                 offer is null || inventory is null ? null : PttAvmPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock), inventory is not null);
         }).ToList();
         var planned = PlanFamily(rows, externalCodes);
@@ -328,6 +331,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
                 return Refuse("CHANNEL_OFFER_REQUIRED", $"PttAVM için her varyantta etkin fiyat teklifi gerekir; {Name(row)} için yok. Varyant gönderilmeden ailenin gönderimi PttAVM'de onu silerdi.");
             if (!string.Equals(row.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || price <= 1)
                 return Refuse("CHANNEL_OFFER_INVALID", $"{Name(row)} için TRY para birimi ve 1'den büyük satış fiyatı gerekir.");
+            if (row.VatRate is null)
+                return Refuse(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(row.Sku));
             if (PttAvmPriceInventoryRules.VatRate(row.VatRate) is null)
                 return Refuse("VAT_RATE_INVALID", $"{Name(row)} için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.");
             if (!row.HasInventory || row.Quantity is null)

@@ -254,7 +254,7 @@ public static class OrphanedOperationalIssues
 
     // Whether the send would take the offer now (see above); false when any check refuses it or cannot be judged.
     // pttAvmWithinLimits: the connection's ACTIVE offers together stay within PttAVM's product limits (PttAVM only).
-    internal static bool OfferPassesNow(string platform, string code, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, string? linkCode, bool pttAvmWithinLimits)
+    internal static bool OfferPassesNow(string platform, string code, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, string? linkCode, bool pttAvmWithinLimits)
     {
         if (code is not (PriceStockOfferIssueCodes.ChannelOfferInvalid or PriceStockOfferIssueCodes.PazaramaBarcodeInvalid)) return false;
         if (code == PriceStockOfferIssueCodes.PazaramaBarcodeInvalid && platform != PlatformCodes.Pazarama) return false;

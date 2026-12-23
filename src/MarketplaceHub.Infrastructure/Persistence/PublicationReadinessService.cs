@@ -119,7 +119,7 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         public (IReadOnlyList<ChannelOffer> Offers, ServiceError? Refusal) Plan(PlatformConnection connection, CatalogCard card, bool fromCard)
         {
             var variants = Variants.Where(variant => variant.ProductId == card.Id && !(fromCard && variant.Status == ProductStatus.Archived)).ToList();
-            var (missing, refusal) = PublicationOfferPlan.Missing(connection.TenantId, connection.Id, ConnectionDefaults.VatRate(connection.SettingsJson), card, variants, Offers,
+            var (missing, refusal) = PublicationOfferPlan.Missing(connection.TenantId, connection.Id, card, variants, Offers,
                 variant => Offers.FirstOrDefault(offer => offer.VariantId != variant.Id && !string.IsNullOrWhiteSpace(variant.ModelCode)
                     && Variants.Any(item => item.Id == offer.VariantId && item.ProductId != card.Id && string.Equals(item.ModelCode?.Trim(), variant.ModelCode.Trim(), StringComparison.OrdinalIgnoreCase)
                         && Members.Any(member => member.Id == item.ProductId && member.BrandId == card.BrandId && !ProductDraftPolicy.IsDraft(member.Status)))));
