@@ -41,7 +41,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
-          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">Başlangıç değerleri varyantlara uygulanır.</TitleHint></h2>
+          <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">{manyVariants ? 'Buradaki liste ve satış fiyatı yalnız yeni eklenen varyantlara uygulanır. Hesapla ile Fiyatı Uygula ise bütün varyantların satış fiyatını değiştirir; liste fiyatı daha düşük olan varyantınki de bu fiyata yükselir.' : 'Başlangıç değerleri varyantlara uygulanır.'}</TitleHint></h2>
             {/* On the new and the edit page alike. A card with variants takes the suggested price on every variant row too
                 (each row's list price is raised to it only when lower); the cost comes from the card or its first costed row. */}
             <PriceSuggestionLink fields={
