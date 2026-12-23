@@ -379,8 +379,11 @@ _Son doğrulama: 9 Aralık 2026._
   uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`.
 - Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi
   olduğu belli olmayan sipariş (`INVOICE_MICRO_EXPORT_UNKNOWN`, gerekçesiyle), okunamayan ürün satırı
-  (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş ya da tamamen iptal edilmiş sipariş (yalnız sahibin "Bu Sipariş İçin Fatura Gerekmiyor"
-  uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
+  (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş sipariş ve ürünleri iptal görünürken paketi iptal olmayan sipariş (yalnız sahibin "Bu
+  Sipariş İçin Fatura Gerekmiyor" uyarısında **Yine de Kes** demesiyle kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
+- **Bütün paketleri iptal edilmiş siparişe hiç fatura kesilmez.** Uyarıda **Yine de Kes** yoktur, "İptal edilen siparişe fatura kesilmez"
+  yazar; sunucu da tek, toplu ve yeniden gönderimde reddeder. Bölünen paketin yenisi henüz okunmadıysa ya da pazaryeri paketi iptal
+  göstermiyorsa bu kural uygulanmaz, uyarı eskisi gibi sorar (`InvoiceNoInvoiceDueReader.cs` › `EveryPackageCancelledAsync`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
   teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
   numarası, vergi dairesi, adres, e-posta, telefon; faturaya yazılacak hâliyle) onaylanandan farklıysa kesim durur

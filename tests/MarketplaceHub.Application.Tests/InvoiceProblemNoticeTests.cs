@@ -158,7 +158,7 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNoticePolicy.Classify(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, 0, null, true));
         // Plain Turkish refusals, no identifier in them.
         Assert.DoesNotMatch(@"\b[A-Z]{2,}_[A-Z0-9_]{3,}\b", InvoiceIssuePolicy.OrderFullyCancelled.Message);
-        Assert.Equal(InvoiceIssuePolicy.OrderFullyCancelled.Message, InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
+        Assert.Equal("Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.", InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
     }
 
     // Owner, 1 Dec 2026 evening: İadeler is "an invoice and returns" (or the owner's hand move); a return without an invoice is

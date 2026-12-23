@@ -43,6 +43,8 @@ internal static class InvoicePreIssueCheck
             || orderLines.Count > 0 && orderLines.All(x => x.OrderedQuantity - x.CancelledQuantity <= 0);
         if (orderCancelled)
         {
+            // Every package cancelled (owner, 23 Dec 2026): no invoice, whatever was acknowledged before.
+            if (await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken)) return InvoiceIssuePolicy.OrderCancelledForGood;
             if (invoice.NoInvoiceDueAcknowledgedAt is null || invoice.PackageId is not null) return InvoiceIssuePolicy.OrderFullyCancelled;
             if (currentPackages.Any(x => x.UnreadableLineCount > 0)) return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
             return await CompareAsync(db, invoice, order, platformCode, InvoiceSaleReturns.WholeSaleLines(orderLines), new Dictionary<Guid, decimal>(),

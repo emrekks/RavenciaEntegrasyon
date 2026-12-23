@@ -122,6 +122,9 @@ public static class InvoiceIssuePolicy
     // Every line of the order was cancelled (InvoiceNoInvoiceDuePolicy, owner's rule of 1 Dec 2026): nothing is left to invoice.
     public static readonly InvoiceIssueRefusal OrderFullyCancelled = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledMessage);
 
+    // Every package was cancelled (owner's rule of 23 Dec 2026): never invoiced, the acknowledgement does not open it.
+    public static readonly InvoiceIssueRefusal OrderCancelledForGood = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage);
+
     /// <summary>
     /// The VAT rate an invoice line takes: the marketplace's own rate when it reported one, else the product card's
     /// (KDV Oranı on the line's product); null when neither is known, and the invoice is then stopped. Never 0 by default.
@@ -221,7 +224,7 @@ public static class InvoiceIssuePolicy
         LineVatRateUnknownCode => LineVatRateUnknown.Message,
         OrderLineUnreadableCode => OrderLineUnreadable.Message,
         InvoiceSaleReturnPolicy.FullyReturnedCode => OrderFullyReturned.Message,
-        InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,
+        InvoiceNoInvoiceDuePolicy.CancelledCode => InvoiceNoInvoiceDuePolicy.CancelledReason,
         InvoiceSaleReturnPolicy.DiscountNotAllocatableCode => DiscountNotAllocatable.Message,
         PreIssueChangedCode =>
             "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, tutar ya da alıcı bilgisi). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",

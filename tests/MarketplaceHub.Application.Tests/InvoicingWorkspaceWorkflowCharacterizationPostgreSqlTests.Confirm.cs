@@ -152,8 +152,6 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     {
         var world = NewWorld("wf-confirm-ack");
         world.Lines[0].CancelledQuantity = 1m;
-        world.Package.Status = ShipmentPackageStatus.Cancelled;
-        world.Package.RawStatus = "Cancelled";
         await WithWorldAsync(world, async () =>
         {
             var row = await RowAsync(world, acknowledge: true);

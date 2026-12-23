@@ -520,7 +520,9 @@ public sealed record InvoiceWorkspacePreviewItem(
     DateOnly? OrderDate = null,
     DateOnly? IssueDate = null,
     string? InvoiceTypeCode = null,
-    string? ProviderName = null);
+    string? ProviderName = null,
+    // Every package of the order was cancelled (owner, 23 Dec 2026): the warning offers no "Yine de Kes", no request opens it.
+    bool NoInvoiceDueForGood = false);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);

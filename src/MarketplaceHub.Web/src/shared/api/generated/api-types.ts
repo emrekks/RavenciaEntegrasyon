@@ -1747,6 +1747,7 @@ export type InvoiceWorkspacePreviewItem = {
   issueDate?: null | string
   invoiceTypeCode?: null | string
   providerName?: null | string
+  noInvoiceDueForGood: boolean
 }
 
 export type InvoiceWorkspacePreviewLine = {

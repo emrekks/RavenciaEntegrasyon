@@ -39,6 +39,7 @@ type PreviewItem = {
   noInvoiceDue?: string | null
   noInvoiceDueAcknowledged?: boolean | null
   noInvoiceDueMayBeTemporary?: boolean | null
+  noInvoiceDueForGood?: boolean | null
 }
 type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
 type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
@@ -241,7 +242,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const internetSalesInfoBlockedReason = previews.length > 0 && previews.every(item => item.internetSalesInfoBlockedReason) ? previews[0].internetSalesInfoBlockedReason ?? null : null
   if (pendingWarning.length > 0) return <Suspense fallback={null}><NoInvoiceDueWarningModal pending={pendingWarning} total={allPreviews.length} onCancel={onClose}
     onSkip={() => { setSkipped(pendingWarning.map(item => item.orderId)); setAnswered(true) }}
-    onInvoiceAnyway={ids => { setAcknowledged(ids); setAnswered(true) }} /></Suspense>
+    onInvoiceAnyway={ids => { setAcknowledged(ids); setSkipped(pendingWarning.map(item => item.orderId).filter(id => !ids.includes(id))); setAnswered(true) }} /></Suspense>
   return <div className="invoice-detail-backdrop invoice-workspace-preview-backdrop" role="presentation" onMouseDown={onClose}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
       <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda fatura hemen kesilir ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>

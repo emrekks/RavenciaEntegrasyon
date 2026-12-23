@@ -68,7 +68,7 @@ export function invoiceFailureReason(code: string | null) {
     INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Fatura alıcısının bilgileri onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor.',
     // InvoiceNoInvoiceDuePolicy (owner, 1 Dec 2026): every unit returned or cancelled before an invoice was issued.
     INVOICE_ORDER_FULLY_RETURNED: 'Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.',
-    INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi. Yine de fatura kesmek için uyarıyı onaylamanız gerekir.',
+    INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.',
     // InvoiceSaleReturnPolicy.IsAmbiguous (1 Dec 2026): removed units and an order discount no line explains.
     INVOICE_DISCOUNT_NOT_ALLOCATABLE: 'İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.',

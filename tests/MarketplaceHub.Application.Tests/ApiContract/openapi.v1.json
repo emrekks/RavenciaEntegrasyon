@@ -38014,7 +38014,8 @@
           "previewDigest",
           "includeInternetSalesInfo",
           "noInvoiceDueAcknowledged",
-          "noInvoiceDueMayBeTemporary"
+          "noInvoiceDueMayBeTemporary",
+          "noInvoiceDueForGood"
         ],
         "type": "object",
         "properties": {
@@ -38253,6 +38254,10 @@
               "null",
               "string"
             ]
+          },
+          "noInvoiceDueForGood": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

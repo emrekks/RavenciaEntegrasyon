@@ -30,13 +30,19 @@ public enum NoInvoiceDueKind
 ///
 /// Issuing a fully cancelled or fully returned order needs the owner's explicit acknowledgement on the request (the warning
 /// "Bu Sipariş İçin Fatura Gerekmiyor"): the invoice then covers the whole original sale (every line at its ordered quantity,
-/// the order's own totals). Nothing automatic ever issues these.
+/// the order's own totals). Nothing automatic ever issues these. Owner, 23 Dec 2026: an order whose every package was cancelled
+/// is never invoiced, acknowledged or not (InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync).
 /// </summary>
 public static class InvoiceNoInvoiceDuePolicy
 {
     public const string ReturnedCode = InvoiceSaleReturnPolicy.FullyReturnedCode;
     public const string CancelledCode = "INVOICE_ORDER_FULLY_CANCELLED";
     public const string CancelledMessage = "Siparişin bütün ürünleri iptal edildi; yine de fatura kesmek için uyarıyı onaylamanız gerekir.";
+
+    // The same code when every package was cancelled (InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync): no way on is offered.
+    public const string CancelledForGoodMessage = "Sipariş iptal edildi; iptal edilen siparişe fatura kesilmez.";
+    // What the stored code says for either kind.
+    public const string CancelledReason = "Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.";
 
     // The row label of a fully cancelled order with nothing issued (status-labels.ts reads the same value). A returned order
     // keeps its own label in Fatura Bekliyor and says what happened in its chip (ReturnChip).

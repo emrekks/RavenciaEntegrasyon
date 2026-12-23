@@ -49,6 +49,65 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // Owner, 23 Dec 2026 ("Hiç Fatura Olmasın"): approved, then every package is cancelled. No path issues it any more, with the
+    // acknowledgement or without: the queued job, a new approval from the panel, and the submission asked by hand.
+    [PostgreSqlFact]
+    public async Task Submit_OfAnOrderWhoseEveryPackageIsCancelled_IsRefusedOnEveryPath()
+    {
+        var world = NewWorld("sub-all-gone");
+        await WithWorldAsync(world, async () =>
+        {
+            var row = await RowAsync(world);
+            var invoiceId = (await ConfirmOneAsync(world, row, "all-gone")).InvoiceId!.Value;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.ShipmentPackages.Where(x => x.Id == world.Package.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Status, ShipmentPackageStatus.Cancelled).SetProperty(p => p.RawStatus, "Cancelled"));
+                await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(x => x.SetProperty(invoice => invoice.NoInvoiceDueAcknowledgedAt, fixture.Now));
+            }
+
+            var ports = new SubmissionPorts();
+            var stopped = await SubmitQueuedAsync(world, invoiceId, ports);
+            Assert.Equal((false, InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (stopped.Succeeded, stopped.ErrorCode, stopped.ErrorSummary));
+            var stored = await StoredInvoiceAsync(invoiceId);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceNoInvoiceDuePolicy.CancelledCode), (stored.Status, stored.LastErrorCode));
+
+            var shown = await RowAsync(world, acknowledge: true);
+            Assert.Equal((false, "CANCELLED", true, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (shown.CanConfirm, shown.NoInvoiceDue, shown.NoInvoiceDueForGood, shown.BlockedReason));
+            var again = await ConfirmOneAsync(world, row, "all-gone-again", acknowledge: true);
+            Assert.Equal(("BLOCKED", InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (again.Status, again.Message));
+
+            await using (var db = fixture.CreateContext())
+            {
+                var byHand = await Service(db, world).EnqueueSubmitAsync(world.Tenant.Id, invoiceId, stored.Version, "all-gone-by-hand", "gone", CancellationToken.None);
+                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage, byHand.Error?.Message);
+            }
+            // The last check itself, for a store that is not read before the request.
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(InvoiceIssuePolicy.OrderCancelledForGood, await InvoicePreIssueCheck.CheckAsync(db, await db.Invoices.SingleAsync(x => x.Id == invoiceId), CancellationToken.None));
+            Assert.Empty(ports.Sent);
+        });
+    }
+
+    // One package cancelled, the other not: the rule for a fully cancelled order never applies.
+    [PostgreSqlFact]
+    public async Task Preview_OfAnOrderWithOnlyOneOfItsPackagesCancelled_IsNotCancelledForGood()
+    {
+        var world = NewWorld("sub-half-gone");
+        world.Lines[0].CancelledQuantity = 1m;
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var other = GoldenPackage(world, 977, 50, 0m, ShipmentPackageStatus.Cancelled);
+                other.Id = Guid.CreateVersion7();
+                db.ShipmentPackages.Add(other);
+                await db.SaveChangesAsync();
+            }
+            Assert.False((await RowAsync(world)).NoInvoiceDueForGood);
+            Assert.True((await RowAsync(world, acknowledge: true)).CanConfirm);
+        });
+    }
+
     // Owner, 23 Dec 2026: a 0 TL gift of the order is a line of the invoice, with its name and 0 TL, and the invoice can be issued.
     [PostgreSqlFact]
     public async Task Submit_OfAnOrderWithAZeroPriceGift_SendsTheGiftAsItsOwnLine()

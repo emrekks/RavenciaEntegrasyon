@@ -198,6 +198,10 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             var packages = await MarketplaceSalesService.CurrentShipmentPackages(db, db.ShipmentPackages).Where(item => item.TenantId == tenantId
                 && item.OrderId == order.Id && item.Status != ShipmentPackageStatus.Cancelled)
                 .OrderBy(item => item.Id).ToListAsync(cancellationToken);
+            // Every package cancelled since the approval (owner, 23 Dec 2026): that is the reason, and the invoice is never sent.
+            if (packages.Count == 0 && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null
+                && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken))
+                await BlockFiscalSubmission(invoice, InvoiceIssuePolicy.OrderCancelledForGood.Code, InvoiceIssuePolicy.OrderCancelledForGood.Message, cancellationToken);
             if (packages.Count == 0)
                 await BlockFiscalSubmission(invoice, "MARKETPLACE_INVOICE_PRECHECK_FAILED", "Sipariş için kontrol edilebilir etkin paket bulunamadı; mali kesim başlatılmadı.", cancellationToken);
             // The seller marked the invoice as uploaded in the marketplace's own panel: whatever the marketplace read

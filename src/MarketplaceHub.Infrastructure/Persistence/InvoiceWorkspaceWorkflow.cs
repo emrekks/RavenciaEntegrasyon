@@ -93,18 +93,8 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         return new InvoiceWorkspacePreviewItem(target.OrderId, target.PackageId, target.ProviderConnectionId, order?.OrderNumber ?? "—",
             order?.Platform?.PlatformCode ?? "", order?.Platform?.DisplayName ?? "", "", "", "", "", "{}", "", string.IsNullOrWhiteSpace(order?.Currency) ? "TRY" : order.Currency,
             0m, 0m, 0m, 0m, [], false, error.Message, "", null, null, null, NoInvoiceDue: NoInvoiceDueOf(error.Code),
-            NoInvoiceDueMayBeTemporary: error.Code == InvoiceNoInvoiceDuePolicy.CancelledCode && await SplitChildPendingAsync(tenantId, target.OrderId, cancellationToken));
-    }
-
-    // The order holds a package the marketplace reports as a split parent (ShipmentPackageSupersession: Trendyol / n11
-    // "UnPacked", stored as Cancelled) that no read package names as its origin yet: the new package of the split is not
-    // synced, so "every line cancelled" may only be temporary. Read from the stored statuses only, never inferred.
-    private async Task<bool> SplitChildPendingAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken)
-    {
-        var packages = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId)
-            .Select(x => new { x.ExternalPackageId, x.RawStatus, x.OriginExternalPackageId }).ToListAsync(cancellationToken);
-        return packages.Any(parent => ShipmentPackageSupersession.IsSplitParentRawStatus(parent.RawStatus)
-            && !packages.Any(child => child.OriginExternalPackageId == parent.ExternalPackageId && child.ExternalPackageId != parent.ExternalPackageId));
+            NoInvoiceDueMayBeTemporary: error.Code == InvoiceNoInvoiceDuePolicy.CancelledCode && await InvoiceNoInvoiceDueReader.SplitChildPendingAsync(db, tenantId, target.OrderId, cancellationToken),
+            NoInvoiceDueForGood: error.Code == InvoiceNoInvoiceDuePolicy.CancelledCode && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, target.OrderId, cancellationToken));
     }
 
     public async Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(
@@ -258,7 +248,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             InvoiceLineArrangement.Returned(plan.ReturnedLines, sourceLines).Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
             noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
             noInvoiceDueAcknowledged,
-            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
+            wholeSale && await InvoiceNoInvoiceDueReader.SplitChildPendingAsync(db, tenantId, order.Id, cancellationToken),
             deliverySentAtNote,
             issued ? null : InvoiceRecipientSummaries.Build(order.BuyerType, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, marketplace.PlatformCode, recipient),
             totals,
@@ -310,6 +300,9 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // Owner, 1 Dec 2026 evening: an order whose every line was cancelled can be invoiced after the warning; without the
         // acknowledgement on the request it is refused. With it the invoice is the whole original sale (WholeSaleLines).
         var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
+        // Owner, 23 Dec 2026: with every package cancelled there is no invoice at all, acknowledged or not.
+        if (orderCancelled && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken))
+            return InvoicingResults.Refuse<PreviewSubject>(InvoiceIssuePolicy.OrderCancelledForGood);
         if (orderCancelled && !target.AcknowledgeNoInvoiceDue)
             return InvoicingResults.Refuse<PreviewSubject>(InvoiceIssuePolicy.OrderFullyCancelled);
         var wholeSale = orderCancelled;
