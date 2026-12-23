@@ -12,6 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { IntegrationFeedbackToast } from './IntegrationFeedbackToast'
 import { notPersonalField } from '../../../shared/not-personal-field'
+import type { ClosedPriceStockFlow } from './integration-helpers'
 
 export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectionActive }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean }) {
   const [barcodes, setBarcodes] = useState('')
@@ -48,7 +49,9 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </section>
 }
-export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string }) {
+// closedFlow: the connection's price or stock flow is off and the server refuses this send for it
+// (InventoryService.EnqueuePriceInventorySyncAsync: N11; the Pazarama and PttAVM sends do not read the two flows).
+export function PriceStockSendPanel({ connectionId, writesEnabled, connectionActive, platformName, closedFlow = null }: { connectionId: string; writesEnabled: boolean; connectionActive: boolean; platformName: string; closedFlow?: ClosedPriceStockFlow | null }) {
   const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
   const followJobs = useJobOutcomeNotice()
   const send = useMutation({
@@ -59,26 +62,21 @@ export function PriceStockSendPanel({ connectionId, writesEnabled, connectionAct
     },
     onError: reason => setFeedback(failureNotice(reason, 'Fiyat-stok gönderimi başlatılamadı.'))
   })
-  const blocked = !writesEnabled || !connectionActive
+  const closedReason = !connectionActive
+    ? 'Gönderim için bağlantı aktif veya doğrulanmış olmalı.'
+    : !writesEnabled
+      ? platformName === 'Pazarama' || platformName === 'PttAVM'
+        ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.'
+        : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'
+      : closedFlow
+        ? `${closedFlow} gönderimi kapalı. Pazaryerine Yazma bölümünde Otomatik Dış Yazmalar’ı açın.`
+        : null
   const suffix = platformName === 'Pazarama' ? 'ya' : platformName === 'PttAVM' ? 'ye' : 'e'
   return <section className="panel n11-price-stock-send">
     <h2>{platformName}’{suffix} Fiyat ve Stok Gönder<TitleHint label={`${platformName}’${suffix} Fiyat ve Stok Gönder`}>Fiyatı veya stoğu değişen ürünler {platformName}’{suffix} gönderilir.</TitleHint></h2>
-    {
-      (
-        !connectionActive || !writesEnabled
-      ) && <p>
-        {
-          !connectionActive
-            ? 'Gönderim için bağlantı aktif veya doğrulanmış olmalı.'
-            : platformName === 'Pazarama'
-            || platformName === 'PttAVM'
-            ? 'Gönderim için yukarıdaki dış yazma anahtarını açın.'
-            : 'Gönderim için yukarıdaki dış yazma anahtarını ve fiyat-stok akışını açın.'
-        }
-      </p>
-    }
+    {closedReason && <p>{closedReason}</p>}
     <div className="n11-price-stock-send-actions">
-      <button type="button" disabled={blocked || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
+      <button type="button" disabled={closedReason !== null || send.isPending} title={closedReason ?? undefined} onClick={() => send.mutate()}>{send.isPending ? 'Kuyruğa Alınıyor…' : 'Değişen Tüm Ürünleri Gönder'}</button>
     </div>
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </section>

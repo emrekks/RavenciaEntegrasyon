@@ -225,7 +225,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
-  N11/Pazarama/PttAVM fiyat-stok gönderim paneli, Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
+  N11/Pazarama/PttAVM fiyat-stok gönderim paneli (**Değişen Tüm Ürünleri Gönder**; bağlantı etkin ve dış yazma ana anahtarı açık değilken,
+  N11'de ayrıca fiyat ya da stok gönderimi kapalıyken düğme kapalıdır ve nedenini yazar), Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
   Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı; Hepsiburada'da ikisi de yalnız yazma anahtarları açıkken gider) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 
 **Akış grupları** (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`):
