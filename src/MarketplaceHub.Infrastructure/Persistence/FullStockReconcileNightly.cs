@@ -108,7 +108,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await FallBackAsync(db, configuration, run, connection, $"Okuma {readDeadline.TotalMinutes:0} dakikada bitmedi.", now, cancellationToken, HourlyBreakers.ReadDeadline);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa).", cancellationToken);
         }
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Error is null)
             return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, cancellationToken);
@@ -480,7 +480,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gecelik kontrol: kanıt okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gecelik kontrol: kanıt okunuyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa).", cancellationToken);
         }
         if (comparison.Status != MarketplaceComparisonStatuses.Completed || comparison.Error is not null)
             return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);

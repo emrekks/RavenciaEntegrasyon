@@ -229,7 +229,7 @@ public static class PttAvmProductUpdateRules
             // Owner decision of 18 Nov 2026: a price difference is carried as PTT AVM holds it (VariantV3.Price); only a
             // variant PTT AVM prices on its own (not a difference) would be lost.
             if (variant.Price is { } price && price != 0 && variant.PriceIsDifference == false)
-                reasons.Add($"kendi fiyatı {price.ToString("0.##", CultureInfo.InvariantCulture)} TL");
+                reasons.Add($"kendi fiyatı {price.ToString("N2", CultureInfo.GetCultureInfo("tr-TR"))} TL");
             if (variant.Active == false) reasons.Add("pasif");
             if (reasons.Count > 0) notCarriable.Add(new(variant, string.Join(", ", reasons)));
         }

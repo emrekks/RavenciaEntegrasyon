@@ -7,6 +7,7 @@ import { RrImagePreview } from '../../shared/ui/rr-components'
 import { InvoiceGlyph, badgeGlyphKind } from '../../shared/ui/invoice-state-glyph'
 import { formatMoney } from '../../shared/format-money'
 import { returnedLineText, saleReturnTitle, type SaleReturnScope } from './invoice-copy'
+import { adjustmentRequiredText } from './invoice-failure-reasons'
 import { cancelledLineText } from './invoice-review-copy'
 import { useDismissable } from '../../shared/hooks/useDismissable'
 import { viewportBottomEdge } from '../../shared/viewport-clamp'
@@ -90,6 +91,12 @@ export function InvoiceDetailLineImage({ url, title }: { url: string; title: str
     </button>
     {previewOpen && <RrImagePreview title={title} sources={[url]} onClose={() => setPreviewOpen(false)} />}
   </>
+}
+
+// The whole sale of an issued invoice was cancelled or returned; what to do depends on the document (InvoiceAdjustmentTracking).
+export function AdjustmentRequiredCallout({ invoiceType }: { invoiceType: string | null | undefined }) {
+  const { reason, guidance } = adjustmentRequiredText(invoiceType)
+  return <div className="invoice-detail-callout is-danger" role="alert"><UiIcon name="alert" /><span><strong>{reason}</strong> {guidance}</span></div>
 }
 
 // "İade Belgesi Gerekli": some invoiced lines were returned; the invoice stays and is still delivered (InvoiceAdjustmentTracking).
