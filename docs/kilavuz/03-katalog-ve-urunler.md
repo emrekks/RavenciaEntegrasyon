@@ -223,6 +223,8 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   **Pazaryeri** (Yayınla, Ürün Bilgilerini Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
   Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
+- **Seçim listeye aittir**: süzgeç, arama, sıralama ya da sayfa boyutu değişince seçim boşalır. Tümünü Seç okurken değişirse eski
+  listenin ürünleri seçilmez, bildirim "Ürünler Seçilmedi" der (`ProductsPage.tsx` › `ProductsPage`).
 - **Uç sınırları menüde** (19 Ara 2026; `bulk-actions.ts` › `bulkItemState`): sunucunun bir istekte aldığından fazlası seçiliyse
   işlem kapalı görünür ve sınırı söyler: Stok ve Fiyatı Gönder en çok 50 model ve 500 kayıt, Satış Durumunu Güncelle 250 model ve
   1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.

@@ -309,13 +309,12 @@ export function ProductsPage() {
   // Ürünler on purpose, its bulk actions work on every card picked).
   const productListKey = `${productFilterKey}|${pageSize}`
   const pager = useCursorPager({ resetKey: productListKey, initialPage: initialList.pageNumber, initialCursors: initialList.pageCursors })
-  const pageNumber = pager.page
-  const setPageNumber = pager.setPage
-  const pageCursor = pager.cursor
-  const { rememberCursor } = pager
+  // The list on screen now, for a read that began on the list before (Tümünü Seç, a jump to a page): it must not touch this one.
+  const listKeyNow = useRef(productListKey)
+  listKeyNow.current = productListKey
+  const { page: pageNumber, setPage: setPageNumber, cursor: pageCursor, rememberCursor } = pager
   const selection = useListSelection({ filterKey: productListKey, onReset: () => { setSelectedProductCache({}); setAllProductsSelected(false) } })
-  const selectedProductIds = selection.selectedIds
-  const setSelectedProductIds = selection.set
+  const { selectedIds: selectedProductIds, set: setSelectedProductIds } = selection
   const query = useQuery({
     queryKey: queryKeys.products(productFilters, pageSize, pageNumber, pageCursor),
     queryFn: ({ signal }) => fetchProductPage(pageSize, productFilters, pageCursor, signal),
@@ -544,7 +543,10 @@ export function ProductsPage() {
     if (selectingAllProducts || !hasMoreProductsToSelect) return
     setSelectingAllProducts(true)
     try {
+      const selectListKey = productListKey
       const all = readProductListPage(await loadAllPages<ProductListItem>(`/products?${productFilterParams(productFilters).toString()}`, 200))
+      // Another filter, sort or page size meanwhile cleared the selection; the list before must not come back into it.
+      if (listKeyNow.current !== selectListKey) { showProductToast('Ürünler Seçilmedi', 'Siz beklerken liste değişti. Yeni listeyi seçmek için Tümünü Seç’e yeniden basın.', 'info'); return }
       const ids = all.items.map(product => product.id)
       setSelectedProductIds(ids)
       setSelectedProductCache(Object.fromEntries(all.items.map(product => [product.id, product])))
