@@ -27,6 +27,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // An unknown rate is never turned into 0: with one in the table the way back stops and the owner's model rate comes first.
+            migrationBuilder.Sql("""
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM inventory.channel_offers WHERE "VatRate" IS NULL) THEN
+                        RAISE EXCEPTION 'inventory.channel_offers holds offers without a VAT rate (NULL); it cannot become NOT NULL without guessing one.';
+                    END IF;
+                END $$;
+                """);
             migrationBuilder.AlterColumn<decimal>(
                 name: "VatRate",
                 schema: "inventory",
@@ -35,7 +44,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 precision: 7,
                 scale: 4,
                 nullable: false,
-                defaultValue: 0m,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(7,4)",
                 oldPrecision: 7,
