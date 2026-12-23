@@ -93,19 +93,21 @@ panelden sınırlar içinde değiştirebilir.
   tabana döner (`QuestionCadencePolicy`).
 - **İadeler:** her pazaryerinde en sık 10 dk'da bir. Açık iade yokken bir gün yeni talep gelmezse 20 dk, bir hafta
   gelmezse 30 dk. Hepsiburada bildirimleri sağlıklıyken açık iade varsa 30 dk, yoksa 60 dk (`ReturnCadencePolicy`).
-- **Günlük işler:** İstanbul saatiyle 14:00–17:00 arasında başlar (`DailyScheduleWindowPolicy`).
+- **Günlük işler:** günlük sipariş ve iade kontrolleri İstanbul saatiyle 14:00–17:00 (`DailyScheduleWindowPolicy`), kategori ve
+  marka listeleri 06:00–10:00 (`ReferenceReadSchedulePolicy`), ilan bağlantısı doğrulaması 03:00–06:00
+  (`ListingVerificationPolicy`) arasında başlar.
 - **Test (stage) bağlantısı:** en sık 10 dk'da bir okunur.
-- **Finans** kayıtları 6 saatte, kategori ve marka listeleri günde bir okunur.
+- **Finans** kayıtları 6 saatte, kategori ağacı günde, marka listesi haftada bir okunur (`ReferenceReadSchedulePolicy`).
 
 ### 4.1 Trendyol
 | Veri türü | Aralık | Kapsam |
 |---|---|---|
 | Yeni/değişen sipariş (stream, son değişiklik) | 2 dk (bildirim sağlıklıyken 8 dk) | Son 10 dk örtüşme; TR ve son 24 saatte siparişi olan vitrinler her turda |
-| Diğer vitrinler | Turda en çok 1 | Son 90 günde siparişi olan sessiz vitrin 30 dk'da bir; siparişi olmayan listedeki vitrin 6 saatte, listede olmayan 24 saatte bir yoklanır; listede olmayan reddedilirse 30 gün atlanır (`TrendyolStorefrontPolicy`) |
+| Diğer vitrinler | Turda en çok 1 sessiz vitrin ve 1 yoklama | Son 90 günde siparişi olan sessiz vitrin 30 dk'da bir; siparişi olmayan listedeki vitrin 6 saatte, listede olmayan 24 saatte bir yoklanır; listede olmayan reddedilirse 30 gün atlanır (`TrendyolStorefrontPolicy`) |
 | Geçmiş kurtarma | 15 dk | İkinci artımlı okuma |
 | Açık paket durumu | 30 dk | Paketler 50'lik gruplarla |
 | Sipariş kontrolü kısa / günlük | 1 sa / 24 sa | Son 1 / 90 gün, 14 günlük stream pencereleriyle, aktif vitrinler |
-| Fatura uzlaştırma | 15 dk | Yerel faturası teyitsiz paketler her turda; son 90 günün kargoya hazır, kargoda veya teslim edilmiş faturasız paketleri 6 saatte bir (`TrendyolInvoiceReconciliationPolicy`) |
+| Fatura uzlaştırma | 15 dk | Yerel faturası teyitsiz paketler her turda; son 90 günün kargoya hazır, kargoda, teslim edilmiş, teslim edilememiş, iade ya da kısmi iptal durumundaki faturasız paketleri 6 saatte bir (`TrendyolInvoiceReconciliationPolicy`) |
 | Kargo bilgisi | 30 dk | Son 90 gün |
 | İadeler (getClaims, son değişiklik) | 10–30 dk | Son 15 dk örtüşme, sayfa 200 |
 | Açık iade durumu | 30 dk | Açık iadeler |
@@ -181,7 +183,7 @@ webhook yok; yoklama sürer.
 
 ### 5.1 Pencereler
 İlk aktarım her veri türünü platformun izin verdiği kadar, **en çok 3 ay** okur (`PlatformHistoryLimits`); Hepsiburada'da
-1 aydır.
+1 aydır, Shopify iadeleri 180 gün geriden okunur (`ShopifyReturnInitialLookbackDays`).
 
 | Platform | Sipariş | İade | Soru |
 |---|---|---|---|
