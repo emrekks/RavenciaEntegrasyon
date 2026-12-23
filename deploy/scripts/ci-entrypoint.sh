@@ -151,13 +151,27 @@ fi
 
 # The Actions log is public, the log file on this server is not: what PostgreSQL and Npgsql quote from a row (the migration
 # rehearsal restores live data; a failing row is named in DETAIL, CONTEXT, STATEMENT and in quotes after some errors) is
-# masked in the copy that is streamed. The full text stays in $log_file.
+# masked in the copy that is streamed. A quoted value can hold line breaks (an address, a statement), so after a masked value
+# every line is masked too until one starts like a log line known here (log_line): an unknown line is hidden, never shown.
+# The full text stays in $log_file.
 mask_row_data() {
+  local note='[masked; see the log file on the server]' log_line
+  # GitHub commands; pg_restore; PostgreSQL's message fields and its server log; .NET's log, stack trace and Npgsql's
+  # exception fields; the deploy scripts' own lines.
+  log_line='::(warning|error|notice|group|endgroup)|pg_restore: |(ERROR|FATAL|PANIC|WARNING|NOTICE|LOG|HINT|DETAIL|CONTEXT|STATEMENT|QUERY|LOCATION): '
+  log_line+='|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:.]{8,} [A-Z]+ \[[0-9]+\] |(trce|dbug|info|warn|fail|crit): [A-Za-z]|   at [A-Za-z_][^ ]*\(|   --- End of|Npgsql\.|System\.| ---> |  Exception data:'
+  log_line+='|    (Severity|InvariantSeverity|SqlState|MessageText|Detail|Hint|Position|InternalPosition|InternalQuery|Where|SchemaName|TableName|ColumnName|DataTypeName|ConstraintName|File|Line|Routine): '
+  log_line+='|Restore drill[: ]|Migration (rehearsal|container)|Migrations changed|Database migration|migrate state: |prova: |Release |Deploy |Automatic |Rolling back|Rollback |Fast deploy|Backup |See docs'
+  # The hold space is the state: "m" while the lines of a masked value go on.
   sed -u -E \
-    -e 's/(DETAIL|CONTEXT|STATEMENT|QUERY): .*/\1: [masked; see the log file on the server]/' \
-    -e 's/^([[:space:]]*(Detail|Where|InternalQuery|Internal Query)): .*/\1: [masked; see the log file on the server]/' \
-    -e 's/((ERROR|FATAL|[0-9A-Z]{5}): +[^"]*: )".*/\1"[masked]"/' \
-    -e 's/((ERROR|FATAL|[0-9A-Z]{5}): +value )"[^"]*"/\1"[masked]"/'
+    -e "/^($log_line)/{x;s/.*//;x;t known" -e '}' \
+    -e "x;/^m/{x;s/.*/$note/;b" -e '};x' \
+    -e ':known' \
+    -e "s/(DETAIL|CONTEXT|STATEMENT|QUERY):( .*)?\$/\\1: $note/;t mark" \
+    -e "s/^([[:space:]]*(Detail|Where|InternalQuery|Internal Query)):( .*)?\$/\\1: $note/;t mark" \
+    -e 's/((ERROR|FATAL|MessageText|[0-9A-Z]{5}): +[^"]*: )".*/\1"[masked]"/;t mark' \
+    -e 's/((ERROR|FATAL|MessageText|[0-9A-Z]{5}): +value )".*"/\1"[masked]"/;t mark' \
+    -e b -e ':mark' -e 'x;s/.*/m/;x'
 }
 
 log_file="$log_dir/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}.log"

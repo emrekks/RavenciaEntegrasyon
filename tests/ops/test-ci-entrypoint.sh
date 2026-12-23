@@ -123,6 +123,28 @@ assert_contains "$result" 'relation "catalog.missing" does not exist' "and objec
 assert_contains "$result" "::warning::Migration rehearsal: a warning line" "and warnings"
 assert_contains "$result" "Migration rehearsal failed against the restored copy" "up to the last line"
 assert_contains "$result" "exit=4" "with the deploy's exit code"
+# Values with line breaks: every line of them is masked, up to the next line that is a log line of its own.
+multiline_log="$work/multiline.log"
+{
+  printf '%s\n' 'ERROR:  new row violates check constraint "ck_total"' 'DETAIL:  Failing row contains (1, Secret-Street 5' \
+    'Secret-District' '' '  secret-city, 34000).' 'HINT:  a hint line'
+  printf '%s\n' '2026-12-23 10:00:00.123 UTC [77] STATEMENT:  UPDATE x' "$(printf '\tSET y = %ssecret-tab%s' "'" "'")" ' WHERE z = 1' \
+    '2026-12-23 10:00:01.456 UTC [77] LOG:  a server line'
+  printf '%s\n' 'pg_restore: error: COPY failed for table "notes": ERROR:  invalid input syntax for type json: "secret-a' 'secret-b"' \
+    'CONTEXT:  COPY notes, line 2, column Body: "secret-c' 'secret-d"' 'Restore drill: a script line'
+  printf '%s\n' 'Npgsql.PostgresException (0x80004005): 23514: a constraint' '  Exception data:' '    Severity: ERROR' \
+    '    MessageText: invalid input syntax for type uuid: "secret-e"' '    Detail: Failing row contains (secret-f' 'secret-g)' \
+    '    TableName: orders' '    Where: secret-h' '  secret-i' '   at Npgsql.Internal.Read(Int32 x)' 'Migration rehearsal failed: the last line'
+} > "$multiline_log"
+rev_f="$(commit f)"
+push
+result="$(STUB_EXIT=4 STUB_LOG="$multiline_log" deploy "$rev_f")"
+assert_not_contains "${result,,}" "secret-" "no line of a value with line breaks is shown"
+assert_not_contains "$result" "WHERE z = 1" "nor the rest of a statement"
+for line in 'violates check constraint "ck_total"' "HINT:  a hint line" "LOG:  a server line" "Restore drill: a script line" "TableName: orders" \
+  "at Npgsql.Internal.Read(Int32 x)" "Migration rehearsal failed: the last line"; do
+  assert_contains "$result" "$line" "the next log line is shown again: $line"
+done
 assert_eq "8" "$(cat "$state"/deploy-*"${rev_e:0:12}".log | grep -ci "secret-")" "the log file on the server keeps the full text"
 
 # Failure alerts (audit QA-003/OPS-008): "alert <kind> <sha> <run id>", sent through a stub of send-alert.sh.
