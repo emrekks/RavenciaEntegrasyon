@@ -136,8 +136,9 @@ internal static class TrendyolFinanceMapper
     }
 
     // A page without its content list is empty only when Trendyol itself counts none. One that counts records contradicts
-    // itself, and one that sends no count says nothing: neither is "no records", so the read fails and is tried again
-    // instead of the window being written as read.
+    // itself, and one that sends no count says nothing: neither is "no records", so the read fails and the next
+    // scheduled run asks again, instead of the window being written as read. A cargo invoice's own lines hold back only that
+    // invoice (TrendyolFinanceSyncJobHandler.OfTheCargoInvoice).
     private static void RequireEmpty(JsonElement root, string page)
     {
         var sent = root.TryGetProperty("content", out var content) && content.ValueKind != JsonValueKind.Null;

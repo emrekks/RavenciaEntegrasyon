@@ -349,6 +349,8 @@ Ortak kurallar:
 - Soru: varsayılan son 7 gün, istek ≤14 gün, sayfa ≤50.
 - Finans: `settlements`, `otherfinancials`, kargo faturası kalemleri; pencere ≤15 gün; ilk okuma 90 gün, 3 gün örtüşme
   (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging", "Job types"). Canlı aralık 6 saat.
+  Satırları okunamayan kargo faturası yalnız kendisi bekler: tek sorun kaydı açılır, öteki kayıtlar okunur, fatura günde bir
+  yeniden sorulur ve okununca kayıt kapanır (`TrendyolFinanceSyncJobHandler.cs` › `OfTheCargoInvoice`).
 - Ürün/referans: onaylı ve onaysız ürünler (v2), kategori/marka/özellik/değer listeleri. **Marka için pazaryerine ad
   sorgusu yapılmaz**: içe aktarmada ilanın `brand.id` değeri bağlantıdaki marka eşlemesinden bulunur; yoksa aynı katalog
   anahtarlı panel markası ya da yeni bir panel markası açılıp eşlenir (sahip, 12 Kas 2026;

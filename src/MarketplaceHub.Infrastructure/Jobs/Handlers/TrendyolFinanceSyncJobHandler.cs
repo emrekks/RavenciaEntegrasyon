@@ -337,7 +337,14 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
     {
         // The records the pages sent without an id, a main amount or a date: not stored, named in issues.
         public List<RemoteSkippedFinanceRecord> Skipped { get; init; } = [];
+        // The cargo invoices whose lines could not be read (each waits behind its own issue), and the ones that had waited and answered.
+        public Dictionary<string, AdapterError> HeldCargo { get; init; } = [];
+        public List<string> AnsweredCargo { get; init; } = [];
     }
+
+    // A failure of one cargo invoice's own lines: its answer breaks the contract (no list and no count) or never ends. It
+    // says nothing about the store's other records, so the window is still written and the invoice alone waits.
+    internal static bool OfTheCargoInvoice(AdapterError error) => error.Class is AdapterErrorClass.ContractViolation;
 
     private Task<bool> HasRecordsOfTypeAsync(JobRequest request, string type, CancellationToken cancellationToken) =>
         db.MarketplaceFinanceTransactions.AsNoTracking()
@@ -387,6 +394,14 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
         var serials = records
             .Where(x => TrendyolFinanceCategorizer.IsCargoInvoice(x.Source, x.RequestedType, TrendyolFinanceCategorizer.Categorize(x.Source, x.RequestedType, x.TransactionSubType, x.TransactionType, x.Description)))
             .Select(x => x.ExternalId).Distinct(StringComparer.Ordinal).ToList();
+        // An invoice held back before is asked again once PayoutRetryHours passed, also when its record has left the dates read.
+        var lineIssues = (await new IssueRecorder(db).ByPrefixAsync(request.TenantId, CargoLinesFailureCode, CargoLinesKeyPrefix(request.ConnectionId), cancellationToken))
+            .Values.Where(issue => issue.Status == IssueStatus.Open)
+            .ToDictionary(issue => issue.DedupeKey[CargoLinesKeyPrefix(request.ConnectionId).Length..], StringComparer.Ordinal);
+        var retryAfter = timeProvider.GetUtcNow().AddHours(-Setting("PayoutRetryHours", 24, 1, 168));
+        serials = serials.Union(lineIssues.Keys, StringComparer.Ordinal)
+            .Where(serial => !(lineIssues.TryGetValue(serial, out var issue) && issue.LastSeenAt > retryAfter)).ToList();
+        var held = new Dictionary<string, AdapterError>(StringComparer.Ordinal);
         if (serials.Count > 0)
         {
             var known = await db.MarketplaceCargoInvoiceItems.AsNoTracking()
@@ -396,6 +411,7 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
             {
                 var items = new List<RemoteCargoInvoiceItem>();
                 var pagesEnded = false;
+                AdapterError? failure = null;
                 for (var page = 0; page < MaximumPages; page++)
                 {
                     telemetry.Requests++;
@@ -404,16 +420,22 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
                     {
                         // No lines for this serial: the invoice stays a store-level cost by its date.
                         if (result.Error!.Class == AdapterErrorClass.NotFound) { pagesEnded = true; break; }
-                        return new(records, cargo, result.Error);
+                        if (!OfTheCargoInvoice(result.Error)) return new(records, cargo, result.Error);
+                        failure = result.Error;
+                        break;
                     }
                     items.AddRange(result.Value!.Items);
                     if (LastPage(page, result.Value.Items.Count, result.Value.TotalPages, TrendyolFinanceRequestContract.PageSize)) { pagesEnded = true; break; }
                 }
-                if (!pagesEnded) return new(records, cargo, PageCap("kargo faturası satırları"));
+                if (!pagesEnded)
+                {
+                    held[serial] = failure ?? PageCap("kargo faturası satırları");
+                    continue;
+                }
                 cargo[serial] = items;
             }
         }
-        return new(records, cargo, null) { Skipped = skipped };
+        return new(records, cargo, null) { Skipped = skipped, HeldCargo = held, AnsweredCargo = [.. cargo.Keys.Where(lineIssues.ContainsKey)] };
     }
 
     private async Task WriteWindowAsync(JobRequest request, MarketplaceFinanceSyncState state, (DateTimeOffset Start, DateTimeOffset End) window, WindowRead read,
@@ -431,6 +453,11 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
         db.MarketplaceFinanceTransactions.AddRange(added);
         await FinanceRecordIssues.RecordAsync(db, request.TenantId, request.ConnectionId, "Trendyol", read.Skipped, read.Records.Select(x => x.ExternalId), now, cancellationToken);
 
+        foreach (var (serial, error) in read.HeldCargo)
+            await UpsertIssueAsync(request.TenantId, CargoLinesKey(request.ConnectionId, serial), CargoLinesFailureCode,
+                $"Trendyol {serial} numaralı kargo faturasının satırları okunamadı ({error.Code}: {error.SafeMessage}); diğer finans kayıtları okunmaya devam ediyor, bu fatura bir gün sonra yeniden denenecek.", now, cancellationToken);
+        foreach (var serial in read.AnsweredCargo)
+            await ResolveIssueAsync(request.TenantId, CargoLinesKey(request.ConnectionId, serial), now, cancellationToken);
         if (read.CargoItems.Count > 0)
         {
             var serials = read.CargoItems.Keys.ToList();
@@ -496,6 +523,9 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
     internal const string PayoutLinesFailureCode = "TRENDYOL_PAYOUT_LINES_FAILED";
     internal static string PayoutLinesKeyPrefix(Guid connectionId) => $"trendyol-payout-lines:{connectionId:N}:";
     internal static string PayoutLinesKey(Guid connectionId, string payoutId) => PayoutLinesKeyPrefix(connectionId) + payoutId;
+    internal const string CargoLinesFailureCode = "TRENDYOL_CARGO_INVOICE_LINES_FAILED";
+    internal static string CargoLinesKeyPrefix(Guid connectionId) => $"trendyol-cargo-invoice-lines:{connectionId:N}:";
+    internal static string CargoLinesKey(Guid connectionId, string serial) => CargoLinesKeyPrefix(connectionId) + serial;
 
     // ISLEYICI-12 point 5: issues go through the shared IssueRecorder; this handler's summaries are cut to 1,000
     // characters and a resolve stamps ResolvedAt and LastSeenAt, as before.
