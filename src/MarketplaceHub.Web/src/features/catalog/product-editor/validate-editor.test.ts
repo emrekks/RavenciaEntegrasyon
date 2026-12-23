@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_EDITOR_FORM } from './editor-form'
 import { REQUIRED_EDITOR_FIELDS, requiredEditorFieldLabels } from './required-fields'
-import { emptyRequiredAttributesHint, requiredFieldsOutcome, validateEditor, type EditorSaveValidationInput } from './validate-editor'
+import { customChannelIssues, emptyRequiredAttributesHint, requiredFieldsOutcome, validateEditor, type EditorSaveValidationInput } from './validate-editor'
 import type { VariantDraft } from './editor-types'
 
 // node:fs without @types/node, the way dashboard-sade-css.test.ts reads files; the URL is built from a variable so the
@@ -110,7 +110,7 @@ describe('validateEditor', () => {
     const customChannels = [{ id: 'ty', name: 'Trendyol', draft: { listPrice: '1.25', salePrice: '' } }]
     const message = expect.stringContaining('Trendyol Özel Fiyat: Fiyat okunamadı')
     expect(validateEditor(saveInput({ form: { ...EMPTY_EDITOR_FORM, title: 'Taslak' }, customChannels }), { kind: 'draft' }).issues).toEqual([message])
-    expect(validateEditor(saveInput({ form: complete, customChannels }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues).toContainEqual(message)
+    expect(customChannelIssues(customChannels)).toEqual([message])
   })
 
   // ORTA-3 (review 23 Nov): an unreadable Desi Hesapla measure stops the save; a desi typed with a point says "virgül".
@@ -123,15 +123,15 @@ describe('validateEditor', () => {
     expect(validateEditor(saveInput({ form: { ...complete, desi: '0' } }), save).issues).toContain('Desi sıfırdan büyük olmalıdır.')
   })
 
-  // Owner, 23 Dec 2026: Özel Fiyat that is on needs its amount, on a draft and on every save; the price held before never stands for it.
-  it('stops a draft and a save on an Özel Fiyat without its amount: empty or 0, one side or both', () => {
+  // Owner, 23 Dec 2026: Özel Fiyat that is on needs its amount on every save; the price held before never stands for it. A draft
+  // keeps neither the switch nor the amount, so it does not wait.
+  it('stops a save, not a draft, on an Özel Fiyat without its amount: empty or 0, one side or both', () => {
     const missing = ["Trendyol Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın."]
     const issues = (listPrice: string, salePrice: string, variantsPriced = false) => {
       const customChannels = [{ id: 'ty', name: 'Trendyol', draft: { listPrice, salePrice }, variantsPriced }]
       const draft = validateEditor(saveInput({ form: { ...EMPTY_EDITOR_FORM, title: 'Taslak' }, customChannels }), { kind: 'draft' }).issues
-      const save = validateEditor(saveInput({ form: complete, customChannels }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues
-      expect(save.filter(issue => issue.includes('Özel Fiyat'))).toEqual(draft)
-      return draft
+      expect(draft).toEqual([])
+      return customChannelIssues(customChannels)
     }
     for (const [list, sale] of [['', ''], ['0', '0'], ['130', ''], ['130', '0'], ['', '120']]) expect(issues(list, sale)).toEqual(missing)
     expect(issues('130', '120')).toEqual([])

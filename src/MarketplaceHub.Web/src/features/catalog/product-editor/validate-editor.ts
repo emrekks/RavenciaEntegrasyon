@@ -112,12 +112,14 @@ const invalidMediaUrlIssue = (urls: string[]) => {
 }
 
 // An Özel Fiyat that is on needs its amount (owner, 23 Dec 2026): both prices above zero.
-// An empty or 0 box, or one the typed rule cannot read ("1.25"), stops every save, a draft too, before anything is written; the
-// price the marketplace held before never becomes its own unseen. An untouched loaded price is read as stored (seeded-fields.ts).
+// An empty or 0 box, or one the typed rule cannot read ("1.25"), stops every save before anything is written; the price the
+// marketplace held before never becomes its own unseen. A draft stores neither the switch nor the amount, so it waits for no
+// amount and says that they were not kept; only an unreadable one stops it. An untouched loaded price is read as stored (seeded-fields.ts).
+const unreadableChannelIssues = (channels: readonly CustomChannel[] | undefined) =>
+  customChannelIssues(channels?.filter(channel => Object.values(customChannelFieldIssues(channel)).includes('unreadable')))
 export type CustomChannelIssue = 'unreadable' | 'missing'
 export function customChannelFieldIssues(channel: Pick<CustomChannel, 'id' | 'draft' | 'variantsPriced'>): { listPrice: CustomChannelIssue | null; salePrice: CustomChannelIssue | null } {
   const read = (field: 'listPrice' | 'salePrice') => channel.draft[field].trim() === '' ? 0 : readMoneyField(channelFieldKey(channel.id, field), channel.draft[field])
-
   const issue = (value: number) => Number.isNaN(value) ? 'unreadable' as const : value > 0 || channel.variantsPriced ? null : 'missing' as const
   return { listPrice: issue(read('listPrice')), salePrice: issue(read('salePrice')) }
 }
@@ -126,6 +128,8 @@ export function customChannelIssue(channel: Pick<CustomChannel, 'id' | 'draft' |
   const found = [listPrice, salePrice]
   return found.includes('unreadable') ? trEntryHelp : found.includes('missing') ? ownPriceAmountMissing : undefined
 }
+// Asked before a save's other checks (blockedByOwnPriceAmount, use-editor-checks.ts), so a draft's list of what to complete before
+// going on sale does not name a switch the draft did not keep.
 export const customChannelIssues = (channels: readonly CustomChannel[] | undefined) =>
   (channels ?? []).flatMap(channel => { const issue = customChannelIssue(channel); return issue ? [`${channel.name} Özel Fiyat: ${issue}`] : [] })
 
@@ -138,7 +142,7 @@ export function desiIssueText(desi: string) {
 
 // A draft is stopped only by values the server refuses (clashing codes, malformed prices or image links).
 function draftIssues(input: EditorSaveValidationInput) {
-  const issues = [...draftBlockingIssues(input.rows, input.form), ...customChannelIssues(input.customChannels)]
+  const issues = [...draftBlockingIssues(input.rows, input.form), ...unreadableChannelIssues(input.customChannels)]
   if (input.calculateDesi && measureUnreadable(input.form)) issues.push(unreadableMeasureMessage)
   const media = invalidMediaUrlIssue(rowMediaUrls(input))
   if (media) issues.push(media)
@@ -149,7 +153,7 @@ function draftIssues(input: EditorSaveValidationInput) {
 
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
-  const issues: string[] = [...customChannelIssues(input.customChannels)]; const requirementList = input.requirements
+  const issues: string[] = []; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
   ) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')

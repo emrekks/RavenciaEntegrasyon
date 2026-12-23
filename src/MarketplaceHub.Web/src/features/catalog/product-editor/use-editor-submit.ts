@@ -100,8 +100,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const requireAttributes = requireCompleteCatalog && (!platformUpdate || !editProductId || editingDraft)
     // A draft may keep red codes; every other save waits until they are fixed.
     if ((variantCodeRulesStopSave(saveDraft, codeRuleSaveBlock) || draftCodeSaveBlock) && blockedByVariantCodeRules()) return
-    // Özel Fiyat on without its amount is a half-made choice: every save waits for it, a draft too (owner, 23 Dec 2026).
-    if (c.blockedByOwnPriceAmount()) return
+    // Özel Fiyat on without its amount is a half-made choice: a save waits for it (owner, 23 Dec 2026). A draft keeps neither.
+    if (!saveDraft && c.blockedByOwnPriceAmount()) return
     // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds.
     if (!editProductId && modelCodeHolder) {
       setFieldErrors(current => ({ ...current, modelCode: modelCodeHolder.message }))
@@ -262,7 +262,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const typedPriceIds = typedOwnPriceConnectionIds({ connections: connectionItems, channelPricing, variantChannelPricing, channelPriceEdited })
       const unsentTypedIds = saveDraft ? typedPriceIds : typedPriceIds.filter(id => !sentOfferIds.includes(id))
       const typedOnly = new Set(saveDraft || platformUpdate ? [] : unsentTypedIds)
-      if (unsentTypedIds.length && !typedOnly.size) hints.push(saveDraft ? DRAFT_KEEPS_NO_OWN_PRICE : updateKeepsOwnPriceText(unsentTypedIds.map(connectionPlatformName)))
+      if (saveDraft && (unsentTypedIds.length || Object.keys(channelPricing).some(id => !customBefore.has(id)))) hints.push(DRAFT_KEEPS_NO_OWN_PRICE)
+      else if (unsentTypedIds.length && !typedOnly.size) hints.push(updateKeepsOwnPriceText(unsentTypedIds.map(connectionPlatformName)))
       // The Özel Fiyat choice goes with its price: a save that writes no price to a marketplace does not switch it on there.
       const unwritten = new Set(saveDraft || platformUpdate ? connectionItems.map(item => item.id).filter(id => saveDraft || !sentOfferIds.includes(id)) : [])
       if (editProductId) {

@@ -717,7 +717,7 @@ describe('a marketplace price waiting for Kaydet', () => {
 const amountMissing = "Trendyol Mağaza Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın."
 
 // Owner, 23 Dec 2026 ("Tutar Zorunlu Olsun"): Özel Fiyat on without an amount is a half-made choice; the old price of the store
-// used to become its own price unseen. Every save waits for the amount, a draft too.
+// used to become its own price unseen. Every save waits for the amount; a draft keeps neither and says so.
 describe('Özel Fiyat switched on without its amount', () => {
   const card = 'fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"]'
   const toggle = 'input[aria-label="Trendyol Mağaza için özel fiyat"]'
@@ -733,9 +733,19 @@ describe('Özel Fiyat switched on without its amount', () => {
     fixture.state.log.length = 0
   }
 
+  it('Taslak Olarak Kaydet goes through, stores no choice and says the Özel Fiyat was not kept', async ({ expect }) => {
+    fixture.state.status = 'DRAFT'
+    await switchOnEmpty()
+    await submit('draft'); await settle()
+    expect(writes().length).toBeGreaterThan(0)
+    expect(JSON.stringify(writes())).not.toContain('channel-offers')
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi')
+    expect(JSON.stringify(fixture.state.toasts)).not.toContain(amountMissing)
+  })
+
   for (const [name, status, save] of [
     ['Kaydet', 'ACTIVE', () => submit('save')],
-    ['Taslak Olarak Kaydet', 'DRAFT', () => submit('draft')],
+    ['Kaydet on a draft going on sale', 'DRAFT', () => submit('save')],
     ['Hızlı Güncelle', 'ACTIVE', () => click(q('button[aria-label="Hızlı Güncelle"]'))]
   ] as const) it(`${name} sends nothing, opens the window on the marked boxes and says to type the amount`, async ({ expect }) => {
     fixture.state.status = status

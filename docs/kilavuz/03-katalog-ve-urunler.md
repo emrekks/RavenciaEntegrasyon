@@ -418,8 +418,10 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
   varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Anahtar kapatılırsa o mağaza için
   bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. **Tutar zorunludur**: Özel Fiyat açıkken Liste ya da Satış Fiyatı boş,
-  0 ya da okunamıyorsa hiçbir kayıt geçmez (Kaydet, taslak, Hızlı Güncelle, Yayınla): pencere açılır, kutular "Tutar yazın" diye
-  işaretlenir. Bütün varyantlara Toplu Düzenle'de o mağaza için tutar yazıldıysa kart tutarı istenmez. Kapatmak tutar istemez. Sunucu da
+  0 ya da okunamıyorsa kayıt geçmez (Kaydet, taslağı satışa açan Kaydet, Hızlı Güncelle, Yayınla): pencere açılır, kutular "Tutar
+  yazın" diye işaretlenir. Kayıtlı fiyatı 0 olan özel fiyat olduğu gibi görünür ve bir sonraki kayıtta tutar ister. Taslak kaydı tutar
+  beklemez (yalnız okunamayan tutar durdurur): ne anahtarı ne tutarı saklar, bunu söyler. Mağazada fiyat kaydı olan bütün varyantlara
+  Toplu Düzenle'de tutar yazıldıysa kart tutarı istenmez. Kapatmak tutar istemez. Sunucu da
   tutarsız açmayı reddeder (`validate-editor.ts` › `customChannelFieldIssues`; `InventoryService.cs` › `SetOfferPanelFollowAsync`).
   Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar
   kaydedilmemiş değişiklik olarak formda kalır. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
