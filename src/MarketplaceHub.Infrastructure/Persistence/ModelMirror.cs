@@ -343,7 +343,8 @@ public static class ModelMirror
         var at = now.ToUniversalTime();
         var code = string.IsNullOrWhiteSpace(model.ModelCode) ? $"\"{Clip(model.Title)}\"" : model.ModelCode;
         var summary = Summary($"{code} modelinin {(import ? "pazaryerinden gelen" : "aynı kayıtta değişen")} renk kartında modelinkinden farklı değer geldi: ", conflicts,
-            $". Modelin değeri korundu ve bütün renklerde aynı kaldı; fatura modelin KDV'siyle kesilir. {NextUpdateSentence} Doğru değer renkteki ise modeli düzenleme ekranında açıp o değeri girip kaydedin.");
+            $". Modelin değeri korundu ve bütün renklerde aynı kaldı; fatura modelin KDV'siyle kesilir. {NextUpdateSentence} Doğru değer renkteki ise modeli düzenleme ekranında açıp o değeri girip kaydedin."
+                + " Modelin KDV'si doğruysa Toplu Değer Ata › KDV Oranı'nda aynı oranı verin; uyarı kapanır.");
         var key = $"{DifferDedupePrefix}{model.Id:N}";
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.operational_issues AS i ("Id", "TenantId", "DedupeKey", "Code", "Summary", "Status", "FirstSeenAt", "LastSeenAt", "OccurrenceCount", "ResolvedAt")

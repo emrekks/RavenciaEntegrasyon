@@ -756,6 +756,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Contains("Mavi rengi: KDV %20 dahil (modelin: %10 dahil)", warning.Summary);
         Assert.Contains("fatura modelin KDV'siyle kesilir", warning.Summary);
         Assert.Contains(ModelMirror.NextUpdateSentence, warning.Summary);
+        Assert.EndsWith("Modelin KDV'si doğruysa Toplu Değer Ata › KDV Oranı'nda aynı oranı verin; uyarı kapanır.", warning.Summary);
 
         // Toplu Değer Ata writes the whole model (every colour of the selected card); its VAT resolves the warning.
         Assert.True((await Service(db).BulkSetFieldAsync(seed.Tenant.Id, new BulkProductFieldCommand([mavi.Id], BulkProductFields.Description, "Toplu açıklama", Overwrite: true), CancellationToken.None)).Succeeded);
