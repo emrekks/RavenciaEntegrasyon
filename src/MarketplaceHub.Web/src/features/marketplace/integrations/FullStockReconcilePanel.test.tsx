@@ -684,6 +684,12 @@ describe('full stock nightly way', () => {
   it('says in the hint what the hourly cycles do too, and the PttAVM price rule', () => {
     expect(fullStockHint('TRENDYOL', 'DIFF', 'SHADOW')).toContain('Saatlik tur pazaryerini okur, karşılaştırır ve ne göndereceğini kaydeder; hiçbir şey göndermez.')
     expect(fullStockHint('TRENDYOL', 'SHADOW')).not.toContain('Saatlik tur')
+    expect(fullStockHint('TRENDYOL', 'SHADOW')).not.toContain('Günlük tur')
+    // An hourly schedule: each sentence names its run, and a failed read is said for each (the daily one sends everything, the hourly one stops).
+    const hourly = fullStockHint('TRENDYOL', 'DIFF', 'DIFF')
+    expect(hourly.startsWith('Günlük tur önce bu mağazadaki bağlı teklifleri okur;')).toBe(true)
+    expect(hourly.endsWith('Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz. Okuma başarısız olursa hiçbir şey göndermeden durur.')).toBe(true)
+    expect(fullStockHint('TRENDYOL', 'SHADOW', 'SHADOW').startsWith('Günlük tur paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.')).toBe(true)
     expect(fullStockHint('PTTAVM', 'SHADOW')).toContain('PttAVM’ye fiyat stokla birlikte')
   })
 

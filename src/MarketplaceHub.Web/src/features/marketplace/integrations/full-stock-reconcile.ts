@@ -15,12 +15,17 @@ export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
 /** The flow's name carries no schedule (owner, 6 Dec 2026); the schedule is the row's sub-line (scheduleText). */
 export const fullStockTitleFor = (_frequency?: string | null) => fullStockRunTitle
 
-/** The window's info hint (the hint beside its title) for the chosen way; an hourly schedule adds what its cycles do. */
+/**
+ * The window's info hint (the hint beside its title) for the chosen way. An hourly schedule has two kinds of run, so the
+ * hint names each: what is said of the daily run is not true of an hourly cycle (a failed read makes the daily run send
+ * everything and the hourly cycle stop, FullStockReconcileNightly.FallBackAsync).
+ */
 export const fullStockHint =
   (platformCode: string, mode?: string | null, cycleMode?: string | null) =>
   `${mode === 'DIFF'
-    ? 'Önce bu mağazadaki bağlı teklifleri okur; paneldeki stoğu ve geçerli fiyatı yalnız farklı ya da okunamayan tekliflere yazar, sonra kanıt okumasıyla denetler. Okuma başarısız olursa bütün bağlı tekliflere yazar.'
-    : 'Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.'} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
+    ? `${cycleMode ? 'Günlük tur önce' : 'Önce'} bu mağazadaki bağlı teklifleri okur; paneldeki stoğu ve geçerli fiyatı yalnız farklı ya da okunamayan tekliflere yazar, ` +
+      'sonra kanıt okumasıyla denetler. Okuma başarısız olursa bütün bağlı tekliflere yazar.'
+    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
 export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -54,7 +59,7 @@ export const defaultCycleMode = 'SHADOW'
 
 /** What an hourly cycle does with its method, in one sentence. */
 export const cycleModeHint = (mode?: string | null) => mode === 'DIFF'
-  ? 'Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz.'
+  ? 'Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz. Okuma başarısız olursa hiçbir şey göndermeden durur.'
   : 'Saatlik tur pazaryerini okur, karşılaştırır ve ne göndereceğini kaydeder; hiçbir şey göndermez.'
 
 export const weekdayOptions: Array<{ value: number; label: string }> = [
