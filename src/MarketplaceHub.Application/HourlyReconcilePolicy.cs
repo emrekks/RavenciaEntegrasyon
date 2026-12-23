@@ -61,8 +61,8 @@ public static class HourlyBreakers
     public const string ReadDeadline = "READ_DEADLINE";
     public const string ListingsDrop = "LISTINGS_DROP";
     public const string LowMatch = "LOW_MATCH";
-    // Too many differences: the cycle ends without a send and nothing waits for an approval (there is none to give). The next
-    // cycle reads and measures again; the day's deep run and a run started by hand have no such cap.
+    // Too many differences: the cycle ends without a send (FullStockReconcileHourly) and nothing waits for an approval (there is
+    // none to give). Its read stays trusted, and the next cycle reads and measures again.
     public const string DiffCap = "DIFF_CAP";
 
     public static bool AwaitingApproval(string? code) => code == DiffCap;
