@@ -226,7 +226,8 @@ public static class InvoiceIssuePolicy
         PreIssueChangedCode =>
             "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, tutar ya da alıcı bilgisi). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         PreIssueReceiverUncertainCode =>
-            "Fatura alıcısının bilgileri onaydan sonra değişti. Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.",
+            "Fatura alıcısının bilgileri onaydan sonra değişti. Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. "
+            + "Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı ya da KDV'siz tutar ile KDV'nin toplamı faturanın ödenecek tutarını vermiyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",
