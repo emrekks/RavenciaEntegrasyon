@@ -13,9 +13,9 @@ namespace MarketplaceHub.Application.Tests;
 // ARC-012: for every row of the matrix, the REAL send path's decision equals WritePermission.Evaluate's. Each row seeds one
 // connection (its status, environment, switch, policies, capabilities, schedule, credential and the server's flags), runs the
 // path as the panel and the worker run it (the outbox, the scheduler, the full-reconcile sweep, the panel's services, the job
-// processor with a scripted marketplace) and asks the adapter's own write gate (ExternalWriteGate, IntegrationRuntimePolicy and
-// the evidence check each adapter makes, as each adapter calls them) with the context the job gave the marketplace call. The
-// row is "sent" when the request passed every gate; Evaluate must say Open or CheckedAtSend exactly then, Closed otherwise.
+// processor with a scripted marketplace) and gives the marketplace call the job made to the marketplace's REAL client
+// (WritePermissionPostgreSqlTests.Adapters.cs) with the operation and the body the job gave it. The row is "sent" when the
+// client made an HTTP request; Evaluate must say Open or CheckedAtSend exactly then, Closed otherwise.
 // Item conditions are kept satisfied (one active, linked offer with a valid price and stock) and the order read off, so the
 // row is about the connection's gates alone; OrderFreshness_HoldsTheDispatch_AndEvaluateSaysCheckedAtSend covers that gate.
 [Collection("postgres-integration")]
@@ -63,7 +63,9 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
         Guid productId = Guid.Empty, variantId = Guid.Empty, offerId = Guid.Empty;
         await run.SeedAsync(db =>
         {
-            run.Connection.ApiVersion = state.ApiVersion;
+            // The version Hepsiburada's client takes; its capability records carry the same one.
+            var apiVersion = state.Platform == "HEPSIBURADA" ? "V1.0" : state.ApiVersion;
+            run.Connection.ApiVersion = apiVersion;
             run.Connection.LastErrorCode = state.LastError;
             var product = new Product { Id = run.NewId(), TenantId = run.Tenant.Id, Title = "Yazma durumu ürünü", Description = "test", Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
             productId = product.Id;
@@ -97,11 +99,15 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             var externalId = state.Platform switch { "HEPSIBURADA" => "HBV00001WRITEPERM", "SHOPIFY" => "gid://shopify/ProductVariant/80077", _ => Barcode };
             db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, VariantId = variant.Id, ExternalId = externalId, ExternalBarcode = Barcode, ExternalSku = Sku, Version = 1 });
             db.ConnectionSyncPolicies.AddRange(state.Policies(run.Tenant.Id, run.Connection.Id));
-            db.PlatformCapabilities.AddRange(state.CapabilityRows(run.Tenant.Id, run.Connection.Id));
+            foreach (var capability in state.CapabilityRows(run.Tenant.Id, run.Connection.Id))
+            {
+                capability.ApiVersion = apiVersion;
+                db.PlatformCapabilities.Add(capability);
+            }
             if (state.ScheduleRow(run.Tenant.Id, run.Connection.Id, scheduleHour) is { } schedule) db.FullStockReconcileSchedules.Add(schedule);
             if (state.RunRow(run.Tenant.Id, run.Connection.Id, Start.AddMinutes(-30)) is { } openRun) db.FullStockReconcileRuns.Add(openRun);
             if (state.Credential)
-                db.PlatformCredentials.Add(new PlatformCredential { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, CredentialType = "API_KEY", ProtectedPayload = "write-permission-test", MaskedHint = "****", CreatedAt = Start });
+                db.PlatformCredentials.Add(new PlatformCredential { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, CredentialType = "API_KEY", ProtectedPayload = ProtectedCredential(state.Platform, run.Tenant.Id, run.Connection.Id), MaskedHint = "****", CreatedAt = Start });
         });
         return new(run, state, productId, variantId, offerId);
     }
@@ -150,54 +156,22 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
         return (result, calls);
     }
 
-    // SUBMIT of the queued PRICE_INVENTORY_SYNC through the job processor; when the marketplace call is made, the adapter's own
-    // price-and-stock gate with the operation the job gave it.
+    // SUBMIT of the queued PRICE_INVENTORY_SYNC through the job processor; when the marketplace call is made, the same body
+    // through the marketplace's own client with the operation the job gave it.
     private async Task<(bool Sent, string Trace)> SubmitAsync(Seed seed, IntegrationJob job)
     {
-        var (result, calls) = await RunJobAsync(seed, job, Marketplace());
+        var port = Marketplace();
+        var accepted = port.Answers["inventory.Push"];
+        string? body = null;
+        port.Answers["inventory.Push"] = args => { body = (string)args[0]!; return accepted(args); };
+        var (result, calls) = await RunJobAsync(seed, job, port);
         var push = calls.FirstOrDefault(call => call.StartsWith("inventory.Push", StringComparison.Ordinal));
         if (push is null) return (false, $"submit {result.Kind} {result.ErrorCode}");
-        var operation = push.Contains("op=Automatic", StringComparison.Ordinal) ? IntegrationOperation.Automatic : IntegrationOperation.Manual;
-        return await AdapterAsync(seed, operation, [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite], [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite]);
+        return await PushAsync(seed, OperationOf(push), body!);
     }
 
-    // The adapters' write gates as each adapter calls them, on the stored connection: a credential (every LoadAsync), Trendyol's
-    // settings reader and CanWrite, Hepsiburada's BASIC mode, AllowsRuntimeWrite and HasVerifiedWriteEvidenceAsync, Shopify's
-    // CanWriteAsync (both switches, AllowsExternalWrite, one verified record per scope), the others' WriteBlocked
-    // (AllowsProductionWrite). invoiceDeliveryWrites: the automatic invoice delivery's own adapter condition.
-    private async Task<(bool Sent, string Trace)> AdapterAsync(Seed seed, IntegrationOperation operation, string[] hepsiburadaEvidence, string[] shopifyScopes, bool automaticInvoice = false)
-    {
-        await using var db = fixture.CreateContext();
-        var connection = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seed.ConnectionId);
-        var credential = await db.PlatformCredentials.AsNoTracking().AnyAsync(x => x.ConnectionId == seed.ConnectionId && x.RevokedAt == null);
-        var capabilities = await db.PlatformCapabilities.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).ToListAsync();
-        var configuration = seed.Configuration;
-        var global = ExternalWriteGate.GlobalWritesEnabled(configuration);
-        var context = new AdapterContext(seed.TenantId, seed.ConnectionId, "wp", "wp", Start, Operation: operation, IsAutomaticInvoiceMarketplaceDelivery: automaticInvoice);
-        bool Verified(string code) => capabilities.Count(x => x.Code == code) == 1 && CapabilityEvidencePolicy.IsVerifiedWriteCapability(capabilities.Single(x => x.Code == code), connection, code);
-        var invoiceAllowed = !automaticInvoice || IntegrationRuntimePolicy.AllowsAutomaticInvoiceMarketplaceDelivery(connection, context, configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"));
-        if (!credential) return (false, "adapter: no credential");
-        var sent = connection.PlatformCode switch
-        {
-            "TRENDYOL" => TrendyolReader(connection) is { } trendyolSwitch && IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, global, trendyolSwitch) && invoiceAllowed,
-            "HEPSIBURADA" => string.Equals(configuration["Hepsiburada:AuthenticationMode"], "BASIC", StringComparison.OrdinalIgnoreCase)
-                && ExternalWriteGate.AllowsRuntimeWrite(connection, context, global) && hepsiburadaEvidence.All(Verified) && invoiceAllowed,
-            "SHOPIFY" => global && ExternalWriteGate.ConnectionWritesEnabled(connection.SettingsJson)
-                && IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, true, true) && shopifyScopes.All(Verified) && invoiceAllowed,
-            "N11" or "PAZARAMA" or "PTTAVM" => ExternalWriteGate.AllowsProductionWrite(connection, global),
-            _ => false
-        };
-        return (sent, $"adapter {operation}");
-    }
-
-    // TrendyolAuthenticationHandler.LoadAsync's settings: API V2, a User-Agent identity it accepts; the record's switch.
-    private static bool? TrendyolReader(PlatformConnection connection)
-    {
-        if (connection.ApiVersion != "V2") return null;
-        using var document = JsonDocument.Parse(connection.SettingsJson);
-        if (!document.RootElement.TryGetProperty("UserAgentIdentity", out var identity) || !Infrastructure.Adapters.Trendyol.TrendyolUserAgentPolicy.IsHeaderSafe(identity.GetString())) return null;
-        return document.RootElement.TryGetProperty("ExternalWritesEnabled", out var enabled) && enabled.ValueKind == JsonValueKind.True;
-    }
+    // The operation a recorded marketplace call was made with (GoldenMarketplace names every one but Manual).
+    private static IntegrationOperation OperationOf(string call) => call.Contains("op=Automatic", StringComparison.Ordinal) ? IntegrationOperation.Automatic : IntegrationOperation.Manual;
 
     private static void Agrees(Seed seed, WriteTrigger trigger, (bool Sent, string Trace) path, WritePermissionResult evaluated, List<string> rows)
     {
@@ -458,8 +432,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
                             && await switches.HasHepsiburadaPublicationEvidenceAsync(seed.TenantId, seed.ConnectionId, CancellationToken.None));
                 }
                 path = !submit ? (false, "submit refused")
-                    : await AdapterAsync(seed, IntegrationOperation.Manual, HepsiburadaStageCertificationPolicy.PublicationEvidenceCapabilities(seed.Run.Connection),
-                        [MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite]);
+                    : await CreateProductAsync(seed);
             }
             Agrees(seed, WriteTrigger.Publication, path, evaluated, rows);
             await RetireAsync(seed);
@@ -497,8 +470,8 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
                     job = state.Status is "ACTIVE" or "VERIFIED" && await new JobWriteSwitches(db, seed.Configuration).ExternalWriteAllowedAsync(seed.TenantId, seed.ConnectionId, policy, CancellationToken.None);
                 }
                 (bool, string) path = !service ? (false, "service refused") : !job ? (false, "job refused")
-                    : platform == "PTTAVM" ? (false, "PttAVM adapter: unsupported")
-                    : await AdapterAsync(seed, IntegrationOperation.Manual, shipment ? [MarketplaceCapabilities.ShipmentWrite] : [], [shipment ? MarketplaceCapabilities.ShipmentWrite : MarketplaceCapabilities.ReturnWrite]);
+                    : shipment ? await PackageActionAsync(seed, IntegrationOperation.Manual, PackageCommand(platform))
+                    : await ReturnDecisionAsync(seed, IntegrationOperation.Manual, ReturnCommand(platform));
                 Agrees(seed, WriteTrigger.OrderAction, path, evaluated, rows);
             }
             await RetireAsync(seed);
@@ -507,22 +480,18 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
     }
 
     // End to end: the panel's own services (MarketplaceSalesService: the shipment action queues its job, the return decision
-    // is sent at once), the job through the processor, a scripted marketplace, the adapter's gate with the context it got.
+    // is sent at once), the job through the processor, a scripted marketplace, then the command it got through
+    // the marketplace's own client.
     private static readonly string[] OrderActionGateCodes = ["ENVIRONMENT_INVALID", "EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CAPABILITY_EVIDENCE_REQUIRED"];
 
-    // Pazarama names an order item by a GUID, the others by a number.
     private static RemoteOrder ActionOrder(string platform)
     {
-        var lineId = platform == "PAZARAMA" ? "3f1c2a4e-1b2d-4c5e-8f90-a1b2c3d4e5f6" : "1";
+        var lineId = LineId(platform);
         return new("7001", "7001", Start.AddDays(-1), Start.AddHours(-3), "TRY", 100m, 0m, 100m,
             "{\"customerFirstName\":\"Yazma\"}", "{\"city\":\"İstanbul\"}", "{\"city\":\"İstanbul\"}",
             [new RemoteOrderLine(lineId, Sku, Barcode, "Ürün", 2m, 50m, 20m, "Created")],
-            [new RemotePackage("7001", null, "Created", Start.AddHours(-3), "ARAS", "TRK7", [new RemotePackageAllocation(lineId, 2m, 0, 0, 0, 0)], 100m, 0m, 100m)], "{}", StoreFrontCode: "TR");
+            [new RemotePackage(PackageId(platform), null, platform == "SHOPIFY" ? "Picking" : "Created", Start.AddHours(-3), "ARAS", "TRK7", [new RemotePackageAllocation(lineId, 2m, 0, 0, 0, 0)], 100m, 0m, 100m)], "{}", StoreFrontCode: "TR");
     }
-
-    // The action each marketplace takes from the panel for an open package (Hepsiburada: unpacking).
-    private static ShipmentActionCommand ShipmentCommand(string platform) =>
-        platform == "HEPSIBURADA" ? new("UNPACK", "{}") : new("PICKING", "{}");
 
     [PostgreSqlTheory]
     [MemberData(nameof(PlatformData))]
@@ -543,7 +512,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             {
                 var order = await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalOrderId == "7001");
                 var orderLine = await db.OrderLines.AsNoTracking().FirstAsync(x => x.TenantId == seed.TenantId && x.OrderId == order.Id);
-                var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, OrderId = order.Id, ExternalClaimId = "9001", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), UpdatedAt = Start.AddHours(-1), Version = 1 };
+                var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, OrderId = order.Id, ExternalClaimId = ClaimId(seed.State.Platform), Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), UpdatedAt = Start.AddHours(-1), Version = 1 };
                 db.ReturnClaims.Add(claim);
                 db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = claim.Id, OrderLineId = orderLine.Id, ExternalLineId = "9001", Quantity = 1m, RawStatus = "WaitingInAction" });
                 await db.SaveChangesAsync();
@@ -552,16 +521,18 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             {
                 var evaluated = await EvaluateAsync(seed, shipment ? WriteResource.Shipment : WriteResource.Return, WriteTrigger.OrderAction);
                 var port = new GoldenMarketplace();
-                port.Answers["orders.PackageAction"] = args => AdapterResult<PackageActionResult>.Success(new(((PackageActionCommand)args[0]!).ExternalPackageId, "ACCEPTED", "wp-op"));
+                PackageActionCommand? action = null;
+                ReturnActionCommand? decision = null;
+                port.Answers["orders.PackageAction"] = args => { action = (PackageActionCommand)args[0]!; return AdapterResult<PackageActionResult>.Success(new(action.ExternalPackageId, "ACCEPTED", "wp-op")); };
                 port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(ActionOrder(platform));
-                port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Success(new("claim", "ACCEPTED", "wp-return-op"));
+                port.Answers["returns.Execute"] = args => { decision = (ReturnActionCommand)args[0]!; return AdapterResult<ReturnActionResult>.Success(new("claim", "ACCEPTED", "wp-return-op")); };
                 (bool Sent, string Trace) path;
                 await using (var db = fixture.CreateContext(new FrozenClock(Start)))
                 {
                     var sales = new MarketplaceSalesService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), seed.Configuration, null!, port, port, null!, new FrozenClock(Start));
                     if (shipment)
                     {
-                        var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == "7001");
+                        var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == PackageId(seed.State.Platform));
                         var queued = await sales.EnqueueShipmentActionAsync(seed.TenantId, package.Id, package.Version, ShipmentCommand(platform), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
                         if (!queued.Succeeded)
                         {
@@ -572,7 +543,8 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
                         {
                             var job = (await JobsAsync(seed, MarketplaceJobTypes.ShipmentAction)).Single(x => x.Id == queued.Value);
                             var (result, calls) = await RunJobAsync(seed, job, port);
-                            path = await ActionAdapterAsync(seed, calls, "orders.PackageAction", $"job {result.Kind} {result.ErrorCode}", [MarketplaceCapabilities.ShipmentWrite], [MarketplaceCapabilities.ShipmentWrite]);
+                            var call = calls.FirstOrDefault(x => x.StartsWith("orders.PackageAction", StringComparison.Ordinal));
+                            path = call is null ? (false, $"job {result.Kind} {result.ErrorCode}: no marketplace call") : await PackageActionAsync(seed, OperationOf(call), action!);
                         }
                     }
                     else
@@ -586,7 +558,8 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
                             var calls = port.Calls.ToList();
                             if (!calls.Any(call => call.StartsWith("returns.Execute", StringComparison.Ordinal)) && (await JobsAsync(seed, MarketplaceJobTypes.ReturnAction)).FirstOrDefault() is { } job)
                                 calls = (await RunJobAsync(seed, job, port)).Calls;
-                            path = await ActionAdapterAsync(seed, calls, "returns.Execute", decided.Succeeded ? "decided" : $"service {decided.Error!.Code}", [], [MarketplaceCapabilities.ReturnWrite]);
+                            var call = calls.FirstOrDefault(x => x.StartsWith("returns.Execute", StringComparison.Ordinal));
+                            path = call is null ? (false, $"{(decided.Succeeded ? "decided" : $"service {decided.Error!.Code}")}: no marketplace call") : await ReturnDecisionAsync(seed, OperationOf(call), decision!);
                         }
                     }
                 }
@@ -612,7 +585,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
         {
             var order = await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalOrderId == "7001");
             var orderLine = await db.OrderLines.AsNoTracking().FirstAsync(x => x.TenantId == seed.TenantId && x.OrderId == order.Id);
-            var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, OrderId = order.Id, ExternalClaimId = "9001", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), UpdatedAt = Start.AddHours(-1), Version = 1 };
+            var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, OrderId = order.Id, ExternalClaimId = ClaimId(seed.State.Platform), Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), UpdatedAt = Start.AddHours(-1), Version = 1 };
             db.ReturnClaims.Add(claim);
             db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = claim.Id, OrderLineId = orderLine.Id, ExternalLineId = "9001", Quantity = 1m, RawStatus = "WaitingInAction" });
             await db.SaveChangesAsync();
@@ -632,7 +605,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
         await using var db = fixture.CreateContext(new FrozenClock(Start));
         var codec = new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System);
         var sales = new MarketplaceSalesService(db, codec, seed.Configuration, null!, port, port, null!, new FrozenClock(Start));
-        var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == "7001");
+        var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == PackageId(seed.State.Platform));
         answers.Add(Answer("shipment action", await sales.EnqueueShipmentActionAsync(seed.TenantId, package.Id, package.Version, ShipmentCommand(seed.State.Platform), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "queued"));
         var claim = await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId);
         answers.Add(Answer("return decision", await sales.ProcessReturnActionInstantAsync(seed.TenantId, Guid.CreateVersion7(), claim.Id, claim.Version, new ReturnDecisionCommand("APPROVE", null, null, null, FinalizedWith: seed.State.Platform == "HEPSIBURADA" ? "Refund" : null), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None), "sent"));
@@ -727,16 +700,6 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
             await using var cleanup = fixture.CreateContext();
             await cleanup.PlatformConnections.Where(x => x.Id == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "DELETED"));
         }
-    }
-
-    // The marketplace call the path made (PTT AVM's adapter refuses every shipment action and return decision), then the
-    // adapter's own gate with the operation it was given.
-    private async Task<(bool Sent, string Trace)> ActionAdapterAsync(Seed seed, List<string> calls, string method, string trace, string[] hepsiburadaEvidence, string[] shopifyScopes)
-    {
-        var call = calls.FirstOrDefault(x => x.StartsWith(method, StringComparison.Ordinal));
-        if (call is null) return (false, $"{trace}: no marketplace call");
-        if (seed.State.Platform == "PTTAVM") return (false, "PttAVM adapter: unsupported");
-        return await AdapterAsync(seed, call.Contains("op=Automatic", StringComparison.Ordinal) ? IntegrationOperation.Automatic : IntegrationOperation.Manual, hepsiburadaEvidence, shopifyScopes);
     }
 
     // --- An open full-check run ---------------------------------------------------------------------------------
