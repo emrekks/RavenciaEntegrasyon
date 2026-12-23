@@ -128,6 +128,78 @@ describe('ProductQuickEditModal Özel Fiyat turned on', () => {
     expect(toggle().checked).toBe(true)
   })
 
+  // Bej S was written with 480, Bej XL refused: the store is mixed on the server, so turning the switch off has to reach it.
+  it('after a partly refused Kaydet, turning the switch off is sent; Vazgeç shows the store as mixed', async () => {
+    await turnOn()
+    await type(cell('S'), '480')
+    await type(cell('XL'), '490')
+    const answer = vi.mocked(hubApi).getMockImplementation()!
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => path === bulkWritesPath
+      ? answerBulkWrites(init, async (single: string) => { if (single === '/channel-offers/o-v2') throw new Error('Reddedildi.'); return {} as never }) as never
+      : answer(path, init))
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    await render(saved('v1', 480))
+    await click(barButton('Vazgeç'))
+    expect(toggle().indeterminate).toBe(true)
+    expect(cell('S').value).toBe('480,00')
+    expect(cell('XL')).toBeNull()
+    await click(toggle())
+    await click(toggle())
+    expect(toggle().checked).toBe(false)
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(sent.map(call => [call.path, call.method, call.body])).toEqual([['/channel-offers/panel-price-follow', 'PUT', { connectionId: 'c1', variantIds: ['v1'], followsPanelPrice: true }]])
+  })
+
+  it('the switch turned off right after a partly refused Kaydet is a change to save', async () => {
+    await turnOn()
+    await type(cell('S'), '480')
+    await type(cell('XL'), '490')
+    vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === bulkWritesPath) return answerBulkWrites(init, async (single: string) => { if (single === '/channel-offers/o-v2') throw new Error('Reddedildi.'); return {} as never }) as never
+      sent.push({ path, method: init?.method, body: JSON.parse(String(init?.body)) }); return {} as never
+    })
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    await render(saved('v1', 480))
+    await click(toggle())
+    expect(bar()?.textContent).toContain('1 değişiklik kaydedilmedi')
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(sent.map(call => call.path)).toEqual(['/channel-offers/panel-price-follow'])
+  })
+
+  const unpriced = (isLinked: boolean): Product => ({ ...product, variants: product.variants.map(item => ({ ...item, platformStatuses: [testVariantPlatformStatus({ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'c1', isLinked, isMatched: isLinked })] })) })
+  it('asks for the amount of a variant linked to the store without a price record, and opens the record with it', async () => {
+    await render(unpriced(true))
+    await pickTrendyolSale()
+    await click(toggle())
+    expect(cell('S').getAttribute('aria-invalid')).toBe('true')
+    expect(barButton('Kaydet').disabled).toBe(true)
+    await type(cell('S'), '480')
+    await type(cell('XL'), '490')
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(sent.map(call => [call.path, call.method, call.body])).toMatchObject([
+      ['/channel-offers', 'POST', { variantId: 'v1', salePrice: 480, followsPanelPrice: false }],
+      ['/channel-offers', 'POST', { variantId: 'v2', salePrice: 490, followsPanelPrice: false }]
+    ])
+    expect(bar()?.textContent).toContain('1 kanalda Özel Fiyat seçimi kaydedildi')
+  })
+
+  it('on a store no variant is linked to, Kaydet stays off until an amount is typed', async () => {
+    await render(unpriced(false))
+    await pickTrendyolSale()
+    await click(toggle())
+    expect(cell('S').getAttribute('aria-invalid')).toBeNull()
+    expect(barButton('Kaydet').disabled).toBe(true)
+    expect(bar()?.textContent).toContain('Tutar yazın')
+    await type(cell('S'), '480')
+    expect(barButton('Kaydet').disabled).toBe(false)
+    expect(sent).toEqual([])
+  })
+
   it('turned off again asks for no amount and leaves nothing to save', async () => {
     await turnOn()
     await click(toggle())

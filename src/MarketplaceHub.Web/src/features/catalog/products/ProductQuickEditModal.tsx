@@ -14,7 +14,7 @@ import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANE
 import { onPhoneScreen } from '../../../shared/focus'
 import { formatMoney } from '../../../shared/format-money'
 import { useIsReadOnlyRole } from '../../elevated-role'
-import { emptyOwnPriceCell, offerPriceTexts, openedOwnPriceCell, ownPriceAmountMissing, ownPriceCellsDue, ownPriceDue, ownPriceSwitchesWritten } from '../own-price-amount'
+import { emptyOwnPriceCell, offerPriceTexts, openedOwnPriceCell, ownPriceAmountMissing, ownPriceAmountsDue, ownPriceDue, ownPriceSwitchResults } from '../own-price-amount'
 import { quickEditJumpLines } from './quick-edit-jumps'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
@@ -248,10 +248,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const showListPrice = priceConnectionId === PANEL_PRICE_CHOICE || channelTakesListPrice(connections.find(connection => connection.id === priceConnectionId)?.platformCode)
   // A first offer keeps its create key for this window's life, so a resend after a lost answer cannot make two.
   const offerCreateKeys = useRef(new Map<string, string>())
-  const offerCreateKey = (variantId: string) => {
-    const key = offerCreateKeys.current.get(variantId) ?? newIdempotencyKey('channel-offer-create')
-    offerCreateKeys.current.set(variantId, key); return key
-  }
+  const offerCreateKey = (variantId: string) => { const key = offerCreateKeys.current.get(variantId) ?? newIdempotencyKey('channel-offer-create'); offerCreateKeys.current.set(variantId, key); return key }
   // Nothing ticked means every variant (owner, 11 Nov 2026): Renk / Beden left empty narrow nothing, so the window's
   // action goes to all of its variants; ticking rows (by hand or with Renk / Beden) narrows it to them. A colour and a size
   // ticked together that no variant has leave no target at all, never every variant.
@@ -444,8 +441,11 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         cells.push({ key, sku: item.variant.sku, label: column.label, draft: { column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: costResult.versions.has(variantId) ? { ...item.variant, version: costResult.versions.get(variantId) ?? item.variant.version } : item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) } })
       }
       for (const { key, sku, label, result } of await savePriceCellsFor(cells)) if (result.ok) { const { draft: cell } = cells.find(item => item.key === key)!; done.push(key); priceSaved += 1; priceLog.push({ id: key.split('|')[0], label, before: { sale: cell.loaded?.sale ?? '', list: cell.loaded?.list ?? '' }, after: { sale: cell.sale, list: cell.list } }) } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku, message: `${label} fiyatı: ${result.message}` }) }
-      priceDrafts.remove(done); const switchedOn = ownPriceSwitchesWritten(switched, errors); followSaved += switchedOn.length; followDrafts.remove(switchedOn)
-      setCustomOverrides(current => ({ ...current, ...Object.fromEntries(switchedOn.map(id => [id, true])) }))
+      const { saved: on, partial } = ownPriceSwitchResults(switched, cells.map(cell => cell.key), errors, variants.map(item => item.variant)); const mixed = Object.keys(partial)
+      // A store written in part is a mixed one from now on: turning the switch off again reaches the server, Vazgeç shows it as mixed.
+      priceDrafts.remove(done); followSaved += on.length; followDrafts.remove([...on, ...mixed]); for (const id of mixed) followDrafts.set(id, true, 'mixed')
+      setDerivedMixedCounts(current => ({ ...current, ...partial })); setDerivedCustom(current => ({ ...current, ...Object.fromEntries(mixed.map(id => [id, true])) }))
+      setCustomOverrides(current => Object.fromEntries([...Object.entries(current).filter(([id]) => !mixed.includes(id)), ...on.map(id => [id, true] as const)]))
     } finally {
       await onChanged().catch(() => undefined)
       saveOnce.release(); setSaving(false)
@@ -464,7 +464,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const draftErrors: Record<string, string> = {}
   for (const [id, entry] of stockDrafts.entries) { const parsed = parseStockInput(entry.value); if (parsed.kind === 'empty') draftErrors[`s:${id}`] = 'Stok boş bırakılamaz.'; else if (parsed.kind === 'invalid') draftErrors[`s:${id}`] = 'Stok sıfır veya pozitif bir tam sayı olmalıdır.' }
   for (const [key, entry] of priceDrafts.entries) { const column = priceColumns.find(candidate => candidate.id === key.split('|')[1]); const live = livePriceDraft(key, entry); const checked = inlinePrices(column?.takesListPrice === false ? live.value.sale : live.value.list, live.value.sale, column?.takesListPrice === false ? { list: live.loaded.sale, sale: live.loaded.sale } : live.loaded); if (!checked.ok) draftErrors[`p:${key}`] = checked.message }
-  for (const key of ownPriceCellsDue(variants.map(item => item.variant), followDrafts.entries, key => priceDrafts.get(key)?.value.sale)) draftErrors[`p:${key}`] = ownPriceAmountMissing
+  for (const key of ownPriceAmountsDue(variants.map(item => item.variant), followDrafts.entries, key => priceDrafts.get(key)?.value.sale)) draftErrors[key] = ownPriceAmountMissing
   for (const [id, entry] of costDrafts.entries) { const read = readCost(entry.value); if (!read.ok) draftErrors[`c:${id}`] = read.message }
   const cellError = (key: string) => draftErrors[key] || rowErrors[key] || ''
   const firstDraftError = Object.values(draftErrors)[0] ?? ''
@@ -611,5 +611,5 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
 // turning it on asks for the amount of the variants that followed the panel, turning it on and off again lets all follow.
 function QuickEditCustomToggle({ column, custom, mixed = null, onChange, compact = false, className }: { column: QuickPriceColumn; custom: boolean; mixed?: { own: number; total: number } | null; onChange: (custom: boolean) => void; compact?: boolean; className?: string }) {
   const on = custom && !mixed
-  return <label className={`rr-qt-custom${on ? ' rr-on' : ''}${mixed ? ' rr-mixed' : ''}${className ? ` ${className}` : ''}`} title={mixed ? `${column.label}: ${mixed.own} varyantta Özel Fiyat açık, diğerleri panel fiyatıyla satılır. Açarsanız tüm varyantlar kendi fiyatıyla satılır.` : custom ? `${column.label}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${column.label}: ana fiyatla satılır; panel fiyatı kaydedilince bu pazaryerinin fiyatı da aynı değere güncellenir.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={on} ref={element => { if (element) element.indeterminate = Boolean(mixed) }} onChange={event => onChange(event.currentTarget.checked)} aria-label={`${column.label} özel fiyat`} />{!compact && <b>{column.label}</b>}<span>Özel Fiyat{mixed ? `, ${mixed.own}/${mixed.total} Varyant` : ''}</span></label>
+  return <label className={`rr-qt-custom${on ? ' rr-on' : ''}${mixed ? ' rr-mixed' : ''}${className ? ` ${className}` : ''}`} title={mixed ? `${column.label}: ${mixed.own} varyantta Özel Fiyat açık, diğerleri panel fiyatıyla satılır. Açarsanız panel fiyatıyla satılanlara da tutar yazmanız gerekir.` : custom ? `${column.label}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${column.label}: ana fiyatla satılır; panel fiyatı kaydedilince bu pazaryerinin fiyatı da aynı değere güncellenir.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={on} ref={element => { if (element) element.indeterminate = Boolean(mixed) }} onChange={event => onChange(event.currentTarget.checked)} aria-label={`${column.label} özel fiyat`} />{!compact && <b>{column.label}</b>}<span>Özel Fiyat{mixed ? `, ${mixed.own}/${mixed.total} Varyant` : ''}</span></label>
 }

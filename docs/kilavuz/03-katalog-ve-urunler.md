@@ -275,7 +275,10 @@ kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedi
 yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
 değerli taslak kalkar. Bir mağazanın **Özel Fiyat** anahtarı açılınca o güne kadar panel fiyatıyla satılan varyantların
 hücreleri boşalır ve "Tutar yazın" diye işaretlenir; hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
-kaydolur. Anahtarı kapatmak tutar istemez (`own-price-amount.ts` › `ownPriceCellsDue`).
+kaydolur. Mağazaya bağlı ama fiyat kaydı olmayan varyant da tutar ister, kaydı o tutar açar; hiçbir varyantın satılmadığı mağazada
+en az bir tutar yazılmalıdır. Tutarların bir kısmı reddedilirse mağaza karışık kalır: yazılanlar özel fiyatta, ötekiler taslaktadır.
+Ürün düzenlemedeki Toplu Düzenle'de de hücreler boş ve işaretli açılır, yalnız Liste Fiyatı yazmak yetmez. Anahtarı kapatmak
+tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):

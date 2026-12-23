@@ -5,12 +5,15 @@ import { channelOffer, offerFollowsPanel, priceFieldText } from './quick-price-e
 
 export const ownPriceAmountMissing = "Tutar yazın ya da Özel Fiyat'ı kapatın."
 
-type OfferedVariant = Parameters<typeof channelOffer>[0] & { id: string }
+type OfferedVariant = { id: string; platformStatuses?: ReadonlyArray<NonNullable<Parameters<typeof channelOffer>[0]['platformStatuses']>[number] & { isLinked?: boolean; isMatched?: boolean }> | null }
 
-/** Toplu Düzenleme: the variant's offer followed the panel until the switch was turned on in the window, so its amount is still to be typed. */
+/** Toplu Düzenleme: the variant sold at the panel price there until the switch was turned on in the window, so its amount is still to be
+ * typed. So does a variant linked to the store without a price record: nothing would hold the choice, the amount opens the record. */
 export function ownPriceDue(variant: OfferedVariant, connectionId: string, switched: boolean | 'mixed' | undefined): boolean {
-  const offer = switched === true ? channelOffer(variant, connectionId) : null
-  return Boolean(offer && offerFollowsPanel(offer))
+  if (switched !== true) return false
+  const offer = channelOffer(variant, connectionId)
+  if (offer) return offerFollowsPanel(offer)
+  return Boolean(variant.platformStatuses?.some(status => status.connectionId === connectionId && (status.isLinked || status.isMatched)))
 }
 
 /** A price cell's texts: empty while its amount is due, so the price held there so far is never taken for the own price. */
@@ -21,14 +24,25 @@ export const offerPriceTexts = (variant: OfferedVariant, connectionId: string, s
 export const emptyOwnPriceCell = { list: '', sale: '', follows: true, values: { list: null, sale: null } }
 export const openedOwnPriceCell = <Cell extends { follows?: boolean }>(stored: Cell | null, switchedOn: boolean) => stored?.follows === true && switchedOn ? emptyOwnPriceCell : stored
 
-/** The switches turned on whose cells were all written: each write carried the choice with its price. */
-export const ownPriceSwitchesWritten = (switched: Readonly<Record<string, boolean>>, errors: Readonly<Record<string, string>>) =>
-  Object.keys(switched).filter(id => switched[id] && !Object.keys(errors).some(key => key.startsWith('p:') && key.endsWith(`|${id}`)))
+/** What a Kaydet did to the switches turned on (cells: the price cells it sent). saved: every cell sent there was written, each with the
+ * choice. partial: some were refused; the number of variants that keep their own price there now, so the store is mixed until the rest go. */
+export function ownPriceSwitchResults(switched: Readonly<Record<string, boolean>>, cells: readonly string[], errors: Readonly<Record<string, string>>, variants: readonly OfferedVariant[]) {
+  const saved: string[] = []; const partial: Record<string, number> = {}
+  for (const id of Object.keys(switched).filter(key => switched[key])) {
+    const sent = cells.filter(key => key.endsWith(`|${id}`)); const written = sent.filter(key => !(`p:${key}` in errors))
+    if (sent.length && written.length === sent.length) { saved.push(id); continue }
+    const own = variants.filter(variant => { const offer = channelOffer(variant, id); return written.includes(`${variant.id}|${id}`) || (offer && !offerFollowsPanel(offer)) })
+    if (own.length) partial[id] = own.length
+  }
+  return { saved, partial }
+}
 
-/** The cells ("variant|marketplace") of the switches turned on in the window that still have no sale price typed. */
-export function ownPriceCellsDue(variants: readonly OfferedVariant[], switches: Iterable<[string, { value: boolean | 'mixed' }]>, typedSale: (key: string) => string | undefined): string[] {
-  return [...switches].flatMap(([connectionId, entry]) => variants
-    .filter(variant => ownPriceDue(variant, connectionId, entry.value))
-    .map(variant => `${variant.id}|${connectionId}`)
-    .filter(key => !typedSale(key)?.trim()))
+/** What still waits for an amount, as error keys: "p:variant|marketplace" for a cell of a switch turned on in the window without a sale
+ * price, "f:marketplace" for a switch turned on where no cell waits and none is typed (no variant is sold there): it would store nothing. */
+export function ownPriceAmountsDue(variants: readonly OfferedVariant[], switches: Iterable<[string, { value: boolean | 'mixed' }]>, typedSale: (key: string) => string | undefined): string[] {
+  const typed = (variant: OfferedVariant, id: string) => Boolean(typedSale(`${variant.id}|${id}`)?.trim())
+  return [...switches].filter(([, entry]) => entry.value === true).flatMap(([id]) => {
+    const due = variants.filter(variant => ownPriceDue(variant, id, true) && !typed(variant, id))
+    return due.length ? due.map(variant => `p:${variant.id}|${id}`) : variants.some(variant => typed(variant, id)) ? [] : [`f:${id}`]
+  })
 }
