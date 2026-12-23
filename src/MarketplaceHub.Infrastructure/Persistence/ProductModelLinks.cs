@@ -694,8 +694,8 @@ public static class ProductModelLinks
         return ruleIds.Except(linkedElsewhere).Union(linked).ToList();
     }
 
-    // Whether the cards are one model: one linked model, or one model-code key (KATALOG-14 phase D5b: the brand is a field
-    // of the model, not part of its key).
+    // Whether the cards are one model: one linked model, or one brand and one model-code key (a model is its brand and its
+    // code, owner 17 Nov 2026: the same code under another brand is another model).
     public static async Task<bool> OneModelAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken)
     {
         var ids = productIds.Distinct().ToArray();
@@ -703,6 +703,7 @@ public static class ProductModelLinks
         var cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.BrandId, x.FamilyId }).ToListAsync(cancellationToken);
         if (cards.Count != ids.Length) return false;
         if (cards.All(x => x.FamilyId is not null) && cards.Select(x => x.FamilyId).Distinct().Count() == 1) return true;
+        if (cards.Select(x => x.BrandId).Distinct().Count() > 1) return false;
         var codes = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId) && x.ModelCode != null)
             .Select(x => new CodeRow(x.ProductId, x.ModelCode, x.SortOrder, x.Id, null)).ToListAsync(cancellationToken);
         var keys = ids.Select(id => CardKey(codes.Where(x => x.ProductId == id))).ToList();

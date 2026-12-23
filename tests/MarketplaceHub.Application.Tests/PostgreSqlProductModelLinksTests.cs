@@ -564,8 +564,8 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
     }
 
     [PostgreSqlFact]
-    // KATALOG-14 phase D5b: a model is its code alone, so cards of one code are one model whatever their brands say.
-    public async Task OneModel_IsOneLinkedModelOrOneCode()
+    // A model is its brand and its code: cards of one code under two brands are two models.
+    public async Task OneModel_IsOneLinkedModelOrOneBrandAndCode()
     {
         var seed = NewSeed();
         await using var db = fixture.CreateContext();
@@ -579,7 +579,7 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         await SharedCodeFromBeforeAsync(db, seed, otherBrand, "MZ035YNC");
         Assert.True(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, mavi.Id], CancellationToken.None));
         Assert.False(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherCode.Id], CancellationToken.None));
-        Assert.True(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherBrand.Id], CancellationToken.None));
+        Assert.False(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherBrand.Id], CancellationToken.None));
         await transaction.RollbackAsync();
     }
 
