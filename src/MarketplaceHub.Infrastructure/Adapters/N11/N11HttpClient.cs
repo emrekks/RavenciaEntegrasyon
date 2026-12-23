@@ -9,10 +9,12 @@ using Microsoft.Extensions.Options;
 
 namespace MarketplaceHub.Infrastructure.Adapters.N11;
 
-// n11 REST adapter: connection test and read-only probe, references, product read,
-// order read, package actions (approve/split) and the price/stock task. Product writes,
-// returns, questions and invoice links follow the phases in
-// docs/N11-ENTEGRASYON-PLANI.md and stay unsupported until then.
+// n11 REST and SOAP adapter: connection test and read-only probe, references, product read,
+// create and update (sale open/close too), price/stock, order read, package actions, returns
+// (read, approve, reject), customer questions, invoice link delivery, cargo template names and
+// settlements. What n11 has no service for (labels, cargo change, package creation, invoice
+// read-back, single return read, question report) answers "not supported".
+// docs/N11-ENTEGRASYON-PLANI.md holds the phase plan.
 public sealed partial class N11HttpClient(
     IHttpClientFactory clients,
     N11AuthenticationHandler authentication,
