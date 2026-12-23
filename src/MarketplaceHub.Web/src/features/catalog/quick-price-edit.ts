@@ -255,7 +255,8 @@ type EditorOfferCommand = { listPrice: number; salePrice: number; currency: stri
 export function editorOfferUnchanged(offer: EditorOfferState, command: EditorOfferCommand, takesListPrice = true): boolean {
   const sameNumber = (stored: number | null | undefined, sent: number) => stored != null && samePrice(stored, sent)
   const sameText = (stored: string | null | undefined, sent: string) => (stored ?? '').trim().toUpperCase() === sent.trim().toUpperCase()
-  return (!takesListPrice || sameNumber(offer.listPrice, command.listPrice)) && sameNumber(offer.salePrice, command.salePrice) && (command.vatRate == null || sameNumber(offer.vatRate, command.vatRate)) && sameNumber(offer.safetyStock, command.safetyStock)
+  return (!takesListPrice || sameNumber(offer.listPrice, command.listPrice)) && sameNumber(offer.salePrice, command.salePrice)
+    && (command.vatRate == null || sameNumber(offer.vatRate, command.vatRate)) && sameNumber(offer.safetyStock, command.safetyStock)
     && sameText(offer.currency, command.currency) && sameText(offer.vatInclusion, command.vatInclusion) && sameText(offer.roundingMode, command.roundingMode)
     && (offer.offerStatus ?? '').trim() === command.status.trim() && offer.followsPanelPrice === command.followsPanelPrice
 }
