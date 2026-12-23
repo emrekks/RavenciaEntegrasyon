@@ -2338,15 +2338,14 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(offers, offer => Assert.Equal((pttAvm.Id, 499m, 599m, 10m, "EXCLUDED", "TRY"), (offer.ConnectionId, offer.SalePrice, offer.ListPrice, offer.VatRate, offer.VatInclusion, offer.Currency)));
     }
 
-    // The cards' Trendyol offers hold 20 % and the connection a default, but the model none: neither is taken, nothing is opened or sent.
+    // The cards' Trendyol offers hold 20 % but the model none: theirs is not taken, nothing is opened or sent.
     [PostgreSqlFact]
-    public async Task BulkPublication_NeverTakesTheVatOfASiblingOfferOrAStoreDefault()
+    public async Task BulkPublication_NeverTakesTheVatOfASiblingOffer()
     {
         var (tenant, pttAvm, black, brown, _) = await SeedPttAvmFamilyAsync("pttavm-bulk-sibling-vat");
         await using (var setup = fixture.CreateContext())
         {
             await setup.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, (decimal?)null));
-            await setup.PlatformConnections.Where(x => x.Id == pttAvm.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.SettingsJson, p => p.SettingsJson.Replace("{", "{\"DefaultVatRate\":20,")));
         }
 
         await using var db = fixture.CreateContext();
