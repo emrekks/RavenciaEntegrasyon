@@ -20,7 +20,7 @@ vi.mock('../../shared/api', async importOriginal => {
     if (
       route === '/dashboard/bootstrap'
     ) return {
-      metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 } },
+      metrics: { pendingOrders: 9, lateOrders: 1, pendingReturns: 2, pendingByConnection: { ty: 9 }, pendingUnitsByConnection: { ty: 90 }, recentJobCount: 1846, deadJobCount: 2, manualReviewJobCount: 1 },
       channels: [{ connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }]
     }
     if (route === '/dashboard/cancellations') return { stores: [
@@ -290,6 +290,12 @@ describe('DashboardPage', () => {
     expect(card(label)).toBe('—')
     expect(card('Bekleyen Siparişler')).toBe('4Paket | 35 Adet Ürün')
     expect(container.querySelector('.rr-callout.rr-warn')?.textContent).toContain('Bazı rapor verileri alınamadı')
+  })
+
+  // recentJobCount counts the jobs created in the last 24 hours (DashboardReadService), not the requests they sent.
+  it('names the last 24 hours\' count as jobs under the integration matrix', async () => {
+    await render()
+    expect(container.querySelector('.rr-mx-foot > span')?.textContent?.replace(/\s+/g, ' ')).toBe('Son 24 saatte 1.846 iş, Açıkta kalan: 2 tamamlanamayan, 1 karar bekleyen iş')
   })
 
   it('opens the failed jobs of the matrix row\'s 7 days and platform', async () => {

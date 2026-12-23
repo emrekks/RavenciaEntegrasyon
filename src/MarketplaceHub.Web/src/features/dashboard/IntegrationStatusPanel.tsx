@@ -275,7 +275,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
     <div className="rr-mx-foot">
       <span>Son 24 saatte <b className="rr-num">
           {loadingValue(metrics?.recentJobCount)}
-        </b> istek, Açıkta kalan: <Link className="rr-mx-foot-link"
+        </b> iş, Açıkta kalan: <Link className="rr-mx-foot-link"
           to="/jobs?statu=DEAD&aralik=tum"
           title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır">
           <b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link>, <Link className="rr-mx-foot-link"
