@@ -72,13 +72,15 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         return null;
     }
 
-    internal async Task PersistVariantOptionsAsync(Guid tenantId, Guid productId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<CreateVariantCommand> commands, CancellationToken cancellationToken)
+    // Answers with the option rows the variants hold now (kept, rewritten or new), so an update removes only the others.
+    internal async Task<HashSet<VariantOptionValue>> PersistVariantOptionsAsync(Guid tenantId, Guid productId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<CreateVariantCommand> commands, CancellationToken cancellationToken)
     {
         var optionRows = commands.SelectMany((command, index) => (command.Options ?? new Dictionary<string, string>()).Select(pair => (command, index, pair.Key, pair.Value)))
             .Where(row => !string.IsNullOrWhiteSpace(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
             .GroupBy(row => CatalogText.Normalize(row.Key), StringComparer.Ordinal)
             .Take(2)
             .ToList();
+        var written = new HashSet<VariantOptionValue>();
         foreach (var optionGroup in optionRows)
         {
             var first = optionGroup.First();
@@ -115,10 +117,15 @@ internal sealed class ProductSaveReferences(AppDbContext db)
                 var variantOption = db.VariantOptionValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id)
                     ?? await db.VariantOptionValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id, cancellationToken);
                 if (variantOption is null)
-                    db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id });
+                {
+                    variantOption = new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id };
+                    db.VariantOptionValues.Add(variantOption);
+                }
                 else variantOption.OptionValueId = optionValue.Id;
+                written.Add(variantOption);
             }
         }
+        return written;
     }
 
     // The new colour cards of a family save (ProductFamilyNewColorCard): each takes the opened card's product fields as this

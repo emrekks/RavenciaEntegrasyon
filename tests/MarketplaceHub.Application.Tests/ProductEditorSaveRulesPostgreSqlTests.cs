@@ -1,0 +1,123 @@
+using System.Data.Common;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// What a product editor save leaves on the card and its variants, and how it names what it refuses: the colour and size
+// rows of a changed variant, the missing category attributes, a draft's new sizes, the closing time of a card opened again,
+// codes longer than their column and a variant an order took while it was being deleted.
+[Collection("postgres-integration")]
+public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private sealed record Seed(Guid TenantId, Guid BrandId, Guid CategoryId, string Code);
+
+    private static Dictionary<string, string> Options(string size, string color = "Siyah") => new() { ["Renk"] = color, ["Beden"] = size };
+
+    private static CatalogService Service(AppDbContext db, TimeProvider clock) =>
+        CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), clock, new MemoryCache(new MemoryCacheOptions()));
+
+    private static CreateVariantCommand NewRow(Seed seed, string size) =>
+        new($"{seed.Code}-{size}", $"{seed.Code}B{size}", seed.Code, Options(size), Desi: 1m, DefaultListPrice: 120m, DefaultSalePrice: 100m);
+
+    private static UpdateVariantCommand Row(ProductVariantView row, string? barcode = null, string? size = null) =>
+        new(row.Id, row.Sku, barcode ?? row.Barcode, row.ModelCode, 0, size is null ? row.Options : Options(size), DefaultListPrice: row.DefaultListPrice, DefaultSalePrice: row.DefaultSalePrice);
+
+    private static UpdateProductCommand Save(Seed seed, string status = "ACTIVE") => new("Bluz Siyah", "Açıklama", seed.BrandId, seed.CategoryId, Status: status, DefaultListPrice: 120m, DefaultSalePrice: 100m,
+        WarrantyMonths: 0, VatRate: 10m, VatInclusion: "INCLUDED", DeliveryDays: 2);
+
+    private async Task<Seed> SeedAsync()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"editor-rules-{Guid.NewGuid():N}"[..30], DisplayName = "editor-rules", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Ravencia", NormalizedName = "RAVENCIA", IsActive = true, CreatedAt = now, UpdatedAt = now };
+        var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Bluz", NormalizedName = "BLUZ", Path = "Bluz", IsLeaf = true, CreatedAt = now, UpdatedAt = now };
+        await using var db = fixture.CreateContext();
+        db.AddRange(tenant, brand, category);
+        await db.SaveChangesAsync();
+        return new(tenant.Id, brand.Id, category.Id, $"ED{Guid.NewGuid():N}"[..10].ToUpperInvariant());
+    }
+
+    private async Task<ProductView> CreateAsync(Seed seed, string status, params string[] sizes)
+    {
+        await using var db = fixture.CreateContext();
+        var created = await Service(db, fixture.TimeProvider).CreateProductAsync(seed.TenantId, new CreateProductCommand("Bluz Siyah", "Açıklama", seed.BrandId, seed.CategoryId, [.. sizes.Select(size => NewRow(seed, size))],
+            Status: status, DefaultListPrice: 120m, DefaultSalePrice: 100m, WarrantyMonths: 0, VatRate: 10m, VatInclusion: "INCLUDED", DeliveryDays: 2), CancellationToken.None);
+        Assert.True(created.Succeeded, created.Error?.Message);
+        return created.Value!;
+    }
+
+    private async Task<ServiceResult<ProductView>> UpdateAsync(Seed seed, ProductView card, UpdateProductCommand command, IInterceptor? interceptor = null)
+    {
+        await using var db = interceptor is null ? fixture.CreateContext() : fixture.CreateContextWith(interceptor);
+        return await Service(db, fixture.TimeProvider).UpdateProductAsync(seed.TenantId, card.Id, card.Version, command, CancellationToken.None);
+    }
+
+    // The colour and size a variant's option rows name, "Beden=M|Renk=Siyah".
+    private async Task<Dictionary<string, string>> OptionRowsAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var rows = await (from link in db.VariantOptionValues.AsNoTracking()
+                          join variant in db.ProductVariants.AsNoTracking() on link.VariantId equals variant.Id
+                          join option in db.ProductOptions.AsNoTracking() on link.OptionId equals option.Id
+                          join value in db.ProductOptionValues.AsNoTracking() on link.OptionValueId equals value.Id
+                          where link.TenantId == seed.TenantId
+                          select new { variant.Sku, Text = option.Label + "=" + value.Label }).ToListAsync();
+        return rows.GroupBy(x => x.Sku).ToDictionary(group => group.Key, group => string.Join('|', group.Select(x => x.Text).Order(StringComparer.Ordinal)));
+    }
+
+    private async Task RequireAttributesAsync(Seed seed, params string[] names)
+    {
+        var now = fixture.Now;
+        await using var db = fixture.CreateContext();
+        foreach (var (name, index) in names.Select((name, index) => (name, index)))
+        {
+            var attribute = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Code = $"ATTR-{index}", Name = name, DataType = AttributeDataType.Text, CreatedAt = now, UpdatedAt = now };
+            db.AttributeDefinitions.Add(attribute);
+            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, CategoryId = seed.CategoryId, AttributeId = attribute.Id, IsRequired = true, IsPanelScoped = true, Role = "ATTRIBUTE", DisplayOrder = index });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    // 65-1: a variant whose barcode changes keeps its colour and size rows, and a changed size is written on them.
+    [PostgreSqlFact]
+    public async Task AChangedVariant_KeepsItsColourAndSizeRows()
+    {
+        var seed = await SeedAsync();
+        var card = await CreateAsync(seed, "ACTIVE", "M", "L");
+        ProductVariantView By(ProductView view, string size) => view.Variants.Single(x => x.Sku == $"{seed.Code}-{size}");
+
+        var barcode = await UpdateAsync(seed, card, Save(seed) with { VariantUpdates = [Row(By(card, "M"), barcode: $"{seed.Code}NEW"), Row(By(card, "L"))] });
+        Assert.True(barcode.Succeeded, barcode.Error?.Message);
+        var both = new Dictionary<string, string> { [$"{seed.Code}-M"] = "Beden=M|Renk=Siyah", [$"{seed.Code}-L"] = "Beden=L|Renk=Siyah" };
+        Assert.Equivalent(both, await OptionRowsAsync(seed), strict: true);
+
+        var size = await UpdateAsync(seed, barcode.Value!, Save(seed) with { VariantUpdates = [Row(By(barcode.Value!, "M"), size: "XS"), Row(By(barcode.Value!, "L"))] });
+        Assert.True(size.Succeeded, size.Error?.Message);
+        both[$"{seed.Code}-M"] = "Beden=XS|Renk=Siyah";
+        Assert.Equivalent(both, await OptionRowsAsync(seed), strict: true);
+
+        // An option the row no longer has goes.
+        var one = await UpdateAsync(seed, size.Value!, Save(seed) with { VariantUpdates = [Row(By(size.Value!, "M")) with { Options = new Dictionary<string, string> { ["Renk"] = "Siyah" } }, Row(By(size.Value!, "L"))] });
+        Assert.True(one.Succeeded, one.Error?.Message);
+        both[$"{seed.Code}-M"] = "Renk=Siyah";
+        Assert.Equivalent(both, await OptionRowsAsync(seed), strict: true);
+    }
+
+    private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
+    {
+        public bool Ran { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (!Ran) { Ran = true; await meanwhile(); }
+            return result;
+        }
+    }
+}

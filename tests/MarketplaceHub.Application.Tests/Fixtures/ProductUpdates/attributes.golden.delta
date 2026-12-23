@@ -173,7 +173,7 @@
 -            ]
 =3
 =1  Runs[7. variant-attributes].Saves[0]
-~        "transaction: Added IntegrationOutboxEvent x1, Added ProductAttributeAssignment x1, Deleted ProductAttributeAssignment x4, Deleted VariantOptionValue x4, Modified Product x1, Modified ProductVariant x2"
+~        "transaction: Added IntegrationOutboxEvent x1, Added ProductAttributeAssignment x1, Deleted ProductAttributeAssignment x4, Modified Product x1, Modified ProductVariant x2, Modified VariantOptionValue x2"
 =3  Runs[8. variant-attribute-same].Step
 ~      "Step": "8. variant-attribute-same",
 +      "Succeeded": true,
@@ -525,28 +525,52 @@
 +          "TenantId": "tenant"
 =7  Tables[VariantOptionValue].Rows[0].Id
 ~          "Id": "variant-option:variant:ELB-GR-L/option:card:D/BEDEN",
-~          "OptionId": "option:card:D/BEDEN",
-~          "OptionValueId": "option-value:option:card:D/BEDEN/L",
-=1  Tables[VariantOptionValue].Rows[0].VariantId
-~          "VariantId": "variant:ELB-GR-L"
-=2  Tables[VariantOptionValue].Rows[1].Id
-~          "Id": "variant-option:variant:ELB-GR-L/option:card:D/RENK",
-~          "OptionId": "option:card:D/RENK",
-~          "OptionValueId": "option-value:option:card:D/RENK/GRI",
-=1  Tables[VariantOptionValue].Rows[1].VariantId
-~          "VariantId": "variant:ELB-GR-L"
-=2  Tables[VariantOptionValue].Rows[2].Id
-~          "Id": "variant-option:variant:ELB-GR-M/option:card:D/BEDEN",
-~          "OptionId": "option:card:D/BEDEN",
-~          "OptionValueId": "option-value:option:card:D/BEDEN/M",
-=1  Tables[VariantOptionValue].Rows[2].VariantId
-~          "VariantId": "variant:ELB-GR-M"
-=2  Tables[VariantOptionValue].Rows[3].Id
-~          "Id": "variant-option:variant:ELB-GR-M/option:card:D/RENK",
-~          "OptionId": "option:card:D/RENK",
-~          "OptionValueId": "option-value:option:card:D/RENK/GRI",
-=1  Tables[VariantOptionValue].Rows[3].VariantId
-~          "VariantId": "variant:ELB-GR-M"
++          "OptionId": "option:card:D/BEDEN",
++          "OptionValueId": "option-value:option:card:D/BEDEN/L",
++          "TenantId": "tenant",
++          "VariantId": "variant:ELB-GR-L"
++        },
++        {
++          "Id": "variant-option:variant:ELB-GR-L/option:card:D/RENK",
++          "OptionId": "option:card:D/RENK",
++          "OptionValueId": "option-value:option:card:D/RENK/GRI",
++          "TenantId": "tenant",
++          "VariantId": "variant:ELB-GR-L"
++        },
++        {
++          "Id": "variant-option:variant:ELB-GR-M/option:card:D/BEDEN",
++          "OptionId": "option:card:D/BEDEN",
++          "OptionValueId": "option-value:option:card:D/BEDEN/M",
++          "TenantId": "tenant",
++          "VariantId": "variant:ELB-GR-M"
++        },
++        {
++          "Id": "variant-option:variant:ELB-GR-M/option:card:D/RENK",
++          "OptionId": "option:card:D/RENK",
++          "OptionValueId": "option-value:option:card:D/RENK/GRI",
++          "TenantId": "tenant",
++          "VariantId": "variant:ELB-GR-M"
++        },
++        {
++          "Id": "variant-option:variant:ELB-SY-L/option:card:A/BEDEN",
+=1  Tables[VariantOptionValue].Rows[4].OptionValueId
+~          "OptionValueId": "option-value:option:card:A/BEDEN/M",
+=1  Tables[VariantOptionValue].Rows[4].VariantId
+~          "VariantId": "variant:ELB-SY-L"
+=2  Tables[VariantOptionValue].Rows[5].Id
+~          "Id": "variant-option:variant:ELB-SY-L/option:card:A/RENK",
+=3  Tables[VariantOptionValue].Rows[5].VariantId
+~          "VariantId": "variant:ELB-SY-L"
+=2  Tables[VariantOptionValue].Rows[6].Id
+~          "Id": "variant-option:variant:ELB-SY-M/option:card:A/BEDEN",
+=1  Tables[VariantOptionValue].Rows[6].OptionValueId
+~          "OptionValueId": "option-value:option:card:A/BEDEN/L",
+=1  Tables[VariantOptionValue].Rows[6].VariantId
+~          "VariantId": "variant:ELB-SY-M"
+=2  Tables[VariantOptionValue].Rows[7].Id
+~          "Id": "variant-option:variant:ELB-SY-M/option:card:A/RENK",
+=3  Tables[VariantOptionValue].Rows[7].VariantId
+~          "VariantId": "variant:ELB-SY-M"
 =7  Tables[IntegrationOutboxEvent (counted)].Rows[1]
 ~        "products Product created x2",
 +        "products Product updated x4"

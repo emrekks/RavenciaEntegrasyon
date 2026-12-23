@@ -155,9 +155,11 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             var updatedRows = productOptionUpdates.Select(update => existingVariants.Single(variant => variant.Id == update.Id)).ToList();
             var updatedIds = updatedRows.Select(variant => variant.Id).ToArray();
             var currentOptions = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && updatedIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
-            db.VariantOptionValues.RemoveRange(currentOptions);
             var optionCommands = productOptionUpdates.Select(update => new CreateVariantCommand(update.Sku, update.Barcode, update.ModelCode, update.Options, Attributes: update.Attributes)).ToList();
-            await references.PersistVariantOptionsAsync(tenantId, productOptionUpdates.Key, updatedRows, optionCommands, cancellationToken);
+            var written = await references.PersistVariantOptionsAsync(tenantId, productOptionUpdates.Key, updatedRows, optionCommands, cancellationToken);
+            // Removed only after the write: a row marked for deletion first was found again by its option, given its value and
+            // still deleted, which left the variant without its colour and size.
+            db.VariantOptionValues.RemoveRange(currentOptions.Where(row => !written.Contains(row)));
         }
     }
 
