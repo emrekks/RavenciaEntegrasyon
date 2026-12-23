@@ -26,11 +26,15 @@ internal sealed partial class ReturnQueryService
         return new(rows.Take(limit).ToList(), null, rows.Count > limit, totalCount);
     }
 
-    private Task<bool> HasOperationalReturnConnectionAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        db.PlatformConnections.AsNoTracking()
+    // A working connection of any marketplace: the panel reads the returns of all six.
+    private Task<bool> HasOperationalReturnConnectionAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var marketplaces = PlatformProfile.MarketplaceCodes;
+        return db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId
-                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm || x.PlatformCode == PlatformCodes.Shopify)
+                && marketplaces.Contains(x.PlatformCode)
                 && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
+    }
 
     internal IQueryable<ReturnClaim> ReturnBaseQuery(Guid tenantId) =>
         OrderQueueQueries.ListedReturns(db, tenantId, timeProvider.GetUtcNow());
