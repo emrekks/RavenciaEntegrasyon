@@ -142,7 +142,7 @@ describe('Ürün Bilgilerini Güncelle over a selection', () => {
     expect([notice.title, notice.kind]).toEqual(['Toplu Güncelleme Kısmen Başladı', 'error'])
     // a waits on Hepsiburada (its pictures go there with every update), c is held back, b's job is refused: one job queued.
     expect(notice.lines).toEqual([
-      '1 güncelleme işi kuyruğa alındı (2 ürün, 2 mağaza).',
+      '1 güncelleme işi kuyruğa alındı (1 model, 1 mağaza).',
       '1 ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.',
       '1 ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.',
       '1 iş oluşturulamadı; nedenleri bildirimlerde.'

@@ -178,8 +178,10 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
     const failedCount = [...failures.values()].reduce((sum, items) => sum + items.length, 0)
     const queuedCount = requests.length - failedCount
+    // The models and stores the queued jobs are for: a held back card, a waiting picture and a refused job are not among them.
+    const queued = outcomes.filter(outcome => outcome.ok).map(outcome => outcome.request)
     const lines = [
-      `${format(queuedCount)} güncelleme işi kuyruğa alındı (${format(ready.length)} ürün, ${format(pickedIds.length)} mağaza).`,
+      `${format(queuedCount)} güncelleme işi kuyruğa alındı${queued.length ? ` (${format(models(queued.map(request => request.productId)))} model, ${format(new Set(queued.map(request => request.connectionId)).size)} mağaza)` : ''}.`,
       ...(heldBack.length ? [`${format(heldBack.length)} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
       ...(waiting.length ? [`${format(waiting.length)} ürünün görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
       ...(failedCount ? [`${format(failedCount)} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
