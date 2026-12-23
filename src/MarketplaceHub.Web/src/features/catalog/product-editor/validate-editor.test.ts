@@ -106,15 +106,13 @@ describe('validateEditor', () => {
   })
 
   // O1: an unreadable Özel Fiyat card price stops a draft and every save; an empty one is left to the existing rules.
-  it('stops a draft and a save on an unreadable Özel Fiyat card price, not on an empty one', () => {
+  it('stops a draft and a save on an unreadable Özel Fiyat card price', () => {
     const customChannels = [{ id: 'ty', name: 'Trendyol', draft: { listPrice: '1.25', salePrice: '' } }]
     const message = expect.stringContaining('Trendyol Özel Fiyat: Fiyat okunamadı')
     expect(validateEditor(saveInput({ form: { ...EMPTY_EDITOR_FORM, title: 'Taslak' }, customChannels }), { kind: 'draft' }).issues).toEqual([message])
     expect(validateEditor(saveInput({ form: complete, customChannels }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues).toContainEqual(message)
-    expect(validateEditor(saveInput({ form: { ...EMPTY_EDITOR_FORM, title: 'Taslak' }, customChannels: [{ id: 'ty', name: 'Trendyol', draft: { listPrice: '', salePrice: '' } }] }), { kind: 'draft' }).issues).toEqual([])
   })
 
-  // (b) review 23 Nov: an edited card whose sale price was emptied stops the save; a card still empty since switched on does not.
   // ORTA-3 (review 23 Nov): an unreadable Desi Hesapla measure stops the save; a desi typed with a point says "virgül".
   it('stops a save on an unreadable calculator measure and names a desi written with a point', () => {
     const save = { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false } as const
@@ -125,13 +123,21 @@ describe('validateEditor', () => {
     expect(validateEditor(saveInput({ form: { ...complete, desi: '0' } }), save).issues).toContain('Desi sıfırdan büyük olmalıdır.')
   })
 
-  it('stops a save on an Özel Fiyat card whose sale price was emptied after editing', () => {
-    const emptied = [{ id: 'ty', name: 'Trendyol', draft: { listPrice: '130', salePrice: '' }, edited: true }]
-    expect(validateEditor(
-      saveInput({ form: complete, customChannels: emptied }),
-      { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }
-    ).issues).toContainEqual("Trendyol Özel Fiyat: Satış fiyatını girin ya da Özel Fiyat'ı kapatın.")
-    expect(validateEditor(saveInput({ form: complete, customChannels: [{ ...emptied[0], edited: false }] }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues.join(' ')).not.toContain('Özel Fiyat')
+  // Owner, 23 Dec 2026: Özel Fiyat that is on needs its amount, on a draft and on every save; the price held before never stands for it.
+  it('stops a draft and a save on an Özel Fiyat without its amount: empty or 0, one side or both', () => {
+    const missing = ["Trendyol Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın."]
+    const issues = (listPrice: string, salePrice: string, variantsPriced = false) => {
+      const customChannels = [{ id: 'ty', name: 'Trendyol', draft: { listPrice, salePrice }, variantsPriced }]
+      const draft = validateEditor(saveInput({ form: { ...EMPTY_EDITOR_FORM, title: 'Taslak' }, customChannels }), { kind: 'draft' }).issues
+      const save = validateEditor(saveInput({ form: complete, customChannels }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues
+      expect(save.filter(issue => issue.includes('Özel Fiyat'))).toEqual(draft)
+      return draft
+    }
+    for (const [list, sale] of [['', ''], ['0', '0'], ['130', ''], ['130', '0'], ['', '120']]) expect(issues(list, sale)).toEqual(missing)
+    expect(issues('130', '120')).toEqual([])
+
+    // Every variant has a price of its own waiting there: the card's amount is not asked.
+    expect(issues('0', '0', true)).toEqual([])
   })
 
   it('stops a draft only on what the server refuses', () => {

@@ -15,6 +15,9 @@ export type StagedOfferPrices = { listPrice: number; salePrice: number }
 // The variant prices waiting for Kaydet without one marketplace's: its Özel Fiyat was switched off, so none of them is wanted.
 export const stagedWithoutChannel = (staged: Record<string, StagedOfferPrices>, connectionId: string) =>
   Object.fromEntries(Object.entries(staged).filter(([key]) => !key.endsWith(`:${connectionId}`)))
+// Whether every variant has a price of its own waiting there: the marketplace's card then needs no amount (each variant's wins over it).
+export const everyVariantStaged = (rows: ReadonlyArray<{ key: string }>, staged: Readonly<Record<string, StagedOfferPrices>>, connectionId: string) =>
+  rows.length > 0 && rows.every(row => (staged[`${row.key}:${connectionId}`]?.salePrice ?? 0) > 0)
 export const emptyChannelPricingDraft: ChannelPricingDraft = { listPrice: '0', salePrice: '0' }
 
 // What the inputs show: the special price when the switch is on, else 0 (the panel price is used, not these).

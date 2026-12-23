@@ -16,11 +16,11 @@ import type { EditorForm } from './editor-form'
 
 type Connection = { id: string; platformCode: string }
 
-// A marketplace switched to or from "Özel Fiyat" stores the choice on the card's offers there, even when no price is
-// written to it (no price changes, nothing goes to the marketplace). Returns the marketplaces with their own price now.
-// unwritten: the marketplaces whose own price this save does not write (a draft, an update that sends no price there). Switched
-// on, their choice is not stored either: alone it would make the old stored price the marketplace's own, and the next stock send
-// would carry that instead of the panel's.
+// A marketplace switched back to the panel price stores that choice on the card's offers there, without a price (nothing goes to
+// the marketplace). One switched to "Özel Fiyat" stores it with its amount, in the offer write itself (runOfferWrites): the choice
+// alone would make the old stored price the marketplace's own (owner, 23 Dec 2026). Returns the marketplaces with their own price now.
+// unwritten: the marketplaces whose own price this save does not write (a draft, an update that sends no price there); one
+// switched on there stays off on the server.
 export async function runPanelFollowChoiceWrites(input: {
   connections: Connection[]
   channelPricing: Record<string, ChannelPricingDraft>
@@ -30,11 +30,10 @@ export async function runPanelFollowChoiceWrites(input: {
 }) {
   const { channelPricing, initialCustomChannelIds: before } = input
   const held = (connectionId: string) => connectionId in channelPricing && !before.has(connectionId) && Boolean(input.unwritten?.has(connectionId))
-  const choiceChanged = input.connections.map(connection => connection.id).filter(connectionId => (connectionId in channelPricing) !== before.has(connectionId) && !held(connectionId))
-  for (const connectionId of choiceChanged) {
-    const followsPanelPrice = !(connectionId in channelPricing)
-    const variantIds = panelFollowChoiceVariantIds(input.rows.map(row => ({ id: row.key, platformStatuses: row.platformStatuses })), connectionId, followsPanelPrice)
-    if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice }) })
+  const switchedOff = input.connections.map(connection => connection.id).filter(connectionId => before.has(connectionId) && !(connectionId in channelPricing))
+  for (const connectionId of switchedOff) {
+    const variantIds = panelFollowChoiceVariantIds(input.rows.map(row => ({ id: row.key, platformStatuses: row.platformStatuses })), connectionId, true)
+    if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice: true }) })
   }
   return new Set(Object.keys(channelPricing).filter(connectionId => !held(connectionId)))
 }
@@ -59,9 +58,6 @@ export const DRAFT_KEEPS_NO_OWN_PRICE = 'Pazaryerlerine Özel Fiyat kaydedilmedi
 export const updateKeepsOwnPriceText = (names: string[]) =>
   `${names.join(', ')}: yazdığınız özel fiyat kaydedilmedi, çünkü bu güncelleme oraya fiyat göndermiyor. Fiyat formda duruyor; saklamak için Kaydet’e basın.`
 
-// Özel Fiyat switched on without a price, on a save that writes no price there: nothing is stored, so the refill shows it off.
-export const switchStaysOffText = (names: string[]) =>
-  `${names.join(', ')}: Özel Fiyat kapalı kaldı, çünkü fiyat yazmadınız ve bu kayıt oraya fiyat yazmıyor. Açmak için fiyatı yazıp Kaydet’e basın.`
 
 export type OfferWritesInput = {
   product: Product

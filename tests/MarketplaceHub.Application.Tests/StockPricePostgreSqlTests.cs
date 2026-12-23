@@ -108,17 +108,39 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.True(stored.FollowsPanelPrice);
         Assert.Equal(999m, stored.SalePrice);
 
-        // The choice for a connection's offers without a price: the variant without an offer there gets none.
-        var set = await service.SetOfferPanelFollowAsync(tenant.Id, new(hepsiburada.Id, [variant.Id, second.Id], false), CancellationToken.None);
-        Assert.True(set.Succeeded, set.Error?.Message);
-        Assert.Equal(1, set.Value!.UpdatedCount);
-        var hepsiburadaOffer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == unchosen.Value.Id);
-        Assert.False(hepsiburadaOffer.FollowsPanelPrice);
-        Assert.Equal(unchosen.Value.Version, hepsiburadaOffer.Version);
-        Assert.Equal(500m, hepsiburadaOffer.SalePrice);
+        // Özel Fiyat on without its amount is refused with the field's name, on every path that can store it (owner, 23 Dec
+        // 2026), and the stored choice stays as it was: the old price never becomes the store's own by the choice alone.
+        var bare = await service.SetOfferPanelFollowAsync(tenant.Id, new(hepsiburada.Id, [variant.Id, second.Id], false), CancellationToken.None);
+        var zeroEdit = await service.UpdateOfferAsync(tenant.Id, userId, unchosen.Value.Id, unchosen.Value.Version, new(0m, 0m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Tutarsız", FollowsPanelPrice: false), CancellationToken.None);
+        var zeroCreate = await service.UpsertOfferAsync(tenant.Id, userId, new(hepsiburada.Id, second.Id, 0m, 0m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Tutarsız", FollowsPanelPrice: false), CancellationToken.None);
+        foreach (var error in new[] { bare.Error, zeroEdit.Error, zeroCreate.Error })
+        {
+            Assert.Equal(422, error!.Status);
+            Assert.Contains("salePrice", error.FieldErrors!.Keys);
+        }
+        Assert.Equal("Özel Fiyat açmak için tutar yazın.", bare.Error!.FieldErrors!["salePrice"].Single());
+        Assert.Null((await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == unchosen.Value.Id)).FollowsPanelPrice);
+
+        // Turned on with the same amount: the choice alone is stored, no new version.
+        var turnedOn = await service.UpdateOfferAsync(tenant.Id, userId, unchosen.Value.Id, unchosen.Value.Version, new(500m, 500m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Özel fiyat", FollowsPanelPrice: false), CancellationToken.None);
+        Assert.True(turnedOn.Succeeded, turnedOn.Error?.Message);
+        Assert.False(turnedOn.Value!.FollowsPanelPrice);
+        Assert.Equal(unchosen.Value.Version, turnedOn.Value.Version);
+
+        // Turning it off needs no amount: Trendyol's offer back to its own first, then off for both variants; the variant
+        // without an offer there gets none, and price and version stay.
+        var own = await service.UpdateOfferAsync(tenant.Id, userId, edited.Value.Id, edited.Value.Version, new(1099m, 999m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Özel fiyat", FollowsPanelPrice: false), CancellationToken.None);
+        Assert.False(own.Value!.FollowsPanelPrice);
+        var off = await service.SetOfferPanelFollowAsync(tenant.Id, new(trendyol.Id, [variant.Id, second.Id], true), CancellationToken.None);
+        Assert.True(off.Succeeded, off.Error?.Message);
+        Assert.Equal(1, off.Value!.UpdatedCount);
+        var trendyolOffer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == custom.Value.Id);
+        Assert.True(trendyolOffer.FollowsPanelPrice);
+        Assert.Equal(own.Value.Version, trendyolOffer.Version);
+        Assert.Equal(999m, trendyolOffer.SalePrice);
         Assert.False(await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == second.Id));
-        Assert.Equal(0, (await service.SetOfferPanelFollowAsync(tenant.Id, new(hepsiburada.Id, [variant.Id], false), CancellationToken.None)).Value!.UpdatedCount);
-        Assert.False((await service.SetOfferPanelFollowAsync(tenant.Id, new(hepsiburada.Id, [], false), CancellationToken.None)).Succeeded);
+        Assert.Equal(0, (await service.SetOfferPanelFollowAsync(tenant.Id, new(trendyol.Id, [variant.Id], true), CancellationToken.None)).Value!.UpdatedCount);
+        Assert.False((await service.SetOfferPanelFollowAsync(tenant.Id, new(trendyol.Id, [], true), CancellationToken.None)).Succeeded);
         // Another tenant's connection is refused.
         Assert.False((await service.SetOfferPanelFollowAsync(Guid.CreateVersion7(), new(hepsiburada.Id, [variant.Id], true), CancellationToken.None)).Succeeded);
 

@@ -32,6 +32,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
     requiredError,
     requiredFieldInvalid,
     variantStockTotal,
+    ownPriceIssue,
     marketplacePricingOpen,
     setMarketplacePricingOpen,
     platformCards,
@@ -169,6 +170,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           {manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}
           </div>
           }
+          <EditorFieldError message={ownPriceIssue} />
           {marketplacePricingOpen && <ChannelPricingDialog editor={editor} />}
         </section>
       </div>

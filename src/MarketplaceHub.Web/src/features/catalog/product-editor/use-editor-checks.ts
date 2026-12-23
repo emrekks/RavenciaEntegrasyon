@@ -5,7 +5,8 @@ import { revealFieldError } from './field-error-reveal'
 import { stepOfElement } from './editor-steps'
 import { buildVariantGenerationDefaults } from '../variant-generation'
 import { requiredFieldMessage, requiredFieldsMessage, type RequiredEditorField } from './required-fields'
-import { emptyRequiredAttributesHint, validateEditor, type EditorSaveValidationInput } from './validate-editor'
+import { customChannelIssues, emptyRequiredAttributesHint, validateEditor, type EditorSaveValidationInput } from './validate-editor'
+import { everyVariantStaged } from './marketplace-channel-pricing'
 import { VariantDraft } from './editor-types'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -62,7 +63,6 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
     colorOptionRequirement,
     webColorRequirement,
     channelPriceDraft,
-    channelPriceEdited,
     calculateDesi
   } = c
   function rowsForSubmit(requireCompleteCatalog = true) {
@@ -89,6 +89,20 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
       }
     ]
   }
+  // The marketplaces with Özel Fiyat on, as the window shows them: one it does not show (no card) could not be fixed there.
+  const customChannels = c.platformCards.filter(card => card.connection.id in channelPricing).map(card => (
+    { id: card.connection.id, name: card.connection.displayName, draft: channelPricing[card.connection.id], variantsPriced: everyVariantStaged(variantRows, c.variantChannelPricing, card.connection.id) }
+  ))
+  // Stops the save at an Özel Fiyat without its amount, with the window open on the marked boxes.
+  function blockedByOwnPriceAmount() {
+    const message = customChannelIssues(customChannels).join(' ')
+    if (!message) return false
+    if (!publishOnly) { setWizardStep(1); c.setMarketplacePricingOpen(true) }
+    c.setFieldErrors(current => ({ ...current, ownPrice: message }))
+    setError(new Error(message)); setNotice(message)
+    showFeedback('Özel Fiyat Tutarı Eksik', message, 'error')
+    return true
+  }
   // The save's checks (validate-editor.ts) on the rows it sends, with what the page knows besides the form.
   function saveValidationInput(rows: VariantDraft[]): EditorSaveValidationInput {
     return {
@@ -96,12 +110,7 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
       variantAttributeIds, requirements: mappedRequirements, colorOptionRequirement, webColorRequirement, webColor: { autoEnabled: webColorAutoEnabled, manualValueId: manualWebColorValueId }, attributeSelections, attributeTextValues,
       mediaUrls, mediaFileCount: mediaFiles.length, copySourceVariants: duplicateProductId && productToCopy.data ? productToCopy.data.variants : null,
       selectedChannels: selectedChannelIds.map(connectionId => ({ id: connectionId, name: (connections.data?.items ?? []).find(item => item.id === connectionId)?.displayName ?? 'Seçili kanal', draft: channelPriceDraft(connectionId) })),
-      customChannels: Object.entries(channelPricing).map(([
-        connectionId,
-        draft
-      ]) => (
-        { id: connectionId, name: (connections.data?.items ?? []).find(item => item.id === connectionId)?.displayName ?? 'Pazaryeri', draft, edited: channelPriceEdited(connectionId) }
-      )),
+      customChannels,
       calculateDesi
     }
   }
@@ -152,6 +161,8 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
     stopOnRequiredFields(missingRequiredFields)
     return true
   }
-  return { rowsForSubmit, validate, draftBlockingIssues, handleInvalid, dismissProductError, stopOnRequiredFields, blockedByRequiredFields }
+  // The line under the Özel Fiyat row after such a stop, gone as soon as the amounts are written or the switch is off.
+  const ownPriceIssue = c.fieldErrors.ownPrice ? customChannelIssues(customChannels).join(' ') : ''
+  return { rowsForSubmit, validate, blockedByOwnPriceAmount, ownPriceIssue, draftBlockingIssues, handleInvalid, dismissProductError, stopOnRequiredFields, blockedByRequiredFields }
 }
 export type EditorChecksResult = ReturnType<typeof useEditorChecks>

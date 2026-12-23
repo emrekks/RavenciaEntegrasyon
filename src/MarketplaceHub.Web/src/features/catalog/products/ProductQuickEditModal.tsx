@@ -14,6 +14,7 @@ import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANE
 import { onPhoneScreen } from '../../../shared/focus'
 import { formatMoney } from '../../../shared/format-money'
 import { useIsReadOnlyRole } from '../../elevated-role'
+import { offerPriceTexts, ownPriceAmountMissing, ownPriceCellsDue, ownPriceDue, ownPriceSwitchesWritten } from '../own-price-amount'
 import { quickEditJumpLines } from './quick-edit-jumps'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
@@ -169,7 +170,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const contextTitle = contextProduct?.title || 'Toplu düzenleme'
   const contextModelCode = contextProduct ? contextProduct.modelCode || contextProduct.variants.find(variant => variant.modelCode)?.modelCode || '—' : null
   // A price cell's loaded texts from the stored prices as read now (after a refresh, the fresh ones).
-  const freshPriceTexts = (item: typeof variants[number], columnId: string): PriceDraft => { const shown = quickInlinePrices(columnId, item.variant, item.product); return { list: priceFieldText(shown.listPrice), sale: priceFieldText(shown.salePrice) } }
+  const freshPriceTexts = (item: typeof variants[number], columnId: string): PriceDraft => offerPriceTexts(item.variant, columnId, followDrafts.get(columnId)?.value, quickInlinePrices(columnId, item.variant, item.product))
   // A price draft over the stored prices as they are now (rebasedPriceDraft, review 24 Nov): only the sides the person
   // changed are theirs, so a price another user saved meanwhile on the other side is shown, checked and sent as it is now.
   const livePriceDraft = (key: string, entry: { value: PriceDraft; original: PriceDraft }) => { const [variantId, columnId] = key.split('|'); const item = itemById.get(variantId); return item ? rebasedPriceDraft(entry.value, entry.original, freshPriceTexts(item, columnId)) : { value: entry.value, loaded: entry.original } }
@@ -232,8 +233,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   if (derivedMixedCounts == null && offersRead) setDerivedMixedCounts(mixedOwnCounts())
   const derivedMixed = { get: (connectionId: string) => derivedMixedCounts?.[connectionId] }
   const channelMixed = (connectionId: string) => (derivedMixed.get(connectionId) ?? 0) > 0 && !followDrafts.get(connectionId) && customOverrides[connectionId] === undefined
-  // A switch only makes a draft, as a price cell does (owner, 18 Nov 2026): Kaydet writes the choice to every offer of this
-  // window's variants on that marketplace (no price changes). Turning a channel to "follows the panel price" drops the
+  // A switch only makes a draft, as a price cell does (owner, 18 Nov 2026): Kaydet writes it to every offer of this
+  // window's variants on that marketplace: turned off as a choice alone, turned on with the amount typed in each cell. Turning a channel to "follows the panel price" drops the
   // price drafts of its cells, which turn read-only.
   function setCustomChannel(connectionId: string, custom: boolean) {
     setNotice(''); clearRowError(`f:${connectionId}`)
@@ -340,7 +341,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           if (!column) throw new Error('fiyat kanalı bulunamadı')
           const target = priceConnectionId === PANEL_PRICE_CHOICE ? panelPriceTarget(variant) : quickPriceTarget(variant, priceConnectionId, connections.length)
           if (target.kind === 'blocked') throw new Error(target.reason)
-          const saved = priceConnectionId === PANEL_PRICE_CHOICE ? panelPrices(variant, item.product) : target.kind === 'update' ? target.offer : {}
+          const saved = priceConnectionId === PANEL_PRICE_CHOICE ? panelPrices(variant, item.product) : target.kind === 'update' && !ownPriceDue(variant, priceConnectionId, followDrafts.get(priceConnectionId)?.value) ? target.offer : {}
           // Applied over the cell's draft when it has one (Y3): an earlier Uygula's list price stays when the sale price
           // is applied next, and the list-not-below-sale check reads the drafted list price, not the saved one.
           const draftEntry = priceDrafts.get(priceKey(variant.id, column.id)); const drafted = draftEntry ? livePriceDraft(priceKey(variant.id, column.id), draftEntry).value : undefined
@@ -350,8 +351,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
           const prices = quickEditOfferPrices(current, next.list, next.sale)
           if (!prices.ok) throw new Error(prices.message)
           if (prices.listPrice !== (current as { listPrice?: number | null }).listPrice || prices.salePrice !== (current as { salePrice?: number | null }).salePrice) changedIds.add(variant.id)
-          const shown = quickInlinePrices(column.id, variant, item.product)
-          nextPrice.push([priceKey(variant.id, column.id), { list: priceFieldText(prices.listPrice), sale: priceFieldText(prices.salePrice) }, { list: priceFieldText(shown.listPrice), sale: priceFieldText(shown.salePrice) }])
+
+          nextPrice.push([priceKey(variant.id, column.id), { list: priceFieldText(prices.listPrice), sale: priceFieldText(prices.salePrice) }, freshPriceTexts(item, column.id)])
           if (prices.saleDefaulted) saleDefaulted.push({ sku: variant.sku, currency: variant.currency || 'TRY' })
         } catch (error) {
           failures.push({ sku: variant.sku, message: `fiyat: ${error instanceof Error ? error.message : 'uygulanamadı'}` })
@@ -395,19 +396,20 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       const followDone: string[] = []
       // The marketplaces whose Özel Fiyat switch this Kaydet saved, for every offer there; any other offer (a switch saved
       // earlier included: the offers read since hold it, and someone may have changed one meanwhile) follows the panel
-      // by its own stored choice (panelFollowerWrites decides per offer).
+      // by its own stored choice (panelFollowerWrites decides per offer). Turned on, it goes with each cell's price below.
       const switched: Record<string, boolean> = {}
       for (const [connectionId, entry] of followDrafts.entries) {
-        const label = channelColumns.find(column => column.id === connectionId)?.label ?? 'Pazaryeri'
-        const custom = entry.value === true
-        const variantIds = panelFollowChoiceVariantIds(variants.map(item => item.variant), connectionId, !custom)
+
+
+        if (entry.value === true) { switched[connectionId] = true; continue }
+        const variantIds = panelFollowChoiceVariantIds(variants.map(item => item.variant), connectionId, true)
         try {
-          if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice: !custom }) })
-          setCustomOverrides(current => ({ ...current, [connectionId]: custom }))
-          followDone.push(connectionId); followSaved += 1; switched[connectionId] = custom
+          if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice: true }) })
+          setCustomOverrides(current => ({ ...current, [connectionId]: false }))
+          followDone.push(connectionId); followSaved += 1; switched[connectionId] = false
         } catch (error) {
           const message = error instanceof Error ? error.message : 'beklenmeyen hata.'
-          errors[`f:${connectionId}`] = message; failures.push({ sku: label, message: `Özel Fiyat seçimi kaydedilemedi: ${message}` })
+          errors[`f:${connectionId}`] = message; failures.push({ sku: channelColumns.find(column => column.id === connectionId)?.label ?? 'Pazaryeri', message: `Özel Fiyat seçimi kaydedilemedi: ${message}` })
         }
       }
       followDrafts.remove(followDone)
@@ -441,7 +443,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         cells.push({ key, sku: item.variant.sku, label: column.label, draft: { column, channels: column.id === PANEL_PRICE_CHOICE ? channelColumns : [], switched, variant: costResult.versions.has(variantId) ? { ...item.variant, version: costResult.versions.get(variantId) ?? item.variant.version } : item.variant, connectionCount: connections.length, list: live.value.list, sale: live.value.sale, loaded: live.loaded, offerCreateKey: offerCreateKey(key) } })
       }
       for (const { key, sku, label, result } of await savePriceCellsFor(cells)) if (result.ok) { const { draft: cell } = cells.find(item => item.key === key)!; done.push(key); priceSaved += 1; priceLog.push({ id: key.split('|')[0], label, before: { sale: cell.loaded?.sale ?? '', list: cell.loaded?.list ?? '' }, after: { sale: cell.sale, list: cell.list } }) } else { if (result.stale) anyStale = true; errors[`p:${key}`] = result.message; failures.push({ sku, message: `${label} fiyatı: ${result.message}` }) }
-      priceDrafts.remove(done)
+      priceDrafts.remove(done); const switchedOn = ownPriceSwitchesWritten(switched, errors); followSaved += switchedOn.length; followDrafts.remove(switchedOn)
+      setCustomOverrides(current => ({ ...current, ...Object.fromEntries(switchedOn.map(id => [id, true])) }))
     } finally {
       await onChanged().catch(() => undefined)
       saveOnce.release(); setSaving(false)
@@ -460,6 +463,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const draftErrors: Record<string, string> = {}
   for (const [id, entry] of stockDrafts.entries) { const parsed = parseStockInput(entry.value); if (parsed.kind === 'empty') draftErrors[`s:${id}`] = 'Stok boş bırakılamaz.'; else if (parsed.kind === 'invalid') draftErrors[`s:${id}`] = 'Stok sıfır veya pozitif bir tam sayı olmalıdır.' }
   for (const [key, entry] of priceDrafts.entries) { const column = priceColumns.find(candidate => candidate.id === key.split('|')[1]); const live = livePriceDraft(key, entry); const checked = inlinePrices(column?.takesListPrice === false ? live.value.sale : live.value.list, live.value.sale, column?.takesListPrice === false ? { list: live.loaded.sale, sale: live.loaded.sale } : live.loaded); if (!checked.ok) draftErrors[`p:${key}`] = checked.message }
+  for (const key of ownPriceCellsDue(variants.map(item => item.variant), followDrafts.entries, key => priceDrafts.get(key)?.value.sale)) draftErrors[`p:${key}`] = ownPriceAmountMissing
   for (const [id, entry] of costDrafts.entries) { const read = readCost(entry.value); if (!read.ok) draftErrors[`c:${id}`] = read.message }
   const cellError = (key: string) => draftErrors[key] || rowErrors[key] || ''
   const firstDraftError = Object.values(draftErrors)[0] ?? ''
@@ -603,7 +607,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
 // "Özel Fiyat" for one marketplace, a switch: on, its own prices are edited in its cells; unticked, it sells at the panel
 // price. Shown beside the column title on one line, and above the table on a phone, where the table becomes cards.
 // A mixed marketplace (only some variants keep their own price) shows the switch half-way, "Özel Fiyat, 2/5 Varyant";
-// turning it on gives every variant its own price (their prices unchanged), turning it on and off again lets all follow.
+// turning it on asks for the amount of the variants that followed the panel, turning it on and off again lets all follow.
 function QuickEditCustomToggle({ column, custom, mixed = null, onChange, compact = false, className }: { column: QuickPriceColumn; custom: boolean; mixed?: { own: number; total: number } | null; onChange: (custom: boolean) => void; compact?: boolean; className?: string }) {
   const on = custom && !mixed
   return <label className={`rr-qt-custom${on ? ' rr-on' : ''}${mixed ? ' rr-mixed' : ''}${className ? ` ${className}` : ''}`} title={mixed ? `${column.label}: ${mixed.own} varyantta Özel Fiyat açık, diğerleri panel fiyatıyla satılır. Açarsanız tüm varyantlar kendi fiyatıyla satılır.` : custom ? `${column.label}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${column.label}: ana fiyatla satılır; panel fiyatı kaydedilince bu pazaryerinin fiyatı da aynı değere güncellenir.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={on} ref={element => { if (element) element.indeterminate = Boolean(mixed) }} onChange={event => onChange(event.currentTarget.checked)} aria-label={`${column.label} özel fiyat`} />{!compact && <b>{column.label}</b>}<span>Özel Fiyat{mixed ? `, ${mixed.own}/${mixed.total} Varyant` : ''}</span></label>

@@ -11,12 +11,11 @@
 import { useRef, useState } from 'react'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
-import { channelPricingInputs } from './marketplace-channel-pricing'
+import { channelPricingInputs, everyVariantStaged } from './marketplace-channel-pricing'
 import { EditorFieldError } from './EditorBits'
 import type { EditorContext } from './editor-context'
 import { channelFieldKey, readMoneyField } from './seeded-fields'
-import { customChannelFieldIssue, customChannelMissingSale } from './validate-editor'
-import { trEntryHelp } from '../../../shared/tr-number'
+import { customChannelFieldIssues, customChannelIssue } from './validate-editor'
 import { channelFollowMix } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
 
@@ -72,10 +71,9 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
       const pricing = channelPricingInputs(channelPricing[card.connection.id])
       const selected = selectedChannelIds.includes(card.connection.id)
       const customPrice = card.connection.id in channelPricing
-      const edited = customPrice && channelPriceEdited(card.connection.id)
-      const listIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'listPrice', pricing.listPrice, edited) : null
-      const saleIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'salePrice', pricing.salePrice, edited) : null
-      const cardIssue = listIssue === 'unreadable' || saleIssue === 'unreadable' ? trEntryHelp : saleIssue === 'missing' ? customChannelMissingSale : undefined
+      const own = { id: card.connection.id, draft: pricing, variantsPriced: everyVariantStaged(variantRows, variantChannelPricing, card.connection.id) }
+      const { listPrice: listIssue, salePrice: saleIssue } = customPrice ? customChannelFieldIssues(own) : { listPrice: null, salePrice: null }
+      const cardIssue = customPrice ? customChannelIssue(own) : undefined
       return <fieldset className={`marketplace-pricing-bar${selected ? ' selected' : ''}`} key={card.connection.id} aria-label={`${card.name} pazaryeri fiyatlandırması`}>
         <div className="marketplace-pricing-bar-heading">
           <span className={

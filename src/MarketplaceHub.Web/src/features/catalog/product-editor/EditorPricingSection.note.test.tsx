@@ -20,7 +20,7 @@ const card = { code: 'trendyol', name: 'Trendyol', initial: 'T', tone: 'trendyol
 function editor(rows: Array<Record<string, unknown>>, edited: boolean, salePrice = '150') {
   return {
     editProductId: 'p1', form: { listPrice: '', salePrice: '', costPrice: '', vatRate: '', vatIncluded: false, stock: '' }, variantRows: rows, setVariantRows: () => undefined,
-    selectedChannelIds: ['c1'], channelPricing: { c1: { listPrice: '180', salePrice } }, fieldErrors: {}, setFieldErrors: () => undefined, updateField: () => undefined,
+    selectedChannelIds: ['c1'], channelPricing: { c1: { listPrice: '180', salePrice } }, variantChannelPricing: {}, fieldErrors: {}, setFieldErrors: () => undefined, updateField: () => undefined,
     requiredError: () => '', requiredFieldInvalid: () => false, variantStockTotal: 0, marketplacePricingOpen: true, setMarketplacePricingOpen: () => undefined,
     platformCards: [card], sizeChartSizes: [], sizeChartDisabledReason: '', showVariantStockTotal: false, updateVariantRow: () => undefined, applySizeChart: () => undefined,
     channelPricingBase: { current: {} }, setChannelPricing: () => undefined, toggleCustomChannelPrice: () => undefined, updateChannelPrice: () => undefined, channelPriceEdited: () => edited, channelPriceDraft: () => ({ listPrice: '180', salePrice })

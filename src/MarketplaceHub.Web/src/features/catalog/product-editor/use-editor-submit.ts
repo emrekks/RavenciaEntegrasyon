@@ -29,7 +29,7 @@ import { requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
-import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites, switchStaysOffText } from './submit-offer-writes'
+import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites } from './submit-offer-writes'
 import { typedOwnPriceConnectionIds, updateKeepsOwnPriceText } from './submit-offer-writes'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
 import type { EditorProps } from './editor-types'
@@ -100,6 +100,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const requireAttributes = requireCompleteCatalog && (!platformUpdate || !editProductId || editingDraft)
     // A draft may keep red codes; every other save waits until they are fixed.
     if ((variantCodeRulesStopSave(saveDraft, codeRuleSaveBlock) || draftCodeSaveBlock) && blockedByVariantCodeRules()) return
+    // Özel Fiyat on without its amount is a half-made choice: every save waits for it, a draft too (owner, 23 Dec 2026).
+    if (c.blockedByOwnPriceAmount()) return
     // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds.
     if (!editProductId && modelCodeHolder) {
       setFieldErrors(current => ({ ...current, modelCode: modelCodeHolder.message }))
@@ -264,8 +266,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       // The Özel Fiyat choice goes with its price: a save that writes no price to a marketplace does not switch it on there.
       const unwritten = new Set(saveDraft || platformUpdate ? connectionItems.map(item => item.id).filter(id => saveDraft || !sentOfferIds.includes(id)) : [])
       if (editProductId) {
-        const switchedOnEmpty = [...unwritten].filter(id => id in channelPricing && !customBefore.has(id) && !unsentTypedIds.includes(id))
-        if (switchedOnEmpty.length) hints.push(switchStaysOffText(switchedOnEmpty.map(connectionPlatformName)))
+
         initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: customBefore, rows, unwritten })
       }
       const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })

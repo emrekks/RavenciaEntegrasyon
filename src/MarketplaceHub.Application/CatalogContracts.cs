@@ -490,8 +490,9 @@ public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId
 public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
     decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
-// Stores the "Özel Fiyat" choice on the variants' existing offers of one connection without a price change (a variant
-// without an offer there gets none). No price changes, so nothing is sent to a marketplace.
+// Turns "Özel Fiyat" off (FollowsPanelPrice true) on the variants' existing offers of one connection without a price change
+// (a variant without an offer there gets none); nothing is sent to a marketplace. Turning it on (false) is refused here: it
+// needs its amount, so it goes with the offer's own price write.
 public sealed record SetChannelOfferPanelFollowCommand(Guid ConnectionId, IReadOnlyList<Guid> VariantIds, bool FollowsPanelPrice);
 // Owner rule of 18 Nov 2026 ("teklif kaydı yoksa panel fiyatıyla gönder"), per connection, read only. OpensOffers: the platform
 // gets missing offers opened (Trendyol, Hepsiburada, Shopify). LinkedWithoutOffer: active variants linked to a listing there

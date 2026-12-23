@@ -240,9 +240,10 @@ describe('offerConnectionIdsFor', () => {
 })
 
 describe('runPanelFollowChoiceWrites', () => {
-  it('stores a switched "Özel Fiyat" choice on the card’s offers there and returns the new choice', async () => {
+  // Owner, 23 Dec 2026: switched on, the choice goes only with its amount, in the offer write (runOfferWrites).
+  it('sends no choice of its own for an "Özel Fiyat" switched on, and returns it as on', async () => {
     const custom = await runPanelFollowChoiceWrites({ connections, channelPricing: { ty: { listPrice: '1', salePrice: '1' } }, initialCustomChannelIds: new Set(), rows: [row('v1', { platformStatuses: [status('ty')] })] })
-    expect(api.calls).toEqual([{ method: 'PUT', path: '/channel-offers/panel-price-follow', ifMatch: null, body: { connectionId: 'ty', variantIds: ['v1'], followsPanelPrice: false } }])
+    expect(api.calls).toEqual([])
     expect([...custom]).toEqual(['ty'])
   })
 

@@ -15,6 +15,7 @@ import { MAX_VARIANTS } from './editor-helpers'
 import { channelFieldKey, readCountField, readMoneyField } from './seeded-fields'
 import { parseTrMeasure, trEntryHelp } from '../../../shared/tr-number'
 import { parseEditorNumber, unreadableMeasureMessage } from './editor-number'
+import { ownPriceAmountMissing } from '../own-price-amount'
 import type { ChannelPricingDraft } from './marketplace-channel-pricing'
 import type { VariantDraft } from './editor-types'
 import type { EditorForm } from './editor-form'
@@ -46,10 +47,13 @@ export type EditorSaveValidationInput = EditorValidationInput & {
   // The marketplaces picked for publishing, with their name and the card's price there.
   selectedChannels: Array<{ id: string; name: string; draft: ChannelPricingDraft }>
   // Every marketplace switched to Özel Fiyat (its card price is its own), selected or not.
-  customChannels?: Array<{ id: string; name: string; draft: ChannelPricingDraft; edited?: boolean }>
+  // variantsPriced: every variant has a price of its own there (Toplu Düzenle), so the card's amount is not asked.
+  customChannels?: CustomChannel[]
   // Desi Hesapla is in use: its measures are sent, so an unreadable one stops the save.
   calculateDesi?: boolean
 }
+
+export type CustomChannel = { id: string; name: string; draft: ChannelPricingDraft; variantsPriced?: boolean }
 
 export type EditorValidationMode =
   | { kind: 'live' }
@@ -107,22 +111,23 @@ const invalidMediaUrlIssue = (urls: string[]) => {
   return invalid ? `Görsel bağlantısı geçersiz: ${invalid} Ürün kaydedilmeden önce düzeltin veya kaldırın.` : null
 }
 
-// O1: a filled Özel Fiyat card price the typed rule refuses ("1.25") stops every save, a draft too, before anything is
-// written: otherwise the product was saved, its offers skipped with the wrong notice and the choice stored without a price.
-// An empty box stays with the existing rules; an untouched loaded price is never refused (seeded-fields.ts).
-// Review 23 Nov (b): a sale price the person emptied on an edited card stops the save too (it would store the choice
-// without a price). A box still as it opened, or empty since the switch went on, is never refused.
-export function customChannelFieldIssue(connectionId: string, field: 'listPrice' | 'salePrice', text: string, edited: boolean): 'unreadable' | 'missing' | null {
-  if (text.trim() !== '') return Number.isFinite(readMoneyField(channelFieldKey(connectionId, field), text)) ? null : 'unreadable'
-  return edited && field === 'salePrice' ? 'missing' : null
+// An Özel Fiyat that is on needs its amount (owner, 23 Dec 2026): both prices above zero.
+// An empty or 0 box, or one the typed rule cannot read ("1.25"), stops every save, a draft too, before anything is written; the
+// price the marketplace held before never becomes its own unseen. An untouched loaded price is read as stored (seeded-fields.ts).
+export type CustomChannelIssue = 'unreadable' | 'missing'
+export function customChannelFieldIssues(channel: Pick<CustomChannel, 'id' | 'draft' | 'variantsPriced'>): { listPrice: CustomChannelIssue | null; salePrice: CustomChannelIssue | null } {
+  const read = (field: 'listPrice' | 'salePrice') => channel.draft[field].trim() === '' ? 0 : readMoneyField(channelFieldKey(channel.id, field), channel.draft[field])
+
+  const issue = (value: number) => Number.isNaN(value) ? 'unreadable' as const : value > 0 || channel.variantsPriced ? null : 'missing' as const
+  return { listPrice: issue(read('listPrice')), salePrice: issue(read('salePrice')) }
 }
-export const customChannelMissingSale = "Satış fiyatını girin ya da Özel Fiyat'ı kapatın."
-function customChannelIssues(input: EditorSaveValidationInput): string[] {
-  return (input.customChannels ?? []).flatMap(channel => {
-    const found = (['listPrice', 'salePrice'] as const).map(field => customChannelFieldIssue(channel.id, field, channel.draft[field], channel.edited ?? false))
-    return found.includes('unreadable') ? [`${channel.name} Özel Fiyat: ${trEntryHelp}`] : found.includes('missing') ? [`${channel.name} Özel Fiyat: ${customChannelMissingSale}`] : []
-  })
+export function customChannelIssue(channel: Pick<CustomChannel, 'id' | 'draft' | 'variantsPriced'>): string | undefined {
+  const { listPrice, salePrice } = customChannelFieldIssues(channel)
+  const found = [listPrice, salePrice]
+  return found.includes('unreadable') ? trEntryHelp : found.includes('missing') ? ownPriceAmountMissing : undefined
 }
+export const customChannelIssues = (channels: readonly CustomChannel[] | undefined) =>
+  (channels ?? []).flatMap(channel => { const issue = customChannelIssue(channel); return issue ? [`${channel.name} Özel Fiyat: ${issue}`] : [] })
 
 // Desi Hesapla's measures as the save sends them: one the Turkish rule cannot read stops the save (never saved as 0 or 1).
 const measureUnreadable = (form: EditorForm) => [form.weight, form.width, form.length, form.height].some(value => value.trim() !== '' && Number.isNaN(parseEditorNumber(value)))
@@ -133,7 +138,7 @@ export function desiIssueText(desi: string) {
 
 // A draft is stopped only by values the server refuses (clashing codes, malformed prices or image links).
 function draftIssues(input: EditorSaveValidationInput) {
-  const issues = [...draftBlockingIssues(input.rows, input.form), ...customChannelIssues(input)]
+  const issues = [...draftBlockingIssues(input.rows, input.form), ...customChannelIssues(input.customChannels)]
   if (input.calculateDesi && measureUnreadable(input.form)) issues.push(unreadableMeasureMessage)
   const media = invalidMediaUrlIssue(rowMediaUrls(input))
   if (media) issues.push(media)
@@ -144,7 +149,7 @@ function draftIssues(input: EditorSaveValidationInput) {
 
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
-  const issues: string[] = [...customChannelIssues(input)]; const requirementList = input.requirements
+  const issues: string[] = [...customChannelIssues(input.customChannels)]; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
   ) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')

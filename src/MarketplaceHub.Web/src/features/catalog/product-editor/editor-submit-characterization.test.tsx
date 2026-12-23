@@ -502,7 +502,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(inputs[1].getAttribute('aria-invalid')).toBe('true')
     await submit('save')
     expect(fixture.state.log.filter(entry => entry.method !== 'GET')).toEqual([])
-    expect(JSON.stringify(fixture.state.toasts)).toContain("Trendyol Mağaza Özel Fiyat: Satış fiyatını girin ya da Özel Fiyat'ı kapatın.")
+    expect(JSON.stringify(fixture.state.toasts)).toContain("Trendyol Mağaza Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın.")
   })
 
   // (c) review 23 Nov: an Özel Fiyat price stored with three decimals (631.104) counted as changed, so an untouched
@@ -635,7 +635,7 @@ describe('a marketplace price waiting for Kaydet', () => {
   const button = (label: string, within = 'body') => need([...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(item => item.textContent?.trim() === label), label)
   const pricePatches = () => fixture.state.log.filter(entry => entry.method === 'PATCH' && String(entry.path).startsWith('/channel-offers/'))
   const choiceWrites = () => fixture.state.log.filter(entry => entry.path === '/channel-offers/panel-price-follow')
-  async function stageVariantPrice(price: string) {
+  async function stageVariantPrice(price: string, cells = Infinity) {
     await click(button('Toplu Düzenle'))
     await settle()
     // The window's code loads on its first open.
@@ -644,7 +644,9 @@ describe('a marketplace price waiting for Kaydet', () => {
     await click(need([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith('Trendyol')), 'Trendyol option'))
     const toggle = q<HTMLInputElement>('.rr-qe-modal input[role="switch"]')
     if (!toggle.checked) await click(toggle)
-    setValue(need([...document.querySelectorAll<HTMLInputElement>('.rr-qe-modal input')].find(input => / Trendyol.* satış fiyatı$/u.test(input.getAttribute('aria-label') ?? '')), 'price cell'), price)
+    const prices = [...document.querySelectorAll<HTMLInputElement>('.rr-qe-modal input')].filter(input => / Trendyol.* satış fiyatı$/u.test(input.getAttribute('aria-label') ?? ''))
+    need(prices[0], 'price cell')
+    for (const cell of prices.slice(0, cells)) setValue(cell, price)
     await click(button('Varyantlara Uygula'))
     await until(() => !document.querySelector('.rr-qe-modal'), 'the window to close', 1500).catch(() => { throw new Error(document.querySelector('.rr-qe-modal')?.textContent ?? '') })
     await settle()
@@ -668,7 +670,7 @@ describe('a marketplace price waiting for Kaydet', () => {
     await click(q('button.marketplace-pricing-open')); await settle()
     await click(q(ownPriceSwitch)); await click(button('Vazgeç', '.channel-pricing-modal')); await settle()
     await submit('save')
-    expect(pricePatches().map(entry => (entry.body as { salePrice: number; followsPanelPrice: boolean })).map(body => [body.salePrice, body.followsPanelPrice])).toEqual([[80, false]])
+    expect(pricePatches().map(entry => (entry.body as { salePrice: number; followsPanelPrice: boolean })).map(body => [body.salePrice, body.followsPanelPrice])).toEqual(Array(4).fill([80, false]))
   })
 
   it('Hızlı Güncelle that sends no price writes none; the typed own price stays unsaved in the form and Kaydet stores it', async ({ expect }) => {
@@ -685,8 +687,9 @@ describe('a marketplace price waiting for Kaydet', () => {
     window.dispatchEvent(leave)
     expect(leave.defaultPrevented).toBe(true)
     await submit('save')
-    expect(pricePatches().map(entry => (entry.body as { salePrice: number }).salePrice)).toEqual([80])
-    expect(choiceWrites()).toMatchObject([{ body: { connectionId: 'ty', followsPanelPrice: false } }])
+    // The choice goes with each price, never on its own.
+    expect(pricePatches().map(entry => entry.body)).toMatchObject(Array(4).fill({ salePrice: 80, followsPanelPrice: false }))
+    expect(choiceWrites()).toEqual([])
   })
 
   it('a saved draft stores neither the typed own price nor its Özel Fiyat choice', async ({ expect }) => {
@@ -700,18 +703,68 @@ describe('a marketplace price waiting for Kaydet', () => {
     expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi')
   })
 
-  it('Hızlı Güncelle that sends no price does not switch an Özel Fiyat on without a price, and says so', async ({ expect }) => {
+  // Owner, 23 Dec 2026 ("Tutar Zorunlu Olsun"): the old price of the variants left without an amount is not taken for them.
+  it('Kaydet stops while a store switched on in Toplu Düzenle has an amount for some variants only', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80', 1)
+    fixture.state.log.length = 0
+    await submit('save')
+    expect(fixture.state.log.filter(entry => entry.method !== 'GET')).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain(amountMissing)
+  })
+})
+
+const amountMissing = "Trendyol Mağaza Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın."
+
+// Owner, 23 Dec 2026 ("Tutar Zorunlu Olsun"): Özel Fiyat on without an amount is a half-made choice; the old price of the store
+// used to become its own price unseen. Every save waits for the amount, a draft too.
+describe('Özel Fiyat switched on without its amount', () => {
+  const card = 'fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"]'
+  const toggle = 'input[aria-label="Trendyol Mağaza için özel fiyat"]'
+  const press = (label: string) => click(need([...document.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal button')].find(item => item.textContent?.trim() === label), label))
+  const marks = () => [...document.querySelectorAll<HTMLInputElement>(`${card} input[inputmode="decimal"]`)].map(input => input.getAttribute('aria-invalid'))
+  const writes = () => fixture.state.log.filter(entry => entry.method !== 'GET')
+  const line = () => document.querySelector('.marketplace-pricing-openrow + .product-field-error')?.textContent ?? ''
+  async function switchOnEmpty() {
     await renderAt('/products/p1')
     await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields: ['TITLE'], openGroups: ['product'], connectionIds: ['ty'] } }) })
     await click(q('button.marketplace-pricing-open')); await settle()
-    await click(q(ownPriceSwitch)); await click(button('Uygula', '.channel-pricing-modal')); await settle()
+    await click(q(toggle)); await press('Uygula'); await settle()
     fixture.state.log.length = 0
-    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
-    expect(fixture.state.log.length).toBeGreaterThan(0)
-    expect(choiceWrites()).toEqual([])
-    expect(JSON.stringify(fixture.state.toasts)).toContain('Özel Fiyat kapalı kaldı')
-    await click(q('button.marketplace-pricing-open')); await settle()
-    expect(q<HTMLInputElement>(ownPriceSwitch).checked).toBe(false)
+  }
+
+  for (const [name, status, save] of [
+    ['Kaydet', 'ACTIVE', () => submit('save')],
+    ['Taslak Olarak Kaydet', 'DRAFT', () => submit('draft')],
+    ['Hızlı Güncelle', 'ACTIVE', () => click(q('button[aria-label="Hızlı Güncelle"]'))]
+  ] as const) it(`${name} sends nothing, opens the window on the marked boxes and says to type the amount`, async ({ expect }) => {
+    fixture.state.status = status
+    await switchOnEmpty()
+    expect(line()).toBe('')
+    await save(); await settle()
+    expect(writes()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain(amountMissing)
+    expect(line()).toBe(amountMissing)
+    expect(marks()).toEqual(['true', 'true'])
+    expect(q(`${card} .product-field-error`).textContent).toBe("Tutar yazın ya da Özel Fiyat'ı kapatın.")
+  })
+
+  it('switching it off again asks for no amount and Kaydet goes through', async ({ expect }) => {
+    await switchOnEmpty()
+    await submit('save')
+    await click(q(toggle)); await press('Uygula'); await settle()
+    expect(line()).toBe('')
+    setValue(titleInput(), 'Yeni Ad'); await settle()
+    await submit('save')
+    expect(writes().map(entry => [entry.method, entry.path])).toEqual([['PATCH', '/products/p1']])
+  })
+
+  it('a price the store already keeps as its own is not asked again', async ({ expect }) => {
+    fixture.state.ownPrice631 = true
+    await renderAt('/products/p1')
+    setValue(titleInput(), 'Yeni Ad'); await settle()
+    await submit('save')
+    expect(writes().map(entry => [entry.method, entry.path])).toEqual([['PATCH', '/products/p1']])
   })
 })
 

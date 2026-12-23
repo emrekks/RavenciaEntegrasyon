@@ -2895,20 +2895,6 @@ exports[`what a save sends and says (characterization, WEB-SAYFALAR-10) > update
     {
       "body": {
         "connectionId": "ty",
-        "followsPanelPrice": false,
-        "variantIds": [
-          "v3",
-          "v4",
-          "v1",
-          "v2",
-        ],
-      },
-      "method": "PUT",
-      "path": "/channel-offers/panel-price-follow",
-    },
-    {
-      "body": {
-        "connectionId": "ty",
         "currency": "TRY",
         "followsPanelPrice": false,
         "listPrice": 130,
