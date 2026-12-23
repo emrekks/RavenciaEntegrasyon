@@ -34,6 +34,14 @@ describe('BulkStatusModal texts', () => {
     expect(leads().filter(line => line?.includes('model daha'))).toEqual([])
   })
 
+  it('counts models when the records are known and colour cards when none is', () => {
+    render(2)
+    expect(document.body.textContent).toContain('2 model satışa açılacak.')
+    act(() => root.render(<BulkStatusModal request={{ productIds: ['x1', 'x2', 'x3'], status: 'ACTIVE' }} recordOf={() => undefined} progress={null} onClose={() => undefined} onConfirm={() => undefined} />))
+    expect(document.body.textContent).toContain('3 renk kartı satışa açılacak.')
+    expect(document.body.textContent).not.toContain('model satışa açılacak.')
+  })
+
   it('says how many colour cards are done while it runs', () => {
     render(1, { done: 1500, total: 2000 })
     expect(document.body.querySelector('.rr-note[role="status"]')?.textContent).toBe('1.500 / 2.000 renk kartı güncellendi')
