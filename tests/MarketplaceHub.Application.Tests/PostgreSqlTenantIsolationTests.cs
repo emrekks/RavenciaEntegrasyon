@@ -2888,6 +2888,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         // committed, so no other test can lease them.
         await using var db = fixture.CreateStrictContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        await PostgreSqlSharedDatabaseRaces.HoldTenantsAndConnectionsAsync(db);
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
         db.ConnectionSyncPolicies.AddRange(userOrders, defaultReturns);
@@ -9777,8 +9778,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         await db.OrderLines.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ShipmentPackages.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.Orders.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.PlatformConnections.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.Tenants.Where(row => row.Id == tenantId).ExecuteDeleteAsync();
+        await PostgreSqlSharedDatabaseRaces.DeleteConnectionsAndTenantAsync(db, tenantId);
     }
 
     // A product published from the panel keeps its colours in one product and links only its variants on Trendyol;
