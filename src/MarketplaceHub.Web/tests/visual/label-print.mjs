@@ -1,5 +1,6 @@
 // The shipping label's print contract, run by css-contracts.mjs (CI's ui-layout job): the label prints as one page of its own
 // size with the label on it (its barcodes: label-barcode-twins.mjs).
+//
 //   npm run test:label-print        # build + only this contract
 import { labelSettings, openLabelWindow } from './label-barcode-twins.mjs'
 
