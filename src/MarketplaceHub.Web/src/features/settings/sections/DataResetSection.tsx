@@ -7,6 +7,7 @@ import { PanelFactoryResetSection } from '../PanelFactoryResetSection'
 import { dataResetConfirmWord, panelResetConfirmed } from '../panel-factory-reset'
 import { ReauthInputs, reauthReady } from '../../../shared/reauth'
 import { SettingsIcon, SettingsPaneHead } from '../settings-ui'
+import { connectionFullResetRemovedText } from '../../marketplace/connection-data-reset'
 
 // The categories of Ayarlar › Veri come from the server (PanelFactoryResetInventory): together they are Paneli Tamamen
 // Sıfırla, so nothing of the tenant's records is left out of them.
@@ -17,9 +18,10 @@ export function resetGroupsOf(view: { groups: ReadonlyArray<{ key: string; label
     { label: section, description: '', options: view.groups.filter(group => group.section === section).map(group => ({ scope: group.key, label: group.label, description: group.description, unit: 'kayıt', ownerOnly: group.ownerOnly === true })) }
   ))
 }
-// What a connection's Tam Sıfırlama removes and keeps (ConnectionDataInventory.Removed and .Kept on the server).
-const marketplaceResetNote = 'Tam Sıfırlama: bağlantının tüm kayıtları silinir; eşleme şablonları ve varsayılan özellik değerleri de gider. Kimlik bilgileri ve bağlantı ayarları korunur.'
-const marketplaceResetScope = 'Sipariş, iade, fatura, ürün bağı, eşleştirme, kategori listeleri ve finans kayıtları; bağlantı ayarları korunur.'
+// What a connection's Tam Sıfırlama removes and keeps (ConnectionDataInventory.Removed and .Kept on the server): the
+// note names every kind once, each row points at it.
+const marketplaceResetNote = `Tam Sıfırlama bağlantının şu kayıtlarını siler: ${connectionFullResetRemovedText}. Kimlik bilgileri ve bağlantı ayarları korunur.`
+const marketplaceResetScope = 'Yukarıda sayılan bütün kayıtları silinir; kimlik bilgileri ve bağlantı ayarları korunur.'
 const resetNumber = (value: number) => value.toLocaleString('tr-TR')
 // The panel's own menu icons (Siparişler, Ürünler, Entegrasyonlar, İşlem Takibi), not drawings of their own.
 const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'orders', Katalog: 'products', 'Pazaryeri Kayıtları': 'connect', 'Sistem Kayıtları': 'jobs' }

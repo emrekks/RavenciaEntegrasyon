@@ -767,8 +767,8 @@ describe('SystemSettingsPage › marketplace reset texts', () => {
     await renderPage('/settings?tab=database')
     await settle()
     const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
-    expect(group.querySelector('header p')?.textContent).toBe('Tam Sıfırlama: bağlantının tüm kayıtları silinir; eşleme şablonları ve varsayılan özellik değerleri de gider. Kimlik bilgileri ve bağlantı ayarları korunur.')
-    expect(group.querySelector('.ss-dr-opt small')?.textContent).toBe('Sipariş, iade, fatura, ürün bağı, eşleştirme, kategori listeleri ve finans kayıtları; bağlantı ayarları korunur.')
+    expect(group.querySelector('header p')?.textContent).toBe('Tam Sıfırlama bağlantının şu kayıtlarını siler: siparişler, iadeler, faturalar, müşteri soruları, yalnız bu bağlantıdan çekilen ve başka mağazada kullanılmayan ürünler (stok kayıtları ve görselleriyle), ürün bağları, finans kayıtları, kategori ve marka listeleri, eşleştirmeler (eşleme şablonları ve varsayılan özellik değerleri dahil), komisyon tarifeleri, promosyon ve reklam dosyaları, İşlem Takibi’ndeki iş geçmişi, bu bağlantının sorun kayıtları, fiyat-stok gönderim kayıtları, Stok ve Fiyat Kontrolü turları, pazaryeri karşılaştırmaları. Kimlik bilgileri ve bağlantı ayarları korunur.')
+    expect(group.querySelector('.ss-dr-opt small')?.textContent).toBe('Yukarıda sayılan bütün kayıtları silinir; kimlik bilgileri ve bağlantı ayarları korunur.')
     expect(container.textContent).not.toContain('ikinci fatura kesmeyin')
     click(group.querySelector<HTMLInputElement>('.ss-dr-opt input')!)
     expect(container.querySelector('.ss-dr-note [role="alert"]')?.textContent).toContain('Siparişler yeniden çekilince faturasız görünür; aynı siparişe ikinci fatura kesmeyin.')
