@@ -40,7 +40,7 @@
 +        "Location": "",
 +        "ResponseBody": {
 +          "type": "https://marketplacehub.invalid/problems/idempotency-key-conflict",
-+          "title": "Idempotency-Key ile X-Idempotency-Key aynı değeri taşımalıdır.",
++          "title": "İstekte birbirinden farklı iki işlem anahtarı var; sayfayı yenileyip yeniden deneyin.",
 +          "status": 400,
 +          "code": "IDEMPOTENCY_KEY_CONFLICT",
 +          "correlationId": "golden-trace",
@@ -80,7 +80,7 @@
 @ 102-126 "conflicting-keys"→"key-too-long"  [key-too-long]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-invalid",
-~          "title": "Idempotency-Key en fazla 256 karakterdir.",
+~          "title": "İstekteki işlem anahtarı çok uzun (en fazla 256 karakter); sayfayı yenileyip yeniden deneyin.",
 =1
 ~          "code": "IDEMPOTENCY_KEY_INVALID",
 =10
@@ -118,7 +118,7 @@
 ~        "Location": "",
 =1
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
-~          "title": "Aynı Idempotency-Key farklı bir istek için kullanılamaz.",
+~          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
 +          "status": 409,
 +          "code": "IDEMPOTENCY_KEY_REUSED",
 +          "correlationId": "golden-trace",
@@ -312,7 +312,7 @@
 @ 1047-1092 "unknown-record"→"raw-route-other-case-reused"  [raw-route-other-case-reused]
 =11
 ~          "type": "https://marketplacehub.invalid/problems/idempotency-key-reused",
-~          "title": "Aynı Idempotency-Key farklı bir istek için kullanılamaz.",
+~          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
 =1
 ~          "code": "IDEMPOTENCY_KEY_REUSED",
 =3
@@ -333,7 +333,7 @@
 ~        "ContentType": "application/json",
 =3
 ~          "old": true
--          "title": "Aynı Idempotency-Key farklı bir istek için kullanılamaz.",
+-          "title": "Bu işlem anahtarı başka bir istek için kullanılmış; sayfayı yenileyip yeniden deneyin.",
 -          "status": 409,
 -          "code": "IDEMPOTENCY_KEY_REUSED",
 -          "correlationId": "golden-trace",
