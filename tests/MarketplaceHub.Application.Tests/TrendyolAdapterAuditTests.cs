@@ -44,6 +44,17 @@ public sealed class TrendyolAdapterAuditTests
         Assert.Equal(invoice == "null" ? "" : "A", customer.RootElement.GetProperty("customerFirstName").GetString());
     }
 
+    // 02-3: an error answer whose body is not an object (a list, a text, a number) has no vendor code; it is classed by its status.
+    [Theory]
+    [InlineData("[]", null)]
+    [InlineData("""["x"]""", null)]
+    [InlineData("\"busy\"", null)]
+    [InlineData("7", null)]
+    [InlineData("null", null)]
+    [InlineData("""{"errors":[{"code":"CPE002"}]}""", "CPE002")]
+    public void AnErrorBodyOfAnotherShapeHasNoVendorCode(string body, string? code) =>
+        Assert.Equal(code, MarketplaceHub.Infrastructure.Adapters.Trendyol.ErrorMapping.TrendyolErrorMapper.SafeVendorCode(body));
+
     // 11700000003 as Trendyol reads it: the package's own totals are taken as they are.
     [Fact]
     public void PackageAmountsAreThePackagesOwnTotals()
