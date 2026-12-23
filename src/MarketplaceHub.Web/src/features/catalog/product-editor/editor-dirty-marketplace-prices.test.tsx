@@ -49,6 +49,8 @@ const fixture = vi.hoisted(() => {
       brandId: 'b1',
       categoryId: 'c1',
       warrantyMonths: 0,
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
       status: 'ACTIVE',
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant],

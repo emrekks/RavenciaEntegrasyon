@@ -144,6 +144,13 @@ describe('runOfferWrites', () => {
   })
 
   // D-2 (scan 25 Nov 2026): every offer was written ACTIVE with the first variant's safety stock.
+  it('writes the row its known KDV, or none, when the form holds no rate (never a guessed 0)', async () => {
+    await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '' }, rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty', { vatRate: null })] })] }))
+    expect(api.calls.at(-1)?.body).toMatchObject({ vatRate: null })
+    await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '0' }, rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty')] })] }))
+    expect(api.calls.at(-1)?.body).toMatchObject({ vatRate: 0 })
+  })
+
   it('keeps a closed offer closed and each offer’s own safety stock while Güvenlik Stoğu is untouched', async () => {
     resetSeededFields()
     seedField('safetyStock', '2')
