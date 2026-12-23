@@ -180,15 +180,26 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         if (scenario == "accepted") Assert.True(mirror.Mirrored > 0, $"mirrored {mirror.Mirrored} rows");
     }
 
-    public static TheoryData<string, string> AutomaticScenarios => new()
+    public static TheoryData<string, string> SwitchedOffAutomaticScenarios => new()
     {
-        { "STOCK_PROJECTION_DISPATCH", "writes-off" }, { "STOCK_PROJECTION_DISPATCH", "policies-off" }, { "STOCK_PROJECTION_DISPATCH", "price-policy-off" }, { "STOCK_PROJECTION_DISPATCH", "owner-turned-on" },
-        { "STOCK_RECONCILIATION", "writes-off" }, { "STOCK_RECONCILIATION", "policies-off" }, { "STOCK_RECONCILIATION", "owner-turned-on" }
+        { "STOCK_PROJECTION_DISPATCH", "writes-off" }, { "STOCK_PROJECTION_DISPATCH", "policies-off" }, { "STOCK_PROJECTION_DISPATCH", "price-policy-off" },
+        { "STOCK_RECONCILIATION", "writes-off" }, { "STOCK_RECONCILIATION", "policies-off" }
+    };
+
+    public static TheoryData<string, string> SwitchedOnAutomaticScenarios => new()
+    {
+        { "STOCK_PROJECTION_DISPATCH", "owner-turned-on" }, { "STOCK_RECONCILIATION", "owner-turned-on" }
     };
 
     [PostgreSqlTheory]
-    [MemberData(nameof(AutomaticScenarios))]
-    public async Task AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(string jobType, string scenario)
+    [MemberData(nameof(SwitchedOffAutomaticScenarios))]
+    public async Task AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(string jobType, string scenario) => await AutomaticScenarioAsync(jobType, scenario);
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(SwitchedOnAutomaticScenarios))]
+    public async Task AnAutomaticStockPathQueuesItsSendWhenTheOwnerTurnedTheSwitchesOn(string jobType, string scenario) => await AutomaticScenarioAsync(jobType, scenario);
+
+    private async Task AutomaticScenarioAsync(string jobType, string scenario)
     {
         using var culture = JobGolden.InvariantCulture();
         string[] policies = scenario switch
@@ -213,7 +224,8 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
     // PriceInventoryComposerBuildGoldenPostgreSqlTests (AllPlatforms). The automatic send the owner turned on is decided per offer, by the model or by
     // legacy where the two part, never by neither.
     [PostgreSqlTheory]
-    [MemberData(nameof(AutomaticScenarios))]
+    [MemberData(nameof(SwitchedOffAutomaticScenarios))]
+    [MemberData(nameof(SwitchedOnAutomaticScenarios))]
     [InlineData("TRENDYOL", "accepted")]
     [InlineData("TRENDYOL", "uncertain-then-accepted")]
     [InlineData("TRENDYOL", "repeat-request")]
@@ -225,7 +237,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         var deciding = new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true, DecideFrom = OfferWriteModel.ModelByDefault };
         using (PostgreSqlTenantIsolationFixture.UseService(deciding))
         {
-            if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(path, scenario);
+            if (path.StartsWith("STOCK_", StringComparison.Ordinal)) await AutomaticScenarioAsync(path, scenario);
             else await SendScenarioAsync(path, scenario);
         }
         Assert.Equal((0L, 0L, 0L), (deciding.MirrorFailures, deciding.DecisionReadFailures, deciding.DecisionNoCode));
@@ -282,7 +294,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         {
             using (PostgreSqlTenantIsolationFixture.UseService(shadow))
             {
-                if (platform.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(platform, scenario);
+                if (platform.StartsWith("STOCK_", StringComparison.Ordinal)) await AutomaticScenarioAsync(platform, scenario);
                 else await APriceStockSendSendsAndStoresTheSameThings(platform, scenario);
             }
         }
