@@ -312,9 +312,11 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
   taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
   kalır. Taslak ürün Online Store, POS ve öteki bütün satış kanallarından çekilir.
-- **Shopify'da Online Store'dan gizlenen ürün**: panelden gönderilmiş, Shopify'da etkin (ACTIVE) ama Online Store kanalında
-  yayında olmayan ürünü yayın durumu denetimi yeniden Online Store'da yayınlar; Shopify yazması kapalıysa ya da yayınlama izni
-  yoksa yayınlamaz, nedenini yazar. Taslak ve arşivdeki ürüne dokunmaz (`ShopifyHttpClient.ProductWrites.cs` › `GetPublicationStatusAsync`).
+- **Shopify'da Online Store'dan gizlenen ürün** (sahip kararı 23 Ara 2026) gizli kalır: panel ürünü yalnız ilk oluşturduğu gönderimde
+  Online Store'da yayınlar (yayın adımında kalan ilk gönderimin **Yeniden Dene**'si de bu adımı tamamlar). Shopify'da zaten var olan ürünün
+  Yayınla ya da Güncelle ile gönderimi görünürlüğe dokunmaz. Yayın durumu denetimi (gönderim sonrası ve **Durumu Yenile**) gizli ürünü
+  hata saymaz, işin notunda "Online Store'da gizli" yazar; göstermek Shopify yönetim panelinden yapılır (`ShopifyHttpClient.ProductWrites.cs`
+  › `CreateAsync`, `GetPublicationStatusAsync`).
 - **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
   gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
   yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi

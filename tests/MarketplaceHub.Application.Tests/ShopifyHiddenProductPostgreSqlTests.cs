@@ -1,0 +1,108 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Shopify;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// L05-5 (owner, 23 Dec 2026): a product the owner hid from the Online Store stays hidden when the panel sends it again or
+// checks it; the send that creates a product publishes it, and so does the resend of one that stopped at its publication.
+[Collection("postgres-integration")]
+public sealed class ShopifyHiddenProductPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Payload = """
+        {"handle":"ravencia-model-x","status":"ACTIVE","metafields":[{"namespace":"marketplacehub","key":"ravencia_family_key","value":"FAM"},{"namespace":"marketplacehub","key":"payload_hash","value":"NEW"}],
+         "variants":[{"sku":"SKU-1","inventoryQuantity":3}]}
+        """;
+
+    [PostgreSqlTheory]
+    [InlineData("new", true, true)]
+    [InlineData("changed", true, false)]
+    [InlineData("unchanged", false, false)]
+    [InlineData("publish-only", false, true)]
+    public async Task OnlyTheSendThatCreatesTheProductPublishesIt(string scenario, bool writes, bool publishes)
+    {
+        var shop = new Shop { Exists = scenario != "new", StoredHash = scenario == "unchanged" ? "NEW" : "OLD" };
+        await using var db = fixture.CreateContext();
+        var (client, context) = await ClientAsync(db, shop);
+
+        var result = await client.CreateAsync(context, new ProductPublication(Guid.NewGuid(), "NEW", scenario == "publish-only" ? ShopifyHttpClient.MarkPublishOnly(Payload) : Payload), CancellationToken.None);
+
+        Assert.True(result.IsSuccess, $"{result.Error?.Code} {result.Error?.SafeMessage}");
+        Assert.Equal((writes, publishes), (shop.Asked("productSet("), shop.Asked("publishablePublish(")));
+    }
+
+    [PostgreSqlFact]
+    public async Task TheStatusCheckTellsAHiddenProductAndLeavesItHidden()
+    {
+        var shop = new Shop { Exists = true };
+        await using var db = fixture.CreateContext();
+        var (client, context) = await ClientAsync(db, shop);
+
+        var result = await client.GetPublicationStatusAsync(context, "SKU-1", CancellationToken.None);
+
+        Assert.Equal(("APPROVED", true), (result.Value!.Status, result.Value.Hidden));
+        Assert.False(shop.Asked("publishablePublish("));
+    }
+
+    // Every write switch and permission is on: what is not published is left alone by the rule, not by a closed switch.
+    private static async Task<(ShopifyHttpClient Client, AdapterContext Context)> ClientAsync(MarketplaceHub.Infrastructure.Persistence.AppDbContext db, Shop shop)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"hidden-{Guid.NewGuid():N}", DisplayName = "hidden", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = ShopifyOrderCsvSeed.Connection(tenant.Id);
+        connection.SettingsJson = """{"ExternalWritesEnabled":true}""";
+        var protection = new EphemeralDataProtectionProvider();
+        db.AddRange(tenant, connection, new PlatformCredential
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = connection.Id,
+            CredentialType = "SHOPIFY",
+            ProtectedPayload = BoundSecret.ProtectForConnection(protection.CreateProtector(BoundSecret.CredentialPurpose), tenant.Id, connection.Id, """{"AccessToken":"fake-access-token"}"""),
+            MaskedHint = "***",
+            CreatedAt = now
+        });
+        foreach (var code in new[] { MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite })
+            db.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, Code = code, SupportLevel = CapabilitySupportLevel.Supported, ApiVersion = connection.ApiVersion, Environment = connection.Environment, StoreScope = connection.ExternalStoreId, SourceUrl = $"https://{CapabilityEvidencePolicy.OfficialDocumentationHost("SHOPIFY")}/docs", VerifiedAt = now });
+        await db.SaveChangesAsync();
+        var authentication = new ShopifyAuthenticationHandler(db, protection, shop, NullLogger<ShopifyAuthenticationHandler>.Instance, new ShopifyTokenCache(TimeProvider.System));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
+        return (new ShopifyHttpClient(shop, authentication, Options.Create(new ShopifyOptions()), TimeProvider.System, NullLogger<ShopifyHttpClient>.Instance, db, configuration),
+            new AdapterContext(tenant.Id, connection.Id, "corr", "send", now.AddMinutes(1), Operation: IntegrationOperation.Manual));
+    }
+
+    // A store with one location, one Online Store and, when it Exists, the active product hidden from it.
+    private sealed class Shop : HttpMessageHandler, IHttpClientFactory
+    {
+        // A product id of its own: the client remembers for a while what it has just published.
+        private readonly string product = $"gid://shopify/Product/{Random.Shared.NextInt64(1, long.MaxValue)}";
+        private readonly List<string> queries = [];
+        public bool Exists { get; init; }
+        public string StoredHash { get; init; } = "OLD";
+        public bool Asked(string field) => queries.Any(query => query.Contains(field, StringComparison.Ordinal));
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var query = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["query"]!.GetValue<string>();
+            queries.Add(query);
+            const string variants = """ "variants":{"nodes":[{"id":"gid://shopify/ProductVariant/1","sku":"SKU-1"}],"pageInfo":{"hasNextPage":false}},"media":{"nodes":[]} """;
+            var data = query.Contains("productByIdentifier", StringComparison.Ordinal)
+                ? Exists ? $$$"""{"productByIdentifier":{"id":"{{{product}}}","status":"ACTIVE","owner":{"value":"FAM"},"payloadHash":{"value":"{{{StoredHash}}}"},{{{variants}}}}}""" : """{"productByIdentifier":null}"""
+                : query.Contains("locations(", StringComparison.Ordinal) ? """{"locations":{"nodes":[{"id":"gid://shopify/Location/1","isActive":true}],"pageInfo":{"hasNextPage":false}}}"""
+                : query.Contains("publications(", StringComparison.Ordinal) ? """{"publications":{"nodes":[{"id":"gid://shopify/Publication/1","channels":{"nodes":[{"name":"Online Store","handle":"online_store"}]}}],"pageInfo":{"hasNextPage":false}}}"""
+                : query.Contains("productSet(", StringComparison.Ordinal) ? $$$"""{"productSet":{"product":{"id":"{{{product}}}","status":"ACTIVE",{{{variants}}}},"userErrors":[]}}"""
+                : query.Contains("publishablePublish(", StringComparison.Ordinal) ? $$$"""{"publishablePublish":{"publishable":{"id":"{{{product}}}"},"userErrors":[]}}"""
+                : $$$"""{"productVariants":{"nodes":[{"id":"gid://shopify/ProductVariant/1","sku":"SKU-1","product":{"id":"{{{product}}}","status":"ACTIVE","handle":"ravencia-model-x","publishedOnPublication":false}}]}}""";
+            return new(HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent("{\"data\":" + data + "}", Encoding.UTF8, "application/json") };
+        }
+    }
+}

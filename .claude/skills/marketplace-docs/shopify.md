@@ -98,7 +98,10 @@ UTC, ISO with Z.
 - Price and stock writes do not touch the status: they keep flowing to a draft. productSet sends `"status":"ACTIVE"`, so
   a product closed from the panel is published without `status` ("Any omitted fields will remain unchanged", offline
   "productSet" ~48148; `ShopifySaleStatus.KeepSaleState`) and the answer may then show DRAFT (`WrittenAsAsked`).
-- **Unverified on live**: whether `publishablePublish` of a Yayınla on a draft answers without userErrors.
+- Online Store visibility (owner, 23 Dec 2026): `publishablePublish` runs only in the send that creates the product, or the resend of one
+  that stopped at its publication (`PublishOnlyKey`). A product already in Shopify keeps its visibility on Yayınla and Güncelle, and the
+  status check only tells it is hidden (`publishedOnPublication` false → `RemotePublicationStatus.Hidden`, job note `SHOPIFY_PRODUCT_HIDDEN`).
+  A create whose answer was lost finds the product already there, so it is not published by the next send either.
 
 ## Statuses
 - Fulfillment: CANCELLED → CANCELLED; OPEN/PENDING/IN_PROGRESS → PROCESSING; SUCCESS/FULFILLED → SHIPPED;
