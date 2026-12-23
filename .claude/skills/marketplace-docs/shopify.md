@@ -78,7 +78,7 @@ UTC, ISO with Z.
   and ARCHIVED are closed. ACTIVE only lets a channel show it ("For products to be visible in a channel, they must have an
   active ProductStatus", publishablePublish ~58285). Since 19 Dec 2026 the catalog read asks
   `publishedOnPublication(publicationId:<Online Store>)` (the publication the panel publishes to, read_publications):
-  ACTIVE + listed there = ON_SALE; ACTIVE not listed there, or the publications unreadable (one miss waits 1 h), stays
+  ACTIVE + listed there = ON_SALE; ACTIVE not listed there, or the publications unreadable (a lasting refusal waits 1 h, a throttle, network or 5xx fault is asked again), stays
   unknown, since another channel may still sell it. Code: `ShopifyCatalogSaleState`. A comparison read (hourly Stok ve
   Fiyat Kontrolü) records it on the links (`PlatformProfile.ListsVariantSaleState`). Live before: 2,892 links, all
   ACTIVE, none with a state (19 Dec 08:30Z).
