@@ -496,15 +496,15 @@ internal sealed class JobDetailReader(AppDbContext db)
             {
                 mode = "QUICK";
                 label = "Hızlı sipariş taraması";
-                detail = "Son başarılı watermark sonrasındaki değişiklikler alınır; güvenlik örtüşmesiyle kaçan kayıtlar tekrar kontrol edilir.";
-                window = "Son watermark + güvenlik örtüşmesi";
+                detail = "Son başarılı okumadan sonraki değişiklikler alınır; arada kayıt kaçmasın diye okuma biraz öncesinden başlar.";
+                window = "Son okumadan bu yana";
             }
         }
         else if (type.Contains("ORDER_RECOVERY_SYNC", StringComparison.Ordinal))
         {
             mode = "FULL";
-            label = "Tam sipariş taraması";
-            detail = "Sipariş geçmişindeki erişilebilir pencereler sırayla taranarak eksik yerel kayıtlar tamamlanır.";
+            label = "Geçmiş sipariş taraması";
+            detail = "Sipariş geçmişi dönem dönem okunur; panelde eksik kalan siparişler tamamlanır.";
             window = OrderScanWindow(type);
         }
         else if (type.Contains("ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal))
@@ -539,8 +539,8 @@ internal sealed class JobDetailReader(AppDbContext db)
         {
             mode = "QUICK";
             label = "Hızlı iade taraması";
-            detail = "Son değişen iade talepleri güvenlik örtüşmesiyle alınır.";
-            window = "Son watermark + güvenlik örtüşmesi";
+            detail = "Son değişen iade talepleri alınır; arada kayıt kaçmasın diye okuma biraz öncesinden başlar.";
+            window = "Son okumadan bu yana";
         }
         else if (type.Contains("RETURN_STATUS_SYNC", StringComparison.Ordinal))
         {
