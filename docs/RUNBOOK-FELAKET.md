@@ -178,7 +178,7 @@ bash deploy/scripts/install-apns-key.sh --remove     # anahtarı gelmeyen APNs k
 shred -u ~/escrow-secrets/* && rmdir ~/escrow-secrets
 ```
 
-**5b. Emanet yoksa** (OPS-002 adımı yapılmamışsa bugünkü durum): anahtar ve sertifika yeniden üretilir
+**5b. Emanet yoksa** (sette `extra/escrow/` bulunmaz): anahtar ve sertifika yeniden üretilir
 (`deploy/scripts/initialize-deployment.sh` ile aynı komutlar). Eski sertifikayla şifrelenmiş her şey (pazaryeri API
 anahtarları, TOTP sırları, Drive bağlantısının belirteci, alarm e-postası parolası) **çözülemez** ve panelde yeniden
 girilir; oturumlar ve kurtarma kodları geçersiz olur.

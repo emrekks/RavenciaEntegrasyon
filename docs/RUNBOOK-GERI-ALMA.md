@@ -258,14 +258,14 @@ aşağıdakiler olmadan pazaryeri kimlik bilgileri ve Data Protection ile koruna
 | --- | --- |
 | `credential_key.txt` | Oturum, kurtarma kodu ve webhook rota belirteçlerinin HMAC anahtarı (kaybolursa herkes yeniden giriş yapar, kurtarma kodları ve webhook adresleri yenilenir) |
 | `dp_certificate.pfx`, `dp_certificate_password.txt`, `dp_certificate_metadata.txt` | Data Protection anahtar halkasının sertifikası; pazaryeri kimlik bilgileri ve TOTP sırları bu halkayla şifreli, sertifika olmadan **çözülemez** |
-| `postgres_password.txt`, `app_db_connection.txt` | Veritabanı erişimi (yeniden üretilebilir ama dump sahipliğiyle uyum için saklayın) |
+| `postgres_password.txt`, `app_db_connection.txt`, `migrate_db_connection.txt` | Veritabanı erişimi; otomatik emanete girmez, yeni sunucuda yeniden üretilir (RUNBOOK-FELAKET adım 5 ve 8; döküm `--no-owner` ile geri yüklenir) |
 | `production.env`, `alert_smtp.txt`, `alert_webhook_url.txt` | Yapılandırma |
 
 Emanet kuralı (dosyaları **bu repoya, sohbete ya da şifresiz bir yere koymayın**):
 
-1. Sahip, kendi bilgisayarında `age` anahtar çifti üretir; özel anahtar parola yöneticisinde ve sunucu
-   dışında kalır, sunucuya yalnız açık anahtar (`deploy/secrets/backup_age_recipient.txt`) konur
-   ([CI-CD-DEPLOY.md](CI-CD-DEPLOY.md) "Sunucu dışı yedek").
+1. Anahtar çifti panelde, Sistem Ayarları › Google Drive Yedeği › "Şifreleme Anahtarı Oluştur" ile sahibin tarayıcısında
+   üretilir; özel anahtar (`ravencia-yedek-anahtari.txt`) parola yöneticisinde ve sunucu dışında kalır, sunucu yalnız açık
+   anahtarı bilir (panel ayarı; [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md) "Sunucu dışı yedek").
 2. Sahibin bilgisayarında (sunucuda `age` ve `backup_age_recipient.txt` kurulu olmasa da çalışır; arşiv SSH içinde
    gelir, diske yalnız şifreli hali yazılır). `age1…` açık anahtarı panelde Sistem Ayarları › Google Drive Yedeği'nde
    kayıtlı olandır (özel anahtarı `ravencia-yedek-anahtari.txt`):
@@ -300,9 +300,10 @@ health watch `secrets-escrow.sh --check` ile emanet bayatsa uyarır. Doğrulama:
 (canlı `deploy/secrets` yerine emanetteki sertifika ve anahtarla, yeni bir veritabanı parolasıyla açar; bitince
 `shred -u /dev/shm/anahtar.txt`). Yılda bir kez yapın.
 
-Yedek setlerinin kendisi de sunucu dışına şifreli kopyalanır: `deploy/backup/offsite-copy.sh` en yeni
-doğrulanmış seti aynı açık anahtarla şifreleyip rclone ile Google Drive'a yükler (yapılandırılana kadar
-"not configured" yazıp hiçbir şey yapmaz). Kurulum ve geri açma: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md)
+Yedek setlerinin kendisi de sunucu dışına şifreli kopyalanır: worker en yeni doğrulanmış seti aynı açık anahtarla
+şifreleyip Google Drive'a yükler (`src/MarketplaceHub.Infrastructure/Backups/OffsiteBackupCopier.cs`; panel: Sistem Ayarları ›
+Google Drive Yedeği). `deploy/backup/offsite-copy.sh` (rclone) ikincil sunucu yoludur: `backup_age_recipient.txt` ve
+`backup_offsite_remote.txt` yoksa "not configured" yazıp hiçbir şey yapmaz. Kurulum ve geri açma: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md)
 "Sunucu dışı yedek". Sunucu kaybında geri yükleme için hem sunucu dışı set hem bu emanet gerekir.
 
 ## 6. Aylık tatbikat
@@ -364,22 +365,23 @@ yerel PostgreSQL kümesine geri yüklendi; canlıyla karşılaştırılan sayıl
 işlerdi). `offsite-drill.sh restore` koşulmadı; API ve Worker başlatılmadı, WAL oynatılmadı. Ayrıntı ve süreler:
 [RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) "Tatbikat ve ölçüm kaydı".
 
-## 7. Uygulama veritabanı rolleri (sahibin adımı, VERITABANI-DAGITIM-1)
+## 7. Uygulama veritabanı rolleri (VERITABANI-DAGITIM-1)
 
-**Durum (6 Aralık 2026, denetim SEC-001):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
-(`rolsuper = t`, canlıda doğrulandı). Bir SQL enjeksiyonu `COPY ... TO PROGRAM` ile konteynerde komut çalıştırabilir.
-API ve Worker açılışta süper kullanıcıyla bağlandıklarını logda uyarır (`Database role check: ... SUPERUSER`;
-`/prod-logs logs api --since 2h --grep "Database role check"`). Repo tarafı hazır: Compose migrate'e ayrı bir sır
-(`migrate_db_connection`) verir; `deploy/secrets/migrate_db_connection.txt` yoksa bu sır `app_db_connection.txt`'nin
-kendisidir, yani sahibin adımına kadar canlıda hiçbir şey değişmez. Geçiş yalnız sunucudaki dosyalarla olur.
+**Düzen:** migrate `marketplacehub_owner`, API ve Worker `marketplacehub_app` ile bağlanır; ikisi de süper kullanıcı değildir.
+`marketplacehub` **SUPERUSER**'dır ve yalnız yedek, healthwatch, tatbikat ve rol betikleri içindir: uygulama onunla bağlanırsa bir SQL
+enjeksiyonu `COPY ... TO PROGRAM` ile konteynerde komut çalıştırabilir. Migration provası ve aylık tatbikat canlıyı bu düzende
+taklit eder (`deploy/backup/restore-drill.sh`; geçen satırda `roles=owner+app`). Sunucunun o an hangi rolle çalıştığını API ve
+Worker açılışta loga yazar: `Database role check: connected as marketplacehub_app (not a superuser)`, süper kullanıcıysa
+`... a SUPERUSER` uyarısı (`/prod-logs logs api --since 2h --grep "Database role check"`). Bağlantılar sunucudaki dosyalardandır:
+Compose migrate'e ayrı bir sır (`migrate_db_connection`) verir; `deploy/secrets/migrate_db_connection.txt` yoksa bu sır
+`app_db_connection.txt`'nin kendisidir.
 Uygulama rolünün yetkisi yeter: API/Worker çalışma anında yalnız satır okuyup yazar (DML), `TRUNCATE` ve
 `CREATE TEMP TABLE` yalnız kendi geçici tablolarında, danışma kilitleri (`pg_advisory_*`), `LISTEN`, `SET LOCAL`,
 `FOR UPDATE` (UPDATE yetkisi verilir), `pg_stat_user_tables` ve `information_schema`/`pg_constraint` okuması
 (fabrika sıfırlamasının planı) her role açıktır; fabrika sıfırlaması `DELETE` ile siler. DDL yalnız migrate'te.
-Hedef: migrate `marketplacehub_owner`, API/Worker `marketplacehub_app` (ikisi de süper değil); `marketplacehub` yalnız
-yedek, healthwatch ve salt-okunur rol betiği için kalır. Deploy bunu **yapmaz**; adımlar sessiz bir saatte, deploy
-kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'unun kökünde (`git pull` ile `main`'de)
-çalışır.
+Deploy rolleri **kurmaz**. Aşağıdaki adımlar çalışan ama hâlâ süper kullanıcıyla bağlanan bir sunucuyu bu düzene geçirir (yeni
+sunucuda aynısı uygulama başlamadan yapılır: RUNBOOK-FELAKET adım 8); sessiz bir saatte, deploy yokken, sırayla.
+Komutlar sunucuda `ubuntu` olarak deploy checkout'unun kökünde (`git pull` ile `main`'de) çalışır.
 
 0. Ön koşullar (hepsi sağlanmadan adım 3'e geçmeyin):
    - Süren deploy yok: kendi bilgisayarınızda `gh run list --workflow deploy.yml --limit 3` → hiçbiri `in_progress`
@@ -493,7 +495,7 @@ her deploy ve her felaket kurulumu aynı ayarlarla açılır, sunucuda elle ayar
    ayarı auto.conf'tan **önceliklidir**, ikisi çelişmez (değerler aynı). İsteğe bağlı temizlik: `ALTER SYSTEM RESET
    log_parameter_max_length` + `SELECT pg_reload_conf()`.
 4. Uzantıyı **süper kullanıcıyla** kurun: `pg_stat_statements` "trusted" bir uzantı değildir, `CREATE EXTENSION`
-   süper kullanıcı ister. Bölüm 7'den sonra migrate `marketplacehub_owner` ile çalışacağından bunu migration'a koymayın
+   süper kullanıcı ister. Migrate `marketplacehub_owner` ile çalıştığından (bölüm 7) bunu migration'a koymayın
    (migration orada `permission denied to create extension` ile düşer ve deploy durur). Deploy canlıya çıktıktan sonra
    sunucuda bir kez:
    `sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
@@ -527,17 +529,14 @@ bilinen yok; kesilirse ilgili iş hata alıp yeniden dener). Paketin geri alın�
 
 ## 9. WAL arşivi ve zamana dönük geri yükleme (VERITABANI-DAGITIM-8)
 
-Paketten önce yalnız `pg_dump` vardı (günde iki kez + her deploy'da): sunucu kaybında son yedekten sonraki siparişler,
-kesilen faturalar ve stok düşümleri kaybolurdu (RPO ≤ 12 saat); "14:37'den hemen önceki ana dön" yapılamazdı. Sahibin
-10 Aralık 2026 kararıyla **yerel WAL arşivi açıldı** (bölüm 9a). Sunucu dışına sürekli akış (WAL-G ve S3 uyumlu bir depo) ayrı
-ve sonraki bir karardır; yerel arşiv ona engel değil, onun yerel yarısıdır:
+`pg_dump` setleri (günde iki kez + her tam deploy'da) yalnız alındıkları ana döner. Aradaki ana dönmek için WAL iki yerde durur
+(ayrıntı bölüm 9a):
 
-1. **Depo:** S3 uyumlu, sunucu dışı (Backblaze B2, Cloudflare R2 ya da Hetzner Storage Box), mümkünse Object Lock;
-   erişim anahtarı ve şifreleme anahtarı `deploy/secrets/walg.env` (root 0600) ve bölüm 5'teki emanete girer.
-2. **İmaj:** yeni bir postgres Dockerfile'ı (henüz depoda yok; yeri o karar verilirken belirlenir), `postgres:18.7@sha256:…` üzerine sürümü ve sha256'sı sabit WAL-G ikili
-   dosyası; `tests/ops/test-postgres-digest-sync.sh` yeni dosyayı da kapsayacak şekilde genişletilir.
-3. **Ayar:** `archive_command='wal-g wal-push %p'` ve `WALG_LIBSODIUM_KEY` ile şifreleme; haftalık `wal-g backup-push`.
-4. **İzleme ve tatbikat:** bölüm 9a'daki healthwatch denetimi ve aylık `--pitr` tatbikatı aynen kalır.
+1. **Sunucuda:** `marketplacehub_pg_wal_archive` volume'ü; `archive_mode=on` ve `archive_timeout=300` ile her WAL parçası, günlük
+   taban yedekle birlikte. Sunucunun diski sağken kurtarma noktası en çok ~5 dk geridedir (`restore-drill.sh --pitr`).
+2. **Google Drive'da:** gece set kopyasının içindeki `extra/wal/wal-archive.tar.age` (en yeni taban yedek ve tutarlı olması için
+   gereken WAL) ile `wal-delta` klasöründeki 15 dakikalık artıklar (`MARKETPLACEHUB_WAL_DELTA_DRIVE`, varsayılan `true`). İkisi
+   birlikte `offsite-drill.sh pitr` ile oynatılır.
 
 ### 9a. Yerel WAL arşivi + Drive kopyası (canlı düzenek)
 
@@ -597,7 +596,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   şifrelenip `offsite-extra/wal/wal-archive.tar.age` olur; gecelik Drive kopyası (21:00 UTC = 00:00 TR) 20:45 paketini sete `<set>/extra/wal/` olarak
   ekler. **Sınır (artık akışı kapalıyken):** sunucu tümüyle kaybolursa kurtarma noktası yine son Drive kopyasıdır (~24-25 saat, kopya 18 Aralık 2026'dan beri gecede bir; akşam WAL yayını setten yalnız
   ~15 dk sonradır ve o WAL'la geri dönüş sunucu kaybı için tatbik edilmedi); dakikalar yalnız sunucunun diski sağken (kötü deploy, bozulan veri, operatör hatası) geçerlidir. Sunucu
-  dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk; bölüm 9'daki WAL-G yerine seçildi, OPS-004).
+  dışına sürekli akış aşağıdaki 15 dakikalık artık akışıdır (açıkken kurtarma noktası son artık, ~15-30 dk).
   **Kısaltılmış ek paket (21 Aralık 2026, sahip kararı):** `wal-archive.sh ship`, artık akışı AÇIKKEN ek pakete en yeni taban yedeği ve yalnız
   tabanın tutarlı olması için gereken WAL'ı koyar (başlangıç parçasından, taban yedeğin geçmiş dosyasındaki `STOP WAL LOCATION` parçasına kadar);
   tabandan sonraki WAL setle gitmez, 15 dakikalık artıklarla Drive'dadır. Durum ve işaretler değişmedi (`lastWalShippedAt`, yüksek su işareti,
@@ -886,7 +885,9 @@ dek (~10-20 sn), eski worker da o kadar daha uzun çalışır.
 
 **İki kopya birlikteyken (~5-10 sn) bilinen küçük etkiler:**
 
-- Bellek sınırı 2 × 1,5 GB; PostgreSQL'e 25 + 5 bağlantı fazlası (toplam ~120, `max_connections` 150).
+- Bellek sınırı 2 × 1,5 GB. İkinci API kopyası kendi havuzlarını getirir (ana 25 + hız sınırlayıcı 5 + devre deposu 3 + `LISTEN` 1
+  ≈ 34): havuz üst sınırlarının toplamı iki worker'la ≈121'den (§17) ≈155'e çıkar, `max_connections` ise 150'dir. Havuzlar üst
+  sınırdır, ancak hepsi aynı anda dolarsa sınır aşılır; o zaman yeni bağlantı "too many clients" hatası alır.
 - Bellek içi sayaçlar kopya başınadır (giriş kısıtı, hız sınırı, yapay zekâ eşzamanlılık kapısı): birkaç saniye iki katı.
 - Canlı yayın (SignalR) ortak yayıncısızdır: outbox'ı her saniye kilidi alan kopya kendi istemcilerine gönderir. Geçişte
   yeni kopyaya bağlanan bir sekme eski kopyanın gönderdiği olayları kaçırabilir; liste sonraki olayda ya da yedek
@@ -1197,7 +1198,7 @@ kılavuz §6.1 "İkinci worker". İki kopya aynı işi iki kez kiralamaz, aynı 
 (`MultiWorkerWriteSafetyPostgreSqlTests`, `PostgreSqlInvoicingDeepAuditTests.TwoWorkers*`, `SecondWorkerReadinessPostgreSqlTests`).
 
 **Bağlantı hesabı:** tek kopya ana havuz 55 + kira yazımları 5 + hız sınırlayıcı 5 + devre deposu 3 + lider kilidi 1 ile
-~70, API ~35. İkinci kopya aynı ayarla toplamı ~159'a çıkarır (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
+~70, API ~35. İkinci kopya aynı ayarla toplamı ~175'e çıkarırdı (`max_connections` 150). Bu yüzden her kopya ana havuzun ve dağıtıcı
 yuvalarının payını alır (`WorkerReplicas.cs`): iki kopyada havuz 28 + 28 (eskiden 55), yuvalar şerit şerit yarıya, yukarı yuvarlanır
 (kopya başına 12). Toplam ~2 × 43 + 35 ≈ 121 bağlantı; healthwatch %80'de (120) uyarır. İki kopyanın birlikte çalıştırdığı iş yine
 en çok 20'dir, şerit şerit tek worker'daki gibi: her kiralama bütün kopyaların şeritlerini veritabanından sayar (G1, kılavuz §6.1
