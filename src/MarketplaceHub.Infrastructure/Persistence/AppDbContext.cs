@@ -123,13 +123,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ChannelListingVariant> ChannelListingVariants => Set<ChannelListingVariant>();
     public DbSet<ChannelListingAttribute> ChannelListingAttributes => Set<ChannelListingAttribute>();
     public DbSet<ChannelMediaOrder> ChannelMediaOrders => Set<ChannelMediaOrder>();
-    public DbSet<ImportSession> ImportSessions => Set<ImportSession>();
-    public DbSet<ImportColumnProfile> ImportColumnProfiles => Set<ImportColumnProfile>();
-    public DbSet<ImportColumnMapping> ImportColumnMappings => Set<ImportColumnMapping>();
-    public DbSet<ImportStagingRecord> ImportStagingRecords => Set<ImportStagingRecord>();
-    public DbSet<ImportMatchCandidate> ImportMatchCandidates => Set<ImportMatchCandidate>();
-    public DbSet<ImportDecision> ImportDecisions => Set<ImportDecision>();
-    public DbSet<FieldProvenance> FieldProvenance => Set<FieldProvenance>();
     public DbSet<ConnectionInventoryPolicy> ConnectionInventoryPolicies => Set<ConnectionInventoryPolicy>();
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
     public DbSet<ConnectionLocationMapping> ConnectionLocationMappings => Set<ConnectionLocationMapping>();

@@ -34,8 +34,6 @@ public static class ConnectionDataInventory
 
     public static readonly IReadOnlyList<string> Kept =
     [
-        // Unused and empty: nothing reads or writes it (UnusedTablesTests), the next release drops it.
-        "catalog.import_sessions",
         "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",

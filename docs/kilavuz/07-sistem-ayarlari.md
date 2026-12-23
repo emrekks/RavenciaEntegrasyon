@@ -174,7 +174,6 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
-| Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
 
 İstisna: **silinmiş** bir bağlantının bu ayarları, bağlantıyla birlikte kalkar (Bağlantıyı Sil ve saatlik temizlik; 2.7). Açık
 ve pasif bağlantıların ayarlarına dokunulmaz.
