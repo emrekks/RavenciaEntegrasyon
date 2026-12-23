@@ -406,6 +406,16 @@ describe('the tone of a save that only gives a hint', () => {
     expect(productSaveFeedback(save({ updates: [{ platformName: 'Shopify', queued: { productInformation: false, priceInventory: false }, error: 'başlatılamadı' }], saveHints: [hint] })).kind).toBe('error')
   })
 
+  it('stays and is recorded when a picked field stayed behind, with a hint or without', () => {
+    const held = ['Kategori Özellikleri gönderilmedi, Menşei zorunlu ve boş olduğu için liste tamamlanmıyor.']
+    for (const saveHints of [[hint], []]) {
+      const feedback = productSaveFeedback(save({ saveHints, updates: [{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, held }] }))
+      expect(feedback).toMatchObject({ title: 'Aktarım Kısmen Başladı', kind: 'warning', persistent: true, record: true })
+      expect(feedback.durationMs).toBeUndefined()
+      expect(feedback.lines).toContain(`Trendyol: ${held[0]}`)
+    }
+  })
+
   it('reads the hint for a while when jobs started: their result comes in a slot of its own', () => {
     const feedback = productSaveFeedback(save({ saveHints: [hint], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] }))
     expect(feedback).toMatchObject({ title: 'Aktarım Başladı', kind: 'warning', persistent: false, durationMs: 12_000 })

@@ -147,7 +147,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
 - Satıştaki ya da kapalı kartta boş özellik **Kaydet'i ve Hızlı Güncelle'yi durdurmaz**, kartın yeni bedeni de onsuz kaydedilir. Alanın
   altında "Zorunlu ve boş" yazar, kayıt sonrası bildirim boş alanı adıyla söyler ve mağazanın varsayılanı yoksa o alanı isteyen
-  gönderimin beklediğini ekler; yalnız ipucu taşıyan bildirim 12 saniye durur, ret taşıyan kapatılana kadar kalır
+  gönderimin beklediğini ekler; yalnız ipucu taşıyan bildirim 12 saniye durur, ret ya da kalan alan taşıyan kapatılana kadar kalır
   (`ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`; `validate-editor.ts` › `emptyRequiredAttributesHint`;
   `product-publication-submit.ts` › `productSaveFeedback`).
 - Yeni kart, satışa açılan taslak ve **Yayınla** boş özellikle durur; yeni varyantın Renk/Beden özelliği her kayıtta aranır.

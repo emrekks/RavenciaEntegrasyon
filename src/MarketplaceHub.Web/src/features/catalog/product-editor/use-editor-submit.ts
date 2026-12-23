@@ -342,10 +342,10 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (createOnly) operationToasts.dismiss(productSaveToastKey)
       // A "sending" toast with no job to follow (the server named none) does not spin forever.
       else setFeedback({ message, kind: result.kind, ...refusalFixAction(publications, navigate), persistent: result.persistent && (result.title !== 'Aktarım Başladı' || followedJobs.length > 0), title: result.title, lines: result.lines, report: result.report, durationMs: result.durationMs, key: productSaveToastKey, record: result.record, context: productCreated ? { subject: productNotificationSubject({ id: productCreated.id, name: form.title, modelCode: form.modelCode }) } : undefined })
-      // "Aktarım Başladı" turns into how the jobs ended; a toast that already names a refusal keeps its place and the
+      // "Aktarım Başladı" turns into how the jobs ended; a toast that names what did not go (or a hint) keeps its place and the
       // result comes below it. The result also goes to the notification center, so it is not lost if the page is left.
       if (followedJobs.length && !createOnly) {
-        const resultKey = result.kind === 'error' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
+        const resultKey = result.kind === 'error' || result.kind === 'warning' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
         const subject = productNotificationSubject({ id: product.id, name: form.title, modelCode: form.modelCode })
         const operation = platformUpdate ? 'Platformlarda Güncelle' : 'Yayınla'
         followSaveSends(followedJobs, operationToasts, resultKey, { subject, operation, jobId: followedJobs.length === 1 ? followedJobs[0].jobId : undefined })
@@ -416,7 +416,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
 export type EditorSubmitResult = ReturnType<typeof useEditorSubmit>
 
 // The sends of a save, followed to their result (shared/job-outcome), which replaces "Aktarım Başladı" or, when that toast
-// names a refusal, comes below it (resultKey) and reaches the notification center too. Çalışanlar lists the sends from now on
+// names a refusal or a field that stayed behind, comes below it (resultKey) and reaches the notification center too. Çalışanlar lists the sends from now on
 // (its count goes up), so their "still running" note is not shown: the "Aktarım Başladı" toast closes at that moment instead
 // of turning into it (owner, 19 Dec 2026).
 function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOperationFeedbackToasts>, resultKey: string, context: NotificationContext) {

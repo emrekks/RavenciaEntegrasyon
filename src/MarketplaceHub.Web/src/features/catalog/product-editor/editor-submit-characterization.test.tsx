@@ -47,7 +47,9 @@ const fixture = vi.hoisted(() => {
     log: [] as Array<Record<string, unknown>>,
     toasts: [] as Array<Record<string, unknown>>,
     // How long the toast of each title stays (ms), null: until it is closed.
-    stays: {} as Record<string, number | null>
+    stays: {} as Record<string, number | null>,
+    // The slot of each toast by its title: a later toast in the same slot takes its place.
+    slots: {} as Record<string, string | undefined>
   })
   const state = initial()
   const statusFor = (connectionId: string, platformCode: string, offerId: string, price: number) => ({ connectionId, platformCode, platform: platformCode === 'N11' ? 'N11' : 'Trendyol', isLinked: state.liveTy && platformCode !== 'N11', isMatched: state.liveTy && platformCode !== 'N11', status: 'ACTIVE', offerId, offerVersion: 3, listPrice: price, salePrice: price, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, offerStatus: 'ACTIVE', followsPanelPrice: true })
@@ -180,7 +182,7 @@ import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const toastStack: ToastStackApi = {
-  show: input => { fixture.state.stays[input.title ?? ''] = input.durationMs ?? null; fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
+  show: input => { fixture.state.stays[input.title ?? ''] = input.durationMs ?? null; fixture.state.slots[input.title ?? ''] = input.key; fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
   dismiss: () => undefined,
   dismissKey: key => { fixture.state.toasts.push({ dismissed: key }) },
   dismissWhere: () => undefined
@@ -718,8 +720,8 @@ describe('a card on sale with an empty required attribute', () => {
   const sent = () => fixture.state.log.filter(entry => entry.method !== 'GET').map(entry => `${String(entry.method)} ${String(entry.path)}`)
   const updateJobs = 'POST /products/p1/update-jobs'
   const priceJobs = 'POST /products/p1/connections/ty/price-inventory-sync-jobs'
-  async function quickUpdate(fields: string[]) {
-    fixture.state.attributes = []
+  async function quickUpdate(fields: string[], attributes: unknown[] = []) {
+    fixture.state.attributes = attributes
     await renderAt('/products/p1')
     await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields, openGroups: ['product'], connectionIds: ['ty'] } }) })
     setValue(titleInput(), 'Yonca Desen Midi Elbise')
@@ -763,9 +765,24 @@ describe('a card on sale with an empty required attribute', () => {
 
   it('names the picked fields that stayed behind and calls the rest by what went', async ({ expect }) => {
     fixture.state.heldUpdate = { message: 'Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş olduğu için liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor.', fields: ['ATTRIBUTES'] }
+    fixture.state.stays = {}
     await quickUpdate(['TITLE', 'ATTRIBUTES'])
     expect(toasts()).toContain('Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş')
     expect(toasts()).toContain('ürün adı gönderiliyor')
+    expect(fixture.state.stays['Aktarım Kısmen Başladı']).toBeNull()
+  })
+
+  // The store asks for a field the panel does not: no hint, and the jobs' result must not write over what stayed behind.
+  it('keeps what stayed behind beside the jobs\' result when there is no hint', async ({ expect }) => {
+    fixture.state.heldUpdate = { message: 'Kategori Özellikleri gönderilmedi, Menşei zorunlu ve eşlenmemiş olduğu için liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor.', fields: ['ATTRIBUTES'] }
+    fixture.state.slots = {}
+    await quickUpdate(['TITLE', 'ATTRIBUTES'], [{ attributeId: 'a-kumas', valueId: 'k-pamuk', textValue: null, numberValue: null }])
+    expect(toasts()).not.toContain('Kumaş zorunlu ve boş')
+    const shown = fixture.state.slots['Aktarım Kısmen Başladı']
+    expect(shown).toBeTruthy()
+    await until(() => Object.values(fixture.state.slots).includes(`${shown}-result`) || fixture.state.toasts.at(-1)?.title !== 'Aktarım Kısmen Başladı', 'the result of the jobs')
+    expect(Object.entries(fixture.state.slots).filter(([, slot]) => slot === shown).map(([title]) => title).at(-1)).toBe('Aktarım Kısmen Başladı')
+    expect(fixture.state.slots[String(fixture.state.toasts.at(-1)?.title)]).toBe(`${shown}-result`)
   })
 
   it('a draft going on sale is still stopped by name', async ({ expect }) => {
