@@ -327,6 +327,25 @@ prod_sql -x -c "SELECT 1"
 assert_eq "0" "$status" "/prod-sql -x -c passes ($out)"
 assert_contains "$(calls)" " -x -c BEGIN READ ONLY" "and asks for expanded rows"
 
+echo "-- /prod-logs: an option a request cannot apply is refused, never dropped"
+prod_logs() { reset; status=0; out="$(RAVENCIA_SSH_HOST='' RAVENCIA_SSH_KEY='' PATH="$work/bin:$PATH" bash "$repository_root/.claude/skills/prod-logs/run.sh" "$@" 2>&1)" || status=$?; }
+echo "api running marketplacehub-api-1" > "$STUB_DIR/containers"
+for request in 'errors --grep boom' 'errors --since 1h --tail 5' 'errors --max 5' 'host --grep x' 'host --tail 5' 'host --max 5' 'journal api --tail 5'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  prod_logs $request
+  assert_eq "2" "$status" "refused: $request"
+  assert_contains "$out" "does not take --" "and says so"
+  assert_eq "" "$(calls)" "and nothing was asked"
+done
+prod_logs logs api --since 1h --tail 50 --grep boom --max 5
+assert_eq "0" "$status" "logs takes every option ($out)"
+assert_contains "$(calls)" "--since 1h --tail 50 marketplacehub-api-1" "and passes them on"
+prod_logs journal api --since 1h --grep journal --max 5
+assert_eq "0" "$status" "journal takes --since, --grep and --max ($out)"
+echo "worker running marketplacehub-worker-1" >> "$STUB_DIR/containers"
+prod_logs errors --since 1h
+assert_eq "0" "$status" "errors takes --since ($out)"
+
 echo "-- the other requests' arguments"
 echo "api running marketplacehub-api-1" > "$STUB_DIR/containers"
 reset

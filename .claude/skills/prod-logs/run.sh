@@ -37,6 +37,13 @@ parse_opts() {
   [ "$tail_n" = "-" ] || [[ "$tail_n" =~ ^[0-9]+$ ]] || { echo "bad --tail: $tail_n" >&2; exit 2; }
   [ -z "$max" ] || [[ "$max" =~ ^[0-9]{1,5}$ ]] || { echo "bad --max: $max" >&2; exit 2; }
 }
+# Refuses an option the request has no place for: dropped silently, the answer would look filtered and not be.
+only_opts() {
+  local request="$1" allowed=" $2 "
+  { [ "$tail_n" = "-" ] || [[ "$allowed" == *" --tail "* ]]; } || { echo "$request does not take --tail" >&2; exit 2; }
+  { [ -z "$pattern" ] || [[ "$allowed" == *" --grep "* ]]; } || { echo "$request does not take --grep (use logs <service> --grep REGEX)" >&2; exit 2; }
+  { [ -z "$max" ] || [[ "$allowed" == *" --max "* ]]; } || { echo "$request does not take --max" >&2; exit 2; }
+}
 # The pattern travels base64-encoded, so the server never parses it as shell words.
 encoded_pattern() { [ -z "$pattern" ] || printf '%s' "$pattern" | base64 -w0; }
 # With --max the pattern slot is always sent ("-" for none), then the line count. --max (lines printed, default 400,
@@ -48,7 +55,7 @@ case "${1:-}" in
   # The image of the running caddy, api and worker, one line each (ship.sh's live check; several copies comma-joined).
   images) remote images ;;
   host)
-    shift; since="6h"; parse_opts "$@"
+    shift; since="6h"; parse_opts "$@"; only_opts host ""
     remote host "$since"
     ;;
   logs)
@@ -59,13 +66,13 @@ case "${1:-}" in
     else remote logs "$svc" "$since" "$tail_n" "$(encoded_pattern)"; fi
     ;;
   errors)
-    shift; parse_opts "$@"
+    shift; parse_opts "$@"; only_opts errors ""
     remote errors "$since"
     ;;
   journal)
     svc="${2:-}"; shift 2 2>/dev/null || usage
     case "$svc" in api|worker|caddy|postgres) ;; *) usage ;; esac
-    parse_opts "$@"
+    parse_opts "$@"; only_opts journal "--grep --max"
     if [ -n "$max" ]; then remote journal "$svc" "$since" "$(pattern_slot)" "$max"
     else remote journal "$svc" "$since" "$(encoded_pattern)"; fi
     ;;
