@@ -578,7 +578,7 @@ if (($? != 2)); then
 fi
 
 # Live: caddy runs the commit, and api and worker run it too, or (a web-only release, deploy/scripts/fast-deploy.sh)
-# they still run one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
+# they still run one release, every copy, whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
 # shellcheck source=/dev/null
 source "$(git rev-parse --show-toplevel)/deploy/scripts/release-scope.sh"
 is_live() {
@@ -588,7 +588,10 @@ is_live() {
   all_new() { local image; [[ -n "$1" ]] || return 1; for image in ${1//,/ }; do [[ "$image" == *":manual-$short" ]] || return 1; done; }
   all_new "$edge" || return 1
   all_new "$api" && all_new "$worker" && return 0
-  [[ "$api" == marketplacehub-app:manual-* && "$api" != *,* && "$api" == "$worker" ]] || return 1
+  # Web-only: every api and worker copy must still run one and the same release (two workers are "x,x").
+  same_image() { local image; for image in ${1//,/ } ${2//,/ }; do [[ "$image" == "${1%%,*}" ]] || return 1; done; }
+  [[ "$api" == marketplacehub-app:manual-* && -n "$worker" ]] && same_image "$api" "$worker" || return 1
+  api="${api%%,*}"
   app_full="$(git rev-parse --verify --quiet "${api##*:manual-}^{commit}")" || return 1
   web_only_change "$app_full" "$full" && echo "web-only release: api/worker keep ${api##*:manual-}"
 }

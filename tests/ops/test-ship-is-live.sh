@@ -36,5 +36,20 @@ assert_eq no "$(live "$app-$new $app-$new")" "a missing edge line: not live"
 assert_eq yes "$(live "$edge-$new $app-$new,$app-$new $app-$new")" "two api copies, both on the commit: live"
 assert_eq no "$(live "$edge-$new $app-$old,$app-$new $app-$new")" "two api copies, the old one still running: not live"
 assert_eq no "$(live "$edge-$new $app-$old,$app-$old $app-$old")" "two old api copies with an old worker: not a web-only release either"
+assert_eq yes "$(live "$edge-$new $app-$new $app-$new,$app-$new")" "two workers, both on the commit: live"
+assert_eq no "$(live "$edge-$new $app-$new $app-$new,$app-$old")" "two workers, one still on the old release: not live"
+
+# A web-only release: only caddy runs the commit, api and worker keep one release (the server has two workers).
+# shellcheck disable=SC2317,SC2329 # called by is_live
+web_only_change() { [[ "$1 $2" == "$old $full" ]]; }
+# shellcheck disable=SC2317,SC2329 # called by is_live: rev-parse of the release's tag
+git() { [[ "$*" == "rev-parse --verify --quiet $old^{commit}" ]] && echo "$old"; }
+assert_eq yes "$(live "$edge-$new $app-$old $app-$old")" "web-only, one worker: live on caddy alone"
+assert_eq yes "$(live "$edge-$new $app-$old $app-$old,$app-$old")" "web-only, two workers on the kept release: live on caddy alone"
+assert_eq "web-only release: api/worker keep $old" "$(is_live "$edge-$new $app-$old $app-$old,$app-$old")" "and the kept release is named once"
+assert_eq no "$(live "$edge-$old $app-$old $app-$old,$app-$old")" "web-only, caddy still old: not live"
+assert_eq no "$(live "$edge-$new $app-$old $app-$old,$app-$new")" "web-only, the worker copies differ: not live"
+assert_eq no "$(live "$edge-$new $app-$old,$app-$new $app-$old,$app-$old")" "web-only, the api copies differ: not live"
+assert_eq no "$(live "$edge-$new $app-$old")" "web-only, no worker line: not live"
 
 finish "ship is_live"

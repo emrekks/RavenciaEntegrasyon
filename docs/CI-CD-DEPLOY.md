@@ -1229,7 +1229,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    koşturulur (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur; en yenisi iptal edilmiş ve başarılı bir çalışma
    yoksa `deploy cancelled: …` ile durur.
 8. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
-   sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
+   sha'da, api ile worker'ın bütün kopyaları (canlıda iki worker) aynı eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
    Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
    (`the release <sha> carries <sha>`). Her okuma 60 sn'de kesilir (`LIVE_CHECK_READ_TIMEOUT`; kesilen okuma başarısız bir deneme
    sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
