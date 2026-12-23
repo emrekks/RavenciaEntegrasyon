@@ -621,6 +621,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - Hepsiburada: her varyant ayrı ilan, `VaryantGroupID` ile gruplanır.
 - N11: aynı model kodu tek ürün. Pazarama: `groupCode` ile tek ürün.
 - PttAVM: onay adımı yok; **varyant listesi olmadan gönderim tüm varyantları siler** (`.claude/skills/marketplace-docs/pttavm.md` › "Quirks").
+  PttAVM ürünü listeleyip hiç varyantını vermezse ne güncelleme ne de yeni varyant ekleyen yayın gider; iş nedeniyle reddedilir
+  (`PttAvmProductUpdate.cs` › `UnreadOnCreate`).
 - Shopify: her seferinde tüm varyant listesi gider (listede olmayanı siler).
 - Panelin ürün kartı kazanır; profili olmayan kart için **Platformlarda Güncelle** reddedilir, önce ürün çekimi gerekir.
 
