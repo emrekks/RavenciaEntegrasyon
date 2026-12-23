@@ -31,6 +31,7 @@ echo "$2: ${*:4}" >> "$STUB_RUNUSER_LOG"
 shift 3
 exec "$@"
 SH
+# shellcheck disable=SC2016 # the stub expands them when it runs
 printf '#!/usr/bin/env bash\necho "chown $*" >> "$STUB_RUNUSER_LOG"\n' > "$stubs/chown"
 export STUB_RUNUSER_LOG="$work/runuser.log"
 : > "$STUB_RUNUSER_LOG"

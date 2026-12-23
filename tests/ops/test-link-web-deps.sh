@@ -32,7 +32,7 @@ git -C "$main" -c user.name=t -c user.email=t@example.invalid commit -qm init
 
 link() {
   status=0
-  out="$(cd "$1" && bash .claude/scripts/link-web-deps.sh 2>&1)" || status=$?
+  (cd "$1" && bash .claude/scripts/link-web-deps.sh) >/dev/null 2>&1 || status=$?
 }
 
 git -C "$main" worktree add -q --detach "$work/one"
