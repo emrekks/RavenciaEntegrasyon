@@ -163,7 +163,7 @@ internal sealed partial class ProductJobService
 
         var polledAt = timeProvider.GetUtcNow();
         if (polledAt - payload.SubmittedAt!.Value > TimeSpan.FromHours(4))
-            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme batch sonucu dört saatlik pencerede alınamadı.", payload.ExternalOperationId));
+            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme sonucu dört saatlik pencerede alınamadı.", payload.ExternalOperationId));
         TrackRequest();
         var operationResult = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:{phase}:poll"), payload.ExternalOperationId!, cancellationToken);
         if (!operationResult.IsSuccess)
@@ -176,10 +176,10 @@ internal sealed partial class ProductJobService
         if (string.Equals(status.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase))
             return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(false, false), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
         if (!string.Equals(status.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
-            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme batch servisi tanınmayan durum döndürdü.", payload.ExternalOperationId));
+            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme servisi tanınmayan durum döndürdü.", payload.ExternalOperationId));
         var part = TrendyolUpdateGroups.Part(phase);
         if (part != "CONTENT" && status.Lines.Count == 0)
-            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Ürün güncelleme batch sonucu satır içermiyor.", payload.ExternalOperationId));
+            return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Ürün güncelleme sonucu satır içermiyor.", payload.ExternalOperationId));
 
         // Each card's answer: index 0 is this card.
         var cards = new List<GroupCard> { new(job, payload) };
@@ -253,7 +253,7 @@ internal sealed partial class ProductJobService
         SetUpdatePayload(job, advanced);
         profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Trendyol ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", "Trendyol ürün güncellemesinin sonraki adımı hazırlanıyor.", TimeSpan.FromSeconds(1));
     }
 
     private static ProductUpdateJobPayload Stopped(ProductUpdateJobPayload card, ProductUpdateGroupOutcome outcome) =>

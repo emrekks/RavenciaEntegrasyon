@@ -4,10 +4,10 @@
 =7  Runs[1].Refusal
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_REQUIRED: Kaydedilecek değişiklik yok.",
 =7  Runs[2].Refusal
-~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20.000 varyant kaydedilebilir.",
 =6  Runs[3].Value
 ~      "Value": null,
-~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20.000 varyant kaydedilebilir.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
 ~      "State": "fd74de823c066b70"

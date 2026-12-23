@@ -114,8 +114,8 @@ public sealed partial class TrendyolHttpClient
         catch (JsonException) { return AdapterResult<RemoteProduct?>.Failure(TrendyolErrorMapper.Contract()); }
     }
     // The catalog read's query. The waiting-for-approval pass reads /products/unapproved WITHOUT a status filter: the
-    // whole unapproved list ("onay süreci devam eden ve reddedilen ürünler") comes back and the mapper drops only the
-    // rows marked rejected. The import of 14 Nov 2026 asked status=pendingApproval and got an empty page while the owner
+    // whole unapproved list ("onay süreci devam eden ve reddedilen ürünler") comes back, the rejected rows
+    // too (this adapter filters none out). The import of 14 Nov 2026 asked status=pendingApproval and got an empty page while the owner
     // had products waiting for approval; the barcode status check reads the same endpoint without a status.
     // Nor does the pass take the incremental date window: a product waits for approval for days without being changed,
     // so "since the last read" left out every product put up before it (live 14 Nov 2026 14:49Z: the "Yeni Ürünleri

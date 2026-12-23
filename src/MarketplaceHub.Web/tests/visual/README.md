@@ -101,7 +101,8 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
   path no fixture answers (the empty default hides a shape a page no longer accepts, as "e is not iterable" on Genel Bakış
   did when the dashboard's answer changed). Add a route to `routes.mjs` with every new screen or tab; add the fixture the
   failure names (shape from `src/shared/api/generated/api-types.ts`).
-  An unknown `--only` name or an unusable width stops it (exit 2); a page that does not come up is opened once more and logged.
+  An unknown `--only` name or an unusable width stops it (exit 2); a page that does not come up is opened once more and logged,
+  and the closing line counts and names the pages opened again.
 - `npm run check:visual-fixtures` (in `check:fast` and Validate's frontend job, no browser) fails when the panel calls a GET
   endpoint with a literal path that no fixture answers, and names the module the answer belongs in (`fixture-coverage.mjs`;
   older gaps in `fixture-gaps.json`, which only shrinks). `smoke.mjs`, `layout.mjs` and `design-sweep.mjs` leave such an
@@ -128,7 +129,7 @@ node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list
   sliver that scrolls content which would fit, is narrower than its trigger and under 180 px, widens the page, or a
   window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
   the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. An opener that shows nothing within 3 s, twice, fails too
-  (here, in the phone sheets check and in the design sweep, rule D0); one that lies under something else (a window, a sticky bar) is not judged. About 6 minutes with 6 workers (`--workers`).
+  (here, in the phone sheets check and in the design sweep, rule D0), as does one whose press or measurement throws (the design sweep tries it once more on a fresh page first); one that lies under something else (a window, a sticky bar) is not judged but listed at the end. About 6 minutes with 6 workers (`--workers`).
 
 ## Phone sheets check
 

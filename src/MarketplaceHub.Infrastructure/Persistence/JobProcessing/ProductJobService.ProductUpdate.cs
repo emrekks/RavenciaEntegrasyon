@@ -166,7 +166,7 @@ internal sealed partial class ProductJobService
         var polledAt = timeProvider.GetUtcNow();
         if (polledAt - payload.SubmittedAt.Value > TimeSpan.FromHours(4))
             return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_EXPIRED",
-                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme batch sonucu dört saatlik pencerede alınamadı.",
+                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_EXPIRED", "Ürün güncelleme sonucu dört saatlik pencerede alınamadı.",
                     payload.ExternalOperationId),
                 cancellationToken, notSent);
 
@@ -200,7 +200,7 @@ internal sealed partial class ProductJobService
                 cancellationToken, notSent);
         if (!string.Equals(status.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase)) return await MarkUpdateResult(tenantId, connectionId,
             profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
-            JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme batch servisi tanınmayan durum döndürdü.",
+            JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme servisi tanınmayan durum döndürdü.",
                 payload.ExternalOperationId),
             cancellationToken, notSent);
 
@@ -218,7 +218,7 @@ internal sealed partial class ProductJobService
         job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
         profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki batch fazı hazırlanıyor.", TimeSpan.FromSeconds(1));
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki adımı hazırlanıyor.", TimeSpan.FromSeconds(1));
     }
 
     // The lines the marketplace refused, each marked on its listing and sale state; a result that does not fit what was sent stops.
@@ -263,7 +263,7 @@ internal sealed partial class ProductJobService
         {
             if (status.Lines.Count == 0) return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW",
                 "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
-                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Ürün güncelleme batch sonucu satır içermiyor.",
+                JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Ürün güncelleme sonucu satır içermiyor.",
                     payload.ExternalOperationId),
                 cancellationToken, notSent);
             var updateKeys = status.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Last(), StringComparer.OrdinalIgnoreCase);
@@ -350,7 +350,7 @@ internal sealed partial class ProductJobService
     private static string ProductUpdatePlatformName(bool isHepsiburada, bool isN11) => isHepsiburada ? "Hepsiburada" : isN11 ? "N11" : "Trendyol";
 
     private static string ProductUpdatePendingMessage(bool isHepsiburada, bool isN11) =>
-        isHepsiburada ? "Hepsiburada ürün import güncelleme sonucu bekleniyor." : isN11 ? "N11 ürün güncelleme görevinin sonucu bekleniyor." : "Trendyol ürün güncelleme batch sonucu bekleniyor.";
+        isHepsiburada ? "Hepsiburada ürün güncelleme sonucu bekleniyor." : isN11 ? "N11 ürün güncelleme görevinin sonucu bekleniyor." : "Trendyol ürün güncelleme sonucu bekleniyor.";
 
     private async Task<JobExecutionResult> CompleteProductUpdate(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload,
         ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states,
@@ -468,11 +468,11 @@ internal sealed partial class ProductJobService
             var next = payload with { Phase = "POLL", ExternalOperationId = op.ExternalOperationId };
             job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson); profile.ActualStatus = "ARCHIVE_BATCH_SUBMITTED"; profile.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            return JobExecutionResult.Retry("PRODUCT_ARCHIVE_BATCH_PENDING", "Trendyol arşiv batch sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
+            return JobExecutionResult.Retry("PRODUCT_ARCHIVE_BATCH_PENDING", "Trendyol arşiv sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
         }
         if (phase == "POLL")
         {
-            if (string.IsNullOrWhiteSpace(payload.ExternalOperationId)) return JobExecutionResult.Blocked("PRODUCT_ARCHIVE_PHASE_INVALID", "Arşiv poll fazında batch kimliği eksik.");
+            if (string.IsNullOrWhiteSpace(payload.ExternalOperationId)) return JobExecutionResult.Blocked("PRODUCT_ARCHIVE_PHASE_INVALID", "Arşiv sonucu sorulurken işlem kimliği eksik.");
             TrackRequest();
             var result = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:poll"), payload.ExternalOperationId, cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); return JobExecutionResult.FromAdapterError(result.Error!); }
@@ -480,15 +480,15 @@ internal sealed partial class ProductJobService
             var remote = result.Value!;
             if (remote.Status.Equals("IN_PROGRESS",
                 StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRODUCT_ARCHIVE_BATCH_PENDING",
-                "Trendyol arşiv batch sonucu bekleniyor.", TimeSpan.FromSeconds(20), payload.ExternalOperationId);
+                "Trendyol arşiv sonucu bekleniyor.", TimeSpan.FromSeconds(20), payload.ExternalOperationId);
             if (!remote.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase)) return await MarkPublicationResult(tenantId, connectionId,
                 profile, "MANUAL_REVIEW", "PRODUCT_ARCHIVE_BATCH_STATUS_UNKNOWN",
-                JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_STATUS_UNKNOWN", "Arşiv batch servisi tanınmayan durum döndürdü.",
+                JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_STATUS_UNKNOWN", "Arşiv servisi tanınmayan durum döndürdü.",
                     payload.ExternalOperationId),
                 cancellationToken);
             if (remote.Lines.Count == 0) return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW",
                 "PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID",
-                JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID", "Arşiv batch sonucu satır içermiyor.",
+                JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID", "Arşiv sonucu satır içermiyor.",
                     payload.ExternalOperationId),
                 cancellationToken);
             var byBarcode = remote.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Last(), StringComparer.OrdinalIgnoreCase);
@@ -497,7 +497,7 @@ internal sealed partial class ProductJobService
                 if (string.IsNullOrWhiteSpace(listing.ExternalBarcode)
                     || !byBarcode.TryGetValue(listing.ExternalBarcode, out var line)) return await MarkPublicationResult(tenantId, connectionId,
                     profile, "MANUAL_REVIEW", "PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID",
-                    JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID", "Arşiv batch sonucu tüm barkodları içermiyor.",
+                    JobExecutionResult.ManualReview("PRODUCT_ARCHIVE_BATCH_CONTRACT_INVALID", "Arşiv sonucu tüm barkodları içermiyor.",
                         payload.ExternalOperationId),
                     cancellationToken);
                 // A failed line the marketplace marks retryable is not a refusal (B-4): its result is unknown, so it stays

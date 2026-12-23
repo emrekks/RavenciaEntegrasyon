@@ -14,7 +14,7 @@ internal static class ManualStockSets
         if (command.OnHand > 1_000_000_000m) return CatalogResults.Invalid<InventoryItemView>("onHand", "Stok miktarı çok büyük.");
         // Stock is a count of pieces: a fraction (a "1.250" read as 1.25, a typo) is refused, never rounded or stored.
         if (command.OnHand != decimal.Truncate(command.OnHand)) return CatalogResults.Invalid<InventoryItemView>("onHand", "Stok tam sayı olmalıdır; kesirli bir stok girilemez.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.SourceEventId)) return CatalogResults.Invalid<InventoryItemView>("reason", "Reason ve sourceEventId zorunludur.");
+        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.SourceEventId)) return CatalogResults.Invalid<InventoryItemView>("reason", "Neden ve işlem kimliği zorunludur.");
         return null;
     }
 

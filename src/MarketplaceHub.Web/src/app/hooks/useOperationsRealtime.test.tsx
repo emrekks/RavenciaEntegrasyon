@@ -26,6 +26,7 @@ import { catchUpWaitMs, realtimeBackedPollKeys, shortAbsenceMs } from '../realti
 import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { realtimeReconnectQueryKeys } from '../realtime-query-keys'
+import { queryKeys } from '../../shared/api/query-keys'
 
 function Probe({ enabled }: { enabled: boolean }) { useOperationsRealtime(enabled); return null }
 const view = (enabled: boolean, client = new QueryClient()) => <QueryClientProvider client={client}><Probe enabled={enabled} /></QueryClientProvider>
@@ -55,10 +56,10 @@ describe('operations realtime connection', () => {
     expect(hub.connections[0].start).toHaveBeenCalledTimes(2)
   })
 
-  it('stops and reports the ended session when the hub answers 401', async () => {
+  it.each([401, 403])('stops and reports the ended session when the hub answers %i', async status => {
     const unauthorized = vi.fn()
     const release = setUnauthorizedHandler(unauthorized)
-    hub.startResult = () => Promise.reject(new HttpError('Unauthorized', 401))
+    hub.startResult = () => Promise.reject(new HttpError('Unauthorized', status))
     render(view(true))
     await flush()
     await vi.advanceTimersByTimeAsync(120_000)
@@ -164,6 +165,70 @@ describe('operations realtime connection', () => {
     await flush()
     expect(hub.connections).toHaveLength(2)
     expect(hub.connections[1].start).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('announcements through the connection', () => {
+  const listen = async (client: QueryClient) => {
+    const mounted = render(view(true, client))
+    await flush()
+    const connection = hub.connections[0] as unknown as { on: ReturnType<typeof vi.fn> }
+    const announce = connection.on.mock.calls.find(([name]) => name === 'operationsChanged')![1] as (message: unknown) => void
+    return { announce, rerender: mounted.rerender }
+  }
+  const jobEvent = (eventId: string, status: string) => ({ resources: ['jobs'], events: [{ eventId, resource: 'jobs', aggregateType: 'IntegrationJob', aggregateId: 'j1', status }] })
+
+  it('ignores an announcement it has already handled', async () => {
+    const client = new QueryClient()
+    const attention = watch(client, ['jobs', 'attention'])
+    const { announce } = await listen(client)
+    announce(jobEvent('same', 'DEAD'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(attention.count).toBe(2)
+    announce(jobEvent('same', 'DEAD'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(attention.count).toBe(2)
+  })
+
+  it('refreshes the job a screen has open at every change, without the 15 s wait', async () => {
+    const client = new QueryClient()
+    const open = watch(client, queryKeys.job('j1'))
+    const { announce } = await listen(client)
+    announce(jobEvent('a', 'LEASED'))
+    await vi.advanceTimersByTimeAsync(300)
+    announce(jobEvent('b', 'LEASED'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(open.count).toBe(3)
+  })
+
+  it('leaves a job list with older pages loaded to its first-page read', async () => {
+    const client = new QueryClient()
+    const paged = watch(client, ['jobs', 'page'], {}, async () => ({ pages: [{}, {}] }))
+    const single = watch(client, ['jobs', 'page', 'single'], {}, async () => ({ pages: [{}] }))
+    const { announce } = await listen(client)
+    announce(jobEvent('a', 'DEAD'))
+    await vi.advanceTimersByTimeAsync(300)
+    expect(single.count).toBe(2)
+    expect(paged.count).toBe(1)
+  })
+
+  it('drops the refreshes still waiting and says the connection is down when it is switched off', async () => {
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    const { announce, rerender } = await listen(client)
+    const change = (eventId: string, resource: string) => announce({ resources: [resource], events: [{ eventId, resource }] })
+    change('a', 'products')
+    await vi.advanceTimersByTimeAsync(300)
+    // Waiting now: the products refresh in the throttle, the bell's second look, and (next) a batch not yet flushed.
+    change('b', 'products')
+    change('c', 'orders')
+    await vi.advanceTimersByTimeAsync(300)
+    change('d', 'returns')
+    rerender(view(false, client))
+    const made = invalidate.mock.calls.length
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(invalidate.mock.calls.length).toBe(made)
+    expect(isRealtimeConnected()).toBe(false)
   })
 })
 

@@ -183,7 +183,7 @@ public static class JobAcknowledgements
         Action = action,
         TargetType = "IntegrationJob",
         TargetId = job.Id.ToString("D"),
-        Reason = $"{job.JobType} · {job.Status} · {job.LastErrorCode ?? "-"}",
+        Reason = $"{job.JobType}, {job.Status}, {job.LastErrorCode ?? "-"}",
         CorrelationId = correlationId,
         CreatedAt = now
     };
