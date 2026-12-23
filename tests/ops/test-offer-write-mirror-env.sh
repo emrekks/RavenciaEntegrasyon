@@ -38,3 +38,5 @@ done
 # Review of 14 Dec 2026 (M2): VALUE_ALREADY_CONFIRMED never skips a stock send; the compose note and the code say so.
 assert_contains "$production" "VALUE_ALREADY_CONFIRMED applies to the price lane only" "compose names the price-only reason"
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Application/OfferWriteDecision.cs")" "laneName == PriceLane || reason == InFlightCarriesValue" "the stock lane accepts only IN_FLIGHT_CARRIES_VALUE"
+
+finish "offer write mirror env"
