@@ -121,15 +121,16 @@ psql_ro() {
   if (( status == 124 || status == 137 )); then echo "ravencia-ro: psql was ended after 130 seconds, the answer is not complete" >&2; fi
   return "$status"
 }
-# The first 8 MiB of an answer; a longer one ends there with a message and exit code 3, never silently. psql reads the
+# The first 8 MiB of an answer; a longer one ends there (one byte later) with a message and exit code 3, never silently.
+# One head reads it and what it let through is counted: a second head after it would miss what the first read ahead.
+# The count travels on descriptors, not through /dev/fd, which cannot be opened when the login's output is a socket. psql reads the
 # rows in portions (FETCH_COUNT above), so a huge answer fills neither its memory, which counts towards the database
 # container's, nor the caller's disk.
 answer_limit=$(( 8 * 1024 * 1024 ))
 capped_answer() {
-  local rest
-  head -c "$answer_limit"
-  rest="$(head -c 1 | wc -c)"
-  (( rest == 0 )) || { printf '\nravencia-ro: the answer is cut at 8 MiB: ask for fewer rows or columns, or for counts\n' >&2; exit 3; }
+  local size
+  { size="$({ head -c "$(( answer_limit + 1 ))" | tee >(wc -c >&3) >&4; } 3>&1)"; } 4>&1
+  (( size <= answer_limit )) || { printf '\nravencia-ro: the answer is cut at 8 MiB: ask for fewer rows or columns, or for counts\n' >&2; exit 3; }
 }
 # The structure of the SQL on stdin, one line per statement: string literals emptied, quoted identifiers kept as "_name_",
 # "--" comments dropped, line ends turned into spaces, ";" into a line end. What would need more of PostgreSQL's lexer

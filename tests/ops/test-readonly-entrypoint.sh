@@ -342,10 +342,18 @@ assert_eq "0 $limit" "$status $(wc -c < "$work/answer")" "an answer of exactly 8
 assert_eq "" "$(cat "$work/err")" "without a warning"
 assert_contains "$(calls)" "-v FETCH_COUNT=100 " "psql reads the rows in portions, not all into its memory"
 answer "$(( limit + 1 ))"
-assert_eq "3 $limit" "$status $(wc -c < "$work/answer")" "a longer one is cut there and fails"
+assert_eq "3 $(( limit + 1 ))" "$status $(wc -c < "$work/answer")" "a longer one is cut there (one byte more shows that it is longer) and fails"
 assert_contains "$(cat "$work/err")" "the answer is cut at 8 MiB" "and says so"
 answer "$(( limit * 20 ))"
-assert_eq "3 $limit" "$status $(wc -c < "$work/answer")" "a much longer one too"
+assert_eq "3 $(( limit + 1 ))" "$status $(wc -c < "$work/answer")" "a much longer one too"
+# A head that takes more from the pipe than it prints (read-ahead, as a buffered implementation may) hides nothing.
+# shellcheck disable=SC2016 # expanded by the stub
+printf '#!/usr/bin/env bash\n"%s" "$@"\nstatus=$?\n"%s" -c 1048576 >/dev/null\nexit "$status"\n' "$(command -v head)" "$(command -v head)" > "$work/bin/head"
+chmod +x "$work/bin/head"
+answer "$(( limit + 1000 ))"
+rm -f "$work/bin/head"
+assert_eq "3 $(( limit + 1 ))" "$status $(wc -c < "$work/answer")" "a head that reads ahead does not hide the cut"
+assert_contains "$(cat "$work/err")" "the answer is cut at 8 MiB" "and it still says so"
 answer 10 1
 assert_eq "1" "$status" "a psql error keeps its exit code"
 assert_contains "$(calls)" "marketplacehub-postgres-1 timeout -k 5 130 psql -U ravencia_ro" "psql ends inside the container, also when nobody reads its answer"
