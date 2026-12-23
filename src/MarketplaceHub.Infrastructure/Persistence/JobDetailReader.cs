@@ -503,8 +503,8 @@ internal sealed class JobDetailReader(AppDbContext db)
         else if (type.Contains("ORDER_RECOVERY_SYNC", StringComparison.Ordinal))
         {
             mode = "FULL";
-            label = "Geçmiş sipariş taraması";
-            detail = "Sipariş geçmişi dönem dönem okunur; panelde eksik kalan siparişler tamamlanır.";
+            label = "Sipariş geçmişi taraması";
+            detail = "Sipariş geçmişi okunur; panelde eksik kalan siparişler tamamlanır.";
             window = OrderScanWindow(type);
         }
         else if (type.Contains("ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal))
