@@ -539,7 +539,7 @@ internal sealed partial class ReturnQueryService
     public async Task<ReturnSummaryView> ReturnSummaryAsync(Guid tenantId, ReturnListQuery options, CancellationToken cancellationToken)
     {
         var counts = ReturnTabs.ToDictionary(tab => tab, _ => 0, StringComparer.Ordinal);
-        if (!await HasOperationalReturnConnectionAsync(tenantId, cancellationToken)) return new(counts, [], [], [], [], 0);
+        if (!await ReturnClaimReads.HasOperationalConnectionAsync(db, tenantId, cancellationToken)) return new(counts, [], [], [], [], 0);
 
         var now = timeProvider.GetUtcNow();
         var stamp = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId)

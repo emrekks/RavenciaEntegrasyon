@@ -49,7 +49,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     public void HepsiburadaFollowUpNote_NamesEveryClaimWhileItFits()
     {
         var seen = new Dictionary<string, List<string>> { ["Accepted"] = ["c-1:Accepted"] };
-        using var note = JsonDocument.Parse(ReturnReadService.HepsiburadaFollowUpNote(DateTimeOffset.UnixEpoch, ["c-1", "c-2"], seen, ["c-2"]));
+        using var note = JsonDocument.Parse(HepsiburadaFollowUpNote.Text(DateTimeOffset.UnixEpoch, ["c-1", "c-2"], seen, ["c-2"]));
         Assert.Equal(2, note.RootElement.GetProperty("open").GetArrayLength());
         Assert.Equal("c-1:Accepted", note.RootElement.GetProperty("seen").GetProperty("Accepted")[0].GetString());
         Assert.Equal("c-2", note.RootElement.GetProperty("unresolved")[0].GetString());

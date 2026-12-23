@@ -15,7 +15,7 @@ internal sealed partial class ReturnQueryService
     // plain claim list by last change, unsplit and unpaged, for tools and tests.
     public async Task<PageResult<ReturnListView>> ReturnsAsync(Guid tenantId, int limit, string? after, ReturnListQuery options, bool latest, CancellationToken cancellationToken, int page = 1)
     {
-        if (!await HasOperationalReturnConnectionAsync(tenantId, cancellationToken)) return new([], null, false);
+        if (!await ReturnClaimReads.HasOperationalConnectionAsync(db, tenantId, cancellationToken)) return new([], null, false);
         if (!latest) return await ReturnCardPageAsync(tenantId, limit, page, after, options, cancellationToken);
 
         var query = ReturnBaseQuery(tenantId);
@@ -24,16 +24,6 @@ internal sealed partial class ReturnQueryService
         var claims = await query.OrderBy(x => x.LastRemoteModifiedAt == null).ThenByDescending(x => x.LastRemoteModifiedAt).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(limit + 1).ToListAsync(cancellationToken);
         var rows = await ReturnViewsAsync(tenantId, claims, cancellationToken);
         return new(rows.Take(limit).ToList(), null, rows.Count > limit, totalCount);
-    }
-
-    // A working connection of any marketplace: the panel reads the returns of all six.
-    private Task<bool> HasOperationalReturnConnectionAsync(Guid tenantId, CancellationToken cancellationToken)
-    {
-        var marketplaces = PlatformProfile.MarketplaceCodes;
-        return db.PlatformConnections.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId
-                && marketplaces.Contains(x.PlatformCode)
-                && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
     }
 
     internal IQueryable<ReturnClaim> ReturnBaseQuery(Guid tenantId) =>
