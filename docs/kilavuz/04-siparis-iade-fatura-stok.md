@@ -380,9 +380,7 @@ _Son doğrulama: 9 Aralık 2026._
 - Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi
   olduğu belli olmayan sipariş (`INVOICE_MICRO_EXPORT_UNKNOWN`, gerekçesiyle), okunamayan ürün satırı
   (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş ya da tamamen iptal edilmiş sipariş (yalnız sahibin "Bu Sipariş İçin Fatura Gerekmiyor"
-  uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`). Bütün paketleri iptal olan siparişte
-  **Yine de Kes** kesimden önce iptal edilmiş paketlerin fatura durumunu pazaryerinden okur; orada fatura varsa ya da okunamıyorsa durur
-  (`InvoiceSubmissionJob.cs` › `CheckMarketplaceInvoices`). İptal edilmiş siparişe elle fatura belgesi eklenmez (`ORDER_CANCELLED_INVOICE_LOCKED`).
+  uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
   teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
   numarası, vergi dairesi, adres, e-posta, telefon; faturaya yazılacak hâliyle) onaylanandan farklıysa kesim durur

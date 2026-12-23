@@ -72,38 +72,6 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // The marketplace cancelled the order and its only package: with "Yine de Kes" that package is read at the marketplace and the whole
-    // sale is sent once; an invoice the marketplace holds for it, or a missing acknowledgement, still stops it.
-    [PostgreSqlTheory]
-    [InlineData("sent", true, "NotInvoiced", null)]
-    [InlineData("held", true, "Invoiced", "PLATFORM_INVOICE_ALREADY_PRESENT")]
-    [InlineData("noack", false, "NotInvoiced", "MARKETPLACE_INVOICE_PRECHECK_FAILED")]
-    public async Task Submit_OfAnOrderWhosePackageIsCancelledReadsThatPackage_OnlyWithTheOwnersAcknowledgement(string code, bool acknowledged, string marketplaceSays, string? stop)
-    {
-        var world = NewWorld($"sub-cancelled-package-{code}");
-        world.Order.DerivedStatus = "CANCELLED";
-        (world.Package.Status, world.Package.RawStatus) = (ShipmentPackageStatus.Cancelled, "Cancelled");
-        world.Lines[0].CancelledQuantity = 1m;
-        await WithWorldAsync(world, async () =>
-        {
-            var confirmed = await ConfirmOneAsync(world, await RowAsync(world, acknowledge: true), code, acknowledge: true);
-            Assert.Equal(("QUEUED", "CREATE_AND_SUBMIT"), (confirmed.Status, confirmed.Action));
-            var invoiceId = confirmed.InvoiceId!.Value;
-            if (!acknowledged)
-                await using (var db = fixture.CreateContext())
-                    await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(x => x.SetProperty(invoice => invoice.NoInvoiceDueAcknowledgedAt, (DateTimeOffset?)null));
-
-            var ports = new SubmissionPorts { MarketplaceSays = marketplaceSays };
-            var result = await SubmitQueuedAsync(world, invoiceId, ports);
-
-            Assert.Equal((stop is null, stop), (result.Succeeded, result.ErrorCode));
-            Assert.Equal(stop is null ? 1 : 0, ports.Sent.Count);
-            Assert.Equal((stop is null ? InvoiceStatus.Submitted : InvoiceStatus.ManualReview, stop), ((await StoredInvoiceAsync(invoiceId)).Status, (await StoredInvoiceAsync(invoiceId)).LastErrorCode));
-            if (stop is null)
-                Assert.Contains("120", System.Text.Json.JsonDocument.Parse(ports.Sent[0].PayloadJson).RootElement.GetProperty("PayableTotal").GetRawText(), StringComparison.Ordinal);
-        });
-    }
-
     // A draft whose earlier send has no known result, of which only the receiver changed since: confirming it never makes a second
     // fiscal invoice of the order under another identity, and never sends the receiver the owner no longer sees: it stops and says what changed.
     [PostgreSqlFact]
@@ -220,10 +188,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     private sealed class SubmissionPorts : IInvoiceProviderPort, IInvoiceMarketplacePort
     {
         public List<InvoiceSubmission> Sent { get; } = [];
-        public string MarketplaceSays { get; init; } = "NotInvoiced";
 
         public Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, MarketplaceSays, true)));
+            Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
 
         public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken)
         {

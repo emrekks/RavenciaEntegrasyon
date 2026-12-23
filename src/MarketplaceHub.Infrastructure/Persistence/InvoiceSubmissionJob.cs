@@ -195,13 +195,9 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         if (ActiveIntegrationScope.IsMarketplace(orderConnection.PlatformCode))
         {
             // Tracked: the precheck records the marketplace invoice state on these rows.
-            var current = await MarketplaceSalesService.CurrentShipmentPackages(db, db.ShipmentPackages).Where(item => item.TenantId == tenantId
-                && item.OrderId == order.Id)
+            var packages = await MarketplaceSalesService.CurrentShipmentPackages(db, db.ShipmentPackages).Where(item => item.TenantId == tenantId
+                && item.OrderId == order.Id && item.Status != ShipmentPackageStatus.Cancelled)
                 .OrderBy(item => item.Id).ToListAsync(cancellationToken);
-            var packages = current.Where(item => item.Status != ShipmentPackageStatus.Cancelled).ToList();
-            // A fully cancelled order issued with the owner's "Yine de Kes" (InvoiceNoInvoiceDuePolicy) has only cancelled packages: they
-            // are the ones read, as its draft took them. Without his acknowledgement nothing is read and nothing is issued.
-            if (packages.Count == 0 && invoice.NoInvoiceDueAcknowledgedAt is not null) packages = current;
             if (packages.Count == 0)
                 await BlockFiscalSubmission(invoice, "MARKETPLACE_INVOICE_PRECHECK_FAILED", "Sipariş için kontrol edilebilir etkin paket bulunamadı; mali kesim başlatılmadı.", cancellationToken);
             // The seller marked the invoice as uploaded in the marketplace's own panel: whatever the marketplace read
