@@ -314,21 +314,6 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             WHERE "TenantId"={{tenantId}}
               AND "VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId" WHERE v."TenantId"={{tenantId}});
 
-            DELETE FROM catalog.import_decisions
-            WHERE "TenantId"={{tenantId}}
-              AND "CandidateId" IN (
-                  SELECT c."Id" FROM catalog.import_match_candidates c
-                  WHERE c."TenantId"={{tenantId}}
-                    AND (c."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                      OR c."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId")));
-            DELETE FROM catalog.import_match_candidates c
-            WHERE c."TenantId"={{tenantId}}
-              AND (c."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                OR c."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId"));
-            DELETE FROM catalog.field_provenance f
-            WHERE f."TenantId"={{tenantId}}
-              AND (f."ProductId" IN (SELECT "Id" FROM purge_product_ids)
-                OR f."VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId"));
             DELETE FROM catalog.external_identifier_aliases a
             WHERE a."TenantId"={{tenantId}}
               AND ((a."EntityType"='PRODUCT' AND a."LocalId" IN (SELECT "Id" FROM purge_product_ids))

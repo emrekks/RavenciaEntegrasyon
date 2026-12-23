@@ -24,7 +24,7 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
                 var orphans = await StepAsync("orphan files", (sweep, now) => sweep.MarkOrphanFilesAsync(now, stoppingToken), stoppingToken);
                 var purged = await StepAsync("purged files", (sweep, now) => sweep.PurgeFilesAsync(now, logger, stoppingToken), stoppingToken);
                 var keys = await StepAsync("replaced keys", (sweep, _) => sweep.RemoveReplacedKeysAsync(stoppingToken), stoppingToken);
-                var connections = await StepAsync("deleted connections", (sweep, now) => sweep.RemoveDeletedConnectionsAsync(now, stoppingToken), stoppingToken);
+                var connections = await StepAsync("deleted connections", (sweep, _) => sweep.RemoveDeletedConnectionsAsync(stoppingToken), stoppingToken);
                 var staged = await StepAsync("uncommitted files", (sweep, now) => sweep.SweepStagedAsync(now, logger, stoppingToken), stoppingToken);
                 // The picture archive's copies of pictures whose rows the purge above (or a reset) removed, whether the archive
                 // is switched on or not (ProductMediaArchiveService.RemoveOrphansAsync).

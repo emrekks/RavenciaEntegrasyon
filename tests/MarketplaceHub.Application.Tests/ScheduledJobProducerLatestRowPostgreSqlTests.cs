@@ -73,7 +73,7 @@ public sealed class ScheduledJobProducerLatestRowPostgreSqlTests(PostgreSqlTenan
         await using (var db = fixture.CreateStrictContext())
             await OrderCustomerSearchNames.BackfillAsync(db, CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())
-            await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, DateTimeOffset.UtcNow, CancellationToken.None, tenantId: Guid.CreateVersion7());
+            await ConnectionLeftovers.SweepDeletedConnectionsAsync(db, CancellationToken.None, tenantId: Guid.CreateVersion7());
     }
 
     private static PlatformConnection NewConnection(Guid tenantId, string store) => new()

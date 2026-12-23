@@ -163,7 +163,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
     private static readonly string[] ChildTables =
     [
         "integration.job_attempts", "inventory.channel_price_history", "catalog.commission_tariff_rows", "catalog.marketplace_comparison_rows", "catalog.marketplace_comparison_same_pages",
-        "catalog.import_staging_records", "catalog.import_match_candidates", "catalog.import_decisions", "catalog.field_provenance",
     ];
 
     private async Task<Dictionary<string, long>> ChildCountsAsync(Guid tenantId)
@@ -307,17 +306,8 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             db.CommissionTariffRows.Add(new CommissionTariffRow { Id = Guid.CreateVersion7(), TenantId = tenantId, TariffId = tariff.Id, Barcode = "B1" });
             db.PromotionOfferFiles.Add(new PromotionOfferFile { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", Kind = PromotionOfferKinds.Advantage, FileName = "avantaj.xlsx", FileHash = $"fr-{id:N}", UploadedAt = fixture.Now, RowCount = 0, RowsJson = "[]" });
             db.AdReportFiles.Add(new AdReportFile { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", FileName = "reklam.xlsx", FileHash = $"fr-{id:N}", ExportedAt = fixture.Now, UploadedAt = fixture.Now, CampaignCount = 0, CampaignsJson = "[]" });
-            var importSession = new ImportSession { Id = Guid.CreateVersion7(), TenantId = tenantId, SourceType = ImportSourceType.Marketplace, ConnectionId = id, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
-            db.ImportSessions.Add(importSession);
-            var stagingRecord = new ImportStagingRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, RowNumber = 1, RawJson = "{}", SafeValuesJson = "{}", ValidationErrorsJson = "[]", RowHash = "hash", ReviewStatus = "NONE" };
-            db.ImportStagingRecords.Add(stagingRecord);
-            // The match and its decision name no product here: a removed product takes its own along, the session takes these.
-            var candidate = new ImportMatchCandidate { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, StagingRecordId = stagingRecord.Id, MatchRule = "BARCODE", Status = "PENDING", SafeSummary = "Test" };
-            db.ImportMatchCandidates.Add(candidate);
-            db.ImportDecisions.Add(new ImportDecision { Id = Guid.CreateVersion7(), TenantId = tenantId, CandidateId = candidate.Id, Decision = ImportDecisionKind.Skip, ActorUserId = Guid.CreateVersion7(), DecidedAt = fixture.Now });
             // Everything below hangs on a product that stays, so only the connection's own delete can remove it.
             var (variant, package, invoice) = connection == seed.Reset ? (panelVariant, resetPackage, resetInvoice) : (otherVariant, otherPackage, seed.OtherInvoice);
-            db.FieldProvenance.Add(new FieldProvenance { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = importSession.Id, ProductId = variant.ProductId, FieldName = "Title", StagingRecordId = stagingRecord.Id, ValueHash = "hash", AppliedAt = fixture.Now });
             db.OrderQuarantine.Add(new OrderQuarantineEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", ExternalOrderId = "fr-quarantined", ReasonCode = "TEST", Status = "WAITING", FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
             db.ReturnQuarantine.Add(new ReturnQuarantineEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, PlatformCode = "TRENDYOL", ExternalClaimId = "fr-quarantined", ReasonCode = "TEST", Status = "WAITING", FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
             var labelFile = new FileAsset { Id = Guid.CreateVersion7(), TenantId = tenantId, Classification = "SHIPMENT_LABEL", RelativePath = $"{tenantId:N}/label-{id:N}.pdf", MimeType = "application/pdf", SizeBytes = 10, Sha256 = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), Status = "ACTIVE", CreatedAt = fixture.Now };
@@ -531,11 +521,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM catalog.commission_tariffs WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.promotion_offer_files WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.ad_report_files WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.import_decisions WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.import_match_candidates WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.field_provenance WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.import_staging_records WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.import_sessions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.product_import_staging_records WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.product_import_sessions WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.catalog_structure_runs WHERE "TenantId"={{tenantId}};

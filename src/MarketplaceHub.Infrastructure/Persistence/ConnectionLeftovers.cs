@@ -1,4 +1,3 @@
-using MarketplaceHub.Infrastructure.Files;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -35,7 +34,7 @@ public static class ConnectionLeftovers
     }
 
     // Returns how many tombstones were removed outright.
-    public static async Task<int> SweepDeletedConnectionsAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken, Guid? tenantId = null)
+    public static async Task<int> SweepDeletedConnectionsAsync(AppDbContext db, CancellationToken cancellationToken, Guid? tenantId = null)
     {
         var cursorKey = tenantId ?? Guid.Empty;
         Guid? after = SweepCursors.TryGetValue(cursorKey, out var last) ? last : null;
@@ -49,18 +48,15 @@ public static class ConnectionLeftovers
         else SweepCursors[cursorKey] = deleted[^1].Id;
         var removed = 0;
         foreach (var connection in deleted)
-            if (await PurgeAsync(db, connection.TenantId, connection.Id, now, cancellationToken)) removed++;
+            if (await PurgeAsync(db, connection.TenantId, connection.Id, cancellationToken)) removed++;
         return removed;
     }
 
     // One deleted connection; true when its row went too. A connection that is not DELETED is left untouched.
-    public static async Task<bool> PurgeAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task<bool> PurgeAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status == DeletedStatus, cancellationToken)) return false;
-        var importFiles = await db.ImportSessions.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.SourceAssetId != null)
-            .Select(x => x.SourceAssetId!.Value).ToListAsync(cancellationToken);
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.platform_capabilities WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
@@ -112,17 +108,12 @@ public static class ConnectionLeftovers
             DELETE FROM catalog.commission_tariffs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.promotion_offer_files WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.ad_report_files WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
-            DELETE FROM catalog.import_decisions d USING catalog.import_match_candidates m, catalog.import_sessions s WHERE d."TenantId"={{tenantId}} AND d."CandidateId"=m."Id" AND m."SessionId"=s."Id" AND s."TenantId"={{tenantId}} AND s."ConnectionId"={{connectionId}};
-            DELETE FROM catalog.import_match_candidates m USING catalog.import_sessions s WHERE m."TenantId"={{tenantId}} AND m."SessionId"=s."Id" AND s."TenantId"={{tenantId}} AND s."ConnectionId"={{connectionId}};
-            DELETE FROM catalog.field_provenance f USING catalog.import_sessions s WHERE f."TenantId"={{tenantId}} AND f."SessionId"=s."Id" AND s."TenantId"={{tenantId}} AND s."ConnectionId"={{connectionId}};
-            DELETE FROM catalog.import_sessions WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.product_import_staging_records WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.product_import_sessions WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.catalog_structure_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM billing.invoice_policies p WHERE p."TenantId"={{tenantId}} AND p."ProviderConnectionId"={{connectionId}}
               AND NOT EXISTS (SELECT 1 FROM billing.invoices i WHERE i."TenantId"={{tenantId}} AND i."InvoicePolicyId"=p."Id");
             """, cancellationToken);
-        await FileAssetReferences.MarkForPurgeAsync(db, tenantId, importFiles, now, cancellationToken);
         var rowRemoved = await db.Database.ExecuteSqlInterpolatedAsync($$"""
             DELETE FROM integration.platform_connections c
             WHERE c."TenantId"={{tenantId}} AND c."Id"={{connectionId}} AND c."Status"={{DeletedStatus}}
