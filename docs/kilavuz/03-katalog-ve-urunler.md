@@ -33,7 +33,9 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   isteği ve KDV hariç tutulan bir mağaza fiyatına eklenen KDV modelin oranını taşır. Mağaza kaydında (teklifte) duran oran
   gönderilmez. Modelin KDV'si boşsa KDV isteyen gönderim durur ve oranı ister (`VAT_RATE_REQUIRED`); %0 ya da tahmini oran gitmez.
   Stok gitmeye devam eder: PttAVM'nin fiyat-stok isteğinde yalnız KDV alanı boş bırakılır, KDV hariç tutulan fiyat gönderilmez.
-  PttAVM KDV hariç tutulan fiyatın KDV'si bilinmeden stoğu da almaz. Modelin KDV'sini değiştirmek tek başına bir şey
+  Tek istisna PttAVM'de KDV hariç tutulan fiyattır: fiyatı bilinmeyen ürünün stoğu da gönderilmez, çünkü panel PttAVM'ye stoğu
+  geçerli fiyatla birlikte yollar (fiyatsız stok isteğinin oradaki fiyatı koruduğu kanıtlı değil). KDV taşımayan güncelleme
+  (ör. PttAVM'de yalnız Açıklama, Hepsiburada'da yalnız Teslimat) boş KDV yüzünden durmaz. Modelin KDV'sini değiştirmek tek başına bir şey
   göndermez; yeni oran bir sonraki KDV gönderiminde gider.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer

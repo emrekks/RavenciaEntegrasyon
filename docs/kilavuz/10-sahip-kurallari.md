@@ -77,5 +77,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    - **Model = marka + model kodu**; ad, açıklama, KDV, desi, teslimat, garanti, marka ve kategori modelindir, her renk
      modelden alır. Yeni model ilk getirilen karttan değer alır; çekim var olan modeli değiştirmez, yalnız KDV farkı uyarı
      açar; otomatik yollar bu alanları yazmaz (17 Kas; 3.1).
+   - Pazaryerine giden KDV her zaman modelin KDV'sidir. KDV bilinmiyorsa %0 yazılmaz: KDV isteyen gönderim durur, stok gitmeye
+     devam eder (23 Ara; 3.1).
    - Fatura linki: Trendyol, Hepsiburada ve Shopify'a E-Faturam'ın kalıcı linki, N11, Pazarama ve PttAVM'ye panel linki; E-Faturam
      linki yoksa iletim durur, panel linkine geçilmez (17 Kas; 4.4).
