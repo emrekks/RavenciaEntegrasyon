@@ -951,7 +951,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         Assert.True(await sweep.MarkOrphanFilesAsync(now, CancellationToken.None) >= 0);
         Assert.True(await sweep.PurgeFilesAsync(now, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None) >= 0);
         Assert.True(await sweep.RemoveReplacedKeysAsync(CancellationToken.None) >= 0);
-        Assert.True(await sweep.RemoveDeletedConnectionsAsync(now, CancellationToken.None) >= 0);
+        Assert.True(await sweep.RemoveDeletedConnectionsAsync(CancellationToken.None) >= 0);
         Assert.True(await sweep.RemoveArchiveOrphansAsync(CancellationToken.None) >= 0);
     }
 

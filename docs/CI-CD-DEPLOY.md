@@ -331,8 +331,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 - **Salt okunur erişim (`ravencia-ro`)**: Claude'un `/prod-sql`, `/prod-logs` ve `ship.sh` kontrolleri ayrı bir
   kullanıcıyla ve parolasız ayrı bir anahtarla (`~/.ssh/ravencia_ro`, yalnız bu iş için) girer. Zorunlu komut
   `/usr/local/bin/ravencia-ro` (`deploy/scripts/readonly-entrypoint.sh`, root'a ait) yalnız şunları kabul eder:
-  `sql`, `status`, `images`, `host` (disk, `ravencia-*` zamanlayıcıları ve journal'ı, başarısız birimler, yedek
-  setleri ve boyutları, CrowdSec durumu), `logs`, `errors`, `journal`. Tek `sudo` hakkı bu scripti root olarak
+  `sql [-x]`, `version` (kurulu dosyanın SHA-256 değeri), `status`, `images`, `host` (disk, `ravencia-*` zamanlayıcıları ve journal'ı, başarısız birimler, yedek
+  setleri ve boyutları, CrowdSec durumu), `logs`, `errors`, `journal`, `top-queries`. Tek `sudo` hakkı bu scripti root olarak
   çalıştırmaktır (`/etc/sudoers.d/ravencia-ro`). Kurulum/yenileme:
   `bash deploy/scripts/install-readonly-access.sh ["$(cat ravencia_ro.pub)"]`.
   **`sql` sınırı veritabanı rolüdür:** psql `ravencia_ro` rolüyle bağlanır (`install-readonly-db-role.sh`, aynı
@@ -342,12 +342,34 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   `integration.platform_credentials."ProtectedPayload"`, `integration.webhook_subscriptions."ProtectedVerifierSecret"`/
   `"RouteTokenHash"`; liste betikte, bu sütunları taşıyan tablolarda `SELECT *` reddedilir, sütun adı yazılır;
   sipariş, iade, fatura satırları ve alıcı bilgileri okunur kalır), `pg_read_all_stats`/`pg_read_all_settings`, rol ayarı olarak
-  `default_transaction_read_only=on` ve 60 sn `statement_timeout`, şifresiz (yalnız konteynerin unix soketinden,
+  `default_transaction_read_only=on`, 60 sn `statement_timeout` (ifade başına) ve 120 sn `transaction_timeout` (isteğin tamamı), şifresiz (yalnız konteynerin unix soketinden,
   yani root gerektiren `docker exec` ile girer; ağdan scram şifresi gerekir). Yazma, `COPY … TO PROGRAM` ve sunucu
   dosyası okuma rol izniyle reddedilir. İkinci katman olarak betik SQL'i `BEGIN READ ONLY … ROLLBACK` içine alır ve
-  SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW dışındaki ifadeleri, `\echo`/`\x` dışındaki psql komutlarını, yalnız
-  kendi satırında olmayan `--` yorumlarını, blok yorumları, string içinde ters bölüyü ve yan etkili fonksiyonları
-  baştan reddeder.
+  metni psql'e `-c` ile verir (bu yolda psql komut, ters tırnak ya da `:değişken` aramaz); psql kapta root değil `nobody` olarak
+  çalışır. Baştan reddedilenler: metnin herhangi bir yerinde ters bölü ya da ters tırnak (hiçbir psql komutu yok; genişletilmiş
+  çıktı için `sql -x`, yani `run.sh -x`), sonunda `;` olmayan son ifade dahil SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW ile
+  başlamayan ifade (COMMIT, ROLLBACK, SET, RESET, BEGIN ...), bunlardan başkasını açıklayan EXPLAIN, ifade içinde
+  INSERT/UPDATE/DELETE/MERGE/INTO/CREATE/FOR SHARE sözcüğü, yan etkili ya da bekleten fonksiyonlar (`pg_` ile başlayanlardan
+  yalnız betikteki `pg_read_functions` listesi geçer; `pg_sleep`, danışma kilitleri ve listede olmayan her `pg_` adı reddedilir; noktadan
+  sonraki ad da çağrı sayılır, çünkü PostgreSQL `(50::float8).pg_sleep` yazımını `pg_sleep(50)` olarak çalıştırır, yalnız `pg_catalog` tablo ve görünümleri hariç),
+  uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. 8 MiB'ı aşan yanıt orada kesilir (açık uyarı ve çıkış kodu 3). psql kabın içinde 130 saniyede bitirilir, yanıtı
+  kimse okumasa da (PostgreSQL okumayan istemciyi beklerken kendi süre sınırlarını işletmez). Süzgeç sınır
+  değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
+  `logs` ve `journal` deseni en çok 500 bayttır ve en çok 60 saniye, 1 GiB bellekle çalışır; süresi dolan, bozuk ya da çok karmaşık desen "bulunamadı" gibi görünmez, hata verir.
+  **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`
+  elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:
+  ```bash
+  cd ~/RavenciaEntegrasyon
+  sudo cp -p /usr/local/bin/ravencia-ro "/root/ravencia-ro.$(date +%Y%m%d-%H%M%S)"   # tarihli ad: önceki yedeğin üzerine yazılmaz
+  bash -n deploy/scripts/readonly-entrypoint.sh && sudo install -o root -g root -m 0755 deploy/scripts/readonly-entrypoint.sh /usr/local/bin/ravencia-ro
+  bash deploy/scripts/install-readonly-db-role.sh
+  ```
+  Son satır her kurulumda çalıştırılır: `ravencia_ro` rolünün izinlerini ve süre sınırlarını (`statement_timeout`,
+  `transaction_timeout`) yazar, tekrar çalıştırmak bir şey bozmaz. `install-readonly-access.sh` betiği ve rolü birlikte kurar, yedek almaz.
+  Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@187.126.24.163 version` ile
+  `git show origin/main:deploy/scripts/readonly-entrypoint.sh | sha256sum` aynı değeri vermeli; ardından `/prod-sql -c "SELECT 1"`,
+  `/prod-sql -x -c "SELECT 1"` ve `/prod-logs top-queries 5` yanıt vermeli. Geri alma
+  (yedekler: `sudo ls -1 /root | grep ravencia-ro`): `sudo install -o root -g root -m 0755 /root/ravencia-ro.<tarih> /usr/local/bin/ravencia-ro`.
 - Sunucu host key'i `StrictHostKeyChecking=yes` ile sabitlenir.
 - Deploy işi repo kodunu çalıştırmaz; yalnızca SSH ile SHA gönderir.
 - Actions'lar commit SHA ile sabitlenmiştir (yorumda sürüm). `.github/dependabot.yml` haftalık

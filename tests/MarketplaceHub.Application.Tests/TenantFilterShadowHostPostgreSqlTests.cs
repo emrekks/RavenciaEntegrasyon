@@ -103,7 +103,7 @@ public sealed class TenantFilterShadowHostPostgreSqlTests(ApiEndToEndFixture fix
             await sweep.MarkOrphanFilesAsync(LongAgo, CancellationToken.None);
             await sweep.PurgeFilesAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
             await sweep.RemoveReplacedKeysAsync(CancellationToken.None);
-            await sweep.RemoveDeletedConnectionsAsync(LongAgo, CancellationToken.None);
+            await sweep.RemoveDeletedConnectionsAsync(CancellationToken.None);
             await sweep.SweepStagedAsync(LongAgo, NullLogger.Instance, CancellationToken.None);
             await sweep.RemoveArchiveOrphansAsync(CancellationToken.None);
         },

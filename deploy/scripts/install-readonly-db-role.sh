@@ -8,7 +8,7 @@ set -Eeuo pipefail
 #     be a member of pg_read_all_data and read password hashes and session token hashes too). Order rows with the
 #     buyer's data stay readable (the live checks need them); writes, COPY ... TO PROGRAM and server files never were
 #     allowed; pg_read_all_stats and pg_read_all_settings (read-only statistics and settings) stay;
-#   - default_transaction_read_only=on and statement_timeout=60s as role settings;
+#   - default_transaction_read_only=on and statement_timeout=60s and transaction_timeout=120s (PostgreSQL 17+) as role settings;
 #   - no password: it can only log in over the container's unix socket (pg_hba "local ... trust"),
 #     i.e. through `docker exec`, which needs root. Network logins require a password (scram).
 # Secret columns: a column with one of the names in secret_columns, in any table, and the table.column pairs in
@@ -49,6 +49,7 @@ ALTER ROLE ravencia_ro WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICAT
   CONNECTION LIMIT 3 PASSWORD NULL;
 ALTER ROLE ravencia_ro SET default_transaction_read_only = on;
 ALTER ROLE ravencia_ro SET statement_timeout = '60s';
+ALTER ROLE ravencia_ro SET transaction_timeout = '120s';
 ALTER ROLE ravencia_ro SET idle_in_transaction_session_timeout = '60s';
 -- SEC-005: no longer every column of every table.
 REVOKE pg_read_all_data FROM ravencia_ro;

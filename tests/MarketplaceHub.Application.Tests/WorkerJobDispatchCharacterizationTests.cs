@@ -29,40 +29,6 @@ public sealed class WorkerJobDispatchCharacterizationTests
     }
 
     [Fact]
-    public async Task AnImportJobWithoutAPayloadIsBlockedBeforeItsProcessorIsAskedFor()
-    {
-        var result = await Dispatch(new ServiceCollection().BuildServiceProvider(), Job("IMPORT_PREVIEW", "null"), CancellationToken.None);
-
-        Assert.Equal(JobCompletionKind.Blocked, result.Kind);
-        Assert.Equal("INVALID_IMPORT_PAYLOAD", result.ErrorCode);
-        Assert.Equal("Import job payload could not be parsed.", result.ErrorSummary);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AnImportJobGoesToTheImportProcessorWithItsSessionAndOperation(bool accepted)
-    {
-        var processor = Recording<IImportJobProcessor>.Create(_ => Task.FromResult(accepted));
-        var session = Guid.NewGuid();
-        using var cancel = new CancellationTokenSource();
-
-        var result = await Dispatch(new ServiceCollection().AddSingleton(processor).BuildServiceProvider(),
-            Job("IMPORT_APPLY", $$"""{"SessionId":"{{session}}","Operation":"apply"}"""), cancel.Token);
-
-        var call = Assert.Single(((Recording<IImportJobProcessor>)(object)processor).Calls);
-        Assert.Equal(nameof(IImportJobProcessor.ProcessAsync), call.Method);
-        Assert.Equal([Tenant, session, "apply", cancel.Token], call.Arguments);
-        if (accepted) Assert.Equal(JobExecutionResult.Success(), result);
-        else
-        {
-            Assert.Equal(JobCompletionKind.Blocked, result.Kind);
-            Assert.Equal("IMPORT_JOB_REJECTED", result.ErrorCode);
-            Assert.Equal("Import operation was rejected by its current state or validation rules.", result.ErrorSummary);
-        }
-    }
-
-    [Fact]
     public async Task AMarketplaceJobGoesToTheMarketplaceProcessorWithItsJobId()
     {
         var expected = JobExecutionResult.Retry("X", "y");

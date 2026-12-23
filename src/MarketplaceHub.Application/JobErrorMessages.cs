@@ -124,8 +124,6 @@ public static class JobErrorMessages
         ["TRENDYOL_STOREFRONT_REFUSED_ONCE"] = "Trendyol, satış yapan bir vitrinin sipariş okumasını bir kez reddetti; bu dönem okunmuş sayılmadı ve okuma kısa süre içinde yeniden denenecek.",
         ["CONNECTION_OUT_OF_SCOPE"] = "Bu mağaza bağlantısı şu an etkin değil; işlem yapılmadı. Bağlantıyı Entegrasyonlar ekranından etkinleştirin.",
         ["CONNECTION_REQUIRED"] = "İşlem bir mağaza bağlantısına bağlı değil; yapılmadı. İşlemi ilgili mağazanın ekranından yeniden başlatın.",
-        ["IMPORT_JOB_REJECTED"] = "İçe aktarma, kaydın şu anki durumu ya da kurallara uymayan bir değer yüzünden yapılmadı.",
-        ["INVALID_IMPORT_PAYLOAD"] = "İçe aktarma isteği okunamadı; hiçbir kayıt değişmedi. İçe aktarmayı yeniden başlatın.",
         ["UNSUPPORTED_JOB_TYPE"] = "Bu işlem türü panelde tanımlı değil; yapılmadı. Kodu destekle paylaşın.",
         ["DATABASE_CONSTRAINT_VIOLATION"] = "Kayıt panelin veri kurallarından birine takıldı (örneğin aynı kayıt iki kez); işlem durdu. Kodu destekle paylaşın.",
         ["TRANSIENT_EXECUTION_FAILURE"] = "Geçici bir sunucu hatası oldu; işlem yalnız otomatik deneme hakkı bitene kadar yeniden denenir.",
