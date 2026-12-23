@@ -140,7 +140,8 @@ Panel pazaryerleri ile satıcı arasında duran tek bir kayıt merkezidir. Veri 
 3. **Panelden pazaryerine (yazma).** Bir düğme (İşleme Al, İadeyi Onayla, Yayınla, Platformlarda Güncelle…) bir
    **yazma işi** açar. İş ancak kapılar açıksa gider: sunucu yazma bayrağı, bağlantının **Dış Yazma Ana Anahtarı**,
    işin türüne göre akış izni ve bağlantının **Bağlı ve Aktif** olması (2.5). Otomatik fiyat/stok
-   gönderimi yalnız bağlantının Fiyat ve Stok Gönderimleri izinleri de açıksa çalışır; elle gönderim bu izinlere bakmaz (4.5).
+   gönderimi ve **Stok ve Fiyatı Gönder** yalnız bağlantının Fiyat ve Stok Gönderimleri izinleri de açıksa çalışır;
+   **Platformlarda Güncelle** bu izinlere bakmaz (4.5).
 4. **Faturalar → E-Faturam.** Panel hiçbir zaman kendiliğinden fatura kesmez. Sahip ya da yönetici önizlemede
    **Onayla ve Faturayı Kes** dediğinde iş E-Faturam'a gider; kesilen faturanın **linki** sonra pazaryerine
    kendiliğinden iletilir ve gerekirse yeniden denenir (4.4).
