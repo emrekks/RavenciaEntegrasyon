@@ -52,4 +52,8 @@ assert_eq "1 Jobs this change needs did not run to success: backup-chain=skipped
 while read -r job kind; do
   assert_contains "$(gate true true true "$job=skipped")" "1 Jobs this change needs did not run to success: $job=skipped" "$job skipped though asked for ($kind) is red"
 done <<<"$jobs"
+
+# A category nobody carries any more must not leave the backup chain unchecked: the only test run of that job fails on no match.
+chain="$(awk '/^  backup-chain:$/ { on = 1; next } on && /^  [a-z-]+:$/ { exit } on { print }' "$ci" | grep -E '^ +dotnet test ')"
+assert_contains "$chain" '--filter "Category=BackupChain" -- RunConfiguration.TreatNoTestsAsError=true' "backup-chain fails when its filter selects no test"
 finish "ci gate"

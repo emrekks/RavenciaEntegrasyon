@@ -845,7 +845,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           export TMPDIR="$RUNNER_TEMP/chain"
-          dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain"
+          # Without the setting a filter that matches nothing passes (dotnet test only warns).
+          dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain" -- RunConfiguration.TreatNoTestsAsError=true
 
   # PostgreSQL must START with the production command line: a setting it rejects, a missing library or an archive directory
   # it cannot write leaves the live database down after the deploy that restarts it. This starts the postgres service of

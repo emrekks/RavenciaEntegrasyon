@@ -1484,6 +1484,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   uçtan uca koşar, geri yüklenen veritabanını kaynakla karşılaştırır. Bozuk bir halka, yanlış anahtar ya da hasarlı kopya sesle kırar.
   İş `gate`'in `needs` listesindedir: kırmızıysa Validate ve Deploy durur. Backend karma işaretine bağlı değildir (`deploy/backup/` backend girdisi
   değildir), o klasördeki değişiklik de bu işi koşturur; `backend` işi bu testleri `Category!=BackupChain` ile dışarıda bırakır.
+  Süzgeç hiçbir test seçmezse iş kırmızıdır (`TreatNoTestsAsError`).
   (`.github/workflows/ci.yml` › `backup-chain`)
 - **PostgreSQL açılış kanıtı** (`postgres-boot` işi, zorunlu; 10 Aralık 2026): `tests/ops/postgres-boot.sh` Compose'un postgres servisini dosyadaki imaj
   özeti, `command`, volume'ler ve arşiv volume'ünü devreden tek seferlik servisle (dosyadan okunur, kopya yok) önce önceki komut satırıyla yapılmış
