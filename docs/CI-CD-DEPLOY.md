@@ -1206,7 +1206,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
    kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
    ships alone`). Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
-   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren `main`'e **bir kez** itilir (adım 6'daki
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren, yanına alınan yayınların hâlâ
+   beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki
    kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
    `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
    yeniden denemesini treni süren yayına bırakır). Ship dışından ilerlemiş `main`, kaybedilen kilit ya da başarısız itme treni dağıtır

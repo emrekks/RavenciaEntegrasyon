@@ -296,7 +296,7 @@ bisect() {
 # alone (nobody to take along, or the train disbanded), 3 when it stops (its own conflict or red Validate, main moved outside
 # ship, a lost lock, a failed push).
 holder() {
-  local i tip train_sha status all round=0
+  local i n tip train_sha status all round=0
   collect || return 1
   ((${#m_ticket[@]})) || return 1
   while true; do
@@ -360,14 +360,18 @@ holder() {
         ;;
       *) disband stopped "the train's Validate gave no result"; return 1 ;;
     esac
-    # A ship that stopped while its train was validated is not pushed: the train goes again without it.
-    if all="$(marks)"; then
-      status=0
-      for i in "${included[@]}"; do
-        grep -q "^${m_ticket[$i]}/want/" <<<"$all" || { forget_member "$i"; status=1; }
-      done
-      ((status == 0)) || { drop_train_branch; continue; }
-    fi
+    # A ship that stopped while its train was validated is not pushed: the train goes again without it. Without an answer that
+    # is unknown: asked again, then the train disbands; it is never pushed on a doubt.
+    for ((n = 1; ; n++)); do
+      all="$(marks)" && break
+      ((n < 5)) || { disband stopped "whether its ships still wait could not be read"; return 1; }
+      sleep "$train_poll"
+    done
+    status=0
+    for i in "${included[@]}"; do
+      grep -q "^${m_ticket[$i]}/want/" <<<"$all" || { forget_member "$i"; status=1; }
+    done
+    ((status == 0)) || { drop_train_branch; continue; }
     break
   done
   git fetch -q origin main

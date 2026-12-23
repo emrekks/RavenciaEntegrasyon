@@ -13,6 +13,8 @@
 #   train-validate             lines of Validate run ids: the Validate list of the n-th train branch asked for
 #                              (actions/runs?branch=codex/train-...) answers the n-th id (the last one repeats); the branches
 #                              asked for are appended to train-branches
+#   train-marks-lost           a number N: once a train branch was asked for, the next N listings of every ship's train marks
+#                              answer HTTP 502
 #   answers/<key>.<n>          the n-th answer of any other call (the last one repeats); <key> is "<METHOD> <endpoint>" with
 #                              every character outside [A-Za-z0-9.-] turned into "_"; an answer "!HTTP <code>" fails with that
 #                              status; no answer file: HTTP 404 (a POST: {})
@@ -72,6 +74,10 @@ case "$method $path" in
     ;;
   "GET git/matching-refs/"*)
     prefix="${path#git/matching-refs/}"
+    lost="$(cat "$state/train-marks-lost" 2>/dev/null || echo 0)"
+    if [[ "$prefix" == heads/ship-train/ && -f "$state/train-branches" ]] && ((lost > 0)); then
+      echo $((lost - 1)) > "$state/train-marks-lost"; fail_with 502 "Bad Gateway"
+    fi
     (cd "$state" && find "refs/${prefix%/}" -type f 2>/dev/null | sort) | jq -R -s -c 'split("\n") | map(select(length > 0) | {ref: .})'
     ;;
   "GET actions/runs?branch=codex/train-"*)

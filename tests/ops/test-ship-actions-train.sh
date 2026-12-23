@@ -212,6 +212,30 @@ assert_eq "1" "$(rc 502)" "the red ship stops"
 assert_contains "$(out 502)" "validate=1 (failure)" "with its Validate's result line"
 assert_eq "train carried $train_sha" "$(kv 501 mode) $(kv 503 mode) $(kv 503 sha)" "the others reach main in the second train"
 
+# --- whether the ships still wait cannot be read right before the push -------------------------------------------------------
+# One failed read (three tries) is asked again; without any answer nothing is pushed on a doubt. Both trains are green.
+for lost in 3 999; do
+  setup "unread-$lost"
+  branch a a.txt a success
+  branch b b.txt b success
+  echo 900 > "$FAKE_GH_STATE/train-validate"
+  set_run 900 success
+  echo "$lost" > "$FAKE_GH_STATE/train-marks-lost"
+  before="$(remote main)"
+  blocker
+  ship_run 701 a
+  ship_run 702 b
+  unblock
+  wait
+  if ((lost == 3)); then
+    assert_eq "train carried $(remote main)" "$(kv 701 mode) $(kv 702 mode) $(kv 702 sha)" "a failed read of the marks is asked again and the train goes on"
+  else
+    assert_eq "$before" "$(remote main)" "no answer about the marks: the train is not pushed"
+    assert_contains "$(out 701)" "train disbanded (whether its ships still wait could not be read)" "it disbands and says why"
+    assert_eq "alone alone" "$(kv 701 mode) $(kv 702 mode)" "and every ship goes on alone"
+  fi
+done
+
 # --- SHIP_TRAIN=0: never taken along, never takes anyone along ------------------------------------------------------------
 setup off
 branch a a.txt a success
