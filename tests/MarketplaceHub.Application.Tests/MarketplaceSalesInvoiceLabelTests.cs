@@ -146,20 +146,23 @@ public sealed class MarketplaceSalesInvoiceLabelTests
     // An invoice that waits for the owner's review reads "İnceleme Gerekli" on both pages although the marketplace has it; one the
     // marketplace does not have keeps the invoice page's "Fatura İletilemedi", and a status set by hand decides on both.
     [Theory]
-    [InlineData("CONFIRMED", null, "FATURA_INCELEME_GEREKLI", "FATURA_INCELEME_GEREKLI")]
-    [InlineData("CONFIRMED", "UPLOADED", "FATURA_KONTROLDE", "FATURA_KONTROLDE")]
-    [InlineData(null, null, "FATURA_INCELEME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI")]
-    public void AnInvoiceInReviewReadsTheSameOnTheOrdersAndInvoicePagesOnceDelivered(string? delivery, string? setByHand, string orders, string invoices)
+    [InlineData("remote-1", "GIB2026000000001", "CONFIRMED", null, "FATURA_INCELEME_GEREKLI", "FATURA_INCELEME_GEREKLI")]
+    [InlineData(null, "GIB2026000000001", "CONFIRMED", null, "FATURA_INCELEME_GEREKLI", "FATURA_INCELEME_GEREKLI")]
+    [InlineData("remote-1", null, "CONFIRMED", null, "FATURA_INCELEME_GEREKLI", "FATURA_INCELEME_GEREKLI")]
+    [InlineData("remote-1", "GIB2026000000001", "CONFIRMED", "UPLOADED", "FATURA_KONTROLDE", "FATURA_KONTROLDE")]
+    [InlineData("remote-1", "GIB2026000000001", null, null, "FATURA_INCELEME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI")]
+    [InlineData(null, "GIB2026000000001", null, null, "FATURA_INCELEME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI")]
+    public void AnInvoiceInReviewReadsTheSameOnTheOrdersAndInvoicePagesOnceDelivered(string? reference, string? number, string? delivery, string? setByHand, string orders, string invoices)
     {
         var at = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
         var package = new WorkspacePackageProjection(Guid.NewGuid(), "PKG-1", Guid.NewGuid(), Guid.NewGuid(), null, null, ShipmentPackageStatus.Delivered, "Delivered", at,
             MarketplaceInvoiceStatus.Invoiced, null, null, null, setByHand);
         var order = new WorkspaceOrderProjection(package.OrderId, "O-1", "DELIVERED", at, "{}", "{}", "{}");
         var connection = new WorkspaceConnectionProjection(package.ConnectionId, "TRENDYOL", "Trendyol", true, "PRODUCTION");
-        var projection = new WorkspaceInvoiceProjection(Guid.NewGuid(), order.Id, package.Id, InvoiceStatus.ManualReview, "GIB2026000000001", "PLATFORM_INVOICE_ALREADY_PRESENT", "remote-1", at, delivery, false);
+        var projection = new WorkspaceInvoiceProjection(Guid.NewGuid(), order.Id, package.Id, InvoiceStatus.ManualReview, number, "PLATFORM_INVOICE_ALREADY_PRESENT", reference, at, delivery, false);
         var row = new WorkspaceCandidate(package, order, connection, projection, InvoiceWorkspaceLabels.WorkspaceInvoiceStatus(package, order, projection, connection),
             CanCreateInvoice: false, IsDueSoon: false, DeliveredAt: at, InvoiceDueAt: null, Amount: 120m, CustomerName: "", InvoiceCreationEnabled: true);
-        var invoice = new Invoice { Status = InvoiceStatus.ManualReview, InvoiceNumber = "GIB2026000000001", ExternalReference = "remote-1", InvoiceType = "EARSIV", SequencePurpose = "SALE", Currency = "TRY", Note = string.Empty, IdempotencyKey = "test" };
+        var invoice = new Invoice { Status = InvoiceStatus.ManualReview, InvoiceNumber = number, ExternalReference = reference, InvoiceType = "EARSIV", SequencePurpose = "SALE", Currency = "TRY", Note = string.Empty, IdempotencyKey = "test" };
 
         Assert.Equal(orders, InvoiceLabelPolicy.PackageInvoiceLabel(new ShipmentPackage { ManualInvoiceStatus = setByHand, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Invoiced, ExternalPackageId = "PKG-1", RawStatus = "Delivered" },
             invoice, "{}", [], "TRENDYOL", delivery is not null));

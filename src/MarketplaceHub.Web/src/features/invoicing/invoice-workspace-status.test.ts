@@ -30,16 +30,12 @@ describe('invoiceWorkspaceStatus', () => {
     expect(invoiceWorkspaceStatus(row({ invoiceStatus: '', platformInvoiceStatus: null }))).toEqual({ value: 'FATURA_BILINMIYOR', tone: 'info' })
   })
 
-  it('shows a delivered invoice in review as waiting for the review, with its number, unless its status was set by hand', () => {
-    const review = { invoiceStatus: 'FATURA_KONTROLDE', fiscalStatus: 'MANUALREVIEW', platformInvoiceStatus: 'INVOICED' }
+  it('shows a delivered invoice in review as waiting for the review, with its number, whatever the marketplace reports', () => {
+    const review = { invoiceStatus: 'FATURA_INCELEME_GEREKLI', fiscalStatus: 'MANUALREVIEW', platformInvoiceStatus: 'INVOICED' }
     const status = invoiceWorkspaceStatus(row(review))
     expect(status).toEqual({ value: 'FATURA_INCELEME_GEREKLI', tone: 'warning' })
     expect(invoiceStatusLabel(status.value)).toBe('İnceleme Gerekli')
     expect(invoiceRingDetail({ ...review, invoiceNumber: 'GIB2026000000001' } as InvoiceWorkspace, invoiceGlyphKind(status.value), false)).toBe('GIB2026000000001')
-    expect(invoiceWorkspaceStatus(row({ ...review, manualInvoiceStatus: 'UPLOADED' })).value).toBe('FATURA_KONTROLDE')
-    expect(invoiceWorkspaceStatus(row({ ...review, fiscalStatus: 'COMPLETED' })).value).toBe('FATURA_KONTROLDE')
-    // Not on the marketplace: unchanged.
-    expect(invoiceWorkspaceStatus(row({ ...review, invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI' })).value).toBe('FATURA_PLATFORMA_AKTARILMADI')
   })
 
   // Review of 29 Nov 2026: an accepted invoice with no error is on its way, not "İletilemedi"; one with an error still is.

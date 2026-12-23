@@ -350,8 +350,8 @@ _Son doğrulama: 9 Aralık 2026._
   Gerekli · Fatura Düzeltme Gerekli · İade Edildi, Fatura Kesilmez · İptal Edildi · Alıcı Reddetti · Fatura Oluşturulamadı · Fatura İptal. Mikro ihracatta
   "Fatura" yerine "İhracat Faturası" yazılır (`status-labels.ts` › `invoiceStatusDisplayLabel`). Pazaryerine ulaşmış ama sahibin
   incelemesini bekleyen fatura Siparişler'de de Faturalar'da da **İnceleme Gerekli** okunur, "Faturası Mevcut" değil; fatura numarası
-  satırda kalır, elle işaretlenen durum önce gelir (sahibin değiştirebileceği karar; `InvoiceWorkspaceLabels.cs` ›
-  `WorkspaceInvoiceDisplayStatus`, `invoice-workspace-status.ts` › `invoiceWorkspaceStatus`).
+  satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,
+  `InvoiceWorkspaceLabels.cs` › `WorkspaceInvoiceStatus`).
 - **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
   Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
   AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin
