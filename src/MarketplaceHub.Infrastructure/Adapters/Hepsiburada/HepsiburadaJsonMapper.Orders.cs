@@ -436,8 +436,10 @@ internal static partial class HepsiburadaJsonMapper
         if (linesElement.ValueKind != JsonValueKind.Array) throw new JsonException("Hepsiburada sipariş yanıtında satır listesi yok.");
 
         var allLineItems = linesElement.EnumerateArray().ToArray();
-        // A line item that cannot be read is left out, never filled in; the package holding it counts it (Packages).
+        // A line item that cannot be read is left out, never filled in; the package holding it counts it (Packages). The
+        // documented detail lists no packages, so the lines left out are also named on the order (UnreadableLines).
         var (lineItems, lines, _) = ReadableLines(allLineItems, missingStatus: null);
+        var unreadableLines = UnreadableLines(allLineItems);
         var gross = Money(order, "totalPrice", "TotalPrice", "totalAmount", "TotalAmount", "grossAmount", "GrossAmount")
             ?? lines.Sum(line => line.UnitPrice * line.Quantity);
         var discount = Money(order, "discountAmount", "DiscountAmount", "totalDiscount", "TotalDiscount") ?? 0m;
@@ -490,8 +492,19 @@ internal static partial class HepsiburadaJsonMapper
             dueAt,
             paymentStatus,
             CancellationStatusOf(status),
-            LifecycleStatus: status);
+            LifecycleStatus: status,
+            UnreadableLines: unreadableLines);
     }
+
+    // The detail's line items that could not be read (TryMapLine), a cancelled one aside: it is no longer sold.
+    private static IReadOnlyList<RemoteUnreadableLine> UnreadableLines(IEnumerable<JsonElement> lineItems) =>
+        lineItems
+            .Where(item => !TryMapLine(item, out _, out _, missingStatus: null)
+                && Text(item, "status", "Status", "lineStatus", "LineStatus")?.Contains("cancel", StringComparison.OrdinalIgnoreCase) != true)
+            .Select(item => new RemoteUnreadableLine(
+                Text(item, "id", "Id", "lineItemId", "LineItemId", "orderLineId", "OrderLineId")?.Trim(),
+                Text(item, "packageNumber", "PackageNumber")?.Trim()))
+            .ToArray();
 
     private static string? ConsistentLineItemStatus(IReadOnlyList<RemoteOrderLine> lines)
     {

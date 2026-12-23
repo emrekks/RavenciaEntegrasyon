@@ -33,6 +33,10 @@ _Son doğrulama: 9 Aralık 2026._
 | Hepsiburada | `Open`/`Unpacked` New; `Packaged`/`Invoiced` ReadyToShip; `Undelivered` "Teslim Edilemedi". Paketsiz siparişte durum okunamazsa **ManualReview**, asla "Yeni" değil. Paket düzeyinde `Unpacked` = bozulan paket = Cancelled; tek paketi bozulan sipariş yeni paketi okunana dek son durumunda kalır, siparişin kendisi iptal edilirse İptal olur. | `OrderModels.cs` › `HepsiburadaOrderLifecycleStatusPolicy`; `OrderModels.cs` › `HepsiburadaShipmentPackageStatusPolicy` |
 | Shopify | `UNFULFILLED` New; `FULFILLMENT_FAILED`/`UNKNOWN` ManualReview. Shopify'da sipariş durumu panelden elle de değiştirilebilir: elle verilen durum, pazaryeri durumu o andaki hâlinde kaldığı sürece (not ya da etiket değişikliği geri almaz) ya da pazaryeri siparişi o günden beri değiştirmediği sürece geçerli kalır; pazaryeri durumu değişirse sipariş yeniden pazaryerini izler. Pazaryeri siparişe dokunup durumu değiştirmediğinde geçmişe, elle durumu o zamanın tarihiyle yineleyen yeni bir satır eklenir (geçmiş yalnız eklemelidir, elle satır değiştirilmez). | `OrderModels.cs` › `ShopifyShipmentPackageStatusPolicy` |
 
+**Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
+siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Paketi olmayan siparişte Sorunlar'a kayıt
+düşer (`OrderIngestionService.PackageEvents.cs` › `TrackUnreadableOrderLines`).
+
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
 
