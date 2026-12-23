@@ -137,16 +137,6 @@ export const updateExistingHint = (on: boolean) => on
     + 'Modelin yeni beden ve renkleri doğru renk kartına eklenir; panelde yaptığınız görsel atamaları ve sıralaması korunur.'
   : 'Kapalı: ürün içeriği, özellikler ve görseller değişmez; yeni bedenler eklenmez, iş özetinde bildirilir.'
 
-// What Durumu Yenile on a marketplace card starts: a single product import. Trendyol's also takes the listing's content
-// (OverwriteLocalChanges: a single lookup), the others only link and read the status (VG4-1).
-const statusLookupContentEffect: Readonly<Record<string, string>> = {
-  TRENDYOL: "Paneldeki özellik, seçenek, varyant kodu ve görseller Trendyol'dakiyle değişebilir, henüz göndermedikleriniz de; Trendyol'da olup panelde olmayan beden ve renkler eklenebilir. Dolu olan ürün adı ve açıklama değişmez."
-}
-export function statusLookupMessage(platformCode: string, platformName: string, lookup: string | null): string {
-  const effect = statusLookupContentEffect[platformCode.toUpperCase()] ?? 'Ürün bilgileri değiştirilmez.'
-  return `${platformName} mağazasında ${lookup} aranıyor; bulunursa varyantlar eşleştirilir ve durum güncellenir. ${effect}`
-}
-
 // The one line beside the start button that says what the run will change.
 export function productImportChoiceSummary(method: ProductImportMethod, choices: ProductImportChoices): string {
   const { updateExisting, updatePrices, updateStock } = choices

@@ -702,7 +702,7 @@ yok · Çakışma.
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
   seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
-  pazaryerlerinde ürün bilgisi değişmez (`product-import-options.ts` › `statusLookupMessage`).
+  pazaryerlerinde ürün bilgisi değişmez (`status-lookup-message.ts` › `statusLookupMessage`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve
 eşler; Shopify dışındaki her pazaryerinde):

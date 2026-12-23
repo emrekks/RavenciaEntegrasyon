@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { statusLookupMessage, updateExistingHint, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
+import { statusLookupMessage } from './status-lookup-message'
+import { updateExistingHint, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
 
 describe('product import price and stock choices', () => {
   it('writes the started toast as sentences, never a chain of fragments', () => {

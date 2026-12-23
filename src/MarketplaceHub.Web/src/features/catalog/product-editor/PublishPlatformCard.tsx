@@ -28,7 +28,7 @@ import { attributeMappingPlatform, mappingFocusItems } from '../../marketplace/m
 import { PublicationJobDialog } from './PublicationJobDialog'
 import { publishCardVariantPresence } from './publish-card-variants'
 import { offSaleSummary } from '../sale-state'
-import { statusLookupMessage } from '../product-import-options'
+import { statusLookupMessage } from '../status-lookup-message'
 import { isApprovalDeadlineExpired, isPttAvmChecking, isPttAvmFamilyRetryable, isPublicationLive, isPublicationSelectionDisabled, isPublicationStatusJobRunning, publicationStatusLabel, publicationStatusNote, publicationStatusTone, pttAvmRetryLabel, shouldCheckPublicationAttributes } from '../publication-status'
 import { publicationJobPollInterval } from '../publication-job-poll'
 import { isRefreshJobRunning, publicationJobInline } from '../publication-job-inline'
