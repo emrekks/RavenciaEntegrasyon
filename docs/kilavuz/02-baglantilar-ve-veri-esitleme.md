@@ -241,7 +241,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 | Diğer Akışlar | Kargo Bilgisi Takibi · Müşteri Soruları | `ORDER_CARGO_INFO`, `QUESTIONS` |
 
 Yazma izinleri (`PRICE_WRITE`, `STOCK_WRITE`, `SHIPMENT_WRITE`, `RETURN_WRITE`, `MANUAL_WRITE`) bu tabloda görünmez;
-Pazaryerine Yazma sekmesindedir.
+Pazaryerine Yazma sekmesindedir. Birini açmak ya da kapatmak denetim kaydına kimin, ne zaman yaptığıyla yazılır
+(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`).
 
 ## 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._
