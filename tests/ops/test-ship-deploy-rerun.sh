@@ -168,6 +168,7 @@ assert_eq "0" "$(reruns)" "a ref that is not a full sha is never matched"
 
 # Which run is this commit's: the one whose title names it ("Deploy <sha>"), not one GitHub gave this commit's head_sha while it
 # deploys the commit before; a manual run (no sha in its title) by its head_sha.
+full="0123456789abcdef0123456789abcdef01234567"
 other="f123456789abcdef0123456789abcdef01234567"
 json_run() { printf '{"id":%s,"head_sha":"%s","display_title":"%s","status":"completed","conclusion":"failure","run_attempt":1}' "$1" "$2" "$3"; }
 reset
