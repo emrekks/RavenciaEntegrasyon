@@ -1044,7 +1044,18 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         await using (var db = fixture.CreateContext())
         {
             await db.IntegrationJobs.Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDueScan).ExecuteDeleteAsync();
+            // The pass works on every tenant of the database: it is rolled back and only this tenant's scan job is kept, so no
+            // policy or job reaches another process's test (PostgreSqlSharedDatabaseRaces).
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await PostgreSqlSharedDatabaseRaces.HoldTenantsAndConnectionsAsync(db);
             await new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build()).EnqueueDueAsync(CancellationToken.None);
+            var queued = await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDueScan);
+            await transaction.RollbackAsync();
+            db.ChangeTracker.Clear();
+            db.IntegrationJobs.Add(queued);
+            // Another process's committed pass may have queued the same scan already; one of them is enough.
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation }) { }
         }
         await using (var db = fixture.CreateContext())
         {
@@ -2355,13 +2366,10 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         await db.ShipmentPackages.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.OrderLines.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.Orders.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        // The scheduler pass (B14A-05 watch test) keeps sync policies and cursors for the tenant's connections.
         await db.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.ConnectionSyncPolicies.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.PlatformConnections.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         // The invoice problem notices its invoices raised (InvoiceProblemNotices) hold the tenant row.
         await db.PanelNotifications.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.Tenants.Where(row => row.Id == tenantId).ExecuteDeleteAsync();
+        await PostgreSqlSharedDatabaseRaces.DeleteConnectionsAndTenantAsync(db, tenantId);
     }
 
     // Simulates a concurrent fiscal write: the first save that inserts an invoice fails.
