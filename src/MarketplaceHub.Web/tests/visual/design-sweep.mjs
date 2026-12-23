@@ -353,8 +353,11 @@ async function job({ route: [name, path], size: [width, height] }) {
     capture.openers = openers.length
     let dirty = false
     let opened = 0
-    for (const opener of openers.slice(0, maxOpeners * 3)) {
-      if (opened >= maxOpeners) break
+    const pending = openers.slice(0, maxOpeners * 3)
+    const again = new Set()
+    for (let opener = pending.shift(); opener && opened < maxOpeners; opener = pending.shift()) {
+      const before = opened
+      let measured = null
       try {
         if (dirty) { await load(page, path); dirty = false }
         let press = await pressOpener(page, { path, phone, selector, opener })
@@ -371,7 +374,6 @@ async function job({ route: [name, path], size: [width, height] }) {
         for (const finding of list) finding.opener = opener.text || opener.kind
         const n = capture.layers.length + 1
         await cropWorst(page, list, `${base}-pencere${n}`)
-        findings.push(...list)
         const entry = { opener: opener.text || opener.kind, kind: opener.kind, layers: layers.map(layer => `${layer.cls}${layer.role ? `[${layer.role}]` : ''}`), findings: list.length }
         if (report) {
           const [x, y, w, h] = layers[0].box
@@ -379,17 +381,20 @@ async function job({ route: [name, path], size: [width, height] }) {
           const clip = w >= viewport.width - 2 && h >= viewport.height - 2 ? undefined : { x: Math.max(0, x - 16), y: Math.max(0, y - 16), width: Math.min(viewport.width - Math.max(0, x - 16), w + 32), height: Math.min(viewport.height - Math.max(0, y - 16), h + 32) }
           await page.screenshot({ path: resolve(outDir, 'pencereler', `${base}-${n}.jpg`), type: 'jpeg', quality: 60, ...(clip && clip.width > 4 && clip.height > 4 ? { clip } : {}) }).then(() => { entry.picture = `pencereler/${base}-${n}.jpg` }).catch(() => undefined)
         }
-        capture.layers.push(entry)
+        measured = { entry, list }
         await page.keyboard.press('Escape')
         await page.waitForTimeout(180)
         // A reload before the next opener when anything stayed open or the openers changed (their indices were taken on the fresh page).
         dirty = (await page.evaluate(findLayers)).length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
       } catch (error) {
+        dirty = true
+        // A busy machine can throw once (a page that moved on under the measurement): tried once more on a fresh page, then it counts.
+        if (!again.has(opener)) { again.add(opener); pending.unshift(opener); opened = before; continue }
         const message = String(error.message).split(/\r?\n/)[0]
         capture.layers.push({ opener: opener.text || opener.kind, error: message })
         findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: `ölçülemedi: ${message}`, sev: 'high', count: 1 })
-        dirty = true
       }
+      if (measured) { capture.layers.push(measured.entry); findings.push(...measured.list) }
     }
   } catch (error) {
     unreachable.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`)

@@ -129,7 +129,7 @@ node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list
   sliver that scrolls content which would fit, is narrower than its trigger and under 180 px, widens the page, or a
   window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
   the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. An opener that shows nothing within 3 s, twice, fails too
-  (here, in the phone sheets check and in the design sweep, rule D0), as does one whose press or measurement throws; one that lies under something else (a window, a sticky bar) is not judged but listed at the end. About 6 minutes with 6 workers (`--workers`).
+  (here, in the phone sheets check and in the design sweep, rule D0), as does one whose press or measurement throws (the design sweep tries it once more on a fresh page first); one that lies under something else (a window, a sticky bar) is not judged but listed at the end. About 6 minutes with 6 workers (`--workers`).
 
 ## Phone sheets check
 
