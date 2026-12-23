@@ -120,6 +120,7 @@ export function summarizeVariantCodeIssues(
   let missingBarcodes = 0
   let missingSkus = 0
   let ruleRows = 0
+  let bothMissingRows = 0
   let heldRows = 0
   let issueRows = 0
   const platforms = new Set<string>()
@@ -137,6 +138,7 @@ export function summarizeVariantCodeIssues(
     if (held) heldRows++
     if (barcodeMissing) missingBarcodes++
     if (skuEmpty) missingSkus++
+    if (barcodeMissing && skuEmpty) bothMissingRows++
     if (duplicate || held || barcodeMissing || skuEmpty || broken.length) issueRows++
     if (broken.length) {
       ruleRows++
@@ -144,7 +146,7 @@ export function summarizeVariantCodeIssues(
     }
   }
   // The same rows missing both codes (a table just made) read as one sentence, "Tüm varyantlarda" when it is every row of several.
-  const bothMissing = missingBarcodes > 0 && missingBarcodes === missingSkus
+  const bothMissing = missingBarcodes > 0 && missingBarcodes === bothMissingRows && missingSkus === bothMissingRows
   const missingRows = bothMissing && rows.length > 1 && missingBarcodes === rows.length ? 'Tüm varyantlarda' : `${missingBarcodes.toLocaleString('tr-TR')} varyantta`
   const parts = [
     bothMissing ? `${missingRows} barkod ve stok kodu eksik` : missingBarcodes ? `${missingBarcodes.toLocaleString('tr-TR')} varyantta barkod eksik` : '',

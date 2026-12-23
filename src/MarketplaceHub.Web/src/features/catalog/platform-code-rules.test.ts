@@ -37,6 +37,11 @@ describe('variant code callout', () => {
     expect(summarizeVariantCodeIssues(rows.slice(0, 2), issuesFor(rows.slice(0, 2)))).toMatchObject({ title: 'Tüm varyantlarda barkod ve stok kodu eksik' })
   })
 
+  it('does not merge missing barcodes and stock codes that sit on different rows', () => {
+    const rows = [{ key: 'a', barcode: '', sku: 'X-1' }, { key: 'b', barcode: 'X-2', sku: '' }]
+    expect(summarizeVariantCodeIssues(rows, issuesFor(rows))).toMatchObject({ title: '1 varyantta barkod eksik, 1 varyantta stok kodu eksik', issueRows: 2 })
+  })
+
   it('names the card holding a code a refused save reported, and counts such rows apart', () => {
     const rows = [{ key: 'a', barcode: 'MZ021Y-CD-01', sku: 'MZ021Y-CD-01' }]
     expect(variantCodeFieldIssueText([], 'sku', 'MZ021Y-CD-01', 'İndigo Bluz')).toBe("MZ021Y-CD-01 kodu 'İndigo Bluz' ürününde kullanılıyor")
