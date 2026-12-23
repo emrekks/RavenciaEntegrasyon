@@ -213,6 +213,8 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan).
+  Onayladıktan sonra parası iade edilen (Tamamlandı) talep onaylandığı gün sayılmaya devam eder; panelin hiç onaylı okumadığı,
+  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
 - **Sıralama** (varsayılan "En Yeni İade Talebi"): Onaylanan sekmesindeki "En Yeni Onay" ve "En Eski Onay" onay tarihine göre dizer. Tarih paneldeki son
   başarılı onaydır; yoksa talebin pazaryerindeki son değişikliği. Değişim Onaylandı talep de böyle tarihlenir; onaylanmamış
   talepler iki yönde de sona gelir (`ReturnCardColumns.cs` › `ApprovedAt`).

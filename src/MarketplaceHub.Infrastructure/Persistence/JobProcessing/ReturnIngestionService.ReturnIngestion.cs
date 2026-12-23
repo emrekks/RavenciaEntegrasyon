@@ -502,14 +502,16 @@ internal sealed partial class ReturnIngestionService
 
     // The rejected package state and the decision date after a read. A new outcome drops the old outcome's date (a
     // Trendyol claim is dated again from its audits); a date the read brings is kept only for an approved or rejected
-    // claim. A package that left (or is never sent back) does not go back to waiting on an older read.
+    // claim. A refund completes an approval and is no new decision: an approved claim that completes keeps its approval
+    // date, and one never read as approved has none (the refund's own date is not the approval's). A package that left (or is never sent back) does not go back to waiting on an older read.
     internal static (string? RejectedPackageState, DateTimeOffset? DecidedAt) NextReturnOutcomeFacts(
         string? currentPackageState, DateTimeOffset? currentDecidedAt, ReturnClaimStatus previousStatus, ReturnClaimStatus status, string? remotePackageState, DateTimeOffset? remoteDecidedAt)
     {
         var packageState = status != ReturnClaimStatus.Rejected ? null
             : remotePackageState is null || !ReturnRejectedPackageStates.IsOpen(currentPackageState) && ReturnRejectedPackageStates.IsOpen(remotePackageState) ? currentPackageState
             : remotePackageState;
-        var decidedAt = status is not (ReturnClaimStatus.Approved or ReturnClaimStatus.Rejected) ? null
+        var decidedAt = status == ReturnClaimStatus.Completed ? previousStatus is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed ? currentDecidedAt : null
+            : status is not (ReturnClaimStatus.Approved or ReturnClaimStatus.Rejected) ? null
             : remoteDecidedAt is { } remoteDate ? remoteDate.ToUniversalTime()
             : previousStatus == status ? currentDecidedAt
             : null;
