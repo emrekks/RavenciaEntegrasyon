@@ -575,6 +575,10 @@ const contracts = [
 // ---------------------------------------------------------------------------------------------------------------------------
 // Runner.
 
+// A mistyped name would measure nothing and end green.
+const unknown = [...(only ?? [])].filter(id => !contracts.some(contract => contract.id === id))
+if (unknown.length) { console.error(`Bilinmeyen sözleşme: ${unknown.join(', ')} (${contracts.map(contract => contract.id).join(', ')})`); process.exit(2) }
+
 const browser = await launchChromium()
 const server = await startStaticServer(distribution)
 
