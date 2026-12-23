@@ -833,7 +833,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     href,
     actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : quarantined ? 'Okunamayan Siparişler' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
     title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : quarantined ? 'Sipariş İçeri Alınamadı' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
-    operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : text(card.operation, 80) ?? 'Sipariş okuma',
+    operation: alert ? text(card.operation, 80) ?? 'İşlem Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : text(card.operation, 80) ?? 'Sipariş okuma',
     code: alert || invoice || quarantined ? text(card.code, 80) : undefined,
     platformCode: text(row.platformCode, 40)?.toUpperCase(),
     connectionId: text(card.connectionId, 80),
