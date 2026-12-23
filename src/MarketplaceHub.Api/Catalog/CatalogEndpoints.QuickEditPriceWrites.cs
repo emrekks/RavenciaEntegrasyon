@@ -83,8 +83,8 @@ public static partial class CatalogEndpoints
     internal static async Task<QuickEditWriteResult> RunQuickEditWriteAsync(IServiceScopeFactory scopes, ILogger logger, Guid id, long expectedVersion,
         Func<IServiceProvider, Task<(ServiceError? Error, long? Version)>> write, CancellationToken cancellationToken)
     {
-        if (expectedVersion == 0) return new(id, StatusCodes.Status428PreconditionRequired, "PRECONDITION_REQUIRED", "If-Match gereklidir.", null);
-        if (expectedVersion < 0) return new(id, StatusCodes.Status400BadRequest, "INVALID_ETAG", "If-Match güçlü ETag biçiminde olmalıdır: \"v{version}\".", null);
+        if (expectedVersion == 0) return new(id, StatusCodes.Status428PreconditionRequired, "PRECONDITION_REQUIRED", "Kayıt, sürümü belirtilmeden değiştirilemez; sayfayı yenileyip yeniden deneyin.", null);
+        if (expectedVersion < 0) return new(id, StatusCodes.Status400BadRequest, "INVALID_ETAG", "İstekteki kayıt sürümü okunamadı; sayfayı yenileyip yeniden deneyin.", null);
         try
         {
             await using var scope = scopes.CreateAsyncScope();

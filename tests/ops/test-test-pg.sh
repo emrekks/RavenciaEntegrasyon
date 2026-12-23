@@ -16,6 +16,25 @@ stubs="$work/bin"
 mkdir -p "$stubs"
 for name in initdb pg_ctl createdb; do printf '#!/usr/bin/env bash\nexit 0\n' > "$stubs/$name"; done
 printf '#!/usr/bin/env bash\necho "postgres (PostgreSQL) 18.0"\n' > "$stubs/postgres"
+# The caller's user is a stub too (STUB_UID, 1000 unless a test says 0), so the run is the same for root and for a user.
+cat > "$stubs/id" <<'SH'
+#!/usr/bin/env bash
+if [[ "$*" == "-u postgres" ]]; then [[ -z "${STUB_NO_POSTGRES:-}" ]] && echo 102; exit; fi
+echo "${STUB_UID:-1000}"
+SH
+# runuser: records what runs as which user, then runs it.
+cat > "$stubs/runuser" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == "-u" && "$3" == "--" ]] || exit 64
+echo "$2: ${*:4}" >> "$STUB_RUNUSER_LOG"
+[[ "$4" == "test" && -n "${STUB_UNREACHABLE:-}" ]] && exit 1
+shift 3
+exec "$@"
+SH
+# shellcheck disable=SC2016 # the stub expands them when it runs
+printf '#!/usr/bin/env bash\necho "chown $*" >> "$STUB_RUNUSER_LOG"\n' > "$stubs/chown"
+export STUB_RUNUSER_LOG="$work/runuser.log"
+: > "$STUB_RUNUSER_LOG"
 # dotnet: records its arguments, copies $STUB_TRX (when set) to the results folder and exits with $STUB_STATUS. Like VSTest
 # it keeps only the last TRX logger: its LogFileName, or a default name.
 cat > "$stubs/dotnet" <<'SH'
@@ -97,5 +116,33 @@ STUB_TRX=""
 STUB_STATUS=3
 run FooTests
 assert_eq 3 "$status" "a build failure (no results) keeps dotnet's exit code"
+
+# As root the cluster's commands run as the postgres user (initdb refuses root); an ordinary user runs them directly.
+STUB_TRX="$(trx one Ns.FooTests.A)"
+STUB_STATUS=0
+assert_eq "" "$(cat "$STUB_RUNUSER_LOG")" "an ordinary user's runs never switch user"
+if ! command -v cygpath >/dev/null 2>&1; then
+  mkdir -p "$work/root-tmp"
+  export STUB_UID=0 TMPDIR="$work/root-tmp"
+  run FooTests
+  log="$(cat "$STUB_RUNUSER_LOG")"
+  assert_eq 0 "$status" "root: the run succeeds"
+  assert_contains "$log" "chown postgres $work/root-tmp/marketplacehub-pg." "root: the temporary folder is given to postgres"
+  assert_contains "$log" "postgres: $stubs/initdb -D " "root: initdb runs as postgres"
+  assert_contains "$log" " start" "root: the cluster starts as postgres"
+  assert_contains "$log" " -m immediate -w stop" "root: and is stopped as postgres"
+  assert_not_contains "$log" "dotnet" "root: dotnet test itself does not switch user"
+  assert_eq "" "$(ls -A "$TMPDIR")" "root: the temporary folder is deleted"
+
+  rm -f -- "$work/args"
+  STUB_NO_POSTGRES=1 run FooTests
+  assert_eq 1 "$status" "root without a postgres user: exit 1"
+  assert_contains "$out" 'there is no "postgres" user' "and says so"
+  STUB_UNREACHABLE=1 run FooTests
+  assert_eq 1 "$status" "root with a folder postgres cannot reach: exit 1"
+  assert_contains "$out" "set TMPDIR to a folder it can" "and says what to set"
+  assert_eq "" "$(ls -A "$TMPDIR")" "neither leaves a temporary folder"
+  assert_eq "no" "$([[ -e "$work/args" ]] && echo yes || echo no)" "neither reaches dotnet test"
+fi
 
 finish "test-test-pg"

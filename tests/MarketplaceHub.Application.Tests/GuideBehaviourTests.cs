@@ -248,7 +248,7 @@ public sealed partial class GuideBehaviourTests
         { "Sipariş işleri (işleme alma, paket vb.)", ["POST /api/v1/orders/1/packages", "POST /api/v1/orders/pick"] },
         { "\"Etiket yazdırıldı\" kaydı", ["POST /api/v1/orders/1/label-printed"] },
         { "Ürün, katalog, stok, eşleştirme, iade ve soru işleri",
-            ["POST /api/v1/products", "POST /api/v1/catalog/categories", "POST /api/v1/inventory/adjustments", "POST /api/v1/mappings/categories", "POST /api/v1/returns/1/decision", "POST /api/v1/questions/1/answer"] },
+            ["POST /api/v1/products", "POST /api/v1/catalog/categories", "PUT /api/v1/inventory/1/on-hand", "POST /api/v1/mappings/categories", "POST /api/v1/returns/1/decision", "POST /api/v1/questions/1/answer"] },
         { "Toplu Değer Ata", ["POST /api/v1/products/bulk-field", "POST /api/v1/products/bulk-attribute"] },
         { "Ürünler sayfasından tek pazaryerinde satışa açma, kapatma", ["POST /api/v1/products/sale-status", "POST /api/v1/products/sale-status/preview"] },
         { "Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`)", ["PUT /api/v1/settings/platform-update"] },

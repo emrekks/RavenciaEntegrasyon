@@ -149,11 +149,14 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         try
         {
             var port = new RecordingReturnPort("R02F", ["CI-1"]);
-            var rendezvous = new Rendezvous(2, TimeSpan.FromSeconds(5));
+            var rendezvous = new Rendezvous(2);
             var interceptor = new SavingInterceptor(context => context.ChangeTracker.Entries<ReturnDecision>().Any(e => e.State == EntityState.Added) ? rendezvous.ArriveAsync() : Task.CompletedTask);
-            var results = await Task.WhenAll(
-                Task.Run(() => DecideAsync(seed, port, "r02f:a", interceptor)),
-                Task.Run(() => DecideAsync(seed, port, "r02f:b", interceptor)));
+            async Task<string> RunAsync(string key)
+            {
+                try { return await DecideAsync(seed, port, key, interceptor); }
+                finally { rendezvous.Release(); }
+            }
+            var results = await Task.WhenAll(Task.Run(() => RunAsync("r02f:a")), Task.Run(() => RunAsync("r02f:b")));
             output.WriteLine($"results: {string.Join(" | ", results)}; provider calls={port.Commands.Count}");
             Assert.True(rendezvous.Met);
             Assert.Single(port.Commands);
@@ -516,15 +519,18 @@ public sealed class ReturnFreshnessAndConcurrencyPostgreSqlTests(PostgreSqlTenan
         throw new TimeoutException("The second run neither waited for the return line nor ended.");
     }
 
-    private sealed class Rendezvous(int parties, TimeSpan timeout)
+    // Holds an arrival until every party is here, or until a run ends (Release): Met then says whether all of them came.
+    // The time limit only keeps a hang from stopping the suite.
+    private sealed class Rendezvous(int parties)
     {
         private int arrived;
         private readonly TaskCompletionSource all = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool Met => all.Task.IsCompleted;
+        public bool Met => Volatile.Read(ref arrived) >= parties;
+        public void Release() => all.TrySetResult();
         public async Task ArriveAsync()
         {
             if (Interlocked.Increment(ref arrived) >= parties) all.TrySetResult();
-            await Task.WhenAny(all.Task, Task.Delay(timeout));
+            await all.Task.WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 

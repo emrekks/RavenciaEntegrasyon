@@ -304,8 +304,11 @@ _Son doğrulama: 9 Aralık 2026._
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
-- Kesim yalnız önizlemedeki **Onayla ve Faturayı Kes** (çoklu: "Onayla ve Faturayı Kes (n)") ile yapılır
-  (`InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`); yalnız Sahip ve Yönetici.
+- Kesim iki düğmeden başlar, ikisi de yalnız Sahip ve Yönetici içindir: önizlemedeki **Onayla ve Faturayı Kes** (çoklu:
+  "Onayla ve Faturayı Kes (n)"; `InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`) ve fatura detayındaki
+  **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken
+  hazır (Ready) faturada ya da sağlayıcıya ulaşmadan durmuş, yeniden gönderilebilen faturada görünür
+  (`InvoiceJobCommands.cs` › `AllowedActions`; `InvoiceDeliveryPolicies.cs` › `CanRetryPreProviderFailure`).
   Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı üç işte arar:
   canlı sağlayıcıda **e-Arşiv iptali** (onaysız istek "Dış mali işlem için açık onay zorunludur." ile reddedilir;
   `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`), her ortamda pazaryerinden **fatura linkini kaldırma**

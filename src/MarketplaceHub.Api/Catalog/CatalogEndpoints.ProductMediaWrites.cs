@@ -20,7 +20,7 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> UploadProductMediaAsync(HttpContext http, ProductMediaWriteService media)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http); var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
-        if (!http.Request.HasFormContentType) return Problem(http, new("VALIDATION_FAILED", "Multipart form-data gereklidir.", 422));
+        if (!http.Request.HasFormContentType) return Problem(http, new("VALIDATION_FAILED", "İstek dosya yükleme biçiminde gelmedi; dosyayı seçip yeniden deneyin.", 422));
         var form = await http.Request.ReadFormAsync(http.RequestAborted); var file = form.Files.GetFile("file");
         if (file is null || !Guid.TryParse(form["productId"], out var productId)) return Problem(http, new("VALIDATION_FAILED", "file ve productId zorunludur.", 422));
         var variantId = Guid.TryParse(form["variantId"], out var parsedVariant) ? parsedVariant : (Guid?)null;

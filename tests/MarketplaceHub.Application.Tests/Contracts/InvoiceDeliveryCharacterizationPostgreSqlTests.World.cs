@@ -76,6 +76,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             var w = new World { fixture = fixture, Run = new GoldenRun(fixture, platform) };
             if (invoiceLinkSetting is not null) w.Run.Settings[MarketplaceInvoiceLinkPolicy.SettingKey] = invoiceLinkSetting;
             w.Run.Settings["Marketplace:PublicBaseUrl"] = PublicBaseUrl;
+            foreach (var spec in specs)
+                if (spec.InvoiceId is { } fixedId) await w.DeleteInvoiceLeftoverAsync(fixedId);
             await w.Run.SeedAsync(db =>
             {
                 var provider = new PlatformConnection { Id = w.Run.NewId(), TenantId = w.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = providerEnvironment, DisplayName = "E-Faturam", ExternalStoreId = "efaturam-golden", Status = "ACTIVE", ApiVersion = "1.0.0" };
@@ -214,6 +216,15 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 
         private AppDbContext Context(params IInterceptor[] interceptors) =>
             new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(interceptors).Options, new FrozenClock(Start));
+
+        // A fixed invoice id (the one-time delivery's policy names it) is still held by an earlier run on the same database.
+        private Task DeleteInvoiceLeftoverAsync(Guid invoiceId) => EditAsync(async db =>
+        {
+            await db.MarketplaceDeliveries.Where(x => x.InvoiceId == invoiceId).ExecuteDeleteAsync();
+            await db.MarketplaceDeliveryStates.Where(x => x.InvoiceId == invoiceId).ExecuteDeleteAsync();
+            await db.InvoiceDocuments.Where(x => x.InvoiceId == invoiceId).ExecuteDeleteAsync();
+            await db.Invoices.Where(x => x.Id == invoiceId).ExecuteDeleteAsync();
+        });
 
         public async Task EditAsync(Func<AppDbContext, Task> change)
         {

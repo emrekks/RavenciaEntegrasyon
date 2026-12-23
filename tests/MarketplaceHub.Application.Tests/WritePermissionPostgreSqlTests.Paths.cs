@@ -125,8 +125,7 @@ public sealed partial class WritePermissionPostgreSqlTests
         {
             var seed = await SeedAsync(state);
             var (decisions, log) = Watch();
-            await using (var db = fixture.CreateStrictContext())
-                await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
+            await SchedulerPassAsync(seed);
             var scan = (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).SingleOrDefault(x => x.JobDedupKey.StartsWith("scheduled:stock-reconcile-short:", StringComparison.Ordinal));
             if (scan is not null)
             {

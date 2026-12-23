@@ -1,4 +1,5 @@
 using System.Text;
+using MarketplaceHub.Application.Tests.Contracts;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -41,7 +42,9 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
         return CodeSizeScan.Measure(files);
     });
 
-    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), "CodeSizeBaseline.txt");
+    private const string BaselineFile = "CodeSizeBaseline.txt";
+
+    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), BaselineFile);
 
     [Fact]
     public void Code_size_debt_only_shrinks_and_no_new_debt_starts()
@@ -60,7 +63,10 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
     [Fact]
     public void Baseline_is_rewritten_only_when_asked()
     {
-        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_SIZE_BASELINE") != "1") return;
+        // The switch names this one file; GoldenUpdatePolicy refuses the rewrite on CI.
+        var update = GoldenUpdatePolicy.Decide(BaselineFile, Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_SIZE_BASELINE") == "1" ? BaselineFile : null, null, Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        if (!update.Rewrite) return;
         var current = Scan.Value.Entries;
         var baseline = ReadBaseline();
         if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_SIZE_ALLOW_RAISE") != "1")
