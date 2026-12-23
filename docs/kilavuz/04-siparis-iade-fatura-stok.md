@@ -212,8 +212,22 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Listeye girmeyenler**: pazaryerinin iptal ettiği talepler, etkin olmayan bağlantıların talepleri, Hepsiburada'nın iade
   geçmişi penceresinden eski Hepsiburada talepleri (`OrderQueueQueries.cs` › `OrderQueueQueries.ListedReturns`).
 - **İade Senkronizasyonu** düğmesi Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify bağlantılarını kapsar
-  (`return-sync.ts` › `activeReturnSyncConnections`). Zamanlanmış iade okuması canlıda 10 dakikada birdir (`ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`); ayrıca kısa/günlük
-  uzlaştırmalar var (2.3).
+  (`return-sync.ts` › `activeReturnSyncConnections`).
+- **Zamanlanmış iade okuması** (varsayılan sıklıklar; kullanıcı 2.3'teki sınırlar içinde değiştirebilir;
+  `ScheduleCadencePolicies.cs` › `ReturnCadencePolicy`, `ReturnRereadPolicy`, `PttAvmReturnReadPolicy`;
+  `ScheduledOrderPollingCadencePolicy.cs` › `ForPlatform`):
+
+  | Pazaryeri | İade Çekimi | Bir turda okunan | Ek okuma |
+  |---|---|---|---|
+  | Trendyol | 10 dk | son okumadan beri değişen talepler | Açık İade Takibi 30 dk; Güncel İade Kontrolü (son 24 saat) 1 sa; Geniş İade Kontrolü (son 90 gün) 1 gün |
+  | Hepsiburada | 10 dk; webhook sağlıklıyken açık iade varsa 30 dk, yoksa 60 dk | en az son 2 gün; her saatin ilk turu 30 günün tamamı | Açık İade Takibi 30 dk |
+  | N11, Pazarama | 10 dk | son 2 gün; 30 dk'da bir son 45 gün | — |
+  | PttAVM | 10 dk | son 2 günün siparişlerindeki "iade" satırları; 6 saatte bir 3 ay | — |
+  | Shopify | 10 dk | son okumadan beri değişen siparişlerin iadeleri | — |
+
+  Açık iade varken aralık 10 dakikada kalır. Açık iade yoksa ve 1 gündür yeni iade gelmediyse 20 dk'ya, 1 haftadır gelmediyse
+  30 dk'ya uzar; 10 dakikadan sık okuma yoktur. Açık İade Takibi yalnız açık talep varken iş açar
+  (`ScheduledJobProducer.cs` › `OpenReturnClaimsExistAsync`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
 
 **Karar: onay ve ret**
 
