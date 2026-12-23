@@ -348,7 +348,7 @@ internal sealed partial class ReturnReadService
             {
                 if (result.Error?.Class == AdapterErrorClass.NotFound)
                 {
-                    await RecordIssue(tenantId, $"return-lifecycle:{connectionId}:{externalClaimId}", "REMOTE_RETURN_NOT_FOUND", $"{MarketplaceDisplayNames.Of(platformCode, "Pazaryeri")} açık iade talebini bulamadı; paneldeki iade durumu değiştirilmedi. İadeyi pazaryerinin kendi panelinden kontrol edin.", cancellationToken);
+                    await RecordIssue(tenantId, $"return-lifecycle:{connectionId}:{externalClaimId}", "REMOTE_RETURN_NOT_FOUND", ReturnLifecycleTexts.RemoteReturnNotFound(platformCode), cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     continue;
                 }
