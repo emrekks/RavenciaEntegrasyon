@@ -34,6 +34,23 @@ public sealed class MarketplaceTransportTests
         Assert.Equal("{\"a\":1}", exchange.Body);
     }
 
+    // L30-4: a gateway page in an older Turkish page set, or one named by a set nobody knows, is still an answer with a status.
+    [Theory]
+    [InlineData("windows-1254", "Hizmet geçici olarak kapalı")]
+    [InlineData("iso-8859-9", "Hizmet geçici olarak kapalı")]
+    [InlineData("no-such-set", "Hizmet kapali")]
+    public async Task AnAnswerInAnotherPageSetIsRead(string charset, string text)
+    {
+        // ç and ı in windows-1254 and iso-8859-9 alike.
+        var content = new ByteArrayContent(text.Select(letter => letter switch { 'ç' => (byte)0xE7, 'ı' => (byte)0xFD, _ => (byte)letter }).ToArray());
+        content.Headers.TryAddWithoutValidation("Content-Type", $"text/html; charset={charset}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.invalid/x");
+        using var exchange = await For("N11").SendAsync(new Factory(new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = content }))), request, TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.Null(exchange.Error);
+        Assert.Equal((HttpStatusCode.BadGateway, text), (exchange.Response!.StatusCode, exchange.Body));
+    }
+
     [Theory]
     [MemberData(nameof(Transports))]
     public async Task ANetworkFailureIsATransientNetworkError(string prefix)
