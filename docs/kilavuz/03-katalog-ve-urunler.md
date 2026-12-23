@@ -250,6 +250,13 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
 
+**Stok Düzenle ve Fiyat Düzenle penceresi** (satır menüsü ve seçim çubuğu; `ProductQuickEditModal.tsx` › `ProductQuickEditModal`):
+yazılan değer Kaydet'e kadar taslaktır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
+eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
+yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
+(`quick-edit-stock-drafts.ts` › `useStockDrafts`). Yanıtı gelmeyen ekleme ikinci kez eklenmez. Hiçbir şey yazılmadıysa bildirim
+"Değişiklik Yok" der, "Kaydedildi" demez.
+
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
 

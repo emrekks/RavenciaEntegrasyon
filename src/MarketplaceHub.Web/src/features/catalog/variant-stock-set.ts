@@ -7,7 +7,8 @@ import { bulkWriteError, sendVariantBulkRows } from './variant-bulk-write'
 // goes out as an absolute value together with the value it replaces, and the server refuses it (409 STOCK_CHANGED)
 // when an order, a return or another tab changed the stock in the meantime.
 export type VariantStockSet = { variantId: string; sku: string; onHand: number; expectedOnHand: number }
-export type VariantStockFailure = { variantId: string; sku: string; message: string; stale: boolean }
+// unanswered: no clear answer came back (a lost connection, a server error), so the stock may have been written all the same.
+export type VariantStockFailure = { variantId: string; sku: string; message: string; stale: boolean; unanswered?: true }
 
 export function setVariantOnHand(update: VariantStockSet, reason: string) {
   const sourceEventId = newIdempotencyKey()
@@ -53,7 +54,8 @@ export async function saveVariantStockSets(updates: VariantStockSet[], reason: s
     const answer = outcome?.ok ? outcome.result.stock : undefined
     if (answer?.status === 200) { saved.push(update); return }
     const error = answer ? bulkWriteError(answer) : outcome && !outcome.ok ? outcome.error : undefined
-    failed.push({ variantId: update.variantId, sku: update.sku, message: stockErrorMessage(error), stale: isStaleStockError(error) })
+    const unanswered = !isStaleStockError(error) && (!answer || answer.status >= 500)
+    failed.push({ variantId: update.variantId, sku: update.sku, message: stockErrorMessage(error), stale: isStaleStockError(error), ...(unanswered ? { unanswered } : {}) })
   })
   return { saved, failed }
 }

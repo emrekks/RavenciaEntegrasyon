@@ -1,0 +1,58 @@
+import { useEffect, useMemo } from 'react'
+import { useDraftEdits, type DraftEntry } from '../../../shared/draft-edits'
+import type { VariantStockFailure } from '../variant-stock-set'
+
+// The stock drafts of the quick edit window. A draft is a count typed (or set) by the person, or an amount added to or taken
+// from the stock (`by`). An amount stays an amount: it is always counted from the stock shown now, so an order that came in
+// meanwhile stays deducted (5, +5, an order: 4 + 5 = 9, never 10). A typed count replaces the stock that was on screen when it
+// was typed; the server refuses it when the stock moved since.
+export type StockDraftValue = { text: string; by?: number; refused?: true }
+const sameText = (left: StockDraftValue, right: StockDraftValue) => left.text === right.text
+
+// A draft as shown and sent: its text, and the stock it replaces (the expected on-hand of the write).
+export function liveStockDraft(entry: DraftEntry<StockDraftValue>, shown: number): DraftEntry<string> {
+  return entry.value.by === undefined ? { value: entry.value.text, original: entry.original.text } : { value: String(shown + entry.value.by), original: String(shown) }
+}
+
+export function useStockDrafts(shownOf: (variantId: string) => number) {
+  const edits = useDraftEdits<StockDraftValue>(sameText)
+  const { entries: stored, set: store, remove } = edits
+  const entries = new Map([...stored].map(([id, entry]) => [id, liveStockDraft(entry, shownOf(id))]))
+  // A refused count takes the stock read since as the one it replaces: the person was told to look at it, and Kaydet asks again.
+  const moved = [...stored].filter(([id, entry]) => entry.value.refused && String(shownOf(id)) !== entry.original.text).map(([id]) => id)
+  const movedKey = moved.map(id => `${id}|${shownOf(id)}`).join('\n')
+  useEffect(() => {
+    for (const line of movedKey ? movedKey.split('\n') : []) {
+      const [id, shown] = line.split('|')
+      const text = stored.get(id)?.value.text
+      if (text === undefined) continue
+      remove([id]); store(id, { text }, { text: shown })
+    }
+  }, [movedKey, stored, remove, store])
+  const actions = useMemo(() => {
+    // A count written over an amount, or one equal to a stock the screen no longer shows, starts from the stock shown now.
+    const set = (id: string, text: string, shown: number) => {
+      const entry = stored.get(id)
+      if (entry && (entry.value.by !== undefined || (text === entry.original.text && text !== String(shown)))) remove([id])
+      store(id, { text, refused: entry?.value.refused }, { text: String(shown) })
+    }
+    // Bu Kadar Ekle / Çıkar: on a cell holding a typed count it works on that count, else it is an amount (twice +5 is +10).
+    const add = (id: string, by: number, target: number, shown: number) => {
+      const entry = stored.get(id)
+      if (entry && entry.value.by === undefined) { set(id, String(target), shown); return }
+      remove([id]); store(id, { text: String(target), by: (entry?.value.by ?? 0) + by }, { text: String(shown) })
+    }
+    // The writes that were not saved. A refused one wrote nothing: an amount stays an amount, a count waits for the stock read
+    // again. With no clear answer the stock may be written already, so an amount becomes the count that was sent: sent again it
+    // is refused or already there, never added twice.
+    const keepFailed = (failed: readonly VariantStockFailure[], sent: ReadonlyMap<string, DraftEntry<string>>) => {
+      for (const { variantId: id, stale, unanswered } of failed) {
+        const entry = stored.get(id); const write = sent.get(id)
+        if (!entry || !write || (entry.value.by !== undefined && !unanswered)) continue
+        remove([id]); store(id, { text: write.value, refused: stale || undefined }, { text: write.original })
+      }
+    }
+    return { set, add, keepFailed }
+  }, [stored, store, remove])
+  return { entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
+}
