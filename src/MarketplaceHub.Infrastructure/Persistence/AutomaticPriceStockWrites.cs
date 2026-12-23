@@ -156,13 +156,13 @@ internal static class OfferIssueNoProblem
     }
 
     // The summary as the owner reads it: the mark in words, without the fingerprint it keeps for StillMarkedAsync. The stored
-    // record is not changed, so a mark written before is read the same way.
+    // record is not changed, so a mark written before is read the same way, without the middle dot it has before it.
     public static string Shown(string summary)
     {
         if (FingerprintOf(summary) is null) return summary;
         var start = summary.LastIndexOf(MarkStart, StringComparison.Ordinal);
         var rest = summary[(summary.IndexOf(']', start) + 1)..];
-        return $"{summary[..start].TrimEnd().TrimEnd('.')}. Sorun Yok olarak işaretlendi.{rest}";
+        return $"{summary[..start].TrimEnd(' ', '·', '.')}. Sorun Yok olarak işaretlendi.{rest}";
     }
 
     // Whether the owner marked this resolved issue "Sorun Yok" on the very values the send refuses now.
