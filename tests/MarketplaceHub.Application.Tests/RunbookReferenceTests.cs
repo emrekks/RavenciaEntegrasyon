@@ -160,7 +160,7 @@ public sealed partial class RunbookReferenceTests
     {
         var root = TestRepository.Root();
         var scripts = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var package in Directory.GetFiles(root, "package.json", SearchOption.AllDirectories).Where(path => !path.Contains("node_modules", StringComparison.Ordinal) && !path.Contains(".claude", StringComparison.Ordinal)))
+        foreach (var package in Directory.GetFiles(root, "package.json", SearchOption.AllDirectories).Select(path => (Full: path, Relative: Path.GetRelativePath(root, path))).Where(package => !package.Relative.Contains("node_modules", StringComparison.Ordinal) && !package.Relative.Contains(".claude", StringComparison.Ordinal)).Select(package => package.Full))
         {
             using var json = JsonDocument.Parse(File.ReadAllText(package));
             if (json.RootElement.TryGetProperty("scripts", out var element)) foreach (var script in element.EnumerateObject()) scripts.Add(script.Name);
@@ -170,17 +170,26 @@ public sealed partial class RunbookReferenceTests
         var targets = File.Exists(makefile)
             ? Regex.Matches(File.ReadAllText(makefile), @"^(?<t>[a-z][a-z0-9_-]*):", RegexOptions.Multiline).Select(match => match.Groups["t"].Value).ToHashSet(StringComparer.Ordinal)
             : [];
-        var problems = new List<string>();
-        foreach (var (name, lines) in Runbooks())
-            for (var i = 0; i < lines.Length; i++)
-            {
-                foreach (Match match in NpmRegex().Matches(lines[i]))
-                    if (!scripts.Contains(match.Groups["script"].Value)) problems.Add($"{name}:{i + 1} npm run {match.Groups["script"].Value}: no such package.json script");
-                foreach (Match match in MakeRegex().Matches(lines[i]))
-                    if (!targets.Contains(match.Groups["target"].Value)) problems.Add($"{name}:{i + 1} make {match.Groups["target"].Value}: no such Makefile target");
-            }
+        // The runbooks cite none today, so the check itself is shown on seeded lines: a real script passes, a wrong one is named.
+        Assert.Contains("typecheck", scripts);
+        Assert.Equal(["SEEDED:2 npm run yok-boyle: no such package.json script", "SEEDED:3 make yok-boyle: no such Makefile target"],
+            ScriptProblems("SEEDED", ["npm run typecheck", "`npm run yok-boyle`", "make yok-boyle"], scripts, targets));
+        var problems = Runbooks().SelectMany(runbook => ScriptProblems(runbook.Name, runbook.Lines, scripts, targets)).ToList();
 
         Assert.True(problems.Count == 0, "Runbook npm/make scripts that do not exist:\n" + string.Join('\n', problems));
+    }
+
+    private static List<string> ScriptProblems(string name, string[] lines, HashSet<string> scripts, HashSet<string> targets)
+    {
+        var problems = new List<string>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            foreach (Match match in NpmRegex().Matches(lines[i]))
+                if (!scripts.Contains(match.Groups["script"].Value)) problems.Add($"{name}:{i + 1} npm run {match.Groups["script"].Value}: no such package.json script");
+            foreach (Match match in MakeRegex().Matches(lines[i]))
+                if (!targets.Contains(match.Groups["target"].Value)) problems.Add($"{name}:{i + 1} make {match.Groups["target"].Value}: no such Makefile target");
+        }
+        return problems;
     }
 
     private static bool IsPlaceholder(string text) => text.IndexOfAny(['<', '>', '*', '{', '}', '…', '$', '\'', '"']) >= 0 || text.Contains("...", StringComparison.Ordinal);
