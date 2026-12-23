@@ -586,7 +586,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('uses the old invoice only from the stopped row, after the owner saw the difference and ticked the box', async () => {
     const row0 = { ...invoiceFixtures[2], id: 'inv-keep', invoiceId: 'invoice-keep', orderId: 'order-keep', packageId: 'ty-package-keep', orderNumber: 'TY-KEEP', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: null, invoiceErrorCode: 'INVOICE_REPLACED_DRAFT_AT_PROVIDER', fiscalStatus: 'MANUAL_REVIEW', canUseOldInvoice: true }
     invoiceFixtures.push(row0 as unknown as typeof invoiceFixtures[number])
-    apiState.oldInvoice = { oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep', oldInvoiceNumber: null, oldIssuedAt: '2026-12-20T09:00:00Z', issueDateCertain: false, oldReceiver: 'Test Alıcı', oldTotal: '120,00 TL', differences: [{ label: 'Adres', old: 'İzmir', new: 'Bursa' }] }
+    apiState.oldInvoice = { oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep', oldInvoiceNumber: null, oldIssuedAt: '2026-12-20T09:00:00Z', issueDateCertain: false, deliveryHold: 'ISSUE_DATE_UNVERIFIED', oldReceiver: 'Test Alıcı', oldTotal: '120,00 TL', differences: [{ label: 'Adres', old: 'İzmir', new: 'Bursa' }] }
     apiState.useOldError = 'Eski fatura E-Faturam\'dan okunamadı; hiçbir şey değişmedi.'
     const opener = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!
     const entry = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Eski Faturayı Kullan'))
@@ -602,19 +602,40 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       const modal = () => document.body.querySelector<HTMLElement>('.invoice-old-modal')!
       expect(modal().textContent).toContain('Bursa')
       expect(modal().textContent).toContain('Eski faturanın tarihi doğrulanamadı')
+      expect(modal().textContent).toContain('kendiliğinden gönderilmez, İncelenecekler’de kalır')
+      expect(modal().textContent).toContain('E-Faturam’dan okunmaz')
       expect(modal().textContent).not.toContain(' · ')
       const confirm = () => modal().querySelector<HTMLButtonElement>('button.primary')!
       expect(confirm().disabled).toBe(true)
       act(() => modal().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+      // The panel does not know the number: without a whole one the button stays closed.
+      expect(confirm().disabled).toBe(true)
+      const write = (value: string) => act(() => {
+        const input = modal().querySelector<HTMLInputElement>('.invoice-old-number input')!
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      write('ABC2026')
+      expect(confirm().disabled).toBe(true)
+      write(' abc2026000000001 ')
+      expect(confirm().disabled).toBe(false)
       await act(async () => { confirm().click() })
       await settle()
-      expect(apiState.useOldRequests).toEqual([{ confirmed: true, oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep' }])
+      expect(apiState.useOldRequests).toEqual([{ confirmed: true, oldInvoiceId: 'old-1', newInvoiceId: 'invoice-keep', oldInvoiceNumber: 'ABC2026000000001' }])
       expect(modal().textContent).toContain('okunamadı; hiçbir şey değişmedi')
       apiState.useOldError = null
       await act(async () => { confirm().click() })
       await settle()
       expect(apiState.useOldRequests).toHaveLength(2)
       expect(document.body.querySelector('.invoice-old-modal')).toBeNull()
+      // A known number is not asked again, and a delivery that will start is said before the decision.
+      client.removeQueries({ queryKey: ['old-invoice'] })
+      apiState.oldInvoice = { ...apiState.oldInvoice as object, oldInvoiceNumber: 'ABC2026000000009', issueDateCertain: true, deliveryHold: null }
+      act(() => opener('TY-KEEP').click())
+      act(() => entry()!.click())
+      await settle()
+      expect(modal().querySelector('.invoice-old-number')).toBeNull()
+      expect(modal().textContent).toContain('Belgesi okununca fatura bağlantısı')
     } finally { invoiceFixtures.splice(invoiceFixtures.findIndex(item => (item as { id: string }).id === 'inv-keep'), 1) }
   })
 
