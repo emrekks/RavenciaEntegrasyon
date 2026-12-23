@@ -82,4 +82,29 @@ public sealed class CatalogImportVatPostgreSqlTests(PostgreSqlTenantIsolationFix
             await cleanup.Tenants.Where(x => x.Id == tenant.Id).ExecuteDeleteAsync();
         }
     }
+
+    // A panel price that reaches an offer kept without VAT whose rate is unknown: what the marketplace holds cannot be told, so
+    // nothing is kept as known (before: 0).
+    [PostgreSqlFact]
+    public async Task A_repriced_offer_of_unknown_vat_keeps_no_known_price()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"vat-reprice-{Guid.NewGuid():N}", DisplayName = "vat", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "N11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Etek", Description = "Penye", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var code = $"VR-{Guid.NewGuid():N}"[..16];
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, Sku = code, SkuNormalized = code, OptionSignature = code, CreatedAt = now, UpdatedAt = now };
+        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, VariantId = variant.Id, ListPrice = 100m, SalePrice = 100m, Currency = "TRY", VatRate = null, VatInclusion = "EXCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = true };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.AddRange(tenant, store, card, variant, offer);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var repriced = await PanelPriceOffers.RepriceFollowersAsync(db, tenant.Id, new Dictionary<Guid, PanelPriceOffers.PanelPriceChange> { [variant.Id] = new(120m, null, 120m, null, true) }, new HashSet<Guid>(), "test", "SYSTEM:TEST", now, CancellationToken.None, keepSendMarks: true);
+
+        var moved = Assert.Single(repriced);
+        Assert.Equal((120m, (decimal?)null, (decimal?)null), (moved.SalePrice, moved.LastSentSalePrice, moved.LastSentListPrice));
+    }
 }
