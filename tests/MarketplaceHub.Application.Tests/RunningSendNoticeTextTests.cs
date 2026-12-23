@@ -50,6 +50,19 @@ public sealed class RunningSendNoticeTextTests
     }
 
     [Fact]
+    public void A_send_whose_result_is_unknown_never_reads_as_done()
+    {
+        var published = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Unknown, null)])!;
+        Assert.Equal(("INFO", "Ürün Yayını Sonucu Bilinmiyor", "MZ300, Trendyol: gönderildi ama sonucu bilinmiyor.", 0), (published.Severity, published.Title, published.Message, published.Done));
+        var opened = For(RunningSendPolicy.SaleOpen, "Pazarama", "MZ300", 1, Card, "c", [new(Result.Unknown, null), new(Result.Unknown, null)])!;
+        Assert.Equal(("INFO", "Satışa Açma Sonucu Bilinmiyor", "MZ300, Pazarama: 2 kart gönderildi ama sonucu bilinmiyor."), (opened.Severity, opened.Title, opened.Message));
+        var mixed = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Done, null), new(Result.Unknown, null)])!;
+        Assert.Equal(("WARNING", "Ürün Yayını Kısmen Tamamlandı", "MZ300, Trendyol: 1 / 2 kart yayınlandı, 1 kart gönderildi ama sonucu bilinmiyor."), (mixed.Severity, mixed.Title, mixed.Message));
+        var refused = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Failed, "Desi eksik."), new(Result.Unknown, null)])!;
+        Assert.Equal(("ERROR", "Ürün Yayını Tamamlanamadı", "MZ300, Trendyol: 1 kart yayınlanamadı, 1 kart gönderildi ama sonucu bilinmiyor: Desi eksik."), (refused.Severity, refused.Title, refused.Message));
+    }
+
+    [Fact]
     public void A_send_every_job_of_which_a_newer_update_replaced_is_not_told()
     {
         Assert.Null(For(RunningSendPolicy.Update, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Replaced, null), new(Result.Replaced, null)]));
@@ -59,6 +72,9 @@ public sealed class RunningSendNoticeTextTests
     [InlineData("SUCCEEDED", null, null, false, false, Result.Done)]
     [InlineData("SUCCEEDED", null, null, true, false, Result.Partial)]
     [InlineData("SUCCEEDED", null, null, true, true, Result.Failed)]
+    [InlineData("SUCCEEDED", "PRODUCT_BATCH_RESULT_INCOMPLETE", null, false, false, Result.Unknown)]
+    [InlineData("SUCCEEDED", "PAZARAMA_SALE_STATUS_UNCONFIRMED", null, false, false, Result.Unknown)]
+    [InlineData("SUCCEEDED", "PRICE_INVENTORY_LINES_SUPERSEDED", null, false, false, Result.Done)]
     [InlineData("BLOCKED", "PRODUCT_UPDATE_REJECTED", "Hepsiburada ret bildirdi (tüm varyantlar).", false, false, Result.Reported)]
     [InlineData("BLOCKED", "PRODUCT_UPDATE_REJECTED", "Reddedildi.", false, false, Result.Failed)]
     [InlineData("DEAD", null, null, false, false, Result.Failed)]

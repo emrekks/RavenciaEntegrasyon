@@ -706,7 +706,8 @@ _Son doğrulama: 9 Aralık 2026._
     girdikten 35 dk ve bittikten 1 dk sonra, gönderim başına tek ortak bildirim (`send-result:`). Başlık işlem ve sonuç
     ("Ürün Bilgisi Güncellemesi Kısmen Tamamlandı"), metin model ya da ürün sayısı, pazaryeri, kaç kartın gittiği ve
     gitmeyenlerin nedeni; bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
-    Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer. Yeni bir güncellemenin yerini aldığı gönderim
+    Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer; işi biten ama sonucu bilinmeyen gönderim
+    "gönderildi ama sonucu bilinmiyor" diye bilgi olarak düşer, tamamlandı demez. Yeni bir güncellemenin yerini aldığı gönderim
     anlatılmaz (yenisi anlatır); otomatik gönderimler (gece, sipariş stoku, fiyat değişikliği) hiç anlatılmaz.
   (`RunningWorkButton.tsx`, `RunningWorkList.tsx`; `BackgroundRunService.cs` › `ActiveAsync`; `RunningSendNoticeText.cs` ›
   `RunningSendNoticePolicy`; `RunningSendNotices.cs` › `RaiseAsync`, Worker'ın 2 dk'lık etki süpürmesiyle; `notifications.ts` ›
