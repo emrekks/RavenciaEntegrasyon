@@ -405,8 +405,9 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
   varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Anahtar kapatılırsa o mağaza için
-  bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı kaydetmez: bunu
-  söyler, tutar kaydedilmemiş değişiklik olarak formda kalır. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
+  bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan
+  Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar kaydedilmemiş değişiklik olarak formda kalır; tutar yazılmadan açılan anahtar
+  kapalıya döner. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
   taslakta yazılan tutar formda kalır, yeni üründe Taslak Olarak Kaydet ürünün kendi sayfasını açar ve tutar kaybolur
   (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,

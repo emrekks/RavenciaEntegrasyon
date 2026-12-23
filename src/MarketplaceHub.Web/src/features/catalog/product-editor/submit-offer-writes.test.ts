@@ -245,4 +245,12 @@ describe('runPanelFollowChoiceWrites', () => {
     expect(api.calls).toEqual([{ method: 'PUT', path: '/channel-offers/panel-price-follow', ifMatch: null, body: { connectionId: 'ty', variantIds: ['v1'], followsPanelPrice: false } }])
     expect([...custom]).toEqual(['ty'])
   })
+
+  it('does not store a choice switched on where this save writes no price; one switched off is stored', async () => {
+    const own = { listPrice: '150', salePrice: '150' }
+    const rows = [row('v1', { platformStatuses: [status('ty'), status('n11', { platformCode: 'N11', followsPanelPrice: false })] })]
+    const custom = await runPanelFollowChoiceWrites({ connections, channelPricing: { ty: own }, initialCustomChannelIds: new Set(['n11']), rows, unwritten: new Set(['ty', 'n11']) })
+    expect(api.calls.map(call => call.body)).toEqual([{ connectionId: 'n11', variantIds: ['v1'], followsPanelPrice: true }])
+    expect([...custom]).toEqual([])
+  })
 })

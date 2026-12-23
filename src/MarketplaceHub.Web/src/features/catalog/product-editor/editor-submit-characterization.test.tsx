@@ -622,6 +622,7 @@ describe('a marketplace price waiting for Kaydet', () => {
   // turned Özel Fiyat back on.
   const button = (label: string, within = 'body') => need([...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(item => item.textContent?.trim() === label), label)
   const pricePatches = () => fixture.state.log.filter(entry => entry.method === 'PATCH' && String(entry.path).startsWith('/channel-offers/'))
+  const choiceWrites = () => fixture.state.log.filter(entry => entry.path === '/channel-offers/panel-price-follow')
   async function stageVariantPrice(price: string) {
     await click(button('Toplu Düzenle'))
     await settle()
@@ -666,11 +667,38 @@ describe('a marketplace price waiting for Kaydet', () => {
     await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
     expect(fixture.state.log.length).toBeGreaterThan(0)
     expect(pricePatches()).toEqual([])
+    expect(choiceWrites()).toEqual([])
     expect(JSON.stringify(fixture.state.toasts)).toContain('yazdığınız özel fiyat kaydedilmedi')
     const leave = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(leave)
     expect(leave.defaultPrevented).toBe(true)
     await submit('save')
     expect(pricePatches().map(entry => (entry.body as { salePrice: number }).salePrice)).toEqual([80])
+    expect(choiceWrites()).toMatchObject([{ body: { connectionId: 'ty', followsPanelPrice: false } }])
+  })
+
+  it('a saved draft stores neither the typed own price nor its Özel Fiyat choice', async ({ expect }) => {
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await submit('draft')
+    expect(fixture.state.log.length).toBeGreaterThan(0)
+    expect(pricePatches()).toEqual([])
+    expect(choiceWrites()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi')
+  })
+
+  it('Hızlı Güncelle that sends no price does not switch an Özel Fiyat on without a price, and says so', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields: ['TITLE'], openGroups: ['product'], connectionIds: ['ty'] } }) })
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(ownPriceSwitch)); await click(button('Uygula', '.channel-pricing-modal')); await settle()
+    fixture.state.log.length = 0
+    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
+    expect(fixture.state.log.length).toBeGreaterThan(0)
+    expect(choiceWrites()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Özel Fiyat kapalı kaldı')
+    await click(q('button.marketplace-pricing-open')); await settle()
+    expect(q<HTMLInputElement>(ownPriceSwitch).checked).toBe(false)
   })
 })

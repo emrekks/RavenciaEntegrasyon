@@ -29,7 +29,7 @@ import { requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
-import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites } from './submit-offer-writes'
+import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites, switchStaysOffText } from './submit-offer-writes'
 import { typedOwnPriceConnectionIds, updateKeepsOwnPriceText } from './submit-offer-writes'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
 import type { EditorProps } from './editor-types'
@@ -250,13 +250,19 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (stockResult.warning) warnings.push(stockResult.warning)
       // The marketplaces whose Özel Fiyat switch is as the editor opened it: their variants keep their own stored choice (O1).
       const customBefore = new Set(initialCustomChannelIds.current)
-      if (editProductId) initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: initialCustomChannelIds.current, rows })
       const connectionPlatformName = (connectionId: string) => publishPlatformName(connections.data?.items.find(item => item.id === connectionId)?.platformCode ?? 'Pazaryeri')
       const sentOfferIds = offerConnectionIdsFor(platformUpdate, targetConnectionIds, connectionItems)
       const typedPriceIds = typedOwnPriceConnectionIds({ connections: connectionItems, channelPricing, variantChannelPricing, channelPriceEdited })
       const unsentTypedIds = saveDraft ? typedPriceIds : typedPriceIds.filter(id => !sentOfferIds.includes(id))
       const typedOnly = new Set(saveDraft || platformUpdate ? [] : unsentTypedIds)
       if (unsentTypedIds.length && !typedOnly.size) hints.push(saveDraft ? DRAFT_KEEPS_NO_OWN_PRICE : updateKeepsOwnPriceText(unsentTypedIds.map(connectionPlatformName)))
+      // The Özel Fiyat choice goes with its price: a save that writes no price to a marketplace does not switch it on there.
+      const unwritten = new Set(saveDraft || platformUpdate ? connectionItems.map(item => item.id).filter(id => saveDraft || !sentOfferIds.includes(id)) : [])
+      if (editProductId) {
+        const switchedOnEmpty = [...unwritten].filter(id => id in channelPricing && !customBefore.has(id) && !unsentTypedIds.includes(id))
+        if (switchedOnEmpty.length) hints.push(switchStaysOffText(switchedOnEmpty.map(connectionPlatformName)))
+        initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: customBefore, rows, unwritten })
+      }
       const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
