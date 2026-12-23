@@ -98,8 +98,10 @@ internal static class InvoicePreIssueCheck
         var now = await db.Orders.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.Id == invoice.OrderId)
             .Select(x => new { x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson }).SingleOrDefaultAsync(cancellationToken);
         if (now is null) return Changed("Sipariş kaydı okunamadı.");
-        return DescribeReceiver(invoice.InvoiceType, approvedCustomerJson, approvedAddressJson, now.CustomerSnapshotJson, now.InvoiceAddressSnapshotJson) is { } difference
-            ? Changed(difference) : null;
+        if (DescribeReceiver(invoice.InvoiceType, approvedCustomerJson, approvedAddressJson, now.CustomerSnapshotJson, now.InvoiceAddressSnapshotJson) is not { } difference) return null;
+        // A new approval drafts a never sent invoice again with the new receiver; one that may be at the provider it refuses
+        // (InvoiceWorkspaceConfirmedIssue, the same rule), so the text says that instead of asking for the approval.
+        return await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken) ? ReceiverUncertain(difference) : Changed(difference);
     }
 
     // What differs between the approved receiver and the order's now, by field name only (the text is kept in the job's log, so it
@@ -177,6 +179,9 @@ internal static class InvoicePreIssueCheck
 
     private static InvoiceIssueRefusal Changed(string detail) => new(InvoiceIssuePolicy.PreIssueChangedCode,
         $"Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş: {detail} Fatura kesilmedi ve yeniden onayınızı bekliyor; güncel önizlemeyi açıp kontrol edin.");
+
+    private static InvoiceIssueRefusal ReceiverUncertain(string detail) => new(InvoiceIssuePolicy.PreIssueReceiverUncertainCode,
+        $"{detail} Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.");
 
     private static string OrderStatusText(string? status) => status?.Trim().ToUpperInvariant() switch
     {

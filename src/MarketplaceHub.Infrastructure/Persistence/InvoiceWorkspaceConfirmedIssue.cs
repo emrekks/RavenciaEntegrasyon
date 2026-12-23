@@ -100,7 +100,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         var (amountsDiffer, receiverDiffers, receiverChange) = await UnsentDraftDriftAsync(tenantId, invoice, preview, cancellationToken);
         if (amountsDiffer || receiverDiffers)
         {
-            if (await ProviderRefusedEveryAttemptAsync(tenantId, invoice, cancellationToken))
+            if (await ProviderRefusedEveryAttemptAsync(invoice, cancellationToken))
             {
                 // Never created at the provider: the draft is set aside and drafted again below from the
                 // order, checked against the preview like any new draft.
@@ -241,13 +241,11 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
 
     // Only a refusal proves the provider created nothing. An unknown or unfinished attempt, or the operator's word after
     // one, may have left an invoice there under this draft's local reference, so such a draft is never redrafted.
-    private async Task<bool> ProviderRefusedEveryAttemptAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
-        string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.EttnUuid) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
-        && invoice.LastErrorCode != InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode
+    private async Task<bool> ProviderRefusedEveryAttemptAsync(Invoice invoice, CancellationToken cancellationToken) =>
+        invoice.LastErrorCode != InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode
         // B14A-04: an insufficient-credit refusal counts as possibly issued too (MayHaveIssued), so it never opens a
         // redraft under a new UUID.
-        && !await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-            .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
+        && !await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken);
 
     // Sets a never-sent draft aside so the order's one fiscal slot can take a draft built from the order as it is now.
     // Its frozen lines and receiver stay for audit (they are immutable); it leaves the sale slot like a replaced

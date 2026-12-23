@@ -107,6 +107,10 @@ public static class InvoiceIssuePolicy
     // approval: nothing was issued and the invoice waits for a new approval.
     public const string PreIssueChangedCode = "INVOICE_PRE_ISSUE_ORDER_CHANGED";
 
+    // The same check found the receiver changed on an invoice whose earlier send has no certain result: a new approval cannot draft it
+    // again (it might be a second invoice), so the text does not ask for one.
+    public const string PreIssueReceiverUncertainCode = "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN";
+
     // Every unit of the order was returned (InvoiceSaleReturnPolicy, owner's rule of 6 Nov 2026): no sale invoice is
     // drafted, approved or issued for it, and no return invoice either.
     public static readonly InvoiceIssueRefusal OrderFullyReturned = new(InvoiceSaleReturnPolicy.FullyReturnedCode, InvoiceSaleReturnPolicy.FullyReturnedMessage);
@@ -221,6 +225,8 @@ public static class InvoiceIssuePolicy
         InvoiceSaleReturnPolicy.DiscountNotAllocatableCode => DiscountNotAllocatable.Message,
         PreIssueChangedCode =>
             "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, tutar ya da alıcı bilgisi). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
+        PreIssueReceiverUncertainCode =>
+            "Fatura alıcısının bilgileri onaydan sonra değişti. Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı ya da KDV'siz tutar ile KDV'nin toplamı faturanın ödenecek tutarını vermiyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",

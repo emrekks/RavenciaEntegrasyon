@@ -134,6 +134,40 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // The same stop when an earlier send may have issued the invoice (refused for lack of credit, or its answer never read): a new approval
+    // is refused every time, so the text names what changed and does not ask for one.
+    [PostgreSqlTheory]
+    [InlineData("credit", "FAILED", InvoiceSubmissionOutcomePolicy.InsufficientCreditCode)]
+    [InlineData("unknown", "UNKNOWN", null)]
+    [InlineData("stated", "FAILED", InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode)]
+    public async Task Submit_OfAChangedReceiverAfterAnUncertainSend_DoesNotAskForAnApprovalThatWouldBeRefused(string code, string outcome, string? attemptError)
+    {
+        var world = NewWorld($"sub-uncertain-{code}");
+        await WithWorldAsync(world, async () =>
+        {
+            var invoiceId = (await ConfirmOneAsync(world, await RowAsync(world), "first")).InvoiceId!.Value;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(order => order.InvoiceAddressSnapshotJson, "{\"city\":\"Bursa\"}"));
+                db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, InvoiceId = invoiceId, AttemptNumber = 1, RequestHash = "h", Outcome = outcome, ErrorCode = attemptError, StartedAt = fixture.Now, CompletedAt = fixture.Now });
+                await db.SaveChangesAsync();
+            }
+
+            var ports = new SubmissionPorts();
+            var stopped = await SubmitQueuedAsync(world, invoiceId, ports);
+            Assert.Equal((JobCompletionKind.Blocked, InvoiceIssuePolicy.PreIssueReceiverUncertainCode), (stopped.Kind, stopped.ErrorCode));
+            Assert.StartsWith("Fatura alıcısının adresi onaylanandan farklı. Önceki gönderimin sonucu kesinleşmediği için", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.DoesNotContain("yeniden onay", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.DoesNotContain("Bursa", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.Empty(ports.Sent);
+            Assert.Equal(InvoiceStatus.ManualReview, (await StoredInvoiceAsync(invoiceId)).Status);
+
+            var again = await ConfirmOneAsync(world, await RowAsync(world), "second");
+            Assert.Equal(("BLOCKED", "REVIEW", (Guid?)invoiceId), (again.Status, again.Action, again.InvoiceId));
+            Assert.StartsWith("Fatura alıcısının adresi onaylanandan farklı. Önceki gönderimin sonucu kesin olmadığı için", again.Message, StringComparison.Ordinal);
+        });
+    }
+
     // The queued submission as the worker runs it, over scripted ports: nothing leaves the test.
     private async Task<JobExecutionResult> SubmitQueuedAsync(World world, Guid invoiceId, SubmissionPorts ports)
     {
