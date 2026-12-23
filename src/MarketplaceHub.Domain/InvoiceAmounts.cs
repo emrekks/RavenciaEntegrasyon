@@ -62,11 +62,13 @@ public static class InvoiceAmounts
 
         var lines = new List<InvoicePackageLineCalculation>(sourceLines.Count);
         var allocatedGrossDiscount = 0m;
+        // The discount's remainder goes to the last line that has a price: a 0 TL gift line takes none.
+        var remainderIndex = Array.FindLastIndex(grossLines, gross => gross > 0);
         for (var index = 0; index < sourceLines.Count; index++)
         {
             var source = sourceLines[index];
             var lineGross = grossLines[index];
-            var lineGrossDiscount = index == sourceLines.Count - 1
+            var lineGrossDiscount = index == remainderIndex
                 ? MoneyRounding.Round(discountGross - allocatedGrossDiscount)
                 : grossTotal == 0 ? 0 : MoneyRounding.Round(discountGross * lineGross / grossTotal);
             allocatedGrossDiscount += lineGrossDiscount;
@@ -95,8 +97,8 @@ public static class InvoiceAmounts
         if (roundingDifference != 0)
         {
             // D10: the kuruş goes to the VAT of the last line that carries VAT; a 0% line never gets VAT. When no
-            // line carries VAT, the last line's net (and payable) takes it together, so its VAT stays 0.
-            var vatIndex = lines.FindLastIndex(line => line.VatRate > 0 && line.VatAmount + roundingDifference >= 0 && line.PayableAmount + roundingDifference >= 0);
+            // line carries VAT, the last line's net (and payable) takes it together, so its VAT stays 0. A 0 TL gift line stays 0 TL.
+            var vatIndex = lines.FindLastIndex(line => line.VatRate > 0 && line.PayableAmount > 0 && line.VatAmount + roundingDifference >= 0 && line.PayableAmount + roundingDifference >= 0);
             if (vatIndex >= 0)
             {
                 var target = lines[vatIndex];
@@ -104,7 +106,7 @@ public static class InvoiceAmounts
             }
             else
             {
-                var netIndex = lines.FindLastIndex(line => line.PayableAmount + roundingDifference >= 0);
+                var netIndex = lines.FindLastIndex(line => line.PayableAmount > 0 && line.PayableAmount + roundingDifference >= 0);
                 if (netIndex < 0)
                 {
                     error = "Yuvarlama farkı fatura kalemlerine güvenli biçimde dağıtılamadı.";

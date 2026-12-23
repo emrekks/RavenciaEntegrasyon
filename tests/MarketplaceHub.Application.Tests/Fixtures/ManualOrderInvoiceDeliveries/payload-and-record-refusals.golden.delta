@@ -64,10 +64,9 @@
 @ 317-334 "19. link-blank"→"20. link-to-a-private-address"  Runs[20. link-to-a-private-address]
 =18
 @ 335-352 "20. link-to-a-private-address"→"21. link-with-a-query-goes-on-to-the-read"  Runs[21. link-with-a-query-goes-on-to-the-read]
-=3
-~        "Kind": "ManualReview",
+=4
 ~        "ErrorCode": "GOLDEN_UNSCRIPTED",
-~        "ErrorSummary": "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi.",
+~        "ErrorSummary": "Pazaryerindeki fatura durumu okunamadı; belge gönderilmedi. Nedeni giderip belgeyi yeniden iletebilirsiniz.",
 =8
 ~      "Calls": [
 ~        "invoices.QueryDelivery key=manual-invoice-delivery:document-d9:package-d9 op=Manual {\"ExternalReference\":\"PKG-d9\",\"OrderNumber\":\"d9\",\"ExternalOrderId\":null,\"InvoiceNumber\":\"MAN2030000000010\",\"InvoiceLink\":\"https://documents.example.test/manual/d9/invoice.pdf?token=1\",\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}"
@@ -94,7 +93,7 @@
 +          "IdempotencyKey": "manual-invoice-delivery:document-d9:package-d9",
 +          "PackageId": "package-d9",
 +          "RequestHash": "<hash>",
-+          "Status": "MANUAL_REVIEW",
++          "Status": "FAILED",
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2

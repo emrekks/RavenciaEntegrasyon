@@ -203,6 +203,10 @@ describe('InvoiceWorkspacePreviewModal', () => {
     ['a broken connection', {}, mayBeCut],
     ['a repeat of a request still running', { status: 409, code: 'IDEMPOTENCY_IN_PROGRESS' }, mayBeCut],
     ['a repeat of a request whose end is not known', { status: 409, code: 'IDEMPOTENCY_RESULT_UNKNOWN' }, mayBeCut],
+    ['a refused resend of a lost answer', { status: 429, code: 'RATE_LIMITED', resent: true }, mayBeCut],
+    ['a rate limit on the only attempt', { status: 429, code: 'RATE_LIMITED' }, ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: Sunucunun cümlesi.']],
+    ['a save conflict of the whole request, which may come after earlier orders were queued', { status: 409, code: 'SAVE_CONFLICT_RETRY' }, mayBeCut],
+    ['a concurrent change of the whole request, likewise', { status: 409, code: 'CONCURRENCY_CONFLICT' }, mayBeCut],
     ['a refusal', { status: 422, code: 'INVOICE_CONFIRM_ITEMS_INVALID' }, ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: Sunucunun cümlesi.']]
   ])('never says "oluşturulamadı" of %s unless nothing was cut', async (_name, failure, expected) => {
     const error = Object.assign(new Error('Sunucunun cümlesi.'), failure)

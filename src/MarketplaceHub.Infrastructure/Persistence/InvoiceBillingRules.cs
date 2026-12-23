@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -14,6 +15,11 @@ internal static class InvoiceBillingRules
     // the invoice's UUID (no redraft, ProviderRefusedEveryAttemptAsync) and its issue date (B14A-06, InvoiceIssueDatePolicy).
     internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = x =>
         x.Outcome != "FAILED" || x.ErrorCode == InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode || x.ErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
+
+    // Whether the provider holds, or may hold, the invoice from what is stored of it and its attempts: such an invoice is never drafted again.
+    internal static async Task<bool> MayBeAtProviderAsync(AppDbContext db, Invoice invoice, CancellationToken cancellationToken) =>
+        !string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
+        || await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id).AnyAsync(MayHaveIssued, cancellationToken);
 
     // Sign-in, authorization, capability, quota and the marketplace's invoice creation switch: each is answered before
     // the provider creates anything (TrendyolEFaturamErrorMapper, InvoiceSubmissionOutcomePolicy, Submit's creation gate).
