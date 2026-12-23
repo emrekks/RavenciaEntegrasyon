@@ -142,6 +142,22 @@ public sealed class JobsHealthFixesTests
         Assert.Contains("İade çekimi", AttentionNoticePolicy.FailingMessage("RETURNS", 4, null));
     }
 
+    // A failing read's notice and its İşlem Takibi record name the read, never the cursor's code.
+    [Fact]
+    public void EveryReadCursorARunCanFailHasATurkishName()
+    {
+        var resources = typeof(MarketplaceJobTypes).GetFields().Where(field => field.IsLiteral)
+            .Select(field => MarketplaceJobProcessor.TelemetryResource((string)field.GetRawConstantValue()!, null))
+            .OfType<string>()
+            // MarketplaceQuestionService's own cursor counts its failed reads too.
+            .Append("QUESTION_ANSWER_RECONCILIATION")
+            .Where(AttentionNoticePolicy.IsReadResource).Distinct().ToList();
+        Assert.Contains("MARKETPLACE_COMPARISON", resources);
+        foreach (var resource in resources)
+            Assert.NotEqual(resource, AttentionNoticePolicy.ResourceLabel(resource));
+        Assert.StartsWith("Pazaryeri Karşılaştırması art arda 3 kez", AttentionNoticePolicy.FailingMessage("MARKETPLACE_COMPARISON", 3, null), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnExpiredApprovalSaysItsOutcomeIsUnknownNeverApprovedOrRefused()
     {

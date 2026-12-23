@@ -116,6 +116,8 @@ public static class AttentionNoticePolicy
         "WEBHOOK_INGEST" or "WEBHOOK_INGEST_RETURNS" => "Anlık bildirim işleme",
         "LISTING_VERIFY" => "Yayın kontrolü",
         "LISTING_LOOKUP" => "İlan arama",
+        "MARKETPLACE_COMPARISON" => "Pazaryeri Karşılaştırması",
+        "QUESTION_ANSWER_RECONCILIATION" => "Soru cevabı doğrulaması",
         _ => resourceType
     };
 
