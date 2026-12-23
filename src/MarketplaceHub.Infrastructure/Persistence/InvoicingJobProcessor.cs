@@ -112,7 +112,9 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
                 capability.BumpVersion();
             }
         }
-        else
+        // Only a refused credential takes the connection out of use. A test that could not be made (network, timeout, 5xx, rate limit) or
+        // was answered with anything else says nothing about the keys: its error is recorded and the connection keeps working.
+        else if (result.Error!.Class == AdapterErrorClass.Authentication)
         {
             connection.Status = "DRAFT";
             connection.LastSuccessAt = null;

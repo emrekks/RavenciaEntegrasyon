@@ -117,7 +117,7 @@ internal static class InvoiceDeliveryPolicies
                 or InvoiceIssuePolicy.EInvoiceRecipientReviewCode or InvoiceIssuePolicy.EInvoiceTaxpayerChangedCode
                 // The last check before issuing found the order changed (or a line's VAT rate unknown): nothing reached
                 // the provider and the invoice waits for the owner's new approval.
-                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
+                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.PreIssueReceiverUncertainCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
                 or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
                 // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
                 or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode

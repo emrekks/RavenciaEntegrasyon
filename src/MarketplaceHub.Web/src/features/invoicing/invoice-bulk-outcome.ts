@@ -13,12 +13,14 @@ export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 /**
  * A "Fatura Kes" request that failed: whether an invoice may have been cut all the same. Only a refusal the server wrote (a 4xx)
  * says that nothing was; no answer, a server error, a repeat of a request whose end is not known, or a first attempt without an
- * answer whose resend the rate limit or the sign-in check stopped (resendLeftOpen) leaves it open.
+ * answer whose resend was refused before the server looked at it (resendLeftOpen) leaves it open. So does a save conflict of the
+ * whole request (ApiExceptionHandler): it can come after earlier orders of a bulk press were queued.
  */
 export function confirmOutcomeUnknown(reason: unknown) {
   const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
-  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN' || resendLeftOpen(reason)
+  return typeof status !== 'number' || status < 400 || status >= 500 || openEndedConflicts.has(code) || resendLeftOpen(reason)
 }
+const openEndedConflicts = new Set<unknown>(['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_RESULT_UNKNOWN', 'SAVE_CONFLICT_RETRY', 'CONCURRENCY_CONFLICT'])
 
 export type ConfirmedInvoice = { packageId: string; status: string; action: string; message: string; errorCode?: string | null }
 // record: kept in the bell's history though it is no final result (the sentence must be found again after the toast is gone).
