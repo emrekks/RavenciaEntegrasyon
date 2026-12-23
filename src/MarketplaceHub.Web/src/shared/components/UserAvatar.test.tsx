@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { act } from 'react'
 import { cleanup, render } from '../../test/render'
 import { profileInitials, UserAvatar } from './UserAvatar'
 
@@ -26,5 +27,8 @@ describe('UserAvatar', () => {
     const { host } = render(<UserAvatar name="Ayşe Yılmaz" imageUrl="/p.png" className="a" />)
     const image = host.querySelector('img')!
     expect(image.getAttribute('src')).toBe('/p.png')
+    act(() => { image.dispatchEvent(new Event('error')) })
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.querySelector('.a')?.textContent).toBe('AY')
   })
 })
