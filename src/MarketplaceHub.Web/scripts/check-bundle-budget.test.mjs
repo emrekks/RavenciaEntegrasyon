@@ -109,10 +109,24 @@ describe('chunk budgets kept beside it', () => {
     expect(verdict.failures).toEqual(['job-outcome.js bütçeyi aşıyor: 11.3 KiB > 11.2 KiB (taban 7.2 KiB).'])
   })
 
+  it('fails a vendor or main chunk over its headroom, an unrecorded vendor chunk over the largest size, and a second index chunk', () => {
+    const recorded = { totalJs: 3413074, chunks: { 'vendor-sanitize.js': [30447], 'index.js': [163242], 'index.css': [463745] } }
+    const judge = assets => judgeChunks(measureChunks(assets), recorded).failures
+    const today = [{ name: 'vendor-sanitize-AbCdEfGh.js', bytes: 30447 }, { name: 'index-AbCdEfGh.js', bytes: 163242 }, { name: 'index-AbCdEfGh.css', bytes: 463745 }]
+    expect(judge(today)).toEqual([])
+    expect(judge([{ name: 'vendor-sanitize-AbCdEfGh.js', bytes: 35000 }])).toEqual(['vendor-sanitize.js bütçeyi aşıyor: 34.2 KiB > 33.7 KiB (taban 29.7 KiB).'])
+    expect(judge([{ name: 'index-AbCdEfGh.js', bytes: 180000 }])).toEqual(['index.js bütçeyi aşıyor: 175.8 KiB > 175.4 KiB (taban 159.4 KiB).'])
+    const oversized = 351 * kibBytes
+    expect(judge([{ name: 'vendor-new-AbCdEfGh.js', bytes: oversized }])).toEqual(['vendor-new.js bütçeyi aşıyor: 351.0 KiB > 350.0 KiB (yeni parça).'])
+    expect(judge([{ name: 'index-AbCdEfGh.js', bytes: oversized }, { name: 'index-IjKlMnOp.js', bytes: oversized }])).toHaveLength(2)
+  })
+
   it('still fails all JavaScript over the ceiling by 0.3 KiB (3490.3 KiB > 3490.0 KiB, 50370186673), lazy chunks included', () => {
+    const lazy = 320 * kibBytes
     const verdict = judgeChunks(measureChunks([
       { name: 'ReportsPage-AbCdEfGh.js', bytes: 200187 },
-      { name: 'vendor-react-AbCdEfGh.js', bytes: totalJsCeilingBytes - 200187 + 308 }
+      { name: 'rest-AbCdEfGh.js', bytes: totalJsCeilingBytes - 200187 + 308 - 10 * lazy },
+      ...Array.from({ length: 10 }, (_, index) => ({ name: `page${index}-AbCdEfGh.js`, bytes: lazy }))
     ]), baseline)
     expect(verdict.failures).toEqual(['Toplam JavaScript bütçeyi aşıyor: 3490.3 KiB > 3490.0 KiB.'])
   })
