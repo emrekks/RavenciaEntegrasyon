@@ -81,6 +81,10 @@ public static class InvoiceProblemNoticePolicy
     // invoice-problem:{invoice}:{state}:{n}; n counts the notices of that invoice and state (the next one is the highest n + 1).
     public static string KeyStem(Guid invoiceId, State state) => $"{KeyPrefix}{invoiceId:N}:{StateCode(state)}:";
 
+    /// <summary>Whether a notice's key is one of "Fatura Sonucu Belirsiz" (KeyStem).</summary>
+    public static bool IsResultUnknownKey(string clientKey) =>
+        clientKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && clientKey.Contains($":{StateCode(State.ResultUnknown)}:", StringComparison.Ordinal);
+
     public static string Title(State state) => state switch
     {
         State.DeliveryFailed => "Fatura İletilemedi",

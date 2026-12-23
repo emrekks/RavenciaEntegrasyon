@@ -494,7 +494,8 @@ istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır
 ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski; WAL arşivi açıksa (`archive_mode=on`) son arşivlenen WAL parçasının 20 dakikadan eski olması ya da arşivleme hatası (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`); sır emaneti açıksa (`deploy/secrets/secrets_escrow.enabled`) emanetin sırlardan eski kalması (`deploy/backup/secrets-escrow.sh --check`). API iki ardışık turda
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Recovered". Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
-iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur. Stok ve fiyat kontrolünün durması
+iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur. Gönderilemeyen alarm sonraki turda
+yeniden denenir; disk dolup durum yazılamasa da alarm gider (her saatin ilk 5 dakikasındaki turda). Stok ve fiyat kontrolünün durması
 healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
 
 **Yedekler**
@@ -505,7 +506,7 @@ healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür 
 | Deploy yedeği | Her deploy'da taze, doğrulanmış set |
 | İçerik | Veritabanı dökümü, yüklenen dosyalar + şifreleme anahtarları, SHA256SUMS (manifest de içinde, 13 Kas'tan beri), manifest; yazıldıktan sonra doğrulanır, doğrulama geçince sete `.verified` işareti yazılır |
 | Google Drive yedeği (panel) | Her gece bir kez tam 00:00 İstanbul (21:00 UTC), 23:30 setinden yarım saat sonra (sahip, 18 Aralık 2026; 11:59 seti yalnız sunucuda kalır; akşam seti o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler, `OffsiteBackupContracts.cs` › `AwaitsTonightsSet`; başarısız deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir; `OffsiteBackupContracts.cs` › `DailySlots`). Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs` › `OffsiteBackupCopier`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:30 İstanbul) ya da deploy yedeğiyle oluşur |
-| Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; 6 ay aylık (`deploy/backup/backup.sh` › `retention_cutoffs`) |
+| Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; bitmiş son 6 ayın her birinden en yeni set (`deploy/backup/backup.sh` › `prune_expired_backups`) |
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | İkincil rclone yolu (asıl kopya yukarıdaki panel Google Drive yedeğidir): `deploy/backup/offsite-copy.sh` en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
@@ -678,15 +679,16 @@ _Son doğrulama: 9 Aralık 2026._
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
   - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
-    fatura bildirimlerinden yalnız hata düzeyinde olanlar gider; okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı
-    bildirimler gitmez.
+    fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
+    Hataları" anahtarına bağlıdır); okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
   - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalıdır. Bu,
     gönderimden hemen önce yeniden okunur.
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
     Gönderim sırasında worker kapanırsa o bildirim yeniden denenmez (telefona gitmeyebilir, zilde durur). İki saatten eskisi gönderilmez.
-  - Yığılma: aynı mağazadan aynı türde üçten çok bildirim toplam sayıyla tek bildirim olur ("Trendyol Ravencia: 200 Yeni Sipariş"); bir turda
-    telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`).
-  - Metin tür, pazaryeri, mağaza ve sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
+  - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
+    Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
+    turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
+  - Metin tür, pazaryeri, mağaza ve (yeni siparişte ve iptalde) sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve

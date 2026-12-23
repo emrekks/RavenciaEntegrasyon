@@ -153,8 +153,9 @@ internal static class FullStockReconcileIssues
 
     // The differences earlier nights left open that this night says nothing of: walking back, a variant is one when the last
     // night that could read it left it open. The walk goes back past the night that opened the record, however many nights
-    // could not read since. The lines go after 30 days: when those of a night since the opening may be gone, the differences
-    // the last night carried unread are carried on, as many as are still unread, so the record never closes for lack of evidence.
+    // could not read since. The lines go after 30 days: when those of a night since the opening may be gone, what the last night
+    // carried unread and no line left explains is carried on (which variants it was is no longer known), as many as are still
+    // unread, so the record never closes for lack of evidence.
     private static async Task<int> UnansweredAsync(AppDbContext db, FullStockReconcileRun run, OperationalIssue issue, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var opened = issue.ReopenedAt ?? issue.FirstSeenAt;
@@ -167,19 +168,25 @@ internal static class FullStockReconcileIssues
                 .Where(x => x.TenantId == run.TenantId && read.Contains(x.RunId) && x.Outcome != null && codes.Contains(x.Outcome))
                 .Select(x => new { x.RunId, x.VariantId, x.Outcome, x.ReadOutcome, x.MarketStockAtRead }).ToListAsync(cancellationToken))
             .ToLookup(x => x.RunId);
-        var unknown = lines[run.Id].Where(x => NightlyReconcileOutcomes.SaysNothing(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).ToHashSet();
-        var open = 0;
-        foreach (var night in nights)
+        HashSet<Guid> Unread(Guid runId) => lines[runId].Where(x => NightlyReconcileOutcomes.SaysNothing(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).ToHashSet();
+        // The night's unread variants that a line of the nights before it left open, and how many are still unread where the lines end.
+        (int Open, int Unexplained) Walk(Guid runId, IEnumerable<EarlierNight> before)
         {
-            if (unknown.Count == 0) break;
-            if (night.CreatedAt < linesKeptFrom)
+            var unknown = Unread(runId);
+            var open = 0;
+            foreach (var night in before)
             {
-                var carried = issue.OccurrenceCount - nights[0].Tally.GetValueOrDefault(NightlyReconcileOutcomes.ProblemCountKey);
-                return night.CompletedAt >= opened ? open + Math.Clamp(carried - open, 0, unknown.Count) : open;
+                if (unknown.Count == 0) break;
+                if (night.CreatedAt < linesKeptFrom) return (open, night.CompletedAt >= opened ? unknown.Count : 0);
+                open += lines[night.Id].Where(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).Distinct().Count(unknown.Contains);
+                unknown.IntersectWith(Unread(night.Id));
             }
-            open += lines[night.Id].Where(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).Distinct().Count(unknown.Contains);
-            unknown.IntersectWith(lines[night.Id].Where(x => NightlyReconcileOutcomes.SaysNothing(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId));
+            return (open, 0);
         }
-        return open;
+
+        var tonight = Walk(run.Id, nights);
+        if (tonight.Unexplained == 0) return tonight.Open;
+        var carried = issue.OccurrenceCount - nights[0].Tally.GetValueOrDefault(NightlyReconcileOutcomes.ProblemCountKey) - Walk(nights[0].Id, nights.Skip(1)).Open;
+        return tonight.Open + Math.Clamp(carried, 0, tonight.Unexplained);
     }
 }

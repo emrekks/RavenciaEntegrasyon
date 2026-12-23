@@ -128,21 +128,24 @@ alive() {
   return 0
 }
 
+# drop_stale <prefix> <ticket>: removes the ref of a ship that ended; status 1 when it is alive or could not be read.
+drop_stale() {
+  alive "$2"
+  (($? == 1)) || return 1
+  echo "removing stale ${1#heads/} ref: $2" >&2
+  drop_ref "$1/$2"
+  local_ticket "$2" && drop_beats "$2"
+  [[ "$1" == "$queue_prefix" ]] && drop_train_refs "$2"
+  return 0
+}
+
 # live_others <prefix> <own ticket>: the other live names under that prefix (stale ones are removed on the way).
 live_others() {
   local list other
   list="$(names "$1")" || return 1
   while IFS= read -r other; do
     [[ -n "$other" && "$other" != "$2" ]] || continue
-    alive "$other"
-    if (($? == 1)); then
-      echo "removing stale ${1#heads/} ref: $other" >&2
-      drop_ref "$1/$other"
-      local_ticket "$other" && drop_beats "$other"
-      [[ "$1" == "$queue_prefix" ]] && drop_train_refs "$other"
-      continue
-    fi
-    echo "$other"
+    drop_stale "$1" "$other" || echo "$other"
   done <<<"$list"
 }
 
@@ -233,9 +236,12 @@ held() {
 # run's lock ref; nothing when the way is clear.
 blocker() {
   local ticket="$1" tickets locks other
-  tickets="$(live_others "$queue_prefix" "$ticket")" || return 1
+  # Oldest first, and only up to the first live one: a newer ticket never blocks this run, so its run is not read (one API
+  # read per ticket and pass otherwise). Stale tickets ahead are removed on the way.
+  tickets="$(names "$queue_prefix")" || return 1
   while IFS= read -r other; do
-    [[ -n "$other" ]] && older "$other" "$ticket" && { echo "ticket $other"; return 0; }
+    if [[ -z "$other" ]] || ! older "$other" "$ticket"; then break; fi
+    drop_stale "$queue_prefix" "$other" || { echo "ticket $other"; return 0; }
   done <<<"$tickets"
   locks="$(live_others "$lock_prefix" "$ticket")" || return 1
   [[ -z "$locks" ]] || echo "lock $(head -1 <<<"$locks")"

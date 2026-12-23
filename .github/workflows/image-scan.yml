@@ -76,6 +76,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -Eeuo pipefail
+          # Trivy ends with the same code for findings and for its own failure (a vulnerability database it could not download);
+          # only findings leave a report. A scan that did not finish keeps this run red and opens no findings issue.
+          if [[ ! -s "$REPORT" ]]; then
+            echo "::error title=Image scan of $IMAGE did not finish::Trivy failed without a report: nothing is known about vulnerabilities. Run the scan again."
+            exit 0
+          fi
           title="Image scan: fixable CRITICAL vulnerabilities in the $IMAGE image"
           {
             echo "The weekly scan of main's $IMAGE image found CRITICAL vulnerabilities with a released fix: $RUN_URL"
@@ -83,7 +89,7 @@ jobs:
             echo "Fix: bump the base image digest (Dockerfile, deploy/caddy/Dockerfile*) or the package, then ship."
             echo
             echo '```'
-            head -c 50000 "$REPORT" 2>/dev/null || echo "(no report file)"
+            head -c 50000 "$REPORT"
             echo '```'
           } > issue-body.md
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')"

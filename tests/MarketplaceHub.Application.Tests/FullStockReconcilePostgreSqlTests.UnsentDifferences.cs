@@ -103,7 +103,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
             var issue = (await OpenDiffIssueAsync(seed))!;
             Assert.Equal((IssueStatus.Open, 1, 1), (issue.Status, issue.OccurrenceCount, issue.OpenCount));
-            Assert.Equal("Son gece kontrolünde önceki geceden kalan 1 fark okunamadı, kapandığı bilinmiyor.", issue.Summary);
+            Assert.Equal("Son gece kontrolünde önceki gecelerden kalan 1 fark okunamadı, kapandığı bilinmiyor.", issue.Summary);
         }
 
         await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
@@ -160,6 +160,49 @@ public sealed partial class FullStockReconcilePostgreSqlTests
 
         await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
         Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
+
+    // PTT AVM's usual case, B-S never read: A-M's lines still stand, so the night that reads it closed closes the old record.
+    [PostgreSqlFact]
+    public async Task ADifferenceReadClosed_IsNotCarriedOnToAVariantNeverRead_InAnOldRecord()
+    {
+        ReadLine[] different = [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, null)], unread = [new("A-S", 0, 0), new("A-M", 5, null), new("B-S", 3, null)],
+            closed = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, null)];
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var first = await NightAsync(seed, port, different, different);
+        var second = await NightAsync(seed, port, different, different);
+        await PastTheLinesRetentionAsync(seed, first, second);
+        await NightAsync(seed, port, different, different);
+        await NightAsync(seed, port, unread, unread);
+        Assert.Equal((IssueStatus.Open, 1), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.OccurrenceCount));
+
+        await NightAsync(seed, port, closed, closed);
+
+        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
+
+    // A-M's lines are gone and B-S's stand: neither is read tonight, both count.
+    [PostgreSqlFact]
+    public async Task AnUnreadDifferenceWithoutLines_AndOneWithLines_BothCount()
+    {
+        ReadLine[] other = [new("A-S", 0, 0), new("A-M", 5, null), new("B-S", 3, 4)], unread = [new("A-S", 0, 0), new("A-M", 5, null), new("B-S", 3, null)];
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var first = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        var second = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+        await PastTheLinesRetentionAsync(seed, first, second);
+        await NightAsync(seed, port, other, other);
+        Assert.Equal(2, (await OpenDiffIssueAsync(seed))!.OccurrenceCount);
+
+        for (var night = 0; night < 2; night++)
+        {
+            await NightAsync(seed, port, unread, unread);
+            Assert.Equal((IssueStatus.Open, 2), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.OccurrenceCount));
+        }
     }
 
     // A variant no night could ever read is no open difference, however old the record is.

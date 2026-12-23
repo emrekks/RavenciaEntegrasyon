@@ -191,7 +191,7 @@
 +  },
 @ 256-271 "FATURA_PLATFORMA_AKTARILMADI"→"FATURA_INCELEME_GEREKLI"  [invoice FATURA_INCELEME_GEREKLI]
 =12
-~      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" = 'ManualReview' AND i.\"ExternalReference\" IS NOT NULL AND i.\"ExternalReference\" <> ''",
+~      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" = 'ManualReview' AND ((i.\"ExternalReference\" IS NOT NULL AND i.\"ExternalReference\" <> '') OR (i.\"InvoiceNumber\" IS NOT NULL AND i.\"InvoiceNumber\" <> ''))",
 =3
 +  {
 +    "Name": "invoice FATURA_REDDEDILDI",
@@ -205,7 +205,7 @@
 +      "    WHERE i.\"TenantId\" = @p0 AND i.\"OriginalInvoiceId\" IS NULL AND EXISTS (",
 +      "        SELECT 1",
 +      "        FROM integration.platform_connections AS p",
-+      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" = 'ManualReview' AND i.\"ExternalReference\" IS NOT NULL AND i.\"ExternalReference\" <> ''",
++      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND i.\"Status\" = 'ManualReview' AND ((i.\"ExternalReference\" IS NOT NULL AND i.\"ExternalReference\" <> '') OR (i.\"InvoiceNumber\" IS NOT NULL AND i.\"InvoiceNumber\" <> ''))",
 +      ") AND (EXISTS (",
 +      "    SELECT 1",
 +      "    FROM billing.invoices AS i0",

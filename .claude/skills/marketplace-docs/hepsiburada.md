@@ -95,9 +95,13 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   (`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs` › `RecordMissing`).
   The plans treat it as before (deep run sends, hourly holds). Not re-read in the same run.
 - Listing page size (offline OpenAPI `getListings`, `hepsiburada-api-son.md` ~4900-5030, answer ~6355-6378): `limit` default
-  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. Whether live takes more
-  than 10 is **unverified** until the owner runs "Sayfa Boyutunu Dene" (connection window, owner/admin;
+  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. The code asks 10 until
+  the connection's read probe proved a larger page ("Sayfa Boyutunu Dene", connection window, owner/admin;
   `HepsiburadaListingPageProbe`: the first 100 listings at 10, 50 and 100, at most 13 GETs, writes only the size row below).
+  A size is accepted only when the answer names it back, fills the page and gives the same listings in the same order as
+  the read at 10; the largest accepted one is taken, a size proven before stands when this run got no answer about it, and
+  a run that learned nothing about 50 or 100 records nothing. What live answers is not recorded in this repository: read
+  the size row or the log line.
   Result: audit log and API log `HEPSIBURADA_LISTING_PAGE_PROBE`, and `integration.sync_cursors`
   `HEPSIBURADA_LISTING_PAGE_SIZE` (`OpaqueCursor`: Size, Source PROBE / REFUSED / RESET, At, Note). No row = 10.
   Only the walk of every listing takes that size (`HepsiburadaListingWalk`; `Hepsiburada:ListingPageSize`, default 100, is
@@ -309,7 +313,7 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `taxOffice`, and was wrongly issued an e-Arşiv to 11111111111.
 - Shapes of all 37 live Hepsiburada orders (read-only SQL, 16 Nov 2026): 34 placeholder + `taxNumber` "" + `taxOffice`
   null; 1 placeholder alone (no tax fields); 2 placeholder + valid VKN + tax office. No real personal TCKN seen.
-- Sole proprietors (18 Dec 2026): order 4404029900 came with the placeholder `turkishIdentityNumber`, an 11-digit
+- Sole proprietors (18 Dec 2026): order 4400000001 came with the placeholder `turkishIdentityNumber`, an 11-digit
   `taxNumber` that is a valid TCKN (a real-person taxpayer's tax number) and a `taxOffice`; Hepsiburada's seller panel
   showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only SQL, 81
   orders): 78 individual, 2 placeholder + VKN + office, 1 placeholder + 11-digit TCKN + office.

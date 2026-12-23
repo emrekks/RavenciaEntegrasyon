@@ -59,7 +59,19 @@ public sealed class PushContractsTests
     [InlineData("CANCELLED_ORDERS", "WARNING", true)]
     [InlineData("ORDER_QUARANTINE", "WARNING", true)]
     [InlineData("SOMETHING_ELSE", "ERROR", false)]
-    public void OnlyTheErrorKindsAskForAnError(string kind, string severity, bool qualifies) => Assert.Equal(qualifies, PushKinds.Qualifies(kind, severity));
+    public void OnlyTheErrorKindsAskForAnError(string kind, string severity, bool qualifies) => Assert.Equal(qualifies, PushKinds.Qualifies(kind, severity, "job-alert:20261223:x"));
+
+    // The bell's one warning that goes to the phone: an invoice whose result is not known, while its notice is open.
+    [Theory]
+    [InlineData(InvoiceProblemNoticePolicy.State.ResultUnknown, PanelNotificationSeverities.Warning, true)]
+    [InlineData(InvoiceProblemNoticePolicy.State.ResultUnknown, PanelNotificationSeverities.Success, false)]
+    [InlineData(InvoiceProblemNoticePolicy.State.ResultUnknown, PanelNotificationSeverities.Info, false)]
+    [InlineData(InvoiceProblemNoticePolicy.State.ReviewRequired, PanelNotificationSeverities.Warning, false)]
+    [InlineData(InvoiceProblemNoticePolicy.State.AdjustmentRequired, PanelNotificationSeverities.Warning, false)]
+    [InlineData(InvoiceProblemNoticePolicy.State.DeliveryFailed, PanelNotificationSeverities.Warning, false)]
+    [InlineData(InvoiceProblemNoticePolicy.State.DeliveryFailed, PanelNotificationSeverities.Error, true)]
+    public void AnUnknownInvoiceResultIsTheOnlyWarningOfItsKind(InvoiceProblemNoticePolicy.State state, string severity, bool qualifies) =>
+        Assert.Equal(qualifies, PushKinds.Qualifies(PushKinds.InvoiceErrors, severity, InvoiceProblemNoticePolicy.KeyStem(Guid.NewGuid(), state) + "1"));
 
     [Fact]
     public void QuarantineIsTheOnlyKindThatStartsOffAndIsElevated()

@@ -10,6 +10,16 @@ export function automaticWritesBaselineMessage(externalWriteTo: string) {
   return `${automaticWritesBaselineWarning} Bundan sonraki stok ve fiyat değişiklikleri ${externalWriteTo} otomatik gönderilir.`
 }
 
+export type ClosedPriceStockFlow = 'Fiyat' | 'Stok' | 'Fiyat ve stok'
+
+/** The price/stock flows switched off on the connection, or null. A flow without a row counts as on, as on the server. */
+export function closedPriceStockFlow(policies: ReadonlyArray<{ resourceType: string; enabled: boolean }> | undefined): ClosedPriceStockFlow | null {
+  const closed = (resourceType: string) => policies?.some(policy => policy.resourceType === resourceType && !policy.enabled) === true
+  const price = closed('PRICE_WRITE')
+  const stock = closed('STOCK_WRITE')
+  return price && stock ? 'Fiyat ve stok' : price ? 'Fiyat' : stock ? 'Stok' : null
+}
+
 /** The query of GET /price-stock-monitor (API Sağlık); a change to the master switch or a write flow reads it again. */
 export const priceStockMonitorQueryKey = queryKeys.priceStockMonitor()
 

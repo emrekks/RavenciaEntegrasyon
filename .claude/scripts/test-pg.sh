@@ -51,10 +51,36 @@ top="$(git rev-parse --show-toplevel)"
 tmp_root="${TMPDIR:-${TEMP:-/tmp}}"
 work="$(mktemp -d "$tmp_root/marketplacehub-pg.XXXXXX")"
 data="$work/data"
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+
+# From here on every end, an interruption at any step too, stops the server and deletes the folder.
+starting=""
+# shellcheck disable=SC2329 # run by the traps below
+cleanup() { # $1 the exit status of a signal; without it the script's own
+  status="${1:-$?}"
+  trap - EXIT
+  trap '' INT TERM HUP # a second Ctrl+C must not cut the cleanup short
+  [[ -z "${1:-}" ]] || exec >&2 # a signal can land inside a command whose output is discarded
+  if [[ -n "$starting" ]]; then
+    # An interrupted start may still be launching the server: its pid file, which "stop" reads, comes a moment later.
+    if [[ "$starting" != "done" ]]; then for _ in 1 2 3 4 5 6; do [[ -f "$data/postmaster.pid" ]] && break; sleep 0.5; done; fi
+    pg pg_ctl -D "$(native "$data")" -m immediate -w stop >/dev/null 2>&1 || true
+  fi
+  if [[ "${PG_KEEP:-}" == "1" ]]; then echo "Cluster kept (stopped) in $work"; else
+    # Windows refuses to delete a file a process that is just ending still has open: a few tries.
+    for _ in 1 2 3 4 5; do rm -rf -- "$work" 2>/dev/null && break; sleep 1; done
+    [[ ! -e "$work" ]] || echo "test-pg: $work could not be deleted; delete it by hand." >&2
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'cleanup 130' INT
+trap 'cleanup 143' TERM
+trap 'cleanup 129' HUP
 # PostgreSQL refuses to run as root: root runs its binaries as the unprivileged "postgres" user, which owns the folder.
 if ! command -v cygpath >/dev/null 2>&1 && [[ "$(id -u)" == 0 ]]; then
   as_postgres() { runuser -u postgres -- "$@"; }
-  refuse() { echo "test-pg: running as root, and $1" >&2; rm -rf -- "$work"; exit 1; }
+  refuse() { echo "test-pg: running as root, and $1" >&2; trap - EXIT; rm -rf -- "$work"; exit 1; }
   command -v runuser >/dev/null 2>&1 || refuse "runuser (util-linux) is missing; run it as an ordinary user instead."
   id -u postgres >/dev/null 2>&1 || refuse "there is no \"postgres\" user to run the cluster as; create it (useradd --system postgres) or run as an ordinary user."
   chown postgres "$work"
@@ -65,23 +91,12 @@ fi
 # A free port: ask the OS for one (node is on every machine that builds the web panel; python3 as a fallback).
 port="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})' 2>/dev/null \
   || python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
-native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-
-started=""
-# shellcheck disable=SC2329 # run by the EXIT trap below
-cleanup() {
-  status=$?
-  if [[ -n "$started" ]]; then pg pg_ctl -D "$(native "$data")" -m immediate -w stop >/dev/null 2>&1 || true; fi
-  if [[ "${PG_KEEP:-}" == "1" ]]; then echo "Cluster kept (stopped) in $work"; else rm -rf -- "$work"; fi
-  exit "$status"
-}
-trap cleanup EXIT INT TERM
-
 echo "PostgreSQL $(pg postgres --version | awk '{print $NF}') from $bin, throwaway cluster on 127.0.0.1:$port"
 pg initdb -D "$(native "$data")" -U marketplacehub --auth=trust --encoding=UTF8 --locale=C --no-sync >/dev/null
+starting=1
 pg pg_ctl -D "$(native "$data")" -l "$(native "$work/server.log")" -w -t 60 \
   -o "-p $port -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=200" start >/dev/null
-started=1
+starting="done"
 pg createdb -h 127.0.0.1 -p "$port" -U marketplacehub marketplacehub_test
 
 export MARKETPLACEHUB_TEST_CONNECTION="Host=127.0.0.1;Port=$port;Database=marketplacehub_test;Username=marketplacehub;Password=development-only"
