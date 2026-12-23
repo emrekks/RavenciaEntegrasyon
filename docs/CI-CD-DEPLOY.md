@@ -396,17 +396,19 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
   30 sn komut zaman aşımının ötesine taşıyabiliyordu, 11 Aralık 2026).
 - `app_db_connection.txt`: `...;Maximum Pool Size=25;Timeout=15;Command Timeout=120`.
   API ve Worker aynı dosyayı okur; dosyadaki 25 **API'nin** havuzudur. Worker 20 şerit yuvası çalıştırır ve
-  `2 × yuva + 10 = 50` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); bu yüzden Worker'ın
+  kira yazımları ayrı havuzdan gittiği için ana havuzda `yuva + 10 = 30` bağlantıya ihtiyaç duyar (`WorkerLanes.RequiredPoolSize`); Worker'ın
   `appsettings.json`'undaki `Database:MaxPoolSize=55` yalnız Worker sürecinde dosyadaki değerin yerine geçer
-  (ortam değişkeni `Database__MaxPoolSize` ile değiştirilebilir). Paylaşılan hız sınırlayıcının ayrı
-  `NpgsqlDataSource`'u kodda 5 bağlantıyla sınırlıdır. Toplam ≈ 25 + 5 + 55 + 5 + LISTEN ≈ 92;
-  `max_connections=150` altında migrate/yedek/psql için pay kalır. Gizli dosyada değişiklik gerekmez;
+  (ortam değişkeni `Database__MaxPoolSize` ile değiştirilebilir). Küçük havuzların sınırı koddadır: paylaşılan hız
+  sınırlayıcı 5 ve devre deposu 3 (API'de ve Worker'da), kira yazımları 5 (yalnız Worker'da). Havuz dışında API bir `LISTEN`
+  bağlantısı, Worker bir `LISTEN` ve bir lider kilidi bağlantısı tutar. Üst sınırlar: API 25 + 5 + 3 + 1 = 34, tek Worker
+  55 + 5 + 5 + 3 + 1 + 1 = 70, toplam 104; `max_connections=150` altında migrate/yedek/psql için 46 kalır. Gizli dosyada değişiklik gerekmez;
   mevcut sunucular yeni değerleri bir sonraki deploy'la alır. Worker açılışta havuzu loglar
-  (`database pool of 55 (needs at least 50)`), küçükse uyarır. Yeni kurulumda `initialize-deployment.sh`
+  (`database pool of 55 (needs at least 30)`), küçükse uyarır. Yeni kurulumda `initialize-deployment.sh`
   dosyayı yazar; **havuz sınırı hiç olmayan eski sunucuda elle eklenir** (bkz. "Eski bir sunucuda eksikse"). Eksikse deploy
   betikleri uyarı basar. Birden çok worker kopyasında (canlıda 2, "İkinci worker") her kopya havuzun ve yuvaların payını alır
-  (`WorkerReplicas.cs` › `Overrides`: iki kopyada havuz 28, kopya başına 12 yuva); toplam ~2 × 43 + 35 ≈ 121 bağlantı
-  (hesap: RUNBOOK-GERI-ALMA.md bölüm 17).
+  (`WorkerReplicas.cs` › `Overrides`: iki kopyada havuz 28, kopya başına 12 yuva); üst sınır 2 × 43 + 34 = 120 bağlantı
+  (hesap: RUNBOOK-GERI-ALMA.md bölüm 17). Tam yayında iki API kopyası birlikteyken 34 daha eklenir: tek Worker'la 138, iki Worker'la
+  **154, yani `max_connections=150`'nin üstünde** (RUNBOOK-GERI-ALMA.md bölüm 10, "İki kopya birlikteyken").
 - PostgreSQL (`compose.yaml`, 16 GB sunucuya göre): `max_connections=150`, `shared_buffers=1536MB`,
   `effective_cache_size=8GB`, `work_mem=16MB`, `maintenance_work_mem=512MB`, `log_min_duration_statement=2000`
   (2 sn üstü sorgular loglanır), `shm_size: 1g`; konteyner sınırı 6 GB / 3 CPU. API, Worker ve migrate her biri
