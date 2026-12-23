@@ -2336,6 +2336,27 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(offers, offer => Assert.Equal((pttAvm.Id, 499m, 599m, 10m, "EXCLUDED", "TRY"), (offer.ConnectionId, offer.SalePrice, offer.ListPrice, offer.VatRate, offer.VatInclusion, offer.Currency)));
     }
 
+    // The cards' Trendyol offers hold 20 % and the connection a default, but the model none: neither is taken, nothing is opened or sent.
+    [PostgreSqlFact]
+    public async Task BulkPublication_NeverTakesTheVatOfASiblingOfferOrAStoreDefault()
+    {
+        var (tenant, pttAvm, black, brown, _) = await SeedPttAvmFamilyAsync("pttavm-bulk-sibling-vat");
+        await using (var setup = fixture.CreateContext())
+        {
+            await setup.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, (decimal?)null));
+            await setup.PlatformConnections.Where(x => x.Id == pttAvm.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.SettingsJson, p => p.SettingsJson.Replace("{", "{\"DefaultVatRate\":20,")));
+        }
+
+        await using var db = fixture.CreateContext();
+        var result = await NewCatalogService(db).EnqueueBulkPublicationAsync(tenant.Id, Guid.CreateVersion7(), new BulkPublicationCommand([black.Id, brown.Id], [pttAvm.Id]), $"bulk-{Guid.NewGuid():N}", "trace", CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Error?.Message);
+        Assert.Equal(0, result.Value!.Queued);
+        Assert.All(result.Value.Failed, failure => Assert.Equal("VAT_RATE_REQUIRED", failure.Code));
+        Assert.Equal(2, result.Value.Failed.Count);
+        Assert.False(await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.ConnectionId == pttAvm.Id));
+    }
+
     // The product card's KDV Oranı comes before the VAT of the card's offer on another marketplace (Trendyol, 20%), and
     // that existing offer is left as it was.
     [PostgreSqlFact]

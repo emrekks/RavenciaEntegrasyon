@@ -612,6 +612,29 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
     private const string FocusedPrices = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":true,\"updateStock\":false}";
     private const string FocusedStock = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":false,\"updateStock\":true}";
 
+    // An offer whose rate alone differs from the model's takes the model's: no new price version, no history row, and the sent
+    // mark keeps what it says, a price still due included, so nothing is queued or lost.
+    [PostgreSqlFact]
+    public async Task AnOfferWhoseVatAloneChanges_KeepsItsPriceVersionAndItsMark()
+    {
+        var seed = await SeedAsync();
+        var catalog = Colours.Select(entry => Spec(entry.Colour)).ToList();
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), "{\"full\":true}");
+        await using var db = fixture.CreateContext();
+        var offers = db.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id);
+        var due = await offers.Select(row => row.Id).FirstAsync();
+        await db.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.VatRate, 0m));
+        await db.ChannelOffers.Where(row => row.Id == due).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastPriceHash, "due"));
+        var before = await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync();
+        var history = await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId);
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), FocusedPrices);
+
+        Assert.All(await offers.Select(row => row.VatRate).ToListAsync(), rate => Assert.Equal(10m, rate));
+        Assert.Equal(before, await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync());
+        Assert.Equal(history, await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId));
+    }
+
     // The same Trendyol answer through the full path and the focused path writes the same prices, stock, stock moves and
     // price history, an owner-edited card and a card found by its stock code (variant links lost) included.
     [PostgreSqlFact]
