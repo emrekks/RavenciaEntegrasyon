@@ -36,9 +36,9 @@ export function FullStockReconcilePanel({ connectionId, onOpenWrites, onClose }:
   return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} onClose={onClose} />
 }
 
-function FullStockWindow({ onClose, platformCode, frequency, foot, locked, children }: { onClose: () => void; platformCode?: string; frequency?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }) {
+function FullStockWindow({ onClose, platformCode, frequency, mode, cycleMode, foot, locked, children }: { onClose: () => void; platformCode?: string; frequency?: string; mode?: string; cycleMode?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }) {
   const title = fullStockTitleFor(frequency)
-  return <RrModal title={title} hint={platformCode ? fullStockHint(platformCode) : undefined} label={`${title} ayarları`} size="lg" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
+  return <RrModal title={title} hint={platformCode ? fullStockHint(platformCode, mode, cycleMode) : undefined} label={`${title} ayarları`} size="lg" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
 }
 
 function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
@@ -93,7 +93,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const lastRun = item.lastCompletedAt ? `, son çalışma ${formatIstanbul(item.lastCompletedAt, { dateStyle: 'short', timeStyle: 'short' })}` : ''
   const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>, title?: string) => <label htmlFor={`${formId}-${key}`} title={title}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
   const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
-  return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} foot={foot} locked={save.isPending}>
+  return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} mode={mode} cycleMode={subDaily(frequency) ? cycleMode : undefined} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
       {item.platformCode === 'PTTAVM' && <p className="fsr-note" role="note"><RrIcon name="info" />{pttScheduleSentence}</p>}

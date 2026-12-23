@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { allowedMode, durationText, fullStockFlow, fullStockFlowGlyph, gateStatus, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { allowedMode, durationText, fullStockFlow, fullStockFlowGlyph, fullStockHint, gateStatus, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
@@ -665,7 +665,12 @@ describe('full stock nightly way', () => {
     // The lines the proof could not judge are apart, closed by default.
     expect(document.querySelector('details.fsr-excluded summary')?.textContent).toBe('Kanıtlanamayan Teklifler (1)')
     expect(document.querySelector('details.fsr-excluded')?.hasAttribute('open')).toBe(false)
+    // The window's hint tells what the chosen way sends.
+    const hint = () => document.getElementById(document.querySelector('.fsr-window .title-hint')!.getAttribute('aria-describedby')!)!.textContent
+    expect(hint()).toContain('bütün bağlı tekliflere yeniden yazar')
     await pick('Yöntem', 'Yalnız Farkı Gönder')
+    expect(hint()).toContain('yalnız farklı ya da okunamayan tekliflere yazar')
+    expect(hint()).not.toContain('kaldığı yere bakmadan')
     expect(document.body.textContent).toContain('Fark Moduna Geçiş: 1 / 3 Gece')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
     // Not saved yet: the warning asks first; the owner may still go on.
@@ -674,6 +679,12 @@ describe('full stock nightly way', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Yine de Yalnız Farkı Gönder')!.click() })
     await settleWhileBusy(busyClient, 1, 20)
     expect(JSON.parse(state.calls.find(call => call.path.endsWith('/schedule'))!.body!)).toMatchObject({ mode: 'DIFF' })
+  })
+
+  it('says in the hint what the hourly cycles do too, and the PttAVM price rule', () => {
+    expect(fullStockHint('TRENDYOL', 'DIFF', 'SHADOW')).toContain('Saatlik tur pazaryerini okur, karşılaştırır ve ne göndereceğini kaydeder; hiçbir şey göndermez.')
+    expect(fullStockHint('TRENDYOL', 'SHADOW')).not.toContain('Saatlik tur')
+    expect(fullStockHint('PTTAVM', 'SHADOW')).toContain('PttAVM’ye fiyat stokla birlikte')
   })
 
   it('resumes a run paused while reading without a summary of 0 offers', async () => {
