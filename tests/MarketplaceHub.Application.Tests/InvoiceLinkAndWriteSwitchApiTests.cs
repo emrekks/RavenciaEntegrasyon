@@ -541,7 +541,7 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var routes = await db.ApiIdempotencyRecords.AsNoTracking().Where(x => x.TenantId == fixture.TenantId && x.RouteTemplate.ToLower().Contains("shipping-label") && x.CreatedAt > DateTimeOffset.UtcNow.AddMinutes(-5)).Select(x => x.RouteTemplate).ToListAsync();
-            Assert.All(routes, route => Assert.Equal("/api/v1/settings/shipping-label", route));
+            Assert.Equal("/api/v1/settings/shipping-label", Assert.Single(routes));
         }
     }
 
