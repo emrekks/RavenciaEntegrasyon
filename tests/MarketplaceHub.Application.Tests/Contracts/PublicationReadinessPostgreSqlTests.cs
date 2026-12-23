@@ -117,16 +117,15 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         var ready = await ReadAsync(store);
         Assert.True(ready.State == PublicationReadinessStates.Ready, $"{platform}: {JsonSerializer.Serialize(ready)}");
 
-        // Each loss: what is taken away and how it is put back.
-        var cards = store.CardIds;
+        // Each loss: what is taken away and how it is put back (from the store the loop holds at the time).
         var losses = new List<(string Name, Func<AppDbContext, Task> Take, Func<AppDbContext, Task> Restore)>
         {
             ("category", db => db.CategoryMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "PENDING")),
                 db => db.CategoryMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "VERIFIED"))),
             ("brand", db => db.BrandMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "PENDING")),
                 db => db.BrandMappings.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "VERIFIED"))),
-            ("pictures", db => db.ProductMedia.Where(x => cards.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "REMOVED")),
-                db => db.ProductMedia.Where(x => cards.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "ACTIVE"))),
+            ("pictures", db => db.ProductMedia.Where(x => store.CardIds.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "REMOVED")),
+                db => db.ProductMedia.Where(x => store.CardIds.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "ACTIVE"))),
             ("price", db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 0m)),
                 db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 630m))),
             ("vat", db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8.5m)),
@@ -151,10 +150,17 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
                 // The send stops on the first thing the read lists, in the same words.
                 Assert.Equal((read.Gaps[0].Code, read.Gaps[0].Message), (sent.Error!.Code, sent.Error.Message));
                 Assert.All(read.Gaps, gap => Assert.True(gap.Title.Length > 0 && gap.Message.Length > 0));
+                await WriteAsync(restore);
+                continue;
             }
-            await WriteAsync(restore);
+            // What the platform does not ask for is taken by the send as well; the queued send holds that card, so the next
+            // loss is tried on a store of its own.
+            Assert.True(read.State == PublicationReadinessStates.Ready, $"{platform}, {name}: {JsonSerializer.Serialize(read)}");
+            var taken = await PublishAsync(store);
+            Assert.True(taken.Succeeded, $"{platform}, {name}: the read says ready where the send says {taken.Error?.Code}: {taken.Error?.Message}");
+            store = await ReadyStoreAsync(platform);
         }
-        // What the platform does not ask for (N11 no desi, Hepsiburada no brand id) stays ready: the send takes it below.
+        // What the platform does not ask for (N11 no desi, Hepsiburada no brand id) stayed ready, and the send took it above.
         string[] always = ["category", "pictures", "price", "vat", "stock row", "writes"];
         // Shopify takes any KDV; PTT AVM sends the panel's price whatever the store's row holds (PttAvmPriceInForce).
         Assert.All(always.Where(name => (platform, name) is not ("SHOPIFY", "vat") and not ("PTTAVM", "price")), name => Assert.Contains(name, blocked));
