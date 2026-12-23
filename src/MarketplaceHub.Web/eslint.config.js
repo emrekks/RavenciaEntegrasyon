@@ -119,7 +119,19 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', { patterns: testCodePatterns }] },
   },
   {
-    files: ['scripts/**/*.{js,mjs}', 'tests/**/*.mjs', '*.config.{js,ts}', 'vite.config.ts', 'vitest.config.ts'],
+    files: ['*.config.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The check scripts and their tests: the language basics (an undefined name, unreachable code, a duplicate key).
+    files: ['scripts/**/*.{js,mjs}', 'src/**/*.mjs', 'tests/**/*.mjs', '*.config.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // The visual scripts also hold functions that Playwright runs inside the page; some of them name arguments they do not use.
+    files: ['tests/visual/**/*.mjs'],
+    languageOptions: { globals: globals.browser },
+    rules: { 'no-unused-vars': 'off' },
   },
 ])
