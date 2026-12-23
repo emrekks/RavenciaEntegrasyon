@@ -36,7 +36,7 @@
 +            "ResolvedAt": null,
 +            "Status": "Open",
 +            "Subject": null,
-+            "Summary": "Return claim yerel order ile eşleşmedi; sessiz kayıt oluşturulmadı.",
++            "Summary": "İade talebinin siparişi panelde bulunamadı; iade talebi kaydedilmedi.",
 +            "TenantId": "tenant"
 +          }
 +        ]
