@@ -112,4 +112,72 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
         Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
     }
+
+    [PostgreSqlFact]
+    public async Task ElevenNightsThatCouldNotReadAnOpenDifference_KeepItsRecord()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+
+        for (var night = 0; night < 11; night++) await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+
+        var issue = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal((IssueStatus.Open, 1, 1), (issue.Status, issue.OccurrenceCount, issue.OpenCount));
+        await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
+        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
+
+    // The record and the given nights as they are after the lines' 30 days: older, their lines deleted.
+    private async Task PastTheLinesRetentionAsync(Seed seed, params Guid[] nights)
+    {
+        await using var db = fixture.CreateContext();
+        var age = TimeSpan.FromDays(MarketplaceComparisonRetention.ReconcileLinesKeptDays + 1);
+        await db.FullStockReconcileRuns.Where(x => nights.Contains(x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, x => x.CreatedAt - age).SetProperty(x => x.CompletedAt, x => x.CompletedAt - age));
+        await db.FullStockReconcileLines.Where(x => nights.Contains(x.RunId)).ExecuteDeleteAsync();
+        await db.OperationalIssues.Where(x => x.TenantId == seed.Run.Tenant.Id && x.DedupeKey == FullStockReconcileIssues.Key(seed.Run.Connection.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.FirstSeenAt, x => x.FirstSeenAt - age));
+    }
+
+    [PostgreSqlFact]
+    public async Task AnUnreadDifferenceWhoseLinesAreGone_KeepsItsRecord_UntilANightReadsItClosed()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var first = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        var second = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+        await PastTheLinesRetentionAsync(seed, first, second);
+
+        for (var night = 0; night < 2; night++)
+        {
+            await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+            Assert.Equal((IssueStatus.Open, 1), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.OccurrenceCount));
+        }
+
+        await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
+        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
+
+    // A variant no night could ever read is no open difference, however old the record is.
+    [PostgreSqlFact]
+    public async Task AVariantNeverRead_DoesNotHoldAnOldRecordOpen()
+    {
+        ReadLine[] different = [new("A-S", 0, 0), new("A-M", 5, null), new("B-S", 3, 4)];
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var first = await NightAsync(seed, port, different, different);
+        var second = await NightAsync(seed, port, different, different);
+        await NightAsync(seed, port, different, different);
+        await PastTheLinesRetentionAsync(seed, first, second);
+        Assert.Equal((IssueStatus.Open, 1), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.OccurrenceCount));
+
+        await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+
+        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
 }
