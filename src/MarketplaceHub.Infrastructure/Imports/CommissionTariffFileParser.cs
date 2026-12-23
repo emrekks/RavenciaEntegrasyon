@@ -57,6 +57,7 @@ public static partial class CommissionTariffFileParser
 
     private static readonly Column[] NumberColumns = [Column.Tier1Min, Column.Tier2Max, Column.Tier2Min, Column.Tier3Max, Column.Tier3Min,
         Column.Tier4Max, Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4, Column.BasisPrice, Column.CurrentRate, Column.CurrentSalePrice];
+    private static readonly HashSet<Column> RateColumns = [Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4, Column.CurrentRate];
     private static readonly HashSet<Column> PeriodOwnColumns = [Column.Tier1Min, Column.Tier2Max, Column.Tier2Min, Column.Tier3Max, Column.Tier3Min, Column.Tier4Max, Column.Rate1, Column.Rate2, Column.Rate3, Column.Rate4];
 
     // A file may carry more than one period on each row: Trendyol's export of 31 Oct 2026 has "Tarih aralığı (3 Gün)"
@@ -120,8 +121,13 @@ public static partial class CommissionTariffFileParser
                     var index = period.Columns.TryGetValue(column, out var own) ? own : shared.TryGetValue(column, out var common) ? common : -1;
                     var text = index < 0 ? null : Cell(index);
                     if (text is null) { numbers[column] = null; continue; }
-                    // As in the other file imports (ImportFileReader): "1.250" kept as text is refused, not read as 1,25.
-                    if (row.AmbiguousNumber(index)) { unreadable = $"{table.Headers[index]}{(period.Columns.ContainsKey(column) ? name : string.Empty)} değeri belirsiz ({text}): {ProductTransferFileParser.AmbiguousThousandsAdvice}"; break; }
+                    // As in the other file imports (ImportFileReader): "1.250" kept as text is refused, not read as 1,25. A rate is
+                    // never a thousand: "21.500" is 21,5.
+                    if (!RateColumns.Contains(column) && row.AmbiguousNumber(index))
+                    {
+                        unreadable = $"{table.Headers[index]}{(period.Columns.ContainsKey(column) ? name : string.Empty)} değeri belirsiz ({text}): {ProductTransferFileParser.AmbiguousThousandsAdvice}";
+                        break;
+                    }
                     if (!TryParseNumber(text, out var number) || number < 0) { unreadable = $"{table.Headers[index]}{(period.Columns.ContainsKey(column) ? name : string.Empty)} değeri sayı değil ({text})."; break; }
                     numbers[column] = number;
                 }
