@@ -38,7 +38,7 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-logs/run.sh" top-queries 20
 
 - Logs are Serilog compact JSON: `@t` time, `@m` message, `@l` level (left out for Information), `@x` exception.
   `--grep '"@l":"Warning"'` finds warnings; `--grep 'TRENDYOL_ORDER_SYNC'` follows one job type.
-- Output is capped at the last 400 lines (80 per container for `errors`); narrow with `--since` or `--grep`.
+- Output is capped at the last 400 lines (80 per service for `errors`); narrow with `--since` or `--grep`.
   To count over a long window (a day of Caddy access lines is ~10000), `logs` and `journal` take `--max N` (at most
   20000; needs the server's ravencia-ro reinstalled after 7 Dec 2026, `bash deploy/scripts/install-readonly-access.sh`).
 - `logs`, `errors`, `journal` and `images` find a service's containers by their Compose labels, not by the `-1` name
