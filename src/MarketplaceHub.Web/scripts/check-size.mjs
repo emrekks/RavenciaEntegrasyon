@@ -1,4 +1,4 @@
-// A growth barrier for the size of the TS/TSX under src: lines longer than 250 characters, functions and components over 300
+// A growth barrier for the size of the TS/TSX/MJS under src and of the check scripts under scripts: lines longer than 250 characters, functions and components over 300
 // lines and files over 800 lines may not grow and no new one may start; the numbers only go down. Only code lines count (comments
 // and blank lines are free), and test files are not held to the line length (size-lib.mjs). Debt that exists is recorded in
 // size-baseline.json (one entry per line, so parallel branches merge). A fix that lowers a number lowers the baseline with it:
@@ -17,11 +17,11 @@ function sourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const full = join(directory, entry.name)
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sourceFiles(full)
-    return /\.tsx?$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [full] : []
+    return /\.(?:tsx?|m[jt]s)$/.test(entry.name) && !/\.d\.m?ts$/.test(entry.name) ? [full] : []
   })
 }
 
-const sources = Object.fromEntries(sourceFiles(join(root, 'src')).map(file => [relative(root, file).replace(/\\/g, '/'), readFileSync(file, 'utf8')]))
+const sources = Object.fromEntries(['src', 'scripts'].flatMap(folder => sourceFiles(join(root, folder))).map(file => [relative(root, file).replace(/\\/g, '/'), readFileSync(file, 'utf8')]))
 const current = measureAll(sources)
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
 const { failures, lowered } = compare(current, baseline)
