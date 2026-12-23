@@ -254,7 +254,9 @@ sunucu tarafında güvenlik duvarı açık, sshd'ye bağlantı girişimi bile ul
 `gh run rerun --failed` yeni bir çalıştırıcı aldığı için geçiyordu. İki katman bunu otomatikleştirir:
 
 1. **`deploy.yml`: üç tur, her biri ayrı iş ve ayrı çalıştırıcı** (`deploy`, `deploy-retry-1`, `deploy-retry-2`; aynı "Deploy to
-   server" betiği, üçü birebir aynı olmak zorunda). Bağlantı hiç kurulamayan tur (yalnız `status == 255` ve bağlantı öncesi
+   server" betiği, üçü birebir aynı olmak zorunda). Her tur isteğini (`<sha>` ya da `<sha> redeploy`) `sha` çıktısı ile iş
+   akışının tek `REQUEST_SUFFIX` kuralından kendisi kurar, çünkü GitHub sır değeri (`deploy`) içeren bir iş çıktısını aktarmaz;
+   geçersiz ya da boş istekle sunucuya hiç bağlanılmaz. Bağlantı hiç kurulamayan tur (yalnız `status == 255` ve bağlantı öncesi
    hata kalıpları) yeşil biter ve `unreachable=true` çıktısı verir; sonraki iş yalnız buna bakarak (`needs` + `if`) başlar.
    Son işte (3) bu çıktı ayrı bir adımı kırar: `SSH never connected` (adı sabit, hiçbir sır değerini içermez). Bağlantı kurulduktan
    sonraki hata (oturum düşmesi, sunucudaki deploy hatası) hiçbir tur başlatmaz. `Verify production` yalnız gerçekten dağıtım
@@ -1132,7 +1134,9 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   `lib.sh` `ensure_apns_key_file` deploy'da oluşturur.
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
-  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
+  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, `installed <Key ID>` yazar. Sır emaneti
+  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
+  kurulmuştur (`--remove` da böyledir). Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin

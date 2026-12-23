@@ -24,6 +24,12 @@ concurrency:
   group: production-deploy
   cancel-in-progress: false
 
+# A manual run with "redeploy" asks for "<sha> redeploy". Every round builds its request from the sha output and this one rule:
+# a job output holding the word "redeploy" never arrives, because GitHub drops an output that contains a secret's value and
+# the server user is "deploy" (a retry round then sent an empty request).
+env:
+  REQUEST_SUFFIX: ${{ github.event_name == 'workflow_dispatch' && inputs.redeploy && ' redeploy' || '' }}
+
 # Three rounds of the same SSH step, each on its own runner. A round whose SSH connection never reached the server (the
 # GitHub runner's path to the host is down; waiting on the same runner does not help, a new runner has another egress IP)
 # ends green with the job output unreachable=true and the next job tries again. Only that case moves on: a failure after
@@ -44,7 +50,6 @@ jobs:
     environment: production
     outputs:
       sha: ${{ steps.revision.outputs.sha }}
-      request: ${{ steps.revision.outputs.request }}
       unreachable: ${{ steps.ssh.outputs.unreachable }}
       alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
     steps:
@@ -65,7 +70,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           VALIDATED_SHA: ${{ github.event.workflow_run.head_sha }}
-          REDEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.redeploy }}
         run: |
           set -Eeuo pipefail
           if [[ "$EVENT_NAME" == "workflow_run" ]]; then
@@ -76,11 +80,8 @@ jobs:
               --jq '.workflow_runs[0].head_sha // empty')"
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Unexpected revision: '$sha'" >&2; exit 1; }
-          request="$sha"
-          [[ "$REDEPLOY" != "true" ]] || request="$sha redeploy"
-          echo "Deploying $request ($EVENT_NAME)."
+          echo "Deploying $sha$REQUEST_SUFFIX ($EVENT_NAME)."
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "request=$request" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to server
         id: ssh
@@ -89,10 +90,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ steps.revision.outputs.request }}
+          REQUEST: ${{ steps.revision.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "1"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -163,10 +165,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ needs.deploy.outputs.request }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "2"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -233,10 +236,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ needs.deploy.outputs.request }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "3"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
