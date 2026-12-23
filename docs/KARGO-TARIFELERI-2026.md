@@ -467,9 +467,9 @@ Kesintilerdeki KDV genel kurala göre indirilecek KDV'dir: kâr hesabında maliy
 
 **Trendyol** (`ReportCosts.cs` › `ReportCargoSample`; `TrendyolPlatformFee.cs` › `TrendyolPlatformFee`):
 - Kargo faturası gelmemiş siparişe mağazanın güncel kargo tarifesi yazılır: kargo faturalarının son 30 gününde (o aralıkta fatura yoksa son 60 gününde) en sık faturalanan gönderi tutarı (Eki 2026: 98,34 TL). Desi tablosu ve barem uygulanmaz.
-- Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte %6 uluslararası hizmet bedeli ve %1 stopaj (Azerbaycan'da yok).
+- Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte (Azerbaycan dahil) ayrıca %6 uluslararası hizmet bedeli; her siparişte KDV'siz satışın %1'i stopaj (Azerbaycan'da yok).
 
-**Hepsiburada, N11, Pazarama, PTT AVM, Shopify** (`ReportPlatformCosts.cs` › `ReportPlatformCosts`): Bu platformların ekstresi okunmaz; kargo, hizmet bedeli, ödeme komisyonu ve stopaj bu belgedeki tarifelerden hesaplanır.
+**Hepsiburada, N11, Pazarama, PTT AVM, Shopify** (`ReportPlatformCosts.cs` › `ReportPlatformCosts`): Bu platformlarda kargo, hizmet bedeli, ödeme komisyonu ve stopaj bu belgedeki tarifelerden hesaplanır; satış komisyonu Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişte gerçek tutardır, diğerlerinde tahmindir.
 - Kargo, paketin kargo firması ve desisiyle, barem sınırları içinde barem fiyatıyla bulunur. Shopify'da sipariş başına 120 TL kargo ve kartlı ödeme (iyzico %4,29 + 0,25 TL, Shopify %2) varsayılır; stopaj yoktur.
 - Desi sırasıyla şuradan alınır (`ReportParcelDesi.cs` › `ReportParcelDesi`): pazaryerinin siparişe yazdığı desi (Hepsiburada); yoksa her satır için ürüne girilen desi, Trendyol'un faturaladığı paketlerden öğrenilen ürün ya da kategori desisi, mağaza ortalaması. Hiçbir satır için desi bilinmiyorsa paket 1 desi sayılır.
 - Hizmet bedelleri (KDV dahil): Hepsiburada sipariş başına 10,99 TL + KDV; N11 satışın %1 + %0,67'si + KDV; Pazarama sipariş başına 6,90 TL + KDV (8,28 TL); PTT AVM satışın %1,5'i.
