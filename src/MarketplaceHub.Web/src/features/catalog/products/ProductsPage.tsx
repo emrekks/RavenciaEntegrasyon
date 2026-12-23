@@ -285,6 +285,9 @@ function revealFocusedInTable(event: FocusEvent<HTMLDivElement>) {
   else if (own.left < box.left) wrap.scrollLeft -= box.left - own.left + gap
 }
 
+// Tüm Ürünler and Satışa Açık come from the summary, which counts colour cards; Taslak and Satışa Kapalı are the list's totals: models.
+const tabUnit = (value: string) => value === '' || value === 'ACTIVE' ? 'Renk kartı sayısı' : 'Model sayısı'
+
 export function ProductsPage() {
   const lacksElevatedRole = useLacksElevatedRole()
   const [searchParams] = useSearchParams()
@@ -701,8 +704,6 @@ export function ProductsPage() {
   const outOfStock = summaryQuery.data?.outOfStockCount ?? 0
   const lowStock = summaryQuery.data?.lowStockCount ?? 0
   const tabCount = (value: string) => { const count = value === '' ? summaryQuery.data?.totalCount : value === 'ACTIVE' ? summaryQuery.data?.activeCount : value === 'DRAFT' ? draftCountQuery.data?.totalCount : archivedCountQuery.data?.totalCount; return count == null ? '…' : count.toLocaleString('tr-TR') }
-  // Tüm Ürünler and Satışa Açık come from the summary, which counts colour cards; Taslak and Satışa Kapalı are the list's totals: models.
-  const tabUnit = (value: string) => value === '' || value === 'ACTIVE' ? 'Renk kartı sayısı' : 'Model sayısı'
   const sortOptions = productCatalogSortOptions
   const sortValue = productCatalogSortValue(catalogSort) || 'default'
   const setSortValue = (value: string) => setCatalogSort(parseProductCatalogSort(value))
