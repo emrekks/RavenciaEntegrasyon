@@ -225,7 +225,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   | PttAVM | 10 dk | son 2 günün siparişlerindeki "iade" satırları; 6 saatte bir 3 ay | — |
   | Shopify | 10 dk | son okumadan beri değişen siparişlerin iadeleri | — |
 
-  Açık iade varken aralık 10 dakikada kalır. Açık iade yoksa ve 1 gündür yeni iade gelmediyse 20 dk'ya, 1 haftadır gelmediyse
+  Hepsiburada'da webhook sağlıklıyken tablodaki 30/60 dk geçerlidir. Bunun dışında açık iade varken aralık 10 dakikada kalır. Açık iade yoksa ve 1 gündür yeni iade gelmediyse 20 dk'ya, 1 haftadır gelmediyse
   30 dk'ya uzar; 10 dakikadan sık okuma yoktur. Açık İade Takibi yalnız açık talep varken iş açar
   (`ScheduledJobProducer.cs` › `OpenReturnClaimsExistAsync`). Test ortamı bağlantısı da en sık 10 dakikada bir okunur.
 
