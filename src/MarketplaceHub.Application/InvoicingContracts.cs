@@ -628,8 +628,15 @@ public sealed record InvoiceWorkspaceItemView(
 
 // "Eski Faturayı Kullan": what differs between the order's old invoice at E-Faturam and the new draft it stopped, as the owner reads it
 // before he decides. IssueDateCertain false: the old invoice's date is not known for certain, so it is not sent to the marketplace by itself.
+// OldInvoiceNumber null: the panel does not know it (the answer that carries it was lost), so the owner writes it. DeliveryHold: why the
+// invoice will not go to the marketplace by itself (OldInvoiceDeliveryHolds); null when it will.
 public sealed record OldInvoiceComparisonView(Guid OldInvoiceId, Guid NewInvoiceId, string? OldInvoiceNumber, DateTimeOffset? OldIssuedAt, bool IssueDateCertain,
-    string? OldReceiver, string OldTotal, IReadOnlyList<OldInvoiceDifferenceView> Differences);
+    string? OldReceiver, string OldTotal, IReadOnlyList<OldInvoiceDifferenceView> Differences, string? DeliveryHold = null);
+public static class OldInvoiceDeliveryHolds
+{
+    public const string IssueDateUnverified = "ISSUE_DATE_UNVERIFIED";
+    public const string ManualDocument = "MANUAL_DOCUMENT";
+}
 public sealed record OldInvoiceDifferenceView(string Label, string? Old, string? New);
 public sealed record OldInvoiceUsedView(bool Used, string Message);
 
@@ -782,7 +789,7 @@ public interface IInvoicingBillingService
     Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null);
     Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
-    Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string? oldInvoiceNumber, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);

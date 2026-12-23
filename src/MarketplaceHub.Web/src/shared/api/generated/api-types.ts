@@ -2741,12 +2741,14 @@ export type OldInvoiceComparisonView = {
   oldReceiver?: null | string
   oldTotal: string
   differences: OldInvoiceDifferenceView[]
+  deliveryHold?: null | string
 }
 
 export type OldInvoiceDecision = {
   confirmed: boolean
   oldInvoiceId: string
   newInvoiceId: string
+  oldInvoiceNumber?: null | string
 }
 
 export type OldInvoiceDifferenceView = {

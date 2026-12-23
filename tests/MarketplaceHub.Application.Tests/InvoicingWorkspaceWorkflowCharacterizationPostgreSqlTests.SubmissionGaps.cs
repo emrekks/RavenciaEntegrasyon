@@ -304,6 +304,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         // The references whose status was read, and what each answers; no script: no read is expected.
         public List<string> Read { get; } = [];
         public Func<string, AdapterResult<InvoiceRemoteStatus>>? Status { get; init; }
+        // The links the marketplace was sent; Delivers false: neither a document nor a delivery is expected.
+        public List<InvoiceDeliveryCommand> Delivered { get; } = [];
+        public bool Delivers { get; init; }
 
         public Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
@@ -316,7 +319,13 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
 
         public Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
+        {
+            if (!Delivers) throw new NotSupportedException();
+            Delivered.Add(command);
+            return Task.FromResult(AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "OK")));
+        }
+
         public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken)
         {
             if (Status is null) throw new NotSupportedException();
@@ -325,7 +334,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
 
         public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => Delivers
+            ? Task.FromResult(AdapterResult<RemoteInvoiceDocument>.Success(new("PDF", "application/pdf", "invoice.pdf", "%PDF-old"u8.ToArray(), "external-document", "https://documents.example.test/old.pdf")))
+            : throw new NotSupportedException();
         public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

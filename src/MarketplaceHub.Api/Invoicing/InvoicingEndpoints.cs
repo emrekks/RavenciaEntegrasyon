@@ -327,7 +327,8 @@ public static partial class InvoicingEndpoints
 
     // "Eski Faturayı Kullan": the difference the owner reads (it names the buyer: the owner and administrators only), then his decision.
     // Confirmed is the box he ticked; the two ids are those of the comparison he saw, so another pair is refused.
-    public sealed record OldInvoiceDecision(bool Confirmed, Guid OldInvoiceId, Guid NewInvoiceId);
+    // OldInvoiceNumber is what he read in the portal; needed only when the comparison has none.
+    public sealed record OldInvoiceDecision(bool Confirmed, Guid OldInvoiceId, Guid NewInvoiceId, string? OldInvoiceNumber = null);
 
     public static async Task<IResult> CompareOldInvoiceAsync(Guid orderId, HttpContext http, IInvoicingBillingService service)
     {
@@ -342,7 +343,7 @@ public static partial class InvoicingEndpoints
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
         if (decision is not { Confirmed: true })
             return Problem(http, new("OLD_INVOICE_CONFIRMATION_REQUIRED", "Eski faturanın bu siparişin faturası olmasını onaylamanız gerekir.", 400));
-        var result = await service.UseOldInvoiceAsync(tenant.TenantId, tenant.UserId, orderId, decision.OldInvoiceId, decision.NewInvoiceId, http.TraceIdentifier, http.RequestAborted);
+        var result = await service.UseOldInvoiceAsync(tenant.TenantId, tenant.UserId, orderId, decision.OldInvoiceId, decision.NewInvoiceId, decision.OldInvoiceNumber, http.TraceIdentifier, http.RequestAborted);
         return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
     }
 }

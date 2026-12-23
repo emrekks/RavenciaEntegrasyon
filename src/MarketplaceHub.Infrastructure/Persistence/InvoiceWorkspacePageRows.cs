@@ -356,7 +356,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             InvoiceReviewReasonTexts.Help(WorkspaceReviewReason(candidate), candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode, candidate.Invoice?.ExternalReference,
                 canResend: !string.Equals(candidate.Connection.PlatformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase) && candidate.Invoice is not null
                     && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" },
-                candidate.ReplacedInvoiceFound),
+                candidate.ReplacedInvoiceFound, CanUseOldInvoice(candidate)),
             InvoiceNoInvoiceDuePolicy.Wire(candidate.NoInvoiceDue),
             candidate.OrderClass.ReturnChip,
             candidate.OrderClass.MovedToReturns,
@@ -366,9 +366,12 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             InvoiceType: candidate.Invoice?.InvoiceType,
             BuyerType: buyerType,
             Recipient: recipient,
-            CanUseOldInvoice: candidate.ReplacedInvoiceFound && candidate.Invoice is { } stopped
-                && InvoiceOldInvoiceAdoption.StoppedForOldInvoice(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference));
+            CanUseOldInvoice: CanUseOldInvoice(candidate));
     }
+
+    // "Eski Faturayı Kullan": the new draft waits for the found old invoice and was itself never sent (InvoiceOldInvoiceAdoption.FindPairAsync).
+    private static bool CanUseOldInvoice(WorkspaceCandidate candidate) => candidate.ReplacedInvoiceFound && candidate.Invoice is { AttemptMayHaveIssued: false } stopped
+        && InvoiceOldInvoiceAdoption.StoppedForOldInvoice(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference);
 
     // The row's "Fatura Alıcısı" (InvoiceRecipientSummaries): an invoice already issued or past redrafting shows the receiver it
     // froze, with its own type (null when that cannot be read); otherwise the order as it is now, with the recipient decision

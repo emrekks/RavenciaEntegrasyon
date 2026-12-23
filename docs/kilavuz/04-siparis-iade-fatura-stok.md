@@ -416,13 +416,18 @@ _Son doğrulama: 9 Aralık 2026._
   yapılamazsa sahip bir kez uyarılır.
 - **Eski Faturayı Kullan** (sahip kararı, 23 Ara 2026; `InvoiceOldInvoiceAdoption.cs` › `InvoiceOldInvoiceAdoption`): yalnız eski faturası
   bulunduğu için duran yeni taslağın satırında, İşlemler menüsünde çıkar (sahip ve yöneticiler). Pencere eski fatura ile yeni taslağın
-  farkını gösterir (tür, alıcı, tutar, KDV, indirim, ürün satırları; fark yoksa "aynı" der). Kutu işaretlenip onaylanınca eski fatura
-  E-Faturam'dan yeniden okunur; kesilmiş (205) değilse, bulunamaz ya da okunamazsa hiçbir şey değişmez ve nedeni yazılır. Geçerliyse
+  farkını gösterir (tür, alıcı, tutar, KDV, indirim, ürün satırları; fark yoksa "aynı" der). Bu bilgiler
+  panelin o gün gönderdikleridir, E-Faturam'dan okunmaz. Eski faturanın numarası panelde yoksa (yanıtı kaybolduğu için olağan durumdur) pencere
+  portaldaki 16 karakterlik numarayı zorunlu sorar; E-Faturam okumada başka bir numara verirse ya da numara başka bir faturada kayıtlıysa
+  işlem durur. Kutu işaretlenip onaylanınca eski fatura E-Faturam'dan yeniden okunur; kesilmiş (205) değilse, bulunamaz ya da okunamazsa hiçbir şey değişmez ve nedeni yazılır. Geçerliyse
   yeni taslak gönderilmeden kapanır (`INVOICE_CLOSED_FOR_OLD_INVOICE`; bir daha gönderilemez), eski kayıt siparişin tek satış faturası olur ve
-  her kesilmiş fatura gibi ilerler: durum okuması, belge, pazaryeri bağlantısı (`MarketplaceInvoiceLinkPolicy`). Uyarı ve ziller kapanır; kim, ne
+  her kesilmiş fatura gibi ilerler: durum okuması, belge, sonra pazaryeri bağlantısının gönderilmesi denenir (`MarketplaceInvoiceLinkPolicy`; yazma
+  anahtarları ve pazaryerinin kabulü geçerlidir, sonucu satırda görünür). Taslağın durmuş gönderim işi de kapanır. Uyarı ve ziller kapanır; kim, ne
   zaman ve hangi alanların farklı olduğu denetim kaydına yazılır (`INVOICE_OLD_INVOICE_USED`, müşteri bilgisi olmadan). Yeni fatura kesilmez;
   iki kez basmak bir şey değiştirmez. Eski faturanın tarihi kesin değilse (gönderimler farklı günlerde) ya da siparişte elle eklenmiş fatura
-  varsa fatura yine siparişe bağlanır ama incelemede kalır, pazaryerine kendiliğinden gitmez. Alıcı bilgisi okunamayan ya da birden fazla
+  varsa pencere bunu önceden söyler: fatura siparişe bağlanır, PDF'i alınır ama incelemede kalır, pazaryerine kendiliğinden gitmez. Yeni
+  taslak da bir kez gönderilip sonucu belirsiz kaldıysa düğme çıkmaz; önce iki fatura portalda netleştirilir. Siparişler ve İadeler, kapatılan
+  taslağı değil siparişin faturasını gösterir. Alıcı bilgisi okunamayan ya da birden fazla
   bulunan eski fatura buradan kullanılamaz.
 - **E-Faturam'ın kendi kimliğini kullandığı bağlantı** (`INVOICE_PROVIDER_UUID_MISMATCH` uyarısı): orada panelin "bulunamadı" okuması kanıt
   değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;

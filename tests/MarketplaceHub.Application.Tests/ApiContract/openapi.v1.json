@@ -42904,6 +42904,12 @@
             "items": {
               "$ref": "#/components/schemas/OldInvoiceDifferenceView"
             }
+          },
+          "deliveryHold": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -42925,6 +42931,12 @@
           "newInvoiceId": {
             "type": "string",
             "format": "uuid"
+          },
+          "oldInvoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

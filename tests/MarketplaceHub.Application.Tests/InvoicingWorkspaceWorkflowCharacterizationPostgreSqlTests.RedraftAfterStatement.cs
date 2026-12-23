@@ -76,11 +76,20 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         return approved.InvoiceId!.Value;
     }
 
-    private async Task<JobExecutionResult> RunAsync(World world, string jobType, Guid invoiceId, SubmissionPorts ports)
+    private async Task<JobExecutionResult> RunAsync(World world, string jobType, Guid invoiceId, SubmissionPorts ports, Guid? connectionId = null)
     {
         await using var db = fixture.CreateContext();
-        return await InvoicingJobProcessorGraph.Create(db, ports, ports, null!, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection)
-            .ProcessAsync(world.Tenant.Id, world.Provider.Id, jobType, $"{{\"invoiceId\":\"{invoiceId}\"}}", "redraft", CancellationToken.None);
+        return await InvoicingJobProcessorGraph.Create(db, ports, ports, new NamedStorage(), fixture.TimeProvider,
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>(OpenWrites) { ["Marketplace:PublicBaseUrl"] = "https://panel.example.test" }).Build(), world.Protection)
+            .ProcessAsync(world.Tenant.Id, connectionId ?? world.Provider.Id, jobType, $"{{\"invoiceId\":\"{invoiceId}\"}}", "redraft", CancellationToken.None);
+    }
+
+    // Keeps only the name a document would be stored under.
+    private sealed class NamedStorage : IPrivateFileStorage
+    {
+        public Task<string> SaveAsync(Guid tenantId, string relativeName, string mimeType, Stream content, long maximumBytes, CancellationToken cancellationToken) => Task.FromResult(relativeName);
+        public Task<Stream> OpenReadAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> DeleteAsync(Guid tenantId, string storedPath, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     [PostgreSqlTheory]

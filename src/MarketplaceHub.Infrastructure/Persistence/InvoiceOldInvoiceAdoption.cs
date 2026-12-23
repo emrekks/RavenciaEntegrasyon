@@ -8,6 +8,7 @@ using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -39,7 +40,7 @@ internal sealed class InvoiceOldInvoiceAdoption(
         return found.Succeeded ? await CompareAsync(found.Value!, cancellationToken) : ServiceResult<OldInvoiceComparisonView>.Fail(found.Error!.Code, found.Error.Message, found.Error.Status);
     }
 
-    public async Task<ServiceResult<OldInvoiceUsedView>> UseAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<OldInvoiceUsedView>> UseAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string? typedNumber, string correlationId, CancellationToken cancellationToken)
     {
         if (await AlreadyUsedAsync(tenantId, orderId, oldInvoiceId, newInvoiceId, cancellationToken) is { } done) return done;
         var found = await FindPairAsync(db.Invoices.AsNoTracking(), tenantId, orderId, cancellationToken);
@@ -49,9 +50,24 @@ internal sealed class InvoiceOldInvoiceAdoption(
         // What he approved is worked out again from the two frozen records, never taken from the request.
         var comparison = await CompareAsync(seen, cancellationToken);
         if (!comparison.Succeeded) return Fail(comparison.Error!.Code, comparison.Error.Message, comparison.Error.Status);
-        if (await UnusableAtProviderAsync(seen.Old, correlationId, cancellationToken) is { } refusal) return refusal;
-        return await SerializableWriteRetry.RunAsync(db, token => SwapAsync(tenantId, actorUserId, orderId, seen, comparison.Value!, correlationId, token), Changed, cancellationToken);
+        var typed = string.IsNullOrWhiteSpace(typedNumber) ? null : typedNumber.Trim().ToUpperInvariant();
+        if (typed is null && comparison.Value!.OldInvoiceNumber is null)
+            return Fail("OLD_INVOICE_NUMBER_REQUIRED", "Eski faturanın numarası panelde yok. E-Faturam portalındaki fatura numarasını yazın; hiçbir şey değişmedi.", 422);
+        if (typed is not null && !InvoiceIssuePolicy.IsGibInvoiceNumber(typed))
+            return Fail("OLD_INVOICE_NUMBER_INVALID", "Fatura numarası 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam (örnek: ABC2026000000001). Hiçbir şey değişmedi.", 422);
+        var (refusal, readNumber) = await ReadAtProviderAsync(seen.Old, correlationId, cancellationToken);
+        if (refusal is not null) return refusal;
+        // E-Faturam's own number stands before the stored and the typed one; any two that differ stop it: it may be another invoice.
+        string?[] known = [readNumber, comparison.Value!.OldInvoiceNumber, typed];
+        var numbers = known.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        if (numbers.Length > 1)
+            return Fail("OLD_INVOICE_NUMBER_DIFFERS", $"Eski faturanın numarası {(readNumber is null ? "panelde" : "E-Faturam'da")} {numbers[0]}, "
+                + $"{(typed is null ? "panelde" : "yazdığınız ise")} {numbers[^1]}; hiçbir şey değişmedi. Numarayı E-Faturam portalında kontrol edin.", 409);
+        return await SerializableWriteRetry.RunAsync(db, token => SwapAsync(tenantId, actorUserId, orderId, seen, comparison.Value!, numbers[0], correlationId, token), Changed, cancellationToken);
     }
+
+    // The 16-character number a marketplace takes; anything else is no number the panel can use.
+    private static string? NumberOf(string? number) => InvoiceIssuePolicy.IsGibInvoiceNumber(number) ? number!.Trim().ToUpperInvariant() : null;
 
     private static ServiceResult<OldInvoiceUsedView> Fail(string code, string message, int status) => ServiceResult<OldInvoiceUsedView>.Fail(code, message, status);
 
@@ -70,9 +86,10 @@ internal sealed class InvoiceOldInvoiceAdoption(
     {
         var draft = await invoices.Where(x => x.TenantId == tenantId && x.OrderId == orderId && x.OriginalInvoiceId == null && x.SequencePurpose == "SALE")
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-        if (draft is null || !StoppedForOldInvoice(draft.Status, draft.LastErrorCode, draft.ExternalReference)
-            || await InvoiceBillingRules.MayBeAtProviderAsync(db, draft, cancellationToken))
+        if (draft is null || !StoppedForOldInvoice(draft.Status, draft.LastErrorCode, draft.ExternalReference))
             return ServiceResult<Pair>.Fail(NotOfferedCode, "Bu siparişte, eski faturası bulunduğu için duran bir yeni fatura yok.", 409);
+        if (await InvoiceBillingRules.MayBeAtProviderAsync(db, draft, cancellationToken))
+            return ServiceResult<Pair>.Fail("OLD_INVOICE_NEW_ALSO_SENT", "Yeni fatura da gönderilmiş olabilir; önce onu portalda netleştirin.", 409);
         var olds = (await invoices.Where(x => x.TenantId == tenantId && x.OrderId == orderId && x.OriginalInvoiceId == null && x.SequencePurpose == "REPLACED" && x.Status == InvoiceStatus.ManualReview)
             .ToListAsync(cancellationToken)).Where(InvoiceReplacedDraftRead.SeenValid).ToList();
         if (olds.Count > 1)
@@ -87,31 +104,31 @@ internal sealed class InvoiceOldInvoiceAdoption(
         status == InvoiceStatus.ManualReview && lastErrorCode == InvoiceReplacedDraftRead.FoundCode && string.IsNullOrWhiteSpace(externalReference);
 
     // Read now, by the reference it was found under: only an invoice E-Faturam calls valid is used; anything else changes nothing.
-    private async Task<ServiceResult<OldInvoiceUsedView>?> UnusableAtProviderAsync(Invoice old, string correlationId, CancellationToken cancellationToken)
+    private async Task<(ServiceResult<OldInvoiceUsedView>? Refusal, string? Number)> ReadAtProviderAsync(Invoice old, string correlationId, CancellationToken cancellationToken)
     {
         const string code = "OLD_INVOICE_NOT_VALID_AT_PROVIDER", unread = "OLD_INVOICE_UNREAD";
         if (!await jobCommands.ReadGate(old.TenantId, old.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
-            return Fail(unread, "E-Faturam bağlantısı durum sorgusuna uygun değil; eski fatura okunamadığı için hiçbir şey değişmedi.", 409);
+            return (Fail(unread, "E-Faturam bağlantısı durum sorgusuna uygun değil; eski fatura okunamadığı için hiçbir şey değişmedi.", 409), null);
         var read = await invoiceProvider.QueryStatusAsync(
             new AdapterContext(old.TenantId, old.ProviderConnectionId, correlationId, $"use-old-invoice:{old.Id:N}", timeProvider.GetUtcNow().AddMinutes(1)),
             new ExternalInvoiceReference(old.ExternalReference!, old.EttnUuid ?? InvoiceProviderIdentityPolicy.UuidToRead(old.ExternalReference), old.InvoiceType), cancellationToken);
         if (!read.IsSuccess)
-            return read.Error!.Code == InvoiceProviderIdentityPolicy.NotFoundAtProviderCode
+            return (read.Error!.Code == InvoiceProviderIdentityPolicy.NotFoundAtProviderCode
                 ? Fail(code, "E-Faturam eski faturayı şimdi bulamadı; hiçbir şey değişmedi. E-Faturam portalında kontrol edin.", 409)
-                : Fail(unread, "Eski fatura E-Faturam'dan okunamadı; hiçbir şey değişmedi. Birkaç dakika sonra yeniden deneyin.", 409);
-        return read.Value!.CanonicalStatus switch
+                : Fail(unread, "Eski fatura E-Faturam'dan okunamadı; hiçbir şey değişmedi. Birkaç dakika sonra yeniden deneyin.", 409), null);
+        return (read.Value!.CanonicalStatus switch
         {
             "ACCEPTED" => null,
             "CANCELLED" => Fail(code, "Eski fatura E-Faturam'da iptal edilmiş; kullanılamaz ve hiçbir şey değişmedi. Yeni fatura için Tekrar Dene'yi seçin.", 409),
             "REJECTED" => Fail(code, "E-Faturam eski faturayı hatalı ya da reddedilmiş gösteriyor; kullanılamaz ve hiçbir şey değişmedi. E-Faturam portalında kontrol edin.", 409),
             "PENDING" => Fail(code, "E-Faturam eski faturayı henüz işliyor; hiçbir şey değişmedi. Birkaç dakika sonra yeniden deneyin.", 409),
             _ => Fail(code, "E-Faturam eski faturanın durumunu panelin tanımadığı bir değerle bildirdi; hiçbir şey değişmedi. E-Faturam portalında kontrol edin.", 409)
-        };
+        }, NumberOf(read.Value.InvoiceNumber));
     }
 
     // Under the order's invoice lock, in one transaction: the draft leaves the sale slot first, then the old invoice takes it (the
     // order's one sale invoice is a unique index). A record that moved since it was read stops the whole change.
-    private async Task<ServiceResult<OldInvoiceUsedView>> SwapAsync(Guid tenantId, Guid actorUserId, Guid orderId, Pair seen, OldInvoiceComparisonView comparison, string correlationId, CancellationToken cancellationToken)
+    private async Task<ServiceResult<OldInvoiceUsedView>> SwapAsync(Guid tenantId, Guid actorUserId, Guid orderId, Pair seen, OldInvoiceComparisonView comparison, string number, string correlationId, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, orderId, cancellationToken)) return InvoicingResults.NotFound<OldInvoiceUsedView>();
@@ -120,8 +137,9 @@ internal sealed class InvoiceOldInvoiceAdoption(
         if (!found.Succeeded || found.Value is not { } pair || (pair.Old.Id, pair.Old.Version, pair.Draft.Id) != (seen.Old.Id, seen.Old.Version, seen.Draft.Id)) return Changed();
         var (old, draft) = (pair.Old, pair.Draft);
         var now = timeProvider.GetUtcNow();
+        // The stopped ones too: the draft's stop is settled here, so its job is no open problem and rings no bell a day later (OpenJobFailures).
         var jobs = await db.IntegrationJobs.Where(job => job.TenantId == tenantId && job.PayloadJson.Contains(draft.Id.ToString())
-            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled || job.Status == JobStatus.Leased)).ToListAsync(cancellationToken);
+            && job.Status != JobStatus.Succeeded && job.Status != JobStatus.Cancelled).ToListAsync(cancellationToken);
         if (jobs.Any(job => job.Status == JobStatus.Leased))
             return Fail("INVOICE_JOB_STILL_RUNNING", "Bu fatura için işlem hâlâ sürüyor. Birkaç dakika bekleyip tekrar deneyin.", 409);
         foreach (var job in jobs)
@@ -139,6 +157,7 @@ internal sealed class InvoiceOldInvoiceAdoption(
         old.SequencePurpose = "SALE";
         old.IdempotencyKey = saleKey;
         old.OrderFiscalGuarded = guarded;
+        old.InvoiceNumber = number;
         old.EttnUuid ??= InvoiceProviderIdentityPolicy.UuidToRead(old.ExternalReference);
         var held = await HeldForOwnerAsync(old, comparison.IssueDateCertain, cancellationToken);
         if (comparison.IssueDateCertain) old.IssuedAt = comparison.OldIssuedAt;
@@ -158,14 +177,21 @@ internal sealed class InvoiceOldInvoiceAdoption(
             CorrelationId = correlationId,
             CreatedAt = now
         });
-        await db.SaveChangesAsync(cancellationToken);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { ConstraintName: InvoiceProviderIdentityConflict.InvoiceNumberIndex })
+        {
+            // Rolled back whole; nothing of it may be saved with the request's own record.
+            foreach (var entry in db.ChangeTracker.Entries().Where(entry => entry.State is EntityState.Added or EntityState.Modified).ToList()) entry.State = EntityState.Detached;
+            return Fail("OLD_INVOICE_NUMBER_TAKEN", "Bu fatura numarası başka bir faturada kayıtlı; hiçbir şey değişmedi. Numarayı E-Faturam portalında kontrol edin.", 409);
+        }
         // The path of every invoice whose result is read: accepted, then its document, then the marketplace link (InvoiceReconcileJob).
-        if (held is null) await jobCommands.AddJob(old, InvoicingJobTypes.InvoiceReconcile, $"old-invoice-used:{draft.Id:N}", correlationId, cancellationToken);
+        // One that waits for the owner gets its document only: a document in review starts no delivery (InvoiceDocumentFetchJob).
+        await jobCommands.AddJob(old, held is null ? InvoicingJobTypes.InvoiceReconcile : InvoicingJobTypes.InvoiceDocumentFetch, $"old-invoice-used:{draft.Id:N}", correlationId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         await CloseNoticesAsync(old, draft, held);
         return ServiceResult<OldInvoiceUsedView>.Ok(new(true, held switch
         {
-            null => "Eski fatura siparişin faturası oldu; yeni taslak kapatıldı. Belgesi okununca pazaryerine iletim başlar.",
+            null => "Eski fatura siparişin faturası oldu; yeni taslak kapatıldı. Belgesi okununca pazaryerine gönderilmesi denenir; sonucu satırda görünür.",
             InvoiceIssueDatePolicy.IssueDateUnverifiedCode => "Eski fatura siparişin faturası oldu; yeni taslak kapatıldı. Fatura tarihi doğrulanamadığı için pazaryerine kendiliğinden gönderilmez; satırdaki açıklamayı izleyin.",
             _ => "Eski fatura siparişin faturası oldu; yeni taslak kapatıldı. Siparişte elle eklenmiş bir fatura olduğu için pazaryerine kendiliğinden gönderilmez; satırdaki açıklamayı izleyin."
         }));
@@ -220,7 +246,13 @@ internal sealed class InvoiceOldInvoiceAdoption(
         Add("İndirim", Money(old.DiscountTotal, old), Money(draft.DiscountTotal, draft));
         differences.AddRange(await LineDifferencesAsync(old, draft, cancellationToken));
         var (issuedAt, certain) = await IssueDateAsync(old, cancellationToken);
-        return ServiceResult<OldInvoiceComparisonView>.Ok(new(old.Id, draft.Id, old.InvoiceNumber, issuedAt, certain, Joined(" ", was.Name, was.Surname), Money(old.PayableTotal, old), differences));
+        var hold = await HeldForOwnerAsync(old, certain, cancellationToken) switch
+        {
+            null => null,
+            InvoiceIssueDatePolicy.IssueDateUnverifiedCode => OldInvoiceDeliveryHolds.IssueDateUnverified,
+            _ => OldInvoiceDeliveryHolds.ManualDocument
+        };
+        return ServiceResult<OldInvoiceComparisonView>.Ok(new(old.Id, draft.Id, NumberOf(old.InvoiceNumber), issuedAt, certain, Joined(" ", was.Name, was.Surname), Money(old.PayableTotal, old), differences, hold));
     }
 
     private async Task<EfaturamRecipientReading?> ReceiverAsync(Invoice invoice, CancellationToken cancellationToken)

@@ -89,8 +89,8 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
     public Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
         _oldInvoice.CompareAsync(tenantId, orderId, cancellationToken);
 
-    public Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string correlationId, CancellationToken cancellationToken) =>
-        _oldInvoice.UseAsync(tenantId, actorUserId, orderId, oldInvoiceId, newInvoiceId, correlationId, cancellationToken);
+    public Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string? oldInvoiceNumber, string correlationId, CancellationToken cancellationToken) =>
+        _oldInvoice.UseAsync(tenantId, actorUserId, orderId, oldInvoiceId, newInvoiceId, oldInvoiceNumber, correlationId, cancellationToken);
 
     public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);

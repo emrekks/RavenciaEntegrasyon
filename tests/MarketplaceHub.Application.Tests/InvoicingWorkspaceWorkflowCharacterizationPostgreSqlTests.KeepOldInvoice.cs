@@ -1,6 +1,9 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
+using MarketplaceHub.Infrastructure.Adapters.N11;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -9,6 +12,9 @@ namespace MarketplaceHub.Application.Tests;
 // difference and confirmed, the old one is the order's invoice again and the draft, never sent, is closed (InvoiceOldInvoiceAdoption).
 public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSqlTests
 {
+    // What the owner reads in the portal: the panel does not know the number (the answer that carried it was lost).
+    private const string PortalNumber = "ABC2026000000001";
+
     // A redrafted order whose old invoice was found right before the new draft's send.
     private async Task<(Guid Old, Guid New)> StoppedForOldInvoiceAsync(World world, string changed = "receiver")
     {
@@ -26,10 +32,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         return await Service(db, world).CompareOldInvoiceAsync(world.Tenant.Id, world.Order.Id, CancellationToken.None);
     }
 
-    private async Task<ServiceResult<OldInvoiceUsedView>> UseOldAsync(World world, Guid oldId, Guid newId, SubmissionPorts provider)
+    private async Task<ServiceResult<OldInvoiceUsedView>> UseOldAsync(World world, Guid oldId, Guid newId, SubmissionPorts provider, string? number = PortalNumber)
     {
         await using var db = fixture.CreateContext();
-        return await Service(db, world, provider).UseOldInvoiceAsync(world.Tenant.Id, ActorId, world.Order.Id, oldId, newId, "use-old", CancellationToken.None);
+        return await Service(db, world, provider).UseOldInvoiceAsync(world.Tenant.Id, ActorId, world.Order.Id, oldId, newId, number, "use-old", CancellationToken.None);
     }
 
     private async Task<InvoiceWorkspaceItemView> OrderRowAsync(World world)
@@ -65,6 +71,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
 
             var compared = (await ComparedAsync(world)).Value!;
             Assert.Equal((oldId, newId, true), (compared.OldInvoiceId, compared.NewInvoiceId, compared.IssueDateCertain));
+            Assert.Equal((null, null), (compared.OldInvoiceNumber, compared.DeliveryHold));
             if (difference is null) Assert.Empty(compared.Differences);
             else Assert.Contains(compared.Differences, item => item.Label == difference);
             if (changed == "receiver") Assert.Contains("Bursa", Assert.Single(compared.Differences).New, StringComparison.Ordinal);
@@ -79,6 +86,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal((InvoiceStatus.Submitted, null, "SALE", true, saleKey), (old.Status, old.LastErrorCode, old.SequencePurpose, old.OrderFiscalGuarded, old.IdempotencyKey));
             Assert.Equal(InvoiceProviderIdentityPolicy.UuidFor(oldId).ToString("D"), old.ExternalReference);
             Assert.NotNull(old.EttnUuid);
+            Assert.Equal(PortalNumber, old.InvoiceNumber);
+            // The draft's stopped send is settled with it: no open problem, no bell a day later.
+            await using (var db = fixture.CreateContext())
+                Assert.DoesNotContain(await OpenJobFailures.Query(db, world.Tenant.Id).ToListAsync(), job => job.PayloadJson.Contains(newId.ToString(), StringComparison.Ordinal));
             Assert.NotNull(old.IssuedAt);
             Assert.Equal((InvoiceStatus.CancelledLocal, InvoiceOldInvoiceAdoption.ClosedDraftCode, "REPLACED", false), (draft.Status, draft.LastErrorCode, draft.SequencePurpose, draft.OrderFiscalGuarded));
 
@@ -180,7 +191,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                     await db.ShipmentPackages.Where(x => x.Id == world.Package.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.ManualInvoiceStatus, "UPLOADED"));
                 await db.SaveChangesAsync();
             }
-            Assert.Equal(story != "two-days", (await ComparedAsync(world)).Value!.IssueDateCertain);
+            // Said in the window, before he decides.
+            Assert.Equal((story != "two-days", story switch { "two-days" => OldInvoiceDeliveryHolds.IssueDateUnverified, "by-hand" => OldInvoiceDeliveryHolds.ManualDocument, _ => null }),
+                ((await ComparedAsync(world)).Value!.IssueDateCertain, (await ComparedAsync(world)).Value!.DeliveryHold));
             var used = await UseOldAsync(world, oldId, newId, OldInvoiceIs(ProviderSays("ACCEPTED")));
             Assert.True(used.Succeeded, used.Error?.Message);
             var old = await StoredInvoiceAsync(oldId);
@@ -188,7 +201,14 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal(story == "two-days" ? null : sentAt, old.IssuedAt);
             Assert.Equal(code is null ? 1 : 0, (await TenantJobsAsync(world, InvoicingJobTypes.InvoiceReconcile)).Count);
             Assert.Equal(code is not null, await OpenReviewNoticeAsync(world, oldId));
-            if (code is not null) Assert.Contains("kendiliğinden gönderilmez", used.Value!.Message, StringComparison.Ordinal);
+            if (code is null) return;
+            Assert.Contains("kendiliğinden gönderilmez", used.Value!.Message, StringComparison.Ordinal);
+            // Its PDF is fetched for him all the same; it stays in review and nothing goes to the marketplace.
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.InvoiceDocumentFetch));
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceDocumentFetch, oldId, new SubmissionPorts { Delivers = true })).Succeeded);
+            Assert.Equal((status, code), await StateAsync(oldId));
+            Assert.Equal(1, await ReadAsync(read => read.InvoiceDocuments.CountAsync(x => x.InvoiceId == oldId)));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
         });
     }
 
@@ -243,6 +263,148 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal("OLD_INVOICE_AMBIGUOUS", (await ComparedAsync(world)).Error?.Code);
             Assert.Equal("OLD_INVOICE_AMBIGUOUS", (await UseOldAsync(world, oldId, newId, new SubmissionPorts())).Error?.Code);
             Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode), await StateAsync(newId));
+        });
+    }
+
+    // The number is asked where the panel has none, checked, and never guessed: E-Faturam's own number stands before the typed one.
+    [PostgreSqlTheory]
+    [InlineData(null, null, "OLD_INVOICE_NUMBER_REQUIRED")]
+    [InlineData("  ", PortalNumber, "OLD_INVOICE_NUMBER_REQUIRED")]
+    [InlineData("ABC-1", null, "OLD_INVOICE_NUMBER_INVALID")]
+    [InlineData(PortalNumber, "ABC2026000000002", "OLD_INVOICE_NUMBER_DIFFERS")]
+    [InlineData(" abc2026000000001 ", PortalNumber, null)]
+    [InlineData(PortalNumber, "not-a-number", null)]
+    public async Task OldInvoice_NumberIsAskedAndChecked(string? typed, string? read, string? code)
+    {
+        var world = NewWorld("keep-old-number");
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            var before = (await StoredInvoiceAsync(oldId)).Version;
+            var provider = OldInvoiceIs(AdapterResult<InvoiceRemoteStatus>.Success(new("remote", "205", "ACCEPTED", read, null, true)));
+            var used = await UseOldAsync(world, oldId, newId, provider, typed);
+            Assert.Equal(code, used.Error?.Code);
+            Assert.Equal(code is null or "OLD_INVOICE_NUMBER_DIFFERS" ? 1 : 0, provider.Read.Count);
+            var old = await StoredInvoiceAsync(oldId);
+            Assert.Equal(code is null ? PortalNumber : null, old.InvoiceNumber);
+            if (code is null) return;
+            Assert.Equal((before, "REPLACED"), (old.Version, old.SequencePurpose));
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode), await StateAsync(newId));
+        });
+    }
+
+    // A number another invoice of the panel holds: the whole change is taken back.
+    [PostgreSqlFact]
+    public async Task OldInvoice_NumberOfAnotherInvoice_ChangesNothing()
+    {
+        var world = NewWorld("keep-old-taken");
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            await using (var db = fixture.CreateContext())
+            {
+                var other = NewInvoice(world, InvoiceStatus.Rejected, issued: false);
+                (other.SequencePurpose, other.OrderFiscalGuarded, other.IdempotencyKey, other.InvoiceNumber) = ("REPLACED", false, $"replaced:{other.Id:N}", PortalNumber);
+                db.Invoices.Add(other);
+                await db.SaveChangesAsync();
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var used = await Service(db, world, OldInvoiceIs(ProviderSays("ACCEPTED"))).UseOldInvoiceAsync(world.Tenant.Id, ActorId, world.Order.Id, oldId, newId, PortalNumber, "use-old", CancellationToken.None);
+                Assert.Equal(("OLD_INVOICE_NUMBER_TAKEN", 409), (used.Error?.Code, used.Error?.Status));
+                // The request saves its own record afterwards: nothing of the refused change goes with it.
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode), await StateAsync(oldId));
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceReplacedDraftRead.FoundCode, "SALE"), ((await StoredInvoiceAsync(newId)).Status, (await StoredInvoiceAsync(newId)).LastErrorCode, (await StoredInvoiceAsync(newId)).SequencePurpose));
+            Assert.Empty(await UsedAuditsAsync(world));
+        });
+    }
+
+    // Hepsiburada and n11 take no link without the number: without it nothing starts and he is told why; with it the link goes out complete.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Hepsiburada)]
+    [InlineData(PlatformCodes.N11)]
+    public async Task OldInvoice_GoesToAMarketplaceThatNeedsTheNumber_WithIt(string platformCode)
+    {
+        var world = NewWorld($"keep-old-{platformCode.ToLowerInvariant()}", platformCode);
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            var refused = await UseOldAsync(world, oldId, newId, new SubmissionPorts(), number: null);
+            Assert.Contains("E-Faturam portalındaki fatura numarasını yazın", refused.Error?.Message, StringComparison.Ordinal);
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.InvoiceReconcile));
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+
+            Assert.True((await UseOldAsync(world, oldId, newId, OldInvoiceIs(ProviderSays("ACCEPTED")))).Succeeded);
+            var ports = new SubmissionPorts { Status = _ => ProviderSays("ACCEPTED"), Delivers = true };
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, ports)).Succeeded);
+            Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceDocumentFetch, oldId, ports)).Succeeded);
+            Assert.Single(await TenantJobsAsync(world, InvoicingJobTypes.MarketplaceDelivery));
+            var delivery = await RunAsync(world, InvoicingJobTypes.MarketplaceDelivery, oldId, ports, world.Marketplace.Id);
+            Assert.True(ports.Delivered.Count == 1, $"{delivery.ErrorCode}: {delivery.ErrorSummary}");
+            var sent = ports.Delivered[0];
+            if (platformCode == PlatformCodes.Hepsiburada)
+            {
+                Assert.True(HepsiburadaInvoiceDeliveryPolicy.TryCreate(sent, out var request, out var error), error);
+                Assert.Equal(PortalNumber, request!.InvoiceNumber);
+            }
+            else
+            {
+                var link = N11HttpClient.InvoiceLinkRequest(sent.PayloadJson);
+                Assert.Equal((null, PortalNumber), (link.Error, link.InvoiceNumber));
+            }
+        });
+    }
+
+    // The new draft was sent once too and nobody knows its result: no button, and the answer says what to settle first.
+    [PostgreSqlFact]
+    public async Task OldInvoice_WhereTheNewOneMayHaveBeenSentToo_IsNotOffered()
+    {
+        var world = NewWorld("keep-old-both-sent");
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            await using (var db = fixture.CreateContext())
+            {
+                db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, InvoiceId = newId, AttemptNumber = 1, RequestHash = "h", Outcome = "UNKNOWN", StartedAt = fixture.Now });
+                await db.SaveChangesAsync();
+            }
+            var row = await OrderRowAsync(world);
+            Assert.False(row.CanUseOldInvoice);
+            Assert.Contains("yeni fatura da gönderilmiş olabilir", row.ReviewReasonHelp, StringComparison.Ordinal);
+            Assert.DoesNotContain("Eski Faturayı Kullan", row.ReviewReasonHelp, StringComparison.Ordinal);
+            var used = await UseOldAsync(world, oldId, newId, new SubmissionPorts());
+            Assert.Equal(("OLD_INVOICE_NEW_ALSO_SENT", "Yeni fatura da gönderilmiş olabilir; önce onu portalda netleştirin."), (used.Error?.Code, used.Error?.Message));
+        });
+    }
+
+    // Siparişler and İadeler show the order's own invoice, though the closed draft is the newer record.
+    [PostgreSqlFact]
+    public async Task OldInvoice_IsTheOneOrdersAndReturnsShow_NotTheClosedDraft()
+    {
+        var world = NewWorld("keep-old-orders");
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            Assert.True((await UseOldAsync(world, oldId, newId, OldInvoiceIs(ProviderSays("ACCEPTED")))).Succeeded);
+            await using var db = fixture.CreateContext();
+            var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, ConnectionId = world.Marketplace.Id, OrderId = world.Order.Id, ExternalClaimId = "keep-old-claim", Status = ReturnClaimStatus.Requested, RawStatus = "Created", CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+            db.ReturnClaims.Add(claim);
+            db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, ClaimId = claim.Id, OrderLineId = world.Lines[0].Id, ExternalLineId = "keep-old-line", Quantity = 1m, RawStatus = "Created" });
+            await db.SaveChangesAsync();
+            var sales = new MarketplaceSalesService(db, new CursorCodec(world.Protection, fixture.TimeProvider), new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), null!, null!, null!, null!, fixture.TimeProvider);
+
+            Assert.Equal("FATURA_ISLENIYOR", Assert.Single((await sales.OrdersAsync(world.Tenant.Id, 50, 1, null, new OrderListQuery(), CancellationToken.None)).Items).InvoiceStatus);
+            Assert.Empty((await sales.OrdersAsync(world.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: "FATURA_IPTAL"), CancellationToken.None)).Items);
+            Assert.Single((await sales.OrdersAsync(world.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: "FATURA_ISLENIYOR"), CancellationToken.None)).Items);
+            Assert.Equal("FATURA_ISLENIYOR", (await sales.OrderAsync(world.Tenant.Id, world.Order.Id, CancellationToken.None)).Value!.InvoiceStatus);
+            Assert.Equal("FATURA_ISLENIYOR", Assert.Single((await sales.ReturnsAsync(world.Tenant.Id, 50, null, new ReturnListQuery(), false, CancellationToken.None)).Items).InvoiceStatus);
+            Assert.Single((await sales.ReturnsAsync(world.Tenant.Id, 50, null, new ReturnListQuery(InvoiceStatus: "FATURA_ISLENIYOR"), false, CancellationToken.None)).Items);
+
+            // A cancelled invoice that left the slot and has no successor yet is still what the row shows, and the filter finds it.
+            await db.Invoices.Where(x => x.Id == oldId).ExecuteUpdateAsync(x => x.SetProperty(i => i.SequencePurpose, "REPLACED").SetProperty(i => i.OrderFiscalGuarded, false).SetProperty(i => i.Status, InvoiceStatus.Cancelled));
+            Assert.Single((await sales.OrdersAsync(world.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: "FATURA_IPTAL"), CancellationToken.None)).Items);
         });
     }
 
