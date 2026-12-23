@@ -105,7 +105,7 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 | | Finans, Hakediş ve Kargo Faturaları | Finans hareketleri, hakediş siparişleri, kargo faturası kalemleri, finans eşitleme durumu |
 | Katalog | Stok ve Fiyatlar | Stok kalemleri ve hareketleri, rezervasyonlar, kanal teklifleri ve fiyatları, fiyat geçmişi |
 | | Ürün Seçenekleri | Seçenek grupları, değerleri, varyant bağları |
-| | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
+| | Ürünler (Stok'u da seçer) | Ürünler, varyantlar, görseller, özellik atamaları, etiket atamaları (etiket adları kalır), beden tabloları, pazaryeri bağları, ilan profilleri, içe aktarma oturumları. Sipariş satırları metnini korur, yalnız varyant bağı boşalır. |
 | | Kategori Özellikleri | Özellik başlıkları ve değerleri, kategori gereksinimleri, özellik/değer eşlemeleri, eşleme şablonları |
 | | Varsayılan Özellik Değerleri | Bağlantıların sabit özellik değerleri (Platform Varsayılanları; ör. Menşei) |
 | | Kategori Listesi | Kategori ağacı ve eşlemeleri; ürünlerin kategori bağı boşalır |
@@ -156,7 +156,8 @@ bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla 
 - Onay kelimesi **PANELİ SIFIRLA**. Türkçe büyük harfe çevrilerek karşılaştırılır; baş/son ve çift boşluklar yok sayılır:
   "paneli sıfırla" kabul edilir, noktasız "PANELI SIFIRLA" reddedilir (`PanelFactoryResetService.cs` › `NormalizeConfirmation`).
 - 19 kategorinin tamamını seçmekle aynı iştir (sunucu ikisini ayırmaz). **Silinenler** listesi kategori sayılarını gösterir.
-- **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları", "Denetim kaydı (kim, ne zaman, ne yaptı)"
+- **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları",
+  "Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)", "Denetim kaydı (kim, ne zaman, ne yaptı)"
   (`PanelFactoryResetInventory.cs` › `KeptForPanel`).
 - Uyarılar: **Geri alınamaz** notu sade metindir (yalnız uyarı simgesi, sarı bant yok; `DataResetSection.tsx` › `SettingsDataReset`; `PanelFactoryResetSection.tsx` › `PanelFactoryResetSection`; `settings-sade.css` › `ss-dr-note`); bu oturum açık kalır, diğer cihazlardaki oturumlar kapanır. **Açık bağlantılar sıfırlamadan sonra
   pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker**; hiç veri gelmesin isteniyorsa önce bağlantılar
@@ -171,7 +172,8 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
 | Kargo firması eşleşmeleri | `sales.cargo_provider_mappings` |
 | Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
-| Yetenek ve webhook kaydı | bağlantı kayıtları |
+| Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
+| Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
 | Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
 
