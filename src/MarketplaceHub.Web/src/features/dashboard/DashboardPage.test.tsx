@@ -85,6 +85,8 @@ async function render() {
 const card = (label: string) => Array.from(container.querySelectorAll('.rr-opcard')).find(item => item.querySelector('small')?.textContent === label)?.querySelector('strong')?.textContent
 
 beforeEach(() => {
+  // Only the date is held (timers stay real): the payout days below are always days to come, whatever day the tests run.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T09:00:00Z') })
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.failing = new Set()
   payoutState.answer = undefined
@@ -98,6 +100,7 @@ afterEach(() => {
   act(() => root.unmount())
   client.clear()
   container.remove()
+  vi.useRealTimers()
 })
 
 describe('DashboardPage', () => {
@@ -137,7 +140,6 @@ describe('DashboardPage', () => {
   // Gelecek Hakediş (owner, 1 Dec 2026): the Hakediş tab's Sıradaki Ödeme, the nearest day only, with its date and marketplace.
   it('shows the nearest payout to come with its date and marketplace, and opens the Hakediş tab', async () => {
     // Hepsiburada's own next payout is a later day: only the nearest day's marketplace is named.
-    // (dates in 2027: a real payout day that is today would turn the card into Bugünkü Hakediş)
     payoutState.answer = payoutAnswer({ day: '2027-12-02', amount: 12345.67, platformCode: 'TRENDYOL' }, [
       { platformCode: 'TRENDYOL', nextDay: '2027-12-02', nextAmount: 12345.67 }, { platformCode: 'HEPSIBURADA', nextDay: '2027-12-07', nextAmount: 900 },
     ], true)
