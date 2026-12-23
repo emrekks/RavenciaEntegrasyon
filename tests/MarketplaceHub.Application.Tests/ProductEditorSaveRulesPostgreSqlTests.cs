@@ -72,15 +72,17 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         return rows.GroupBy(x => x.Sku).ToDictionary(group => group.Key, group => string.Join('|', group.Select(x => x.Text).Order(StringComparer.Ordinal)));
     }
 
-    private async Task RequireAttributesAsync(Seed seed, params string[] names)
+    private Task RequireAttributesAsync(Seed seed, params string[] names) => RequireAsync(seed, "ATTRIBUTE", names);
+
+    private async Task RequireAsync(Seed seed, string role, params string[] names)
     {
         var now = fixture.Now;
         await using var db = fixture.CreateContext();
         foreach (var (name, index) in names.Select((name, index) => (name, index)))
         {
-            var attribute = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Code = $"ATTR-{index}", Name = name, DataType = AttributeDataType.Text, CreatedAt = now, UpdatedAt = now };
+            var attribute = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Code = $"{role}-{index}", Name = name, DataType = AttributeDataType.Text, CreatedAt = now, UpdatedAt = now };
             db.AttributeDefinitions.Add(attribute);
-            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, CategoryId = seed.CategoryId, AttributeId = attribute.Id, IsRequired = true, IsPanelScoped = true, Role = "ATTRIBUTE", DisplayOrder = index });
+            db.CategoryAttributeRequirements.Add(new CategoryAttributeRequirement { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, CategoryId = seed.CategoryId, AttributeId = attribute.Id, IsRequired = true, IsPanelScoped = true, Role = role, DisplayOrder = index });
         }
         await db.SaveChangesAsync();
     }
@@ -143,6 +145,36 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         var kept = await UpdateAsync(seed, card, Save(seed, "DRAFT") with { VariantsToCreate = [NewRow(seed, "L")] });
         Assert.True(kept.Succeeded, kept.Error?.Message);
         Assert.Equal(("DRAFT", 2), (kept.Value!.Status, kept.Value.Variants.Count));
+    }
+
+    // L20-01: a new row added from an open draft goes to the card of its own colour; on a colour already on sale it may lack
+    // the category's other attributes as the draft does, never its required options.
+    [PostgreSqlFact]
+    public async Task ARowAddedFromADraftToAColourOnSale_NeedsItsRequiredOptions()
+    {
+        var seed = await SeedAsync();
+        var draft = await CreateAsync(seed, "DRAFT", "M");
+        await using var db = fixture.CreateContext();
+        var now = fixture.Now;
+        var (code, barcode) = ($"{seed.Code}-MAVI-M", $"{seed.Code}BMAVIM");
+        var blue = new Product { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Title = "Bluz Mavi", Description = "Açıklama", CategoryId = seed.CategoryId, BrandId = seed.BrandId, VatRate = 10m, VatInclusion = "INCLUDED", DeliveryDays = 2, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        db.Products.Add(blue);
+        db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = blue.Id, Sku = code, SkuNormalized = code, Barcode = barcode, BarcodeNormalized = barcode, ModelCode = seed.Code, OptionSignature = "Renk: Mavi | Beden: M", Desi = 1m, DefaultListPrice = 120m, DefaultSalePrice = 100m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 });
+        await db.SaveChangesAsync();
+        await RequireAsync(seed, "ATTRIBUTE", "Menşei");
+        await RequireAsync(seed, "OPTION", "Renk", "Beden");
+        draft = (await Service(db, fixture.TimeProvider).GetProductAsync(seed.TenantId, draft.Id, CancellationToken.None)).Value!;
+        var newRow = NewRow(seed, "L") with { Options = Options("L", "Mavi") };
+
+        var refused = await UpdateAsync(seed, draft, Save(seed, "DRAFT") with { VariantsToCreate = [newRow] });
+        Assert.Equal("1. varyant için kategori zorunlu özellikleri eksik: Renk, Beden.", refused.Error?.Message);
+
+        var options = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Code.StartsWith("OPTION")).ToListAsync();
+        ProductAttributeCommand[] given = [.. options.Select(x => new ProductAttributeCommand(x.Id, null, x.Name == "Renk" ? "Mavi" : "L", null, null, 0))];
+        var saved = await UpdateAsync(seed, draft, Save(seed, "DRAFT") with { VariantsToCreate = [newRow with { Attributes = given }] });
+        Assert.True(saved.Succeeded, saved.Error?.Message);
+        var row = await db.ProductVariants.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Sku == seed.Code + "-L");
+        Assert.Equal((blue.Id, ProductStatus.Active), (row.ProductId, row.Status));
     }
 
     // L20-02: a card closed in bulk and put on sale again in the editor holds no closing time (Eksik Teklifleri Aç skips a

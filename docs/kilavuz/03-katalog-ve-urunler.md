@@ -143,7 +143,8 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
   (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir, bu hâliyle yeni beden ve renk de alır; kod biçimi ve benzersizliği
-  yine denetlenir.
+  yine denetlenir. Kategorinin zorunlu seçenekleri (Renk, Beden) yeni satırda taslakta da aranır: satır, kendi renginin satıştaki
+  kartına gidebilir (`ProductSaveVariantWrites.cs` › `CheckRequiredAttributesOfNewVariants`).
 
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 

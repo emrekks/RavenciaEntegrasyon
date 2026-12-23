@@ -258,16 +258,17 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         return null;
     }
 
-    // The category's required attributes each new row has (its own or the card's); a card kept as a draft may lack them.
+    // The category's required attributes each new row has (its own or the card's). A save that keeps the opened card a draft may
+    // lack them, except the required options: the row may go to a card of its own colour that is already on sale.
     private async Task<ServiceResult<ProductView>?> CheckRequiredAttributesOfNewVariants(ProductSave save, CancellationToken cancellationToken)
     {
         var (tenantId, id, command) = (save.TenantId, save.Id, save.Command);
         var variantsToCreate = save.VariantsToCreate;
         var globalAssignments = command.Attributes ?? await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == id && x.VariantId == null)
             .Select(x => new ProductAttributeCommand(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToListAsync(cancellationToken);
-        if (command.CategoryId is Guid categoryId && !save.KeepsDraft)
+        if (command.CategoryId is Guid categoryId)
         {
-            var required = await references.RequiredAttributesAsync(tenantId, categoryId, withOptions: true, cancellationToken);
+            var required = (await references.RequiredAttributesAsync(tenantId, categoryId, withOptions: true, cancellationToken)).Where(attribute => !save.KeepsDraft || attribute.IsOption).ToList();
             var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
             for (var index = 0; index < variantsToCreate.Count; index++)
             {

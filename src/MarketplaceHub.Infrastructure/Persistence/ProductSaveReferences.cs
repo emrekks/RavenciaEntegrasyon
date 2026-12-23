@@ -48,7 +48,7 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         return null;
     }
 
-    internal sealed record RequiredAttribute(Guid Id, string Name);
+    internal sealed record RequiredAttribute(Guid Id, string Name, bool IsOption);
 
     // The attributes the category requires, in the order its form shows them; withOptions: its variant options too.
     internal Task<List<RequiredAttribute>> RequiredAttributesAsync(Guid tenantId, Guid categoryId, bool withOptions, CancellationToken cancellationToken) =>
@@ -57,7 +57,7 @@ internal sealed class ProductSaveReferences(AppDbContext db)
          where requirement.TenantId == tenantId && requirement.CategoryId == categoryId && requirement.IsRequired
              && (withOptions ? requirement.IsPanelScoped || requirement.Role == "OPTION" : requirement.IsPanelScoped && requirement.Role != "OPTION")
          orderby requirement.DisplayOrder, attribute.Name, attribute.Id
-         select new RequiredAttribute(attribute.Id, attribute.Name)).ToListAsync(cancellationToken);
+         select new RequiredAttribute(attribute.Id, attribute.Name, requirement.Role == "OPTION")).ToListAsync(cancellationToken);
 
     // The names of the required attributes without a value, for the refusal; null when none is missing.
     internal static string? MissingNames(IReadOnlyCollection<RequiredAttribute> required, HashSet<Guid> supplied)
