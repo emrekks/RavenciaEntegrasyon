@@ -6,7 +6,10 @@ import type { VariantStockFailure } from '../variant-stock-set'
 // from the stock (`by`). An amount stays an amount: it is always counted from the stock shown now, so an order that came in
 // meanwhile stays deducted (5, +5, an order: 4 + 5 = 9, never 10). A typed count replaces the stock that was on screen when it
 // was typed; the server refuses it when the stock moved since.
-export type StockDraftValue = { text: string; by?: number; refused?: true }
+// `unsure`: a count made of an amount whose save got no answer: the amount may be in the stock already or not.
+export type StockDraftValue = { text: string; by?: number; refused?: true; unsure?: true }
+// Said on a cell whose unsure count was refused: neither the old nor the counted stock is there, so nobody knows if it was added.
+export const amountAskedAgain = 'Önceki kaydın sonucu gelmedi, stok da o arada değişti. Şu anki stoğa bakın; eksikse miktarı yeniden uygulayın.'
 const sameText = (left: StockDraftValue, right: StockDraftValue) => left.text === right.text
 
 // A draft as shown and sent: its text, and the stock it replaces (the expected on-hand of the write).
@@ -39,20 +42,27 @@ export function useStockDrafts(shownOf: (variantId: string) => number) {
     // Bu Kadar Ekle / Çıkar: on a cell holding a typed count it works on that count, else it is an amount (twice +5 is +10).
     const add = (id: string, by: number, target: number, shown: number) => {
       const entry = stored.get(id)
+      if (entry?.value.unsure) { store(id, { text: String(target), unsure: true }, entry.original); return }
       if (entry && entry.value.by === undefined) { set(id, String(target), shown); return }
       remove([id]); store(id, { text: String(target), by: (entry?.value.by ?? 0) + by }, { text: String(shown) })
     }
     // The writes that were not saved. A refused one wrote nothing: an amount stays an amount, a count waits for the stock read
-    // again. With no clear answer the stock may be written already, so an amount becomes the count that was sent: sent again it
-    // is refused or already there, never added twice.
+    // again. With no clear answer the stock may be written already, so an amount becomes the count that was sent (unsure): sent
+    // again it is already there or refused, never added twice. Refused, it is dropped and the amount asked for again: carried to
+    // the new stock it would put back what an order took. Returns the dropped ones.
     const keepFailed = (failed: readonly VariantStockFailure[], sent: ReadonlyMap<string, DraftEntry<string>>) => {
+      const dropped = new Set<string>()
       for (const { variantId: id, stale, unanswered } of failed) {
         const entry = stored.get(id); const write = sent.get(id)
         if (!entry || !write || (entry.value.by !== undefined && !unanswered)) continue
-        remove([id]); store(id, { text: write.value, refused: stale || undefined }, { text: write.original })
+        remove([id])
+        if (stale && entry.value.unsure) { dropped.add(id); continue }
+        store(id, { text: write.value, refused: stale || undefined, unsure: entry.value.unsure ?? (entry.value.by !== undefined || undefined) }, { text: write.original })
       }
+      return dropped
     }
-    return { set, add, keepFailed }
+    const isAmount = (id: string) => stored.get(id)?.value.by !== undefined
+    return { set, add, keepFailed, isAmount }
   }, [stored, store, remove])
   return { entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
 }

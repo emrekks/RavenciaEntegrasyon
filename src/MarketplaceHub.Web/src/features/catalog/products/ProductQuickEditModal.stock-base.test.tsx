@@ -25,6 +25,9 @@ let root: Root
 let server: Record<string, number> = {}
 let writes: Array<{ id: string; onHand: number; expected: number }> = []
 let lose = false
+// The request never reaches the server (dead), or is refused whole before it runs (refuse).
+let dead = false
+let refuse = 0
 const results: Array<[string, string, string]> = []
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
@@ -58,16 +61,20 @@ const selectAll = async () => { await click(document.body.querySelector<HTMLInpu
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  writes = []; results.length = 0; lose = false
+  writes = []; results.length = 0; lose = false; dead = false; refuse = 0
   const single = async (path: string, init?: RequestInit) => {
-    const id = path.split('/')[2]; const body = JSON.parse(String(init?.body)) as { onHand: number; expectedOnHand: number }
+    const id = path.split('/')[2]; const body = JSON.parse(String(init?.body)) as { onHand: number; expectedOnHand: number; relative?: boolean }
     writes.push({ id, onHand: body.onHand, expected: body.expectedOnHand })
+    // As ManualStockSets.AlreadyThere: a count the stock holds is done, an amount only on the stock it was counted from.
+    if (server[id] === body.onHand && !(body.relative && server[id] !== body.expectedOnHand)) return {} as never
     if (server[id] !== body.expectedOnHand) throw new ApiRequestError(`Stok başka bir işlemle değişti; güncel stok ${server[id]}.`, 409, 'STOCK_CHANGED')
     server[id] = body.onHand
     return {} as never
   }
   vi.mocked(hubApi).mockImplementation(async (path: string, init?: RequestInit) => {
     if (path !== bulkWritesPath) return single(path, init)
+    if (dead) throw new TypeError('Failed to fetch')
+    if (refuse) throw new ApiRequestError('Çok fazla istek gönderildi.', refuse, 'RATE_LIMITED')
     const answer = await answerBulkWrites(init, single)
     if (lose) throw new TypeError('Failed to fetch')
     return answer as never
@@ -115,6 +122,60 @@ describe('quick edit stock against a stock that moves', () => {
     if (!button('.rr-m-foot', 'Kaydet').disabled) await save()
     expect(server).toEqual({ S: 10, M: 12 })
     expect(document.body.querySelector('.rr-m-foot')!.textContent).not.toContain('kaydedilmedi')
+  })
+
+  it('an amount taken off is not taken as done when an order brought the stock to that very number: 5 - 1 - 1 = 3', async () => {
+    server = { S: 5, M: 7 }
+    await show({ ...server }); await selectAll()
+    await apply('Bu Kadar Çıkar', '1')
+    server.S = 4
+    await save()
+    expect(server).toEqual({ S: 4, M: 6 })
+    expect(box('S').value).toBe('3')
+    await save()
+    expect(server).toEqual({ S: 3, M: 6 })
+  })
+
+  it('an amount that never arrived is asked for again once an order moved the stock, never put over it: not 10', async () => {
+    server = { S: 5, M: 7 }
+    await show({ ...server }); await selectAll()
+    await apply('Bu Kadar Ekle', '5')
+    dead = true
+    await save()
+    dead = false
+    expect(server).toEqual({ S: 5, M: 7 })
+    server.S = 4
+    await save()
+    expect(server).toEqual({ S: 4, M: 12 })
+    expect(box('S').value).toBe('4')
+    expect(results.at(-1)?.[1]).toContain('miktarı yeniden uygulayın')
+    expect(button('.rr-m-foot', 'Kaydet')?.disabled ?? true).toBe(true)
+    expect(writes.filter(write => write.id === 'S')).toHaveLength(1)
+  })
+
+  it.each([401, 403, 429])('a request refused whole (%i) wrote nothing: the amount stays an amount', async status => {
+    server = { S: 5, M: 7 }
+    await show({ ...server }); await selectAll()
+    await apply('Bu Kadar Ekle', '5')
+    refuse = status
+    await save()
+    refuse = 0
+    server.S = 4
+    await show({ ...server })
+    expect(box('S').value).toBe('9')
+    await save()
+    expect(server).toEqual({ S: 9, M: 12 })
+  })
+
+  it.each([['05', 5], ['1.000', 1000]] as const)('"%s" typed over the same stock is no change, and its draft leaves with Kaydet', async (text, stock) => {
+    server = { S: stock, M: 7 }
+    await show({ ...server })
+    await type(box('S'), text)
+    await save()
+    expect(results.at(-1)?.[0]).toBe('Değişiklik Yok')
+    expect(writes).toEqual([])
+    expect(box('S').value).toBe(String(stock))
+    expect(button('.rr-m-foot', 'Kaydet')?.disabled ?? true).toBe(true)
   })
 
   it('a count typed equal to what the old list showed is sent when the stock read since is another', async () => {

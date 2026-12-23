@@ -25,7 +25,7 @@ import { savePriceCellsFor, type PriceCellDraft } from './quick-edit-price-save'
 import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
-import { useStockDrafts } from './quick-edit-stock-drafts'
+import { amountAskedAgain, useStockDrafts } from './quick-edit-stock-drafts'
 import { useMatrixSelection } from './quick-edit-selection'
 import { QuickEditHead } from './QuickEditHead'
 import { QuickEditCards, buildMatrix, cardLayout, matrixCellKey, type MatrixLine } from './QuickEditCards'
@@ -389,9 +389,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     if (saving || draft || !saveOnce.take()) return
     setSaving(true); setNotice(''); setRowErrors({})
     const byId = new Map(variants.map(item => [item.variant.id, item]))
-    const failures: Array<{ sku: string; message: string }> = []
-    const errors: Record<string, string> = {}
-    let anyStale = false
+    const failures: Array<{ sku: string; message: string }> = []; const errors: Record<string, string> = {}; let anyStale = false; let droppedStocks = 0
     let stockSaved = 0; let priceSaved = 0; let followSaved = 0; let costSaved = 0; const stockLog: StockChange[] = []; const priceLog: PriceChange[] = []
     try {
       const followDone: string[] = []
@@ -413,19 +411,22 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
         }
       }
       followDrafts.remove(followDone)
-      const updates: VariantStockSet[] = []
+      const updates: VariantStockSet[] = []; const sameStock: string[] = []
       for (const [id, entry] of stockDrafts.entries) {
         const item = byId.get(id); const parsed = parseStockInput(entry.value)
         if (!item || parsed.kind !== 'value') continue
-        updates.push({ variantId: id, sku: item.variant.sku, onHand: parsed.value, expectedOnHand: Number(entry.original) })
+        // "05" over 5 changes nothing: that draft leaves, so the window does not ask about it when it closes.
+        if (parsed.value === Number(entry.original)) sameStock.push(id)
+        else updates.push({ variantId: id, sku: item.variant.sku, onHand: parsed.value, expectedOnHand: Number(entry.original), ...(stockDrafts.isAmount(id) ? { relative: true } : {}) })
       }
       const stockResult = await saveVariantStockSets(updates, 'Hızlı varyant stok düzenleme')
       for (const saved of stockResult.saved) {
         stockLog.push({ id: saved.variantId, before: saved.expectedOnHand, after: saved.onHand })
         savedStocks.current.set(saved.variantId, { value: saved.onHand, previousOnHand: byId.get(saved.variantId)?.variant.onHand ?? saved.expectedOnHand })
       }
-      stockSaved = stockResult.saved.length; stockDrafts.remove(stockResult.saved.map(saved => saved.variantId)); stockDrafts.keepFailed(stockResult.failed, stockDrafts.entries)
-      for (const failed of stockResult.failed) { if (failed.stale) { anyStale = true; savedStocks.current.delete(failed.variantId) } errors[`s:${failed.variantId}`] = failed.message; failures.push({ sku: failed.sku, message: `stok: ${failed.message}` }) }
+      stockSaved = stockResult.saved.length; stockDrafts.remove([...sameStock, ...stockResult.saved.map(saved => saved.variantId)])
+      const askedAgain = stockDrafts.keepFailed(stockResult.failed, stockDrafts.entries); droppedStocks = askedAgain.size
+      for (const failed of stockResult.failed.map(item => askedAgain.has(item.variantId) ? { ...item, message: amountAskedAgain } : item)) { if (failed.stale) { anyStale = true; savedStocks.current.delete(failed.variantId) } errors[`s:${failed.variantId}`] = failed.message; failures.push({ sku: failed.sku, message: `stok: ${failed.message}` }) }
       const costResult = !costDrafts.count ? noCostSaved() : await (await import('./quick-edit-cost-write')).saveCostDrafts([...costDrafts.entries].flatMap(([id, entry]) => byId.get(id) ? [{ variant: byId.get(id)!.variant, text: entry.value }] : []))
       costDrafts.remove(costResult.saved); costSaved = costResult.saved.length
       for (const failed of costResult.failed) { if (failed.stale) anyStale = true; errors[`c:${failed.id}`] = failed.message; failures.push({ sku: failed.sku, message: `maliyet: ${failed.message}` }) }
@@ -451,7 +452,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       if (!saved) { onResult?.('Değişiklik Yok', 'Hiçbir şey kaydedilmedi ve gönderilmedi.', 'info'); return }
       onResult?.(`${draftKindNoun[draftKindOf(stockSaved, priceSaved + followSaved, costSaved)]} Kaydedildi`, report?.message ?? `${saved} kaydedildi.`, 'success', report ? { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey } : undefined); return }
     const summary = `${saved ? `${saved} kaydedildi, ` : ''}${failures.length} değişiklik kaydedilemedi. ${failures.slice(0, 3).map(failure => `${failure.sku}: ${failure.message}`).join('; ')}`
-    setNotice(`Başarısız: ${summary} Kaydedilemeyenler taslak olarak kaldı.${anyStale ? ' Değişen değerler yenilendi; kontrol edip yeniden kaydedin.' : ''}`)
+    setNotice(`Başarısız: ${summary}${failures.length > droppedStocks ? ' Kaydedilemeyenler taslak olarak kaldı.' : ''}${anyStale ? ' Değişen değerler yenilendi; kontrol edip yeniden kaydedin.' : ''}`)
     onResult?.('Hızlı Düzenleme Tamamlanamadı', summary, 'error')
   }
   // The drafts that fail their checks (stock a whole number from 0; a sale price above 0, list not below it): Kaydet stays
