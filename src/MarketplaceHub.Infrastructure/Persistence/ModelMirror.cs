@@ -196,8 +196,10 @@ public static class ModelMirror
                         .SetProperty(x => x.VatRate, target.VatRate).SetProperty(x => x.VatInclusion, target.VatInclusion)
                         .SetProperty(x => x.CategoryId, target.CategoryId).SetProperty(x => x.WarrantyMonths, target.WarrantyMonths).SetProperty(x => x.DeliveryDays, target.DeliveryDays)
                         .SetProperty(x => x.Desi, target.Desi).SetProperty(x => x.BrandId, target.BrandId).SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
-                if (!db.MarketplaceCatalogImport) await ResolveAsync(db, tenantId, model.Id, now, cancellationToken);
             }
+            // The warning is only about the VAT (Report above): it is settled by a VAT given to the model, the one it holds
+            // too (Toplu Değer Ata), not by a save of another field, which would close it unread.
+            if (!db.MarketplaceCatalogImport && given.Any(x => x.Change.Vat && !x.Change.Added)) await ResolveAsync(db, tenantId, model.Id, now, cancellationToken);
             if (conflicts.Count > 0) await RecordAsync(db, tenantId, model, conflicts, db.MarketplaceCatalogImport, now, cancellationToken);
             // A field the model took goes to every colour (and every variant); otherwise only the cards and variants that
             // brought a value take the model's back.

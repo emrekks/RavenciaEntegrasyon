@@ -6,8 +6,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// One name, one brand (owner decision 12 Nov 2026): Platformdan Ürün Aktar (by name, no brand id) and the file imports
-// (/imports and the products Excel, which read names through PanelBrandByName in one batch) land every spelling of a
+// One name, one brand (owner decision 12 Nov 2026): Platformdan Ürün Aktar (by name, no brand id) and the file import
+// (the products Excel, which reads names through PanelBrandByName in one batch) land every spelling of a
 // name on the same panel brand, never revive a switched-off one and open the same new one.
 public sealed partial class PostgreSqlTenantIsolationTests
 {
@@ -37,7 +37,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Guid?[] expected = [active, legacy, null, opened.Id];
             Assert.Equal(expected, names.Select((_, index) => byListing[$"BYN-{index}"]));
 
-            // The file-import path (one batch, as /imports and the Excel read a file) gives the same answer for every name,
+            // The file-import path (one batch, as the Excel reads a file) gives the same answer for every name,
             // and opens nothing new.
             var lookup = new PanelBrandByName(db, seed.Tenant.Id);
             await lookup.PreloadAsync([.. names, "Gümüş Moda", " gümüş   moda "], CancellationToken.None);

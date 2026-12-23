@@ -187,6 +187,41 @@ public sealed class CommissionTariffTests
         Assert.Contains(parsed.Warnings, warning => warning.Contains("birden çok kez", StringComparison.Ordinal));
     }
 
+    // "1.250" kept as text (a file edited by hand) was read as 1,25 TL without a word: such a row is left out with its reason.
+    // Trendyol's own two-decimal texts and a number cell with three decimals read as before.
+    [Fact]
+    public void APriceTextWithOnlyADotAndThreeDigits_IsRefusedInsteadOfReadAsADecimal()
+    {
+        string[] headers = ["BARKOD", "STOK", "1.Fiyat Alt Limit", "Tarih aralığı", "1.KOMİSYON"];
+        const string period = "22 Ekim 08.00-29 Ekim 07.59";
+        var bytes = Xlsx(headers, [["A1", "1.250", "1250.50", period, "21.5"], ["A2", "14.0", "1.250", period, "21.5"], ["A3", "2", "₺ 12.500", period, "21.5"], ["A4", "2", "1.250,00", period, "21.5"]]);
+        var table = ImportFileReader.ReadXlsxTable(new MemoryStream(bytes), 10_000_000);
+        var parsed = CommissionTariffFileParser.Parse(table, new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero));
+
+        var rows = Assert.Single(parsed.Tariffs).Rows;
+        Assert.Equal([("A1", 1250.50m), ("A4", 1250m)], rows.Select(row => (row.Barcode, row.Tier1Min!.Value)));
+        Assert.Null(rows[0].Stock);
+        Assert.Equal(2, parsed.SkippedRows);
+        Assert.Contains(parsed.Warnings, warning => warning.StartsWith("Satır 3: 1.Fiyat Alt Limit değeri belirsiz (1.250)", StringComparison.Ordinal));
+
+        var numberCell = table with { Rows = [table.Rows[1] with { TextColumns = new HashSet<int>() }] };
+        Assert.Equal(1.250m, Assert.Single(Assert.Single(CommissionTariffFileParser.Parse(numberCell, new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero)).Tariffs).Rows).Tier1Min);
+    }
+
+    // A rate is never a thousand and a number starting with 0 has no thousands: "21.500" is 21,5 % and "0.125" is 0,125, and the
+    // row is kept. Three digits before the dot in a rate are over 100 %, refused as before.
+    [Fact]
+    public void ANumberTextThatCannotBeAThousand_IsReadAsADecimal()
+    {
+        string[] headers = ["BARKOD", "1.Fiyat Alt Limit", "Tarih aralığı", "1.KOMİSYON", "2.KOMİSYON"];
+        const string period = "22 Ekim 08.00-29 Ekim 07.59";
+        var bytes = Xlsx(headers, [["A1", "1250.50", period, "21.500", "0.125"], ["A2", "0.125", period, "21.5", "1.250"], ["A3", "1250.50", period, "125.500", "20"]]);
+        var parsed = CommissionTariffFileParser.Parse(ImportFileReader.ReadXlsxTable(new MemoryStream(bytes), 10_000_000), new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal([("A1", 1250.50m, 21.5m, 0.125m), ("A2", 0.125m, 21.5m, 1.25m)], Assert.Single(parsed.Tariffs).Rows.Select(row => (row.Barcode, row.Tier1Min!.Value, row.Rate1!.Value, row.Rate2!.Value)));
+        Assert.Contains("%100'ü aşıyor", Assert.Single(parsed.Warnings), StringComparison.Ordinal);
+    }
+
     // Trendyol's export of 31 Oct 2026: the band limits once, then "Tarih aralığı (3 Gün)" with its four rates and
     // "Tarih aralığı (4 Gün)" with four more. Each period is a tariff of its own with its own rates.
     [Fact]

@@ -44,7 +44,10 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
 - **Pazaryerinden ürün çekimi** var olan modeli değiştirmez: farklı değerle gelen renk modelin değerini alır (kopyası geri
   yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Fark yalnız **KDV** içinse
   `PRODUCT_MODEL_VALUES_DIFFER` uyarısı açılır (model, renk, iki değer; fatura modelin KDV'siyle kesilir); ad, açıklama, desi,
-  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz.
+  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz. Uyarı İşlem Takibi ›
+  Sorunlar'ın "Diğer (Sayılmaz)" türünde durur ve oradan elle kapatılamaz. Onu yalnız modele verilen KDV kapatır: düzenleyicide yeni bir KDV
+  kaydetmek ya da modelin KDV'si doğruysa **Toplu Değer Ata › KDV Oranı** ile aynı oranı vermek (kart değişmez). Düzenleyicide KDV'yi
+  değiştirmeden ya da başka bir alanı kaydetmek kapatmaz (`ModelMirror.cs` › `ApplyAsync`).
 - **Yeni model** değerlerini **ilk getirilen karttan** alır; o kartın bilmediği alan, onu bilen sonraki karttan gelir; oylama
   yapılmaz. Sıra belirlidir: daha önce çekilmiş kartlar önce (oluşturma zamanı), sonra bu çekimde pazaryerinin gönderdiği
   sayfa/satır sırası, sonra renk anahtarı, dış kimlik ve kart kimliği; aynı katalog sıfırdan iki kez çekilirse aynı model
@@ -141,7 +144,9 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - Taslak **stok sayımlarına girmez** (Stokta Yok, Düşük Stok, Toplam Stok, Stok raporu).
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
   (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
-- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
+- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir, bu hâliyle yeni beden ve renk de alır; kod biçimi ve benzersizliği
+  yine denetlenir. Kategorinin zorunlu seçenekleri (Renk, Beden) yeni satırda taslakta da aranır: satır, kendi renginin satıştaki
+  kartına gidebilir (`ProductSaveVariantWrites.cs` › `CheckRequiredAttributesOfNewVariants`).
 
 **Kategorinin zorunlu özellikleri** (Menşei gibi; 11 alandan ayrı) kaydı şöyle etkiler (sahip kararı, 23 Ara 2026):
 
@@ -169,11 +174,6 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
   bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogBulkEditService.cs` › `BulkSetStatusAsync`;
   `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
   Toplu Satışa Kapat zorunlu alana bakmaz.
-- **Klasik içe aktarma** (`/imports`): zorunlu alanı eksik yeni ürün **taslak** açılır (`ImportJobProcessor.cs` › `CreatesDraft`).
-  Dosyada **Garanti Süresi (Ay)** ve **Teslimat Süresi (Gün)** sütunları verilebilir (sahip kararı, 13 Kas): garanti 0–240 ay
-  (0 = garanti yok), teslimat 1–30 gün tam sayı; geçersiz değer satırı hatalı yapar, boş hücre ya da sütunsuz dosya garanti 0 ve
-  varsayılan teslimat günüyle açılır (`ImportFileReader.cs` › `TryWarrantyMonths`; `ImportJobProcessor.cs` › `ImportFileReader.TryDeliveryDays`; şablon
-  `imports/import-template.ts`).
 - **Platformdan Ürün Çek** yeni ürünü zorunlu alan denetimi olmadan **normal (satışa açık) kaydeder, taslak açmaz** (sahip
   kararı, 13 Kas); eksik alan sonradan düzenleyicide tamamlanır, kayıt satışta olduğu için düzenleyicide Kaydet eksik alan varken
   durur (`CatalogImportService.ProductImportUpsert.cs` › `UpsertCatalogProduct`).
@@ -189,6 +189,7 @@ _Son doğrulama: 9 Aralık 2026._
   pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
 - **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+- Stok kodu ve barkod en çok 160 karakterdir; uzunu reddedilir, ileti hangi alan olduğunu ve kodun başını yazar (`ProductEditorRules.cs` › `CodeTooLong`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
   Tabloda aynı kod iki satırda ise alan kırmızı yanar.
 
@@ -488,7 +489,9 @@ Akış:
    değer yuvarlanmaz, fazla ondalık reddedilir (`SizeChartRules.cs` › `SizeChartRules`). **Kolon Ekle**.
 2. **Oluştur**: ölçüler çağrıdan önce saklanır. Beceri dosyası yüklenmişse Claude bir **SVG** çizer ve panel bunu **1200×1800
    PNG**'ye çevirir (`SizeChartRasterizer.cs` › `SizeChartRasterizer`); yüklenmiş dosya yoksa panelle gelen kopya tabloyu aynen çizer ve
-   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`).
+   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`);
+   süresinde bitmeyen ya da bağlantısı kopan çağrı ücretlenmiş olabileceği için kendiliğinden yinelenmez ve ileti bunu söyler, yalnız Claude'un sunucu
+   hatası ya da hız sınırı cevabında bir kez yinelenir (`ClaudeClient.cs` › `SendPaidRunAsync`).
 3. Önizleme; **Yeniden Oluştur** ya da **Kullan**. Kullan görseli son görsel olarak ekler; karta yalnız **Kaydet** ile bağlanır.
    **Kaydet pazaryerine bir şey göndermez**; pencere metni de böyle der. Pazaryerine ayrı bir gönderim gerekir (Hızlı Güncelle /
    Platformlarda Güncelle › Görseller ya da Yayınla).
@@ -551,10 +554,10 @@ Hepsi **Eşleştirmeler** sayfasında yönetilir.
 | Varlık | Oluşturma | Kaldırma | Kurallar |
 |---|---|---|---|
 | **Kategori** | Kategori Eşleme › "1. Yeni Kategori Ekle" › **Kategori Ekle**; ekran yalnız **kök** kategori ekler | **Silme yok**; "Kategoriyi kaldır" pasif yapar | ad 1–160; aynı üstte aynı ad `CATEGORY_DUPLICATE`; pasif aynı ad yeniden etkinleşir (`CatalogTaxonomyService.cs` › `CreateCategoryAsync`). Ürüne yalnız etkin yaprak kategori. Kategori başına ≤2 seçenek grubu (`CatalogTaxonomyService.cs` › `ReplaceRequirementsAsync`) |
-| **Marka** | Marka Eşleme › "1. Yeni Marka Ekle" › **Marka Ekle**; ayrıca Platformdan Ürün Çek, klasik içe aktarma ve Excel'in **Marka** sütunu ada göre bulur ya da açar (tek kural, `PanelBrandByName.cs`) | pasif | ad 1–160; "Bu marka zaten var." (`CatalogTaxonomyService.cs` › `CreateBrandAsync`). Üç yolda da aynı ad aynı markaya iner ("Gümüş Moda", "GUMUS-MODA" tek marka); kapalı marka yeniden açılmaz, yanına ikincisi de açılmaz |
+| **Marka** | Marka Eşleme › "1. Yeni Marka Ekle" › **Marka Ekle**; ayrıca Platformdan Ürün Çek ve Excel'in **Marka** sütunu ada göre bulur ya da açar (tek kural, `PanelBrandByName.cs`) | pasif | ad 1–160; "Bu marka zaten var." (`CatalogTaxonomyService.cs` › `CreateBrandAsync`). İki yolda da aynı ad aynı markaya iner ("Gümüş Moda", "GUMUS-MODA" tek marka); kapalı marka yeniden açılmaz, yanına ikincisi de açılmaz |
 | **Seçenek** (Renk, Beden) | "3. Ürün Seçenekleri" › Yeni Seçenek Başlığı | pasif | ad Renk/Beden/Size/Web Color ise seçenek sayılır |
-| **Özellik** | "4. Kategori Özellikleri ve Değerleri" › Yeni Özellik Başlığı | pasif; değerleri de pasifleşir | değer varsa liste, yoksa metin; yeniden adlandırma yalnız özellikte (`CatalogTaxonomyService.cs` › `CreateAttributeAsync`) |
-| **Değer** | virgülle çoklu ekleme | pasif | `ATTRIBUTE_VALUE_DUPLICATE`; A–Z/Z–A sıralama |
+| **Özellik** | "4. Kategori Özellikleri ve Değerleri" › Yeni Özellik Başlığı | pasif; değerleri de pasifleşir | değer varsa liste, yoksa metin; ad 1–160; yeniden adlandırma yalnız özellikte (`CatalogTaxonomyService.cs` › `CreateAttributeAsync`) |
+| **Değer** | virgülle çoklu ekleme | pasif | en çok 320 karakter; `ATTRIBUTE_VALUE_DUPLICATE`; kaldırılmış değerin adı başka değere verilemez, o değer yeniden eklenir (`CatalogTaxonomyService.cs` › `UpdateAttributeValueAsync`); A–Z/Z–A sıralama |
 
 Pasif kategoriye bağlı ürün ya da eşleme için engel yok. **Kategoriyi kaldır** kategoriyi yerinde pasife alır ve kendi
 üstünü korur (istek `parentId`'yi olduğu gibi yollar; alt kategori köke taşınmaz) (`category-deactivation.ts`).
@@ -728,15 +731,14 @@ eşler; Shopify dışındaki her pazaryerinde):
     fiyat/stok ve **Ürün Eşleme** markaya hiç dokunmaz.
 - Shopify, HB, N11, Pazarama, PttAVM **yalnız gözlem** modundadır: mevcut ürünün içeriğine, markasına ve kategorisine
   dokunmaz, yalnız eşleşen panel ürününe bağlanır; panelde olmayan ürünü açarken marka ve eşlenen kategoriyi verir.
+  Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
+  (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
+  Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
+  bağlı açılır; yalnız çekimin kendi açtığı kategori pazaryerinin zorunlularını alır (`CatalogAttributeService.cs` › `EnsureMappedAttribute`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse
   `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer.
-
-**Klasik içe aktarma** (`/imports`, CSV/XLSX; `ImportPages.tsx`) bu akış değildir ama marka kuralı aynıdır: dosyadaki marka
-adı panel markasına `PanelBrandByName` ile (Platformdan Ürün Çek'in ada göre adımıyla ve Excel'in Marka sütunuyla aynı kod)
-çözülür ve gerekirse açılır; kapalı marka açılmaz, uyarı "markasız ve taslak olarak oluşturulur" der
-(`ImportJobProcessor.cs`; `PanelBrandByName.cs` › `PanelBrandByName`). Zorunlu alanı eksik ürünün durumu için 3.2.
 
 ## 3.12 Excel ile içe / dışa aktarma
 
@@ -772,7 +774,8 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
   (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu).
-- **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Boş hücre
+- **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Tablo
+  tutulmaz, metni kalır: hücreler boşlukla, satırlar satır sonuyla ayrılır (`ImportedHtmlSanitizer.cs` › `SeparateTableText`). Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
 - Formül gibi başlayan metin (`=`, `+`, `-`, `@` …) Ürün Adı ve Açıklama'da yalnız **değişen** değerde reddedilir; panelin
   zaten tuttuğu böyle bir metin dosyada olduğu gibi geri yüklenirse değişiklik sayılmaz.
@@ -794,7 +797,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
-  stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`).
+  stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
+  Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;
+  dosya Özel Fiyat'ı açmaz (`PanelPriceOfferPolicy.cs` › `InForce`).
 - Kolon profilleri bir **işleyiş ayarıdır**, hiçbir sıfırlamada silinmez (10).
 
 ## 3.13 Yayınlama ve güncelleme

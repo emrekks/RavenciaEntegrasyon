@@ -64,6 +64,21 @@ internal static class ProductEditorRules
         };
     }
 
+    // The columns of a stock code and a barcode; a longer one is refused by name, not by the database (a 500).
+    private const int VariantCodeMaximum = 160;
+
+    internal static string? CodeTooLong(IEnumerable<(string? Sku, string? Barcode)> rows)
+    {
+        foreach (var (sku, barcode) in rows)
+        {
+            if (sku?.Trim() is { Length: > VariantCodeMaximum } longSku) return Message("Stok kodu", longSku);
+            if (barcode?.Trim() is { Length: > VariantCodeMaximum } longBarcode) return Message("Barkod", longBarcode);
+        }
+        return null;
+
+        static string Message(string field, string code) => $"{field} en fazla {VariantCodeMaximum} karakter olabilir; bu kod {code.Length} karakter: {code[..40]}…";
+    }
+
     public const string ModelCodeMixedCode = "MODEL_CODE_MIXED";
 
     public const string ModelCodeMixedMessage = "Bir modelin tüm satırları aynı model kodunu taşımalıdır.";

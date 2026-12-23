@@ -78,6 +78,29 @@ public sealed class PromotionOfferTests
         Assert.Equal(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero), PromotionOfferService.ParseLocal(row.Start24h));
     }
 
+    // A price kept as the text "1.250" stays unknown with a warning, in each kind of file; the rest of the row is read. A rate
+    // is never a thousand, so "21.500" is 21,5 %, and a number starting with 0 has no thousands.
+    [Fact]
+    public void A_price_text_that_could_be_a_thousand_is_left_unknown_and_a_rate_is_read()
+    {
+        var plus = PromotionOfferFileParser.Parse(Table(["Barkod", "Stok", "Güncel TSF", "Komisyona Esas Fiyat", "Güncel Komisyon", "Plus Fiyat Üst Limiti", "Plus Komisyon Teklifi"],
+            [["A1", "0.125", "1250.50", "1.300", "21.500", "1.250", "0.125"]]));
+        var plusRow = Assert.IsType<PlusOfferRow>(Assert.Single(plus.Rows));
+        Assert.Equal([null, null, 1250.50m, 21.5m, 0.125m, 0.125m], new[] { plusRow.PlusPriceLimit, plusRow.BasisPrice, plusRow.SalePrice, plusRow.CurrentRate, plusRow.PlusRate, plusRow.Stock });
+        Assert.Equal(2, plus.Warnings.Count);
+        Assert.Contains(plus.Warnings, warning => warning.StartsWith("Satır 2: Plus Fiyat Üst Limiti değeri belirsiz (1.250)", StringComparison.Ordinal) && warning.EndsWith("Bilinmiyor sayıldı.", StringComparison.Ordinal));
+
+        var advantage = PromotionOfferFileParser.Parse(Table(["BARKOD", "1 YILDIZ ÜST FİYAT", "1 YILDIZ ALT FİYAT"], [["A1", "1.250", "1.100,00"]]));
+        var advantageRow = Assert.IsType<AdvantageOfferRow>(Assert.Single(advantage.Rows));
+        Assert.Equal([null, 1100m], new[] { advantageRow.Star1Max, advantageRow.Star1Min });
+        Assert.Contains("1 YILDIZ ÜST FİYAT değeri belirsiz (1.250)", Assert.Single(advantage.Warnings), StringComparison.Ordinal);
+
+        var flash = PromotionOfferFileParser.Parse(Table(["Barkod", "Mevcut Komisyon", "24 Saat Fiyat", "3 Saat Fiyat"], [["A1", "20.700", "1.250", "999.90"]]));
+        var flashRow = Assert.IsType<FlashOfferRow>(Assert.Single(flash.Rows));
+        Assert.Equal([20.7m, null, 999.90m], new[] { flashRow.CurrentRate, flashRow.Price24h, flashRow.Price3h });
+        Assert.Contains("24 Saat Fiyat değeri belirsiz (1.250)", Assert.Single(flash.Warnings), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_file_of_no_known_offer_is_refused_in_turkish()
     {

@@ -570,13 +570,21 @@
 +          "Version": 6,
 +          "WarrantyMonths": 12
 +        },
-@ 1361-1384  Tables[Product].Rows[1]
+@ 1361-1384 "01"→"03"  Tables[Product].Rows[1]
+=10
+~          "FamilyId": "model:BLZ",
+~          "Id": "card:X",
+=3
+~          "Title": "Bluz Mavi",
+=5
+~          "Version": 3,
+=2
+@ 1385-1408  Tables[Product].Rows[2]
 =1
 ~          "ArchivedAt": null,
 =2
 ~          "CreatedAt": "T+00:00:00",
-=5
-~          "FamilyId": "model:BLZ",
+=6
 ~          "Id": "card:A",
 =1
 ~          "Status": "Active",
@@ -585,7 +593,7 @@
 =5
 ~          "Version": 7,
 =2
-@ 1385-1408  Tables[Product].Rows[2]
+@ 1409-1432  Tables[Product].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:00",
 =6
@@ -594,16 +602,6 @@
 ~          "Title": "Bluz Gri",
 =5
 ~          "Version": 5,
-=2
-@ 1409-1432 "02"→"03"  Tables[Product].Rows[3]
-=11
-~          "Id": "card:X",
-=1
-~          "Status": "Archived",
-=1
-~          "Title": "Bluz Mavi",
-=5
-~          "Version": 3,
 =1
 ~        }
 +      ]

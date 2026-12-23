@@ -39,7 +39,7 @@ describe('job category tabs (G22)', () => {
     expect(orders).not.toContain('PRICE_INVENTORY_SYNC')
     expect(jobTypesForCategoryTab('ORDERS')).toBe(orders)
     expect(jobTypesForCategoryTab('INVOICES')).toContain('INVOICE_SUBMIT')
-    expect(jobTypesForCategoryTab('CATALOG')).toContain('IMPORT_PREVIEW')
+    expect(jobTypesForCategoryTab('CATALOG')).toContain('PRODUCT_SYNC')
     expect(jobTypesForCategoryTab('CATALOG')).not.toContain('TRENDYOL_REFERENCE_SYNC')
   })
 
@@ -49,7 +49,7 @@ describe('job category tabs (G22)', () => {
   })
 
   it('keep unrelated work apart: product imports, category and brand lists, questions and finance each in their own tab', () => {
-    for (const type of ['PRODUCT_SYNC', 'HEPSIBURADA_PRODUCT_SYNC', 'PRODUCT_CREATE', 'PRODUCT_UPDATE', 'LISTING_VERIFY', 'CATALOG_STRUCTURE_IMPORT', 'IMPORT_APPLY']) expect(jobCategoryOf(type), type).toBe('CATALOG')
+    for (const type of ['PRODUCT_SYNC', 'HEPSIBURADA_PRODUCT_SYNC', 'PRODUCT_CREATE', 'PRODUCT_UPDATE', 'LISTING_VERIFY', 'CATALOG_STRUCTURE_IMPORT']) expect(jobCategoryOf(type), type).toBe('CATALOG')
     for (const type of ['TRENDYOL_REFERENCE_SYNC', 'HEPSIBURADA_REFERENCE_SYNC', 'N11_REFERENCE_SYNC', 'PAZARAMA_REFERENCE_SYNC', 'PTTAVM_REFERENCE_SYNC']) expect(jobCategoryOf(type), type).toBe('LISTS')
     expect(jobCategoryOf('MARKETPLACE_QUESTION_SYNC')).toBe('QUESTIONS')
     for (const type of ['TRENDYOL_FINANCE_SYNC', 'PAZARAMA_FINANCE_SYNC', 'N11_SETTLEMENT_SYNC', 'HEPSIBURADA_FINANCE_SYNC']) expect(jobCategoryOf(type), type).toBe('FINANCE')

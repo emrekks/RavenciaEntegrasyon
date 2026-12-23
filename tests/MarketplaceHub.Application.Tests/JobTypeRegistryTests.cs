@@ -82,7 +82,6 @@ public sealed class JobTypeRegistryTests
     [InlineData(InvoicingJobTypes.InvoiceReconcile)]
     [InlineData(InvoicingJobTypes.InvoiceDocumentFetch)]
     [InlineData(InvoicingJobTypes.InvoiceDueScan)]
-    [InlineData("IMPORT_APPLY")]
     [InlineData("UNKNOWN_JOB_TYPE")]
     public void ReadsAndScansAreCancelledOnShutdown(string jobType)
     {
@@ -100,11 +99,11 @@ public sealed class JobTypeRegistryTests
     }
 
     // KUYRUK-3: one list of writing job types. Every type the retention keeps as an effect guard, apart from the
-    // approval check and the imports, finishes on shutdown, and every shutdown-protected type is kept as a guard.
+    // approval check, finishes on shutdown, and every shutdown-protected type is kept as a guard.
     [Fact]
     public void TheWritingJobTypesAreOneListForShutdownAndRetention()
     {
-        string[] guardsForOtherReasons = [MarketplaceJobTypes.ProductApprovalReconcile, "IMPORT_PREVIEW", "IMPORT_APPLY"];
+        string[] guardsForOtherReasons = [MarketplaceJobTypes.ProductApprovalReconcile];
         Assert.All(MarketplaceHub.Infrastructure.Persistence.JobRetentionService.EffectGuardJobTypes.Except(guardsForOtherReasons), jobType =>
             Assert.True(JobTypeRegistry.IsShutdownProtected(jobType), jobType));
         Assert.All(JobTypeRegistry.ShutdownProtectedJobTypes, jobType =>

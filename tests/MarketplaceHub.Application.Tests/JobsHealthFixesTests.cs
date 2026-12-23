@@ -164,10 +164,6 @@ public sealed class JobsHealthFixesTests
         var message = AttentionNoticePolicy.ExpiredMessage("Pazarama", 2);
         Assert.Contains("bilinmiyor", message);
         Assert.Contains("2 ürünün", message);
-        // A streak is one notice until a success starts a new one.
-        Assert.Equal(AttentionNoticeService.FailingRevision(Now), AttentionNoticeService.FailingRevision(Now));
-        Assert.NotEqual(AttentionNoticeService.FailingRevision(Now), AttentionNoticeService.FailingRevision(Now.AddHours(1)));
-        Assert.Equal("never", AttentionNoticeService.FailingRevision(null));
     }
 
     [Fact]

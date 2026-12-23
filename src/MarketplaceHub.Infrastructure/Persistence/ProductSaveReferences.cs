@@ -41,17 +41,29 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         if (valueValidation is not null) return valueValidation;
         if (categoryId is Guid category && requireAll)
         {
-            var required = await (from requirement in db.CategoryAttributeRequirements.AsNoTracking()
-                                  join attribute in db.AttributeDefinitions.AsNoTracking() on new { requirement.TenantId, requirement.AttributeId } equals new { attribute.TenantId, AttributeId = attribute.Id }
-                                  where requirement.TenantId == tenantId && requirement.CategoryId == category && requirement.IsPanelScoped && requirement.Role != "OPTION" && requirement.IsRequired
-                                  orderby attribute.Name, attribute.Id
-                                  select new { attribute.Id, attribute.Name }).ToListAsync(cancellationToken);
-            var supplied = assignments.Select(x => x.AttributeId).ToHashSet();
-            // The empty ones by name (L41-5): "zorunlu özellikler eksik" alone left the user looking for which.
-            var missing = string.Join(", ", required.Where(x => !supplied.Contains(x.Id)).Select(x => x.Name));
-            if (missing.Length > 0) return new("REQUIRED_ATTRIBUTE_MISSING", $"Kategori için zorunlu özellikler eksik: {missing}.", 422, new Dictionary<string, string[]> { ["attributes"] = [$"Kategori Özellikleri'nde doldurun: {missing}."] });
+            var required = await RequiredAttributesAsync(tenantId, category, withOptions: false, cancellationToken);
+            if (MissingNames(required, assignments.Select(x => x.AttributeId).ToHashSet()) is { } missing)
+                return new("REQUIRED_ATTRIBUTE_MISSING", $"Kategori için zorunlu özellikler eksik: {missing}.", 422, new Dictionary<string, string[]> { ["attributes"] = [$"Zorunlu kategori özelliklerini girin: {missing}."] });
         }
         return null;
+    }
+
+    internal sealed record RequiredAttribute(Guid Id, string Name, bool IsOption);
+
+    // The attributes the category requires, in the order its form shows them; withOptions: its variant options too.
+    internal Task<List<RequiredAttribute>> RequiredAttributesAsync(Guid tenantId, Guid categoryId, bool withOptions, CancellationToken cancellationToken) =>
+        (from requirement in db.CategoryAttributeRequirements.AsNoTracking()
+         join attribute in db.AttributeDefinitions.AsNoTracking() on new { requirement.TenantId, requirement.AttributeId } equals new { attribute.TenantId, AttributeId = attribute.Id }
+         where requirement.TenantId == tenantId && requirement.CategoryId == categoryId && requirement.IsRequired
+             && (withOptions ? requirement.IsPanelScoped || requirement.Role == "OPTION" : requirement.IsPanelScoped && requirement.Role != "OPTION")
+         orderby requirement.DisplayOrder, attribute.Name, attribute.Id
+         select new RequiredAttribute(attribute.Id, attribute.Name, requirement.Role == "OPTION")).ToListAsync(cancellationToken);
+
+    // The names of the required attributes without a value, for the refusal; null when none is missing.
+    internal static string? MissingNames(IReadOnlyCollection<RequiredAttribute> required, HashSet<Guid> supplied)
+    {
+        var missing = required.Where(attribute => !supplied.Contains(attribute.Id)).Select(attribute => attribute.Name).ToList();
+        return missing.Count == 0 ? null : string.Join(", ", missing);
     }
 
     internal async Task<ServiceError?> ValidateVariantOptionsAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<CreateVariantCommand> variants, CancellationToken cancellationToken)
@@ -77,13 +89,15 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         return null;
     }
 
-    internal async Task PersistVariantOptionsAsync(Guid tenantId, Guid productId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<CreateVariantCommand> commands, CancellationToken cancellationToken)
+    // Answers with the option rows the variants hold now (kept, rewritten or new), so an update removes only the others.
+    internal async Task<HashSet<VariantOptionValue>> PersistVariantOptionsAsync(Guid tenantId, Guid productId, IReadOnlyList<ProductVariant> variants, IReadOnlyList<CreateVariantCommand> commands, CancellationToken cancellationToken)
     {
         var optionRows = commands.SelectMany((command, index) => (command.Options ?? new Dictionary<string, string>()).Select(pair => (command, index, pair.Key, pair.Value)))
             .Where(row => !string.IsNullOrWhiteSpace(row.Key) && !string.IsNullOrWhiteSpace(row.Value))
             .GroupBy(row => CatalogText.Normalize(row.Key), StringComparer.Ordinal)
             .Take(2)
             .ToList();
+        var written = new HashSet<VariantOptionValue>();
         foreach (var optionGroup in optionRows)
         {
             var first = optionGroup.First();
@@ -120,10 +134,15 @@ internal sealed class ProductSaveReferences(AppDbContext db)
                 var variantOption = db.VariantOptionValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id)
                     ?? await db.VariantOptionValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variant.Id && x.OptionId == option.Id, cancellationToken);
                 if (variantOption is null)
-                    db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id });
+                {
+                    variantOption = new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id };
+                    db.VariantOptionValues.Add(variantOption);
+                }
                 else variantOption.OptionValueId = optionValue.Id;
+                written.Add(variantOption);
             }
         }
+        return written;
     }
 
     // The new colour cards of a family save (ProductFamilyNewColorCard): each takes the opened card's product fields as this

@@ -1,4 +1,4 @@
-// Code the catalog routes share (product list, product editor, catalog lists, imports): types, helpers and windows.
+// Code the catalog routes share (product list, product editor): types, helpers and windows.
 // Each route lives in its own module so it loads as its own chunk.
 import type { ApiAnswer, Written } from '../../shared/api/api-answer'
 import type { JobAccepted } from '../../shared/api/generated/api-types'

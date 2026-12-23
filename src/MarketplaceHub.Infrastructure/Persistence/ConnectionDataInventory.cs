@@ -19,7 +19,7 @@ public static class ConnectionDataInventory
         "catalog.category_mappings", "catalog.brand_mappings", "catalog.attribute_mappings", "catalog.attribute_value_mappings",
         "catalog.attribute_mapping_templates", "catalog.attribute_value_mapping_templates", "catalog.mapping_template_dismissals", "catalog.connection_attribute_defaults",
         "catalog.commission_tariffs", "catalog.promotion_offer_files", "catalog.ad_report_files",
-        "catalog.import_sessions", "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
+        "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
         "catalog.product_change_entries",
         "inventory.channel_offers", "inventory.channel_inventory_observations", "inventory.offer_write_states",
         "catalog.marketplace_comparison_runs",
@@ -34,6 +34,8 @@ public static class ConnectionDataInventory
 
     public static readonly IReadOnlyList<string> Kept =
     [
+        // Unused and empty: nothing reads or writes it (UnusedTablesTests), the next release drops it.
+        "catalog.import_sessions",
         "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",

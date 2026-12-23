@@ -69,10 +69,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             lineIds.Add(line.Id);
             returnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, OrderLineId = line.Id, ExternalLineId = $"k4-return-{index}", Quantity = 1m });
             // What an import, the marketplace reads and the dashboard leave behind for a card.
-            var candidate = new ImportMatchCandidate { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = Guid.CreateVersion7(), StagingRecordId = Guid.CreateVersion7(), ProductId = card.Id, VariantId = sold.Id, MatchRule = "SKU", Status = "PENDING", SafeSummary = "k4", Version = 1 };
-            db.ImportMatchCandidates.Add(candidate);
-            db.ImportDecisions.Add(new ImportDecision { Id = Guid.CreateVersion7(), TenantId = tenantId, CandidateId = candidate.Id, Decision = ImportDecisionKind.Link, LinkProductId = card.Id, LinkVariantId = sold.Id, ActorUserId = Guid.CreateVersion7(), DecidedAt = Start, Version = 1 });
-            db.FieldProvenance.Add(new FieldProvenance { Id = Guid.CreateVersion7(), TenantId = tenantId, SessionId = candidate.SessionId, ProductId = card.Id, VariantId = sold.Id, FieldName = "Title", StagingRecordId = candidate.StagingRecordId, ValueHash = "k4", AppliedAt = Start });
             db.ExternalIdentifierAliases.AddRange(
                 new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "PRODUCT", LocalId = card.Id, ExternalId = $"k4-product-{card.Id:N}", CreatedAt = Start },
                 new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "VARIANT", LocalId = sold.Id, ExternalId = $"k4-variant-{sold.Id:N}", CreatedAt = Start });
@@ -103,7 +99,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         var optionIds = await db.ProductOptions.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
         var mediaIds = await db.ProductMedia.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
         var profileIds = await db.ChannelListingProfiles.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync();
-        var candidateIds = await db.ImportMatchCandidates.Where(x => x.TenantId == tenantId && (x.ProductId == productId || x.VariantId != null && variantIds.Contains(x.VariantId.Value))).Select(x => x.Id).ToArrayAsync();
         return new Dictionary<string, Guid[]>
         {
             ["products"] = await db.Products.Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.Id).ToArrayAsync(),
@@ -127,9 +122,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["product_options"] = optionIds,
             ["product_option_values"] = await db.ProductOptionValues.Where(x => x.TenantId == tenantId && optionIds.Contains(x.OptionId)).Select(x => x.Id).ToArrayAsync(),
             ["variant_option_values"] = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
-            ["import_match_candidates"] = candidateIds,
-            ["import_decisions"] = await db.ImportDecisions.Where(x => x.TenantId == tenantId && candidateIds.Contains(x.CandidateId)).Select(x => x.Id).ToArrayAsync(),
-            ["field_provenance"] = await db.FieldProvenance.Where(x => x.TenantId == tenantId && (x.ProductId == productId || x.VariantId != null && variantIds.Contains(x.VariantId.Value))).Select(x => x.Id).ToArrayAsync(),
             ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.Where(x => x.TenantId == tenantId && (x.EntityType == "PRODUCT" && x.LocalId == productId || x.EntityType == "VARIANT" && variantIds.Contains(x.LocalId))).Select(x => x.Id).ToArrayAsync(),
             ["product_change_entries"] = await db.ProductChangeEntries.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
             ["low_stock"] = await db.DashboardLowStockProjections.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.ProductId).ToArrayAsync(),
@@ -163,9 +155,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["product_options"] = await db.ProductOptions.CountAsync(x => rows["product_options"].Contains(x.Id)),
             ["product_option_values"] = await db.ProductOptionValues.CountAsync(x => rows["product_option_values"].Contains(x.Id)),
             ["variant_option_values"] = await db.VariantOptionValues.CountAsync(x => rows["variant_option_values"].Contains(x.Id)),
-            ["import_match_candidates"] = await db.ImportMatchCandidates.CountAsync(x => rows["import_match_candidates"].Contains(x.Id)),
-            ["import_decisions"] = await db.ImportDecisions.CountAsync(x => rows["import_decisions"].Contains(x.Id)),
-            ["field_provenance"] = await db.FieldProvenance.CountAsync(x => rows["field_provenance"].Contains(x.Id)),
             ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.CountAsync(x => rows["external_identifier_aliases"].Contains(x.Id)),
             ["product_change_entries"] = await db.ProductChangeEntries.CountAsync(x => rows["product_change_entries"].Contains(x.Id)),
             ["low_stock"] = await db.DashboardLowStockProjections.CountAsync(x => rows["low_stock"].Contains(x.ProductId)),
@@ -199,9 +188,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["product_options"] = 1,
         ["product_option_values"] = 1,
         ["variant_option_values"] = 1,
-        ["import_match_candidates"] = 1,
-        ["import_decisions"] = 1,
-        ["field_provenance"] = 1,
         ["external_identifier_aliases"] = 2,
         ["product_change_entries"] = 1,
         ["low_stock"] = 1,

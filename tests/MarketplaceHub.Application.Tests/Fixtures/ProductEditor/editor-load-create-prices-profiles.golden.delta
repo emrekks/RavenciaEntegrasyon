@@ -801,9 +801,9 @@
 @ 5339-5353 "32. create option-limit"→"33. create required-attribute"  Runs[33. create required-attribute]
 =4
 ~        "Code": "REQUIRED_ATTRIBUTE_MISSING",
-~        "Message": "1. varyant için kategori zorunlu özellikleri eksik.",
+~        "Message": "1. varyant için kategori zorunlu özellikleri eksik: Kumaş.",
 =3
-~            "1. varyant için tüm zorunlu özellikleri seçin."
+~            "1. varyant için zorunlu özellikleri seçin: Kumaş."
 =5
 @ 5354-5368 "33. create required-attribute"→"34. create mixed-model-codes"  Runs[34. create mixed-model-codes]
 =4
