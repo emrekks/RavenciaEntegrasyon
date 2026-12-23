@@ -705,6 +705,11 @@ internal sealed partial class OrderIngestionService
             var derivedStatus = isHepsiburada
                 ? HepsiburadaOrderLifecycleStatusPolicy.AggregatePackages(acceptedStatuses)
                 : ShipmentPackageStatusPolicy.Aggregate(acceptedStatuses);
+            // A Hepsiburada order cancelled without a package stays cancelled: a read older than the order, or one of an order
+            // whose every unit is cancelled (a cancelled quantity never goes back), does not make it a new order again.
+            var staysCancelled = isHepsiburada && acceptedStatuses.Count == 0 && !isNewOrder
+                && string.Equals(order.DerivedStatus, "CANCELLED", StringComparison.Ordinal)
+                && (!orderIsFresh || lines.Count > 0 && lines.Values.All(line => line.CancelledQuantity >= line.OrderedQuantity));
             var lifecycleBaseline = acceptedStatuses.Count == 0
                 ? HepsiburadaOrderLifecycleStatusPolicy.UnpackagedBaseline(order.DerivedStatus)
                 : Wire(derivedStatus);
@@ -716,6 +721,7 @@ internal sealed partial class OrderIngestionService
                     remote.LifecycleStatus,
                     lines.Values.Select(line => line.RawStatus)) is { } hepsiburadaStatus)
                 derivedStatus = hepsiburadaStatus;
+            if (staysCancelled) derivedStatus = ShipmentPackageStatus.Cancelled;
             // Without a package an unknown lifecycle status is reviewed, never left as a new order.
             order.DerivedStatus = isHepsiburada && acceptedStatuses.Count == 0
                 && HepsiburadaOrderLifecycleStatusPolicy.UnknownUnpackagedStatus(order.DerivedStatus, isNewOrder, orderIsFresh, remote.LifecycleStatus) is { } unknownStatus

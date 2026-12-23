@@ -40,6 +40,8 @@ hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderI
 siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Paketi olmayan siparişte Sorunlar'a kayıt
 düşer (`OrderIngestionService.PackageEvents.cs` › `TrackUnreadableOrderLines`).
 
+**Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
+
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
 
