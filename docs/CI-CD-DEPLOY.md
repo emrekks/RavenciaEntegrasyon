@@ -547,7 +547,8 @@ Hepsinde `no-new-privileges:true`. Notlar:
   Yaması olmayanlar (`--ignore-unfixed`) durdurmaz.
 - `Image Scan` iş akışı (`.github/workflows/image-scan.yml`) her Pazartesi 07:00 TR'de `main`'den aynı iki
   imajı derleyip tarar; bulgu varsa çalışma kırmızı olur ve "Image scan: fixable CRITICAL vulnerabilities
-  in the … image" başlıklı bir issue açılır (açıksa yorum eklenir). Elle: Actions → Image Scan → Run workflow.
+  in the … image" başlıklı bir issue açılır (açıksa yorum eklenir). Tarama rapor bırakmadan çökerse (ör. açık veritabanı inmedi)
+  çalışma yine kırmızıdır, "did not finish" hatasını yazar ve issue açmaz. Elle: Actions → Image Scan → Run workflow.
 
 ## Panel MFA zorunluluğu (H2)
 
@@ -1383,7 +1384,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   tamamlayıcı filtrelerle bölünür:
   `backend` PostgreSQL'siz testleri (`Category!=PostgreSql`), `backend-postgres (main)` diğer PostgreSQL
   testlerini, `backend-postgres (load)` `[PostgreSqlFact(Lane = PostgreSqlLane.Load)]` ile işaretli uzun
-  yük testini koşar; filtreler birlikte her testi kapsar. İşlerin süre sınırı 5 ya da 15 dakika (`timeout-minutes`).
+  yük testini koşar; filtreler birlikte her testi kapsar. Her işin süre sınırı ci.yml'deki `timeout-minutes` satırındadır.
 - **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
   `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
@@ -1425,7 +1426,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `backup-chain`, `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
-- `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
+- `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
 - `ops` işi ayrıca **gerçek systemd'de sandbox duman testi** koşar (`sudo bash tests/ops/systemd-sandbox-smoke.sh`): her
