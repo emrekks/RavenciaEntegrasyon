@@ -45,7 +45,8 @@ bash deploy/scripts/rollback.sh <önceki-sürümün-SHA'sı>     # 12+ karakter,
 Betik önce yayın kilidini alır (`~/deploy-logs/.lock`): süren bir deploy ya da aylık bakım varsa bunu yazıp bitmesini bekler
 (en çok 1 saat, `RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS`; dolarsa hiçbir şey değiştirmeden çıkış 75), o sırada gelen deploy da onu
 bekler. Deploy gerçekten asılı kaldıysa (en yeni `~/deploy-logs/deploy-*.log` ilerlemiyor) betik kilidi zorla almaz, süre
-dolunca 75 ile çıkar; beklemeden ilerlemek için kilidi tutan süreçleri bulun (`sudo fuser -v ~/deploy-logs/.lock`; kilit,
+dolunca 75 ile çıkar; beklemeden ilerlemek için kilidi tutan süreçleri bulun (`sudo fuser -v ~/deploy-logs/.lock`; `fuser` kurulu değilse
+`sudo find /proc/[0-9]*/fd -lname '*/deploy-logs/.lock' 2>/dev/null`, yoldaki sayı süreç numarasıdır; kilit,
 `fast-deploy.sh` ve başlattığı komutların hepsi bitince bırakılır), log'da migration'ın sürmediğini görün, o süreçleri `kill` ile
 sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket güncellemesi) sonlandırmayın, bekleyin. Sonra:
 
