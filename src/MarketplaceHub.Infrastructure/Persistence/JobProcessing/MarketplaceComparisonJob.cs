@@ -81,7 +81,7 @@ internal sealed class MarketplaceComparisonJob(
                 // The marketplace's limit: only the comparison pauses and goes on from its cursor after the wait. It never
                 // backs the connection off (a quota result would hold the store's other work in its lock group too).
                 if (result.Error.Class == AdapterErrorClass.RateLimit)
-                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({comparison.PagesRead:N0} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
+                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
                 throw JobProcessingException.FromAdapter(result.Error!);
             }
             var page = result.Value!;
@@ -109,7 +109,7 @@ internal sealed class MarketplaceComparisonJob(
             slicePages++;
             if (!page.HasMore) break;
             if (slicePages >= PagesPerSlice || timeProvider.GetUtcNow() - sliceStarted >= SliceTime)
-                return JobExecutionResult.Continue($"Pazaryeri karşılaştırması sürüyor: {comparison.PagesRead:N0} sayfa, {comparison.ListingsRead:N0} ilan okundu.");
+                return JobExecutionResult.Continue($"Pazaryeri karşılaştırması sürüyor: {TurkishNumber.Count(comparison.PagesRead)} sayfa, {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu.");
         }
 
         var (linked, missing) = await RecordMissing(tenantId, connection, comparison, cancellationToken);
@@ -142,9 +142,9 @@ internal sealed class MarketplaceComparisonJob(
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);
-        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {comparison.ListingsRead:N0} ilan okundu; {comparison.Same:N0} aynı, {comparison.Different:N0} farklı, "
-            + $"{comparison.Unmatched:N0} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? missing.ToString("N0") : "hesaplanmadı")} panelde var pazaryerinde yok, {comparison.Skipped:N0} gönderimin atladığı ilanda farklı, {comparison.Unreadable:N0} okunamadı."
-            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({comparison.ListShifts:N0} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
+        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu; {TurkishNumber.Count(comparison.Same)} aynı, {TurkishNumber.Count(comparison.Different)} farklı, "
+            + $"{TurkishNumber.Count(comparison.Unmatched)} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? TurkishNumber.Count(missing) : "hesaplanmadı")} panelde var pazaryerinde yok, {TurkishNumber.Count(comparison.Skipped)} gönderimin atladığı ilanda farklı, {TurkishNumber.Count(comparison.Unreadable)} okunamadı."
+            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({TurkishNumber.Count(comparison.ListShifts)} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
             + " Hiçbir şey gönderilmedi.";
         return blocked is not null
             ? JobExecutionResult.Blocked(blocked, error)

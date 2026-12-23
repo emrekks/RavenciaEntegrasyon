@@ -529,7 +529,7 @@ internal static class ReportCosts
         if (unreferenced != 0m)
             yield return $"{Money(unreferenced)} hizmet bedeli ve stopaj faturasında Trendyol ne sipariş ne ödeme bilgisi veriyor: tahminle karşılandı. Faturanın siparişleri bilinmediği için bu kesintiler o siparişlerden tahminle düşülür; fatura ayrıca düşülmez (her masraf bir kez).";
         if (costs.Coverage is { } coverage)
-            yield return $"Trendyol siparişlerinin {costs.SettledOrders.ToString("N0", tr)} / {costs.FinanceOrders.ToString("N0", tr)} kadarında (%{coverage * 100:N1}) hesap kesimi var; Trendyol kaydı teslimattan sonra yazar, kalan siparişlerin komisyonu tahminidir.";
+            yield return $"Trendyol siparişlerinin {costs.SettledOrders.ToString("N0", tr)} / {costs.FinanceOrders.ToString("N0", tr)} kadarında (%{(coverage * 100).ToString("N1", tr)}) hesap kesimi var; Trendyol kaydı teslimattan sonra yazar, kalan siparişlerin komisyonu tahminidir.";
         if (RealCommissionNote(costs, tr) is { } real) yield return real;
         if (costs.CoveredFrom is { } from && costs.CoveredThrough is { } through
             && (input.Period.Start < from || input.Period.End > through))

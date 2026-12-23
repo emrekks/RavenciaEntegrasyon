@@ -179,7 +179,7 @@ public static partial class ProductTransferFileParser
         var result = new List<ProductTransferFileRow>();
         foreach (var (rowNumber, cells, formulas) in rows)
         {
-            if (result.Count >= MaximumRows) throw new InvalidDataException($"Dosyada en fazla {MaximumRows:N0} satır olabilir; dosyayı bölerek yükleyin.");
+            if (result.Count >= MaximumRows) throw new InvalidDataException($"Dosyada en fazla {MarketplaceHub.Application.TurkishNumber.Count(MaximumRows)} satır olabilir; dosyayı bölerek yükleyin.");
             var skuText = Cell(cells, sku);
             var barcodeText = Cell(cells, barcode);
             // A formula's result is not read back (the reader never evaluates one): the seller pastes values instead.
