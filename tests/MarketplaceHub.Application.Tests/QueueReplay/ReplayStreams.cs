@@ -310,6 +310,23 @@ internal static class ReplayStreams
         return new ReplayStream("Pazaryerine Yazma Dalgası", builder.Jobs);
     }
 
+    // Thirty long jobs in each of nine lanes at once, each of a store and tenant of its own (no lock group, cap or bulkhead holds
+    // any of them): only the slots limit what runs.
+    public static ReplayStream EveryLaneFull()
+    {
+        var builder = new Builder(Seeds[0]);
+        (string JobType, int Priority)[] lanes =
+        [
+            (MarketplaceJobTypes.ShipmentAction, -3), (InvoicingJobTypes.InvoiceSubmit, -2), (MarketplaceJobTypes.WebhookIngest, 0),
+            (MarketplaceJobTypes.PriceInventorySync, 1), (MarketplaceJobTypes.OrderSync, 0), (MarketplaceJobTypes.OrderStatusSync, 0),
+            (MarketplaceJobTypes.ReturnSync, 2), (MarketplaceJobTypes.ProductSync, 5), (MarketplaceJobTypes.OrderReconciliation, 4)
+        ];
+        foreach (var (jobType, priority) in lanes)
+            for (var store = 0; store < 30; store++)
+                builder.Add(TimeSpan.FromSeconds(1), jobType, priority, $"t-{jobType}-{store}", $"c-{jobType}-{store}", "TRENDYOL", TimeSpan.FromMinutes(5));
+        return new ReplayStream("Her Şerit Dolu", builder.Jobs);
+    }
+
     // Nothing to do: how often each model reads the queue while idle.
     public static ReplayStream Idle() => new("Boşta 10 dk", [], IdleTail: TimeSpan.FromMinutes(10));
 
