@@ -229,8 +229,8 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         Assert.Equal((seed.X, 1L, seed.X, 1L), (cards[seed.A1.Id].BrandId!.Value, cards[seed.A1.Id].Version, cards[seed.A2.Id].BrandId!.Value, cards[seed.A2.Id].Version));
     }
     // 21-4: a file that parts a model's colours (two new codes, or a draft colour's code removed) and gives one of them a new
-    // VAT, name or description would write that value to the colour leaving too: refused in the preview and at the apply. The
-    // codes alone go through, and the value sent afterwards stays with its own colour.
+    // value of a field of the model would write that value to the colours leaving too: refused in the preview and at the apply.
+    // The codes alone go through, and the value sent afterwards stays with its own colour. Yeşil is a colour the file leaves out.
     [PostgreSqlTheory]
     [InlineData("N1", "N2")]
     [InlineData("", "sil")]
@@ -238,6 +238,7 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
+        var yesil = AddCard(db, seed.TenantId, await db.Categories.Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).SingleAsync(), seed.X, "Yeşil", 3);
         (await db.Products.SingleAsync(x => x.Id == seed.A2.Id)).Status = ProductStatus.Draft; // only a draft may lose its code
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -245,43 +246,54 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         var service = new ProductTransferService(db, fixture.TimeProvider);
         async Task<ProductTransferImportPreview> PreviewAsync(bool codes, string blueFields)
         {
-            var csv = "Stok Kodu;Model Kodu;Ürün Adı;Açıklama;KDV Oranı\r\n" + string.Concat(rows.Select(x => x.ProductId == seed.A1.Id
-                ? $"{x.Sku};{(codes ? blackCode : "")};;;\r\n" : $"{x.Sku};{(codes ? blueCode : "")};{blueFields}\r\n"));
+            var csv = "Stok Kodu;Model Kodu;Ürün Adı;Marka;KDV Oranı;Desi;Açıklama\r\n" + string.Concat(rows.Select(x => x.ProductId == seed.A1.Id
+                ? $"{x.Sku};{(codes ? blackCode : "")};;;;;\r\n" : $"{x.Sku};{(codes ? blueCode : "")};{blueFields}\r\n"));
             var preview = await service.PreviewAsync(seed.TenantId, "urunler.csv", new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv)),
-                [ProductTransferFields.ModelCode, ProductTransferFields.Title, ProductTransferFields.Description, ProductTransferFields.Vat], CancellationToken.None);
+                [ProductTransferFields.ModelCode, ProductTransferFields.Title, ProductTransferFields.Brand, ProductTransferFields.Vat, ProductTransferFields.Desi, ProductTransferFields.Description], CancellationToken.None);
             Assert.True(preview.Succeeded, preview.Error?.Message);
             return preview.Value!;
         }
-        Task<ServiceResult<ProductTransferApplyResult>> SendAsync(IReadOnlyList<ProductTransferChange> changes, IReadOnlyList<ProductTransferProductChange>? fields) =>
-            service.ApplyAsync(seed.TenantId, Guid.CreateVersion7(), new ApplyProductTransferCommand(changes, fields ?? []), $"transfer-split-{Guid.NewGuid():N}", CancellationToken.None);
-
-        foreach (var field in new[] { ";;%20", "Kadın Mavi Midi Etek;;", ";Yeni metin;" })
+        async Task<ServiceResult<ProductTransferApplyResult>> SendAsync(IReadOnlyList<ProductTransferChange> changes, IReadOnlyList<ProductTransferProductChange>? fields)
         {
-            var refused = await PreviewAsync(true, field);
+            var sent = await service.ApplyAsync(seed.TenantId, Guid.CreateVersion7(), new ApplyProductTransferCommand(changes, fields ?? []), $"transfer-split-{Guid.NewGuid():N}", CancellationToken.None);
+            db.ChangeTracker.Clear();
+            return sent;
+        }
+        async Task<string> ShownAsync(Guid id)
+        {
+            var card = (await CardsAsync(db, seed))[id];
+            var desi = await EffectiveCatalog.Variants(db).Where(x => x.ProductId == id).Select(x => x.Desi).Distinct().SingleAsync();
+            return FormattableString.Invariant($"{card.Title}|{card.BrandId == seed.X}|{card.VatRate:0}|{desi:0}|{card.Description}");
+        }
+
+        var codesOnly = await PreviewAsync(true, ";;;;");
+        Assert.All(codesOnly.Rows, row => Assert.Equal("UPDATE", row.Outcome));
+        foreach (var (cells, label) in new[] { ("Kadın Mavi Midi Etek;;;;", "Ürün Adı"), (";Mavera;;;", "Marka"), (";;%20;;", "KDV Oranı"), (";;;4;", "Desi"), (";;;;Yeni metin", "Açıklama"), ("Kadın Mavi Midi Etek;;;4;", "Ürün Adı, Desi") })
+        {
+            const string start = "Aynı modelin (KENE77) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş";
+            var end = $"; böyle bir dosyada şunlar değiştirilemez: {label}. Önce yalnız model kodlarını yükleyin, öteki değişiklikleri ayrı bir dosyayla yapın.";
+            var refused = await PreviewAsync(true, cells);
             Assert.Empty(refused.Changes);
             Assert.Empty(refused.ProductChanges!);
             Assert.All(refused.Rows, row => Assert.Equal("ERROR", row.Outcome));
-            Assert.StartsWith("Aynı modelin (KENE77) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş (satır ", refused.Rows[0].Message, StringComparison.Ordinal);
-        }
+            Assert.StartsWith(start + " (satır ", refused.Rows[0].Message, StringComparison.Ordinal);
+            Assert.EndsWith(end, refused.Rows[0].Message, StringComparison.Ordinal);
 
-        var codesOnly = await PreviewAsync(true, ";;");
-        Assert.All(codesOnly.Rows, row => Assert.Equal("UPDATE", row.Outcome));
-        var forced = await SendAsync(codesOnly.Changes, [new ProductTransferProductChange(seed.A2.Id, await VersionAsync(db, seed.A2.Id), null, 20m)]);
-        Assert.Equal((ProductTransferService.ModelFieldMixedCode, 422), (forced.Error?.Code, forced.Error?.Status));
-        db.ChangeTracker.Clear();
-        Assert.All((await CardsAsync(db, seed)).Values, card => Assert.Equal(10m, card.VatRate));
+            // A client that joins the two previews itself is refused at the apply.
+            var value = await PreviewAsync(false, cells);
+            var desiOf = value.Changes.Where(change => change.SetDesi).ToDictionary(change => change.VariantId, change => change.Desi);
+            var forced = await SendAsync([.. codesOnly.Changes.Select(change => desiOf.TryGetValue(change.VariantId, out var desi) ? change with { SetDesi = true, Desi = desi } : change)], value.ProductChanges);
+            Assert.Equal((ProductTransferService.ModelFieldMixedCode, 422, start + end + " Hiçbir değişiklik kaydedilmedi."), (forced.Error?.Code, forced.Error?.Status, forced.Error?.Message));
+        }
+        Assert.Equal("Kadın Mavi Etek|True|10|1|Açıklama", await ShownAsync(seed.A2.Id));
+        Assert.Equal("Kadın Yeşil Etek|True|10|1|Açıklama", await ShownAsync(yesil.Id));
 
         var coded = await SendAsync(codesOnly.Changes, null);
         Assert.True(coded.Succeeded, coded.Error?.Message);
-        db.ChangeTracker.Clear();
-        var later = await PreviewAsync(false, "Kadın Mavi Midi Etek;Yeni metin;%20");
+        var later = await PreviewAsync(false, "Kadın Mavi Midi Etek;Mavera;%20;4;Yeni metin");
         var valued = await SendAsync(later.Changes, later.ProductChanges);
         Assert.True(valued.Succeeded, valued.Error?.Message);
-        db.ChangeTracker.Clear();
-        var cards = await CardsAsync(db, seed);
-        Assert.Equal(("Kadın Siyah Etek", "Açıklama", 10m), (cards[seed.A1.Id].Title, cards[seed.A1.Id].Description, cards[seed.A1.Id].VatRate));
-        Assert.Equal(("Kadın Mavi Midi Etek", "Yeni metin", 20m), (cards[seed.A2.Id].Title, cards[seed.A2.Id].Description, cards[seed.A2.Id].VatRate));
+        Assert.Equal("Kadın Mavi Midi Etek|False|20|4|Yeni metin", await ShownAsync(seed.A2.Id));
+        Assert.Equal("Kadın Siyah Etek|True|10|1|Açıklama", await ShownAsync(seed.A1.Id));
     }
-
-    private static Task<long> VersionAsync(AppDbContext db, Guid productId) => db.Products.AsNoTracking().Where(x => x.Id == productId).Select(x => x.Version).SingleAsync();
 }

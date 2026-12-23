@@ -605,6 +605,16 @@ public sealed class ProductTransferImportTests
         Assert.Equal(["ERROR", "UPDATE"], Outcomes(ProductTransferValue.Clear, Empty, siyah with { ProductDraft = false }, mavi with { ProductDraft = false }));
     }
 
+    // 21-4: the model's other three fields have no column a file can write, so no file can carry them to another colour.
+    [Fact]
+    public void CategoryDeliveryDaysAndWarranty_AreNotReadFromAFile()
+    {
+        static MemoryStream Csv(string headers, string cells) => new(Encoding.UTF8.GetBytes($"{headers}\r\n{cells}\r\n"));
+        const string headers = "Stok Kodu;Kategori;Teslimat Süresi;Teslimat Süresi (Gün);Garanti;Garanti Süresi (Ay)";
+        Assert.Throws<InvalidDataException>(() => ProductTransferFileParser.ParseCsv(Csv(headers, "A-1;Etek;3;3;24;24")));
+        Assert.Equal([ProductTransferFields.Vat], ProductTransferFileParser.ParseCsv(Csv(headers + ";KDV Oranı", "A-1;Etek;3;3;24;24;%20")).AvailableFields);
+    }
+
     private static ProductTransferValue Empty => ProductTransferValue.Empty;
     private static ProductTransferValue Set(decimal value) => ProductTransferValue.Set(value);
     private static ProductTransferValue Text(string value) => ProductTransferValue.SetText(value);

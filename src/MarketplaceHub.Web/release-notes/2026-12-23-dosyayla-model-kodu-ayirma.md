@@ -1,2 +1,3 @@
-Dosyayla renkler farklı model kodlarına ayrılırken ad, KDV ve açıklama değişmez.
-Bu satırlar önizlemede hatalı görünür; önce kodları, sonra ötekileri yükleyin.
+Dosyayla renkler farklı model kodlarına ayrılırken modelin öteki alanları değişmez.
+Ad, marka, KDV, desi ya da açıklama da değişiyorsa o satırlar hatalı görünür.
+Önce model kodlarını, sonra öteki değişiklikleri yükleyin.

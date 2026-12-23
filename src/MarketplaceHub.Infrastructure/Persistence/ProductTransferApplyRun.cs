@@ -69,6 +69,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         if (CheckAgainstPreview() is { } stale) return stale;
         if (await CheckBarcodesAsync() is { } barcodeTaken) return barcodeTaken;
         if (await CheckModelCodesAsync() is { } codeRefused) return codeRefused;
+        if (await CheckModelSplitsAsync() is { } splitRefused) return splitRefused;
         if (await CheckModelFieldsAsync() is { } fieldRefused) return fieldRefused;
         if (await CheckDesiAsync() is { } desiRefused) return desiRefused;
 
@@ -341,6 +342,26 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return null;
     }
 
+    // 21-4: a model whose colours part in this upload takes no new name, brand, VAT, desi or description with it: the value
+    // would be written to the colours leaving it too (the preview refuses it; checked again here).
+    private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelSplitsAsync()
+    {
+        if (recodedCards.Count == 0) return null;
+        var fields = productChanges.SelectMany(change => ProductTransferImportPlanner.ModelFieldsOf(change).Select(label => (Card: change.ProductId, Label: label)))
+            .Concat(changes.Where(change => change.SetDesi && change.Desi is not null).Select(change => (Card: byId[change.VariantId].ProductId, Label: ProductTransferImportPlanner.DesiLabel)))
+            .ToLookup(field => field.Card, field => field.Label);
+        foreach (var (card, cards) in await ModelCardsAsync(tenantId, [.. fields.Select(field => field.Key)], cancellationToken))
+        {
+            var newCodes = cards.Where(recodedCards.ContainsKey).Select(id => recodedCards[id]).Distinct(StringComparer.Ordinal).ToList();
+            if (cards.Count < 2 || newCodes.Count < 2 && !newCodes.Contains(null)) continue;
+            var model = await db.ProductVariants.AsNoTracking().Where(variant => variant.TenantId == tenantId && variant.ProductId == card && variant.ModelCode != null && variant.ModelCode != "")
+                .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.ModelCode).FirstAsync(cancellationToken);
+            return ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode,
+                ProductTransferImportPlanner.ModelSplitMessage(model!, cards.SelectMany(id => fields[id]).ToHashSet(StringComparer.Ordinal)) + " Hiçbir değişiklik kaydedilmedi.", 422);
+        }
+        return null;
+    }
+
     // The name, VAT and description of one model.
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelFieldsAsync()
     {
@@ -359,16 +380,6 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
                              .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => new { variant.ProductId, variant.OptionSignature }).ToListAsync(cancellationToken))
                              .GroupBy(variant => variant.ProductId))
                     colours[card.Key] = card.Select(variant => ProductFamilyColorOrder.ColorOf(variant.OptionSignature)).FirstOrDefault(colour => !string.IsNullOrWhiteSpace(colour));
-            // 21-4: a model whose colours part in this upload takes no new name, VAT or description with it: the value would be
-            // written to the colours leaving it too (the preview refuses it; checked again here).
-            foreach (var change in modelFieldChanges.Where(change => fieldCards[change.ProductId].Count > 1))
-            {
-                var newCodes = fieldCards[change.ProductId].Where(recodedCards.ContainsKey).Select(id => recodedCards[id]).Distinct(StringComparer.Ordinal).ToList();
-                if (newCodes.Count > 1 || newCodes.Contains(null))
-                    return ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode,
-                        ProductTransferImportPlanner.ModelSplitMessage(byId.Values.FirstOrDefault(variant => variant.ProductId == change.ProductId && !string.IsNullOrWhiteSpace(variant.ModelCode))?.ModelCode
-                            ?? productById[change.ProductId].Title) + " Hiçbir değişiklik kaydedilmedi.", 422);
-            }
             foreach (var change in modelFieldChanges)
                 foreach (var other in modelFieldChanges.Where(other => other.ProductId != change.ProductId && fieldCards[change.ProductId].Contains(other.ProductId)))
                 {

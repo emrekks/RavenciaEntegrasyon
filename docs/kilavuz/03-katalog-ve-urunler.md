@@ -717,8 +717,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
   (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
-  kodları yazıyor ya da bir rengin kodunu siliyorsa aynı dosyada o modelin adı, KDV'si ya da açıklaması değiştirilemez; kodu ya
-  da bu alanları değiştiren satırları reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`).
+  kodları yazıyor ya da bir rengin kodunu siliyorsa aynı dosyada o modelin bu beş alanından hiçbiri değiştirilemez (Desi'yi
+  silmek dışında: modelin desisi kalır); kodu ya da bu alanları değiştiren satırları, karışan alanların adıyla reddedilir, kodlar
+  tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
 - **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
 - Formül gibi başlayan metin (`=`, `+`, `-`, `@` …) Ürün Adı ve Açıklama'da yalnız **değişen** değerde reddedilir; panelin
