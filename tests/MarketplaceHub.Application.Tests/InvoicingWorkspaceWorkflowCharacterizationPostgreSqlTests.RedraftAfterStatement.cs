@@ -234,6 +234,36 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // The old invoice is issued, then the whole order is cancelled and the new draft stops for that: the order never reads as one
+    // that needs no invoice while E-Faturam holds the old one.
+    [PostgreSqlFact]
+    public async Task Redraft_AnOrderWhoseOldInvoiceIsIssued_NeverReadsAsOneThatNeedsNoInvoice()
+    {
+        var world = NewWorld("redraft-cancelled-order");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "receiver");
+            var newId = await RedraftedAsync(world, oldId);
+            Assert.Equal(InvoiceReplacedDraftRead.FoundCode, (await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, newId, OldInvoiceIs(ProviderSays("ACCEPTED")))).ErrorCode);
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Invoices.Where(x => x.Id == newId).ExecuteUpdateAsync(x => x.SetProperty(i => i.LastErrorCode, InvoiceNoInvoiceDuePolicy.CancelledCode));
+                await db.ShipmentPackages.Where(x => x.Id == world.Package.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Status, ShipmentPackageStatus.Cancelled));
+            }
+            Assert.Equal((null, "creation-refused"), await CancelledRowAsync());
+            await using (var db = fixture.CreateContext())
+                await db.Invoices.Where(x => x.Id == oldId).ExecuteUpdateAsync(x => x.SetProperty(i => i.Status, InvoiceStatus.Cancelled).SetProperty(i => i.LastErrorCode, (string?)null));
+            Assert.Equal(("CANCELLED", null), await CancelledRowAsync());
+
+            async Task<(string?, string?)> CancelledRowAsync()
+            {
+                await using var read = fixture.CreateContext();
+                var row = Assert.Single((await Service(read, world).WorkspacePageAsync(world.Tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: InvoiceNoInvoiceDuePolicy.CancelledTab), CancellationToken.None)).Items);
+                return (row.NoInvoiceDue, row.ReviewReason);
+            }
+        });
+    }
+
     private async Task<(InvoiceStatus, string?)> StateAsync(Guid invoiceId)
     {
         var invoice = await StoredInvoiceAsync(invoiceId);
@@ -273,6 +303,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var after = await StoredInvoiceAsync(newId);
             Assert.Equal((before.Status, before.Version, before.ExternalReference, before.InvoiceNumber), (after.Status, after.Version, after.ExternalReference, after.InvoiceNumber));
             Assert.True(await OpenReviewNoticeAsync(world, oldId));
+            // K2-4: the new invoice's own row carries the warning in İncelenecekler.
+            var warned = Assert.Single((await ReviewTabAsync()).Items);
+            Assert.Equal((InvoiceReviewPolicy.ReplacedInvoiceFound, (Guid?)newId), (warned.ReviewReason, warned.InvoiceId));
+            Assert.Contains("eski faturası da E-Faturam'da kesilmiş görünüyor", warned.ReviewReasonHelp, StringComparison.Ordinal);
 
             // Found, it is read on (from the day it was found, whatever the age of the replacement): "not found", and another of its
             // references cancelled, change nothing; its own "cancelled" closes the record and the notice.
@@ -288,11 +322,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.True((await RunAsync(world, InvoicingJobTypes.InvoiceReconcile, oldId, OldInvoiceIs(ProviderSays("CANCELLED")))).Succeeded);
             Assert.Equal((InvoiceStatus.Cancelled, null), await StateAsync(oldId));
             Assert.False(await OpenReviewNoticeAsync(world, oldId));
+            Assert.Empty((await ReviewTabAsync()).Items);
             await FinishWatchJobsAsync();
             await ScanAsync(world, fixture.Now.AddDays(2));
             Assert.Equal(2, (await WatchJobsAsync(world, oldId)).Count);
 
             // The tests run the reads themselves; the queued rows are only marked done, so the next day's scan is free to queue.
+            async Task<InvoiceWorkspacePageView> ReviewTabAsync()
+            {
+                await using var read = fixture.CreateContext();
+                return await Service(read, world).WorkspacePageAsync(world.Tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: InvoiceReviewPolicy.Tab), CancellationToken.None);
+            }
+
             Task<int> FinishWatchJobsAsync() => ReadAsync(read => read.IntegrationJobs.Where(x => x.TenantId == world.Tenant.Id && x.Status == JobStatus.Pending)
                 .ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, JobStatus.Succeeded)));
         });

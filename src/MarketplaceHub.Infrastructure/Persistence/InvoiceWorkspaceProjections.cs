@@ -32,7 +32,7 @@ internal sealed record WorkspaceCandidate(
     WorkspaceInvoiceProjection? Invoice, string InvoiceStatus, bool CanCreateInvoice, bool IsDueSoon, DateTimeOffset? DeliveredAt,
     DateTimeOffset? InvoiceDueAt, decimal Amount, string CustomerName, bool InvoiceCreationEnabled, InvoiceSaleReturnState? ReturnState = null,
     InvoiceReviewMark? Mark = null, ReturnDocumentNote? ReturnDocument = null,
-    WorkspaceOrderClass? Class = null, bool CancelledRow = false)
+    WorkspaceOrderClass? Class = null, bool CancelledRow = false, bool ReplacedInvoiceFound = false)
 {
     public string? InvoiceNumber => InvoiceWorkspaceLabels.ResolveInvoiceNumber(Invoice?.InvoiceNumber, Package.MarketplaceInvoiceNumber);
     public WorkspaceOrderClass OrderClass => Class ?? WorkspaceOrderClass.None;

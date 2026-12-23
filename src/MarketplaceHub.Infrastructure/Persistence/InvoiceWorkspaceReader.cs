@@ -165,6 +165,12 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         // Owner's rule of 1 Dec 2026: an order that needs no sale invoice (every unit cancelled or returned, nothing issued)
         // is never a review item; it is listed in "İptal ve İade" (InvoiceNoInvoiceDuePolicy).
         if (candidate.NeedsNoInvoice) return null;
+        return OwnReviewReason(candidate) ?? (candidate.ReplacedInvoiceFound ? InvoiceReviewPolicy.ReplacedInvoiceFound : null);
+    }
+
+    // The row's reason before "Eski Fatura da Kesilmiş", which any row can have as well.
+    private static string? OwnReviewReason(WorkspaceCandidate candidate)
+    {
         if (WorkspaceProblem(candidate) is { } problem) return InvoiceProblemNoticePolicy.StateCode(problem);
         if (candidate.InvoiceStatus == InvoiceLabelPolicy.ShopifyUnconfirmedInvoiceLabel) return InvoiceReviewPolicy.ShopifyUnconfirmed;
         if (candidate.ReturnDocument is { } note && (note.Open || candidate.Mark?.ReasonKey == ReturnDocumentKey(note.Summary))) return InvoiceReviewPolicy.ReturnDocument;
@@ -176,13 +182,16 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     internal static string? WorkspaceReviewKey(WorkspaceCandidate candidate)
     {
         var reason = WorkspaceReviewReason(candidate);
-        return reason switch
+        if (reason is null) return null;
+        // The old invoice found beside the row's own reason is another situation: a mark made for the own reason alone does not hold.
+        var alsoOldInvoice = candidate.ReplacedInvoiceFound && reason != InvoiceReviewPolicy.ReplacedInvoiceFound && candidate.Invoice?.LastErrorCode != InvoiceReplacedDraftRead.FoundCode;
+        var key = reason switch
         {
-            null => null,
             InvoiceReviewPolicy.ReturnDocument => ReturnDocumentKey(candidate.ReturnDocument!.Summary),
-            InvoiceReviewPolicy.ShopifyUnconfirmed or InvoiceReviewPolicy.FullyReturned => InvoiceReviewPolicy.ReasonKey(reason, null),
+            InvoiceReviewPolicy.ShopifyUnconfirmed or InvoiceReviewPolicy.FullyReturned or InvoiceReviewPolicy.ReplacedInvoiceFound => InvoiceReviewPolicy.ReasonKey(reason, null),
             _ => InvoiceReviewPolicy.ReasonKey(reason, candidate.Invoice?.LastErrorCode)
         };
+        return alsoOldInvoice ? key + InvoiceReviewPolicy.ReplacedInvoiceKeySuffix : key;
     }
 
     internal static string ReturnDocumentKey(string summary) =>
@@ -359,6 +368,11 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         // their invoices (open, or resolved by a mark: the mark keeps the row findable while the note says the same).
         var marks = await ReadReviewMarksAsync(tenantId, packageIds, cancellationToken);
         var returnDocuments = await ReadReturnDocumentNotesAsync(tenantId, selectedInvoiceIds, cancellationToken);
+        // And the orders whose set-aside draft turned up issued at E-Faturam (InvoiceReplacedDraftRead), until it reads cancelled there.
+        var replacedFoundOrderIds = (await db.Invoices.AsNoTracking()
+                .Where(old => old.TenantId == tenantId && orderIds.Contains(old.OrderId) && old.SequencePurpose == "REPLACED"
+                    && old.Status == InvoiceStatus.ManualReview && old.LastErrorCode == InvoiceReplacedDraftRead.FoundCode)
+                .Select(old => old.OrderId).ToListAsync(cancellationToken)).ToHashSet();
 
         return sourceRows.Select(source =>
         {
@@ -376,6 +390,9 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
             };
             var returnState = returnStates.GetValueOrDefault(order.Id);
             var orderClass = WorkspaceOrderClassOf(package, order, invoice, returnState, cancelledOrderIds, movedOrderIds);
+            // The old invoice is issued: such an order never reads as one with nothing issued, whatever its newer record says.
+            var replacedFound = replacedFoundOrderIds.Contains(order.Id);
+            if (replacedFound) orderClass = orderClass with { NothingIssued = false };
             var invoiceStatus = orderClass.OrderCancelled && orderClass.NothingIssued ? InvoiceNoInvoiceDuePolicy.CancelledLabel : InvoiceWorkspaceLabels.WorkspaceInvoiceStatus(package, order, invoice, connection);
             var deliveredAt = package.Status == ShipmentPackageStatus.Delivered ? package.StatusOccurredAt : (DateTimeOffset?)null;
             var dueSoon = InvoiceLabelPolicy.IsAwaitingInvoiceLabel(invoiceStatus) && deliveredAt is not null
@@ -397,7 +414,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 marks.GetValueOrDefault(package.Id),
                 invoice is null ? null : returnDocuments.GetValueOrDefault(invoice.Id),
                 orderClass,
-                package.Status == ShipmentPackageStatus.Cancelled || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus));
+                package.Status == ShipmentPackageStatus.Cancelled || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus),
+                replacedFound);
         }).ToList();
     }
 

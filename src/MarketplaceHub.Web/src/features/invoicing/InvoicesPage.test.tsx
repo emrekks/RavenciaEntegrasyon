@@ -315,6 +315,23 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
+  // K2-4: the order's old invoice turned up at E-Faturam. The warning is on the new invoice's row on every tab (here Süresi
+  // Yaklaşanlar), until he marks it; another reason is said only inside İncelenecekler.
+  it('keeps the old-invoice warning on the row outside İncelenecekler too', async () => {
+    const mark = { packageId: 'p', reasonKey: 'replaced-invoice-found:', note: null, markedByName: null, markedAt: '2026-12-23T09:15:00Z' }
+    const row = (key: string, extra: object) => ({ ...invoiceFixtures[2], id: key, orderId: key, packageId: key, orderNumber: key, reviewMark: null, reviewReasonHelp: 'Neden. Ne yapmalı: bakın.', ...extra })
+    const rows = [row('TY-OLDA', { reviewReason: 'replaced-invoice-found' }), row('TY-OLDB', { reviewReason: 'replaced-invoice-found', reviewMark: mark }), row('TY-OLDC', { reviewReason: 'adjustment-required' })]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const reason = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!.querySelector('.invoice-review-reason')?.textContent
+      expect([reason('TY-OLDA'), reason('TY-OLDB'), reason('TY-OLDC')]).toEqual(['Eski Fatura da Kesilmiş Görünüyor', undefined, undefined])
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
   it('writes the structured address fields of the invoice details as an address block', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!

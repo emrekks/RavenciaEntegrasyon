@@ -166,7 +166,7 @@ internal sealed class InvoiceReconcileJob(AppDbContext db, IInvoiceProviderPort 
         if (answer.Outcome != InvoiceReplacedDraftRead.Outcome.Found) return true;
         await InvoiceReplacedDraftRead.RecordFoundAsync(db, invoice, answer, timeProvider.GetUtcNow(), cancellationToken);
         throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceReplacedDraftRead.FoundCode,
-            "Kapatılan eski fatura E-Faturam'da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir. Eski fatura incelemenize alındı."));
+            "Kapatılan eski fatura E-Faturam'da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir. Siparişin Faturalar satırı uyarıyor; fazla olanı E-Faturam portalında iptal edin."));
     }
 
     // Whether the read just filled the invoice number or ETTN the invoice lacked.

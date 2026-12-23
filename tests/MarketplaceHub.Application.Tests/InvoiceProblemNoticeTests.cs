@@ -62,7 +62,10 @@ public sealed class InvoiceProblemNoticeTests
             ("creation-refused", InvoiceStatus.ValidationFailed, null, null, false),
             ("creation-refused", InvoiceStatus.Rejected, InvoiceProblemNoticePolicy.BuyerRejectedCode, "r", false),
             (InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false),
-            (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false)
+            (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false),
+            (InvoiceReviewPolicy.ReplacedInvoiceFound, InvoiceStatus.Completed, null, "r", false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.FoundCode, null, false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.UnreadCode, null, false)
         };
         var titles = Enum.GetValues<InvoiceProblemNoticePolicy.State>().Select(InvoiceProblemNoticePolicy.Title).ToHashSet(StringComparer.Ordinal);
         foreach (var (reason, status, code, reference, resend) in forms)

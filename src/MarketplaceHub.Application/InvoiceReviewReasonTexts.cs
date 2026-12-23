@@ -12,8 +12,19 @@ public static class InvoiceReviewReasonTexts
 {
     private const string Mark = "Çözüldü Olarak İşaretle";
 
-    /// <summary>The explanation of a reason; null for none. canResend: the row's menu offers "Tekrar Gönder".</summary>
-    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend)
+    // Said after the row's own explanation when its order also has a set-aside invoice that turned up at E-Faturam.
+    private const string AlsoOldInvoice = " Ayrıca bu siparişin eski faturası da E-Faturam'da kesilmiş görünüyor; fazla olanı portalda iptal edin.";
+
+    /// <summary>
+    /// The explanation of a reason; null for none. canResend: the row's menu offers "Tekrar Gönder". replacedInvoiceFound: the
+    /// order's old invoice was found too (InvoiceReviewPolicy.ReplacedInvoiceFound), whatever the row's own reason is.
+    /// </summary>
+    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool replacedInvoiceFound = false) =>
+        OwnHelp(reason, status, lastErrorCode, externalReference, canResend) is { } own
+            ? replacedInvoiceFound && reason != InvoiceReviewPolicy.ReplacedInvoiceFound && lastErrorCode != InvoiceReplacedDraftPolicy.FoundCode ? own + AlsoOldInvoice : own
+            : null;
+
+    private static string? OwnHelp(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend)
     {
         if (reason is null) return null;
         foreach (var state in Enum.GetValues<State>())
@@ -31,6 +42,9 @@ public static class InvoiceReviewReasonTexts
             InvoiceReviewPolicy.ReturnDocument =>
                 "Fatura kesildikten sonra siparişin bazı ürünleri iade edildi; kesilen fatura geçerli kalır, iade edilen ürünler için ayrı bir iade belgesi gerekir. "
                 + $"Ne yapmalı: iade belgesini E-Faturam portalında düzenleyin, ardından {Mark}'yi seçin.",
+            InvoiceReviewPolicy.ReplacedInvoiceFound =>
+                "Bu siparişin eski faturası da E-Faturam'da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir. "
+                + $"Ne yapmalı: E-Faturam portalında iki faturayı karşılaştırın ve fazla olanı iptal edin. Panel eski faturanın iptalini günlük kontrolde görünce bu uyarı kalkar; başka türlü çözdüyseniz {Mark}'yi seçin.",
             _ => null
         };
     }
