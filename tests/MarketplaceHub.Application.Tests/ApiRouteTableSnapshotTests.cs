@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -37,7 +38,10 @@ public sealed class ApiRouteTableSnapshotTests(ApiRouteProbeHost fixture) : ICla
     {
         var actual = await ApiRouteTable.BuildAsync(fixture.Host);
         var path = SnapshotPath();
-        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_ROUTE_SNAPSHOT") == "1")
+        // The switch names this one file; GoldenUpdatePolicy refuses the rewrite on CI.
+        var update = GoldenUpdatePolicy.Decide(SnapshotFile, Environment.GetEnvironmentVariable("MARKETPLACEHUB_UPDATE_ROUTE_SNAPSHOT") == "1" ? SnapshotFile : null, null, Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        if (update.Rewrite)
         {
             await File.WriteAllLinesAsync(path, actual);
             return;
