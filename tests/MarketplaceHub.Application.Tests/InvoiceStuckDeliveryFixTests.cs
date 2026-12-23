@@ -152,6 +152,8 @@ public sealed class InvoiceStuckDeliveryFixTests
         invoice.Status = status;
         invoice.LastErrorCode = lastErrorCode;
         invoice.ExternalReference = externalReference;
+        // The provider gives both together: an invoice it refused has neither a reference nor a number.
+        if (externalReference is null) invoice.InvoiceNumber = null;
 
         Assert.Equal(expected, InvoiceLabelPolicy.IssuedInvoiceLabel(invoice));
         Assert.Equal(expected == InvoiceLabelPolicy.InvoiceNeedsReviewLabel, InvoiceLabelPolicy.IssuedInvoiceNeedsReview.Compile()(invoice));

@@ -2,8 +2,8 @@
 # Validate chooses its halves from the changed paths (20 Dec 2026, .github/scripts/validate-scope.sh): only web-side paths skip
 # the backend checks, only C# paths skip the frontend checks; the API contract, the files one side's tests read from the other
 # side, a mix and anything unknown run both. The decision is read against a base that passed Validate on a push, the plan
-# step cannot fail the run, a main push still reuses only a green run of the very same sha, and the gate still counts a
-# skipped job as passed. A test that starts reading the other side's files fails this test until its file is listed.
+# step cannot fail the run, a main push still reuses only a green run of the very same sha, and the gate counts a job the plan
+# left out as passed (test-ci-gate.sh). A test that starts reading the other side's files fails this test until its file is listed.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -68,6 +68,45 @@ web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'Market
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other four read one.
 assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
   "$web_readers" "the web tests that read C# files are the known ones"
+# The marker keys: a changed cross-read file changes the key of the side whose tests read it, so the marker of the unchanged inputs is
+# never found for it. Run on the real files with a scratch index, so HEAD and the work tree stay as they are.
+# <changes the backend key> <changes the frontend key> <path>
+expect_keys() {
+  local tree index
+  index="$(mktemp -u)"
+  tree="$(
+    cd "$repository_root"
+    export GIT_INDEX_FILE="$index"
+    git read-tree HEAD
+    git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin <<<"changed for the marker key test"),$3"
+    git write-tree
+  )"
+  rm -f -- "$index"
+  assert_eq "backend=$1 frontend=$2" "$(
+    cd "$repository_root"
+    b=false f=false
+    [[ "$(backend_inputs_hash HEAD)-$(backend_test_inputs_hash HEAD)" == "$(backend_inputs_hash "$tree")-$(backend_test_inputs_hash "$tree")" ]] || b=true
+    [[ "$(frontend_inputs_hash HEAD)-$(frontend_test_inputs_hash HEAD)" == "$(frontend_inputs_hash "$tree")-$(frontend_test_inputs_hash "$tree")" ]] || f=true
+    echo "backend=$b frontend=$f"
+  )" "marker keys: a change to $3"
+}
+for file in "${shared_files[@]}"; do expect_keys true true "$file"; done
+for file in "${backend_test_files[@]}"; do
+  if [[ -e "$repository_root/$file" ]]; then pass "deployment file $file exists"; else fail "deployment file $file is listed but missing"; fi
+done
+expect_keys true false deploy/compose/compose.production.yaml
+expect_keys true false deploy/backup/restore-drill.sh
+expect_keys true false deploy/scripts/initialize-deployment.sh
+expect_keys true false deploy/scripts/install-readonly-db-role.sh
+expect_keys false true "$web"
+expect_keys true false "$cs"
+expect_keys false false docs/ISLEYIS-KILAVUZU.md
+expect_keys false false deploy/scripts/lib.sh
+# The C# tests that read deploy/ outside doc-tests and the backup-chain job: a new one fails here until its file is in
+# backend_test_files. The release decision stays apart: none of these files makes the app image.
+deploy_readers="$(cd "$repository_root" && grep -rlE '"deploy[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
+assert_eq "BackupChainEndToEndTests.cs FileBackedSecretsTests.cs GuideBehaviourTests.cs HistoryRetentionPostgreSqlTests.cs ProductionLogLevelsShadowArchitectureTests.cs QueuePhase4ResilienceTests.cs ReadOnlyRoleSecretColumnsTests.cs RunbookReferenceTests.cs " \
+  "$deploy_readers" "the C# tests that read deploy/ are the known ones"
 docs_job="$(awk '/^  doc-tests:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/doc-tests/ { exit } inside { print }' "$ci")"
 for class in GuideStructureTests GuideBehaviourTests DocReferenceTests RunbookReferenceTests; do
   assert_contains "$docs_job" "FullyQualifiedName~.$class." "doc-tests runs $class (it reads the whole tree)"
@@ -78,6 +117,10 @@ plan="$(awk '/^  plan:/ { inside = 1 } inside && /^  [a-z-]+:$/ && !/plan:/ { ex
 assert_contains "$plan" "steps.backend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.backend != 'false'" "the backend runs unless a marker or the paths say it passed"
 assert_contains "$plan" "steps.frontend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.frontend != 'false'" "the frontend runs unless a marker or the paths say it passed"
 assert_contains "$plan" "(steps.backend-marker.outputs.cache-hit == 'true' || steps.scope.outputs.backend == 'false') && steps.docs-marker.outputs.cache-hit != 'true'" "doc-tests runs when the paths skip the backend"
+# shellcheck disable=SC2016 # the literal lines of ci.yml
+assert_contains "$plan" 'echo "backend=$backend-$backend_tests" >> "$GITHUB_OUTPUT"' "the backend marker key holds the files its tests read elsewhere"
+# shellcheck disable=SC2016 # the literal lines of ci.yml
+assert_contains "$plan" 'echo "frontend=$frontend-$frontend_tests" >> "$GITHUB_OUTPUT"' "the frontend marker key holds the files its tests read elsewhere"
 assert_contains "$plan" "fetch-depth: 0" "the plan has the history for the merge base"
 assert_contains "$plan" "continue-on-error: true" "the scope step cannot fail the plan (everything runs then)"
 assert_contains "$plan" "if: steps.prior-run.outputs.validated != 'true'" "a commit that already passed needs no scope"
@@ -90,7 +133,7 @@ assert_contains "$plan" 'base="$BEFORE_SHA"' "a main push is compared with the p
 # shellcheck disable=SC2016 # the literal lines of ci.yml
 assert_contains "$plan" 'head_sha=$GITHUB_SHA&status=success' "a main push reuses only a green run of the very same sha"
 gate="$(awk '/^  gate:/ { inside = 1 } inside { print }' "$ci")"
-assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job only (skipped counts as passed)"
+assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job (a skipped one the plan asked for: test-ci-gate.sh)"
 for job in backend-format backend-build backend backend-postgres image-app; do
   assert_contains "$(awk -v job="$job" '$0 ~ "^  " job ":$" { inside = 1; next } inside && /^  [a-z-]+:$/ { exit } inside { print }' "$ci")" \
     "if: needs.plan.outputs.backend_needed == 'true'" "$job follows backend_needed"

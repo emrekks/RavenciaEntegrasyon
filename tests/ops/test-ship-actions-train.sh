@@ -212,6 +212,77 @@ assert_eq "1" "$(rc 502)" "the red ship stops"
 assert_contains "$(out 502)" "validate=1 (failure)" "with its Validate's result line"
 assert_eq "train carried $train_sha" "$(kv 501 mode) $(kv 503 mode) $(kv 503 sha)" "the others reach main in the second train"
 
+# --- whether the ships still wait cannot be read right before the push -------------------------------------------------------
+# One failed read (three tries) is asked again; without any answer nothing is pushed on a doubt. Both trains are green.
+for lost in 3 999; do
+  setup "unread-$lost"
+  branch a a.txt a success
+  branch b b.txt b success
+  echo 900 > "$FAKE_GH_STATE/train-validate"
+  set_run 900 success
+  echo "$lost" > "$FAKE_GH_STATE/train-marks-lost"
+  before="$(remote main)"
+  blocker
+  ship_run 701 a
+  ship_run 702 b
+  unblock
+  wait
+  if ((lost == 3)); then
+    assert_eq "train carried $(remote main)" "$(kv 701 mode) $(kv 702 mode) $(kv 702 sha)" "a failed read of the marks is asked again and the train goes on"
+  else
+    assert_eq "$before" "$(remote main)" "no answer about the marks: the train is not pushed"
+    assert_contains "$(out 701)" "train disbanded (whether its ships still wait could not be read)" "it disbands and says why"
+    assert_eq "alone alone" "$(kv 701 mode) $(kv 702 mode)" "and every ship goes on alone"
+  fi
+done
+
+# --- a Validate no train needs any more is cancelled ------------------------------------------------------------------------
+cancels() { grep -c '^POST .*actions/runs/900/cancel' "$FAKE_GH_STATE/calls.log" || true; }
+train_branches() { git --git-dir="$s/origin.git" for-each-ref --format='%(refname)' 'refs/heads/codex/train-*'; }
+# The ship that drives the train turns red before the train's Validate run was found.
+setup cancel-unfound
+branch a a.txt a in_progress
+branch b b.txt b success
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 in_progress
+echo "${vid_of[a]}" > "$FAKE_GH_STATE/train-validate-after"
+( for _ in $(seq 1 600); do [[ -s "$FAKE_GH_STATE/train-branches" ]] && break; sleep 0.1; done; set_run "${vid_of[a]}" failure ) &
+blocker
+ship_run 711 a SHIP_CANCEL_TOKEN=owner
+ship_run 712 b SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+assert_eq "1 alone" "$(rc 711) $(kv 712 mode)" "the red ship stops, the other goes on"
+assert_eq 1 "$(cancels)" "a train Validate that was not found yet is looked for once more and cancelled"
+assert_eq "" "$(train_branches)" "and the train branch is removed"
+
+# The run that drives the train is killed while its Validate runs: the workflow's always() step cleans up.
+setup cancel-killed
+branch a a.txt a success
+branch b b.txt b success
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 in_progress
+echo "in_progress 1 Ship a" > "$FAKE_GH_STATE/runs/721"
+git clone --quiet "$s/origin.git" "$s/runner-721" 2>/dev/null
+as_721() { (cd "$s/runner-721" && exec env GITHUB_RUN_ID=721 GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-721" SHIP_CANCEL_TOKEN=owner bash "$@"); }
+as_721 "$queue" enter >/dev/null
+ship_run 722 b
+for _ in $(seq 1 200); do [[ -n "$(find "$FAKE_GH_STATE/refs/heads/ship-train" -path '*/want/*' -type f 2>/dev/null)" ]] && break; sleep 0.05; done
+as_721 "$train" wait "${sha_of[a]}" codex/a > "$s/out-721" 2>&1 &
+driver=$!
+for _ in $(seq 1 600); do grep -q '^validate run: 900' "$s/out-721" && break; sleep 0.1; done
+kill -9 "$driver"
+wait "$driver" 2>/dev/null || true
+assert_contains "$(train_branches)" "codex/train-" "a killed run leaves its train branch"
+as_721 "$queue" leave >/dev/null
+out="$(as_721 "$train" drop)"
+assert_eq "train: validate run 900 cancelled" "$out" "drop cancels its Validate"
+assert_eq "1 " "$(cancels) $(train_branches)" "once, and removes the branch"
+assert_eq "" "$(as_721 "$train" drop)" "a second drop has nothing to do"
+wait
+assert_eq "alone" "$(kv 722 mode)" "the ship it had taken along goes on alone"
+assert_eq 1 "$(cancels)" "and cancels nothing"
+
 # --- SHIP_TRAIN=0: never taken along, never takes anyone along ------------------------------------------------------------
 setup off
 branch a a.txt a success

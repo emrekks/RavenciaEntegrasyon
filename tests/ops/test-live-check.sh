@@ -131,6 +131,23 @@ printf '%s\n' "marketplacehub-edge:manual-${web:0:12}" "marketplacehub-app:manua
 out="$(cd "$repo" && live images --expect "$web" --tries 1)"
 assert_contains "$out" "web-only release: api/worker keep ${app:0:12}" "a web-only release is live on caddy alone"
 assert_contains "$out" "live: " "and called live"
+# The server runs two workers: their images are one comma-joined line.
+two() { printf '%s\n' "marketplacehub-edge:manual-${1:0:12}" "marketplacehub-app:manual-${2:0:12}" "marketplacehub-app:manual-${3:0:12},marketplacehub-app:manual-${4:0:12}" > "$fake/images"; }
+two "$web" "$app" "$app" "$app"
+out="$(cd "$repo" && live images --expect "$web" --tries 1)" || true
+assert_contains "$out" "web-only release: api/worker keep ${app:0:12}" "a web-only release with two workers is live on caddy alone"
+assert_contains "$out" "live: marketplacehub-edge" "and called live"
+two "$web" "$web" "$web" "$web"
+out="$(cd "$repo" && live images --expect "$web" --tries 1)" || true
+assert_contains "$out" "live: marketplacehub-edge" "a full release with two workers is live"
+two "$web" "$app" "$app" "$web"
+status=0
+out="$(cd "$repo" && live images --expect "$web" --tries 1)" || status=$?
+assert_eq 1 "$status" "two workers on different releases are not live"
+two "$backend" "$app" "$app" "$app"
+status=0
+out="$(cd "$repo" && live images --expect "$backend" --tries 1)" || status=$?
+assert_eq 1 "$status" "a backend change is not live while two workers run the old release"
 printf '%s\n' "marketplacehub-edge:manual-${backend:0:12}" "marketplacehub-app:manual-${app:0:12}" "marketplacehub-app:manual-${app:0:12}" > "$fake/images"
 status=0
 out="$(cd "$repo" && live images --expect "$backend" --tries 1)" || status=$?

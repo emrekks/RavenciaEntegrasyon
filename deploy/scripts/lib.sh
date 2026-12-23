@@ -70,6 +70,20 @@ ensure_apns_key_file() {
   printf '%s\n' "$apns_key_not_installed" | write_app_secret "$file"
 }
 
+# For a script that has changed a file of the secrets escrow (secrets-escrow.sh escrow_files: production.env, credential_key.txt,
+# dp_certificate.pfx, dp_certificate_password.txt): makes the escrow anew right away. Else health watch reports it as older than the
+# secrets, every hour, until the daily timer runs. Nothing to do while the owner has not switched the escrow on, or when it is still
+# fresh (the unit checks). Only ever warns: the caller's own work is done. Waits RAVENCIA_ESCROW_WAIT_SECONDS (120) at most; the
+# unit goes on after that.
+refresh_secrets_escrow() {
+  "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enabled" 2>/dev/null || return 0
+  if timeout "${RAVENCIA_ESCROW_WAIT_SECONDS:-120}" "${sudo_cmd[@]}" systemctl start ravencia-secrets-escrow.service; then
+    echo "secrets escrow is up to date"
+  else
+    echo "WARNING: the secrets escrow was not refreshed; health watch reports it until it is: sudo systemctl start ravencia-secrets-escrow.service, then journalctl -u ravencia-secrets-escrow -n 20." >&2
+  fi
+}
+
 # The host token of the panel's alert settings sync (alert-settings-sync.sh, API Alerts:HostSyncToken through the
 # Compose secret alert_sync_token). Created once, root:1654 0640 like the other secrets the API reads; every script
 # that resolves the production Compose file needs it to exist.

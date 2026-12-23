@@ -268,4 +268,23 @@ echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-0-79"
 ship 1601 "$work/local-none.log"
 assert_contains "$(cat "$work/out-1601")" "removing stale ship-queue ref: 1000000000000-0-79" "a local ticket without a heartbeat is stale"
 
+# A waiting ship reads the state of the first live ticket ahead only: not of the tickets behind that one, nor of newer ones
+# (one API read per ticket and pass, for every waiting ship, otherwise).
+fresh reads
+for id in 1701 1702 1703 1704; do run "$id" "in_progress 1 Ship topic-$id"; done
+mkdir -p "$FAKE_GH_STATE/refs/heads/ship-queue"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000000-1701-1"
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/1000000000001-1702-1"
+q 1703 enter "$main" >/dev/null
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-queue/9999999999999-1704-1"
+runs_read() { grep -oE 'actions/runs/[0-9]+' "$FAKE_GH_STATE/calls.log" | sort -u | tr '\n' ' ' || true; }
+out="$(SHIP_QUEUE_MAX_WAIT_SECONDS=0 q 1703 wait 2>&1)" || true
+assert_contains "$out" "waiting for ship lock: Ship topic-1701" "a ship behind two others waits for the oldest"
+assert_eq "actions/runs/1701 " "$(runs_read)" "and reads only that one's state"
+rm -f "$FAKE_GH_STATE"/refs/heads/ship-queue/100000000000* "$FAKE_GH_STATE/calls.log"
+out="$(q 1703 wait 2>&1)"
+assert_contains "$out" "ship lock: held by this run" "with only a newer ticket behind it, it takes the lock"
+assert_eq "" "$(runs_read)" "without reading the newer one's state"
+q 1703 leave >/dev/null
+
 finish "ship actions queue"

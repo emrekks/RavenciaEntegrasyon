@@ -578,7 +578,7 @@ if (($? != 2)); then
 fi
 
 # Live: caddy runs the commit, and api and worker run it too, or (a web-only release, deploy/scripts/fast-deploy.sh)
-# they still run one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
+# they still run one release, every copy, whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
 # shellcheck source=/dev/null
 source "$(git rev-parse --show-toplevel)/deploy/scripts/release-scope.sh"
 is_live() {
@@ -588,7 +588,10 @@ is_live() {
   all_new() { local image; [[ -n "$1" ]] || return 1; for image in ${1//,/ }; do [[ "$image" == *":manual-$short" ]] || return 1; done; }
   all_new "$edge" || return 1
   all_new "$api" && all_new "$worker" && return 0
-  [[ "$api" == marketplacehub-app:manual-* && "$api" != *,* && "$api" == "$worker" ]] || return 1
+  # Web-only: every api and worker copy must still run one and the same release (two workers are "x,x").
+  same_image() { local image; for image in ${1//,/ } ${2//,/ }; do [[ "$image" == "${1%%,*}" ]] || return 1; done; }
+  [[ "$api" == marketplacehub-app:manual-* && -n "$worker" ]] && same_image "$api" "$worker" || return 1
+  api="${api%%,*}"
   app_full="$(git rev-parse --verify --quiet "${api##*:manual-}^{commit}")" || return 1
   web_only_change "$app_full" "$full" && echo "web-only release: api/worker keep ${api##*:manual-}"
 }
@@ -605,8 +608,10 @@ failure_seen=""   # "<run id>:<attempt>" of the failure already reported
 deploy_failure_check() {
   local line id status conclusion attempt steps
   [[ "$full" =~ ^[0-9a-f]{40}$ ]] || return 0
+  # The run's title names the commit it deploys (deploy.yml run-name; head_sha can be a later one), as ship-actions.sh
+  # covering_runs reads it; a manual run has no sha there and counts by its head_sha.
   line=$(gh api "repos/{owner}/{repo}/actions/workflows/deploy.yml/runs?branch=main&per_page=30" \
-    -q '.workflow_runs[] | select(.head_sha=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
+    -q '.workflow_runs[] | select((((.display_title // "") | capture("^Deploy (?<sha>[0-9a-f]{40})$") | .sha) // .head_sha)=="'"$full"'") | [.id,.status,(.conclusion // "-"),.run_attempt] | join(" ")' 2>/dev/null | head -1)
   read -r id status conclusion attempt <<<"$line"
   [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || return 0
   [[ "$status" == completed && "$conclusion" == failure ]] || return 0
