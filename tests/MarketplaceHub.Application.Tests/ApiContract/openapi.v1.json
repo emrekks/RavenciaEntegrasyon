@@ -57846,6 +57846,10 @@
           },
           "sourceEventId": {
             "type": "string"
+          },
+          "relative": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -59349,6 +59353,10 @@
               "string"
             ],
             "format": "double"
+          },
+          "relative": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -62,7 +62,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         var clock = Stopwatch.StartNew();
         var answers = new Answers(new VariantBulkWriteResult?[rows.Count], new VariantBulkWriteResult?[rows.Count], [.. rows.Select(_ => new List<VariantBulkWriteResult>())]);
         var stockRows = rows.Select((row, index) => (row, index)).Where(x => x.row.Stock is not null)
-            .Select(x => new StockRow(x.index, x.row.VariantId, new StockSetCommand(x.row.Stock!.OnHand, x.row.Stock.ExpectedOnHand, command.Reason ?? "", StockKey(userId, idempotencyKey, x.index)), StockKey(userId, idempotencyKey, x.index)))
+            .Select(x => new StockRow(x.index, x.row.VariantId, new StockSetCommand(x.row.Stock!.OnHand, x.row.Stock.ExpectedOnHand, command.Reason ?? "", StockKey(userId, idempotencyKey, x.index), x.row.Stock.Relative), StockKey(userId, idempotencyKey, x.index)))
             .ToList();
         foreach (var refused in stockRows.Where(row => ManualStockSets.Refusal(row.Command) is not null).ToList())
         {
@@ -148,7 +148,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
             }
             if (!byVariant.TryGetValue(row.VariantId, out var item)) { written[row.Index] = NotFound(row.VariantId); continue; }
             var target = Round(row.Command.OnHand);
-            if (item.OnHand == target) { written[row.Index] = VariantBulkWriteResult.Ok(row.VariantId, item.Version); continue; }
+            if (ManualStockSets.AlreadyThere(row.Command, item.OnHand)) { written[row.Index] = VariantBulkWriteResult.Ok(row.VariantId, item.Version); continue; }
             if (item.OnHand != Round(row.Command.ExpectedOnHand)) { written[row.Index] = VariantBulkWriteResult.Of(row.VariantId, ManualStockSets.Changed(item.OnHand).Error!); continue; }
             if (reserved.TryGetValue(item.Id, out var units)) item.Reserved = units;
             else if (changing.Contains(item.Id)) item.Reserved = 0;

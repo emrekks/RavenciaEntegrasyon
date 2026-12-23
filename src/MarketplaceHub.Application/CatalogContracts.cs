@@ -475,7 +475,9 @@ public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, stri
     DateTimeOffset? ObservedRemoteAt = null);
 public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason, string SourceEventId);
 // Sets MAIN on-hand stock to an absolute value only while it still equals ExpectedOnHand (the value the user saw).
-public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId);
+// Relative: OnHand was counted as an amount added to or taken from ExpectedOnHand, so a stock that moved to that very number
+// meanwhile (5, take 1, an order sold 1: 4) is a changed stock, not a write already done.
+public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId, bool Relative = false);
 public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
     decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
     bool? FollowsPanelPrice = null);

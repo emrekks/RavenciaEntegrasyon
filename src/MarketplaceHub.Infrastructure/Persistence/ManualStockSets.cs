@@ -18,6 +18,12 @@ internal static class ManualStockSets
         return null;
     }
 
+    // A count typed that the stock already holds needs no write, whatever was read before. An amount (Relative) is answered so
+    // only while the stock is the one it was counted from: the same number reached by an order is not the amount applied.
+    internal static bool AlreadyThere(StockSetCommand command, decimal onHand) =>
+        onHand == decimal.Round(command.OnHand, 4, MidpointRounding.ToEven)
+            && (!command.Relative || onHand == decimal.Round(command.ExpectedOnHand, 4, MidpointRounding.ToEven));
+
     // The refusal of a stock count whose on-hand moved since the screen read it (W2/W3/W18), as SetOnHandOnceAsync answers it.
     internal static ServiceResult<InventoryItemView> Changed(decimal onHand) =>
         ServiceResult<InventoryItemView>.Fail("STOCK_CHANGED", $"Stok başka bir işlemle değişti; güncel stok {onHand.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}. Sayfayı yenileyip tekrar deneyin.", 409);

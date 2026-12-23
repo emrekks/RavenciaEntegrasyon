@@ -64,7 +64,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (item is null) return NotFound<InventoryItemView>();
         var target = decimal.Round(command.OnHand, 4, MidpointRounding.ToEven);
         var sku = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.Id == item.VariantId).Select(x => x.Sku).SingleAsync(cancellationToken);
-        if (item.OnHand == target)
+        if (ManualStockSets.AlreadyThere(command, item.OnHand))
         {
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<InventoryItemView>.Ok(Map(item, sku));

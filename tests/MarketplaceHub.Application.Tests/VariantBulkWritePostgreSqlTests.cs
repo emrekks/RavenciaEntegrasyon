@@ -410,6 +410,45 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         Assert.Equal(after, await StockSnapshotAsync(bulk));
     }
 
+    // Review of L43-2: 5 read, "take 1" gives 4, and an order brought the stock to 4 meanwhile. A count typed as 4 is there
+    // already; the amount is not applied, so it is refused and counted again (3), in the bulk write and in the single one.
+    [PostgreSqlFact]
+    public async Task AnAmountTakenOff_IsRefused_WhenAnOrderBroughtTheStockToThatVeryNumber()
+    {
+        var world = await SeedWorldAsync(await SeedConnectionsAsync(), "VB-R", 1, 3);
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        signIn.Dispose();
+        async Task<string> Set(Guid variant, decimal onHand, decimal expected, bool relative)
+        {
+            var request = ApiTestHost.Json(HttpMethod.Put, $"/api/v1/inventory/{variant:D}/on-hand", csrf, new { onHand, expectedOnHand = expected, reason = StockReason, sourceEventId = Guid.NewGuid().ToString(), relative });
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            using var response = await client.SendAsync(request);
+            return $"{(int)response.StatusCode} {(response.IsSuccessStatusCode ? "" : JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("code").GetString())}".TrimEnd();
+        }
+        foreach (var variant in world.AllVariants) Assert.Equal("200", await Set(variant, 4m, 5m, relative: false));
+
+        Assert.Equal("409 STOCK_CHANGED", await Set(world.Variant(0), 4m, 5m, relative: true));
+        Assert.Equal("200", await Set(world.Variant(0), 4m, 5m, relative: false));
+        Assert.Equal("200", await Set(world.Variant(0), 3m, 4m, relative: true));
+
+        object Row(int variant, decimal onHand, decimal expected, bool relative) => new { variantId = world.Variant(variant), stock = new { onHand, expectedOnHand = expected, relative } };
+        var (rows, _) = await PostBulkAsync(client, csrf, new { reason = StockReason, rows = new[] { Row(1, 4m, 5m, true), Row(2, 4m, 5m, false) } }, $"bulk-writes:{Guid.NewGuid():N}");
+        Assert.Equal([409, 200], rows.EnumerateArray().Select(row => row.GetProperty("stock").GetProperty("status").GetInt32()));
+        Assert.Equal("STOCK_CHANGED", rows[0].GetProperty("stock").GetProperty("code").GetString());
+        // The same amount sent again under its key after it was written is that write's answer, never a refusal.
+        var again = new { reason = StockReason, rows = new[] { Row(1, 3m, 4m, true) } };
+        var key = $"bulk-writes:{Guid.NewGuid():N}";
+        foreach (var _attempt in Enumerable.Range(0, 2))
+        {
+            var (written, _) = await PostBulkAsync(client, csrf, again, key);
+            Assert.Equal(200, written[0].GetProperty("stock").GetProperty("status").GetInt32());
+        }
+        await using var db = NewContext();
+        var ids = world.AllVariants.ToArray();
+        var stock = await db.InventoryItems.AsNoTracking().Where(x => ids.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, x => x.OnHand);
+        Assert.Equal([3m, 3m, 4m], ids.Select(id => stock[id]));
+    }
+
     private async Task<List<string>> StockSnapshotAsync(World world)
     {
         await using var db = NewContext();

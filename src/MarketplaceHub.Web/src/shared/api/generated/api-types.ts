@@ -5936,6 +5936,7 @@ export type StockSetCommand = {
   expectedOnHand: number | string
   reason: string
   sourceEventId: string
+  relative?: boolean
 }
 
 export type Stream = string
@@ -6237,6 +6238,7 @@ export type VariantBulkRowResult = {
 export type VariantBulkStock = {
   onHand: number | string
   expectedOnHand: number | string
+  relative?: boolean
 }
 
 export type VariantBulkWriteCommand = {
