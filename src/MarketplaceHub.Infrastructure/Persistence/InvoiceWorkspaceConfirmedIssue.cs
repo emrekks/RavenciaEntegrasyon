@@ -97,7 +97,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         // The preview is computed from the order as it is now; the refused draft froze the lines, totals and
         // receiver of its own day (a line cancelled since, a tax number corrected since). Sent as it is, the
         // provider would issue what the order no longer says.
-        var (amountsDiffer, receiverDiffers) = await UnsentDraftDriftAsync(tenantId, invoice, preview, cancellationToken);
+        var (amountsDiffer, receiverDiffers, receiverChange) = await UnsentDraftDriftAsync(tenantId, invoice, preview, cancellationToken);
         if (amountsDiffer || receiverDiffers)
         {
             if (await ProviderRefusedEveryAttemptAsync(tenantId, invoice, cancellationToken))
@@ -112,6 +112,12 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
                 await transaction.RollbackAsync(cancellationToken);
                 return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
                     "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın."));
+            }
+            else if (receiverChange is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
+                    $"{receiverChange} Önceki gönderimin sonucu kesin olmadığı için fatura yeni alıcıyla baştan kurulmadı, eski alıcıyla da gönderilmedi. Faturanın E-Faturam'daki durumunu kontrol edin."));
             }
         }
 
@@ -197,8 +203,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
     }
 
     // Whether a draft that was never sent still says what the preview says: its document type, totals and lines,
-    // and the order's party data frozen in its receiver.
-    private async Task<(bool AmountsDiffer, bool ReceiverDiffers)> UnsentDraftDriftAsync(Guid tenantId, Invoice invoice, InvoiceWorkspacePreviewItem preview, CancellationToken cancellationToken)
+    // and the order's party data frozen in its receiver (ReceiverChange: what differs in the receiver the invoice carries, in words).
+    private async Task<(bool AmountsDiffer, bool ReceiverDiffers, string? ReceiverChange)> UnsentDraftDriftAsync(Guid tenantId, Invoice invoice, InvoiceWorkspacePreviewItem preview, CancellationToken cancellationToken)
     {
         var lines = await InvoiceLineArrangement.StoredInPreviewOrderAsync(db, invoice, cancellationToken);
         var amountsDiffer = invoice.InvoiceType != preview.InvoiceType || invoice.Currency != preview.Currency
@@ -213,19 +219,24 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         var receiver = await db.InvoicePartySnapshots.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Role == "RECEIVER", cancellationToken);
         bool receiverDiffers;
+        string? receiverChange = null;
         try
         {
             using var snapshot = JsonDocument.Parse(receiver is null ? "{}" : partyProtector.Unprotect(receiver.ProtectedContent));
-            receiverDiffers = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "CustomerSnapshotJson") != order.CustomerSnapshotJson
-                || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson") != order.InvoiceAddressSnapshotJson
+            var customer = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "CustomerSnapshotJson");
+            var address = InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "InvoiceAddressSnapshotJson");
+            receiverDiffers = customer != order.CustomerSnapshotJson || address != order.InvoiceAddressSnapshotJson
                 || InvoiceDeliveryPolicies.SnapshotString(snapshot.RootElement, "ShipmentAddressSnapshotJson") != order.ShipmentAddressSnapshotJson;
+            // Without a frozen receiver the submission carries the order's own, the one the preview shows.
+            if (receiver is not null)
+                receiverChange = InvoicePreIssueCheck.DescribeReceiver(invoice.InvoiceType, customer, address, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson);
         }
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {
             // Submit stops on an unreadable receiver anyway; a fresh one from the order is the way out.
             receiverDiffers = true;
         }
-        return (amountsDiffer, receiverDiffers);
+        return (amountsDiffer, receiverDiffers, receiverChange);
     }
 
     // Only a refusal proves the provider created nothing. An unknown or unfinished attempt, or the operator's word after

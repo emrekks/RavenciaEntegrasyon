@@ -293,6 +293,9 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         // owner's approval stops the issue and the invoice waits for a new approval; never a recomputed amount.
         if (await InvoicePreIssueCheck.CheckAsync(db, invoice, cancellationToken) is { } preIssueRefusal)
             await BlockFiscalSubmission(invoice, preIssueRefusal.Code, preIssueRefusal.Message, cancellationToken);
+        // The receiver too: what is sent is the one the draft froze, so a buyer corrected since waits for a new approval.
+        if (await InvoicePreIssueCheck.CheckReceiverAsync(db, invoice, customerSnapshotJson, invoiceAddressSnapshotJson, cancellationToken) is { } receiverRefusal)
+            await BlockFiscalSubmission(invoice, receiverRefusal.Code, receiverRefusal.Message, cancellationToken);
         run.Recipient = recipient;
     }
 

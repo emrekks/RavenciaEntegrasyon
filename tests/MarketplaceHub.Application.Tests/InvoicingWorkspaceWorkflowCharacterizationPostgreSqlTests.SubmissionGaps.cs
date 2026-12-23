@@ -50,9 +50,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     // A draft whose earlier send has no known result, of which only the receiver changed since: confirming it never makes a second
-    // fiscal invoice of the order under another identity; what is sent again is the same invoice.
+    // fiscal invoice of the order under another identity, and never sends the receiver the owner no longer sees: it stops and says what changed.
     [PostgreSqlFact]
-    public async Task Confirm_ARetryAfterAnUnknownResultWithOnlyAChangedReceiverStaysTheSameInvoice()
+    public async Task Confirm_ARetryAfterAnUnknownResultWithOnlyAChangedReceiverStops_AndStaysTheSameInvoice()
     {
         var world = NewWorld("sub-receiver");
         await WithWorldAsync(world, async () =>
@@ -68,10 +68,46 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             }
 
             var confirmed = await ConfirmOneAsync(world, await RowAsync(world), "sub-receiver");
-            Assert.Equal((Guid?)invoiceId, confirmed.InvoiceId);
+            Assert.Equal(("BLOCKED", "REVIEW", (Guid?)invoiceId), (confirmed.Status, confirmed.Action, confirmed.InvoiceId));
+            Assert.StartsWith("Fatura alıcısının adresi onaylanandan farklı.", confirmed.Message, StringComparison.Ordinal);
+            Assert.Empty(await TenantJobsAsync(world, InvoicingJobTypes.InvoiceSubmit));
             Assert.Equal([invoiceId], await ReadAsync(read => read.Invoices.Where(x => x.TenantId == world.Tenant.Id).Select(x => x.Id).ToListAsync()));
             Assert.Equal("SALE", (await StoredInvoiceAsync(invoiceId)).SequencePurpose);
             Assert.False(await ReadAsync(read => read.AuditLogs.AnyAsync(x => x.TenantId == world.Tenant.Id && x.Action == "INVOICE_UNSENT_DRAFT_REDRAFTED")));
+        });
+    }
+
+    // Approved, then the buyer is corrected on the marketplace before the submission runs (a first run, an automatic retry and a retry from
+    // İşlem Takibi all pass this check): nothing is sent, and the owner's next approval drafts the invoice with the receiver he sees.
+    [PostgreSqlFact]
+    public async Task Submit_StopsWhenTheReceiverChangedSinceTheApproval_AndTheNextApprovalSendsTheNewOne()
+    {
+        var world = NewWorld("sub-corrected");
+        await WithWorldAsync(world, async () =>
+        {
+            var approved = (await ConfirmOneAsync(world, await RowAsync(world), "first")).InvoiceId!.Value;
+            await using (var db = fixture.CreateContext())
+                await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(order => order.InvoiceAddressSnapshotJson,
+                    "{\"firstName\":\"Örnek\",\"lastName\":\"Alıcı\",\"city\":\"Bursa\",\"district\":\"Nilüfer\",\"address\":\"Deneme Sokak 1\"}"));
+
+            var ports = new SubmissionPorts();
+            var stopped = await SubmitQueuedAsync(world, approved, ports);
+            Assert.Equal((JobCompletionKind.Blocked, InvoiceIssuePolicy.PreIssueChangedCode), (stopped.Kind, stopped.ErrorCode));
+            Assert.Contains("Fatura alıcısının", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.DoesNotContain("Bursa", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.Empty(ports.Sent);
+            var waiting = await StoredInvoiceAsync(approved);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode), (waiting.Status, waiting.LastErrorCode));
+
+            var again = await ConfirmOneAsync(world, await RowAsync(world), "second");
+            Assert.Equal(("QUEUED", "SUBMIT_RETRY"), (again.Status, again.Action));
+            Assert.NotEqual((Guid?)approved, again.InvoiceId);
+            var job = (await TenantJobsAsync(world, InvoicingJobTypes.InvoiceSubmit)).Single(x => x.Id == again.JobId);
+            await using (var db = fixture.CreateContext())
+                Assert.True((await InvoicingJobProcessorGraph.Create(db, ports, ports, null!, fixture.TimeProvider, new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), world.Protection)
+                    .ProcessAsync(world.Tenant.Id, job.ConnectionId, job.JobType, job.PayloadJson, "submission-gaps", CancellationToken.None)).Succeeded);
+            using var payload = System.Text.Json.JsonDocument.Parse(Assert.Single(ports.Sent).PayloadJson);
+            Assert.Contains("Bursa", payload.RootElement.GetProperty("Order").GetProperty("InvoiceAddressSnapshotJson").GetString(), StringComparison.Ordinal);
         });
     }
 

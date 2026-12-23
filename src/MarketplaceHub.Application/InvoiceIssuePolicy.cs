@@ -220,7 +220,7 @@ public static class InvoiceIssuePolicy
         InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,
         InvoiceSaleReturnPolicy.DiscountNotAllocatableCode => DiscountNotAllocatable.Message,
         PreIssueChangedCode =>
-            "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
+            "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, tutar ya da alıcı bilgisi). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı ya da KDV'siz tutar ile KDV'nin toplamı faturanın ödenecek tutarını vermiyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",
