@@ -258,6 +258,40 @@ public sealed class ReturnListPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
     }
 
+    // L91-4: an exchange made (rejected on the marketplace, listed with the approved ones) sorts by its last change; it had no
+    // date and came last in "En Yeni Onay". Both ways the page is sorted: by the card columns, and without them.
+    [PostgreSqlFact]
+    public async Task An_exchange_made_takes_its_place_in_the_newest_approval_order()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            await using (var setup = fixture.CreateContext())
+            {
+                var exchange = await setup.ReturnClaims.SingleAsync(x => x.Id == seed.TransitClaimId);
+                (exchange.Status, exchange.RawStatus) = (ReturnClaimStatus.Rejected, "Rejected");
+                (exchange.CustomerRequest, exchange.ResolvedWith) = (ReturnCustomerRequestPolicy.Change, ReturnCustomerRequestPolicy.Change);
+                exchange.LastRemoteModifiedAt = fixture.Now.AddDays(-1);
+                (await setup.ReturnClaims.SingleAsync(x => x.Id == seed.N11ClaimId)).LastRemoteModifiedAt = fixture.Now.AddDays(-2);
+                await setup.SaveChangesAsync();
+            }
+            foreach (var unfilled in new[] { false, true })
+            {
+                if (unfilled)
+                    await using (var breaker = fixture.CreateContext())
+                        await breaker.ReturnClaims.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.TabGroup, (string?)null).SetProperty(x => x.CardSplit, (bool?)null).SetProperty(x => x.ApprovedAt, (DateTimeOffset?)null));
+                await using var db = fixture.CreateContext();
+                Assert.Equal(!unfilled, (await NewService(db).ReturnQueries.ReturnColumnStateAsync(seed.TenantId, CancellationToken.None)).Fresh);
+                var newest = await NewService(db).ReturnsAsync(seed.TenantId, 20, null, new ReturnListQuery(Status: "APPROVED", Sort: "APPROVED_DESC"), false, CancellationToken.None);
+                Assert.Equal([seed.TransitClaimId, seed.N11ClaimId], newest.Items.Select(x => x.Id).Where(id => id != seed.SplitClaimId));
+            }
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     private static MarketplaceSalesService NewService(AppDbContext db) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
 
