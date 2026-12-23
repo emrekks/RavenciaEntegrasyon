@@ -2,8 +2,8 @@
 # Validate chooses its halves from the changed paths (20 Dec 2026, .github/scripts/validate-scope.sh): only web-side paths skip
 # the backend checks, only C# paths skip the frontend checks; the API contract, the files one side's tests read from the other
 # side, a mix and anything unknown run both. The decision is read against a base that passed Validate on a push, the plan
-# step cannot fail the run, a main push still reuses only a green run of the very same sha, and the gate still counts a
-# skipped job as passed. A test that starts reading the other side's files fails this test until its file is listed.
+# step cannot fail the run, a main push still reuses only a green run of the very same sha, and the gate counts a job the plan
+# left out as passed (test-ci-gate.sh). A test that starts reading the other side's files fails this test until its file is listed.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -133,7 +133,7 @@ assert_contains "$plan" 'base="$BEFORE_SHA"' "a main push is compared with the p
 # shellcheck disable=SC2016 # the literal lines of ci.yml
 assert_contains "$plan" 'head_sha=$GITHUB_SHA&status=success' "a main push reuses only a green run of the very same sha"
 gate="$(awk '/^  gate:/ { inside = 1 } inside { print }' "$ci")"
-assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job only (skipped counts as passed)"
+assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job (a skipped one the plan asked for: test-ci-gate.sh)"
 for job in backend-format backend-build backend backend-postgres image-app; do
   assert_contains "$(awk -v job="$job" '$0 ~ "^  " job ":$" { inside = 1; next } inside && /^  [a-z-]+:$/ { exit } inside { print }' "$ci")" \
     "if: needs.plan.outputs.backend_needed == 'true'" "$job follows backend_needed"
