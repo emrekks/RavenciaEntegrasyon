@@ -110,11 +110,15 @@ max_arg() {
 # data directory or the files only root may read. That is no boundary against a shell: the socket trusts local logins, the
 # superuser's too (pg_hba "local ... trust"), so no text may ever reach a shell in there. The caller passes the SQL with -c, never on stdin: psql hands a -c text that does not start with a
 # backslash to the server as it is, without looking for meta-commands, backquotes (a shell) or :variables in it.
+# "timeout" ends psql inside the container: PostgreSQL applies neither of its limits while it waits for a client that does
+# not read, so a caller who keeps the connection open and reads nothing would hold the transaction and its locks for good.
 psql_ro() {
-  local db
+  local db status=0
   db="$(docker exec marketplacehub-postgres-1 printenv POSTGRES_DB)"
   docker exec -u nobody -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=60000 -c transaction_timeout=120000" \
-    marketplacehub-postgres-1 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -v FETCH_COUNT=100 -P pager=off "$@"
+    marketplacehub-postgres-1 timeout -k 5 130 psql -U ravencia_ro -d "$db" -X -v ON_ERROR_STOP=1 -v FETCH_COUNT=100 -P pager=off "$@" || status=$?
+  if (( status == 124 || status == 137 )); then echo "ravencia-ro: psql was ended after 130 seconds, the answer is not complete" >&2; fi
+  return "$status"
 }
 # The first 8 MiB of an answer; a longer one ends there with a message and exit code 3, never silently. psql reads the
 # rows in portions (FETCH_COUNT above), so a huge answer fills neither its memory, which counts towards the database

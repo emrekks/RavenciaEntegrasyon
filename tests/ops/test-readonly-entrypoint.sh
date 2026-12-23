@@ -348,6 +348,12 @@ answer "$(( limit * 20 ))"
 assert_eq "3 $limit" "$status $(wc -c < "$work/answer")" "a much longer one too"
 answer 10 1
 assert_eq "1" "$status" "a psql error keeps its exit code"
+assert_contains "$(calls)" "marketplacehub-postgres-1 timeout -k 5 130 psql -U ravencia_ro" "psql ends inside the container, also when nobody reads its answer"
+for code in 124 137; do
+  answer 10 "$code"
+  assert_eq "$code" "$status" "a psql ended by that limit (exit $code) fails"
+  assert_contains "$(cat "$work/err")" "ended after 130 seconds" "and says so"
+done
 
 echo "-- sql: ordinary reads still pass"
 accepted "a statement without ;" <<<'SELECT "Status", count(*) FROM integration.jobs GROUP BY 1'
