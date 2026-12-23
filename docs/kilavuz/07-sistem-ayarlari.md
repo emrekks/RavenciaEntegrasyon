@@ -16,8 +16,8 @@ Açık bölüm adreste `?tab=` ile tutulur; bilinmeyen değer Authenticator'ı a
 | Görünüm | Okunabilirlik ve Tema (`read`), Renk Paleti (`palette`), Kayıtlı Temalar (`themes`), Bildirimler (`notify`) | Okuma herkes; kaydetme Sahip ve Yönetici |
 
 Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsEndpoints`). Kaydetme sürüm kontrolüyle yapılır; başka bir
-oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). (canlı: `ai` v4,
-`alert-email` v1, `appearance` v64, `shipping-label` v4, `orders-resend-reminder` v3.)
+oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
+sürüm numarası kendi satırındadır ve her kayıtta bir artar; bu yüzden numaralar burada yazılmaz.
 
 ## 7.1 Güvenlik ve Oturumlar
 _Son doğrulama: 9 Aralık 2026._
@@ -28,12 +28,20 @@ _Son doğrulama: 9 Aralık 2026._
 2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
    Anahtarını Elle Göster**. Ardından 6 haneli kod.
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
-   Sakladım** ile. **Kopyala** panoya alır.
+   Sakladım** ile. **Kopyala** panoya alır. 10 kod verilir, her biri bir kez kullanılır (`RecoveryCodes.cs` › `RecoveryCodes`).
+
+QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır (`AuthEndpoints.cs` › `MfaConfirmAsync`). Bundan sonra
+girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
 
 Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). Yükseltilmiş rollerde doğrulama
-zorunluluğu ayarı varsayılan **kapalı** (`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). (canlı: tek kullanıcı, Sahip; TOTP kurulumu
-tamamlanmamış.)
+Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). (canlı,
+23 Ara 2026: Sahip'in iki adımlı doğrulaması kurulu ve açık.)
+
+**Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
+Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;
+`ElevatedRoleMfaMiddleware.cs` › `ElevatedRoleMfaMiddleware`). Yalnız Sahip, parolasını (doğrulama açıksa kodunu da) girerek **Zorunlu Kıl** ya da
+**Zorunluluğu Kaldır** ile değiştirir; açmak için önce kendi doğrulaması etkin olmalıdır (`SecurityPolicyEndpoints.cs` › `SaveAsync`). Sunucu ayarı
+`Security:RequireMfaForElevatedRoles` aynı kuralı panelden bağımsız açar; o zaman kartta "Sunucuda Açık" yazar.
 
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
