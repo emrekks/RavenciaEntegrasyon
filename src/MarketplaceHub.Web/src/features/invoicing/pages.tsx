@@ -2,7 +2,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cardCountText } from '../../shared/metric-value'
 import { useMetricSource } from '../marketplace/use-metric-source'
 import { useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { needsOrderNumberSearch } from './invoice-order-number-search'
+import { asksForOrderNumberSearch, needsOrderNumberSearch } from './invoice-order-number-search'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -175,12 +175,15 @@ export function InvoicesPage() {
   const noRemoteInvoice = useMutation({
     // D-2: where E-Faturam keeps its own reference, the confirmation also states the portal was searched by the order
     // number (the dialog asks for it); the server refuses the resend without that statement.
-    mutationFn: async (item: InvoiceWorkspace) => hubApi<ApiAnswer<'postInvoiceWorkspaceOrdersByOrderIdConfirmNoRemoteInvoice'>>(`/invoice-workspace/orders/${item.orderId}/confirm-no-remote-invoice`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ confirmed: true, searchedByOrderNumber: needsOrderNumberSearch(item) }) }),
-    onSuccess: async (_result, item) => {
+    mutationFn: async ({ item, orderNumberSearch }: { item: InvoiceWorkspace; orderNumberSearch?: boolean }) => hubApi<ApiAnswer<'postInvoiceWorkspaceOrdersByOrderIdConfirmNoRemoteInvoice'>>(`/invoice-workspace/orders/${item.orderId}/confirm-no-remote-invoice`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ confirmed: true, searchedByOrderNumber: orderNumberSearch === true || needsOrderNumberSearch(item) }) }),
+    onSuccess: async (_result, { item }) => {
       setMessage(`#${item.orderNumber} nolu siparişin faturası için yeniden gönderim açıldı. Tekrar Dene ile güncel önizlemeyi açıp onaylayın.`, 'success', invoiceOrderContext(item, 'Fatura Yeniden Gönderime Açıldı', 'Fatura yeniden gönderimi'))
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     },
-    onError: (error, item) => setMessage(error instanceof Error ? error.message : 'Yeniden gönderim açılamadı.', 'error', invoiceOrderContext(item, 'Yeniden Gönderim Açılamadı', 'Fatura yeniden gönderimi', error))
+    onError: (error, { item, orderNumberSearch }) => {
+      if (!orderNumberSearch && asksForOrderNumberSearch(error)) setManualConfirmation({ kind: 'noRemote', item, orderNumberSearch: true })
+      else setMessage(error instanceof Error ? error.message : 'Yeniden gönderim açılamadı.', 'error', invoiceOrderContext(item, 'Yeniden Gönderim Açılamadı', 'Fatura yeniden gönderimi', error))
+    }
   })
   // "Tekrar Gönder" of an issued invoice: its document fetch (when missing) and its delivery; no new invoice.
   const followJobs = useJobOutcomeNotice()
@@ -265,7 +268,7 @@ export function InvoicesPage() {
   // Only a real answer clamps the page: the previous page kept while the next one loads still names its own number.
   useEffect(() => { if (!query.isPlaceholderData && serverPageNumber !== undefined && serverPageNumber !== pageNumber) setPageNumber(serverPageNumber) }, [query.isPlaceholderData, serverPageNumber, pageNumber])
   const [previewTargets, setPreviewTargets] = useState<InvoicePreviewTarget[] | null>(null)
-  const [manualConfirmation, setManualConfirmation] = useState<{ kind: ManualConfirmationKind; item: InvoiceWorkspace } | null>(null)
+  const [manualConfirmation, setManualConfirmation] = useState<{ kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean } | null>(null)
   // İncelenecekler: the rows "Çözüldü Olarak İşaretle" asks about, and the undo of a mark.
   const [reviewMarkRows, setReviewMarkRows] = useState<InvoiceWorkspace[] | null>(null)
   const clearReviewMarks = useClearReviewMarks((text, kind) => setMessage(text, kind, { title: kind === 'error' ? 'İşaret Kaldırılamadı' : 'İşaret Kaldırıldı', operation: 'İncelenecekler' }))
@@ -276,7 +279,7 @@ export function InvoicesPage() {
     if (confirmation.kind === 'delivered' || confirmation.kind === 'reviewDelivered') confirmDelivered.mutate(confirmation.item)
     else if (confirmation.kind === 'replace' || confirmation.kind === 'replaceRejected') replaceInvoice.mutate(confirmation.item)
     else if (confirmation.kind === 'retryDelivery') deliveryRetry.mutate(confirmation.item)
-    else noRemoteInvoice.mutate(confirmation.item)
+    else noRemoteInvoice.mutate({ item: confirmation.item, orderNumberSearch: confirmation.orderNumberSearch })
   }
   async function openInvoicePreview(items: InvoiceWorkspace[]) {
     const targets: InvoicePreviewTarget[] = []
@@ -481,7 +484,7 @@ export function InvoicesPage() {
     {manualUploadItem && <InvoiceWorkspaceUploadModal item={manualUploadItem} onClose={() => setManualUploadItem(null)} onFeedback={setMessage} />}
     {manualStatusBatch && <InvoiceWorkspaceBulkStatusModal items={manualStatusBatch} onClose={() => setManualStatusBatch(null)} onFeedback={setMessage} />}
     {reviewMarkRows && <InvoiceReviewMarkModal rows={reviewMarkRows.map(row => ({ packageId: row.packageId, orderNumber: displayInvoiceOrderNumber(row.orderNumber), reviewReason: row.reviewReason, reviewKey: row.reviewKey }))} onClose={() => setReviewMarkRows(null)} onDone={() => { selection.remove(reviewMarkRows.map(row => row.packageId)); setReviewMarkRows(null) }} onFeedback={(text, kind) => setMessage(text, kind, { title: kind === 'error' ? 'İşaretlenemedi' : 'Çözüldü Olarak İşaretlendi', operation: 'İncelenecekler' })} />}
-    {manualConfirmation && <InvoiceManualConfirmationModal kind={manualConfirmation.kind} item={manualConfirmation.item} onCancel={() => setManualConfirmation(null)} onConfirm={runManualConfirmation} />}
+    {manualConfirmation && <InvoiceManualConfirmationModal key={String(manualConfirmation.orderNumberSearch)} kind={manualConfirmation.kind} item={manualConfirmation.item} orderNumberSearch={manualConfirmation.orderNumberSearch} onCancel={() => setManualConfirmation(null)} onConfirm={runManualConfirmation} />}
     {previewTargets && <InvoiceWorkspacePreviewModal targets={previewTargets} onClose={() => setPreviewTargets(null)} onNotice={(text, kind, context) => setMessage(text, kind, context)} onComplete={() => { selection.remove(previewTargets.map(target => target.packageId)); void Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.orders() }), ...invoiceCopies().map(queryKey => client.invalidateQueries({ queryKey }))]) }} />}
   </section>
 }

@@ -21,6 +21,10 @@ internal static class InvoiceBillingRules
         !string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
         || await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id).AnyAsync(MayHaveIssued, cancellationToken);
 
+    // D-2: E-Faturam keeps its own reference on this connection (seen on an earlier invoice), so "not found" by our UUID proves nothing.
+    internal static Task<bool> ProviderKeepsOwnIdAsync(AppDbContext db, Guid tenantId, Guid providerConnectionId, CancellationToken cancellationToken) =>
+        db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(providerConnectionId), cancellationToken);
+
     // Sign-in, authorization, capability, quota and the marketplace's invoice creation switch: each is answered before
     // the provider creates anything (TrendyolEFaturamErrorMapper, InvoiceSubmissionOutcomePolicy, Submit's creation gate).
     internal static readonly IReadOnlySet<string> PreProviderRefusalCodes = new HashSet<string>(StringComparer.Ordinal)

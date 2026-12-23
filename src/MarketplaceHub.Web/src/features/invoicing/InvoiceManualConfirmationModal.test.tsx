@@ -30,6 +30,14 @@ describe('Sağlayıcıda Fatura Yok, Yeniden Gönder', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
+  // K2-5: where the panel cannot read E-Faturam by its own id, the dialog says so and asks for the search by the order number.
+  it('says the panel cannot read E-Faturam on such a connection and asks for the search by order number', async () => {
+    await act(async () => { root.render(<InvoiceManualConfirmationModal kind="noRemote" item={item} orderNumberSearch onCancel={() => {}} onConfirm={() => {}} />) })
+    expect(document.body.textContent).toContain('E-Faturam’dan okuyamıyor')
+    expect(document.body.textContent).toContain('TY-1001 sipariş numarasıyla aradım, fatura yok.')
+    expect(document.body.textContent).not.toContain('E-Faturam’da baktım')
+  })
+
   it('asks no tick for the other confirmations', async () => {
     await act(async () => { root.render(<InvoiceManualConfirmationModal kind="delivered" item={item} onCancel={() => {}} onConfirm={() => {}} />) })
     expect(button('Faturayı Tamamla')!.disabled).toBe(false)

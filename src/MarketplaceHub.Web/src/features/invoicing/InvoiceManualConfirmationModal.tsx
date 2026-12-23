@@ -30,9 +30,9 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
 }
 
 // The manual invoice confirmations, formerly browser dialogs: the order, the invoice and what the choice does.
-export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; onCancel: () => void; onConfirm: () => void }) {
+export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch = false, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean; onCancel: () => void; onConfirm: () => void }) {
   const copy = manualConfirmationCopy[kind]
-  const searchRequired = kind === 'noRemote' && needsOrderNumberSearch(item)
+  const searchRequired = kind === 'noRemote' && (orderNumberSearch || needsOrderNumberSearch(item))
   const [searched, setSearched] = useState(false)
   const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
   const description = kind === 'reviewDelivered'
@@ -46,7 +46,7 @@ export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm
       : kind === 'retryDelivery'
         ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
         : searchRequired
-          ? `E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panel faturanın kesilmediğini bilemez. E-Faturam portalında ${orderNumber} sipariş numarasıyla arayıp fatura olmadığını gördünüz mü?`
+          ? `Panel bu bağlantıda faturanın kesilip kesilmediğini E-Faturam’dan okuyamıyor; yalnız sizin kontrolünüze güvenir. E-Faturam portalında ${orderNumber} sipariş numarasıyla arayıp fatura olmadığını gördünüz mü?`
           : `${orderNumber} için E-Faturam portalında fatura olmadığını doğruladınız mı?`
   return <Modal open
     title={

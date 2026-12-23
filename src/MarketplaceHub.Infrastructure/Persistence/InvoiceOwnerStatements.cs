@@ -214,6 +214,10 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         return (ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409), false);
     }
 
+    // The audit reason of a statement given after a portal search by the order number.
+    internal const string SearchedByOrderNumberReason = "operator-searched-provider-portal-by-order-number";
+    internal const string NoRemoteInvoiceAuditAction = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED";
+
     // The operator checked the provider portal and saw no invoice for a submission whose result was lost; only then may it be sent
     // again, or, when the order's receiver or amounts changed since, be drafted anew with them on the owner's next approval
     // (InvoiceWorkspaceConfirmedIssue). Only this request writes the statement: no job, retry or scan does.
@@ -241,7 +245,7 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         // only on the operator's statement that the portal shows no invoice for the order number.
         if (!searchedByOrderNumber
             && (invoice.LastErrorCode == InvoiceProviderIdentityPolicy.UuidNotHonouredCode
-                || await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(invoice.ProviderConnectionId), cancellationToken)))
+                || await InvoiceBillingRules.ProviderKeepsOwnIdAsync(db, tenantId, invoice.ProviderConnectionId, cancellationToken)))
         {
             var orderNumber = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == orderId).Select(order => order.OrderNumber).SingleOrDefaultAsync(cancellationToken) ?? "bu";
             return ServiceResult<bool>.Fail(InvoiceProviderIdentityPolicy.OrderNumberSearchRequiredCode, InvoiceProviderIdentityPolicy.OrderNumberSearchRequiredMessage(orderNumber), 409);
@@ -269,10 +273,10 @@ internal sealed class InvoiceOwnerStatements(AppDbContext db, TimeProvider timeP
         {
             TenantId = tenantId,
             ActorUserId = actorUserId,
-            Action = "EFATURAM_NO_REMOTE_INVOICE_CONFIRMED",
+            Action = NoRemoteInvoiceAuditAction,
             TargetType = "Invoice",
             TargetId = invoice.Id.ToString("D"),
-            Reason = searchedByOrderNumber ? "operator-searched-provider-portal-by-order-number"
+            Reason = searchedByOrderNumber ? SearchedByOrderNumberReason
             : "operator-checked-provider-portal",
             CorrelationId = correlationId,
             CreatedAt = now

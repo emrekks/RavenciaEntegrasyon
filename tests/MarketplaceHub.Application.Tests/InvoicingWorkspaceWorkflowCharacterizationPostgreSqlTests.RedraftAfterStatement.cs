@@ -59,10 +59,10 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         return invoiceId;
     }
 
-    private async Task StateNoRemoteInvoiceAsync(World world)
+    private async Task StateNoRemoteInvoiceAsync(World world, bool searchedByOrderNumber = false)
     {
         await using var db = fixture.CreateContext();
-        var stated = await Service(db, world).ConfirmNoRemoteInvoiceAsync(world.Tenant.Id, world.Order.Id, "stated", CancellationToken.None, actorUserId: ActorId);
+        var stated = await Service(db, world).ConfirmNoRemoteInvoiceAsync(world.Tenant.Id, world.Order.Id, "stated", CancellationToken.None, searchedByOrderNumber, actorUserId: ActorId);
         Assert.True(stated.Succeeded, stated.Error?.Message);
     }
 
@@ -161,6 +161,35 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
                 Assert.Equal("INVOICE_REMOTE_REFERENCE_EXISTS", (await Service(db, world).ConfirmNoRemoteInvoiceAsync(world.Tenant.Id, world.Order.Id, "again", CancellationToken.None)).Error?.Code);
             }
             else Assert.Equal((InvoiceStatus.ManualReview, InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode, (string?)null), (old.Status, old.LastErrorCode, old.ExternalReference));
+        });
+    }
+
+    // K2-5: the panel learned (from another invoice) that E-Faturam keeps its own ids on this connection: "not found" is no proof there, so
+    // the way opens only on a statement that says he searched by the order number; the provider's own "found" still stops it.
+    [PostgreSqlFact]
+    public async Task Redraft_WhereTheProviderKeepsItsOwnIds_RestsOnlyOnTheSearchByOrderNumber()
+    {
+        var world = NewWorld("redraft-own-ids");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "unknown", "receiver");
+            await StateNoRemoteInvoiceAsync(world);
+            await using (var db = fixture.CreateContext())
+            {
+                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, DedupeKey = InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(world.Provider.Id),
+                    Code = InvoiceProviderIdentityPolicy.UuidMismatchIssueCode, Summary = "test", Status = IssueStatus.Resolved, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+                await db.SaveChangesAsync();
+            }
+            var stopped = await ConfirmOneAsync(world, await RowAsync(world), "second", OldInvoiceIs(NotAtProvider));
+            Assert.Equal(("BLOCKED", (Guid?)oldId), (stopped.Status, stopped.InvoiceId));
+            Assert.Contains("sipariş numarasıyla", stopped.Message, StringComparison.Ordinal);
+            Assert.Equal(1, await ReadAsync(read => read.Invoices.CountAsync(x => x.TenantId == world.Tenant.Id)));
+
+            await using (var db = fixture.CreateContext())
+                await db.Invoices.Where(x => x.Id == oldId).ExecuteUpdateAsync(x => x.SetProperty(i => i.UpdatedAt, fixture.Now.AddMinutes(-10)));
+            await StateNoRemoteInvoiceAsync(world, searchedByOrderNumber: true);
+            var approved = await ConfirmOneAsync(world, await RowAsync(world), "third", OldInvoiceIs(NotAtProvider));
+            Assert.Equal(("QUEUED", "SUBMIT_RETRY"), (approved.Status, approved.Action));
         });
     }
 

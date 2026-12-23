@@ -405,6 +405,10 @@ _Son doğrulama: 9 Aralık 2026._
   alınır ve zil çalar; yeni faturanın kaydına yazılmaz. Bulunan eski fatura, bulunduğu günden sonra 30 gün daha günde bir okunur; iptal
   okununca kaydı ve zili kapanır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
   yapılamazsa sahip bir kez uyarılır.
+- **E-Faturam'ın kendi kimliğini kullandığı bağlantı** (`INVOICE_PROVIDER_UUID_MISMATCH` uyarısı): orada panelin "bulunamadı" okuması kanıt
+  değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;
+  uyarıdan önce verilmiş düz beyan yetmez, onayda yeniden istenir (`InvoiceWorkspaceConfirmedIssue.cs` › `StatementMissesTheSearchAsync`).
+  Okuma eski faturayı bulursa yine durur.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
 yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).

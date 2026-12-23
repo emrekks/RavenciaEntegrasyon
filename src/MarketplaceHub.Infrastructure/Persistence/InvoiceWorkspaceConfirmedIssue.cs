@@ -272,7 +272,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         var answer = await InvoiceReplacedDraftRead.ReadAsync(db, invoiceProvider,
             new AdapterContext(tenantId, invoice.ProviderConnectionId, correlationId, $"redraft-check:{invoice.Id:N}", now.AddMinutes(1)), invoice, cancellationToken);
         if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread) return (unread, false);
-        if (InvoiceReplacedDraftRead.OpensTheWay(invoice, answer)) return null;
+        if (InvoiceReplacedDraftRead.OpensTheWay(invoice, answer))
+            return answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere && await StatementMissesTheSearchAsync(tenantId, invoice, cancellationToken) ? (SearchFirst, false) : null;
         // The earlier send had issued it: this record is that invoice and goes on as one found by its UUID (InvoiceReconcileJob),
         // or waits for the owner when its date is not certain (InvoiceIssueDatePolicy).
         InvoiceStatusTransition.SetExternalReference(invoice, answer.Reference);
@@ -287,6 +288,16 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         if (dateCertain) await jobCommands.AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"found-before-redraft:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
         return ("Bu fatura E-Faturam'da kesilmiş görünüyor; yeni fatura hazırlanmadı. Mevcut faturanın durumunu bu satırdan izleyin.", true);
     }
+
+    private const string SearchFirst = "Bu bağlantıda panel, faturanın E-Faturam'da olup olmadığını okuyamıyor; yeni fatura hazırlanmadı. "
+        + "“Sağlayıcıda Fatura Yok, Yeniden Gönder”i yeniden seçin ve portalda sipariş numarasıyla aradığınızı onaylayın.";
+
+    // K2-5: where E-Faturam keeps its own ids the read above is no proof, so the way rests on the owner's word alone, and that word
+    // must be a search by the order number (it may have been given before the panel learned this of the connection).
+    private async Task<bool> StatementMissesTheSearchAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
+        await InvoiceBillingRules.ProviderKeepsOwnIdAsync(db, tenantId, invoice.ProviderConnectionId, cancellationToken)
+        && await db.AuditLogs.AsNoTracking().Where(log => log.TenantId == tenantId && log.Action == InvoiceOwnerStatements.NoRemoteInvoiceAuditAction && log.TargetId == invoice.Id.ToString())
+            .OrderByDescending(log => log.Id).Select(log => log.Reason).FirstOrDefaultAsync(cancellationToken) != InvoiceOwnerStatements.SearchedByOrderNumberReason;
 
     // Only a refusal proves the provider created nothing. An unknown or unfinished attempt may have left an invoice there
     // under this draft's local reference, so such a draft is redrafted only on the owner's statement (above).

@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -65,6 +65,12 @@ vi.mock('../../shared/api', () => ({
       return { jobId: 'delivery-retry-job' }
     }
     if (path === '/jobs/delivery-retry-job') return { job: { status: 'PENDING' } }
+    if (path.endsWith('/confirm-no-remote-invoice')) {
+      const body = JSON.parse(String(init?.body)) as { confirmed: boolean; searchedByOrderNumber: boolean }
+      apiState.noRemoteRequests.push(body)
+      if (!body.searchedByOrderNumber) throw Object.assign(new Error('Sipariş numarasıyla arayın.'), { code: 'INVOICE_ORDER_NUMBER_SEARCH_REQUIRED' })
+      return { confirmed: true }
+    }
     if (path.endsWith('/replace-cancelled-invoice')) {
       apiState.replaceRequests.push(path)
       return { replaced: true }
@@ -119,6 +125,7 @@ beforeEach(async () => {
   held = {}
   apiState.retryRequests = []
   apiState.replaceRequests = []
+  apiState.noRemoteRequests = []
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -560,6 +567,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       { ...base, id: 'inv-ef', invoiceId: 'invoice-ef', orderId: 'order-ef', packageId: 'ty-package-ef', orderNumber: 'TY-EF405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'TEMELFATURA' },
       { ...base, id: 'inv-du', invoiceId: 'invoice-du', orderId: 'order-du', packageId: 'ty-package-du', orderNumber: 'TY-DUNV', invoiceErrorCode: 'INVOICE_ISSUE_DATE_UNVERIFIED', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW' },
       { ...base, id: 'inv-md', invoiceId: 'invoice-md', orderId: 'order-md', packageId: 'ty-package-md', orderNumber: 'TY-MDOC', invoiceErrorCode: 'MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW' },
+      { ...base, id: 'inv-old', invoiceId: 'invoice-old', orderId: 'order-old', packageId: 'ty-package-old', orderNumber: 'TY-OLD1', invoiceErrorCode: 'INVOICE_REPLACED_DRAFT_AT_PROVIDER', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW', invoiceNumber: null },
       { ...base, id: 'inv-rq2', invoiceId: 'invoice-rq2', orderId: 'order-rq2', packageId: 'ty-package-rq2', orderNumber: 'TY-RQ401', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceType: 'EARSIVFATURA', invoiceNumber: null }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
@@ -585,6 +593,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(eInvoice.reissue?.disabled).toBe(false)
       expect(eInvoice.portal?.disabled).toBe(false)
       expect((await menu('TY-DUNV')).noRemote).toBeUndefined()
+      // The order's earlier invoice is at E-Faturam (K2-1): "no invoice there" is no way out of it.
+      expect((await menu('TY-OLD1')).noRemote).toBeUndefined()
       // (Fourth review) a valid invoice beside a manual document: the owner may cancel the surplus one on the portal.
       const manualDocument = await menu('TY-MDOC')
       expect(manualDocument.noRemote).toBeUndefined()
@@ -593,6 +603,24 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       const refused = await menu('TY-RQ401')
       expect(refused.noRemote).toBeDefined()
       expect(refused.portal).toBeUndefined()
+      // K2-5: the server says the panel cannot read E-Faturam on this connection; the dialog comes back asking for the search by
+      // order number, and only that second statement carries it. Both carry the tick (K2-6).
+      act(() => row('TY-RQ401').querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+      await settle()
+      act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Sağlayıcıda Fatura Yok'))!.click())
+      const state = async () => {
+        await settle()
+        const dialog = document.body.querySelector<HTMLElement>('.invoice-confirm-modal')!
+        const text = dialog.textContent
+        act(() => dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+        act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Yeniden Gönderilebilir Yap')!.click())
+        return text
+      }
+      expect(await state()).not.toContain('sipariş numarasıyla')
+      expect(await state()).toContain('sipariş numarasıyla aradım, fatura yok.')
+      await settle()
+      expect(apiState.noRemoteRequests).toEqual([{ confirmed: true, searchedByOrderNumber: false }, { confirmed: true, searchedByOrderNumber: true }])
+      expect(document.body.querySelector('.invoice-confirm-modal')).toBeNull()
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }
