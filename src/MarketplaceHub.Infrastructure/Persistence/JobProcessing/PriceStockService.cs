@@ -527,7 +527,7 @@ internal sealed partial class PriceStockService(
     {
         foreach (var invalid in draft.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
-        await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
+        await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), timeProvider.GetUtcNow(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         if (followUp is not null)
         {
@@ -574,18 +574,6 @@ internal sealed partial class PriceStockService(
         Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, jobPayload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, Priority = JobPriorityPolicy.ForStockSend(tier), MaxAttempts = 10, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.Success();
-    }
-
-    private async Task ResolveOfferIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
-    {
-        if (variantIds.Count == 0) return;
-        var keys = variantIds.Select(variantId => PriceInventoryOfferIssues.Key(connectionId, variantId)).ToArray();
-        var now = timeProvider.GetUtcNow();
-        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
     }
 
     // F: the catch-up for every platform. One pass builds one batch of the offers whose price or stock was not sent

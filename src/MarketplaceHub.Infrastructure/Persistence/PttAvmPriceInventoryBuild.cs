@@ -214,8 +214,13 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         if (pricedProduct.Stops) return BuildStep.Stop(pricedProduct.Answer);
         var (priced, productRefused, refusedSkus) = (pricedProduct.Value.Priced, pricedProduct.Value.ProductRefused, pricedProduct.Value.RefusedSkus);
         // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
+        // The refused variant's own entry holds the issue; the siblings point at it.
         if (productRefused && resend is not null)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
+        {
+            var refusedVariant = group.First(row => row.Variant.Sku == refusedSkus[0]).Variant.Id;
+            foreach (var entry in priced)
+                invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus), refusedVariant));
+        }
         if (productRefused || !priced.Any(x => x.Changed)) return BuildStep.Skip;
         // The retry pass holds no PTT AVM price (owner, 3 Dec 2026): PTT AVM takes no stock without its price and leaving
         // a product out would leave its stock unsent too (oversell risk), so its products go whole with their price.

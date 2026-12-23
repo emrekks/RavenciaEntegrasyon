@@ -28,9 +28,10 @@ internal static class FullStockReconcileRuns
     }
 
     // Candidates: the active offers on a non-draft card the plan was built over (the nightly read's difference set is chosen from them).
+    // Refused: the offers left out for a reason the owner has to fix (PriceStockOfferIssueCodes), as the send words it.
     internal sealed record Plan(IReadOnlyList<PlannedLine> Lines, IReadOnlyList<IReadOnlyList<Guid>> Units,
         IReadOnlyList<FullStockReconcileExclusion> Excluded, IReadOnlyList<InvalidPriceInventoryOffer> DraftHeld,
-        IReadOnlyList<Guid>? Candidates = null)
+        IReadOnlyList<Guid>? Candidates = null, IReadOnlyList<InvalidPriceInventoryOffer>? Refused = null)
     {
         public int Zero => Lines.Count(line => line.Quantity == 0);
         public int NeverSent => Lines.Count(line => line.LastSentQuantity is null);
@@ -172,7 +173,7 @@ internal static class FullStockReconcileRuns
         var candidates = byVariant.Values.Where(x => !x.Draft && (onlySet == null || onlySet.Contains(x.VariantId))).Select(x => x.VariantId).Order().ToList();
         var candidateSet = candidates.ToHashSet();
         var lines = new Dictionary<Guid, PriceInventoryPushLine>();
-        var invalid = new Dictionary<Guid, string>();
+        var invalid = new Dictionary<Guid, InvalidPriceInventoryOffer>();
         var draftHeld = new Dictionary<Guid, InvalidPriceInventoryOffer>();
         for (var start = 0; start < candidates.Count; start += PlanChunk)
         {
@@ -183,7 +184,7 @@ internal static class FullStockReconcileRuns
                 foreach (var line in build.Value!.Lines.Where(line => candidateSet.Contains(line.VariantId))) lines.TryAdd(line.VariantId, line);
             foreach (var refused in composer.InvalidOffers)
             {
-                invalid.TryAdd(refused.VariantId, refused.Code);
+                invalid.TryAdd(refused.VariantId, refused);
                 if (refused.Code == StockResendPolicy.PttAvmDraftSiblingCode) draftHeld.TryAdd(refused.VariantId, refused);
             }
         }
@@ -214,11 +215,26 @@ internal static class FullStockReconcileRuns
         var drafts = onlySet is null ? byVariant.Values.Count(x => x.Draft) : 0;
         if (drafts > 0) excluded.Add(new("Taslak kart; taslak hiçbir pazaryerine gönderilmez.", drafts));
         var left = candidates.Where(id => !lines.ContainsKey(id)).ToList();
-        foreach (var group in left.Where(invalid.ContainsKey).GroupBy(id => ExclusionLabel(invalid[id])))
+        foreach (var group in left.Where(invalid.ContainsKey).GroupBy(id => ExclusionLabel(invalid[id].Code)))
             excluded.Add(new(group.Key, group.Count()));
         var unexplained = left.Count(id => !invalid.ContainsKey(id));
         if (unexplained > 0) excluded.Add(new("Bağlı değil, ilan canlı değil, kodu pazaryerinde iki kez reddedildi, stoğu pazaryeri deposunda ya da panelde stok kaydı yok.", unexplained));
-        return new(ordered, units.Select(unit => (IReadOnlyList<Guid>)unit.Select(line => line.VariantId).ToList()).ToList(), excluded, draftHeld.Values.Where(x => !lines.ContainsKey(x.VariantId)).ToList(), candidates);
+        return new(ordered, units.Select(unit => (IReadOnlyList<Guid>)unit.Select(line => line.VariantId).ToList()).ToList(), excluded, draftHeld.Values.Where(x => !lines.ContainsKey(x.VariantId)).ToList(), candidates,
+            invalid.Values.Where(x => !lines.ContainsKey(x.VariantId) && PriceInventoryOfferIssues.IsOfferProblem(x.Code)).ToList());
+    }
+
+    // A difference the check read but the send could not take (scan of 22 Dec 2026, VG2-1): the offer's own issue, the one the
+    // automatic send writes, so the owner sees which product it is and what to fix. The nightly and the hourly check both write
+    // it, only for the variants they found different; the next send that carries the offer closes it.
+    internal static async Task RecordRefusedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Plan plan, IEnumerable<Guid> different, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (plan.Refused is not { Count: > 0 } refused) return;
+        var byVariant = refused.ToDictionary(x => x.VariantId);
+        var issues = new IssueRecorder(db);
+        // One issue where several offers were left out for one reason (IssueVariantId).
+        var holders = different.Where(byVariant.ContainsKey).Select(id => byVariant[id]).Select(x => byVariant.GetValueOrDefault(x.IssueVariantId ?? x.VariantId, x)).DistinctBy(x => x.VariantId);
+        foreach (var offer in holders)
+            await PriceInventoryOfferIssues.RecordAsync(db, issues, tenantId, connectionId, offer.VariantId, offer.Code, offer.Message, now, cancellationToken);
     }
 
     // A PTT AVM product held back because it holds a draft card: an issue per variant, so the owner sees it (the offer

@@ -272,6 +272,8 @@ internal sealed partial class PriceStockService
         FullStockReconcileRuns.AddExcluded(run, variantIds.Where(variant => !built.Contains(variant)));
         if (build is null || !build.Succeeded || build.Value!.Lines.Count == 0) return StageOutcome.Continue();
         var draft = build.Value;
+        // As every automatic send: the offers this batch carries can be sent again, so their issues close.
+        await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, built, now, cancellationToken);
         var id = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
             Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds,

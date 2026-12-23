@@ -549,6 +549,13 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
+- **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
+  iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
+  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da bütün teklifleri okuyup açık fark
+  bulmayan saatlik tur kaydı kapatır; farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır
+  (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur, gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
+  (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
+  (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
   da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)

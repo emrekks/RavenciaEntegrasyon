@@ -6,10 +6,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // "Stok ve Fiyat Kontrolü (Gecelik)" (plan of 2 Dec 2026, §6.3, phase A4): the lines a scheduled SHADOW or DIFF night really
 // left open (NightlyReconcileOutcomes.CountsAsProblem: the marketplace still shows another value, refused it, answered unclear,
-// or the batch never went) become one problem record per connection (OperationalIssueKinds.ReconcileOpenDiff), written here
+// the batch never went or the send could not take the offer) become one problem record per connection (OperationalIssueKinds.ReconcileOpenDiff), written here
 // only, after the run's end. Its count (OccurrenceCount) is those lines.
 // - It opens only when two judged nights in a row leave such lines (a difference of one night is no problem yet).
-// - A judged night that leaves none closes it (AUTO). A night that did not judge (its read fell back, its proof failed, it was
+// - A judged night that leaves none closes it (AUTO). A difference that night could not read (NightlyReconcileOutcomes.SaysNothing)
+//   is not closed: it stays in the count until a night reads it (UnansweredAsync, B13-1). A night that did not judge (its read fell back, its proof failed, it was
 //   ended in its proof), a manual run and a FULL run leave it as it is; switching the connection to FULL closes it.
 // - A scheduled hourly cycle that read every listing and found nothing open closes it too (CloseByHourlyAsync, 20 Dec 2026), with
 //   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
@@ -89,6 +90,8 @@ internal static class FullStockReconcileIssues
     {
         var key = Key(run.ConnectionId);
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.DedupeKey == key, cancellationToken);
+        var read = count;
+        if (issue is { Status: not IssueStatus.Resolved }) count += await UnansweredAsync(db, run, cancellationToken);
         if (count == 0)
         {
             if (issue is { Status: not IssueStatus.Resolved }) IssueRecorder.Close(issue, now);
@@ -117,7 +120,7 @@ internal static class FullStockReconcileIssues
             }
         }
         issue.Code = Code;
-        issue.Summary = NightlySummaryText.IssueSummary(count);
+        issue.Summary = NightlySummaryText.IssueSummary(read, count - read);
         issue.LastSeenAt = now;
         issue.OccurrenceCount = count;
         issue.ConnectionId ??= run.ConnectionId;
@@ -126,19 +129,40 @@ internal static class FullStockReconcileIssues
 
     private static string Base(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // The problem count of the connection's previous judged scheduled night (null: none, or it left no count).
-    private static async Task<int?> PreviousCountAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    // The connection's previous judged scheduled nights with their tallies, newest first, among its last ten.
+    private static async Task<List<(Guid Id, Dictionary<string, int> Tally)>> EarlierNightsAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
     {
         var earlier = await db.FullStockReconcileRuns.AsNoTracking()
             .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Id != run.Id && x.CompletedAt != null && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger
                 && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.FallbackReason == null && x.Cycle == null)
-            .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Select(x => x.OutcomeJson).Take(10).ToListAsync(cancellationToken);
-        foreach (var json in earlier)
+            .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Select(x => new { x.Id, x.OutcomeJson }).Take(10).ToListAsync(cancellationToken);
+        return earlier.Select(x => (x.Id, Tally: FullStockReconcileNightly.Tally(x.OutcomeJson))).Where(x => FullStockReconcileNightly.Proven(x.Tally)).ToList();
+    }
+
+    // The problem count of the connection's previous judged scheduled night (null: none, or it left no count).
+    private static async Task<int?> PreviousCountAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken) =>
+        await EarlierNightsAsync(db, run, cancellationToken) is [var night, ..] && night.Tally.TryGetValue(NightlyReconcileOutcomes.ProblemCountKey, out var count) ? count : null;
+
+    // The differences earlier nights left open that this night says nothing of: walking back, a variant is one when the last
+    // night that could read it left it open.
+    private static async Task<int> UnansweredAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    {
+        var nights = (await EarlierNightsAsync(db, run, cancellationToken)).Select(x => x.Id).ToList();
+        if (nights.Count == 0) return 0;
+        Guid[] read = [run.Id, .. nights];
+        string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes, .. NightlyReconcileOutcomes.NotProvenCodes];
+        var lines = (await db.FullStockReconcileLines.AsNoTracking()
+                .Where(x => x.TenantId == run.TenantId && read.Contains(x.RunId) && x.Outcome != null && codes.Contains(x.Outcome))
+                .Select(x => new { x.RunId, x.VariantId, x.Outcome, x.ReadOutcome, x.MarketStockAtRead }).ToListAsync(cancellationToken))
+            .ToLookup(x => x.RunId);
+        var unknown = lines[run.Id].Where(x => NightlyReconcileOutcomes.SaysNothing(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).ToHashSet();
+        var open = 0;
+        foreach (var night in nights)
         {
-            var tally = FullStockReconcileNightly.Tally(json);
-            if (!FullStockReconcileNightly.Proven(tally)) continue;
-            return tally.TryGetValue(NightlyReconcileOutcomes.ProblemCountKey, out var count) ? count : null;
+            if (unknown.Count == 0) break;
+            open += lines[night].Where(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId).Distinct().Count(unknown.Contains);
+            unknown.IntersectWith(lines[night].Where(x => NightlyReconcileOutcomes.SaysNothing(x.Outcome, x.ReadOutcome, x.MarketStockAtRead)).Select(x => x.VariantId));
         }
-        return null;
+        return open;
     }
 }
