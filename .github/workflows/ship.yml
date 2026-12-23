@@ -163,7 +163,12 @@ jobs:
       # As ship.sh: the lock goes right after the push (or when the run stops), not after the live wait.
       - name: Leave the queue
         if: always()
-        run: bash .github/ship/queue.sh leave
+        env:
+          SHIP_CANCEL_TOKEN: ${{ secrets.SHIP_TOKEN }}
+        # The lock first; then the train branch and Validate of a queue step that was cut short (a cancelled run).
+        run: |
+          bash .github/ship/queue.sh leave
+          bash .github/ship/train.sh drop
 
       # The commit now on main: the train's (train, carried) or the branch's (alone).
       - name: Wait for Deploy
