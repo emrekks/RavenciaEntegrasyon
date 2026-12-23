@@ -160,9 +160,9 @@ effect_functions+='|(query|table|schema|database|cursor)_to_xml[a-z_]*|ts_stat|t
 explained() {
   local rest="${1:7}"
   local options='^[[:space:]]*\([[:space:]]*(analy[sz]e|verbose|costs|settings|generic_plan|buffers|serialize|wal|timing|summary|memory|format)([^A-Za-z0-9_()][^()]*)?\)'
-  local words='^([[:space:]]*(analy[sz]e|verbose))+'
+  local flags='^([[:space:]]*(analy[sz]e|verbose))+'
   rest="${rest,,}"
-  if [[ "$rest" =~ $options || "$rest" =~ $words ]]; then rest="${rest:${#BASH_REMATCH[0]}}"; fi
+  if [[ "$rest" =~ $options || "$rest" =~ $flags ]]; then rest="${rest:${#BASH_REMATCH[0]}}"; fi
   printf '%s' "${rest#"${rest%%[^[:space:](]*}"}"
 }
 
