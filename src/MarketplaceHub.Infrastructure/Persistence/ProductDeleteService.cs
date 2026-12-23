@@ -59,6 +59,19 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             : null;
     }
 
+    // Why the variants a product save deletes must stay, null when they may go: the return stock dispositions and the stock
+    // history above. Asked before the save writes anything and once more inside its purge transaction. inventoryOf: every row
+    // that goes, the editor's empty placeholder rows too, whose pending jobs do not count.
+    internal async Task<ServiceResult<T>?> VariantDeleteBlockAsync<T>(Guid tenantId, Guid[] productIds, Guid[] variantIds, IReadOnlyCollection<Guid> inventoryOf, CancellationToken cancellationToken)
+    {
+        var inventoryIds = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && inventoryOf.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
+        if (inventoryIds.Length > 0 && await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && inventoryIds.Contains(x.InventoryItemId), cancellationToken))
+            return CatalogResults.Conflict<T>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
+        return await StockHistoryDeleteBlockAsync(tenantId, productIds, variantIds, inventoryIds, cancellationToken) is { } block
+            ? CatalogResults.Conflict<T>("VARIANT_DELETE_BLOCKED", $"Varyant {block} bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.")
+            : null;
+    }
+
     // Owner, 6 Nov 2026: a card saved before its variants were generated holds an option-less "Tek Ürün" variant; once
     // the editor replaces it with generated variants, the save removes it, but only when nothing is tied to it: no option
     // values, no marketplace link, listing state or offer, no order line, no stock movement, reservation or return, no

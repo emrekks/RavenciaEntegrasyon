@@ -387,6 +387,12 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         if (variantIdsToDelete.Count > 0)
         {
             if (await RefuseDeleteUnderLock(save, cancellationToken) is { } refused) return refused;
+            // The stock history again, inside the purge's transaction: an order that took one of the rows since the check keeps it.
+            if (await _deletes.VariantDeleteBlockAsync<ProductView>(save.TenantId, save.ExplicitDeleteCards, save.ExplicitDeletes, variantIdsToDelete, cancellationToken) is { } blocked)
+            {
+                db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+                return blocked;
+            }
             await DeleteVariantRows(save, cancellationToken);
             RecordVariantDeletes(save);
         }

@@ -202,6 +202,30 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.True(longest.Succeeded, longest.Error?.Message);
     }
 
+    // L20-07: an order that takes a variant between the delete's check and its transaction keeps the variant and its link.
+    [PostgreSqlFact]
+    public async Task AVariantAnOrderTookMeanwhile_IsNotDeleted()
+    {
+        var seed = await SeedAsync();
+        var card = await CreateAsync(seed, "ACTIVE", "M", "L");
+        var deleted = card.Variants.Single(x => x.Sku == $"{seed.Code}-M");
+        var order = new WhenTheTransactionStarts(async () =>
+        {
+            await using var db = fixture.CreateContext();
+            var item = await db.InventoryItems.SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == deleted.Id);
+            db.StockReservations.Add(new StockReservation { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, InventoryItemId = item.Id, SourceType = "ORDER_LINE", SourceId = Guid.NewGuid().ToString("N"), Quantity = 1m });
+            await db.SaveChangesAsync();
+        });
+
+        var refused = await UpdateAsync(seed, card, Save(seed) with { VariantIdsToDelete = [deleted.Id] }, order);
+
+        Assert.True(order.Ran);
+        Assert.Equal((409, "VARIANT_DELETE_BLOCKED"), (refused.Error?.Status, refused.Error?.Code));
+        await using var check = fixture.CreateContext();
+        Assert.True(await check.ProductVariants.AnyAsync(x => x.Id == deleted.Id));
+        Assert.Equal(card.Version, (await check.Products.AsNoTracking().SingleAsync(x => x.Id == card.Id)).Version);
+    }
+
     private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
     {
         public bool Ran { get; private set; }
