@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiRequestError } from './api/client'
-import { failedWithHttpAnswer, idempotencyKeyForAttempt, isStillRunning, newIdempotencyKey, resetAnsweredIdempotencyKeys, sendWindowRequest, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
+import { answeredUnderKey, failedWithHttpAnswer, idempotencyKeyForAttempt, isStillRunning, newIdempotencyKey, resendLeftOpen, resetAnsweredIdempotencyKeys, sendWindowRequest, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
 import { httpsUrlProblem, safeExternalUrl } from './safe-url'
 
 describe("a window's submit (scan O-5)", () => {
@@ -124,6 +124,27 @@ describe('versioned key attempts (G4)', () => {
     await send('ok')
     expect(used).toEqual([formKey, formKey, formKey, formKey])
     expect(idempotencyKeyForAttempt(formKey)).toBe(formKey)
+  })
+
+  // The first attempt is written, its answer lost, and the client's own resend is stopped before the server looks at the key.
+  it.each([[429, 'RATE_LIMITED'], [401, 'AUTHENTICATION_REQUIRED'], [403, 'PERMISSION_DENIED'], [502, undefined]] as const)('keeps the key when its resend is refused with %i %s, also when the next press is', async (status, code) => {
+    const used: string[] = []
+    const send = (outcome?: Error) => sendWithVersionedIdempotencyKey(versioned, async key => { used.push(key); if (outcome) throw outcome; return 'done' }).catch(() => undefined)
+    await send(Object.assign(new ApiRequestError('x', status, code), { resent: true as const }))
+    if (status !== 403) await send(new ApiRequestError('x', status, code))
+    await send()
+    expect(new Set(used)).toEqual(new Set([versioned]))
+  })
+
+  it('takes a fresh key after an answer stored under the key, also when the resend brought it', () => {
+    const resent = (status: number, code: string) => Object.assign(new ApiRequestError('x', status, code), { resent: true as const })
+    for (const error of [resent(422, 'VALIDATION_FAILED'), resent(401, 'REAUTHENTICATION_FAILED'), resent(429, 'AI_BUSY'), new ApiRequestError('x', 403, 'PERMISSION_DENIED')]) {
+      expect(answeredUnderKey(error)).toBe(true)
+      expect(resendLeftOpen(error)).toBe(false)
+    }
+    expect(resendLeftOpen(resent(429, 'RATE_LIMITED'))).toBe(true)
+    // Not a resend: the only attempt was refused, nothing was started.
+    expect(resendLeftOpen(new ApiRequestError('x', 429, 'RATE_LIMITED'))).toBe(false)
   })
 
   it('tells a still-running answer from other refusals', () => {

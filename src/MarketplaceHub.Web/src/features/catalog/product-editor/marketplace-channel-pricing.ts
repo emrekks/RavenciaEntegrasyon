@@ -1,4 +1,5 @@
 import { priceFieldText } from '../quick-price-edit'
+import { answeredUnderKey, newIdempotencyKey } from '../../../shared/idempotency'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { VariantPlatformStatus } from '../shared'
 import { priceInputNumber } from './card-prices'
@@ -74,6 +75,19 @@ export function channelOfferPostKey(store: Map<string, { key: string; body: stri
   const key = freshKey()
   store.set(slot, { key, body })
   return key
+}
+
+// Sends a new offer's POST under its slot's key. The slot is forgotten once the server answered it (a stored refusal is
+// replayed for the same key, so the next try takes a new one) and kept while the outcome is open (answeredUnderKey).
+export async function sendChannelOfferPost<T>(store: Map<string, { key: string; body: string }>, slot: string, body: string, send: (key: string) => Promise<T>): Promise<T> {
+  try {
+    const saved = await send(channelOfferPostKey(store, slot, body, newIdempotencyKey))
+    store.delete(slot)
+    return saved
+  } catch (reason) {
+    if (answeredUnderKey(reason)) store.delete(slot)
+    throw reason
+  }
 }
 
 const samePrice = (left: string, right: string) => left.trim() === right.trim() || (left.trim() !== '' && right.trim() !== '' && priceInputNumber(left) === priceInputNumber(right))
