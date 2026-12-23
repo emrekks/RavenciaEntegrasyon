@@ -48,7 +48,7 @@ describe('the required fields', () => {
     expect(issues()).toContain('Menşei zorunludur.')
     expect(issues(true)).toContain('Menşei zorunludur.')
     expect(issues(false)).not.toContain('Menşei zorunludur.')
-    expect(emptyRequiredAttributesHint(input)).toBe('Menşei zorunlu ve boş. Bu alanı isteyen pazaryeri gönderimleri doldurulana kadar gitmez.')
+    expect(emptyRequiredAttributesHint(input)).toBe('Menşei zorunlu ve boş. Mağazanın varsayılanı yoksa bu alanı isteyen gönderim, doldurulana kadar gitmez.')
     expect(emptyRequiredAttributesHint({ ...input, attributeTextValues: { 'a-mensei': 'TR' } })).toBeUndefined()
   })
 

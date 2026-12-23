@@ -89,10 +89,11 @@ function emptyRequired({ requirements, rows, variantAttributeIds, attributeSelec
   })
 }
 
-// What a save that is not stopped by them says (owner, 23 Dec 2026): the empty ones by name, and that some sends wait for them.
+// What a save that is not stopped by them says (owner, 23 Dec 2026): the empty ones by name, and that some sends wait for them. A
+// store's own default fills an empty one on the server, and the save does not know the stores' defaults: the sentence says so.
 export function emptyRequiredAttributesHint(input: RequiredAttributeInput & Pick<EditorSaveValidationInput, 'webColorRequirement'>): string | undefined {
   const names = emptyRequired(input).filter(item => item.id !== input.webColorRequirement?.attributeId).map(item => item.name)
-  return names.length ? `${names.join(', ')} zorunlu ve boş. Bu alanı isteyen pazaryeri gönderimleri doldurulana kadar gitmez.` : undefined
+  return names.length ? `${names.join(', ')} zorunlu ve boş. Mağazanın varsayılanı yoksa bu alanı isteyen gönderim, doldurulana kadar gitmez.` : undefined
 }
 
 const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
