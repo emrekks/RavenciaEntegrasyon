@@ -119,7 +119,6 @@ public sealed partial class PostgreSqlTenantIsolationTests
         await db.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ReferenceItems.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ReferenceSnapshots.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.PlatformConnections.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
-        await db.Tenants.Where(row => row.Id == tenantId).ExecuteDeleteAsync();
+        await PostgreSqlSharedDatabaseRaces.DeleteConnectionsAndTenantAsync(db, tenantId);
     }
 }
