@@ -2,6 +2,7 @@
 // faturası işlendi: 1 başarılı, 0 başarısız, 1 devam ediyor" and the second one never said how it ended). The pending
 // ones are followed by reading their status only; nothing is submitted again, and the title never claims "Kesildi"
 // while any is open.
+import { resendLeftOpen } from '../../shared/idempotency'
 
 // issued: cut at the provider, its marketplace delivery still going (the server follows it and the bell tells how it ends);
 // undelivered: cut, but the marketplace refused it or it stopped for review: "kesildi ama iletilemedi", never "oluşturulamadı".
@@ -11,11 +12,12 @@ export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 
 /**
  * A "Fatura Kes" request that failed: whether an invoice may have been cut all the same. Only a refusal the server wrote (a 4xx)
- * says that nothing was; no answer, a server error, or a repeat of a request whose end is not known leaves it open.
+ * says that nothing was; no answer, a server error, a repeat of a request whose end is not known, or a first attempt without an
+ * answer whose resend the rate limit or the sign-in check stopped (resendLeftOpen) leaves it open.
  */
 export function confirmOutcomeUnknown(reason: unknown) {
   const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
-  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN'
+  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN' || resendLeftOpen(reason)
 }
 
 export type ConfirmedInvoice = { packageId: string; status: string; action: string; message: string; errorCode?: string | null }
