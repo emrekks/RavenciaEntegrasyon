@@ -141,7 +141,11 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - Taslak **stok sayımlarına girmez** (Stokta Yok, Düşük Stok, Toplam Stok, Stok raporu).
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
   (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
-- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
+- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir, bu hâliyle yeni beden ve renk de alır; kod biçimi ve benzersizliği
+  yine denetlenir.
+
+**Eksik kategori özelliği** taslak olmayan kartta kaydı durdurur ve ileti eksik özellikleri adıyla sayar ("Kategori için zorunlu
+özellikler eksik: Menşei."; `REQUIRED_ATTRIBUTE_MISSING`, `ProductSaveReferences.cs` › `ValidateAttributesAsync`).
 
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 

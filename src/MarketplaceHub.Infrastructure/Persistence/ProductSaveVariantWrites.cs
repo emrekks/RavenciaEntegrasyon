@@ -267,15 +267,14 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             .Select(x => new ProductAttributeCommand(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToListAsync(cancellationToken);
         if (command.CategoryId is Guid categoryId)
         {
-            var requiredAttributeIds = await db.CategoryAttributeRequirements.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired).Select(x => x.AttributeId).ToListAsync(cancellationToken);
+            var required = await references.RequiredAttributesAsync(tenantId, categoryId, withOptions: true, cancellationToken);
             var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
             for (var index = 0; index < variantsToCreate.Count; index++)
             {
                 var supplied = globalIds.Concat((variantsToCreate[index].Attributes ?? []).Select(x => x.AttributeId)).ToHashSet();
-                if (requiredAttributeIds.Any(requiredId => !supplied.Contains(requiredId)))
-                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik.", 422,
-                        new Dictionary<string, string[]> { ["variantsToCreate"] = [$"{index + 1}. varyant için tüm zorunlu özellikleri seçin."] });
+                if (ProductSaveReferences.MissingNames(required, supplied) is { } missing)
+                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik: {missing}.", 422,
+                        new Dictionary<string, string[]> { ["variantsToCreate"] = [$"{index + 1}. varyant için zorunlu özellikleri seçin: {missing}."] });
             }
         }
         save.GlobalAssignments = globalAssignments;

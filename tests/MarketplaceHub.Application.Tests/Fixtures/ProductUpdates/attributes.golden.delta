@@ -80,10 +80,10 @@
 =3  Runs[2. required-missing].Error.Status
 ~        "Status": 422,
 ~        "Code": "REQUIRED_ATTRIBUTE_MISSING",
-~        "Message": "Kategori için zorunlu özellikler eksik.",
+~        "Message": "Kategori için zorunlu özellikler eksik: Kumaş.",
 ~        "FieldErrors": {
 +          "attributes": [
-+            "Tüm zorunlu kategori özelliklerini girin."
++            "Zorunlu kategori özelliklerini girin: Kumaş."
 +          ]
 +        }
 =5  Runs[3. unknown-attribute].Step

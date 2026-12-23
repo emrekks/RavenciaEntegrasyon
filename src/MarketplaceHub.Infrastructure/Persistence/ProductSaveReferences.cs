@@ -41,12 +41,29 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         if (valueValidation is not null) return valueValidation;
         if (categoryId is Guid category && requireAll)
         {
-            var required = await db.CategoryAttributeRequirements.AsNoTracking().Where(x => x.TenantId == tenantId && x.CategoryId == category && x.IsPanelScoped && x.Role != "OPTION" && x.IsRequired)
-                .Select(x => x.AttributeId).ToListAsync(cancellationToken);
-            var supplied = assignments.Select(x => x.AttributeId).ToHashSet();
-            if (required.Any(id => !supplied.Contains(id))) return new("REQUIRED_ATTRIBUTE_MISSING", "Kategori için zorunlu özellikler eksik.", 422, new Dictionary<string, string[]> { ["attributes"] = ["Tüm zorunlu kategori özelliklerini girin."] });
+            var required = await RequiredAttributesAsync(tenantId, category, withOptions: false, cancellationToken);
+            if (MissingNames(required, assignments.Select(x => x.AttributeId).ToHashSet()) is { } missing)
+                return new("REQUIRED_ATTRIBUTE_MISSING", $"Kategori için zorunlu özellikler eksik: {missing}.", 422, new Dictionary<string, string[]> { ["attributes"] = [$"Zorunlu kategori özelliklerini girin: {missing}."] });
         }
         return null;
+    }
+
+    internal sealed record RequiredAttribute(Guid Id, string Name);
+
+    // The attributes the category requires, in the order its form shows them; withOptions: its variant options too.
+    internal Task<List<RequiredAttribute>> RequiredAttributesAsync(Guid tenantId, Guid categoryId, bool withOptions, CancellationToken cancellationToken) =>
+        (from requirement in db.CategoryAttributeRequirements.AsNoTracking()
+         join attribute in db.AttributeDefinitions.AsNoTracking() on new { requirement.TenantId, requirement.AttributeId } equals new { attribute.TenantId, AttributeId = attribute.Id }
+         where requirement.TenantId == tenantId && requirement.CategoryId == categoryId && requirement.IsRequired
+             && (withOptions ? requirement.IsPanelScoped || requirement.Role == "OPTION" : requirement.IsPanelScoped && requirement.Role != "OPTION")
+         orderby requirement.DisplayOrder, attribute.Name, attribute.Id
+         select new RequiredAttribute(attribute.Id, attribute.Name)).ToListAsync(cancellationToken);
+
+    // The names of the required attributes without a value, for the refusal; null when none is missing.
+    internal static string? MissingNames(IReadOnlyCollection<RequiredAttribute> required, HashSet<Guid> supplied)
+    {
+        var missing = required.Where(attribute => !supplied.Contains(attribute.Id)).Select(attribute => attribute.Name).ToList();
+        return missing.Count == 0 ? null : string.Join(", ", missing);
     }
 
     internal async Task<ServiceError?> ValidateVariantOptionsAsync(Guid tenantId, Guid? categoryId, IReadOnlyList<CreateVariantCommand> variants, CancellationToken cancellationToken)

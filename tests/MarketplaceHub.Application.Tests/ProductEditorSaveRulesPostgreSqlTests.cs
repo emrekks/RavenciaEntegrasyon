@@ -110,6 +110,25 @@ public sealed class ProductEditorSaveRulesPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equivalent(both, await OptionRowsAsync(seed), strict: true);
     }
 
+    // VD5-1: a save refused for missing category attributes names them, for the card and for a new size alike.
+    [PostgreSqlFact]
+    public async Task MissingRequiredAttributes_AreNamed()
+    {
+        var seed = await SeedAsync();
+        var card = await CreateAsync(seed, "ACTIVE", "M");
+        await RequireAttributesAsync(seed, "Menşei", "Kumaş Tipi", "Desen");
+        await using var db = fixture.CreateContext();
+        var pattern = await db.AttributeDefinitions.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Name == "Desen");
+        ProductAttributeCommand[] given = [new(pattern.Id, null, "Düz", null, null, 0)];
+
+        var refused = await UpdateAsync(seed, card, Save(seed) with { Attributes = given });
+        Assert.Equal((422, "REQUIRED_ATTRIBUTE_MISSING", "Kategori için zorunlu özellikler eksik: Menşei, Kumaş Tipi."), (refused.Error?.Status, refused.Error?.Code, refused.Error?.Message));
+        Assert.Equal(["Zorunlu kategori özelliklerini girin: Menşei, Kumaş Tipi."], refused.Error!.FieldErrors!["attributes"]);
+
+        var row = await UpdateAsync(seed, card, Save(seed) with { VariantsToCreate = [NewRow(seed, "L") with { Attributes = given }] });
+        Assert.Equal("1. varyant için kategori zorunlu özellikleri eksik: Menşei, Kumaş Tipi.", row.Error?.Message);
+    }
+
     private sealed class WhenTheTransactionStarts(Func<Task> meanwhile) : DbTransactionInterceptor
     {
         public bool Ran { get; private set; }

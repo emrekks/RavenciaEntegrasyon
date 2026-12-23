@@ -478,10 +478,10 @@
 +      "Error": {
 +        "Status": 422,
 +        "Code": "REQUIRED_ATTRIBUTE_MISSING",
-+        "Message": "1. varyant için kategori zorunlu özellikleri eksik.",
++        "Message": "1. varyant için kategori zorunlu özellikleri eksik: Renk, Beden.",
 +        "FieldErrors": {
 +          "variantsToCreate": [
-+            "1. varyant için tüm zorunlu özellikleri seçin."
++            "1. varyant için zorunlu özellikleri seçin: Renk, Beden."
 +          ]
 +        }
 +      },
