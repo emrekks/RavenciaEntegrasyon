@@ -176,8 +176,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await StateNoRemoteInvoiceAsync(world);
             await using (var db = fixture.CreateContext())
             {
-                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, DedupeKey = InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(world.Provider.Id),
-                    Code = InvoiceProviderIdentityPolicy.UuidMismatchIssueCode, Summary = "test", Status = IssueStatus.Resolved, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+                db.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = world.Tenant.Id,
+                    DedupeKey = InvoiceProviderIdentityPolicy.UuidMismatchIssueKey(world.Provider.Id),
+                    Code = InvoiceProviderIdentityPolicy.UuidMismatchIssueCode,
+                    Summary = "test",
+                    Status = IssueStatus.Resolved,
+                    FirstSeenAt = fixture.Now,
+                    LastSeenAt = fixture.Now,
+                    OccurrenceCount = 1
+                });
                 await db.SaveChangesAsync();
             }
             var stopped = await ConfirmOneAsync(world, await RowAsync(world), "second", OldInvoiceIs(NotAtProvider));

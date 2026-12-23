@@ -691,6 +691,7 @@
 +    "A97EF20280F8 SELECT i.\"OrderId\" FROM billing.invoice_return_moves AS i WHERE i.\"TenantId\" = @p0 AND i.\"",
 +    "25D16B3E8F2B SELECT i.\"Id\", i.\"InvoiceId\", i.\"MarkedAt\", i.\"MarkedByName\", i.\"MarkedByUserId\", i.\"Note\"",
 +    "482A29A9A291 SELECT o.\"DedupeKey\", o.\"Summary\", o.\"Status\" FROM ops.operational_issues AS o WHERE o.\"Te",
++    "F9AA60448456 SELECT i.\"OrderId\" FROM billing.invoices AS i WHERE i.\"TenantId\" = @p0 AND i.\"OrderId\" = A",
 +    "08486820614A SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"OrderId\", s.\"ConnectionId\", s.\"CargoProviderExter",
 +    "71F3237C9CFE SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +    "0E24B2F309FE SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
@@ -729,6 +730,7 @@
 +    "A97EF20280F8 SELECT i.\"OrderId\" FROM billing.invoice_return_moves AS i WHERE i.\"TenantId\" = @p0 AND i.\"",
 +    "25D16B3E8F2B SELECT i.\"Id\", i.\"InvoiceId\", i.\"MarkedAt\", i.\"MarkedByName\", i.\"MarkedByUserId\", i.\"Note\"",
 +    "482A29A9A291 SELECT o.\"DedupeKey\", o.\"Summary\", o.\"Status\" FROM ops.operational_issues AS o WHERE o.\"Te",
++    "F9AA60448456 SELECT i.\"OrderId\" FROM billing.invoices AS i WHERE i.\"TenantId\" = @p0 AND i.\"OrderId\" = A",
 +    "08486820614A SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"OrderId\", s.\"ConnectionId\", s.\"CargoProviderExter",
 +    "71F3237C9CFE SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +    "0E24B2F309FE SELECT o.\"Id\", o.\"ConnectionId\", o.\"ExternalOrderId\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"C",
@@ -755,6 +757,7 @@
 +    "A97EF20280F8 SELECT i.\"OrderId\" FROM billing.invoice_return_moves AS i WHERE i.\"TenantId\" = @p0 AND i.\"",
 +    "25D16B3E8F2B SELECT i.\"Id\", i.\"InvoiceId\", i.\"MarkedAt\", i.\"MarkedByName\", i.\"MarkedByUserId\", i.\"Note\"",
 +    "482A29A9A291 SELECT o.\"DedupeKey\", o.\"Summary\", o.\"Status\" FROM ops.operational_issues AS o WHERE o.\"Te",
++    "F9AA60448456 SELECT i.\"OrderId\" FROM billing.invoices AS i WHERE i.\"TenantId\" = @p0 AND i.\"OrderId\" = A",
 +    "490CCE7C16B5 SELECT s.\"Id\", s.\"ExternalPackageId\", s.\"OrderId\", s.\"ConnectionId\", s.\"CargoProviderExter"
 +  ]
 +}
