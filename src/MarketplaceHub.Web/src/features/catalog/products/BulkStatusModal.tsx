@@ -27,7 +27,10 @@ export function BulkStatusModal({ request, recordOf, progress, onClose, onConfir
   const foot = <><span className="rr-note" role="status">{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} renk kartı güncellendi` : ''}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
     <button type="button" className={`rr-btn ${opening ? 'rr-primary' : 'rr-danger'}`} disabled={busy} onClick={onConfirm}>{progress ? 'Uygulanıyor…' : opening ? 'Satışa Aç' : 'Satışa Kapat'}</button></>
-  return <RrModal crumb="Toplu İşlem" title={opening ? 'Satışa Aç' : 'Satışa Kapat'} desc={groups.length ? statusRequestText(groups.length, request.status, request.scope) : statusRequestText(request.productIds.length, request.status, request.scope, 'renk kartı')} size="sm" locked={busy} onClose={onClose} foot={foot}>
+  // Models when the records are known; with none known only the cards can be counted.
+  const desc = groups.length ? statusRequestText(groups.length, request.status, request.scope)
+    : statusRequestText(request.productIds.length, request.status, request.scope, 'renk kartı')
+  return <RrModal crumb="Toplu İşlem" title={opening ? 'Satışa Aç' : 'Satışa Kapat'} desc={desc} size="sm" locked={busy} onClose={onClose} foot={foot}>
     <div className="rr-sum">{groups.slice(0, 6).map(group => <div key={group.id}><RrThumb src={productGroupImage(group)} alt={group.primary.title} />
       <span>{group.primary.title}<small>{group.primary.modelCode || '—'}, {group.variantCount} varyant</small></span>
       <RrBadge label={group.products.every(product => product.status === 'ACTIVE') ? 'Satışa Açık' : titleTr(productStatusLabel(group.primary.status))} /></div>)}</div>
