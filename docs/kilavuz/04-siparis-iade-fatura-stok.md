@@ -468,7 +468,7 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **Pazaryerinde Gördüm, Tamamla** | Faturayı tamamlandı işaretler; bir daha gönderilmez. |
 | **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
-| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Kutunun onayı istekle birlikte gider; onaysız istek kabul edilmez (400). Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
 
 **"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
 

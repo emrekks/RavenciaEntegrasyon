@@ -2673,6 +2673,11 @@ export type MyInvitationView = {
   expiresAt: string
 }
 
+export type NoRemoteInvoiceStatement = {
+  confirmed: boolean
+  searchedByOrderNumber?: boolean
+}
+
 export type NotificationsSavedView = {
   saved: number
 }
@@ -10915,7 +10920,7 @@ export interface ApiOperations {
       /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
       "Idempotency-Key": string
     }
-    body: never
+    body: null | NoRemoteInvoiceStatement
     status: 200
     response: InvoiceConfirmedView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500

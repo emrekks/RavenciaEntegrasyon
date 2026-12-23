@@ -295,9 +295,32 @@ public sealed class InvoicingDeepAuditTests
         Assert.False(service.TokenSeen.IsCancellationRequested);
     }
 
+    // K2-6: the statement is the box the owner ticks. A request without it (no body, or not confirmed) states nothing.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task No_remote_invoice_is_stated_only_with_the_owners_explicit_confirmation(bool? confirmed)
+    {
+        using var client = new CancellationTokenSource();
+        var service = new SlowConfirmService(new ManualTime(), client);
+        var http = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddSingleton<ITenantContextAccessor>(new TenantAccessor(new(Guid.NewGuid(), Guid.NewGuid(), "OWNER"))).BuildServiceProvider()
+        };
+        http.Request.Headers["Idempotency-Key"] = "no-remote-1";
+        var orderId = Guid.NewGuid();
+
+        var result = await InvoicingEndpoints.ConfirmNoRemoteInvoiceAsync(orderId, confirmed is { } ticked ? new(ticked, SearchedByOrderNumber: true) : null, http, service);
+
+        Assert.Equal(confirmed is true ? 200 : 400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal(confirmed is true ? [(orderId, true)] : [], service.NoRemoteStatements);
+    }
+
     private sealed class SlowConfirmService(ManualTime time, CancellationTokenSource client) : IInvoicingBillingService
     {
         public CancellationToken TokenSeen { get; private set; }
+        public List<(Guid OrderId, bool SearchedByOrderNumber)> NoRemoteStatements { get; } = [];
 
         public Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
         {
@@ -318,7 +341,11 @@ public sealed class InvoicingDeepAuditTests
         public Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ServiceResult<InvoiceReturnMoveResult>> MoveToReturnsAsync(Guid tenantId, Guid userId, InvoiceReturnMoveCommand command, bool undo, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null)
+        {
+            NoRemoteStatements.Add((orderId, searchedByOrderNumber));
+            return Task.FromResult(ServiceResult<bool>.Ok(true));
+        }
         public Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();

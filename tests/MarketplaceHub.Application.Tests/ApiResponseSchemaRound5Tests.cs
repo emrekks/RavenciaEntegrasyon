@@ -261,7 +261,7 @@ public sealed partial class ApiResponseSchemaTests
                 await run.ProbeAsync("InvoicingEndpoints", "POST", "/api/v1/invoice-workspace/manual-documents/{id}/delivery-jobs",
                     $"/api/v1/invoice-workspace/manual-documents/{document.GetProperty("id").GetGuid()}/delivery-jobs", expect: 202, same: typeof(ManualInvoiceDeliveryQueuedView));
             }
-            await run.ProbeAsync("InvoicingEndpoints", "POST", "/api/v1/invoice-workspace/orders/{orderId}/confirm-no-remote-invoice", $"/api/v1/invoice-workspace/orders/{orderId}/confirm-no-remote-invoice", expect: null);
+            await run.ProbeAsync("InvoicingEndpoints", "POST", "/api/v1/invoice-workspace/orders/{orderId}/confirm-no-remote-invoice", $"/api/v1/invoice-workspace/orders/{orderId}/confirm-no-remote-invoice", body: new { confirmed = true }, expect: null);
 
             // A Shopify invoice on a second package: its manual document (stored, then the same file again), the latest
             // document's bytes, and its manual status.
