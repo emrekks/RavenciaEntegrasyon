@@ -33,6 +33,8 @@ describe('Toplu Değer Ata', () => {
     expect(bulkFieldIssue('deliveryDays', '0')).not.toBeNull()
     expect(bulkFieldIssue('deliveryDays', '30')).toBeNull()
     expect(bulkFieldIssue('safetyStock', '0')).toBeNull()
+    expect(bulkFieldIssue('safetyStock', '100.000')).toBeNull()
+    expect(bulkFieldIssue('safetyStock', '100.001')).toBe('Güvenlik stoğu 0-100.000 arasında tam sayı olmalıdır.')
     expect(bulkFieldIssue('safetyStock', '1.000')).toBeNull()
     expect(bulkFieldPayloadValue('safetyStock', '1.000')).toBe('1000')
     for (const text of ['1e3', '0x10', '2,5', '1,000']) expect(bulkFieldIssue('safetyStock', text), text).not.toBeNull()

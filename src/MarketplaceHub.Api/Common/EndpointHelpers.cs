@@ -55,9 +55,9 @@ public static class EndpointHelpers
     /// characters is refused earlier by IdempotencyMiddleware with the same answer.
     /// </summary>
     public static IResult? RequireIdempotency(HttpContext http) => string.IsNullOrWhiteSpace(http.Request.Headers["Idempotency-Key"])
-        ? Problem(http, new("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key başlığı zorunludur.", 400))
+        ? Problem(http, new("IDEMPOTENCY_KEY_REQUIRED", "İstek işlem anahtarı olmadan geldi; sayfayı yenileyip yeniden deneyin.", 400))
         : http.Request.Headers["Idempotency-Key"].ToString().Length > 256
-            ? Problem(http, new("IDEMPOTENCY_KEY_INVALID", "Idempotency-Key en fazla 256 karakterdir.", 400))
+            ? Problem(http, new("IDEMPOTENCY_KEY_INVALID", "İstekteki işlem anahtarı çok uzun (en fazla 256 karakter); sayfayı yenileyip yeniden deneyin.", 400))
             : null;
 
     /// <summary>The If-Match version a write must name: false with 428 PRECONDITION_REQUIRED when missing, 400 INVALID_ETAG when malformed.</summary>
@@ -65,7 +65,7 @@ public static class EndpointHelpers
     {
         var parsed = OptionalIfMatch(http, out failure);
         version = parsed ?? 0;
-        if (failure is null && parsed is null) failure = Problem(http, new("PRECONDITION_REQUIRED", "If-Match gereklidir.", 428));
+        if (failure is null && parsed is null) failure = Problem(http, new("PRECONDITION_REQUIRED", "Kayıt, sürümü belirtilmeden değiştirilemez; sayfayı yenileyip yeniden deneyin.", 428));
         return failure is null;
     }
 
@@ -76,7 +76,7 @@ public static class EndpointHelpers
         var value = http.Request.Headers.IfMatch.ToString();
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (value.Length >= 4 && value.StartsWith("\"v", StringComparison.Ordinal) && value.EndsWith('"') && long.TryParse(value[2..^1], out var version) && version > 0) return version;
-        failure = Problem(http, new("INVALID_ETAG", "If-Match güçlü ETag biçiminde olmalıdır: \"v{version}\".", 400));
+        failure = Problem(http, new("INVALID_ETAG", "İstekteki kayıt sürümü okunamadı; sayfayı yenileyip yeniden deneyin.", 400));
         return null;
     }
 

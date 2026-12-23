@@ -16,6 +16,8 @@ import {
 describe('product publication status', () => {
   it('describes the marketplace result rather than the connection state', () => {
     expect(publicationStatusLabel('LIVE')).toBe('Yayında')
+    // One name with the publish card's step (publish-status-steps.ts).
+    expect(publicationStatusLabel('MANUAL_REVIEW')).toBe('İnceleme Bekliyor')
     expect(publicationStatusLabel('UPDATE_IN_PROGRESS')).toBe('Trendyol güncellemeyi kontrol ediyor')
     expect(publicationStatusLabel('BATCH_SUBMITTED', null, 'PTTAVM')).toBe("PttAVM'ye gönderildi")
     expect(publicationStatusLabel('BATCH_IN_PROGRESS', null, 'PAZARAMA')).toBe('Pazarama kontrol ediyor')

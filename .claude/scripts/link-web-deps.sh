@@ -8,6 +8,8 @@
 # Removing the worktree: `git worktree remove` and `rm -rf` unlink the junction and leave its target alone (checked
 # 15 Nov 2026; git leaves the empty junction folder behind, `rm -rf` it). PowerShell 5.1 `Remove-Item -Recurse`
 # follows junctions: drop the junction first with cmd /c rmdir src\MarketplaceHub.Web\node_modules.
+# Where there is no cygpath (Linux, macOS) the link is a symlink and the shared install lives in
+# ${XDG_CACHE_HOME:-~/.cache}/ravencia-web-deps/<hash>; everything else is the same.
 set -Eeuo pipefail
 
 top="$(git rev-parse --show-toplevel)"
@@ -16,12 +18,31 @@ nm="$web/node_modules"
 lock="$web/package-lock.json"
 main_top="$(dirname -- "$(git rev-parse --path-format=absolute --git-common-dir)")"
 hash="$(sha256sum "$lock" | cut -c1-16)"
-cache_root="${RAVENCIA_WEB_DEPS_CACHE:-$(cygpath -u "${LOCALAPPDATA:-$HOME/AppData/Local}")/ravencia-web-deps}"
+if command -v cygpath >/dev/null 2>&1; then
+  cache_root="${RAVENCIA_WEB_DEPS_CACHE:-$(cygpath -u "${LOCALAPPDATA:-$HOME/AppData/Local}")/ravencia-web-deps}"
+  winpath() { cygpath -w "$1"; }
+  is_junction() { [[ -L "$1" ]] || { [[ -d "$1" ]] && fsutil reparsepoint query "$(winpath "$1")" >/dev/null 2>&1; }; }
+  drop_junction() { MSYS2_ARG_CONV_EXCL="*" cmd /c rmdir "$(winpath "$1")" >/dev/null; }
+  link_dir() { MSYS2_ARG_CONV_EXCL="*" cmd /c mklink /J "$(winpath "$2")" "$(winpath "$1")" >/dev/null; }
+  link_tool="mklink /J"
+else
+  cache_root="${RAVENCIA_WEB_DEPS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ravencia-web-deps}"
+  winpath() { printf '%s' "$1"; }
+  is_junction() { [[ -L "$1" ]]; }
+  drop_junction() { rm -f -- "$1"; }
+  # .gitignore's "node_modules/" matches folders only (a junction is one, a symlink is not): without this line git would
+  # list the link as untracked, `git add -A` would commit it and `git worktree remove` would refuse.
+  link_dir() {
+    local exclude line="/src/MarketplaceHub.Web/node_modules"
+    if ! git -C "$top" check-ignore -q --no-index "$2"; then
+      exclude="$(git -C "$top" rev-parse --path-format=absolute --git-path info/exclude)" || return 1
+      mkdir -p -- "$(dirname -- "$exclude")" && printf '\n%s\n' "$line" >>"$exclude" || return 1
+    fi
+    ln -s -- "$1" "$2"
+  }
+  link_tool="ln -s"
+fi
 cache="$cache_root/$hash"
-
-winpath() { cygpath -w "$1"; }
-is_junction() { [[ -L "$1" ]] || { [[ -d "$1" ]] && fsutil reparsepoint query "$(winpath "$1")" >/dev/null 2>&1; }; }
-drop_junction() { MSYS2_ARG_CONV_EXCL="*" cmd /c rmdir "$(winpath "$1")" >/dev/null; }
 
 # Every package the lockfile installs on this machine (optional ones may be skipped for another OS/CPU) is present.
 complete() {
@@ -81,6 +102,6 @@ else
 fi
 
 if is_junction "$nm"; then drop_junction "$nm"; fi
-MSYS2_ARG_CONV_EXCL="*" cmd /c mklink /J "$(winpath "$nm")" "$(winpath "$target")" >/dev/null || fallback "mklink /J failed"
+link_dir "$target" "$nm" || fallback "$link_tool failed"
 complete "$lock" "$nm" || fallback "the linked node_modules is incomplete"
 echo "link-web-deps: node_modules -> $(winpath "$target")"

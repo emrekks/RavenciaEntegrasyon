@@ -49,11 +49,23 @@ public sealed partial class ReturnBulkActionPolicyTests
     [Fact]
     public void Z2_every_adapter_quota_refusal_is_classified()
     {
-        string[] notRetried = ["_GATEWAY_BLOCKED"];
+        // _REPEAT_REQUEST_WAIT: a marketplace refusing the same price, stock or product body again too soon; no return decision gets it.
+        string[] notRetried = ["_GATEWAY_BLOCKED", "_REPEAT_REQUEST_WAIT"];
         var root = RepositoryRoot();
-        var codes = Directory.EnumerateFiles(Path.Combine(root, "src", "MarketplaceHub.Infrastructure", "Adapters"), "*.cs", SearchOption.AllDirectories)
-            .SelectMany(path => RateLimitCode().Matches(File.ReadAllText(path)).Select(match => match.Groups["code"].Value))
-            .Distinct(StringComparer.Ordinal).ToList();
+        var sources = Directory.EnumerateFiles(Path.Combine(root, "src", "MarketplaceHub.Infrastructure", "Adapters"), "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText).ToList();
+        var codes = sources.SelectMany(source => RateLimitCode().Matches(source).Select(match => match.Groups["code"].Value)).ToList();
+        // A code given as a named constant is read from its declaration. A class chosen by a condition is not read.
+        var constants = sources.SelectMany(source => CodeConstant().Matches(source))
+            .ToLookup(match => match.Groups["name"].Value, match => match.Groups["code"].Value, StringComparer.Ordinal);
+        var named = sources.SelectMany(source => RateLimitConstant().Matches(source).Select(match => match.Groups["name"].Value)).Distinct(StringComparer.Ordinal).ToList();
+        Assert.Contains("LocalQuotaWaitCode", named);
+        foreach (var name in named)
+        {
+            Assert.True(constants.Contains(name), $"{name} has no constant declaration");
+            codes.AddRange(constants[name]);
+        }
+        codes = codes.Distinct(StringComparer.Ordinal).ToList();
         Assert.Contains(codes, code => code.EndsWith("_LOCAL_QUOTA_WAIT", StringComparison.Ordinal));
         foreach (var code in codes)
         {
@@ -82,6 +94,12 @@ public sealed partial class ReturnBulkActionPolicyTests
 
     [GeneratedRegex("""AdapterErrorClass\.RateLimit,\s*\$?"(?<code>[^"]+)""")]
     private static partial Regex RateLimitCode();
+
+    [GeneratedRegex("""AdapterErrorClass\.RateLimit,\s*(?:[A-Za-z_]\w*\.)*(?<name>[A-Za-z_]\w*Code)\b(?!\s*\()""")]
+    private static partial Regex RateLimitConstant();
+
+    [GeneratedRegex("""const\s+string\s+(?<name>\w+Code)\s*=\s*"(?<code>[^"]+)""")]
+    private static partial Regex CodeConstant();
 
     private static string RepositoryRoot()
     {
