@@ -218,7 +218,7 @@ public static class ImportFileReader
                 }
                 if (type == "s" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var sharedIndex) && sharedIndex >= 0
                     && sharedIndex < sharedStrings.Count) value = sharedStrings[sharedIndex];
-                result[index] = new XlsxCell(value, formula);
+                result[index] = new XlsxCell(value, formula, type is "s" or "inlineStr" or "str");
             }
         }
         return result;
@@ -266,5 +266,5 @@ public static class ImportFileReader
         return rest.Length > 0 && !rest.All(character => char.IsAsciiDigit(character) || character is ' ' or '.' or ',' or '(' or ')');
     }
 
-    private sealed record XlsxCell(string Value, bool IsFormula);
+    private sealed record XlsxCell(string Value, bool IsFormula, bool IsText);
 }
