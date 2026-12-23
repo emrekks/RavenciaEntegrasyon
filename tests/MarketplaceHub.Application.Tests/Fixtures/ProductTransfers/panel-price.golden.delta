@@ -34,7 +34,7 @@
 -    {
 -      "Step": 3,
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -45,9 +45,7 @@
 ~        "Variants": 0,
 =1  Runs[1].Value.CostsCleared
 ~        "CostsCleared": 0,
-=1  Runs[1].Value.DesiCleared
-~        "DesiCleared": 0,
-=2  Runs[1].Value.Products
+=4  Runs[1].Value.Products
 ~        "Products": 0,
 =3  Runs[1].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
@@ -259,38 +257,35 @@
 ~          "Kind": "DEFAULT_PRICE",
 ~          "NewListPrice": 300.0000,
 ~          "NewSalePrice": 250.0000,
-=7  Tables[ProductChangeEntry].Rows[1].PreviousValue
-~          "PreviousValue": null,
-=9  Tables[ProductChangeEntry].Rows[2].Field
+=1  Tables[ProductChangeEntry].Rows[1].NewValue
+~          "NewValue": null,
+=15  Tables[ProductChangeEntry].Rows[2].Field
 ~          "Field": null,
 ~          "Id": "id12",
 ~          "Kind": "DEFAULT_PRICE",
 ~          "NewListPrice": 450.0000,
 ~          "NewSalePrice": 320.0000,
-=1  Tables[ProductChangeEntry].Rows[2].NewValue
-~          "NewValue": null,
-=2  Tables[ProductChangeEntry].Rows[2].PreviousListPrice
+=4  Tables[ProductChangeEntry].Rows[2].PreviousListPrice
 ~          "PreviousListPrice": 500.0000,
 ~          "PreviousSalePrice": 350.0000,
-=2  Tables[ProductChangeEntry].Rows[2].ProductId
+=1  Tables[ProductChangeEntry].Rows[2].PreviousValue
+~          "PreviousValue": null,
 ~          "ProductId": "card:E",
 =2  Tables[ProductChangeEntry].Rows[2].VariantId
 ~          "VariantId": "variant:E-1"
-=5  Tables[ProductChangeEntry].Rows[3].Field
-~          "Field": null,
-~          "Id": "id13",
-~          "Kind": "DEFAULT_PRICE",
++        },
+@ 1085-1106 "id12"→"id13"  Tables[ProductChangeEntry].Rows[3]
+=7
 ~          "NewListPrice": 700.0000,
 ~          "NewSalePrice": 500.0000,
-=4  Tables[ProductChangeEntry].Rows[3].PreviousListPrice
+=4
 ~          "PreviousListPrice": 900.0000,
 ~          "PreviousSalePrice": 630.0000,
-=1  Tables[ProductChangeEntry].Rows[3].PreviousValue
-~          "PreviousValue": null,
+=2
 ~          "ProductId": "card:A",
-=2  Tables[ProductChangeEntry].Rows[3].VariantId
+=2
 ~          "VariantId": "variant:A-M"
-+        },
+=1
 +        {
 +          "ActorUserId": "user",
 +          "ConnectionId": null,

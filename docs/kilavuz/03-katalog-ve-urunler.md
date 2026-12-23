@@ -151,8 +151,8 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Mevcut kart** satışa açık/kapalı kalıyorsa, kaydı bir alanı boş bırakacaksa reddedilir; taslağa düşmez
   (`ProductEditorSaveService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
-- **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
-  olmayan üründe silinemez."; `ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
+- **Excel içe aktarma** taslak olmayan kartın **Model Kodu**'nu ("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez."),
+  hiçbir kartın da **Desi**'sini silemez (`ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
@@ -729,7 +729,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   zaten tuttuğu böyle bir metin dosyada olduğu gibi geri yüklenirse değişiklik sayılmaz.
 - **Eşleştirme anahtarı**: önce Stok Kodu, yoksa Barkod. Barkod alanı seçiliyse satır **yalnız** stok koduyla eşleşir. Stok
   kodu asla yazılmaz. Kolon sırası önemsizdir.
-- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet, Desi ve Model Kodu'nu siler (taslak olmayan kartta Desi ve Model Kodu silinemez, 3.2). **Maliyet 0 =
+- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet ve Model Kodu'nu siler (taslak olmayan kartta Model Kodu silinemez, 3.2). Desi hiçbir kartta silinemez: "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın." **Maliyet 0 =
   mevcut maliyeti siler** (sahip kararı). Desi 0 olamaz ve en çok 9.999'dur.
 - **Marka** sütunu (başlık "MARKA", Ravencia'nın indirdiği dosyada da var): marka modelindir, yani modelin bütün renk
   kartlarına yazılır ve silinemez; modeli o markaya taşır, o markada aynı kodlu model varsa reddedilir. Ad `PanelBrandByName`

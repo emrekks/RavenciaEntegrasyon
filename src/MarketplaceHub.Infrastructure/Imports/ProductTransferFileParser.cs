@@ -458,7 +458,7 @@ public static class ProductTransferImportPlanner
         static bool DesiChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => item.Variant.Desi is not decimal storedDesi || Rounded(storedDesi) != item.Row.Desi.Amount;
         static bool BrandChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => Persistence.PanelBrandByName.Key(item.Row.Brand.Text) != Persistence.PanelBrandByName.Key(item.Variant.BrandName);
         // The model's fields a file can write, in the order of its columns (category, delivery days and warranty have no column to
-        // write). A removed desi is left out: the model keeps its desi, so no colour loses it.
+        // write; a desi cannot be removed).
         static List<string> ModelFieldsChanged((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) =>
             [.. new (string Label, ProductTransferValue Value, Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), bool> Changes)[]
         {
@@ -719,8 +719,8 @@ public static class ProductTransferImportPlanner
     {
         var cost = PlanField(row.Cost, variant.CostPrice);
         var desi = PlanField(row.Desi, variant.Desi);
-        // A card on sale or closed keeps its required fields (ProductRequiredFields); only a draft may lose its desi.
-        if (desi.Change == ProductTransferFieldChange.Clear && !variant.ProductDraft) return RowPlan.None with { Error = ProductRequiredFields.CannotEmpty(ProductRequiredFields.Desi) };
+        // The desi is the model's and an empty one never moves the model (ModelMirror), a draft's neither: its removal is refused.
+        if (desi.Change == ProductTransferFieldChange.Clear) return RowPlan.None with { Error = ProductRequiredFields.DesiNotRemovable };
         FieldPlan stock = default;
         if (row.Stock.Kind == ProductTransferValueKind.Set)
         {

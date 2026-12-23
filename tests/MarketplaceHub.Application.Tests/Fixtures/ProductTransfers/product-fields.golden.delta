@@ -51,7 +51,7 @@
 ~      "State": "65c4407e77cb2b1c"
 =3  Runs[2].Value
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -62,9 +62,7 @@
 ~        "Variants": 0,
 =1  Runs[2].Value.CostsCleared
 ~        "CostsCleared": 0,
-=1  Runs[2].Value.DesiCleared
-~        "DesiCleared": 0,
-=6  Runs[2].Value.ModelCodesCleared
+=8  Runs[2].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
 =1  Runs[2].Value.VatUpdated
 ~        "VatUpdated": 1,
@@ -280,39 +278,20 @@
 ~          "ProductId": "card:B",
 =2  Tables[ProductChangeEntry].Rows[4].VariantId
 ~          "VariantId": null
-=5  Tables[ProductChangeEntry].Rows[5].Field
-~          "Field": "DESCRIPTION",
-~          "Id": "id7",
-=4  Tables[ProductChangeEntry].Rows[5].NewValue
++        },
+@ 943-964 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
+=10
 ~          "NewValue": "Yeni açıklama",
-+          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
-+          "OccurredAt": "T+00:00:00",
-+          "PreviousListPrice": null,
-+          "PreviousSalePrice": null,
-+          "PreviousStatus": null,
-+          "PreviousValue": "Kadın Siyah Etek açıklaması",
-+          "ProductId": "card:B",
-+          "Source": "FILE_IMPORT",
-+          "TenantId": "tenant",
-+          "VariantId": null
-+        },
-+        {
-+          "ActorUserId": "user",
-+          "ConnectionId": null,
-+          "CorrelationId": "golden-correlation",
-+          "Field": "DESCRIPTION",
-+          "Id": "id8",
-+          "Kind": "FIELD",
-+          "NewListPrice": null,
-+          "NewSalePrice": null,
-+          "NewStatus": null,
-+          "NewValue": "Yeni açıklama",
-=5  Tables[ProductChangeEntry].Rows[6].PreviousValue
+~          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
+=4
 ~          "PreviousValue": "Kadın Siyah Etek açıklaması",
+=5
+@ 965-986 "id7"→"id8"  Tables[ProductChangeEntry].Rows[6]
+=11
+~          "Note": null,
+=5
 ~          "ProductId": "card:A",
-=2  Tables[ProductChangeEntry].Rows[6].VariantId
-~          "VariantId": null
-+        },
+=4
 @ 965-986 "DESCRIPTION"→"TITLE"  Tables[ProductChangeEntry].Rows[7]
 =5
 ~          "Id": "id9",

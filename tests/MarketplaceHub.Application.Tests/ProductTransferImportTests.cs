@@ -176,7 +176,7 @@ public sealed class ProductTransferImportTests
         var c = Candidate("DUP 1", null, cost: 5m, desi: null);
         var d = Candidate("dup_1", null, cost: 6m, desi: null);
         var e = Candidate("E-1", "8690005", cost: 7m, desi: 1m);
-        var f = Candidate("F-1", "8690006", cost: 8m, desi: 3m) with { ProductDraft = true }; // only a draft may lose its desi
+        var f = Candidate("F-1", "8690006", cost: 8m, desi: 3m) with { ProductDraft = true };
         var g = Candidate("G-1", null, cost: 9.9999m, desi: 1.5m);
         var h = Candidate("H-1", null, cost: 1m, desi: 1m);
         var rows = new[]
@@ -187,7 +187,7 @@ public sealed class ProductTransferImportTests
             Row(5, "NOPE", "000", Set(1m), Empty),                          // nothing found → unmatched
             Row(6, "E-1", "8690006", Set(1m), Empty),                       // codes name different variants → error
             Row(7, "E-1", null, Set(7m), Set(1m)),                          // same as stored → unchanged
-            Row(8, "F-1", null, ProductTransferValue.Clear, ProductTransferValue.Clear), // clear both
+            Row(8, "F-1", null, ProductTransferValue.Clear, Empty),                      // clear the cost
             Row(9, null, null, Set(3m), Empty),                             // no code → error
             Row(10, "X", null, Empty, Empty),                               // nothing asked → skipped, not listed
             Row(11, "G-1", null, Set(10m), Set(1.5m)),                      // a stored four-decimal cost rounds to the file's → unchanged
@@ -197,14 +197,14 @@ public sealed class ProductTransferImportTests
         var preview = ProductTransferImportPlanner.Plan("urunler.xlsx", rows, [a, b, c, d, e, f, g, h]);
 
         Assert.Equal((11, 3, 2, 1, 1, 1, 3), (preview.TotalRows, preview.Updates, preview.Unchanged, preview.Skipped, preview.Unmatched, preview.Ambiguous, preview.Errors));
-        Assert.Equal((2, 1, 1, 1), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates, preview.DesiClears));
+        Assert.Equal((2, 1, 1, 0), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates, preview.DesiClears));
         Assert.Equal(["ERROR", "ERROR", "ERROR", "AMBIGUOUS", "UNMATCHED", "UPDATE", "UPDATE", "UPDATE", "UNCHANGED", "UNCHANGED"], preview.Rows.Select(row => row.Outcome));
         Assert.Equal(
             new[]
             {
                 new ProductTransferChange(a.VariantId, a.Version, true, 12.5m, true, 2m),
                 new ProductTransferChange(b.VariantId, b.Version, true, 0m, false, null),
-                new ProductTransferChange(f.VariantId, f.Version, true, null, true, null)
+                new ProductTransferChange(f.VariantId, f.Version, true, null, false, null)
             }.OrderBy(change => change.VariantId),
             preview.Changes.OrderBy(change => change.VariantId));
         var update = preview.Rows.Single(row => row.RowNumber == 2);

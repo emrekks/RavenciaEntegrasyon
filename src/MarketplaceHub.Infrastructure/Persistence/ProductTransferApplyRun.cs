@@ -189,22 +189,21 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return shownCard;
     }
 
-    // A card on sale or closed keeps its desi and model code.
+    // No card loses its desi (the model keeps it, ModelMirror); a card on sale or closed keeps its model code (ProductRequiredFields).
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckRequiredFieldsAsync()
     {
-        // A card on sale or closed keeps its desi and model code (ProductRequiredFields); only a draft may lose them.
-        var clearingIds = changes.Where(change => change.SetDesi && change.Desi is null || change.SetModelCode && change.ModelCode is null).Select(change => byId[change.VariantId].ProductId).Distinct().ToArray();
+        if (changes.FirstOrDefault(change => change.SetDesi && change.Desi is null) is { } desiless)
+            return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_REQUIRED_FIELD",
+                $"{byId[desiless.VariantId].Sku}: {ProductRequiredFields.DesiNotRemovable} Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.", 422);
+        var clearingIds = changes.Where(change => change.SetModelCode && change.ModelCode is null).Select(change => byId[change.VariantId].ProductId).Distinct().ToArray();
         var nonDraftIds = new HashSet<Guid>();
         foreach (var chunk in clearingIds.Chunk(Chunk))
             nonDraftIds.UnionWith(await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && chunk.Contains(product.Id) && product.Status != ProductStatus.Draft)
                 .Select(product => product.Id).ToListAsync(cancellationToken));
-        if (changes.FirstOrDefault(change => nonDraftIds.Contains(byId[change.VariantId].ProductId) && (change.SetDesi && change.Desi is null || change.SetModelCode && change.ModelCode is null)) is { } emptying)
-        {
-            var emptied = ProductRequiredFields.Label(emptying.SetDesi && emptying.Desi is null ? ProductRequiredFields.Desi : ProductRequiredFields.ModelCode);
+        if (changes.FirstOrDefault(change => nonDraftIds.Contains(byId[change.VariantId].ProductId) && change.SetModelCode && change.ModelCode is null) is { } emptying)
             return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_REQUIRED_FIELD",
-                $"{byId[emptying.VariantId].Sku} stok kodlu varyantın ürünü taslak değil; {emptied} zorunlu alandır ve silinemez. "
+                $"{byId[emptying.VariantId].Sku} stok kodlu varyantın ürünü taslak değil; {ProductRequiredFields.Label(ProductRequiredFields.ModelCode)} zorunlu alandır ve silinemez. "
                 + "Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.", 422);
-        }
         return null;
     }
 

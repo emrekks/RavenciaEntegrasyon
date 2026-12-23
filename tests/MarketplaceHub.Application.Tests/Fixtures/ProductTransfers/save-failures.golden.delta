@@ -18,7 +18,7 @@
 -        "CostsUpdated": 0,
 -        "CostsCleared": 1,
 -        "DesiUpdated": 0,
--        "DesiCleared": 1,
+-        "DesiCleared": 0,
 -        "StocksUpdated": 0,
 -        "PricesUpdated": 0,
 -        "Products": 1,
@@ -60,7 +60,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -117,16 +117,28 @@
 ~          "Field": "TITLE",
 =5  Tables[ProductChangeEntry].Rows[2].NewValue
 ~          "NewValue": "Kadın Mavi Etek Yeni",
-~          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
-=4  Tables[ProductChangeEntry].Rows[2].PreviousValue
-~          "PreviousValue": "Kadın Mavi Etek",
-~          "ProductId": "card:B",
-=2  Tables[ProductChangeEntry].Rows[2].VariantId
-~          "VariantId": null
-=5  Tables[ProductChangeEntry].Rows[3].Field
-~          "Field": "TITLE",
-=5  Tables[ProductChangeEntry].Rows[3].NewValue
-~          "NewValue": "Kadın Siyah Etek Yeni",
++          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
++          "OccurredAt": "T+00:00:00",
++          "PreviousListPrice": null,
++          "PreviousSalePrice": null,
++          "PreviousStatus": null,
++          "PreviousValue": "Kadın Mavi Etek",
++          "ProductId": "card:B",
++          "Source": "FILE_IMPORT",
++          "TenantId": "tenant",
++          "VariantId": null
++        },
++        {
++          "ActorUserId": "user",
++          "ConnectionId": null,
++          "CorrelationId": "golden-correlation",
++          "Field": "TITLE",
++          "Id": "id4",
++          "Kind": "FIELD",
++          "NewListPrice": null,
++          "NewSalePrice": null,
++          "NewStatus": null,
++          "NewValue": "Kadın Siyah Etek Yeni",
 =5  Tables[ProductChangeEntry].Rows[3].PreviousValue
 ~          "PreviousValue": "Kadın Siyah Etek",
 ~          "ProductId": "card:A",

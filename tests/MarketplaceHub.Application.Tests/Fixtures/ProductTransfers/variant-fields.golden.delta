@@ -51,7 +51,7 @@
 ~      "State": "684134fc6c9a6a14"
 =3  Runs[2].Value
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -63,8 +63,7 @@
 ~        "CostsUpdated": 1,
 ~        "CostsCleared": 0,
 ~        "DesiUpdated": 1,
-~        "DesiCleared": 0,
-=2  Runs[2].Value.Products
+=3  Runs[2].Value.Products
 ~        "Products": 2,
 =3  Runs[2].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
@@ -132,27 +131,27 @@
 =5  Tables[ProductChangeEntry].Rows[2].Field
 ~          "Field": "COST",
 =5  Tables[ProductChangeEntry].Rows[2].NewValue
-~          "NewValue": "210,50 ₺",
-=5  Tables[ProductChangeEntry].Rows[2].PreviousValue
-~          "PreviousValue": "200,00 ₺",
-~          "ProductId": "card:C",
-=2  Tables[ProductChangeEntry].Rows[2].VariantId
-~          "VariantId": "variant:C-M"
-=5  Tables[ProductChangeEntry].Rows[3].Field
-~          "Field": "COST",
-=5  Tables[ProductChangeEntry].Rows[3].NewValue
-+          "NewValue": "99,00 ₺",
++          "NewValue": "210,50 ₺",
 +          "Note": null,
 +          "OccurredAt": "T+00:00:00",
 +          "PreviousListPrice": null,
 +          "PreviousSalePrice": null,
 +          "PreviousStatus": null,
-+          "PreviousValue": null,
-+          "ProductId": "card:B",
++          "PreviousValue": "200,00 ₺",
++          "ProductId": "card:C",
 +          "Source": "FILE_IMPORT",
 +          "TenantId": "tenant",
-+          "VariantId": "variant:B-L"
++          "VariantId": "variant:C-M"
 +        },
+@ 868-889 "id3"→"id4"  Tables[ProductChangeEntry].Rows[3]
+=10
+~          "NewValue": "99,00 ₺",
+=5
+~          "PreviousValue": null,
+~          "ProductId": "card:B",
+=2
+~          "VariantId": "variant:B-L"
+=1
 +        {
 +          "ActorUserId": "user",
 +          "ConnectionId": null,

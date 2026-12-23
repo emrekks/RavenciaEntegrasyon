@@ -11,9 +11,7 @@
 ~        "Variants": 4,
 =1  Runs[3].Value.CostsCleared
 ~        "CostsCleared": 0,
-=1  Runs[3].Value.DesiCleared
-~        "DesiCleared": 0,
-=2  Runs[3].Value.Products
+=4  Runs[3].Value.Products
 ~        "Products": 2,
 =2  Runs[3].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 4,
@@ -249,66 +247,34 @@
 =5
 ~          "ProductId": "card:B",
 =4
-+        {
-+          "ActorUserId": "user",
-+          "ConnectionId": null,
-+          "CorrelationId": "golden-correlation",
-=1  Tables[ProductChangeEntry].Rows[4].Id
+@ 956-977 "BRAND"→"DESI"  Tables[ProductChangeEntry].Rows[4]
+=5
 ~          "Id": "id6",
-=4  Tables[ProductChangeEntry].Rows[4].NewValue
+=4
 ~          "NewValue": "2",
-+          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
-+          "OccurredAt": "T+00:00:00",
-+          "PreviousListPrice": null,
-+          "PreviousSalePrice": null,
-+          "PreviousStatus": null,
-+          "PreviousValue": "1",
-+          "ProductId": "card:A",
-+          "Source": "FILE_IMPORT",
-+          "TenantId": "tenant",
-+          "VariantId": "variant:A-L"
-+        },
+=5
+~          "PreviousValue": "1",
+=3
+~          "VariantId": "variant:A-L"
+=1
 @ 1000-1021 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
 =17
 ~          "ProductId": "card:B",
 =2
 ~          "VariantId": "variant:B-L"
 =1
-+        {
-+          "ActorUserId": "user",
-+          "ConnectionId": null,
-+          "CorrelationId": "golden-correlation",
-+          "Field": "DESI",
-+          "Id": "id8",
-+          "Kind": "FIELD",
-+          "NewListPrice": null,
-+          "NewSalePrice": null,
-+          "NewStatus": null,
-+          "NewValue": "2",
-=5  Tables[ProductChangeEntry].Rows[6].PreviousValue
-~          "PreviousValue": "1",
-~          "ProductId": "card:A",
-=2  Tables[ProductChangeEntry].Rows[6].VariantId
+@ 1000-1021 "id6"→"id8"  Tables[ProductChangeEntry].Rows[6]
+=11
+~          "Note": null,
+=8
 ~          "VariantId": "variant:A-M"
-=5  Tables[ProductChangeEntry].Rows[7].Field
-+          "Field": "DESI",
-+          "Id": "id9",
-+          "Kind": "FIELD",
-+          "NewListPrice": null,
-+          "NewSalePrice": null,
-+          "NewStatus": null,
-+          "NewValue": "2",
-+          "Note": null,
-+          "OccurredAt": "T+00:00:00",
-+          "PreviousListPrice": null,
-+          "PreviousSalePrice": null,
-+          "PreviousStatus": null,
-+          "PreviousValue": "1",
-+          "ProductId": "card:B",
-+          "Source": "FILE_IMPORT",
-+          "TenantId": "tenant",
-+          "VariantId": "variant:B-M"
-+        },
+=1
+@ 1044-1065 "id8"→"id9"  Tables[ProductChangeEntry].Rows[7]
+=17
+~          "ProductId": "card:B",
+=2
+~          "VariantId": "variant:B-M"
+=1
 +        {
 +          "ActorUserId": "user",
 +          "ConnectionId": null,

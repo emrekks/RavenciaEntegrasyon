@@ -425,4 +425,25 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
             Assert.Equal("N1", await CodesOfAsync(db, green.Id));
         }
     }
+
+    // The desi is the model's and no save empties it: "sil" is refused on a draft too, in the preview and at the apply.
+    [PostgreSqlFact]
+    public async Task ADesiCannotBeRemovedByAFile_OnADraftNeither()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var draft = await db.Products.SingleAsync(x => x.Id == seed.B.Id); // a model of one colour
+        draft.Status = ProductStatus.Draft;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var preview = await PreviewFileAsync(db, seed, "Desi", ProductTransferFields.Desi, await RowsAsync(db, seed.B.Id, "sil"));
+        Assert.Empty(preview.Changes);
+        Assert.Equal(0, preview.DesiClears);
+        Assert.All(preview.Rows, row => Assert.Equal(("ERROR", "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın."), (row.Outcome, row.Message)));
+
+        var forced = await ApplyPreviewAsync(db, seed, [.. (await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == seed.B.Id).ToListAsync()).Select(x => new ProductTransferChange(x.Id, x.Version, false, null, true, null))]);
+        Assert.Equal(("PRODUCT_TRANSFER_REQUIRED_FIELD", 422), (forced.Error?.Code, forced.Error?.Status));
+        Assert.All(await EffectiveCatalog.Variants(db).Where(x => x.ProductId == seed.B.Id).ToListAsync(), x => Assert.Equal(1m, x.Desi));
+    }
 }

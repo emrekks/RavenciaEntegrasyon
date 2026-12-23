@@ -4,7 +4,7 @@
 +    {
 +      "Step": 1,
 +      "Value": null,
-+      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
++      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
 +      "State": "fd74de823c066b70"
@@ -15,7 +15,7 @@
 =4
 @ 3-10 "1"→"3"  Runs[2]
 =3
-~      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+~      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 =4
 +    {
 +      "Step": 4,
@@ -24,7 +24,7 @@
 +        "CostsUpdated": 0,
 +        "CostsCleared": 1,
 +        "DesiUpdated": 0,
-+        "DesiCleared": 1,
++        "DesiCleared": 0,
 +        "StocksUpdated": 0,
 +        "PricesUpdated": 0,
 +        "Products": 1,
@@ -42,18 +42,16 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "d45153f217cdbbbe"
++      "State": "9e8b4052fd5b35c1"
 +    },
 @ 27-53 "4"→"5"  Runs[4]
 =5
 ~        "CostsCleared": 0,
-=1
-~        "DesiCleared": 0,
-=5
+=7
 ~        "ModelCodesUpdated": 1,
 ~        "ModelCodesCleared": 0,
 =10
-~      "State": "5f2bccc9f895dc82"
+~      "State": "b257171c065732dd"
 ~    }
 +  ],
 +  "Tables": [
@@ -71,7 +69,7 @@
 +          "TargetType": "ProductVariant",
 +          "TenantId": "tenant"
 +        },
-@ 86-96 "0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0"→"1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1"  Tables[AuditLog].Rows[1]
+@ 86-96 "0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0"→"1 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1"  Tables[AuditLog].Rows[1]
 =10
 ~        }
 +      ]
@@ -470,21 +468,15 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:D-1"
 +        },
-@ 792-813 "COST"→"DESI"  Tables[ProductChangeEntry].Rows[1]
+@ 792-813 "COST"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[1]
 =5
 ~          "Id": "id2",
-=10
-~          "PreviousValue": "1,5",
-=5
-@ 814-835 "DESI"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[2]
-=5
-~          "Id": "id3",
 =4
 ~          "NewValue": "DR2",
 =5
 ~          "PreviousValue": null,
 =5
-@ 836-857 "id3"→"id4"  Tables[ProductChangeEntry].Rows[3]
+@ 814-835 "id2"→"id3"  Tables[ProductChangeEntry].Rows[2]
 =10
 ~          "NewValue": null,
 =5
@@ -517,7 +509,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 0
 +        },
-@ 885-905 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
+@ 863-883 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -527,9 +519,9 @@
 =2
 ~          "TitleColor": "Siyah",
 =6
-@ 906-926 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
+@ 884-904 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
 =21
-@ 927-947 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
+@ 905-925 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
 =7
 ~          "Desi": 1.5000,
 =1
@@ -539,7 +531,7 @@
 =2
 ~          "TitleColor": null,
 =6
-@ 948-968 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
+@ 926-946 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -576,7 +568,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 995-1017 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
+@ 973-995 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant:A-L",
 =2
@@ -586,7 +578,7 @@
 ~          "SkuNormalized": "SKU-A-L",
 ~          "SortOrder": 1,
 =7
-@ 995-1017 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
+@ 973-995 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant:B-M",
 =2
@@ -595,7 +587,7 @@
 ~          "Sku": "SKU-B-M",
 ~          "SkuNormalized": "SKU-B-M",
 =8
-@ 1018-1040 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
+@ 996-1018 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
 =3
 ~          "CostPrice": null,
 =4
@@ -606,7 +598,7 @@
 ~          "Sku": "SKU-B-L",
 ~          "SkuNormalized": "SKU-B-L",
 =8
-@ 1041-1063 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
+@ 1019-1041 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
 =3
 ~          "CostPrice": 200.0000,
 =1
@@ -621,7 +613,7 @@
 ~          "Sku": "SKU-C-M",
 ~          "SkuNormalized": "SKU-C-M",
 =8
-@ 1087-1109 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
+@ 1065-1087 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant:C-L",
 =2
@@ -654,7 +646,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1087-1109 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
+@ 1065-1087 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
 =3
 ~          "CostPrice": 150.0000,
 =1
@@ -669,7 +661,7 @@
 ~          "Sku": "SKU-E-1",
 ~          "SkuNormalized": "SKU-E-1",
 =8
-@ 995-1017 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
+@ 973-995 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant:F-1",
 =3

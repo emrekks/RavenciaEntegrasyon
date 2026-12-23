@@ -1,7 +1,7 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
 =4  Runs[0].Value
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -17,7 +17,7 @@
 -    {
 -      "Step": 3,
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -26,9 +26,7 @@
 -      "Step": 4,
 =3  Runs[0].Value.CostsCleared
 ~        "CostsCleared": 0,
-=1  Runs[0].Value.DesiCleared
-~        "DesiCleared": 0,
-=1  Runs[0].Value.PricesUpdated
+=3  Runs[0].Value.PricesUpdated
 ~        "PricesUpdated": 2,
 =4  Runs[0].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
@@ -244,30 +242,8 @@
 -          "ActorUserId": "user",
 -          "ConnectionId": null,
 -          "CorrelationId": "golden-correlation",
--          "Field": "DESI",
--          "Id": "id2",
--          "Kind": "FIELD",
--          "NewListPrice": null,
--          "NewSalePrice": null,
--          "NewStatus": null,
--          "NewValue": null,
--          "Note": null,
--          "OccurredAt": "T+00:00:00",
--          "PreviousListPrice": null,
--          "PreviousSalePrice": null,
--          "PreviousStatus": null,
--          "PreviousValue": "1,5",
--          "ProductId": "card:D",
--          "Source": "FILE_IMPORT",
--          "TenantId": "tenant",
--          "VariantId": "variant:D-1"
--        },
--        {
--          "ActorUserId": "user",
--          "ConnectionId": null,
--          "CorrelationId": "golden-correlation",
 -          "Field": "MODEL_CODE",
--          "Id": "id3",
+-          "Id": "id2",
 -          "Kind": "FIELD",
 -          "NewListPrice": null,
 -          "NewSalePrice": null,
@@ -289,7 +265,7 @@
 -          "ConnectionId": null,
 -          "CorrelationId": "golden-correlation",
 -          "Field": "MODEL_CODE",
--          "Id": "id4",
+-          "Id": "id3",
 -          "Kind": "FIELD",
 -          "NewListPrice": null,
 -          "NewSalePrice": null,
