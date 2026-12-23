@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { UiIcon, type UiIconName } from '../../shared/components'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { formatCount, formatNumber, formatPercent, platformColor, platformName, unknownLabel, type ReportGroup, type ReportSales } from './report-format'
 import type { MapRegion } from './sales-map-types'
+import { NoPreviousDataContext } from './reports-page/report-parts'
+import { noPreviousDataTitle } from '../../shared/components/ChangePill'
 import { roundPercent } from '../../shared/percent-rounding'
 import { otherZone, turkeyZones, worldZones, type MapZone } from './sales-map-regions'
 import { EmptyState } from '../../shared/components/EmptyState'
@@ -52,12 +54,18 @@ function sum(items: Amounts[]): Amounts {
 
 const formatMetric = (value: number | null, metric: Metric) => value === null ? '—' : metric === 'orders' ? formatCount(value) : lira.format(value)
 
-// The change against the same area in the previous period; "Yeni" when it sold nothing then.
+// The change against the same area in the previous period; "Yeni" when it sold nothing then. Read through useAreaChange.
 function change(now: number | null, before: number | null) {
   if (now === null) return null
   if (before === null || before === 0) return now > 0 ? { text: 'Yeni', tone: 'up' as const } : null
   const percent = roundPercent((now - before) / before * 100)
   return { text: `${percent > 0 ? '+' : percent < 0 ? '−' : ''}%${Math.abs(percent)}`, tone: percent > 0 ? 'up' as const : percent < 0 ? 'down' as const : 'flat' as const }
+}
+
+// The cards' rule (NoPreviousDataContext): a previous period the panel has no data for is compared with nothing.
+function useAreaChange() {
+  const noData = useContext(NoPreviousDataContext)
+  return { noData, changeOf: (now: number | null, before: number | null) => noData ? null : change(now, before) }
 }
 
 // A part's share in a split: its metric, or its orders when amounts are missing (or the metric is an average).
@@ -303,7 +311,8 @@ function Highlights({ areas, scope, metric, previous, zones }: { areas: Area[]; 
   const topShare = total > 0 ? top.reduce((all, area) => all + weight(area.view), 0) / total : null
   const sold = areas.filter(area => area.view.orders > 0).length
   const soldZones = new Set(areas.filter(area => area.view.orders > 0 && area.zone).map(area => area.zone)).size
-  const delta = change(total, before)
+  const { noData, changeOf } = useAreaChange()
+  const delta = changeOf(total, before)
   const lead = top[0]
   const noun = scope === 'turkey' ? 'il' : 'ülke'
   const ring = 2 * Math.PI * 15
@@ -330,7 +339,7 @@ function Highlights({ areas, scope, metric, previous, zones }: { areas: Area[]; 
     <div>
       <dt>Önceki Döneme Göre</dt>
       <dd className={delta ? `is-${delta.tone}` : undefined}>{delta?.text ?? '—'}</dd>
-      <small>{metricLabels[shareMetric]}: {formatMetric(before, shareMetric)} → {formatMetric(total, shareMetric)}</small>
+      <small>{noData ? noPreviousDataTitle : `${metricLabels[shareMetric]}: ${formatMetric(before, shareMetric)} → ${formatMetric(total, shareMetric)}`}</small>
     </div>
   </dl>
 }
@@ -352,7 +361,8 @@ function Legend({ mode, metric, max, platforms }: { mode: Mode; metric: Metric; 
 const tooltipWidth = 200
 const tooltipHeight = 132
 function MapTooltip({ area, x, y, width, height }: { area: Area; x: number; y: number; width: number; height: number }) {
-  const delta = change(area.value, area.previous)
+  const { changeOf } = useAreaChange()
+  const delta = changeOf(area.value, area.previous)
   const gap = 14
   const clamp = (value: number, size: number, room: number) => room > size + 16 ? Math.min(Math.max(8, value), room - size - 8) : value
   const left = clamp(width > 0 && x + gap + tooltipWidth > width - 8 ? x - gap - tooltipWidth : x + gap, tooltipWidth, width)
@@ -378,6 +388,7 @@ function SplitBar({ area, metric, width, platform }: { area: Area; metric: Metri
 
 // The areas ranked by the metric; each bar is split by platform.
 function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { areas: Area[]; scope: Scope; metric: Metric; max: number; selected: string | null; platform: string | null; onPick: (key: string) => void }) {
+  const { changeOf } = useAreaChange()
   if (
     areas.length === 0
   ) return <EmptyState icon="globe"
@@ -385,7 +396,7 @@ function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { a
     {platform ? `${platformName(platform)} için bu haritada sipariş yok.` : scope === 'turkey' ? 'Bu dönemde il bilgisi olan sipariş yok.' : 'Bu dönemde yurt dışına giden sipariş yok.'}
   </EmptyState>
   return <ol className="reports-map-list">{areas.map((area, index) => {
-    const delta = change(area.value, area.previous)
+    const delta = changeOf(area.value, area.previous)
     return <li key={area.key}>
       <button type="button" aria-pressed={selected === area.key} onClick={() => onPick(area.key)}>
         <span className="reports-map-rank">{index + 1}</span>
@@ -443,7 +454,8 @@ function PlatformList({ groups, scope, metric, picked, onPick }: { groups: Repor
 function AreaDetail({ area, scope, metric, platform, onBack }: { area: Area; scope: Scope; metric: Metric; platform: string | null; onBack: () => void }) {
   const group = area.group
   const view = area.view
-  const delta = change(area.value, area.previous)
+  const { changeOf } = useAreaChange()
+  const delta = changeOf(area.value, area.previous)
   const parts = [...group.split].sort((a, b) => b.orders - a.orders)
   const districts = [...group.children].sort((a, b) => (metricValue(b, metric) ?? -1) - (metricValue(a, metric) ?? -1)).slice(0, 8)
   const districtMax = Math.max(0, ...districts.map(item => metricValue(item, metric) ?? 0))

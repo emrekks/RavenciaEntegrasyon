@@ -431,8 +431,8 @@ export function QuestionsPage() {
             {statusOpen && <div className="qi-status-menu" role="listbox" aria-label="Soru durumu">{statusFilters.map((item, index) => <button type="button" role="option" aria-selected={status === item.value} className={status === item.value ? 'is-on' : ''} key={item.value} onClick={() => { setStatus(item.value); setStatusOpen(false); setSelectedId(null) }}><span><StateGlyph state={item.glyph} />{item.label}</span><span className={`qi-count${item.value === 'WAITING' && statusCounts[index]?.data ? ' is-warn' : ''}`}>{formatCount(statusCounts[index]?.data) ?? (statusCounts[index]?.isError ? unknownCount : '…')}</span></button>)}</div>}
           </div>
         </div>
-        <div {...staleArea(questions.isPlaceholderData, 'qi-list')}>
-          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
+        <div {...staleArea(questions.isPlaceholderData || questions.isRefetchError, 'qi-list')}>
+          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError && !questions.data ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
             const state = questionStatus(row.status)
             const deadline = isAnswerable(row.status, row) ? questionDeadline(row.expiresAt, now) : null
             return <div role="button" tabIndex={0} className={`qi-item rv-question-card${selected?.id === row.id ? ' is-on' : ''}`} key={row.id} aria-current={selected?.id === row.id ? 'true' : undefined} onClick={() => openQuestion(row.id)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openQuestion(row.id) } }}>
@@ -444,7 +444,7 @@ export function QuestionsPage() {
             </div>
           })}
         </div>
-        <footer {...staleArea(questions.isPlaceholderData, 'qi-foot')}><span>{questions.isLoading ? 'Yükleniyor…' : `${totalCount.toLocaleString('tr-TR')} soru`}</span>{totalCount > 50 && <nav className="rv-questions-pagination" aria-label="Soru sayfaları"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</Button><span>Sayfa {page} / {pageCount}</span><Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Sonraki</Button></nav>}</footer>
+        <footer {...staleArea(questions.isPlaceholderData, 'qi-foot')}><span>{questions.isLoading ? 'Yükleniyor…' : `${totalCount.toLocaleString('tr-TR')} soru${questions.isRefetchError ? ', liste yenilenemedi' : ''}`}</span>{totalCount > 50 && <nav className="rv-questions-pagination" aria-label="Soru sayfaları"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</Button><span>Sayfa {page} / {pageCount}</span><Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Sonraki</Button></nav>}</footer>
       </div>
       <div className="qi-right">{detail}</div>
     </div>

@@ -1269,7 +1269,7 @@ describe('ReportsPage', () => {
 })
 
 const stockGroup = (key: string, label: string, units: number, capital: number, value: number | null, known = true) =>
-  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, soldUnits: 3, coverDays: 60 })
+  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, soldUnits: 3, coverDays: 60, costedUnits: units })
 const inventory: ReportInventory = {
   generatedAt: '2026-10-31T09:00:00Z', from: '2026-10-02', to: '2026-10-31', periodDays: 30, deadDays: 90,
   summary: { units: 6, availableUnits: 6, products: 1, stockedProducts: 1, variants: 3, stockedVariants: 2, emptyVariants: 1, lowStockProducts: 0, capital: 1200, capitalExVat: 1090.91,

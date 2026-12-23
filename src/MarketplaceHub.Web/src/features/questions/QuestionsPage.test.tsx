@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the question fixture is reshaped freely per test
-const apiState = vi.hoisted(() => ({ hold: '', customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false }))
+const apiState = vi.hoisted(() => ({ fail: false, hold: '', customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false }))
 
 vi.mock('../../shared/api', () => ({
   loadAllPages: vi.fn(async () => ({ items: [
@@ -55,6 +55,7 @@ vi.mock('../../shared/api', () => ({
     const detailMatch = path.match(/^\/questions\/(q-product|q-order)$/)
     if (detailMatch) return detailMatch[1] === 'q-order' ? { ...apiState.detail, id: 'q-order', kind: 'ORDER', platformCode: 'HEPSIBURADA', storeName: 'Hepsiburada Mağazası', externalOrderNumber: 'HB-12345' } : apiState.detail
     if (path.startsWith('/questions?')) {
+      if (apiState.fail) throw new Error('down')
       if (apiState.hold && path.includes(apiState.hold)) await new Promise(() => undefined)
       const params = new URLSearchParams(path.slice(path.indexOf('?') + 1))
       const kind = params.get('kind')
@@ -615,5 +616,17 @@ describe('QuestionsPage while another list is read', () => {
     await settleWhileBusy(null, 2, 15)
     expect(list().classList.contains('is-stale-data')).toBe(true)
     expect(container.querySelector('.qi-foot')!.getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('keeps the list, dimmed, when a later read of it fails', async () => {
+    await renderPage()
+    apiState.fail = true
+    await act(async () => { await client.refetchQueries() })
+    await settle()
+    apiState.fail = false
+    expect(container.querySelectorAll('.qi-item')).toHaveLength(1)
+    expect(container.textContent).not.toContain('Sorular Alınamadı')
+    expect(container.querySelector('.qi-list')!.classList.contains('is-stale-data')).toBe(true)
+    expect(container.querySelector('.qi-foot')!.textContent).toContain('liste yenilenemedi')
   })
 })

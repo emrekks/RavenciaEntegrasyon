@@ -142,7 +142,8 @@ internal static class ReportStock
         var units = rows.Sum(x => x.Units);
         var sold = rows.Sum(x => x.Sold);
         return new(key, label, known, rows.Select(x => x.Row.ProductId).Distinct().Count(), rows.Count, units, MoneyRounding.Round(rows.Sum(x => x.Capital ?? 0m)),
-            priced.Count == 0 ? null : MoneyRounding.Round(priced.Sum(x => x.Value!.Value)), priced.Sum(x => x.Units), sold, cover(units, sold));
+            priced.Count == 0 ? null : MoneyRounding.Round(priced.Sum(x => x.Value!.Value)), priced.Sum(x => x.Units), sold, cover(units, sold),
+            rows.Where(x => x.Cost is not null).Sum(x => x.Units));
     }
 
     // The price bands in order, each shown only when it holds stock; the variants with no price last.

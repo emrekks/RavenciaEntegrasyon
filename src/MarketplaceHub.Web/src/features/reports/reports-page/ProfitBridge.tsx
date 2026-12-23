@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { EmptyState, Modal, UiIcon } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, type ReportCosts, type ReportSales } from '../report-format'
+import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, profitCost, type ReportCosts, type ReportSales } from '../report-format'
 import { Progress } from '../report-visuals'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import {
@@ -207,7 +207,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     const items = [
       { key: 'billed', label: 'Faturalı Gönderim Kargosu', value: cargo.real - returnBilled, note: `${formatCount(cargo.billedOrders)} siparişin kargo faturası geldi.` },
       { key: 'returnBilled', label: 'Faturalı İade Kargosu', value: returnBilled, note: `${formatCount(cargo.returnBilledOrders ?? 0)} iadenin dönüş kargo faturası geldi.` },
-      { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol\'da faturası henüz gelmeyen gönderim ve iadeler, mağazanın kargo ortalamasıyla.' },
+      { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol\'da faturası henüz gelmeyen gönderim ve iadeler, mağazanın güncel kargo tarifesiyle.' },
       { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated, note: `${formatCount(cargo.platformOrders ?? 0)} sipariş, kargo firması ve desiye göre 2026 tarifelerinden.` },
       { key: 'cargoApart', label: 'Siparişe Bağlanamayan Kargo', value: apart(['CARGO']), note: unlinkedMeaning.CARGO }
     ]
@@ -234,11 +234,13 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
   }
   if (key === 'cost') {
     const cost = data.cost
+    // The row is shown only with a known profit, so the units without a cost are in it by estimate, not left out.
+    const { missing, estimated } = profitCost(cost)
     return { groups: groups(kinds([{ key: 'costed', label: 'Maliyeti Girili Satışlar', value: cost.costTotal, note: `${formatCount(cost.costedQuantity)} adet, ${formatCount(cost.costedVariants)} varyant.` }])),
       facts: [
         { label: 'Maliyeti Girili Adet', value: `${formatCount(cost.costedQuantity)} / ${formatCount(cost.keptQuantity)} (${formatPercent(cost.coverage)})` },
         { label: 'Maliyeti Girili Satış', value: formatTl(cost.costedRevenue) },
-        ...((cost.coverage ?? 1) < 1 ? [{ label: 'Düşülmeyen', value: 'Maliyeti girilmeyen ürünlerin maliyeti' }] : [])
+        ...(estimated > 0 ? [{ label: 'Tahmin Edilen', value: `${formatCount(missing)} adet, Tahmini Ürün Maliyeti satırında` }] : [])
       ] }
   }
   if (key === 'unlinked') {

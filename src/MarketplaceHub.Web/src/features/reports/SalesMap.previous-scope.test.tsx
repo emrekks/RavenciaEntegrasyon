@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '../../test/render'
 import type { ReportGroup, ReportSales } from './report-format'
 import { SalesMap } from './SalesMap'
+import { NoPreviousDataContext } from './reports-page/report-parts'
 
 afterEach(cleanup)
 
@@ -26,6 +27,16 @@ describe('the sales map against the previous period', () => {
     const cell = strip(host)
     expect(cell.querySelector('dd')!.textContent).toBe('%0')
     expect(cell.querySelector('small')!.textContent).toMatch(/^Ciro: (.+) → \1$/u)
+  })
+
+  // "Bu Yıl": 2,852 orders against 2 — the cards read "—", so the map compares with nothing either.
+  it('compares with nothing when the panel has no data for the previous period', async () => {
+    const data = { cities: [group('İstanbul', 'İstanbul', 5000)], geography: { countries: [], previousCities: [group('Ankara', 'Ankara', 1)], previousCountries: [], abroadOrders: 0 } } as unknown as ReportSales
+    const { host } = render(<NoPreviousDataContext.Provider value><SalesMap data={data} /></NoPreviousDataContext.Provider>)
+    await act(async () => { await Promise.resolve() })
+    expect(strip(host).querySelector('dd')!.textContent).toBe('—')
+    expect(strip(host).querySelector('small')!.textContent).toBe('Önceki dönem için veri yok')
+    expect(host.textContent).not.toContain('Yeni')
   })
 
   it('leaves Turkey and unknown countries out of both periods on the world view', async () => {

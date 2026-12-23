@@ -115,7 +115,8 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   </div>
   // The cards show their label and value only; what the notes said is in each card's explanation.
   const money: Kpi[] = ([
-    { key: 'capital', label: 'Stoktaki Sermaye', value: summary.capital, format: formatTl,
+    // No stocked unit carries a cost: the capital is unknown, not ₺0.
+    { key: 'capital', label: 'Stoktaki Sermaye', value: summary.missingCostUnits >= summary.units ? null : summary.capital, format: formatTl,
       tip: `Stoktaki ürünlere bağlı para, girdiğiniz maliyetle (KDV dahil)${summary.capitalExVat === null ? '' : `; KDV hariç ${formatTlWhole(summary.capitalExVat)}`}.${summary.missingCostVariants > 0 ? ` Maliyeti girilmemiş ${formatCount(summary.missingCostVariants)} varyant dahil değil.` : ''}`
       },
     { key: 'value', label: 'Envanter Satış Değeri', value: summary.value, format: formatTl,
@@ -161,7 +162,7 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
           barsEstimate(Math.min(10, data.cover.length))
         }>
           <div className="is-wide"><RevealPanel title="Stok Gün Dağılımı" description="Sermayenin, stoğun kaç gün yeteceğine göre dağılımı; dönemde satmayanlar en sonda.">{() =>
-        <Bars label="Stok gününe göre sermaye" items={bars(data.cover, group => group.capital)} format={formatTlShort} />}</RevealPanel></div></Deferred>}
+        <Bars label="Stok gününe göre sermaye" items={bars(data.cover.filter(group => group.costedUnits > 0), group => group.capital)} format={formatTlShort} />}</RevealPanel></div></Deferred>}
       <Deferred name="stockPlatforms"
         className="is-wide"
         estimate={
@@ -216,7 +217,7 @@ function stockGroupColumns(header: string, withProducts: boolean, costHidden: bo
     ...products,
     { key: 'variants', header: 'Varyant', numeric: true, value: row => row.variants, render: row => formatCount(row.variants) },
     { key: 'units', header: 'Adet', numeric: true, value: row => row.units, render: row => formatNumber(row.units) },
-    { key: 'capital', header: 'Sermaye', numeric: true, value: row => row.capital, render: row => formatTl(row.capital) },
+    { key: 'capital', header: 'Sermaye', numeric: true, value: stockCapital, render: row => formatTl(stockCapital(row)) },
     { key: 'value', header: 'Satış Değeri', numeric: true, value: row => row.value, render: row => formatTl(row.value) },
     { key: 'margin', header: 'Marj', numeric: true, value: stockMargin, render: row => formatPercent(stockMargin(row)) },
     { key: 'sold', header: 'Dönem Satışı', numeric: true, value: row => row.soldUnits, render: row => formatNumber(row.soldUnits) },
@@ -224,9 +225,12 @@ function stockGroupColumns(header: string, withProducts: boolean, costHidden: bo
   ] as Column<ReportStockGroup>[]).filter(column => !costHidden || (column.key !== 'capital' && column.key !== 'margin'))
 }
 
+// A bucket's capital, unknown while none of its stocked units carries a cost.
+const stockCapital = (row: ReportStockGroup) => row.costedUnits > 0 ? row.capital : null
+
 // A bucket's margin over its value, only where every stocked unit of it is priced (the capital of unpriced units would
-// lower it).
-const stockMargin = (row: ReportStockGroup) => row.value !== null && row.value > 0 && row.pricedUnits === row.units ? (row.value - row.capital) / row.value : null
+// lower it) and costed (a missing cost would raise it).
+const stockMargin = (row: ReportStockGroup) => row.value !== null && row.value > 0 && row.pricedUnits === row.units && row.costedUnits === row.units ? (row.value - row.capital) / row.value : null
 
 const stockPlatformColumns: Column<ReportStockPlatform>[] = [
   { key: 'store', header: 'Mağaza', value: row => row.storeName, render: row => <span className="reports-cell-label"><PlatformSquareMark code={row.platformCode} name={platformName(row.platformCode)} />{row.storeName}

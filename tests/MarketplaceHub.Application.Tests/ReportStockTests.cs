@@ -69,6 +69,10 @@ public sealed class ReportStockTests
         // The white one is old and did not sell in 90 days: dead, but with no cost its capital is not counted.
         Assert.Equal((1, 2m, 0m), (summary.DeadVariants, summary.DeadUnits, summary.DeadCapital));
 
+        // The category holds 6 units, the 2 white ones without a cost: its capital and margin are not the whole bucket's.
+        var category = view.Categories.Single();
+        Assert.Equal((6m, 4m, 1200m), (category.Units, category.CostedUnits, category.Capital));
+
         var n11 = view.Platforms.Single(x => x.ConnectionId == N11);
         Assert.Equal((4m, 2m, 3400m), (n11.ListedUnits, n11.UnlistedUnits, n11.Value!.Value));
         Assert.Equal(4920m, view.Platforms.Single(x => x.ConnectionId == Trendyol).Value);

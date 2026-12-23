@@ -232,7 +232,7 @@ function productColumns(): Column<ReportProduct>[] {
     { key: 'change', header: 'Önceki Döneme Göre', value: row => row.previousSoldQuantity === undefined ? null : row.soldQuantity - (row.previousSoldQuantity ?? 0),
       render: row => <span className="reports-cell-change">
         {formatNumber(row.previousSoldQuantity)} → {formatNumber(row.soldQuantity)}
-        {row.previousSoldQuantity === 0 && row.soldQuantity > 0 ? <em className="reports-delta is-good">Yeni</em> : <Delta delta={soldChange(row)} />}
+        <Delta delta={soldChange(row)} />
       </span>,
       csv: row => row.previousSoldQuantity ?? null
       },
@@ -624,7 +624,7 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
       hint: `Trendyol siparişlerinin kargosu: ${[`${formatCount(cargo.billedOrders)} sipariş faturalı`, cargo.unbilledOrders > 0 ? `${formatCount(cargo.unbilledOrders)} sipariş tahmini` : '',
       (cargo.unbilledReturns ?? 0) > 0 ? `${formatCount(cargo.unbilledReturns ?? 0)} iade dönüşü tahmini` : '',
       (cargo.unestimatedOrders ?? 0) > 0 ? `${formatCount(cargo.unestimatedOrders ?? 0)} sipariş tahmin edilemedi` : ''].filter(Boolean).join(', ')}.` },
-    { label: 'Sipariş Başına Kargo', value: cargo.averagePerOrder === null ? '—' : formatTl(cargo.averagePerOrder), hint: 'Son 30 günde en sık kesilen kargo tutarı.' }
+    { label: 'Güncel Kargo Tarifesi', value: cargo.averagePerOrder === null ? '—' : formatTl(cargo.averagePerOrder), hint: 'Son 30 günde en sık kesilen kargo tutarı.' }
   ]
 }
 
