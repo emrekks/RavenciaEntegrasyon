@@ -32,3 +32,5 @@ done
 for settings_file in "$repository_root/src/MarketplaceHub.Worker/appsettings.json" "$repository_root/src/MarketplaceHub.Api/appsettings.json"; do
   assert_eq "no" "$(grep -q 'SharedStore' "$settings_file" && echo yes || echo no)" "$(basename -- "$(dirname -- "$settings_file")") settings leave the switches to the code default"
 done
+
+finish "shared reference env"

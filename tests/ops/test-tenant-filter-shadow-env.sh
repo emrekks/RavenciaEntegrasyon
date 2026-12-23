@@ -31,3 +31,5 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persi
 assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Persistence/TenantQueryFilter.cs")" 'EnforcedByDefault = true;' "the code default is on too"
 filter_line="$(grep -n 'Database__TenantFilter__Enforce' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$filter_line" -lt "$list_end" ] && echo yes || echo no)" "the filter line is in the shared environment list"
+
+finish "tenant filter shadow env"

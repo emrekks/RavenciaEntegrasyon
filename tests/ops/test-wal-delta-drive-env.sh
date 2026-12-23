@@ -19,3 +19,5 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Infrastructure/Backu
 list_end="$(grep -n '^  api:' "$compose" | head -n 1 | cut -d: -f1)"
 line="$(grep -n 'OffsiteBackup__WalDelta__Enabled' "$compose" | head -n 1 | cut -d: -f1)"
 assert_eq "yes" "$([ "$line" -lt "$list_end" ] && echo yes || echo no)" "the line is in the shared environment list"
+
+finish "wal delta drive env"
