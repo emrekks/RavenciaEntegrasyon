@@ -1,4 +1,9 @@
+using System.Net;
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Adapters.N11;
+using MarketplaceHub.Infrastructure.Adapters.Pazarama;
+using MarketplaceHub.Infrastructure.Adapters.Shopify;
+using MarketplaceHub.Infrastructure.Adapters.Trendyol.ErrorMapping;
 using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
@@ -64,6 +69,28 @@ public sealed class OpenOrderReadTallyTests
     [InlineData("HEPSIBURADA_QUESTION_CREDENTIALS")]
     public void CredentialCodesAreAuthenticationErrors(string code) =>
         Assert.True(OpenOrderReadTally.IsConnectionLevel(Error(AdapterErrorClass.Authentication, code)));
+
+    // What the adapters themselves make of a refused sign-in, so a wrong class there fails here too.
+    [Theory]
+    [InlineData("TRENDYOL")]
+    [InlineData("N11")]
+    [InlineData("N11_SOAP")]
+    [InlineData("PAZARAMA")]
+    [InlineData("SHOPIFY")]
+    public void ARefusedSignInFromTheAdapterIsAConnectionFailure(string adapter)
+    {
+        var error = adapter switch
+        {
+            "TRENDYOL" => TrendyolErrorMapper.FromStatus(HttpStatusCode.Unauthorized, null, "request-1"),
+            "N11" => N11HttpClient.Error(HttpStatusCode.Unauthorized, "", null),
+            "N11_SOAP" => N11HttpClient.SoapHttpError(HttpStatusCode.Unauthorized, "", "GetShipmentCompanies")!,
+            "PAZARAMA" => PazaramaHttpClient.Error(HttpStatusCode.Unauthorized, "", null),
+            _ => ShopifyHttpClient.MapHttpError(HttpStatusCode.Unauthorized, "")
+        };
+
+        Assert.Equal(AdapterErrorClass.Authentication, error.Class);
+        Assert.True(OpenOrderReadTally.IsConnectionLevel(error));
+    }
 
     [Fact]
     public void TheNoteIsOnlyOnOpenOrderScansAndHasNoCount()

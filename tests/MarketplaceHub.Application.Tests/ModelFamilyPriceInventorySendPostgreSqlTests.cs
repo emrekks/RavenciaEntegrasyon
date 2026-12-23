@@ -31,6 +31,7 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
     [InlineData("HEPSIBURADA")]
     [InlineData("N11")]
     [InlineData("PAZARAMA")]
+    [InlineData("SHOPIFY")]
     public async Task ProductSend_CarriesEveryColourCardOfTheFamily(string platformCode)
     {
         var seed = await SeedFamilyAsync(platformCode);
@@ -42,6 +43,21 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
         var sent = build.Value!.Lines.Select(line => line.VariantId).ToHashSet();
         Assert.Equal(seed.FamilyVariants.ToHashSet(), sent);
         Assert.DoesNotContain(seed.DraftVariant, sent);
+        Assert.DoesNotContain(seed.OtherModelVariant, sent);
+    }
+
+    // PTT AVM keeps the model as one product with colour and size variants, built apart from the other marketplaces.
+    [PostgreSqlFact]
+    public async Task PttAvmProductSend_CarriesEveryColourCardOfTheModel()
+    {
+        var seed = await SeedFamilyAsync("PTTAVM", thirdCardCode: "RYP003T");
+        await using var db = fixture.CreateContext();
+
+        var build = await new PriceInventoryComposer(db).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { ProductId = seed.Opened }, CancellationToken.None);
+
+        Assert.True(build.Succeeded, build.Error?.Message);
+        var sent = build.Value!.Lines.Select(line => line.VariantId).ToHashSet();
+        Assert.Subset(sent, seed.FamilyVariants.ToHashSet());
         Assert.DoesNotContain(seed.OtherModelVariant, sent);
     }
 
@@ -69,7 +85,7 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
     // The RYP003T shape: the opened card's variants are still APPROVAL_PENDING, another card is LIVE through a listing
     // profile an import made, a third is UNKNOWN; every card has its variant links (barcode = SKU) and stock. A draft
     // card of the same model code and a card of another model code are not part of the send.
-    private async Task<FamilySeed> SeedFamilyAsync(string platformCode)
+    private async Task<FamilySeed> SeedFamilyAsync(string platformCode, string thirdCardCode = "ryp003t")
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"family-{Guid.NewGuid():N}", DisplayName = "family", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -90,7 +106,7 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
             for (var size = 0; size < 3; size++)
             {
                 var sku = $"{modelCode}{++number:00}";
-                var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = sku, SkuNormalized = sku, Barcode = sku, BarcodeNormalized = sku, ModelCode = modelCode, OptionSignature = sku, SortOrder = size, CreatedAt = now, UpdatedAt = now };
+                var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = sku, SkuNormalized = sku, Barcode = sku, BarcodeNormalized = sku, ModelCode = modelCode, OptionSignature = $"Renk=R{(number - 1) / 3}|Beden={size}", SortOrder = size, CreatedAt = now, UpdatedAt = now };
                 db.ProductVariants.Add(variant);
                 db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 2m, Available = 2m, ProjectionVersion = 1, Version = 1 });
                 // The imported price was 625; the editor wrote 725 on every offer (a new price version), nothing was sent yet.
@@ -107,12 +123,15 @@ public sealed class ModelFamilyPriceInventorySendPostgreSqlTests(PostgreSqlTenan
 
         var opened = Card("APPROVAL_PENDING", "RYP003T", ProductStatus.Active, importedProfile: true, familyVariants);
         Card("LIVE", "RYP003T", ProductStatus.Active, importedProfile: true, familyVariants);
-        Card("LIVE", "ryp003t", ProductStatus.Active, importedProfile: true, familyVariants);
+        Card("LIVE", thirdCardCode, ProductStatus.Active, importedProfile: true, familyVariants);
         Card("UNKNOWN", "RYP003T", ProductStatus.Active, importedProfile: true, familyVariants);
         var drafts = new List<Guid>();
         Card("LIVE", "RYP003T", ProductStatus.Draft, importedProfile: false, drafts);
         var others = new List<Guid>();
         Card("LIVE", "RYP004T", ProductStatus.Active, importedProfile: true, others);
+        // PTT AVM sends a product with variants only under its product code, recorded on the model's link by the mapping.
+        if (platformCode == "PTTAVM")
+            db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = opened, ExternalId = "RYP003T", ExternalCode = "RYP003T" });
         await db.SaveChangesAsync();
         return new(tenant, connection, opened, familyVariants, drafts[0], others[0]);
     }

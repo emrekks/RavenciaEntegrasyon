@@ -90,14 +90,14 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     // Durum › Satışa Açık in the panel: the page's tab follows, the panel reads the filter and stays open.
     act(() => head().querySelector<HTMLButtonElement>('.pbulk-filters .rr-trigger')!.click())
     act(() => Array.from(head().querySelectorAll<HTMLButtonElement>('.pbulk-filters [role="radio"]')).find(entry => entry.textContent === 'Satışa Açık')!.click())
-    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 25 model için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path).filter(path => path.startsWith('/products?'))).toEqual(['/products?status=ACTIVE'])
     expect(container.querySelector('.product-status-tabs [aria-selected="true"], .product-status-tabs .rr-on, .product-status-tabs [aria-current="true"]')?.textContent).toContain('Satışa Açık')
     expect(item('status.archive').disabled).toBe(false)
   })
 
   it('says the filter holds nothing, its actions off', async () => {
-    await mount('/products?status=DRAFT', () => Boolean(container.textContent?.includes('Toplam 0 ürün')))
+    await mount('/products?status=DRAFT', () => Boolean(container.textContent?.includes('Toplam 0 model')))
     await act(async () => { button().click() })
     await until(() => foot() === 'Filtrede ürün yok')
     expect(items().every(entry => entry.disabled)).toBe(true)
@@ -110,9 +110,9 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
     expect(button().textContent).toBe('Toplu İşlemler (25)')
     expect(button().disabled).toBe(false)
     await act(async () => { button().click() })
-    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 25 model için 12 işlem')
     expect(loadAll.mock.calls.map(([path]) => path).filter(path => path.startsWith('/products?'))).toEqual(['/products?status=ACTIVE'])
-    expect(head().querySelector('.pbulk-foot')!.textContent).toBe('Filtredeki 25 ürün için 12 işlem' + 'Esc Kapat')
+    expect(head().querySelector('.pbulk-foot')!.textContent).toBe('Filtredeki 25 model için 12 işlem' + 'Esc Kapat')
     expect(button().getAttribute('aria-expanded')).toBe('true')
     // While it is open the head carries the selection bar's panel rules (filter-bulk.css hangs the panel under it).
     expect(head().className).toBe('rr-panel-h rr-pbulk pbulk-head')
@@ -130,11 +130,11 @@ describe('ProductsPage › the list head’s Toplu İşlemler', () => {
   it('closes Satışa Kapat over every product of the filter after saying how many, past the page size', async () => {
     await mount('/products?status=ACTIVE', listed)
     await act(async () => { button().click() })
-    await until(() => foot() === 'Filtredeki 25 ürün için 12 işlem')
+    await until(() => foot() === 'Filtredeki 25 model için 12 işlem')
     expect(item('status.archive').querySelector('small')!.textContent).toBe('25 kayıt satışa kapatılır')
     act(() => item('status.archive').click())
     await until(() => Boolean(document.querySelector('.rr-modal')))
-    expect(document.querySelector('.rr-modal')!.textContent).toContain('Filtredeki 25 ürün satışa kapatılacak.')
+    expect(document.querySelector('.rr-modal')!.textContent).toContain('Filtredeki 25 model satışa kapatılacak.')
     expect(head().className).toBe('rr-panel-h')
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-modal button.rr-danger')).find(entry => entry.textContent === 'Satışa Kapat')!
     await act(async () => { confirm.click() })

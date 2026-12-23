@@ -22,10 +22,11 @@ const queryKeyRestrictions = queryKeySelectors.map(selector => ({ selector, mess
 // "backdrop", or rr-overlay outside RrModal itself) is an error in any file. The files listed here still hold one, as the
 // one-modal migration is postponed (owner, 16 Nov 2026). The list may only shrink: remove a file once its last
 // hand-written backdrop is gone, never add one.
-const backdropRestriction = {
-  selector: "JSXAttribute[name.name='className'][value.type='Literal'][value.value=/backdrop|(^|\\s)r[rv]-overlay(\\s|$)/]",
-  message: 'Do not hand-write a modal backdrop: open the window with RrModal (src/shared/ui/rr-modal.tsx).',
-}
+// Every string inside the className counts: a plain text, a template's text, a clsx argument, a condition's branch.
+const backdropRestrictions = [
+  "JSXAttribute[name.name='className'] Literal[value=/backdrop|(^|\\s)r[rv]-overlay(\\s|$)/]",
+  "JSXAttribute[name.name='className'] TemplateElement[value.raw=/backdrop|(^|\\s)r[rv]-overlay(\\s|$)/]",
+].map(selector => ({ selector, message: 'Do not hand-write a modal backdrop: open the window with RrModal (src/shared/ui/rr-modal.tsx).' }))
 // The window components themselves (they are the one place a backdrop is written, for everyone else).
 const modalDefinitionFiles = ['src/shared/ui/rr-modal.tsx', 'src/shared/components/DesignSystem.tsx', 'src/shared/components/dialog-surface.tsx']
 const handWrittenBackdropFiles = [
@@ -82,7 +83,7 @@ export default defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/shared/api/query-keys.ts', 'src/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', ...queryKeyRestrictions, backdropRestriction],
+      'no-restricted-syntax': ['error', ...queryKeyRestrictions, ...backdropRestrictions],
     },
   },
   {
@@ -118,7 +119,19 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', { patterns: testCodePatterns }] },
   },
   {
-    files: ['scripts/**/*.{js,mjs}', 'tests/**/*.mjs', '*.config.{js,ts}', 'vite.config.ts', 'vitest.config.ts'],
+    files: ['*.config.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The check scripts and their tests: the language basics (an undefined name, unreachable code, a duplicate key).
+    files: ['scripts/**/*.{js,mjs}', 'src/**/*.mjs', 'tests/**/*.mjs', '*.config.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
+  {
+    // The visual scripts also hold functions that Playwright runs inside the page; some of them name arguments they do not use.
+    files: ['tests/visual/**/*.mjs'],
+    languageOptions: { globals: globals.browser },
+    rules: { 'no-unused-vars': 'off' },
   },
 ])

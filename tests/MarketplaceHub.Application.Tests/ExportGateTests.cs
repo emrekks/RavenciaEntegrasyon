@@ -54,8 +54,18 @@ public sealed class ExportGateEndToEndTests(ApiEndToEndFixture fixture) : IClass
             using var free = await owner.GetAsync("/api/v1/products/transfer/export.xlsx");
             Assert.Equal(HttpStatusCode.OK, free.StatusCode);
             await free.Content.ReadAsByteArrayAsync();
-            // The answer was sent: its slot is free again.
-            Assert.Equal(0, gate.Running(fixture.TenantId));
+            // The answer was sent: its slot is free again. The server frees it after the last byte, so the client can be ahead of it.
+            await SlotsFreeAsync(gate);
+        }
+    }
+
+    private async Task SlotsFreeAsync(ExportGate gate)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (gate.Running(fixture.TenantId) > 0)
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("The finished export still holds its slot.");
+            await Task.Delay(10);
         }
     }
 }

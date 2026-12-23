@@ -108,7 +108,7 @@ public sealed partial class InvoiceStatusWriterArchitectureTests
         + @"|""(?:Status|LastErrorCode|ExternalReference|DeliveryRetryAttempts|DeliveryRetryNextAt)""|\w+\s*=>\s*\w+\.(?:Status|LastErrorCode|ExternalReference|DeliveryRetryAttempts|DeliveryRetryNextAt))\s*\)\s*\.(?:CurrentValue|IsModified)\s*=")]
     private static partial Regex PropertyEntryWrite();
 
-    [GeneratedRegex(@"UPDATE\s+billing\.invoices\b[^;]*?\bSET\b[^;]*?""(?:Status|LastErrorCode|ExternalReference|DeliveryRetryAttempts|DeliveryRetryNextAt)""", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"UPDATE\s+billing\.invoices\b[^;]*?\bSET\b[^;]*?\\?""(?:Status|LastErrorCode|ExternalReference|DeliveryRetryAttempts|DeliveryRetryNextAt)\\?""", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex RawUpdate();
 
     [Fact]
@@ -143,6 +143,8 @@ public sealed partial class InvoiceStatusWriterArchitectureTests
     [Theory]
     [InlineData("UPDATE billing.invoices SET \"Status\" = 'FAILED' WHERE \"Id\" = {id}", true)]
     [InlineData("update billing.invoices i set \"LastErrorCode\" = NULL from x", true)]
+    [InlineData("""ExecuteSqlRawAsync("UPDATE billing.invoices SET \"Status\" = 'FAILED' WHERE \"Id\" = {0}", id);""", true)]
+    [InlineData("""ExecuteSqlRawAsync("UPDATE billing.invoices SET \"DueAt\" = NULL WHERE \"Id\" = {0}", id);""", false)]
     [InlineData("UPDATE billing.invoices i SET \"OriginalInvoiceId\"=NULL FROM purge", false)]
     [InlineData("UPDATE billing.invoice_lines SET \"Status\" = 1", false)]
     public void The_raw_update_pattern_catches_each_shape(string line, bool caught) => Assert.Equal(caught, RawUpdate().IsMatch(line));

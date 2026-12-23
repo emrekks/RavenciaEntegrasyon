@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -515,6 +516,9 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task PttAvm_RefusesDiff_AndAStoredDiffRunsAsShadowWithTheFullPlan()
     {
         var seed = await SeedAsync("PTTAVM");
+        // Two products with confirmed prices, so the nightly price rule holds neither of them.
+        await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
         await using (var db = fixture.CreateContext())
         {
             var refused = await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 11, 1, 0, FullStockReconcileModes.Diff), CancellationToken.None);
@@ -529,14 +533,21 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await SweepAsync();
         var runId = await LatestRunIdAsync(seed);
         Assert.Equal(FullStockReconcileModes.Shadow, (await RunRowAsync(runId)).Mode);
-        var port = new Scripted().Port("PTTAVM");
+        var script = new Scripted();
+        var port = script.Port("PTTAVM");
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
         await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ReadWithAmDifferent);
-        // A scheduled PTT AVM run holds a product with a first-ever price whole (its nightly rule, unchanged): here both are.
-        Assert.Contains((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode, new[] { "FULL_STOCK_BATCH_QUEUED", "FULL_STOCK_NIGHTLY_SENT" });
-        // The full plan (every product whole) is what goes, whatever the read found different.
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        // The full plan (every product whole) is what goes, whatever the read found different (A-M alone).
         var planned = await RunRowAsync(runId);
         Assert.Equal((3, FullStockReconcileModes.Shadow), (planned.PlannedCount, planned.Mode));
+        Assert.Equal(JobCompletionKind.Succeeded, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch"))!.Kind);
+        // One request with both products at their panel price: every variant of A, and B whose read was the same.
+        var pushed = PttAvmPriceInventoryRules.Items(Assert.Single(script.Pushes))!.OrderBy(item => item.Barcode, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { Model, "FSR002" }.Order(StringComparer.Ordinal), pushed.Select(item => item.Barcode));
+        Assert.All(pushed, item => Assert.Equal(500m, item.PriceWithVat));
+        Assert.Equal([0, 5], pushed.Single(item => item.Barcode == Model).Variants!.Select(variant => variant.Quantity).Order());
+        Assert.Equal([3], pushed.Single(item => item.Barcode == "FSR002").Variants!.Select(variant => variant.Quantity));
     }
 
     // A read whose id never reached the run (a cut, or a Durdur racing the round) is taken by the next round, never opened twice.

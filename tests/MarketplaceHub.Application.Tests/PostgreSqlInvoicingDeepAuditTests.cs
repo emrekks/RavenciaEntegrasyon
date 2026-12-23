@@ -996,12 +996,13 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
             await holder.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM billing.invoices WHERE "Id" = {seed.Invoice.Id} FOR UPDATE""");
             await using var first = fixture.CreateContext();
             await using var second = fixture.CreateContext();
+            var backends = new[] { await BackendOfAsync(first), await BackendOfAsync(second) };
             var requests = new[]
             {
                 Task.Run(() => NewBillingService(first, OpenWrites).RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "race-a", "race-a", CancellationToken.None)),
                 Task.Run(() => NewBillingService(second, OpenWrites).RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "race-b", "race-b", CancellationToken.None))
             };
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            await UntilBothWaitForALockAsync(backends, requests);
             await hold.RollbackAsync();
             var results = await Task.WhenAll(requests);
 
@@ -1017,6 +1018,26 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
         {
             await DeleteTenantAsync(seed.Tenant.Id);
         }
+    }
+
+    // The server process of a context; the opened connection stays the context's own until it is disposed.
+    private static async Task<int> BackendOfAsync(AppDbContext db)
+    {
+        await db.Database.OpenConnectionAsync();
+        return await db.Database.SqlQuery<int>($"""SELECT pg_backend_pid() AS "Value" """).SingleAsync();
+    }
+
+    // Until both requests wait for a lock (the held invoice row): only then do they really meet. One that ended or never
+    // got there fails the test instead of letting it pass without a race.
+    private async Task UntilBothWaitForALockAsync(int[] backends, Task[] requests)
+    {
+        await using var watcher = fixture.CreateContext();
+        for (var until = DateTime.UtcNow.AddSeconds(30); DateTime.UtcNow < until; await Task.Delay(25))
+        {
+            Assert.DoesNotContain(requests, request => request.IsCompleted);
+            if (await watcher.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE pid = ANY({backends}) AND wait_event_type = 'Lock'""").SingleAsync() == backends.Length) return;
+        }
+        Assert.Fail("The two requests did not both wait for the held invoice row.");
     }
 
     // A delivery that may have reached the marketplace is never retried from here.

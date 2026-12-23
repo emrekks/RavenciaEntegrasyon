@@ -72,7 +72,7 @@ const approvalStatuses = new Set([
   'APPROVAL_PENDING',
   'APPROVAL_PARTIAL_PENDING'
 ])
-const rejectedStatuses = new Set(['REJECTED', 'CREATE_REJECTED', 'UPDATE_REJECTED', 'MANUAL_REVIEW'])
+const rejectedStatuses = new Set(['REJECTED', 'CREATE_REJECTED', 'UPDATE_REJECTED'])
 const partlyFailedStatuses = new Set(['PARTIAL_FAILURE', 'UPDATE_PARTIAL_FAILURE'])
 const blockedStatuses = new Set(['BLOCKED', 'UPDATE_BLOCKED'])
 const archivingStatuses = new Set(['ARCHIVE_QUEUED', 'ARCHIVE_ACCEPTED', 'ARCHIVE_BATCH_SUBMITTED', 'ARCHIVE_RECONCILING', 'ARCHIVE_PARTIAL_PENDING', 'UNARCHIVE_QUEUED', 'UNARCHIVE_ACCEPTED'])
@@ -138,6 +138,8 @@ export function publishStatusSteps(input: PublishStepsInput): PublishSteps {
   // The approval check ran out of time: the marketplace neither approved nor refused it as far as the panel knows.
   if (isApprovalDeadlineExpired(status, input.rejectionCode)) return build(['done', 'done', 'fail', 'idle'], approvalDeadlineExpiredLabel)
   if (rejectedStatuses.has(status)) return build(['done', 'done', 'fail', 'idle'], 'Reddedildi')
+  // The panel could not settle the result and a person has to look: nobody refused it.
+  if (status === 'MANUAL_REVIEW') return build(['done', 'done', 'fail', 'idle'], 'İnceleme Bekliyor')
   if (partlyFailedStatuses.has(status)) return build(['done', 'fail', 'idle', 'half'], 'Kısmen Başarısız')
   if (blockedStatuses.has(status)) return build(['done', 'fail', 'idle', 'idle'], 'Gönderilemedi')
   const failedStep = input.job?.failed ? input.job.step : failedJobStatuses.has(jobStatus) ? 'send' : null

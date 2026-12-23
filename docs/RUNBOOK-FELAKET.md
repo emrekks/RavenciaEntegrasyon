@@ -151,7 +151,8 @@ scp -r secrets ubuntu@<yeni-ip>:~/escrow-secrets                           # sun
 ```
 
 Sunucuda, repo kökünde, **her iki durumda**: veritabanı parolası ve bağlantısı emanette yoktur, yeni sunucuda yeniden
-üretilir (`restore-drill.sh --escrow` aynısını yapar); alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
+üretilir (`restore-drill.sh --escrow` aynısını yapar). Aşağıdaki bağlantı veritabanının süper kullanıcısıdır (`marketplacehub`);
+uygulama ondan adım 8'de, API ve Worker başlamadan, süper olmayan role geçer. Alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
 biçimindedir. Telefon bildirimlerinin APNs anahtarı da emanette yoktur: emanetteki `production.env`
 yalnız kimliklerini ve parmak izini getirir, anahtar geri yüklemeden sonra `.p8` dosyasıyla `deploy/scripts/install-apns-key.sh`
 ile yeniden kurulur (`docs/CI-CD-DEPLOY.md`) ve sonraki deploy'da geçerli olur; 5a'daki `--remove` eski parmak izini sildiği için Compose bu
@@ -177,7 +178,7 @@ bash deploy/scripts/install-apns-key.sh --remove     # anahtarı gelmeyen APNs k
 shred -u ~/escrow-secrets/* && rmdir ~/escrow-secrets
 ```
 
-**5b. Emanet yoksa** (OPS-002 adımı yapılmamışsa bugünkü durum): anahtar ve sertifika yeniden üretilir
+**5b. Emanet yoksa** (sette `extra/escrow/` bulunmaz): anahtar ve sertifika yeniden üretilir
 (`deploy/scripts/initialize-deployment.sh` ile aynı komutlar). Eski sertifikayla şifrelenmiş her şey (pazaryeri API
 anahtarları, TOTP sırları, Drive bağlantısının belirteci, alarm e-postası parolası) **çözülemez** ve panelde yeniden
 girilir; oturumlar ve kurtarma kodları geçersiz olur.
@@ -257,10 +258,24 @@ sudo docker run --rm --network marketplacehub_backend -v "$HOME/ravencia-restore
 
 Geri yüklenen roller NOLOGIN ve parolasızdır; yetkileri dökümden gelir ama girişleri gelmez. Deploy'un migration provası ve aylık
 tatbikat aynı sırayı izole kümede kendiliğinden yapar (roller → `pg_restore` → `install-app-db-roles.sh --apply-isolated` →
-migration owner rolüyle → API/Worker app rolüyle); gerçek geri yüklemede bu adımı elle siz çalıştırırsınız. API ve Worker'ı başlatmadan önce
-üç rolün girişini ve parolalarını yeniden kurun: `bash deploy/scripts/install-app-db-roles.sh --apply` (owner ve app rolleri;
-`deploy/secrets` içindeki dosyalar korunur) ve `bash deploy/scripts/install-readonly-db-role.sh` (salt okunur `ravencia_ro`;
-sonra `bash deploy/scripts/install-readonly-access.sh` ile `ravencia-ro` komutu). Yoksa `/prod-sql` ve `ravencia-ro` çalışmaz.
+migration owner rolüyle → API/Worker app rolüyle); gerçek geri yüklemede bu adımı elle siz çalıştırırsınız.
+
+**Uygulamayı süper kullanıcıdan ayırın (zorunlu, API ve Worker başlamadan).** `--apply` iki rolün girişini, parolasını ve nesne
+sahipliğini kurar, `deploy/secrets/migrate_db_connection.txt` (owner) ile `deploy/secrets/app_db_connection.app-role.txt` (app)
+dosyalarını yazar, ama `app_db_connection.txt`'yi **değiştirmez**: ikinci ve üçüncü satır atlanırsa API ve Worker adım 5'te yazılan
+süper kullanıcıyla çalışır. Migrate owner dosyasını kendiliğinden kullanır (`deploy/scripts/lib.sh` `resolve_migrate_connection`):
+
+```bash
+bash deploy/scripts/install-app-db-roles.sh --apply
+sudo test -e deploy/secrets/app_db_connection.superuser.txt || sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
+sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt
+sudo grep -o 'Username=[^;]*' deploy/secrets/app_db_connection.txt deploy/secrets/migrate_db_connection.txt   # marketplacehub_app, marketplacehub_owner
+bash deploy/scripts/install-app-db-roles.sh --check                        # iki rolde rolsuper = f, nesnelerin sahibi marketplacehub_owner
+```
+
+Süper kullanıcıya geri dönüş ve rollerin ayrıntısı: RUNBOOK-GERI-ALMA bölüm 7. Salt okunur `ravencia_ro` rolünün girişi ayrıca
+kurulur: `bash deploy/scripts/install-readonly-db-role.sh`, sonra `bash deploy/scripts/install-readonly-access.sh` ile `ravencia-ro`
+komutu. Yoksa `/prod-sql` ve `ravencia-ro` çalışmaz.
 
 Dosya ve Data Protection anahtar halkası (`private-volumes.tar.gz` içinde `files/` ve `dp-keys/`); halka olmadan veritabanındaki
 şifreli değerler çözülemez:
@@ -307,15 +322,21 @@ RAVENCIA_MIGRATION_REHEARSAL=never DEPLOY_REVISION="$(git rev-parse HEAD)" \
 ## 10. Doğrulama (yazmalar hâlâ kapalı)
 
 ```bash
-sudo docker ps --format '{{.Names}} {{.Status}}'                           # dört konteyner healthy
+sudo docker ps --format '{{.Names}} {{.Status}}'                           # beş konteyner healthy: api, worker-1, worker-2, caddy, postgres (aşağıdaki not)
 curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
 curl -fsS https://panel.ravencia.com/health/live                           # DNS yayıldıktan sonra, dışarıdan
 sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv FeatureFlags__ExternalWrites   # false
+for s in api worker; do for c in $(sudo docker ps -q --filter label=com.docker.compose.service=$s); do
+  sudo docker logs "$c" 2>&1 | grep 'Database role check' | tail -n 1; done; done   # connected as marketplacehub_app (not a superuser)
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory"'
 sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select \"Status\", \"LastErrorCode\", count(*) from integration.jobs where \"LastErrorCode\" = 'RESTORE_QUARANTINE' group by 1, 2"
 sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance, wal-basebackup, wal-ship, wal-delta
 sudo bash deploy/backup/wal-archive.sh basebackup                          # WAL arşivi yeni makinede boş başlar: ilk taban yedek (RUNBOOK-GERI-ALMA bölüm 9a)
 ```
+
+Worker sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler; satır emanetten gelen dosyayla
+taşınır. Satır yoksa (adım 5b'nin yazdığı dosyada yoktur) tek worker çalışır ve toplam dört konteyner görünür; ikinci worker
+RUNBOOK-GERI-ALMA bölüm 17.
 
 Panelde oturum açın (emanet yoksa kurtarma kodları geçersizdir; sahip hesabıyla `identity reset-mfa`, RUNBOOK-OLAY 2.2).
 Entegrasyonlar'da bağlantıların durumuna bakın; emanet yoksa kimlik bilgileri okunamaz, her bağlantıya yeniden girilir.

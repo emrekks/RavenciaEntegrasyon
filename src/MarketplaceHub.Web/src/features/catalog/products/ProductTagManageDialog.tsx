@@ -73,7 +73,7 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
 
   async function remove(tag: ProductTag) {
     if (tag.modelCount > 0) {
-      const message = `“${tag.name}” etiketi ${tag.modelCount.toLocaleString('tr-TR')} ürün kartından kaldırılacak.`
+      const message = `“${tag.name}” etiketi ${tag.modelCount.toLocaleString('tr-TR')} modelden kaldırılacak.`
       if (!await confirm({ title: 'Etiketi Sil', message, confirmLabel: 'Etiketi Sil', destructive: true })) return
     }
     await run(() => deleteProductTag(tag.id), 'Etiket silinemedi.')
@@ -99,7 +99,7 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
           </form>
           : <>
             <span className="ptag-chip" title={tag.name}>{tag.name}</span>
-            <span className="ptag-mcount">{tag.modelCount.toLocaleString('tr-TR')} ürün kartı</span>
+            <span className="ptag-mcount">{tag.modelCount.toLocaleString('tr-TR')} model</span>
             <button type="button" className="rr-btn rr-quiet" disabled={busy} onClick={() => { setEditing({ id: tag.id, name: tag.name }); setProblem(null) }}><RrIcon name="edit" />Yeniden Adlandır</button>
             <button type="button" className="rr-btn rr-quiet rr-danger" disabled={busy} onClick={() => void remove(tag)}><RrIcon name="trash" />Sil</button>
           </>}

@@ -19,8 +19,10 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   missing User-Agent is a 403; `storeFrontCode` header, default `TR`. Seller id = `ExternalStoreId`, in the path.
 
 ## Limits
-- Docs: 50 requests per endpoint per 10 s, the 51st gets 429 `too.many.requests`. Code is stricter: 50 per 10 s
-  across all calls, concurrency 8, timeout 30 s.
+- Docs: 50 requests per endpoint per 10 s, the 51st gets 429 `too.many.requests`. Code: 50 per 10 s per seller and
+  endpoint family (the two order reads share one), in a PostgreSQL bucket shared by the API and the workers (10 at once,
+  then 4/s); concurrency 8 per process, timeout 30 s (`TrendyolResilienceHandler.GlobalRateBucketFor`,
+  `SharedRateLimits.ForWindow`, `TrendyolOptions`).
 - Order packages (stream and V2): 30/40/50/100/100 per minute by listing tier (50k/75k/150k/500k/unlimited listings).
   Code learns the tier (`TrendyolOrderTier`): floor 30, steps up after 20 quota waits in 10 min, a 429 steps back and
   holds a day. 40% of the order quota is reserved for foreground work.
@@ -99,7 +101,7 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   `rejectReasonDetails`). The docs list `status=rejected|pendingApproval` as a filter, but live 14 Nov 2026 the full
   import (job 01a1d77e, 12 pages = 11 approved + 1 unapproved) and LISTING_VERIFY both read **0 rows** with
   `status=pendingApproval` while the owner had products waiting in the seller panel. Since 14 Nov the pass sends no
-  status and drops only rows marked `rejected` (`TrendyolHttpClient.CatalogQuery`,
+  status and keeps every row, `rejected` ones included (`TrendyolHttpClient.CatalogQuery`,
   `TrendyolJsonMapper.CatalogProducts`); the worker logs each unapproved page's status counts ("Trendyol unapproved
   catalog page"). Whether `status=pendingApproval` itself is broken or the panel's waiting products carry another
   status is still **unverified**: read that log line after the next import. Source: offline docs "Ürün Filtreleme -
@@ -128,7 +130,7 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   too. Since 14 Nov every unapproved row is imported; its `status` becomes the imported listing profile's state
   (`pendingApproval` -> APPROVAL_PENDING "Onay Bekliyor", `rejected` -> REJECTED "Reddedildi"; another or none is
   unknown and writes nothing), and a rejected row's reasons are each `rejectReasonDetails[].rejectReason` (its
-  `rejectReasonDetail` when the title is empty), joined by " · ", kept in `LastRejectionCode` and shown in the products
+  `rejectReasonDetail` when the title is empty), joined by "; ", kept in `LastRejectionCode` and shown in the products
   list tooltip and the editor ("Red nedeni: …"). No reason is made up for a row without one. When a later read finds the
   code on the approved list the state goes back to UNKNOWN; panel-made profiles are never touched
   (`ImportedApprovalStates`, `TrendyolJsonMapper.UnapprovedStatus/RejectionReasons`). Source: offline doc "Ürün

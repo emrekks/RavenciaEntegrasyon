@@ -41,7 +41,8 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, scope
   const preset = choosing && Boolean(platformCode)
   const ticked = (id: string) => choosing && !preset ? toggled.has(id) : !toggled.has(id)
   const open = (store: SaleStore) => direction !== undefined && saleChanges(store, close) > 0 && !queued.current.some(item => item.store.connectionId === store.connectionId)
-  const models = (closing: boolean) => stores.reduce((sum, store) => sum + saleChanges(store, closing), 0)
+  // The stores a direction would change something on; the models stand on each store's row (one model is on several stores).
+  const changing = (closing: boolean) => stores.filter(store => saleChanges(store, closing) > 0).length
   const chosen = stores.filter(store => open(store) && ticked(store.connectionId))
   const toggle = (id: string) => setToggled(previous => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next })
 
@@ -81,7 +82,7 @@ export function SaleStatusDialog({ productIds, close: asked, platformCode, scope
     {preview.isLoading ? <RrLoading text="Pazaryerlerindeki durum okunuyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>
       {choosing && <div className="rr-seg" role="radiogroup" aria-label="Yapılacak işlem">
         {[false, true].map(closing => <button key={String(closing)} type="button" role="radio" aria-checked={direction === closing} className={direction === closing ? 'rr-on' : undefined}
-          disabled={sending || queued.current.length > 0 || !models(closing)} onClick={() => pick(closing)}>Satışa {closing ? 'Kapat' : 'Aç'}<span className="rr-sale-dir-count">{models(closing).toLocaleString('tr-TR')} model</span></button>)}
+          disabled={sending || queued.current.length > 0 || !changing(closing)} onClick={() => pick(closing)}>Satışa {closing ? 'Kapat' : 'Aç'}<span className="rr-sale-dir-count">{changing(closing).toLocaleString('tr-TR')} mağaza</span></button>)}
       </div>}
       <div className="rr-callout" role="note"><RrIcon name="info" /><span>Yalnız seçtiğiniz pazaryerinde {direction === undefined ? 'açılır ya da kapanır' : close ? 'kapanır' : 'açılır'}; diğerleri ve paneldeki durum değişmez.</span></div>
       {stores.length === 0 && <p className="rr-lead">Bu işlemi alan bir mağaza bağlantısı ({saleStatusPlatformNames}) yok.</p>}

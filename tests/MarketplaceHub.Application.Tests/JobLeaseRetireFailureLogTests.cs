@@ -7,6 +7,9 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // The reaper runs every 30 seconds: a retirement that keeps failing is logged at once, then at most once an hour.
+// No database is used; the collection keeps it apart from QueuePhase4ResiliencePostgreSqlTests, which clears the same
+// process-wide log marks.
+[Collection("postgres-integration")]
 public sealed class JobLeaseRetireFailureLogTests
 {
     [Fact]

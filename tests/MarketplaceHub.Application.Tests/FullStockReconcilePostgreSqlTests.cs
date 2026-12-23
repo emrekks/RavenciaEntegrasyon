@@ -1161,6 +1161,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         var seed = await SeedAsync();
         await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 300m, ["A-M"] = 300m, ["B-S"] = 500m });
         await AddDailyScheduleAsync(seed);
+        async Task OfferStatusAsync(string key, string status)
+        {
+            await using var db = fixture.CreateContext();
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants[key]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status));
+        }
         async Task NightAsync(int day)
         {
             await using (var db = fixture.CreateContext())
@@ -1175,14 +1180,18 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
             await using var check = fixture.CreateContext();
             return await check.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":price-guard:"));
         }
+        await OfferStatusAsync("B-S", "PASSIVE");
         await NightAsync(0);
         await NightAsync(1);
         Assert.Equal(1, await NoticesAsync());
         // A new offer joins the held set: the next night rings again.
-        await using (var db = fixture.CreateContext())
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+        await OfferStatusAsync("B-S", "ACTIVE");
         await NightAsync(2);
         Assert.Equal(2, await NoticesAsync());
+        // One leaves it: a changed set too.
+        await OfferStatusAsync("A-S", "PASSIVE");
+        await NightAsync(3);
+        Assert.Equal(3, await NoticesAsync());
     }
 
     // No surprise first run: a default given within the slot's grace (writes switched on at 02:30 for the 01:55 slot) does

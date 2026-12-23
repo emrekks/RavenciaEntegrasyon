@@ -1,4 +1,4 @@
-# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-not-applied.golden.json
+# golden-delta (Contracts/GoldenDelta.cs) base: return-reject-claim-in-transit.golden.json
 =17  Runs[check].Calls[0]
 ~        "returns.Get key=golden-effect:return_approve:verify \"fixture-id1\""
 =8  Tables[ExternalEffectRecord].Rows[0].Action

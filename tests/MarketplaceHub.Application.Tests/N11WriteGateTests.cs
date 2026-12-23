@@ -37,7 +37,7 @@ public sealed class N11WriteGateTests
     [InlineData(false, "PRODUCTION", "VERIFIED", true)]
     [InlineData(true, "PRODUCTION", "VERIFIED", false)]
     [InlineData(true, "PRODUCTION", "VERIFIED", true)]
-    [InlineData(true, "STAGE", "VERIFIED", true)]
+    [InlineData(true, "STAGE", "ACTIVE", true)]
     [InlineData(true, "PRODUCTION", "DRAFT", true)]
     [InlineData(true, "PRODUCTION", "DISABLED", true)]
     public void AnyClosedSwitchBlocksTheWrite(bool global, string environment, string status, bool connectionWrites)

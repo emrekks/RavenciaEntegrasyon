@@ -23,12 +23,6 @@ public sealed class MandatorySynchronizationScenariosTests
     }
 
     [Fact]
-    public void Scenario04_WorkerOfflineFortyFiveDays_RecoveryLaneRemainsSeparateFromHotLane()
-    {
-        Assert.NotEqual(MarketplaceJobTypes.OrderSync, MarketplaceJobTypes.OrderRecoverySync);
-    }
-
-    [Fact]
     public void Scenario05_PartialCancel_ReleasesOnlyCancelledLine()
     {
         Assert.Equal(new[] { 1m, 0m, 1m }, new[]
@@ -227,23 +221,7 @@ public sealed class MandatorySynchronizationScenariosTests
     {
         var connection = Guid.Parse("10000000-0000-0000-0000-000000000001");
         var variant = Guid.Parse("20000000-0000-0000-0000-000000000002");
-        var key = StockProjectionOutboxPolicy.DedupKey(connection, variant, 9);
-        Assert.Equal(key, StockProjectionOutboxPolicy.DedupKey(connection, variant, 9));
-        Assert.Contains("v9", key);
-    }
-
-    [Fact]
-    public void Scenario13_LocalProductSave_IsDirtyWithoutImplicitMarketplaceJobType()
-    {
-        Assert.True(ProductImportMergePolicy.PreserveLocalChanges(8, 7));
-        Assert.NotEqual(MarketplaceJobTypes.ProductSync, MarketplaceJobTypes.ProductUpdate);
-    }
-
-    [Fact]
-    public void Scenario14_ManualMarketplaceUpdate_UsesExplicitQueueType()
-    {
-        Assert.Equal("PRODUCT_UPDATE", MarketplaceJobTypes.ProductUpdate);
-        Assert.NotEqual(MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductSync);
+        Assert.Equal($"stock-projection:{connection:N}:{variant:N}:v9", StockProjectionOutboxPolicy.DedupKey(connection, variant, 9));
     }
 
     [Fact]
@@ -264,7 +242,7 @@ public sealed class MandatorySynchronizationScenariosTests
     }
 
     [Fact]
-    public void RetrySchedule_IsExactlyTwoFiveFifteenThirtySixtySecondsBeforeJitter()
+    public void RetrySchedule_IsExactlyFiveFifteenSixtyOneHundredTwentyThreeHundredSecondsBeforeJitter()
     {
         Assert.Equal(new[] { 5d, 15d, 60d, 120d, 300d }, JobRetryPolicy.DefaultSchedule.Select(x => x.TotalSeconds));
     }

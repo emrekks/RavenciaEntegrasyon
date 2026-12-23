@@ -9,12 +9,13 @@ namespace MarketplaceHub.Application.Tests;
 
 // Scan 4 Dec 2026 (B7, B2): the order invoice check (Hepsiburada, Shopify) re-read invoiced and settled orders every
 // hour (13,436 Hepsiburada reads in 7 days, 1 change), and a run whose orders failed still ended "başarılı". Invoiced and
-// settled packages are read once a day now; not invoiced, unknown or never read ones on every run. A run with failed
-// order reads ends awaiting review (JOB_PARTIAL).
+// settled packages are read once a day now; not invoiced, unknown or never read ones on every run. Orders that fail to
+// read are kept in one summary issue per connection; a run where every read failed, some of them newly, fails
+// (ORDER_INVOICE_RECONCILIATION_FAILED), and no run ends awaiting review for them.
 public sealed partial class PostgreSqlTenantIsolationTests
 {
     [PostgreSqlFact]
-    public async Task InvoiceCheck_ReadsSettledPackagesDaily_KeepsPendingAndUnknownFrequent_AndAFailedReadIsPartial()
+    public async Task InvoiceCheck_ReadsSettledPackagesDaily_PendingAndUnknownEveryRun_AndFailsWhenEveryReadNewlyFails()
     {
         var now = fixture.Now;
         var (tenant, connection) = await SeedInvoiceCadenceOrdersAsync("b7-cadence",

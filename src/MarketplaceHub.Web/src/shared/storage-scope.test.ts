@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { appendNotification, readNotificationHistory } from './notifications'
 import { clearPersonalStorage, deviceStorageKeyPrefixes, personalStorageKeyPrefixes, scopedStorageKey, setStorageScope } from './storage-scope'
 
+// Keys in neither list. Entries are only ever removed. The mapping libraries' open/closed choice is not listed yet; the
+// query snapshot is removed at sign-out by clearQuerySnapshot (sign-out.ts) instead of by prefix.
+const keysInNeitherList = [
+  '../features/marketplace/mappings/mapping-pages/BrandMappingPage.tsx: rv-brand-library-open',
+  '../features/marketplace/mappings/mapping-pages/CategoryAttributeWorkspace.tsx: rv-attribute-library-open',
+  '../features/marketplace/mappings/mapping-pages/CategoryAttributeWorkspace.tsx: rv-option-library-open',
+  './query-snapshot.ts: rv-query-snapshot'
+]
+
 describe('per-person browser storage', () => {
   afterEach(() => { setStorageScope(null, null); localStorage.clear() })
 
@@ -50,14 +59,15 @@ describe('per-person browser storage', () => {
   })
 
   it('names every browser-storage key the app writes as personal (cleared at sign-out) or as this device’s', () => {
-    // Every localStorage.setItem / writeStoredItem call of the sources, with its key resolved from a literal, a constant
-    // of the same file, a template's fixed start or scopedStorageKey(...) around one of those.
+    // Every setItem / writeStoredItem call of the sources, and every key handed to a helper that writes it (the recent-key
+    // lists, CollapsibleLibrary's storageKey), resolved from a literal, a constant of the same file, a template's fixed
+    // start or scopedStorageKey(...) around one of those.
     const sources = import.meta.glob<string>(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
     // Helpers that write a key their caller gives (the callers' keys are checked where they are named).
     const keyTakingHelpers = ['/local-storage.ts', '/recent-keys-storage.ts', '/CollapsibleLibrary.tsx']
     const resolve = (expression: string, text: string): string | null => {
       const trimmed = expression.trim()
-      const literal = /^['`]([^'`$]*)/.exec(trimmed)
+      const literal = /^['"`]([^'"`$]*)/.exec(trimmed)
       if (literal) return literal[1]
       const scoped = /^scopedStorageKey\((.*)\)$/.exec(trimmed)
       if (scoped) return resolve(scoped[1], text)
@@ -75,17 +85,25 @@ describe('per-person browser storage', () => {
     const unresolved: string[] = []
     const unnamed: string[] = []
     let writes = 0
+    const written = /(?:\.setItem|writeStoredItem|writeSessionItem|rememberRecentKey|forgetRecentKey)\(\s*([^,]+),|\bstorageKey=\{?(\w+ \? '[^']*' : '[^']*'|"[^"]*"|'[^']*'|`[^`]*`|\w+(?:\(\))?)/g
     for (const [file, text] of Object.entries(sources)) {
-      if (keyTakingHelpers.some(helper => file.endsWith(helper))) continue
-      for (const match of text.matchAll(/(?:localStorage\.setItem|sessionStorage\.setItem|writeStoredItem|writeSessionItem)\(\s*([^,]+),/g)) {
+      // A helper's own writes take the caller's key; only CollapsibleLibrary's default key is named in its file.
+      const helper = keyTakingHelpers.some(name => file.endsWith(name))
+      const matches = !helper ? [...text.matchAll(written)] : file.endsWith('/CollapsibleLibrary.tsx') ? [...text.matchAll(/\bstorageKey = ()(\w+),/g)] : []
+      for (const match of matches) {
+        const expression = match[1] || match[2]
         writes++
-        const key = resolve(match[1], text)
-        if (key === null) unresolved.push(`${file}: ${match[1]}`)
-        else if (!known.some(prefix => key.startsWith(prefix))) unnamed.push(`${file}: ${key}`)
+        // `flag ? 'a' : 'b'` writes either key.
+        const branches = /\? ('[^']*') : ('[^']*')$/.exec(expression)
+        for (const one of branches ? branches.slice(1) : [expression]) {
+          const key = resolve(one, text)
+          if (key === null) unresolved.push(`${file}: ${one}`)
+          else if (!known.some(prefix => key.startsWith(prefix))) unnamed.push(`${file}: ${key}`)
+        }
       }
     }
     expect(writes).toBeGreaterThan(10)
     expect(unresolved).toEqual([])
-    expect(unnamed).toEqual([])
+    expect(unnamed.filter(key => !keysInNeitherList.includes(key))).toEqual([])
   })
 })

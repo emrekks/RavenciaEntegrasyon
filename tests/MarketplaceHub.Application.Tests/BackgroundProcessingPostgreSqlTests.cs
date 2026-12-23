@@ -1,8 +1,15 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using MarketplaceHub.Api.Realtime;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -199,6 +206,51 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             public bool Change(TimeSpan dueTime, TimeSpan period) => false;
             public void Dispose() { }
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    // The dispatcher announces what the outbox holds and never looks for new jobs itself (a scan of the jobs table every second).
+    [PostgreSqlFact]
+    public async Task TheRealtimeDispatcherReadsTheOutboxAndNeverTheJobsTable()
+    {
+        var statements = new DispatcherStatements();
+        await using var services = new ServiceCollection().AddLogging().AddSignalR().Services
+            .AddScoped(_ => fixture.CreateContextWith(statements))
+            .AddScoped<OperationsRealtimeOutbox>()
+            .BuildServiceProvider();
+        using var dispatcher = new OperationsRealtimeBroadcaster(services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<IHubContext<OperationsHub>>(), fixture.TimeProvider, NullLogger<OperationsRealtimeBroadcaster>.Instance);
+        await dispatcher.StartAsync(CancellationToken.None);
+        try
+        {
+            // The second read of the outbox: one whole pass is behind it.
+            await statements.SecondRead.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            await dispatcher.StopAsync(CancellationToken.None);
+        }
+        Assert.DoesNotContain(statements.Texts, sql => sql.Contains("integration.jobs", StringComparison.Ordinal));
+    }
+
+    private sealed class DispatcherStatements : DbCommandInterceptor
+    {
+        private int reads;
+
+        public ConcurrentQueue<string> Texts { get; } = new();
+        public TaskCompletionSource SecondRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Texts.Enqueue(command.CommandText);
+            if (command.CommandText.Contains("FROM integration.outbox_events", StringComparison.Ordinal) && Interlocked.Increment(ref reads) == 2) SecondRead.TrySetResult();
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Texts.Enqueue(command.CommandText);
+            return ValueTask.FromResult(result);
         }
     }
 

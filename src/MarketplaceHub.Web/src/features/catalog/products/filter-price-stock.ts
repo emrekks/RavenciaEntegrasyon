@@ -113,7 +113,7 @@ export function priceRuleText(operation: PriceOperation, by: { sale: number | nu
 
 export function priceConfirmation({ products, plan, column, operation }: { products: number; plan: FilterPricePlan; column: QuickPriceColumn; operation: PriceOperation }) {
   const where = column.id === PANEL_PRICE_CHOICE ? '' : `${column.label} `
-  const lines = [`Filtredeki ${count(products)} ürünün ${count(plan.cells.length)} varyantında ${where}${priceRuleText(operation, plan.by)}.`]
+  const lines = [`Filtredeki ${count(products)} modelin ${count(plan.cells.length)} varyantında ${where}${priceRuleText(operation, plan.by)}.`]
   const jump = plan.jumps[0]
   if (jump) {
     const saleJumped = jump.before.salePrice != null && jump.before.salePrice > 0 && Math.abs(jump.after.salePrice - jump.before.salePrice) / jump.before.salePrice > priceJumpShare
@@ -155,7 +155,7 @@ export function planFilterStock(items: readonly FilterVariantItem[], action: Sto
 }
 
 export function stockConfirmation({ products, plan, action }: { products: number; plan: FilterStockPlan; action: StockAction }) {
-  const variants = `Filtredeki ${count(products)} ürünün ${count(plan.cells.length)} varyantı`
+  const variants = `Filtredeki ${count(products)} modelin ${count(plan.cells.length)} varyantı`
   const head = action === 'SET' ? `${variants}nın stoğu ${count(plan.amount)} yapılacak.` : action === 'ADD' ? `${variants}nın stoğuna ${count(plan.amount)} adet eklenecek.` : `${variants}nın stoğundan ${count(plan.amount)} adet düşülecek.`
   const lines = [head, 'Değişiklik stok hareketlerine yazılır; yazma anahtarı açık mağazalara anlık stok gönderimi gider.']
   const skipped = plan.skipped.reduce((sum, group) => sum + group.skus.length, 0)

@@ -401,10 +401,13 @@ public sealed partial class PostgreSqlTenantIsolationTests
         return string.Join("\n", lines);
     }
 
+    // Comparing the two paths alone cannot show a leak (both would leak the same), so the tenants' lists hold the same brand ids under
+    // names of their own: at the end, with both tenants' lists in the table, each reader names a tenant's own brands only.
     [PostgreSqlFact]
-    public async Task BrandDiff_ReadersReturnTheSameUnderBothPathsAcrossTwoTenantsAndTwoConnections()
+    public async Task BrandDiff_ReadersReturnTheSameUnderBothPaths_AndEachTenantReadsOnlyItsOwnList()
     {
         var seeds = new List<(Tenant Tenant, PlatformConnection Old, PlatformConnection New)>();
+        var finals = new List<RemoteReferenceItem[]>();
         try
         {
             for (var t = 0; t < 2; t++)
@@ -425,7 +428,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             for (var t = 0; t < seeds.Count; t++)
             {
                 var (tenant, oldConnection, newConnection) = seeds[t];
-                var list = DiffBrandList($"T{t}x", 3_000);
+                RemoteReferenceItem[] list = [.. DiffBrandList("Tx", 3_000).Select(x => DiffBrand(x.ExternalId, $"{x.Name} T{t}"))];
                 // Day 0: both store the first list whole.
                 await SyncBrandListOkAsync(tenant.Id, oldConnection.Id, list, diff: false);
                 await SyncBrandListOkAsync(tenant.Id, newConnection.Id, list, diff: true);
@@ -451,9 +454,9 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 // Days 1-3: renames (one mapped), removals (one mapped), additions, a deactivation, a payload-only change, a reorder.
                 RemoteReferenceItem[][] days =
                 [
-                    [.. list.Where((_, i) => i != 6 && i != 50).Select((x, i) => i == 7 ? DiffBrand(x.ExternalId, "İsim Değişti") : x), DiffBrand($"T{t}xNEW1", "Yeni Marka 1")],
-                    [.. list.Where((_, i) => i != 50).Select((x, i) => i == 8 ? x with { IsActive = false } : i == 9 ? DiffBrand(x.ExternalId, x.Name, ""","p":2""") : x).Reverse(), DiffBrand($"T{t}xNEW2", "Yeni Marka 2")],
-                    [.. list.Take(2_990), DiffBrand($"T{t}xNEW3", "Marka 1 Yeni")],
+                    [.. list.Where((_, i) => i != 6 && i != 50).Select((x, i) => i == 7 ? DiffBrand(x.ExternalId, $"İsim Değişti T{t}") : x), DiffBrand("TxNEW1", $"Yeni Marka 1 T{t}")],
+                    [.. list.Where((_, i) => i != 50).Select((x, i) => i == 8 ? x with { IsActive = false } : i == 9 ? DiffBrand(x.ExternalId, x.Name, ""","p":2""") : x).Reverse(), DiffBrand("TxNEW2", $"Yeni Marka 2 T{t}")],
+                    [.. list.Take(2_990), DiffBrand("TxNEW3", $"Marka 1 Yeni T{t}")],
                 ];
                 Assert.Equal(await BrandReadersAsync(tenant.Id, oldConnection.Id, locals, lookup), await BrandReadersAsync(tenant.Id, newConnection.Id, newLocals, lookup));
                 foreach (var day in days)
@@ -466,11 +469,58 @@ public sealed partial class PostgreSqlTenantIsolationTests
                     await AssertBrandListIsAsync(tenant.Id, newConnection.Id, day);
                     await AssertBrandListIsAsync(tenant.Id, oldConnection.Id, day);
                 }
+                finals.Add(days[^1]);
+            }
+
+            for (var t = 0; t < seeds.Count; t++)
+            {
+                var (tenant, oldConnection, newConnection) = seeds[t];
+                foreach (var connection in new[] { oldConnection, newConnection })
+                {
+                    // The other tenant's reads changed nothing here.
+                    await AssertBrandListIsAsync(tenant.Id, connection.Id, finals[t]);
+                    await AssertBrandReadersShowOnlyAsync(tenant.Id, connection.Id, finals[t]);
+                    await AssertBrandReadersRefuseAsync(seeds[1 - t].Tenant.Id, connection.Id);
+                }
             }
         }
         finally
         {
             foreach (var seed in seeds) await DeleteBrandDiffTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    private async Task AssertBrandReadersShowOnlyAsync(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteReferenceItem> own)
+    {
+        await using var db = fixture.CreateContext();
+        var service = new ReferenceDataService(db, fixture.TimeProvider);
+        var names = own.ToDictionary(x => x.ExternalId, x => x.Name, StringComparer.Ordinal);
+        Assert.Equal(own.Count, (await service.BrandSummaryAsync(tenantId, connectionId, CancellationToken.None)).Value!.ItemCount);
+        foreach (var query in new[] { "", "marka 29", own[5].ExternalId, "Yeni" })
+        {
+            var found = (await service.SearchBrandsAsync(tenantId, connectionId, query, 100, CancellationToken.None)).Value!.Items;
+            Assert.NotEmpty(found);
+            Assert.All(found, x => Assert.Equal(names[x.ExternalId], x.Name));
+        }
+        string[] ids = [own[5].ExternalId, own[7].ExternalId, own[^1].ExternalId];
+        var looked = (await service.LookupBrandsAsync(tenantId, connectionId, ids, CancellationToken.None)).Value!.Items;
+        Assert.Equal(ids.Select(id => (id, names[id])).Order(), looked.Select(x => (x.ExternalId, x.Name)).Order());
+    }
+
+    // Another tenant that names the connection is told there is no such connection, whichever reader it asks.
+    private async Task AssertBrandReadersRefuseAsync(Guid foreignTenantId, Guid connectionId)
+    {
+        await using var db = fixture.CreateContext();
+        var service = new ReferenceDataService(db, fixture.TimeProvider);
+        foreach (var answer in new[]
+        {
+            await service.BrandSummaryAsync(foreignTenantId, connectionId, CancellationToken.None),
+            await service.SearchBrandsAsync(foreignTenantId, connectionId, "", 100, CancellationToken.None),
+            await service.LookupBrandsAsync(foreignTenantId, connectionId, ["Tx0000005"], CancellationToken.None),
+        })
+        {
+            Assert.Null(answer.Value);
+            Assert.Equal("RESOURCE_NOT_FOUND", answer.Error?.Code);
         }
     }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Second worker, slice A7: the switch MARKETPLACEHUB_WORKER_REPLICAS (production.env, default 1) reaches both the worker service's
 # scale and the worker's own setting Worker:Replicas (WorkerReplicas.cs, which splits the pool and the dispatcher slots), and the
-# deploy's wait for the worker (lib.sh wait_for_worker_health) waits for every copy. docker and compose are shell functions here.
+# deploy's wait for the worker (lib.sh wait_for_worker_health) waits for every copy compose lists. docker and compose are shell functions here.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -39,7 +39,7 @@ state="$work/workers"
 # shellcheck disable=SC2317,SC2329 # called by lib.sh
 docker() {
   case "$1" in
-    inspect) awk -v id="${*: -1}" '$1 == id { print $2 }' "$state" ;;
+    inspect) awk -v id="${*: -1}" '$1 == id { print $2; found = 1 } END { exit !found }' "$state" ;;
     ps) awk '{ print $1 }' "$state" ;;
     *) echo "unexpected docker call: $*" >&2; return 98 ;;
   esac
@@ -66,6 +66,17 @@ printf 'w1 healthy\nw2 unhealthy\n' > "$state"
 status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
 assert_eq "1" "$status" "one unhealthy copy fails the wait"
 assert_contains "$message" "Worker is not healthy: unhealthy" "and says which state"
+# A copy compose listed that is gone when it is inspected (docker inspect fails): the healthy one does not hide it.
+printf 'w1 healthy\n' > "$state"
+assert_eq "missing" "$(workers_health w1 w2)" "a listed copy that is gone is reported as missing"
+# shellcheck disable=SC2317,SC2329 # called by lib.sh
+listed_two() { printf 'w1\nw2\n'; }
+# shellcheck disable=SC2034 # read by lib.sh
+compose=(listed_two)
+status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
+assert_eq "1:Worker is not healthy: missing" "$status:$message" "a listed copy that is gone fails the wait"
+# shellcheck disable=SC2034 # read by lib.sh
+compose=(fake_compose)
 : > "$state"
 status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
 assert_eq "1:Worker container was not created." "$status:$message" "no copy at all"

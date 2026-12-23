@@ -4,13 +4,12 @@
 - **İlk çekim:** her veri türü platformun izin verdiği kadar, **en çok 3 ay** (Trendyol sipariş akışının azamisi).
   Sınırı belgelenmemiş veya 3 aydan uzun olan türler 3 ay okunur. Platform 3 aydan kısa izin veriyorsa (HB siparişleri 1 ay,
   Shopify `read_orders` 60 gün) o sınır geçerli. **Hepsiburada istisnası:** iade ve sorular da 1 ay (siparişle aynı).
-- **Webhook:** alıcı ve kayıt kodu yazılır; her platformda dış kaydı kullanıcı onaylar. Yoklama yedek olarak kalır ve
+- **Webhook:** her platformda dış kaydı kullanıcı onaylar. Yoklama yedek olarak kalır; bildirimler sağlıklıyken
   seyrekleşir.
-- **Hepsiburada webhook:** SIT merchant id ve şifresini kullanıcı HB'den talep eder. Base URL, Basic Auth ve HB'ye gidecek
-  metni biz hazırlarız; onaya kadar yoklama sürer.
 - **Anlık işlemler:** istek içinde doğrudan çalışır; zaman aşımı veya belirsiz sonuçta otomatik olarak kuyruğa düşer.
 - **Trendyol vitrinleri:** vitrinler otomatik tespit edilir; aktif olanlar sık, diğerleri seyrek okunur.
-- **İkinci worker:** şimdilik yok.
+- **Worker:** kopya sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirler; satır yoksa 1'dir, en çok 4 olur
+  (`deploy/compose/compose.yaml`; `WorkerReplicas`).
 
 ---
 
@@ -29,7 +28,7 @@ Güven sütunu:
 | Genel kota | Aynı uç noktaya 10 sn'de 50 istek; Retry-After belgelenmemiş | R |
 | Stream aralığı | İstekler arası 5 sn **öneriliyor** (zorunlu değil) | R |
 | İadeler (getClaims) | Tarih filtresi son değişikliğe göre; sayfa ≤200; 1000/dk; geçmiş derinliği belgesiz (kod 3 ay okuyor, çalışıyor) | R / B |
-| Sorular | İstek başına ≤14 gün (aşılırsa sessizce kırpılır); sayfa ≤50; okuma 1000/dk, yanıt 500/dk; geçmiş belgesiz (kod 1 yıl) | R / B |
+| Sorular | İstek başına ≤14 gün (aşılırsa sessizce kırpılır); sayfa ≤50; okuma 1000/dk, yanıt 500/dk; geçmiş belgesiz (kod 3 ay okuyor) | R / B |
 | Kargo firması değişimi | Aynı paket için 5 dk'da en çok 1 | R |
 | Tedarik edememe | Kısmi iptalde paket ID'si ve kargo barkodu değişir | R |
 | Fatura linki | 409: pakete zaten fatura var veya link başka pakette kullanılmış. `invoiceLink` yalnız paket Invoiced olunca dolu | R |
@@ -80,142 +79,131 @@ Güven sütunu:
 
 ---
 
-## 4. Platform parametreleri — bugün → olacak
+## 4. Platform parametreleri
+
+Aralıklar uygulama varsayılanlarıdır (`ScheduledJobProducer.PolicyCatalog.cs` › `DefaultPolicies`;
+`ScheduledOrderPollingCadencePolicy.cs` › `ForPlatform`; `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`); kullanıcı
+panelden sınırlar içinde değiştirebilir.
 
 **İlkeler:**
-- **Yeni sipariş:** webhook yokken ≤1 dk kontrol. Webhook sağlıklıyken 15 dk güvenlik taraması.
-- **Artımlı okuma:** son değişiklik filtresi olan her yerde watermark − 10 dk örtüşmeyle yapılır. Sabit geniş pencere yalnız
-  uzlaştırma turlarında okunur.
-- **Seyreltilen kontroller:** filtresi olmayan veriler (N11/Pazarama iadeleri) sık ama dar okunur, seyrek ama geniş okunur.
-- **Sorular** hacim çok düşük olduğu için uyarlanır aralıkla okunur:
-  - taban 2 dk,
-  - boş dönüşte ×2, en çok 10 dk,
-  - yeni soru gelince tabana döner.
-- **Gece:** sunucu gece de çalışır; ayrı gece kadansı yok. Açılışta tüm artımlı okumalar hemen çalışır ve webhook
-  abonelikleri kontrol edilir.
-- **Kod varsayılanları:** yeni değerler kod varsayılanı olur; `IsKnownDefault` listesi güncellenir. Kullanıcının bilinçli
-  seçtiği değer ezilmez.
+- **Yeni sipariş:** bildirim (webhook) yokken 2 dk'da bir okunur. Trendyol, Hepsiburada ve Shopify bildirimleri sağlıklıyken
+  okuma 8 dk'lık güvenlik taramasına seyrekleşir, geçmiş kurtarma 60 dk olur; Trendyol ve Shopify'da açık sipariş taraması
+  da 60 dk olur (`TrendyolAndConnectionPolicies.cs` › `WebhookPollingPolicy`).
+- **Artımlı okuma:** son değişiklik filtresi olan yerde kayıtlı son noktadan örtüşmeyle okunur.
+- **Sorular:** taban 2 dk; yeni soru gelmeden geçen her yarım saat aralığı ikiye katlar, en çok 10 dk; yeni soru gelince
+  tabana döner (`QuestionCadencePolicy`).
+- **İadeler:** her pazaryerinde en sık 10 dk'da bir. Açık iade yokken bir gün yeni talep gelmezse 20 dk, bir hafta
+  gelmezse 30 dk. Hepsiburada bildirimleri sağlıklıyken açık iade varsa 30 dk, yoksa 60 dk (`ReturnCadencePolicy`).
+- **Günlük işler:** günlük sipariş ve iade kontrolleri İstanbul saatiyle 14:00–17:00 (`DailyScheduleWindowPolicy`), kategori ve
+  marka listeleri 06:00–10:00 (`ReferenceReadSchedulePolicy`), ilan bağlantısı doğrulaması 03:00–06:00
+  (`ListingVerificationPolicy`) arasında başlar.
+- **Test (stage) bağlantısı:** en sık 10 dk'da bir okunur.
+- **Finans** kayıtları 6 saatte, kategori ağacı günde, marka listesi haftada bir okunur (`ReferenceReadSchedulePolicy`).
 
 ### 4.1 Trendyol
-| Veri türü | Bugün | Olacak (webhook yok) | Webhook sağlıklıyken |
-|---|---|---|---|
-| Yeni/değişen sipariş (stream, son değişiklik) | 180 sn; her turda 14 vitrin; tur ~70–120 sn | **60 sn**; TR + son 90 günde siparişi olan vitrinler; watermark − 10 dk; tur ≤15 sn | 15 dk |
-| Pasif vitrin yoklaması | Her turda 13 vitrin | Resmi 9 vitrin 6 saatte bir, turda en çok 1; QA/OM/BH/AZ 24 saatte bir (400/404 → 30 gün atlanır) | Aynı |
-| Geçmiş kurtarma (ikinci artımlı okuma) | 15 dk; 14 vitrin | 15 dk; aktif vitrinler | 60 dk |
-| Açık paket durumu | 3 dk; turda 1 sipariş; sipariş başına ≤28 istek | **30 dk**; son 30 gündeki tüm açık paketler V2 ile 50 ID'lik gruplar halinde. 30 günden eski açık paketler günde 1 kez stream penceresiyle (bilinen durum tarihi ±6 gün, kendi vitrini) | 60 dk |
-| Sipariş uzlaştırma kısa / orta / günlük | 15 dk / 1 sa / 24 sa; 1 / 3 / 90 gün; sipariş başına tekil V2 (90 gün turu hep ıskalıyor) | 1 sa / 6 sa / 24 sa; son 1 / 3 / 90 gün **stream pencereleriyle** (90 gün = 14 günlük 7 pencere), aktif vitrinler | Aynı |
-| Fatura uzlaştırma | 15 dk; 50 sipariş; ≤600 sn; faturasız her paket 15 dk'da bir | Yerel faturası teyitsiz paket: 15 dk. Kargodaki/teslim edilmiş faturasız paket (≤30 gün): 6 saat, V2 50'li gruplar. 30–90 gün: **6 saat**, stream pencereleriyle toplu (bugün 6 paket). Yeni / işleme alınmış / ödeme bekleyen ve 90 günden eski: kapsam dışı. Koşu ≤30 sn. 0.9 kontrolü olumlu çıkarsa panel dışı faturalar sipariş akışıyla ≤2 dk'da gelir; bu tur yedek kalır | Aynı (panel dışı fatura linki bildirim tetiklemeyebilir) |
-| Kargo bilgisi | 5 dk; 1 paket; paket başına ≤14 istek + stream | 30 dk; son 30 gün V2 50'li gruplar; 30–90 gün günde 1 | Aynı |
-| İadeler (getClaims, son değişiklik) | 3 dk; watermark − 15 dk; sayfa 50 | 3 dk; watermark − 15 dk; sayfa 200 | Aynı (iade webhook'u yok) |
-| İade durum taraması | 3 dk; 25 iade | 30 dk (artımlı okuma durum değişikliğini zaten getiriyor) | Aynı |
-| İade uzlaştırma kısa / orta / günlük | 15 dk / 1 sa / 24 sa; 1 / 3 / 90 gün | 1 sa / 6 sa / 24 sa; 1 / 3 / 90 gün | Aynı |
-| Sorular | 60 sn sabit; son 14 gün; statü listesinde geçersiz `UNANSWERED`, eksik `WAITING_FOR_APPROVE` | Taban 2 dk, geri çekilme en çok 10 dk; son 14 gün; statüler `WAITING_FOR_ANSWER`, `WAITING_FOR_APPROVE`, `ANSWERED`, `REPORTED`, `REJECTED` | Aynı |
-| Stok uzlaştırma | Kapalı (dış yazma kapalı) | Değişmez | — |
-| Referans verisi | 24 saat | 24 saat | — |
+| Veri türü | Aralık | Kapsam |
+|---|---|---|
+| Yeni/değişen sipariş (stream, son değişiklik) | 2 dk (bildirim sağlıklıyken 8 dk) | Son 10 dk örtüşme; TR ve son 24 saatte siparişi olan vitrinler her turda |
+| Diğer vitrinler | Turda en çok 1 sessiz vitrin ve 1 yoklama | Son 90 günde siparişi olan sessiz vitrin 30 dk'da bir; siparişi olmayan listedeki vitrin 6 saatte, listede olmayan 24 saatte bir yoklanır; listede olmayan reddedilirse 30 gün atlanır (`TrendyolStorefrontPolicy`) |
+| Geçmiş kurtarma | 15 dk | İkinci artımlı okuma |
+| Açık paket durumu | 30 dk | Paketler 50'lik gruplarla |
+| Sipariş kontrolü kısa / günlük | 1 sa / 24 sa | Son 1 / 90 gün, 14 günlük stream pencereleriyle, aktif vitrinler |
+| Fatura uzlaştırma | 15 dk | Yerel faturası teyitsiz paketler her turda; son 90 günün kargoya hazır, kargoda, teslim edilmiş, teslim edilememiş, iade ya da kısmi iptal durumundaki faturasız paketleri 6 saatte bir (`TrendyolInvoiceReconciliationPolicy`) |
+| Kargo bilgisi | 30 dk | Son 90 gün |
+| İadeler (getClaims, son değişiklik) | 10–30 dk | Son 15 dk örtüşme, sayfa 200 |
+| Açık iade durumu | 30 dk | Açık iadeler |
+| İade kontrolü kısa / günlük | 1 sa / 24 sa | Son 1 / 90 gün |
+| Sorular | 2–10 dk | Son 14 gün; `WAITING_FOR_ANSWER`, `WAITING_FOR_APPROVE`, `ANSWERED`, `REPORTED`, `REJECTED` |
 
-**Kota bütçesi:**
-- Sipariş kotası (30/dk, kademe teyidiyle 40/50/100) ikiye bölünür:
-  - **Ön plan (fg) 12/dk:** yeni sipariş, kullanıcı ve anlık işlem okumaları.
-  - **Arka plan (bg) 18/dk:** diğer okumalar.
-- Stream'de 5 sn aralık aynı imleç zincirinin sayfaları arasında uygulanır; farklı okumalar arasında en az 1 sn.
-- Genel 50 / 10 sn kotası uç nokta başına ayrı tutulur.
-- **Hedef:** sipariş kotası kullanımı ≤%20 (yaklaşık saatte 100–150 istek).
+**Kota:** sipariş servisleri dakikada 30 istekten başlar (Trendyol daha yüksek kademe bildirirse öğrenilir); %40'ı ön
+plana (yeni sipariş, kullanıcı ve anlık işlem), kalanı arka plana ayrılır. Stream sayfaları arasında 5 sn, ayrı sorgular
+arasında 1 sn beklenir. Genel kota uç nokta başına 10 sn'de 50 istektir (`TrendyolOptions`).
 
 ### 4.2 Hepsiburada
-| Veri türü | Bugün | Olacak (webhook yok) | Webhook sağlıklıyken |
-|---|---|---|---|
-| Yeni sipariş + paket taraması | 60 sn; her uçta sayfa 10 | 60 sn; sipariş sayfası 100, liste uçları 50, paket uçları 10 (resmi azami) | 15 dk |
-| Geçmiş kurtarma | 15 dk (artımlı, en eski 1 ay) | 15 dk | 60 dk |
-| Açık sipariş durumu | 3 dk; turda 5 sipariş | 3 dk; turda 25 sipariş | 30 dk |
-| İptal ve bozulan paket listeleri | Okunmuyor | 15 dk; son 1 gün (iptal) ve son 24 saat (bozulan); günlük tur son 1 ay | 60 dk |
-| Paket durum uzlaştırması | 24 saat; batch 10 | Aynı | Aynı |
-| Fatura uzlaştırma | 5 dk; 100 sipariş tek tek | **30 dk**; `missing-invoice` listesi (1–2 istek) + teslim edilen listesindeki `hasInvoice` | Aynı |
-| İadeler (talepler, durum tarihi) | 3 dk; watermark − 15 dk | 3 dk; watermark − 15 dk | 15 dk (talep bildirimleri açıksa) |
-| İade durum taraması | 3 dk; 7 statü × 30 gün | 30 dk | 60 dk |
-| Sorular | 60 sn; son 7 gün; sayfa 25 | Taban 2 dk, en çok 10 dk; değişiklik tarihine göre artımlı; sayfa 25 | Aynı |
-| Referans verisi | 24 saat | 24 saat | — |
+| Veri türü | Aralık | Kapsam |
+|---|---|---|
+| Yeni sipariş + paket taraması | 2 dk (bildirim sağlıklıyken 8 dk) | Kargoda, teslim edilen ve edilemeyen listeleri en sık 5 dk'da bir |
+| Geçmiş kurtarma | 15 dk | Artımlı; en eski 1 ay |
+| Açık sipariş durumu | 2 dk | Turda 25 sipariş |
+| İptal listesi | 15 dk / günde 1 | Son 1 gün / son 30 gün (`HepsiburadaCancellationPolicy`) |
+| Fatura uzlaştırma | 30 dk | `missing-invoice` listesi ve teslim edilen siparişler; turda 100 |
+| İadeler (talepler, durum tarihi) | 10–60 dk | Artımlı okuma en az son 2 gün; her saatin ilk turu son 30 günü tümden okur |
+| Açık iade durumu | 30 dk | Açık iadeler |
+| Sorular | 2–10 dk | Son 7 gün |
 
-**Kota bütçesi:** bugün sınırlayıcı yok. Paylaşılan kova eklenir: OMS 10 istek/sn (resmi 1.000/sn'nin çok altında),
-katalog 180/dk, ürün güncelleme 100/dk.
+**Kota (dakikada):** OMS 600, ürün güncelleme (listeleme) 100, katalog 180 (sunucu IP'si ortak), Satıcıya Sor 60, finans
+60 (`HepsiburadaRateLimitHandler`).
 
 ### 4.3 N11
-| Veri türü | Bugün | Olacak |
+| Veri türü | Aralık | Kapsam |
 |---|---|---|
-| Yeni/değişen sipariş (son değişiklik) | 60 sn; watermark − 2 dk | 60 sn; watermark − 10 dk; 15 gün kırpmasına karşı pencere bölme testle korunur |
-| Geçmiş kurtarma | 15 dk | 15 dk |
-| Açık sipariş durumu | Yok (gerekmiyor) | Yok |
-| Sipariş uzlaştırma kısa / orta / günlük | 15 dk / 1 sa / 24 sa; 1 / 3 / 90 gün | 1 sa / 6 sa / 24 sa; 1 / 3 / 90 gün |
-| İadeler (yalnız talep tarihi) | Her 3 dk son 45 gün | **3 dk son 2 gün** (yeni talepler) + **30 dk son 45 gün** (durum değişiklikleri) |
-| Sorular (liste dakikada 1) | 60 sn; istekler arası 75 sn | Taban 2 dk, en çok 10 dk |
-| Stok uzlaştırma | 15 dk / 1 sa / 24 sa | Aynı |
-| Referans verisi | 24 saat | 24 saat |
+| Yeni/değişen sipariş (son değişiklik) | 2 dk | En az 10 dk örtüşme; 14 günlük pencereler (`N11OrderHistoryPolicy`) |
+| Geçmiş kurtarma | 15 dk | |
+| Sipariş kontrolü kısa / günlük | 1 sa / 24 sa | Son 1 / 90 gün |
+| İadeler (yalnız talep tarihi) | 10–30 dk | Her turda son 2 gün; 30 dk'da bir son 45 gün (`ReturnRereadPolicy`) |
+| Sorular (liste dakikada 1) | 2–10 dk | Son 14 gün |
 
-**Kota:** değişmez (sipariş 600/dk ≤ resmi 1000/dk, SOAP 60/dk, soru listesi 75 sn). N11'de webhook yok.
+**Kota (dakikada):** sipariş 600, ürün ve ürün görevleri 120, kategori 30, SOAP 60, soru listesi 1 (`N11Options`). N11'de
+webhook yok.
 
 ### 4.4 Pazarama
-| Veri türü | Bugün | Olacak |
+| Veri türü | Aralık | Kapsam |
 |---|---|---|
-| Yeni sipariş (sipariş tarihi, saat-dakika) | 60 sn; her seferinde ~3 takvim günü | 60 sn; watermark − 10 dk (saat-dakika hassasiyetiyle) |
-| Geçmiş kurtarma | 15 dk | 15 dk |
-| Açık sipariş durumu | 3 dk; turda 5 sipariş, sipariş no ile tek tek | 3 dk; **statü filtresiyle toplu** (alındı, hazırlanıyor, kargoda, mağazada, teslimat noktasında); son 3 ay, 1 aylık 3 pencere. Statü tarihçesinden değişiklik zamanı okunur. Toplu okuma beklendiği gibi çalışmazsa sipariş no ile turda 25 |
-| İadeler (talep tarihi, saat-dakika) | Her 3 dk son 45 gün | **3 dk watermark − 15 dk** (yeni talepler) + **30 dk son 45 gün** (statü değişiklikleri) |
-| Sorular | 60 sn | Taban 2 dk, en çok 10 dk |
-| Sipariş işlerinin zaman aşımı | 60 dk (listede yok) | 10 dk (diğer sipariş okumalarıyla aynı) |
-| Referans verisi | 24 saat | 24 saat |
+| Yeni sipariş (sipariş tarihi) | 2 dk | Son 2 takvim günü ve bugün |
+| Geçmiş kurtarma | 15 dk | Son 7 gün |
+| Açık sipariş durumu | 2 dk | Açık sipariş turdaki sayıyı aşarsa son 3 ayın 28 günlük pencereleriyle toplu, değilse sipariş numarasıyla (`PazaramaOpenOrderPolicy`) |
+| İadeler (talep tarihi) | 10–30 dk | Her turda son 2 gün; 30 dk'da bir son 45 gün |
+| Sorular | 2–10 dk | Son 14 gün |
 
-**Kota:** değişmez (sipariş 60/dk, diğer 30/dk, fiyat-stok 12,5 sn). Pazarama'da webhook yok; yoklama sürer.
-
-Doğrulanacak: saat-dakikalı sorguda bitiş anının hariç tutulup tutulmadığı; statü filtresinin tek değer mi liste mi aldığı.
+**Kota:** sipariş 60/dk, diğer okumalar 30/dk, fiyat-stok ve ürün açma 12,5 sn arayla (`PazaramaOptions`). Pazarama'da
+webhook yok; yoklama sürer.
 
 ### 4.5 Shopify
-| Veri türü | Bugün | Olacak (webhook yok) | Webhook sağlıklıyken |
-|---|---|---|---|
-| Yeni/değişen sipariş (`updated_at`) | 540 sn (9 dk) | **180 sn**; watermark − 10 dk; sayfa 100 | 15 dk |
-| Geçmiş kurtarma | 45 dk; her seferinde son 3 ay | 60 dk artımlı (`updated_at`); son 3 ay tam okuma günde 1 | Aynı |
-| Açık sipariş durumu | 9 dk; turda 5 sipariş | 30 dk; turda 25 sipariş | 60 dk |
-| Sipariş uzlaştırma kısa / orta / günlük | 45 dk / 3 sa / 3 gün | Kısa ve orta kaldırılır; günlük tam okuma (geçmiş kurtarma) yeterli | Aynı |
-| Fatura uzlaştırma | 15 dk; 20 sipariş | Aynı | Aynı |
-| İadeler | Siparişle gelir; manuel tam okuma | Aynı | Aynı |
+| Veri türü | Aralık | Kapsam |
+|---|---|---|
+| Yeni/değişen sipariş (`updated_at`) | 2 dk (bildirim sağlıklıyken 8 dk) | Son 10 dk örtüşme |
+| Geçmiş kurtarma | 60 dk | Artımlı; günde bir son 3 ay tümden (`ShopifyOrderHistoryPolicy`) |
+| Açık sipariş durumu | 30 dk (bildirim sağlıklıyken 60 dk) | |
+| Sipariş kontrolü kısa / günlük | 45 dk / 3 gün | |
+| Fatura uzlaştırma | 6 saat | |
+| İadeler | 10–30 dk | Son 15 dk örtüşme |
 
-**Kota:** GraphQL `throttleStatus` okunur. İstenen sorgu maliyeti (`requestedQueryCost`) loglanır. 1.000 puan tavanını
-aşan sorgu varsa iç içe sayfa boyutları düşürülür.
+### 4.6 PTT AVM
+| Veri türü | Aralık | Kapsam |
+|---|---|---|
+| Yeni sipariş | 2 dk | Son 2 gün; 35 günlük pencereler (`PttAvmOrderHistoryPolicy`) |
+| Geçmiş kurtarma | 15 dk | |
+| Açık sipariş durumu | 15 dk | Açık siparişlerin bulunduğu pencereler |
+| İadeler (sipariş satırından) | 10–30 dk | Son 2 gün; 6 saatte bir son 3 ay (`PttAvmReturnReadPolicy`) |
+
+**Kota:** sipariş 30/dk, diğer okumalar 30/dk, ürün ve stok yazma 15 sn arayla (`PttAvmOptions`).
 
 ---
 
 ## 5. İlk aktarım (yeni bağlantı)
 
 ### 5.1 Pencereler
-Kural: her tür platformun izin verdiği kadar, **en çok 3 ay**. Sınırı belgelenmemiş türler 3 ay okunur.
-`PlatformHistoryLimits.MaxInitialWindow = 3 ay` tek sabittir.
+İlk aktarım her veri türünü platformun izin verdiği kadar, **en çok 3 ay** okur (`PlatformHistoryLimits`); Hepsiburada'da
+1 aydır, Shopify iadeleri 180 gün geriden okunur (`ShopifyReturnInitialLookbackDays`).
 
-| Platform | Sipariş | İade | Soru | Bugün kodda |
-|---|---|---|---|---|
-| Trendyol | **3 ay** (stream azamisi) | **3 ay** (belgesiz) | **3 ay** (belgesiz) | Sipariş 3 ay, iade 3 ay, soru 1 yıl |
-| Hepsiburada | **1 ay** (platform sınırı) | **1 ay** (kullanıcı kararı) | **1 ay** (kullanıcı kararı) | Sipariş 1 ay, iade 30 gün, soru 1 yıl |
-| N11 | **3 ay** (platform ~23 ay veriyor) | **3 ay** (belgesiz) | **3 ay** (belgesiz) | Sipariş 3 ay, iade 90 gün (ilk aktarımda değil), soru 1 yıl |
-| Pazarama | **3 ay** (sınır yazmıyor) | **3 ay** (sınır yazmıyor) | **3 ay** (sınır yazmıyor) | Sipariş 3 ay, iade 90 gün (ilk aktarımda değil), soru 1 yıl |
-| Shopify | **60 gün** (`read_orders`); `read_all_orders` varsa **3 ay** | Siparişle gelir | — | Tarih filtresi yok (erişilebilen tüm geçmiş) |
-
-Belgesiz türlerde platform 3 aylık sorguyu reddederse (hata veya boş yanıt), o tür bugün çalışan değere düşer ve operasyon
-kaydı açılır. Bu değerler: N11/Pazarama iadesi 90 gün.
+| Platform | Sipariş | İade | Soru |
+|---|---|---|---|
+| Trendyol | 3 ay (stream azamisi) | 3 ay | 3 ay |
+| Hepsiburada | 1 ay | 30 gün | 1 ay |
+| N11 | 3 ay (2024 Kasım'dan eski veri yok) | 90 gün | 3 ay |
+| Pazarama | 3 ay | 90 gün | 3 ay |
+| Shopify | 3 ay (60 günden eskisi `read_all_orders` ister) | 180 gün | — |
+| PTT AVM | 3 ay | Siparişlerle | — |
 
 ### 5.2 Okuma biçimi
-| Platform | Sipariş | İade | Soru | Tahmini süre |
-|---|---|---|---|---|
-| Trendyol | Stream, 14 günlük 7 pencere × tüm vitrinler (ilk aktarımda hepsi) | 3 ay, sayfa 200 | 14 günlük 7 pencere | ~10 dk |
-| Hepsiburada | 24 saatlik 30 pencere + 1 aylık liste uçları | 1 ay, sayfa 100 | 1 ay | ~2 dk |
-| N11 | 15 günlük 6 pencere | 3 ay, sayfa 20 | 3 ay (liste dakikada 1) | ~5 dk |
-| Pazarama | 1 aylık 3 pencere | 3 ay | 3 ay | ~2 dk |
-| Shopify | Tek sorgu, sayfa 250 | Siparişle | — | <1 dk |
-
-### 5.3 Ortak kurallar
-- Pencereler **yeniden eskiye** işlenir; son siparişler ilk dakikada görünür.
-- Her pencere ayrı, kısa (≤30 sn) bir iştir. Biten pencere `SyncCursor`'a kontrol noktası yazar ve sonrakini **hemen**
-  kuyruğa ekler (bugün Trendyol her pencere için 15 dk bekliyor). Deploy veya çökme sonrası kaldığı yerden devam eder.
-- Bugünkü hata düzeltilir: Trendyol bağlantısında son 14 günde sipariş yoksa ilk aktarım her koşuda ilk pencereye dönüyor ve
-  eski pencerelere geçemiyor.
-- Arayüz: entegrasyon kartında "İlk aktarım: Siparişler %60 · İadeler tamam · Sorular tamam".
-- İade ve sorular da ilk aktarımın parçası olur (bugün N11/Pazarama iadeleri ilk zamanlanmış koşuya kalıyor).
+| Platform | Sipariş |
+|---|---|
+| Trendyol | Stream, 14 günlük pencereler |
+| Hepsiburada | 24 saatlik pencereler ve paket liste uçları |
+| N11 | 14 günlük pencereler |
+| Pazarama | 28 günlük pencereler |
+| PTT AVM | 35 günlük pencereler |
+| Shopify | `updated_at` sorgusu, sayfa sayfa |
 
 ---
 

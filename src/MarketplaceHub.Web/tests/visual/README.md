@@ -101,6 +101,7 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
   path no fixture answers (the empty default hides a shape a page no longer accepts, as "e is not iterable" on Genel Bakış
   did when the dashboard's answer changed). Add a route to `routes.mjs` with every new screen or tab; add the fixture the
   failure names (shape from `src/shared/api/generated/api-types.ts`).
+  An unknown `--only` name or an unusable width stops it (exit 2); a page that does not come up is opened once more and logged.
 - `npm run check:visual-fixtures` (in `check:fast` and Validate's frontend job, no browser) fails when the panel calls a GET
   endpoint with a literal path that no fixture answers, and names the module the answer belongs in (`fixture-coverage.mjs`;
   older gaps in `fixture-gaps.json`, which only shrinks). `smoke.mjs`, `layout.mjs` and `design-sweep.mjs` leave such an
@@ -126,7 +127,8 @@ node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list
 - Fails when an opened layer leaves the visual viewport, runs under the dock, is clipped by an ancestor's overflow, is a
   sliver that scrolls content which would fit, is narrower than its trigger and under 180 px, widens the page, or a
   window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
-  the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. About 6 minutes with 6 workers (`--workers`).
+  the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. An opener that shows nothing within 3 s, twice, fails too
+  (here, in the phone sheets check and in the design sweep, rule D0); one that lies under something else (a window, a sticky bar) is not judged. About 6 minutes with 6 workers (`--workers`).
 
 ## Phone sheets check
 
@@ -147,7 +149,8 @@ node tests/visual/phone-sheets.mjs --only products,orders --shots <folder>      
   Escape and gives focus back, each page ends 12 px above the dock, and above 760 px the order detail keeps its full-screen box. `--top` prints
   where each sheet's top edge meets the top bar.
 - Windows that need a flow the fixtures do not have (a bulk dialog behind a selection, the product editor's publish
-  windows) share these classes and rules but are not measured; add the fixture or an opener to reach them.
+  windows) share these classes and rules but are not measured; add the fixture or an opener to reach them. Six windows rebuilt
+  from the real classes (the check's own test) are measured on every run, the desktop order detail when `orders` is among the routes.
 
 ## Layout check
 

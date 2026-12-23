@@ -63,6 +63,27 @@ expect_fail "a column made NOT NULL" "contract: AlterColumn"
 migration 20990101000001_SqlDrop '            migrationBuilder.Sql("ALTER TABLE sales.orders DROP COLUMN \"Old\"");'
 expect_fail "SQL that drops a column" "contract: SQL"
 
+migration 20990101000001_SqlNotNull '            migrationBuilder.Sql("""ALTER TABLE sales.orders ALTER COLUMN "Note" SET NOT NULL""");'
+expect_fail "SQL that makes a column NOT NULL" 'contract: SQL "ALTER COLUMN "Note" SET NOT NULL" on existing table orders'
+
+migration 20990101000001_SqlNotNullSecond '            migrationBuilder.Sql(@"alter table if exists only sales.""orders""
+                alter ""A"" drop default,
+                alter ""B"" set not null");'
+expect_fail "SET NOT NULL as a second action, without COLUMN" "contract: SQL \"alter"
+
+migration 20990101000001_SqlNotNullPhase2 '            migrationBuilder.Sql("""ALTER TABLE sales.orders ALTER COLUMN "Note" SET NOT NULL""");' \
+  '// expand-contract: phase 2 of 20990101000000_AlwaysWriteNote'
+expect_pass "SET NOT NULL marked as phase 2"
+
+migration 20990101000001_SqlNotNullNewTable '            migrationBuilder.Sql("CREATE TABLE sales.\"fresh\" (\"Id\" uuid NOT NULL, \"A\" integer)");
+            migrationBuilder.Sql("ALTER TABLE sales.\"fresh\" ALTER COLUMN \"A\" SET NOT NULL");'
+expect_pass "SET NOT NULL on a table the migration creates"
+
+migration 20990101000001_SqlNullable '            migrationBuilder.Sql("""ALTER TABLE sales.orders ALTER COLUMN "Note" DROP NOT NULL""");
+            migrationBuilder.Sql("""ALTER TABLE sales.orders ADD CONSTRAINT ck_note CHECK ("Note" IS NOT NULL) NOT VALID""");
+            // ALTER TABLE sales.orders ALTER COLUMN "Note" SET NOT NULL follows in the next release.'
+expect_pass "DROP NOT NULL, a NOT NULL check and a comment about SET NOT NULL"
+
 migration 20990101000001_Phase2 '            migrationBuilder.DropColumn(name: "Old", schema: "sales", table: "orders");' \
   '// expand-contract: phase 2 of 20990101000000_StopReadingOld'
 expect_pass "a drop marked as phase 2"
@@ -131,6 +152,43 @@ migration 20990101000001_NewTable '            migrationBuilder.CreateTable(
             migrationBuilder.CreateIndex(name: "IX_fresh_A", schema: "sales", table: "fresh", column: "A");
             migrationBuilder.AddColumn<string>(name: "Note", schema: "sales", table: "orders", nullable: true);'
 expect_pass "an index on a table the migration creates, and a nullable column"
+
+# SQL outside Up(): the constants and helpers of the class that Up() uses count, those only Down() uses do not.
+migration 20990101000001_ConstSql '            migrationBuilder.Sql(Forward);' \
+  'private const string Forward = """ALTER TABLE sales.orders DROP COLUMN "Old";""";'
+expect_fail "SQL in a constant above Up()" 'contract: SQL "DROP COLUMN"'
+
+migration 20990101000001_HelperSql '            Apply(migrationBuilder);' \
+  'private static readonly (string Name, string Sql)[] Steps =
+        [
+            ("IX_a", "CREATE INDEX \"IX_a\" ON sales.orders (\"A\")"),
+        ];
+
+        private static void Apply(MigrationBuilder migrationBuilder)
+        {
+            foreach (var (_, sql) in Steps) migrationBuilder.Sql(sql);
+        }
+'
+expect_fail "SQL in a table a helper of Up() reads" "without CONCURRENTLY"
+
+migration 20990101000001_HelperBelow '            Tighten(migrationBuilder);'
+# The same helper below Down(), at the end of the class.
+sed -i 's|^    }$|\n        private static void Tighten(MigrationBuilder migrationBuilder) =>\n            migrationBuilder.Sql("ALTER TABLE sales.orders ALTER COLUMN a SET NOT NULL");\n    }|' \
+  "$work/20990101000001_HelperBelow.cs"
+expect_fail "SQL in a helper below Down()" "SET NOT NULL"
+
+migration 20990101000001_DownOnly '            migrationBuilder.AddColumn<string>(name: "Note", schema: "sales", table: "orders", nullable: true);' \
+  'private const string Back = "ALTER TABLE sales.orders DROP COLUMN \"Note\"";
+'
+sed -i 's|migrationBuilder.DropColumn(name: "Down".*|migrationBuilder.Sql(Back);|' "$work/20990101000001_DownOnly.cs"
+expect_pass "a constant only Down() uses"
+
+migration 20990101000001_HelperConcurrent '            Build(migrationBuilder, "IX_a");' \
+  '// The first release built this with a plain CREATE INDEX and a DROP TABLE.
+        private static void Build(MigrationBuilder migrationBuilder, string name) =>
+            migrationBuilder.Sql($"CREATE INDEX CONCURRENTLY \"{name}\" ON sales.orders (\"A\")", suppressTransaction: true);
+'
+expect_pass "a helper that follows the rules, and a comment above it"
 
 migration 20990101000001_LockOk '            migrationBuilder.CreateIndex(name: "IX_tiny_A", schema: "ops", table: "tiny", column: "A");' \
   '// migration-lock-ok: ops.tiny holds a handful of rows'

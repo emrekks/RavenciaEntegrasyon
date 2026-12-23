@@ -153,11 +153,19 @@ describe('ProductQuickEditModal variant selection', () => {
 
   it('a ticked colour without the ticked size leaves nothing to apply to: not every variant, and Uygula is off', async () => {
     await render([{ ...product, variants: product.variants.filter(item => item.id !== 's-xl') }])
+    const applyButton = () => document.body.querySelector<HTMLButtonElement>('button.rr-qe-apply')!
+    // An amount is typed first, so only the empty selection can switch Uygula off.
+    await click(groupBox('Bej'))
+    const amount = document.body.querySelector<HTMLInputElement>('.rr-qe-applyrow input.rr-in')!
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '3'); amount.dispatchEvent(new Event('input', { bubbles: true })) })
+    expect(applyButton().disabled).toBe(false)
+    await click(groupBox('Bej'))
     await click(groupBox('Siyah'))
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="XL bedenindeki tüm varyantları seç"]')!)
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(note()).toBe('Seçilen renklerde bu beden yok')
-    expect(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not(.rr-qe-bar button)')).map(button => button.disabled)).toEqual([])
+    expect(applyButton().disabled).toBe(true)
+    expect(applyButton().closest('.rr-qe-bar')?.hasAttribute('inert')).toBe(true)
   })
 
   // Owner, 17 Dec 2026 (design F): the value step is a floating bar that exists only while variants are selected.
@@ -578,6 +586,14 @@ describe('ProductQuickEditModal with the products list copies', () => {
     // The offers follow the panel price: the switch is off, read from the offers, not fixed by the list copies.
     expect(switches().length).toBeGreaterThan(0)
     expect(switches().every(item => !item.checked)).toBe(true)
+  })
+
+  it('ends the tip of a price that follows the panel as a sentence before the stock code', async () => {
+    await renderInTurn([readCopy(true)])
+    const tips = Array.from(document.body.querySelectorAll('.rr-pc-row [title*="Trendyol"]')).map(item => item.getAttribute('title'))
+    expect(tips).toHaveLength(4)
+    expect(tips[0]).toBe('Trendyol ana fiyatla satılır: panel fiyatı kaydedilince bu fiyat da güncellenir. SKU-b-s')
+    expect(tips.filter(tip => tip?.includes('.,'))).toEqual([])
   })
 
   it('keeps a marketplace ticked when its read offers keep their own price', async () => {

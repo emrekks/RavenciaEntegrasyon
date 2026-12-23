@@ -64,6 +64,8 @@ public sealed class BootReadAllowlistTests(ApiRouteProbeHost probe) : IClassFixt
     [Theory]
     [InlineData("INSERT INTO \"panel_notifications\" (\"id\") VALUES (@p0)", true)]
     [InlineData("UPDATE \"user_sessions\" AS u SET \"last_seen_at\" = @p0", true)]
+    [InlineData("UPDATE integration.jobs AS i\nSET \"Status\" = @p0\nWHERE i.\"Id\" = @p1", true)]
+    [InlineData("UPDATE iam.tenants SET \"Timezone\" = @p0", true)]
     [InlineData("DELETE FROM \"order_quarantine\" WHERE id = @p0", true)]
     [InlineData("WITH moved AS (SELECT 1) INSERT INTO \"jobs\" SELECT * FROM moved", true)]
     [InlineData("MERGE INTO \"x\" USING y ON true WHEN MATCHED THEN DO NOTHING", true)]
@@ -117,7 +119,7 @@ public sealed class BootReadCapture : DbCommandInterceptor
     private static readonly ConcurrentDictionary<string, List<string>> Requests = new(StringComparer.Ordinal);
 
     // A statement that changes rows, takes a sequence value or locks rows for a change.
-    private static readonly Regex Write = new(@"\b(INSERT\s+INTO|UPDATE\s+""|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE\b|nextval\s*\(|FOR\s+(NO\s+KEY\s+)?UPDATE\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Write = new(@"\b(INSERT\s+INTO|UPDATE\s+(ONLY\s+)?[\w"".]+(\s+(AS\s+)?\w+)?\s+SET\b|DELETE\s+FROM|MERGE\s+INTO|TRUNCATE\b|nextval\s*\(|FOR\s+(NO\s+KEY\s+)?UPDATE\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static bool IsWrite(string sql) => Write.IsMatch(sql);
 

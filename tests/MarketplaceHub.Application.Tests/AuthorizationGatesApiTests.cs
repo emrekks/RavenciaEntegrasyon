@@ -550,13 +550,24 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         using (signIn)
         {
             var deleting = operations.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { card.ProductId } }));
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            await UntilARequestWaitsFor(db);
             Assert.False(deleting.IsCompleted);
             await onSale.CommitAsync();
             using var answer = await deleting;
-            Assert.NotEqual(HttpStatusCode.OK, answer.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
         }
         Assert.True(await ProductExistsAsync(card.ProductId));
+    }
+
+    // Until a statement waits for a row the holder's open transaction has locked (its own backend, not any lock in the cluster).
+    private async Task UntilARequestWaitsFor(AppDbContext holder)
+    {
+        var pid = (await holder.Database.SqlQuery<int>($"""SELECT pg_backend_pid() AS "Value" """).ToListAsync())[0];
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        for (var until = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < until; await Task.Delay(25))
+            if ((await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid))""").ToListAsync())[0] > 0) return;
+        Assert.Fail("No request waited for the held row.");
     }
 
     // B14B-I03 review: the tariff rows (both shapes), a promotion offer and Ürün Hareketleri through the pipeline. Every

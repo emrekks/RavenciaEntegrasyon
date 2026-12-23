@@ -57,3 +57,21 @@ describe('Pazaryerlerine Özel Fiyat note', () => {
     expect(container.querySelector('.marketplace-pricing-openrow .title-hint')).toBeNull()
   })
 })
+
+describe('Fiyat, Stok ve Vergi hint', () => {
+  const hint = async () => {
+    const mark = container.querySelector<HTMLElement>('.price-suggestion-title .title-hint')!
+    await act(async () => { mark.focus(); mark.click() })
+    return document.querySelector('.title-hint-tip')?.textContent
+  }
+
+  it('says Hesapla changes the price of every variant', async () => {
+    await render(editor([{ key: 'a' }, { key: 'b' }], false))
+    expect(await hint()).toContain('Fiyatı Uygula ise bütün varyantların satış fiyatını değiştirir')
+  })
+
+  it('leaves that out for a one-variant product', async () => {
+    await render(editor([{ key: 'a' }], false))
+    expect(await hint()).toBe('Başlangıç değerleri varyantlara uygulanır.')
+  })
+})

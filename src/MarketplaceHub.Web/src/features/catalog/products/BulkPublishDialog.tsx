@@ -182,7 +182,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
         <header>
           <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
           <button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
-          <small title={models || undefined}>{models || `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ${cardCount.toLocaleString('tr-TR')} ürün kartı (${productIds.length.toLocaleString('tr-TR')} katalog kaydı)`}</small>
+          <small title={models || undefined}>{models || `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ${cardCount.toLocaleString('tr-TR')} model (${productIds.length.toLocaleString('tr-TR')} renk kartı)`}</small>
           {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gapSummary?.total ?? null : null} onChange={setTab} />}
         </header>
         {connections.length > 0 && <Suspense fallback={null}><PublishGapsTab active={tab === 'gaps'} readiness={readiness} connections={connections} products={knownRecords} filter={gapFilter}

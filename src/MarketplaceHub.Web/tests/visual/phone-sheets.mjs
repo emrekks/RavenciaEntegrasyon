@@ -52,10 +52,30 @@ function markVisible() {
   window.__sheetSeen = new WeakSet()
   for (const element of document.querySelectorAll('body *')) { const rect = element.getBoundingClientRect(); if (rect.width && rect.height && getComputedStyle(element).visibility !== 'hidden') window.__sheetSeen.add(element) }
 }
-function prepare({ selector, index }) {
+// Runs in the page right before a press: keeps the opener with the state it shows; false when the press would land on something
+// else (a window, a sticky bar or the dock lies over the opener), so a missing layer says nothing about the opener.
+function rememberOpener({ selector, index, x, y }) {
+  const element = document.querySelectorAll(selector)[index]
+  window.__swOpener = { element, expanded: element?.getAttribute('aria-expanded') ?? null, open: element?.closest('details')?.open ?? null }
+  return Boolean(element?.contains(document.elementFromPoint(x, y)))
+}
+// Runs in the page after a press that showed no window: did the opener announce something (a popup, a tip, a disclosure) that never
+// came? The popup may be a menu, a list or a tip: any newly shown one counts, as does a changed aria-expanded of a disclosure.
+function stayedShut() {
+  const { element, expanded, open } = window.__swOpener
+  if (element.matches('summary')) return element.closest('details')?.open === open
+  const popup = element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded][aria-describedby]')
+  if (!popup || expanded === 'true') return expanded !== null && element.getAttribute('aria-expanded') === expanded
+  return ![...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], :popover-open')].some(layer => {
+    const r = layer.getBoundingClientRect()
+    return r.width > 1 && r.height > 1 && getComputedStyle(layer).visibility !== 'hidden' && !window.__sheetSeen.has(layer)
+  })
+}
+// Puts the opener in the middle of the window; `still` only reads where it is now.
+function prepare({ selector, index, still }) {
   const element = document.querySelectorAll(selector)[index]
   if (!element) return null
-  element.scrollIntoView({ block: 'center', inline: 'nearest' })
+  if (!still) element.scrollIntoView({ block: 'center', inline: 'nearest' })
   const r = element.getBoundingClientRect()
   return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2, count: document.querySelectorAll(selector).length }
 }
@@ -406,6 +426,23 @@ async function load(page, path) {
   await page.waitForTimeout(300)
 }
 
+// One press of an opener. A busy machine draws a window or a popup late or loses the tap: a promised one gets 3 s here, and the
+// caller presses once more on a fresh page that has come to rest (a scroll closes a tip) before
+// it counts as not opening.
+async function pressOpener(page, { path, phone, selector, opener, again = false }) {
+  if (!await page.evaluate(prepare, { selector, index: opener.index })) return { at: null }
+  await page.waitForTimeout(again ? 1500 : 100)
+  await page.evaluate(markVisible)
+  const at = await page.evaluate(prepare, { selector, index: opener.index, still: again })
+  const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at.x, y: at.y })
+  if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
+  await page.waitForTimeout(450)
+  if (!page.url().includes(path.split('?')[0])) return { at, left: true }
+  let shut = false
+  for (let wait = 0; pressable && (shut = await page.evaluate(stayedShut)) && wait < 10; wait += 1) await page.waitForTimeout(300)
+  return { at, shut }
+}
+
 const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => [route, size]))
 async function worker() {
   for (let job = queue.shift(); job; job = queue.shift()) {
@@ -426,13 +463,12 @@ async function worker() {
       for (const opener of openers) {
         try {
           if (dirty) { await load(page, path); dirty = false }
-          if (!await page.evaluate(prepare, { selector, index: opener.index })) continue
-          await page.waitForTimeout(100)
-          await page.evaluate(markVisible)
-          const at = await page.evaluate(prepare, { selector, index: opener.index })
-          if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
-          await page.waitForTimeout(450)
-          if (!page.url().includes(path.split('?')[0])) { dirty = true; continue }
+          let press = await pressOpener(page, { path, phone, selector, opener })
+          if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+          const { at } = press
+          if (!at) continue
+          if (press.left) { dirty = true; continue }
+          if (press.shut) failures.push(`${name}@${width} "${opener.text || opener.kind}": nothing opened`)
           await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
           const windows = await page.evaluate(measureWindows, { phone })
           if (windows.length && !windowOpener) windowOpener = { selector, index: opener.index }
@@ -485,7 +521,7 @@ async function worker() {
   }
 }
 // Windows the fixtures cannot reach (they need a selection, a publish flow...) are rebuilt from the real classes and measured in a real
-// page: footers of one to four buttons, short and long labels, with and without a status note. Runs with --synthetic or without --only.
+// page: footers of one to four buttons, short and long labels, with and without a status note. Runs every time, with --only too (CI always passes it): it is the check's own test.
 const filler = '<p>Satır satır uzun içerik.</p>'.repeat(60)
 const synthetic = {
   'rv-modal, three choices, long labels': '<div class="rv-overlay" role="presentation"><section class="rv-modal invoice-confirm-modal invoice-no-due-modal rv-modal-stacked" role="dialog" aria-modal="true"><header><div><h2>Fatura Gerekmeyen Siparişler</h2></div></header><div class="rv-modal-body"><p>Seçimde iptal edilmiş siparişler var.</p></div><footer><button type="button" class="secondary">Vazgeç</button><button type="button" class="secondary rv-button-danger">Hepsini Kes</button><button type="button" class="primary">Bunları Atla ve Diğerlerini Kes</button></footer></section></div>',
@@ -523,6 +559,7 @@ async function runSynthetic() {
 }
 // Above 760 px the phone sheet rules must not leak: the order detail stays the full-screen sheet recorded on main (a box as big as the
 // window at 0/0, square corners, no dimmed layer behind it). Its opener is hidden there, so it is pressed through the DOM.
+// Runs when the orders route does (one slice of CI's), or with --synthetic.
 async function checkDesktopOrderDetail() {
   for (const [width, height] of [[800, 900], [1024, 800], [1262, 897]]) {
     const { context, page } = await newPage(width, height)
@@ -549,7 +586,8 @@ async function checkDesktopOrderDetail() {
 }
 try {
   await Promise.all(Array.from({ length: workers }, worker))
-  if (flag('synthetic') || !only) { await runSynthetic(); await checkDesktopOrderDetail() }
+  await runSynthetic()
+  if (flag('synthetic') || !only || only.includes('orders')) await checkDesktopOrderDetail()
 } finally { await browser.close(); await server.close() }
 if (option('json')) writeFileSync(option('json'), JSON.stringify(records, null, 1))
 const kinds = new Map()

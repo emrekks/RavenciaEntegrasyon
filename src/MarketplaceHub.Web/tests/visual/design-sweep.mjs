@@ -106,6 +106,8 @@ async function attribute(page, items) {
 
 // Openers worth pressing (the phone layers check's list plus every other button outside table rows), one or two per kind.
 const unsafe = /yazdır|etiket bas|sil\b|silin|gönder|kaydet|onayla|uygula|iptal et|çıkış|oturumu kapat|sıfırla|yükle|aktar|başlat|bağlantıyı kes|eşitle|senkron|yeniden dene|tekrar gönder|faturala|kes$|indir|excel|çoğalt|kopyala|yenile|tümünü|temizle|filtrele|geri al|kapat|vazgeç/i
+// The openers that announce a layer or a disclosure; any other button may well open nothing.
+const promisesLayer = 'summary, [aria-expanded], [aria-haspopup]:not([aria-haspopup="false"]), .rr-vhover, .rr-omark[data-tip], .rr-reason-tip, .reports-tip-trigger, .connection-auth-badge, .rr-qbtn, .rv-filter-toggle'
 function findOpeners({ max, unsafeSource }) {
   const unsafe = new RegExp(unsafeSource, 'i')
   const selector = [
@@ -136,13 +138,31 @@ function markVisible() {
   for (const element of document.querySelectorAll('body *')) { const rect = element.getBoundingClientRect(); if (rect.width && rect.height && getComputedStyle(element).visibility !== 'hidden') window.__swSeen.add(element) }
   window.__swHtml = document.body.childElementCount
 }
-function prepareOpener({ selector, index }) {
+// Puts the opener in the middle of the window; `still` only reads where it is now.
+function prepareOpener({ selector, index, still }) {
   const element = document.querySelectorAll(selector)[index]
   if (!element) return null
-  element.scrollIntoView({ block: 'center', inline: 'nearest' })
+  if (!still) element.scrollIntoView({ block: 'center', inline: 'nearest' })
   const r = element.getBoundingClientRect()
   return { x: r.left + Math.min(r.width / 2, 40), y: r.top + r.height / 2, left: r.left, width: r.width, field: element.matches('[aria-haspopup="listbox"], [role="combobox"]') || (element.matches('.rr-trigger, .rr-in, .rv-select, [class*="select-trigger"], [class*="-select"] > button') && Boolean(element.closest('.rr-fld, .rr-filters, label, form, .rr-m-body, [class*="field"]')) && !element.closest('.rr-actcell')), count: document.querySelectorAll(selector).length }
 }
+// Runs in the page right before a press: keeps the opener with the state it shows; false when the press would land on something
+// else (a window, a sticky bar or the dock lies over the opener), so a missing layer says nothing about the opener.
+function rememberOpener({ selector, index, x, y }) {
+  const element = document.querySelectorAll(selector)[index]
+  window.__swOpener = { element, expanded: element?.getAttribute('aria-expanded') ?? null, open: element?.closest('details')?.open ?? null }
+  return Boolean(element?.contains(document.elementFromPoint(x, y)))
+}
+// Runs in the page after a press that showed no layer: did the opener promise one (promisesLayer)? A disclosure (a summary, an aria-expanded control
+// that announces neither a popup nor a tip) opens in place, and an opener that was open closes: those must have changed their state.
+function stayedShut(promises) {
+  const { element, expanded, open } = window.__swOpener
+  if (!element.matches(promises)) return false
+  if (element.matches('summary')) return element.closest('details')?.open === open
+  const inPlace = expanded !== null && !element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-describedby]')
+  return inPlace || expanded === 'true' ? element.getAttribute('aria-expanded') === expanded : true
+}
+
 // The outermost newly shown layers (fixed / absolute boxes, dialogs, menus, listboxes, tips), marked data-sweep-layer.
 function findLayers() {
   for (const el of document.querySelectorAll('[data-sweep-layer]')) el.removeAttribute('data-sweep-layer')
@@ -285,6 +305,28 @@ async function selfTest() {
   } finally { await context.close() }
 }
 
+// One press of an opener. A busy machine draws a layer late or loses the click: a promised layer gets 3 s here, and the caller
+// presses once more on a fresh page that has come to rest (a scroll closes a tip) before it
+// counts as not opening.
+async function pressOpener(page, { path, phone, selector, opener, again = false }) {
+  const at = await page.evaluate(prepareOpener, { selector, index: opener.index })
+  if (!at) return { at }
+  await page.waitForTimeout(again ? 1500 : 120)
+  await page.evaluate(markVisible)
+  const at2 = await page.evaluate(prepareOpener, { selector, index: opener.index, still: again })
+  const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at2.x, y: at2.y })
+  if (phone) await page.touchscreen.tap(at2.x, at2.y); else await page.mouse.click(at2.x, at2.y)
+  await page.waitForTimeout(400)
+  if (!page.url().includes(path.split('?')[0])) return { at, left: true }
+  let layers = await page.evaluate(findLayers)
+  let shut = false
+  for (let wait = 0; pressable && !layers.length && (shut = await page.evaluate(stayedShut, promisesLayer)) && wait < 10; wait += 1) {
+    await page.waitForTimeout(300)
+    layers = await page.evaluate(findLayers)
+  }
+  return { at, at2, layers, shut: shut && !layers.length }
+}
+
 const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => ({ route, size })))
 async function job({ route: [name, path], size: [width, height] }) {
   const { context, page, phone, unhandled } = await newPage(width, height)
@@ -314,16 +356,12 @@ async function job({ route: [name, path], size: [width, height] }) {
       if (opened >= maxOpeners) break
       try {
         if (dirty) { await load(page, path); dirty = false }
-        const at = await page.evaluate(prepareOpener, { selector, index: opener.index })
+        let press = await pressOpener(page, { path, phone, selector, opener })
+        if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+        const { at, at2, layers } = press
         if (!at) continue
-        await page.waitForTimeout(120)
-        await page.evaluate(markVisible)
-        const at2 = await page.evaluate(prepareOpener, { selector, index: opener.index })
-        if (phone) await page.touchscreen.tap(at2.x, at2.y); else await page.mouse.click(at2.x, at2.y)
-        await page.waitForTimeout(400)
-        if (!page.url().includes(path.split('?')[0])) { dirty = true; continue }
-        const layers = await page.evaluate(findLayers)
-        if (!layers.length) { dirty = true; continue }
+        if (press.shut) findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: 'basıldı, hiçbir şey açılmadı', sev: 'high', count: 1 })
+        if (press.left || !layers.length) { dirty = true; continue }
         opened += 1
         await settle(page)
         const where = `layer:${opener.kind}`

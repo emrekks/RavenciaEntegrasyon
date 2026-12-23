@@ -196,6 +196,18 @@ describe('the editor window with marketplace prices', () => {
     expect(hubApi).not.toHaveBeenCalled()
   })
 
+  it('ends each read-only price tip as a sentence before the stock code', async () => {
+    await mount({ channels: channels(false) })
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })
+    await act(async () => { Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!.click() })
+    const tips = Array.from(document.body.querySelectorAll('.rr-pc-row [title*="Trendyol"]')).map(item => item.getAttribute('title'))
+    expect(tips).toEqual([
+      'Trendyol panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın. SKU-b-s',
+      'Trendyol panel fiyatını izliyor; kendi fiyatını yazmak için Özel Fiyat’ı açın. SKU-b-xl',
+      'Trendyol: bu varyantın bu pazaryerinde teklifi yok. SKU-s-s'
+    ])
+  })
+
   it('switches the marketplace off for a new product, saying to save first', async () => {
     await mount({ channels: channels(true), isNewProduct: true })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })

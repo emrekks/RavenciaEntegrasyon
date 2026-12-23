@@ -377,7 +377,7 @@ describe('the first line of the save toast', () => {
 })
 
 describe('the tone of a save that only gives a hint', () => {
-  const hint = "Görsel atanmayan renk: Bordo. Atamazsanız galerideki 12 görselin hepsiyle gider. Seçeneklere Görsel Ata'dan ayırabilirsiniz."
+  const hint = "Görsel atanmayan renk: Bordo. Atamazsanız görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler. Seçeneklere Görsel Ata'dan ayırabilirsiniz."
   it('is a warning, not an error, when the product was saved and only a hint follows', () => {
     const feedback = productSaveFeedback(save({ publishRequested: false, saveHints: [hint] }))
     expect(feedback).toMatchObject({ title: 'Ürün Kaydedildi', kind: 'warning', persistent: true, record: true })
