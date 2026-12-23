@@ -251,7 +251,7 @@ function ProductDeleteConfirmModal({ request, deleting, onClose, onConfirm }: { 
     staleTime: 0
   })
   const jobNote = productDeleteJobNote(preview.data)
-  return <RrModal crumb="Katalog Kaydını Sil" title={isGroup ? 'Ürün Grubunu Sil' : 'Ürünü Sil'} desc="Bu işlem yerel katalog kaydını kalıcı olarak kaldırır ve geri alınamaz. Sipariş geçmişi korunur; pazaryeri ilanı otomatik olarak silinmez." size="sm" locked={deleting} onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose} disabled={deleting}>Vazgeç</button><button type="button" className="rr-btn rr-solid" onClick={onConfirm} disabled={deleting}><RrIcon name="trash" />{deleting ? 'Siliniyor…' : isGroup ? `${request.productIds.length} Kaydı Sil` : 'Kalıcı Olarak Sil'}</button></>}>
+  return <RrModal crumb="Katalogdan Sil" title={isGroup ? 'Ürün Grubunu Sil' : 'Ürünü Sil'} desc="Bu işlem ürünü panelin kataloğundan kalıcı olarak kaldırır ve geri alınamaz. Sipariş geçmişi korunur; pazaryeri ilanı otomatik olarak silinmez." size="sm" locked={deleting} onClose={onClose} foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose} disabled={deleting}>Vazgeç</button><button type="button" className="rr-btn rr-solid" onClick={onConfirm} disabled={deleting}><RrIcon name="trash" />{deleting ? 'Siliniyor…' : isGroup ? `${request.productIds.length} Kaydı Sil` : 'Kalıcı Olarak Sil'}</button></>}>
     <div className="rr-callout rr-danger"><RrIcon name="alert" /><span><b>{request.title}</b><br />{request.description}</span></div>
     <ul className="rr-del-list" aria-label="Silinecek ürünler">
       {request.listing.shown.map(item => <li key={item.id}><span title={item.title}>{item.title}</span><small>{item.modelCode ? `Model Kodu: ${item.modelCode}` : 'Model kodu yok'}</small></li>)}
@@ -639,7 +639,7 @@ export function ProductsPage() {
   const productForDelete = (id: string) => selectedProductCache[id] ?? loadedProductById.get(id)
 
   function requestDeleteProduct(product: Product) {
-    setDeleteRequest({ productIds: [product.id], product, title: product.title, description: 'Tek bir katalog kaydı ve ona bağlı varyantlar silinecek.', listing: productDeleteListing([product.id], () => product) })
+    setDeleteRequest({ productIds: [product.id], product, title: product.title, description: 'Bir renk kartı ve ona bağlı varyantlar silinecek.', listing: productDeleteListing([product.id], () => product) })
   }
 
   function requestDeleteProductGroup(group: ProductGroup) {

@@ -11,10 +11,10 @@ import { productGroupImage } from './product-group-image'
 export type BulkStatusRequest = { productIds: string[]; status: 'ACTIVE' | 'ARCHIVED'; skippedCount?: number; draftCount?: number; scope?: BulkScope; records?: readonly Product[] }
 
 // The line under the title: how many products it reaches (over a filter, the filter's).
-export function statusRequestText(count: number, status: 'ACTIVE' | 'ARCHIVED', scope: BulkScope = 'selection') {
+export function statusRequestText(count: number, status: 'ACTIVE' | 'ARCHIVED', scope: BulkScope = 'selection', unit: 'model' | 'renk kartı' = 'model') {
   const amount = count.toLocaleString('tr-TR')
-  if (scope === 'filter') return `Filtredeki ${amount} model ${status === 'ACTIVE' ? 'satışa açılacak' : 'satışa kapatılacak'}.`
-  return `${amount} model ${status === 'ACTIVE' ? 'satışa açılacak' : 'arşive alınacak'}.`
+  if (scope === 'filter') return `Filtredeki ${amount} ${unit} ${status === 'ACTIVE' ? 'satışa açılacak' : 'satışa kapatılacak'}.`
+  return `${amount} ${unit} ${status === 'ACTIVE' ? 'satışa açılacak' : 'arşive alınacak'}.`
 }
 
 type Props = { request: BulkStatusRequest; recordOf: (id: string) => Product | undefined; progress: { done: number; total: number } | null; onClose: () => void; onConfirm: () => void }
@@ -24,10 +24,10 @@ export function BulkStatusModal({ request, recordOf, progress, onClose, onConfir
   const known = request.productIds.map(id => asked.get(id) ?? recordOf(id)).filter((product): product is Product => Boolean(product))
   const groups = groupByFamily(known).map(({ id, members }) => ({ id, primary: members[0], products: members, variantCount: members.reduce((sum, product) => sum + product.variants.length, 0) }))
   const busy = progress != null
-  const foot = <><span className="rr-note" role="status">{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} ürün güncellendi` : ''}</span>
+  const foot = <><span className="rr-note" role="status">{progress ? `${progress.done.toLocaleString('tr-TR')} / ${progress.total.toLocaleString('tr-TR')} renk kartı güncellendi` : ''}</span>
     <button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Vazgeç</button>
     <button type="button" className={`rr-btn ${opening ? 'rr-primary' : 'rr-danger'}`} disabled={busy} onClick={onConfirm}>{progress ? 'Uygulanıyor…' : opening ? 'Satışa Aç' : 'Satışa Kapat'}</button></>
-  return <RrModal crumb="Toplu İşlem" title={opening ? 'Satışa Aç' : 'Satışa Kapat'} desc={statusRequestText(groups.length || request.productIds.length, request.status, request.scope)} size="sm" locked={busy} onClose={onClose} foot={foot}>
+  return <RrModal crumb="Toplu İşlem" title={opening ? 'Satışa Aç' : 'Satışa Kapat'} desc={groups.length ? statusRequestText(groups.length, request.status, request.scope) : statusRequestText(request.productIds.length, request.status, request.scope, 'renk kartı')} size="sm" locked={busy} onClose={onClose} foot={foot}>
     <div className="rr-sum">{groups.slice(0, 6).map(group => <div key={group.id}><RrThumb src={productGroupImage(group)} alt={group.primary.title} />
       <span>{group.primary.title}<small>{group.primary.modelCode || '—'}, {group.variantCount} varyant</small></span>
       <RrBadge label={group.products.every(product => product.status === 'ACTIVE') ? 'Satışa Açık' : titleTr(productStatusLabel(group.primary.status))} /></div>)}</div>

@@ -180,7 +180,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) close() }}>
       <DialogSurface as="section" onClose={close} className="workspace-modal bulk-publish-window" aria-labelledby="bulk-publish-title" onMouseDown={event => event.stopPropagation()}>
         <header>
-          <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili ürün kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
+          <h2 id="bulk-publish-title">Platformlarda Yayınla<TitleHint label="Platformlarda Yayınla">Seçili modeller seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.</TitleHint></h2>
           <button type="button" className="modal-close" onClick={close} disabled={running} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
           <small title={models || undefined}>{models || `${scope === 'filter' ? 'Filtredeki' : 'Seçili'} ${cardCount.toLocaleString('tr-TR')} model (${productIds.length.toLocaleString('tr-TR')} renk kartı)`}</small>
           {connections.length > 0 && <BulkPublishTabs value={tab} gapCount={readiness.done ? gapSummary?.total ?? null : null} onChange={setTab} />}
@@ -198,7 +198,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
           {error && <div className="publish-platform-warning" role="alert"><UiIcon name="alert" /><div><strong>Yayın İşleri Oluşturulamadı</strong><p>{error}</p></div></div>}
           {missingVat > 0 && !result && <div className="bulk-publish-vat" role="note">
             <UiIcon name="alert" />
-            <small>{missingVat.toLocaleString('tr-TR')} kaydın ürün kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.</small>
+            <small>{missingVat.toLocaleString('tr-TR')} renk kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.</small>
           </div>}
         </div></div></section></div></div>
         <footer className="bulk-publish-foot">
