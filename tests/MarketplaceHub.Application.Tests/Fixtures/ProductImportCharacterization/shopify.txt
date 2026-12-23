@@ -107,7 +107,7 @@ statements 164 sha 780382ABFB4239F6
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 164 sha 765089F6EF3D1618
+statements 168 sha 62CD429FD0F8A8E3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -143,7 +143,7 @@ statements 164 sha 765089F6EF3D1618
 payload {"full":true,"includeArchived":true,"updatePrices":true,"updateStock":true}
 result Succeeded - -
 reads 0
-statements 293 sha 8268C22296E71CB9
+statements 295 sha 178F531DFE2F671B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

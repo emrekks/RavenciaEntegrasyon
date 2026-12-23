@@ -31,7 +31,7 @@ public sealed partial class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantI
         var variants = new List<Guid>();
         await run.SeedAsync(db =>
         {
-            var product = new Product { Id = run.NewId(), TenantId = run.Tenant.Id, Title = "Fiyat stok ürünü", Description = "golden", Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
+            var product = new Product { Id = run.NewId(), TenantId = run.Tenant.Id, Title = "Fiyat stok ürünü", Description = "golden", VatRate = platform == "PTTAVM" ? 20m : null, VatInclusion = platform == "PTTAVM" ? "INCLUDED" : null, Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
             productId = product.Id;
             run.Known[product.Id] = "product";
             db.Products.Add(product);

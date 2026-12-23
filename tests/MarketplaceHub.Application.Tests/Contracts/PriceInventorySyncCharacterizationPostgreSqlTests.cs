@@ -731,7 +731,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
             w.Run.Settings["FeatureFlags:ExternalWrites"] = "true";
             await w.Run.SeedAsync(db =>
             {
-                var product = new Product { Id = w.Run.NewId(), TenantId = w.TenantId, Title = "Fiyat stok ürünü", Description = "golden", Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
+                var product = new Product { Id = w.Run.NewId(), TenantId = w.TenantId, Title = "Fiyat stok ürünü", Description = "golden", VatRate = platform == "PTTAVM" ? 20m : null, VatInclusion = platform == "PTTAVM" ? "INCLUDED" : null, Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
                 w.ProductId = product.Id;
                 w.Run.Known[product.Id] = "product";
                 db.Products.Add(product);

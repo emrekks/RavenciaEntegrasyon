@@ -26,10 +26,13 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         var before = await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded);
         Assert.Contains(before, x => x.Contains("\"Succeeded\":true", StringComparison.Ordinal));
 
-        await using (var db = fixture.CreateContext())
-            await db.ChannelOffers.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 0m));
-
-        Assert.Equal(before, await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded));
+        // Another rate, and none (an import that could not tell it).
+        foreach (var held in new decimal?[] { 0m, null })
+        {
+            await using (var db = fixture.CreateContext())
+                await db.ChannelOffers.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, held));
+            Assert.Equal(before, await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded));
+        }
     }
 
     // Trendyol's and Shopify's updates of other fields need no rate; every send that names the KDV stops and asks for it.
@@ -81,12 +84,14 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(10m, Assert.Single(PttAvmPriceInventoryRules.Items(build.Value!.PayloadJson)!).VatRate);
 
         await ModelRateAsync(null);
+        await offers.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
         var unknown = await BuildAsync();
         Assert.True(unknown.Succeeded, unknown.Error?.Message);
         var item = Assert.Single(PttAvmPriceInventoryRules.Items(unknown.Value!.PayloadJson)!);
         Assert.Null(item.VatRate);
         Assert.Equal([5, 5], item.Variants!.Select(x => x.Quantity));
 
+        await offers.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 0m));
         foreach (var line in build.Value.Lines)
             await offers.Where(x => x.Id == line.OfferId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastPriceHash, line.PriceHash).SetProperty(x => x.LastStockProjectionVersion, line.ProjectionVersion));
         await ModelRateAsync(20m);

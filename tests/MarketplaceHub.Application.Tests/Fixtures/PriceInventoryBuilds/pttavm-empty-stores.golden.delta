@@ -182,8 +182,8 @@
 +          "TitleOverride": null,
 +          "TrendyolWebColorValueId": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        }

@@ -793,12 +793,12 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var tenant = NewTenant("pttavm-model-variant");
         var pttAvm = NewConnection(tenant, "PTTAVM", writesEnabled: true);
-        var (product, small) = NewVariant(tenant, "FK4530-S", "8690000000097");
+        var (product, small) = NewVariant(tenant, "FK4530-S", "8690000000097", vatRate: 20m);
         var medium = NewVariant(tenant, "FK4530-M", "8690000000103", product.Id).Variant;
         small.OptionSignature = "Renk: Lacivert | Beden: S";
         medium.OptionSignature = "Renk: Lacivert | Beden: M";
-        var (single, singleVariant) = NewVariant(tenant, "QU2410121", "QU2410121");
-        var (stale, staleVariant) = NewVariant(tenant, "OLD-1", "8690000000110");
+        var (single, singleVariant) = NewVariant(tenant, "QU2410121", "QU2410121", vatRate: 20m);
+        var (stale, staleVariant) = NewVariant(tenant, "OLD-1", "8690000000110", vatRate: 20m);
         var mediumOffer = NewOffer(tenant, pttAvm, medium);
         mediumOffer.SalePrice = 130m;
         await using (var seed = fixture.CreateContext())
@@ -1075,7 +1075,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var tenant = NewTenant("commission-filter");
         var trendyol = NewConnection(tenant, "TRENDYOL");
-        var (product, variant) = NewVariant(tenant, "RYP00101", "RYP00101");
+        var (product, variant) = NewVariant(tenant, "RYP00101", "RYP00101", vatRate: 10m); // the profit takes the model's rate; the offer holds another
         variant.CostPrice = 300m;
         var billedAt = new DateTimeOffset(2026, 10, 20, 9, 0, 0, TimeSpan.Zero);
         await using (var seed = fixture.CreateContext())
@@ -1085,7 +1085,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.Products.Add(product);
             seed.ProductVariants.Add(variant);
             // Its offer's VAT rate and a cargo invoice of the store billing a parcel at 98,34 (the store's cargo tariff).
-            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, ListPrice = 500m, SalePrice = 465.92m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, ListPrice = 500m, SalePrice = 465.92m, Currency = "TRY", VatRate = 0m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
             seed.MarketplaceFinanceTransactions.Add(new MarketplaceFinanceTransaction { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, PlatformCode = "TRENDYOL", Source = "OTHER_FINANCIALS", ExternalId = "KRG-1", RequestedType = "DeductionInvoices", Category = MarketplaceFinanceCategories.Cargo, TransactionDate = billedAt, RawJson = "{}", FirstSeenAt = billedAt, UpdatedAt = billedAt });
             seed.MarketplaceCargoInvoiceItems.Add(new MarketplaceCargoInvoiceItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, InvoiceSerialNumber = "KRG-1", LineNo = 1, ShipmentPackageType = "Gönderi Kargo Bedeli", OrderNumber = "o-1", Amount = 98.34m, RawJson = "{}", FetchedAt = billedAt });
             await seed.SaveChangesAsync();
@@ -2197,7 +2197,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // A PTT AVM model family of two colour cards (Siyah, Kahverengi) with two sizes each, ready to send but without a
     // PTT AVM price: the price comes from the cards' Trendyol offers, as in a bulk publication.
     // The connection's "Manuel Dış Yazmalar" switch (MANUAL_WRITE) is on unless the test says otherwise. Without
-    // `tradedElsewhere` no marketplace has priced the cards: they hold a general price (499, list 599) and nothing else.
+    // `tradedElsewhere` no marketplace has priced the cards and their model has no VAT rate: they hold a general price (499, list 599).
     private async Task<(Tenant Tenant, PlatformConnection PttAvm, Product Black, Product Brown, ProductVariant[] Variants)> SeedPttAvmFamilyAsync(string code, bool manualWritesEnabled = true, bool tradedElsewhere = true)
     {
         var tenant = NewTenant(code);
@@ -2212,7 +2212,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var variants = new List<ProductVariant>();
         Product Card(string colour, string prefix, DateTimeOffset createdAt)
         {
-            var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Yonca Bluz", Description = "Penye bluz", CategoryId = category.Id, Status = ProductStatus.Active, CreatedAt = createdAt, UpdatedAt = createdAt, DefaultSalePrice = tradedElsewhere ? null : 499m, DefaultListPrice = tradedElsewhere ? null : 599m };
+            var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Yonca Bluz", Description = "Penye bluz", VatRate = tradedElsewhere ? 20m : null, VatInclusion = tradedElsewhere ? "INCLUDED" : null, CategoryId = category.Id, Status = ProductStatus.Active, CreatedAt = createdAt, UpdatedAt = createdAt, DefaultSalePrice = tradedElsewhere ? null : 499m, DefaultListPrice = tradedElsewhere ? null : 599m };
             foreach (var (size, index) in new[] { ("L", 0), ("XL", 1) })
             {
                 var sku = $"{prefix}-{size}-{Guid.NewGuid():N}"[..20];
@@ -2779,11 +2779,11 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal((409, ProductDraftPolicy.DraftNotAllowedCode), (backToDraft.Error!.Status, backToDraft.Error.Code));
     }
 
-    // A colour card no marketplace has priced takes the VAT of its family's other card instead of asking for one, and a
+    // A colour card no marketplace has priced takes its model's VAT, and a
     // card deleted since the list loaded it is reported on its own while the rest still goes out. The general price
     // matches the sibling's (PTT AVM sells a family's variants at one price).
     [PostgreSqlFact]
-    public async Task BulkPublication_TakesTheFamilysVatAndReportsADeletedCardWithoutRefusingTheOthers()
+    public async Task BulkPublication_TakesTheModelsVatAndReportsADeletedCardWithoutRefusingTheOthers()
     {
         var (tenant, pttAvm, black, _, variants) = await SeedPttAvmFamilyAsync("pttavm-bulk-family-vat");
         var blackVariantIds = variants.Where(x => x.ProductId == black.Id).Select(x => x.Id).ToList();
@@ -3280,10 +3280,10 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         SettingsJson = writesEnabled ? "{\"ExternalWritesEnabled\":true}" : "{}"
     };
 
-    private static (Product Product, ProductVariant Variant) NewVariant(Tenant tenant, string sku, string barcode, Guid? productId = null)
+    private static (Product Product, ProductVariant Variant) NewVariant(Tenant tenant, string sku, string barcode, Guid? productId = null, decimal? vatRate = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var product = new Product { Id = productId ?? Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Ürün {sku}", Description = "Stok testi", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var product = new Product { Id = productId ?? Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Ürün {sku}", Description = "Stok testi", VatRate = vatRate, VatInclusion = vatRate is null ? null : "INCLUDED", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
         var variant = new ProductVariant
         {
             Id = Guid.CreateVersion7(),

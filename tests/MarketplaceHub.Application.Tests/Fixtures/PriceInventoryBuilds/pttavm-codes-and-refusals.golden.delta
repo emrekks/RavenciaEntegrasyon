@@ -113,7 +113,7 @@
 +        "SELECT catalog.marketplace_model_links",
 +        "SELECT catalog.marketplace_model_links",
 +        "SELECT catalog.marketplace_model_links",
-+        "SELECT catalog.products"
++        "SELECT catalog.products catalog.product_models"
 +      ],
 +      "ClockReads": 1
 +    },
@@ -201,7 +201,7 @@
 -        "SELECT catalog.marketplace_product_links",
 -        "SELECT catalog.marketplace_product_links catalog.product_variants",
 -        "SELECT catalog.products catalog.product_models",
--        "SELECT catalog.products"
+-        "SELECT catalog.products catalog.product_models"
 =3
 @ 338-367 "manual-long"→"resend-no-product"  Steps[9]
 =5
@@ -224,9 +224,10 @@
 =7
 +        "SELECT catalog.product_variants",
 =4
-+        "SELECT catalog.marketplace_model_links",
-+        "SELECT catalog.products",
-=4
+~        "SELECT catalog.marketplace_model_links",
++        "SELECT catalog.products catalog.product_models",
++        "SELECT catalog.products"
+=3
 @ 569-614 "no-product-code"→"cheap-sibling"  Steps[10]
 =5
 ~        "Message": "'PC-8S' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir.",
@@ -674,8 +675,8 @@
 +          "TitleOverride": null,
 +          "TrendyolWebColorValueId": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
@@ -751,8 +752,8 @@
 +          "Title": "Kart P10",
 +          "TitleColor": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },

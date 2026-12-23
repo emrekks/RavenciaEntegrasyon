@@ -481,10 +481,11 @@ internal sealed partial class CatalogImportService
     private async Task<decimal?> ReadCardOrModelVatRateAsync(Guid tenantId, Guid productId, string? modelCode, CancellationToken cancellationToken)
     {
         var local = db.Products.Local.FirstOrDefault(x => x.Id == productId);
+        var adding = local is not null && db.Entry(local).State == EntityState.Added;
         // KATALOG-14 phase D5 B2: only a card this import is adding has a VAT of its own yet (the listing's), and it opens the model
         // with it only where the model holds none; a stored card's VAT is its model's (EffectiveCatalog below).
-        var opening = local is not null && db.Entry(local).State == EntityState.Added ? db.GivenTo(local.Id) is { Vat: true } gift ? gift.VatRate : Product.OpeningOf(local).VatRate : null;
-        if (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.VatRate).SingleOrDefaultAsync(cancellationToken) is { } stored) return stored;
+        var opening = adding ? db.GivenTo(local!.Id) is { Vat: true } gift ? gift.VatRate : Product.OpeningOf(local!).VatRate : null;
+        if (!adding && await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.VatRate).SingleOrDefaultAsync(cancellationToken) is { } stored) return stored;
         if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return opening;
         var brandId = local is not null ? local.BrandId : await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.BrandId).SingleOrDefaultAsync(cancellationToken);
         var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.ModelCodeKey == key).Select(x => new { x.BrandId, x.VatRate }).ToListAsync(cancellationToken);
@@ -495,9 +496,9 @@ internal sealed partial class CatalogImportService
     // The VAT of an offer the raw import / mapping path opens (SeedChannelOfferAsync): the same rule as the catalog import
     // (CatalogOfferVatRate): the model's VAT, else the marketplace's value, else null (unknown) with the single
     // OFFER_VAT_UNKNOWN issue of the connection (ISLEYICI-2).
-    internal async Task<decimal?> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken)
+    internal async Task<decimal?> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken, ProductVariant? loaded = null)
     {
-        var local = db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
+        var local = loaded ?? db.ProductVariants.Local.FirstOrDefault(x => x.Id == variantId);
         var card = local is not null ? new { local.ProductId, local.ModelCode }
             : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => new { x.ProductId, x.ModelCode }).SingleOrDefaultAsync(cancellationToken);
         var modelVatRate = card is null ? null : await CardOrModelVatRateAsync(tenantId, card.ProductId, card.ModelCode, cancellationToken);
