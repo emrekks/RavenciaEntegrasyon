@@ -6,8 +6,9 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { ErrorBox, Modal, UiIcon } from '../../shared/components'
 import { formatDate } from '../../shared/format-date'
 import { newIdempotencyKey } from '../../shared/idempotency'
+import type { NotificationContext } from '../../shared/notifications'
 import { PlatformMark } from '../../shared/platform-mark'
-import { displayInvoiceOrderNumber, type InvoiceWorkspace } from './invoice-workspace-model'
+import { displayInvoiceOrderNumber, invoiceOrderContext, type InvoiceWorkspace } from './invoice-workspace-model'
 
 type Comparison = ApiAnswer<'getInvoiceWorkspaceOrdersByOrderIdOldInvoice'>
 
@@ -20,7 +21,7 @@ function deliveryText(hold: Comparison['deliveryHold'], platform: string) {
 
 // "Eski Faturayı Kullan" (owner, 23 Dec 2026): the order's old invoice was found at E-Faturam and stopped the new draft. The window shows what
 // differs between the two; with his tick the old one becomes the order's invoice and the draft is closed unsent. No invoice is issued here.
-export function OldInvoiceModal({ item, onClose, onDone }: { item: InvoiceWorkspace; onClose: () => void; onDone: (message: string) => void }) {
+export function OldInvoiceModal({ item, onClose, onNotice }: { item: InvoiceWorkspace; onClose: () => void; onNotice: (text: string, kind: 'success', context: NotificationContext) => void }) {
   const client = useQueryClient()
   const [approved, setApproved] = useState(false)
   const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
@@ -42,7 +43,8 @@ export function OldInvoiceModal({ item, onClose, onDone }: { item: InvoiceWorksp
       body: JSON.stringify({ confirmed: true, oldInvoiceId: pair.oldInvoiceId, newInvoiceId: pair.newInvoiceId, oldInvoiceNumber: pair.oldInvoiceNumber ? null : typedNumber })
     }),
     onSuccess: async result => {
-      onDone(result.message)
+      onNotice(`#${item.orderNumber} nolu sipariş: ${result.message}`, 'success', invoiceOrderContext(item, 'Eski Fatura Kullanıldı', 'Eski faturayı kullanma'))
+      onClose()
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
     }
   })
@@ -67,11 +69,15 @@ export function OldInvoiceModal({ item, onClose, onDone }: { item: InvoiceWorksp
       <p className="invoice-confirm-note">Bu bilgiler panelin o gün gönderdiği bilgilerdir; E-Faturam’dan okunmaz.</p>
       {needsNumber && <label className="invoice-old-number">E-Faturam Portalındaki Fatura Numarası
         <input value={number} maxLength={20} required autoComplete="off" placeholder="ABC2026000000001" aria-invalid={typedNumber !== '' && !numberReady} onChange={event => setNumber(event.target.value)} />
-        <small>{typedNumber !== '' && !numberReady ? 'Numara 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam.' : 'Portalda eski faturayı açıp numarasını kopyalayın ve buraya yapıştırın. Bu numara pazaryerine gider; panel doğru olup olmadığını denetleyemez.'}</small>
+        <small>{typedNumber !== '' && !numberReady
+          ? 'Numara 16 karakter olmalı: 3 harf ya da rakam, ardından 13 rakam.'
+          : 'Portalda eski faturayı açıp numarasını kopyalayın ve buraya yapıştırın. Bu numara pazaryerine gider; panel doğru olup olmadığını denetleyemez.'}</small>
       </label>}
       <p className={`invoice-confirm-note${seen.deliveryHold ? ' is-warn' : ''}`}><UiIcon name={seen.deliveryHold ? 'alert' : 'truck'} />{deliveryText(seen.deliveryHold, item.platformDisplayName)}</p>
-      <p className="invoice-confirm-note is-warn"><UiIcon name="alert" />Onaylarsanız eski fatura E-Faturam’dan yeniden okunur. Geçerliyse siparişin faturası olur, yeni taslak gönderilmeden kapanır ve bir daha gönderilemez. Yeni fatura kesilmez.</p>
-      <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} /> {seen.differences.length === 0 ? 'Eski fatura bu siparişin faturası olsun.' : 'Farkları gördüm, eski fatura bu siparişin faturası olsun.'}</label>
+      <p className="invoice-confirm-note is-warn"><UiIcon name="alert" />
+        Onaylarsanız eski fatura E-Faturam’dan yeniden okunur. Geçerliyse siparişin faturası olur, yeni taslak gönderilmeden kapanır ve bir daha gönderilemez. Yeni fatura kesilmez.</p>
+      <label className="check"><input type="checkbox" checked={approved} onChange={event => setApproved(event.target.checked)} />{' '}
+        {seen.differences.length === 0 ? 'Eski fatura bu siparişin faturası olsun.' : 'Farkları gördüm, eski fatura bu siparişin faturası olsun.'}</label>
     </>}
     {failure && <ErrorBox error={failure} />}
   </Modal>

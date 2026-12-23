@@ -20,7 +20,13 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
     tone: 'warn' as const,
     note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır ve aynı siparişe yeni fatura kesebilirsiniz; başka bir durumda kayıt değiştirilmez. Yeni fatura ayrıca onayınızla kesilir.'
   },
-  noRemote: { title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder', confirm: 'Yeniden Gönderilebilir Yap', tone: 'danger' as const, note: 'Onaylarsanız fatura yeniden onayınıza açılır. Siparişin alıcısı ya da tutarı değiştiyse eski taslak kapanır ve fatura yeni bilgilerle hazırlanır. Siz yeni önizlemeyi onaylamadan hiçbir şey gönderilmez. Portalda fatura varsa aynı siparişe iki fatura kesilmiş olur, sorumluluğu size aittir.' },
+  noRemote: {
+    title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder',
+    confirm: 'Yeniden Gönderilebilir Yap',
+    tone: 'danger' as const,
+    note: 'Onaylarsanız fatura yeniden onayınıza açılır. Siparişin alıcısı ya da tutarı değiştiyse eski taslak kapanır ve fatura yeni bilgilerle hazırlanır. '
+      + 'Siz yeni önizlemeyi onaylamadan hiçbir şey gönderilmez. Portalda fatura varsa aynı siparişe iki fatura kesilmiş olur, sorumluluğu size aittir.'
+  },
   retryDelivery: {
     title: 'Tekrar Gönder',
     confirm: 'Tekrar Gönder',
@@ -71,6 +77,7 @@ export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch =
       <InvoiceStatusBadge icon={<InvoiceGlyph kind={invoiceGlyphKind(item.invoiceStatus)} />} status={item.invoiceStatus} />
     </div>
     <p className={`invoice-confirm-note is-${copy.tone}`}><UiIcon name="alert" />{copy.note}</p>
-    {kind === 'noRemote' && <label className="check"><input type="checkbox" checked={searched} onChange={event => setSearched(event.target.checked)} /> {searchRequired ? `E-Faturam portalında ${orderNumber} sipariş numarasıyla aradım, fatura yok.` : 'E-Faturam’da baktım, bu fatura kesilmemiş.'}</label>}
+    {kind === 'noRemote' && <label className="check"><input type="checkbox" checked={searched} onChange={event => setSearched(event.target.checked)} />{' '}
+      {searchRequired ? `E-Faturam portalında ${orderNumber} sipariş numarasıyla aradım, fatura yok.` : 'E-Faturam’da baktım, bu fatura kesilmemiş.'}</label>}
   </Modal>
 }
