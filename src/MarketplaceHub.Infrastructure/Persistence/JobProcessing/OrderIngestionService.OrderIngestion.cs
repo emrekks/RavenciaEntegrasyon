@@ -729,6 +729,12 @@ internal sealed partial class OrderIngestionService
                     remote.LifecycleStatus))
                 order.DerivedStatus = "UNVERIFIED";
         }
+        else if (isHepsiburada
+            && HepsiburadaOrderLifecycleStatusPolicy.FromRemote(remote.LifecycleStatus) == ShipmentPackageStatus.Cancelled
+            && HepsiburadaOrderLifecycleStatusPolicy.Reconcile(HepsiburadaOrderLifecycleStatusPolicy.UnpackagedBaseline(order.DerivedStatus), remote.LifecycleStatus) is { } cancelledStatus)
+            // Only a broken-up (Unpacked) package is known: no new package will replace it once Hepsiburada says the order
+            // itself is cancelled. Any other lifecycle status leaves the order as it is until the new package is read.
+            order.DerivedStatus = Wire(cancelledStatus);
         if (usesTrendyolPackageStatuses)
         {
             // A stream page carries one sibling package at a time: the totals
