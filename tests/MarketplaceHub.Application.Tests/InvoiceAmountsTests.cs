@@ -204,9 +204,10 @@ public sealed class InvoiceAmountsTests
     public void TwoKurusOfRoundingBetweenLinesAndPackageIsRefused() =>
         AssertRefused([Line(1m, 100m, 20m), Line(1m, 50m, 0m)], 150.01m, 10m, 140.02m, "Yuvarlama sonrası fatura toplamı paket toplamıyla uyuşmuyor.");
 
-    // A discount is never moved onto a line that cannot carry it: not as a negative discount, not as more than the line costs.
+    // The last line takes whatever the rounded shares leave. When that is negative or more than the line costs, the whole
+    // package is refused today, although another line could carry the kuruş: this pins the current behaviour, not a wanted rule.
     [Fact]
-    public void ADiscountThatCannotBeSharedSafelyIsRefused()
+    public void ADiscountRemainderTheLastLineCannotCarryRefusesThePackageToday()
     {
         const string message = "Paket indirimi ürün kalemlerine güvenli biçimde dağıtılamadı.";
         // Each one-kuruş line takes the whole kuruş (half a kuruş rounds up): the last line would get −0.01.
@@ -268,9 +269,10 @@ public sealed class InvoiceAmountsTests
         Assert.Equal(4.83m, result.TaxTotal);
     }
 
-    // A gift line (price 0) is a valid line: it takes no discount and no VAT, and may be the last line.
+    // The calculation accepts a gift line (price 0): it takes no discount and no VAT, and may be the last line. The draft
+    // validation refuses the same line today (Confirm_OfAFreeLineAtAVatRateIsRefusedByTheDraftValidationToday).
     [Fact]
-    public void AFreeLineIsInvoicedAtZero()
+    public void TheCalculationKeepsAFreeLineAtZero()
     {
         var result = Calculated([Line(1m, 100m, 20m), Line(1m, 0m, 20m, "Hediye")], 100m, 10m, 90m);
 
