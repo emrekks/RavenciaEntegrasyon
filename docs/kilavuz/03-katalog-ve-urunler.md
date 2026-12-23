@@ -893,6 +893,9 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   mağaza seçimini gönderir. Ayar yoksa yalnız **Fiyat + Stok** gider. **Seçim hesap başına sunucuda saklanır**
   (`GET/PUT /settings/platform-update`; doğrulanır, İşletme de kaydedebilir); her cihaz aynı seçimi gönderir. Tarayıcıda
   kalmış eski yerel seçim bir kez sunucuya taşınır (`use-platform-update-choice.ts` › `usePlatformUpdateChoice`; `PlatformUpdateChoiceSchema.cs` › `PlatformUpdateChoiceSchema`).
+- Aynı kartın aynı mağazaya giden yayını, güncellemesi ya da arşiv işi sürerken **yeni güncelleme alınmaz** (yayındaki kural): "Ürün için
+  devam eden bir yayın, güncelleme ya da onay kontrolü var" der, süren iş yarıda kesilmez ve sonucu okunur. Aynı içerikteki istek süren işi
+  gösterir (`CatalogPublicationService.cs` › `HasRunningProductWriteAsync`).
 - Pencere alanları: Ürün Bilgileri (Ürün Adı, Açıklama, Görseller, Kategori Özellikleri, Garanti Süresi), Kargo ve Teslimat
   (Desi, Teslimat Süresi), Satış Bilgileri (Fiyat, Stok, KDV Oranı). **Kaydet** seçimi saklar, **Gönder** saklar ve gönderir.
   Gönder'e basmadan önce pencere kapalı **Dış Yazma Ana Anahtarı**'nı ya da PttAVM'nin kapalı **Manuel Dış Yazmalar**

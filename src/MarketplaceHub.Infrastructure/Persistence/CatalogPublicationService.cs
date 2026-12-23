@@ -490,6 +490,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
+        // The update before it is still running (21-3, VLY-1): a second one would stop it at its next step, its unsent fields and
+        // the marketplace's answer lost. Refused as a second publication is.
+        if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
         profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
@@ -921,6 +924,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: false, cancellationToken)) { await transaction.CommitAsync(cancellationToken); return ServiceResult<Guid>.Ok(existing.Id); }
+        // The update before it is still running (21-3, VLY-1): a second one would stop it at its next step, its unsent fields and
+        // the marketplace's answer lost. Refused as a second publication is.
+        if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken)) return ServiceResult<Guid>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId, cancellationToken);
         profile.DesiredStatus = "LIVE"; profile.ActualStatus = "UPDATE_QUEUED"; profile.LastRejectionCode = null; profile.BumpVersion();
