@@ -61,7 +61,8 @@ public sealed class BackupChainEndToEndTests(BackupChainFixture chain) : IClassF
     [BackupChainFact]
     public async Task Chain_RolesTheDumpRefersTo_AreMissingInTheNewClusterAndTheRestoreCreatesThemWithTheirGrants()
     {
-        if (!chain.RolesScenario) return; // the server already had such roles: renaming them would touch someone else's
+        // Not built when the server already had such roles (renaming them would touch someone else's) or the test's role may not create any.
+        Assert.True(chain.RolesScenario, "The roles scenario was not built: run this on a server without the roles marketplacehub_owner, marketplacehub_app and ravencia_ro, with a role that may create roles.");
         var restored = await chain.NewRestoreDatabaseAsync();
         var (exit, output) = chain.RunDrill(chain.CopyFile, chain.Identity, restored, withRecord: false);
         Assert.True(exit == 0, output);
