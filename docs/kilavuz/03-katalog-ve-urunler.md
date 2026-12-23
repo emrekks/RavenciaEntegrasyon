@@ -176,7 +176,8 @@ _Son doğrulama: 9 Aralık 2026._
   '{ürün}' ürününde kullanılıyor. Yeni renk veya beden eklemek için o ürünü düzenleyin." (`MODEL_CODE_IN_USE`,
   `ModelCodeUniquenessPolicy.cs` › `ConflictCode`). Bu denetim markaya bakmaz. Düzenleyici kaydı ya da Excel yüklemesi model kodunu başka
   ürünün koduna çevirirse de reddedilir (`MODEL_CODE_CHANGE_IN_USE`); düzenleyicinin kendi kodu altında satır eklemesi ve
-  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
+  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer; dosyayla
+  tek yeni kod yazıldığında dosyada olmayan renkler de geçer (birden çok kod: 3.12). En çok 160 karakter.
 - **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
@@ -717,9 +718,11 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
   (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
-  kodları yazıyor ya da bir rengin kodunu siliyorsa aynı dosyada o modelin bu beş alanından hiçbiri değiştirilemez (Desi'yi
-  silmek dışında: modelin desisi kalır); kodu ya da bu alanları değiştiren satırları, karışan alanların adıyla reddedilir, kodlar
-  tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
+  kodları yazıyor ya da bir rengin kodunu siliyorsa modelin arşivde olmayan bütün renkleri dosyada kendi model koduyla yer almalıdır
+  (birden çok yeni kod varsa her renge yeni kod yazılır); eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla
+  reddedilir. Aynı dosyada o modelin bu beş alanından hiçbiri de değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
+  alanların adıyla reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`,
+  `ProductTransferModelSplit.cs`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
 - **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
 - Formül gibi başlayan metin (`=`, `+`, `-`, `@` …) Ürün Adı ve Açıklama'da yalnız **değişen** değerde reddedilir; panelin

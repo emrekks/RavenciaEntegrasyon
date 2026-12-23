@@ -342,25 +342,11 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return null;
     }
 
-    // 21-4: a model whose colours part in this upload takes no new name, brand, VAT, desi or description with it: the value
-    // would be written to the colours leaving it too (the preview refuses it; checked again here).
-    private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelSplitsAsync()
-    {
-        if (recodedCards.Count == 0) return null;
-        var fields = productChanges.SelectMany(change => ProductTransferImportPlanner.ModelFieldsOf(change).Select(label => (Card: change.ProductId, Label: label)))
-            .Concat(changes.Where(change => change.SetDesi && change.Desi is not null).Select(change => (Card: byId[change.VariantId].ProductId, Label: ProductTransferImportPlanner.DesiLabel)))
-            .ToLookup(field => field.Card, field => field.Label);
-        foreach (var (card, cards) in await ModelCardsAsync(tenantId, [.. fields.Select(field => field.Key)], cancellationToken))
-        {
-            var newCodes = cards.Where(recodedCards.ContainsKey).Select(id => recodedCards[id]).Distinct(StringComparer.Ordinal).ToList();
-            if (cards.Count < 2 || newCodes.Count < 2 && !newCodes.Contains(null)) continue;
-            var model = await db.ProductVariants.AsNoTracking().Where(variant => variant.TenantId == tenantId && variant.ProductId == card && variant.ModelCode != null && variant.ModelCode != "")
-                .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.ModelCode).FirstAsync(cancellationToken);
-            return ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode,
-                ProductTransferImportPlanner.ModelSplitMessage(model!, cards.SelectMany(id => fields[id]).ToHashSet(StringComparer.Ordinal)) + " Hiçbir değişiklik kaydedilmedi.", 422);
-        }
-        return null;
-    }
+    // 21-4: a model whose colours part in this upload (the preview refuses it; checked again here).
+    private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelSplitsAsync() =>
+        await ProductTransferModelSplit.RefusalAsync(db, tenantId, recodedCards, productChanges, changes.Where(change => change.SetDesi && change.Desi is not null).Select(change => byId[change.VariantId].ProductId),
+            cards => ModelCardsAsync(tenantId, cards, cancellationToken), cancellationToken) is { } refusal
+            ? ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode, refusal + " Hiçbir değişiklik kaydedilmedi.", 422) : null;
 
     // The name, VAT and description of one model.
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelFieldsAsync()

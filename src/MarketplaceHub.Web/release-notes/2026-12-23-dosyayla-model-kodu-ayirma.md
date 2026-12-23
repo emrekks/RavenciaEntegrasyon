@@ -1,3 +1,2 @@
-Dosyayla renkler farklı model kodlarına ayrılırken modelin öteki alanları değişmez.
-Ad, marka, KDV, desi ya da açıklama da değişiyorsa o satırlar hatalı görünür.
-Önce model kodlarını, sonra öteki değişiklikleri yükleyin.
+Dosyayla renkleri farklı model kodlarına ayırırken modelin bütün renklerine kod yazın.
+Aynı dosyada ad, marka, KDV, desi ya da açıklama değişirse o satırlar hatalı görünür.

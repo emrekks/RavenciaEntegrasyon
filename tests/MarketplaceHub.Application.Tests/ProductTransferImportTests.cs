@@ -602,6 +602,7 @@ public sealed class ProductTransferImportTests
         Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("n1"), siyah, mavi));
         Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("MZ700"), siyah, mavi));
         Assert.Equal(["UPDATE"], Outcomes(Empty, ProductTransferValue.Clear, mavi));
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(ProductTransferValue.Clear, Empty, siyah, mavi)); // Mavi has no code in the file
         Assert.Equal(["ERROR", "UPDATE"], Outcomes(ProductTransferValue.Clear, Empty, siyah with { ProductDraft = false }, mavi with { ProductDraft = false }));
     }
 

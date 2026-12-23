@@ -250,7 +250,8 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             variant.VatRate,
             variant.BrandId is Guid brandId ? brandNames.GetValueOrDefault(brandId) : null,
             ProductDraftPolicy.IsDraft(variant.ProductStatus),
-            descriptions.GetValueOrDefault(variant.ProductId))).ToList();
+            descriptions.GetValueOrDefault(variant.ProductId),
+            variant.ProductStatus == ProductStatus.Archived)).ToList();
         var preview = ProductTransferImportPlanner.Plan(safeName, file.Rows, candidates, fields, stores, file.AvailableFields, switchedOffBrandKeys);
         // SEC-003: the nightly check's price guard, measured on what the preview proposes; apply checks it again.
         var candidateById = candidates.ToDictionary(candidate => candidate.VariantId);

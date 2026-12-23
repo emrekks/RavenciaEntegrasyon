@@ -108,7 +108,9 @@ public static class ProductModelLinks
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var cardIds = changes.Keys.ToArray();
         var cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.Id) && x.FamilyId != null).Select(x => new { x.Id, ModelId = x.FamilyId!.Value }).ToListAsync(cancellationToken);
-        foreach (var card in cards)
+        // In the order of the new codes, whatever order the rows come in: a save giving the colours two codes always sends the
+        // colours it does not name to the same one, in the same spelling.
+        foreach (var card in cards.OrderBy(x => changes[x.Id].After, StringComparer.Ordinal).ThenBy(x => x.Id))
         {
             var (before, after) = changes[card.Id];
             if (ProductFamilyKeyPolicy.ModelCodeKey(before) is not { } oldKey || ProductFamilyKeyPolicy.ModelCodeKey(after) is not { } newKey || oldKey == newKey) continue;
