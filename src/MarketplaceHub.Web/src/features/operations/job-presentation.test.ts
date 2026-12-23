@@ -18,7 +18,7 @@ describe('job presentation', () => {
 
   it('takes the platform of the connection for shared types and leaves the panel own work without one', () => {
     expect(jobTitle('ORDER_STATUS_SYNC', 'Shopify')).toBe('Shopify Açık Sipariş Takibi')
-    expect(jobTitle('IMPORT_APPLY', 'Ravencia')).toBe('Dosya İçe Aktarma')
+    expect(jobTitle('PRODUCT_MEDIA_ARCHIVE', 'Ravencia')).toBe('Görsel Arşivi')
     expect(jobTitle('HEPSIBURADA_ORDER_SYNC')).toBe('Hepsiburada Sipariş Çekimi')
     expect(jobTitle('PTTAVM_CONNECTION_TEST')).toBe('PttAVM Bağlantı Testi')
     expect(jobSubtitle('PTTAVM_CONNECTION_TEST')).toBe('Okuma: Bağlantı Testi')

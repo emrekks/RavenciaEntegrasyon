@@ -12,8 +12,6 @@ export const SystemSettingsPage = page(() => import('../features/settings/System
 export const GoogleDriveCallbackPage = page(() => import('../features/settings/GoogleDriveCallbackPage').then(module => ({ default: module.GoogleDriveCallbackPage })))
 
 // Catalog: product list, product editor, imports.
-export const ImportDetailPage = page(() => import('../features/catalog/imports/ImportPages').then(module => ({ default: module.ImportDetailPage })))
-export const ImportsPage = page(() => import('../features/catalog/imports/ImportPages').then(module => ({ default: module.ImportsPage })))
 export const NewProductPage = page(() => import('../features/catalog/product-editor/ProductEditorPages').then(module => ({ default: module.NewProductPage })))
 export const ProductDetailPage = page(() => import('../features/catalog/product-editor/ProductEditorPages').then(module => ({ default: module.ProductDetailPage })))
 export const ProductsPage = page(() => import('../features/catalog/products/ProductsPage').then(module => ({ default: module.ProductsPage })), 'products')
@@ -39,7 +37,7 @@ export const QuestionsPage = page(() => import('../features/questions').then(mod
 // The screen each address opens (the same paths as App.tsx's routes; the first match wins); "/" and unknown paths go to Genel Bakış.
 const routePages: Array<[RegExp, { preload: () => Promise<void> }]> = [
   [/^\/(dashboard)?$/, Dashboard], [/^\/products$/, ProductsPage], [/^\/products\/new$/, NewProductPage], [/^\/products\/[^/]+$/, ProductDetailPage],
-  [/^\/imports$/, ImportsPage], [/^\/imports\/[^/]+$/, ImportDetailPage], [/^\/integrations$/, IntegrationsPage], [/^\/integrations\/[^/]+$/, IntegrationDetailRedirect],
+  [/^\/integrations$/, IntegrationsPage], [/^\/integrations\/[^/]+$/, IntegrationDetailRedirect],
   [/^\/mappings\/categories$/, MappingPage], [/^\/questions$/, QuestionsPage], [/^\/orders$/, OrdersPage], [/^\/orders\/unreadable$/, UnreadableOrdersPage],
   [/^\/returns$/, ReturnsPage], [/^\/returns\/unreadable$/, UnreadableReturnsPage], [/^\/returns\/[^/]+$/, ReturnDetailPage], [/^\/shipments\/[^/]+$/, ShipmentDetailPage],
   [/^\/invoices$/, InvoicesPage], [/^\/invoices\/[^/]+$/, InvoiceDetailPage], [/^\/reports$/, ReportsPage], [/^\/promotions$/, PromotionsPage], [/^\/jobs$/, JobsPage],

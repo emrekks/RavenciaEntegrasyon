@@ -20,11 +20,11 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).
 4. **Marka listesi çekimi tam listedir, ad araması yoktur.** Marka listesi Trendyol ve Pazarama'dan bütün olarak indirilir;
    hiçbir pazaryerinde ada göre marka aranmaz (sayfadaki arama indirilmiş listede çalışır). Eşleştirmeler › Marka Eşleme'de otomatik seçim ve öneri yoktur; elle eşlemeyi
-   kullanıcı yapar (3.10; `brand-reference.tsx` › `brandReferencePath`). Ürün çekimi, klasik içe aktarma ve Excel için kural 5 geçerlidir.
+   kullanıcı yapar (3.10; `brand-reference.tsx` › `brandReferencePath`). Ürün çekimi ve Excel için kural 5 geçerlidir.
 5. **12 Kasım kararı — ürün çekiminde marka, kategori ve özellik gibi kendiliğinden kurulur**: önce bağlantıdaki eşleme,
    yoksa panelde aynı adlı marka, o da yoksa yeni panel markası; eşleme de yazılır (3.11; `ImportedBrandRule.cs` › `ImportedBrandRule`).
-   Değişiklik 12 Kas 19:10Z'de canlıya çıktı. Aynı kural artık üç yolda tek kodla işler (`PanelBrandByName.cs`):
-   Platformdan Ürün Çek, klasik içe aktarma ve Excel'in **Marka** sütunu markayı **ada göre** bulur ya da açar; bir ad
+   Değişiklik 12 Kas 19:10Z'de canlıya çıktı. Aynı kural iki yolda tek kodla işler (`PanelBrandByName.cs`):
+   Platformdan Ürün Çek ve Excel'in **Marka** sütunu markayı **ada göre** bulur ya da açar; bir ad
    her yolda aynı markaya iner, kapalı marka yeniden açılmaz (3.9, 3.11, 3.12).
 6. **Bağlantının Tam Sıfırlaması eşleme şablonlarını ve varsayılan özellik değerlerini (Platform Varsayılanları) de siler**
    (12 Kas 2026; `OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`). Pencere metni de bunu söyler.
@@ -45,8 +45,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    - **Kullanıcı yönetimi** Sistem Ayarları › Kullanıcılar'dadır, yalnız Sahip ve Yönetici (7.5).
    - **CrowdSec**: panel beyaz listesi isteğin şekline göre kurulur; sahibin IP'si dinamik olduğu için IP izin listesi yok;
      21 Ara 2026'dan beri sahibin isteğiyle yürürlükte (`--enforce`; 6.8; `deploy/crowdsec`, `docs/CI-CD-DEPLOY.md`).
-   - **Pazaryerinden aktarılan eksik alanlı ürün normal (taslak değil) kaydedilir**; klasik içe aktarmaya Garanti/Teslimat
-     sütunları eklendi; **Toplu Satışa Aç eksikleri atlar ve bildirir** (3.2).
+   - **Pazaryerinden aktarılan eksik alanlı ürün normal (taslak değil) kaydedilir**;
+     **Toplu Satışa Aç eksikleri atlar ve bildirir** (3.2).
    - Kategori Eşleme'ye **"Yapıyı Pazaryerinden Çek" eklenmeyecek**; yapı ürün çekiminde gelir (6.4).
    - Yedek setlerinin silinmesi: sahip eskileri kendisi silmiş olabilir; konu kapandı (6.8).
    - **Fabrika sıfırlaması kendi izlerini saymaz** ve kiracısız giriş loglarını siler (7.2);

@@ -238,7 +238,7 @@ public sealed partial class GuideBehaviourTests
     {
         { "Her okuma", ["GET /api/v1/orders", "GET /api/v1/products/1", "GET /api/v1/invoices"] },
         { "Fatura PDF ve belgelerini açma", ["GET /api/v1/invoices/1/content", "GET /api/v1/invoice-workspace/1/content", "CanOpenInvoiceDocuments"] },
-        { "Etiket ve gönderi belgeleri, içe aktarma hata dosyası", ["GET /api/v1/shipments/1/content", "GET /api/v1/imports/1/errors.csv"] },
+        { "Etiket ve gönderi belgeleri", ["GET /api/v1/shipments/1/content"] },
         { "Pazaryerini canlı sorgulayan okumalar", ["GET /api/v1/orders/1/finance", "GET /api/v1/returns/1/rejection-reasons", "GET /api/v1/shipments/1/changeable-cargo-companies"] },
         { "Alarm Bildirimleri, Yapay Zekâ, Kullanıcılar, Paneli Tamamen Sıfırla (okuma dahil)",
             ["GET /api/v1/settings/alert-email", "GET /api/v1/settings/ai/usage", "GET /api/v1/settings/users", "GET /api/v1/settings/factory-reset", "POST /api/v1/settings/users"] },

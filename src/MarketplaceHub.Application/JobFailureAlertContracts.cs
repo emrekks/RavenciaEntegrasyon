@@ -186,8 +186,6 @@ public static class JobFailureAlertPolicy
         ["PANEL_FACTORY_RESET"] = "Panel Verisi Sıfırlama",
         ["TRENDYOL_CAPABILITY_PROBE"] = "Yetki Kontrolü",
         ["EFATURAM_STAGE_CAPABILITY_PROBE"] = "Test Ortamı Yetki Kontrolü",
-        ["TRENDYOL_STAGE_TEST_ORDER"] = "Test Siparişi",
-        ["IMPORT_PREVIEW"] = "Dosya Önizleme",
-        ["IMPORT_APPLY"] = "Dosya İçe Aktarma"
+        ["TRENDYOL_STAGE_TEST_ORDER"] = "Test Siparişi"
     };
 }

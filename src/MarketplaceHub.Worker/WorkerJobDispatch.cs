@@ -10,11 +10,10 @@ namespace MarketplaceHub.Worker;
 internal static class WorkerJobDispatch
 {
     // Which runner takes a job type (one place, tested over every known type in WorkerJobRouteTests); null: none.
-    internal enum JobRoute { Import, FactoryReset, ProductMedia, Marketplace, Invoicing }
+    internal enum JobRoute { FactoryReset, ProductMedia, Marketplace, Invoicing }
 
     internal static JobRoute? RouteOf(string jobType) => jobType switch
     {
-        "IMPORT_PREVIEW" or "IMPORT_APPLY" => JobRoute.Import,
         PanelJobTypes.FactoryReset => JobRoute.FactoryReset,
         _ when ProductMediaJobTypes.IsProductMediaJob(jobType) => JobRoute.ProductMedia,
         _ when MarketplaceJobTypes.IsMarketplaceProcessorJob(jobType) => JobRoute.Marketplace,
@@ -26,14 +25,6 @@ internal static class WorkerJobDispatch
     {
         switch (RouteOf(job.JobType))
         {
-            case JobRoute.Import:
-                {
-                    var payload = JsonSerializer.Deserialize<ImportJobPayload>(job.PayloadJson);
-                    if (payload is null) return JobExecutionResult.Blocked("INVALID_IMPORT_PAYLOAD", "Import job payload could not be parsed.");
-                    var processor = services.GetRequiredService<IImportJobProcessor>();
-                    var succeeded = await processor.ProcessAsync(job.TenantId, payload.SessionId, payload.Operation, cancellationToken);
-                    return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("IMPORT_JOB_REJECTED", "Import operation was rejected by its current state or validation rules.");
-                }
             // Paneli Tamamen Sıfırla: the tenant's own job, not tied to a connection.
             case JobRoute.FactoryReset:
                 return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
@@ -113,6 +104,4 @@ internal static class WorkerJobDispatch
                 return postgres.IsTransient || postgres.SqlState == PostgresErrorCodes.QueryCanceled ? null : postgres;
         return null;
     }
-
-    private sealed record ImportJobPayload(Guid SessionId, string Operation);
 }

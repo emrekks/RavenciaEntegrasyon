@@ -8,7 +8,7 @@ export type NotificationTarget = { href: string; label: string }
 export type NotificationDetail = { label: string; value: string; tone?: 'success' | 'error' }
 
 // What a notification is about: a product, an order, an invoice… with the page that shows it when there is one.
-export type NotificationSubjectKind = 'product' | 'order' | 'package' | 'invoice' | 'return' | 'connection' | 'job' | 'mapping' | 'question' | 'import' | 'account'
+export type NotificationSubjectKind = 'product' | 'order' | 'package' | 'invoice' | 'return' | 'connection' | 'job' | 'mapping' | 'question' | 'account'
 /** What happened to one record of a batch: done, left out (already in that state) or refused with its reason. */
 export type NotificationItemResult = 'success' | 'skipped' | 'error'
 export type NotificationSubject = { kind: NotificationSubjectKind; id?: string; label: string; href?: string; result?: NotificationItemResult; reason?: string; /** The colour card of a model (its cards share the label) */ colour?: string }
@@ -103,11 +103,11 @@ export type NotificationInput = NotificationContext & ToastReportCarrier & { mes
 
 const subjectActions: Record<NotificationSubjectKind, string> = {
   product: 'Ürüne Git', order: 'Siparişe Git', package: 'Gönderiye Git', invoice: 'Faturaya Git', return: 'İadeye Git',
-  connection: 'Entegrasyona Git', job: 'İşleme Git', mapping: 'Eşleştirmeye Git', question: 'Sorulara Git', import: 'İçe Aktarıma Git', account: 'Ayarlara Git'
+  connection: 'Entegrasyona Git', job: 'İşleme Git', mapping: 'Eşleştirmeye Git', question: 'Sorulara Git', account: 'Ayarlara Git'
 }
 
 export const notificationSubjectLabels: Record<NotificationSubjectKind, string> = {
-  product: 'Ürün', order: 'Sipariş', package: 'Paket', invoice: 'Fatura', return: 'İade', connection: 'Bağlantı', job: 'İş', mapping: 'Eşleştirme', question: 'Soru', import: 'İçe Aktarım', account: 'Hesap'
+  product: 'Ürün', order: 'Sipariş', package: 'Paket', invoice: 'Fatura', return: 'İade', connection: 'Bağlantı', job: 'İş', mapping: 'Eşleştirme', question: 'Soru', account: 'Hesap'
 }
 
 const platformNames: Record<string, string> = platformDisplayNames
@@ -115,7 +115,7 @@ const platformNames: Record<string, string> = platformDisplayNames
 const pageAreas: Array<[string, string]> = [
   ['/returns', 'İade Yönetimi'], ['/orders', 'Siparişler'], ['/invoices', 'Faturalar'], ['/products', 'Ürün Kataloğu'],
   ['/mappings', 'Eşleştirmeler'], ['/jobs', 'İşlem Takibi'], ['/integrations', 'Entegrasyonlar'], ['/shipments', 'Gönderiler'], ['/settings', 'Ayarlar'],
-  ['/imports', 'İçe Aktarım'], ['/questions', 'Müşteri Soruları'], ['/reports', 'Raporlar'], ['/dashboard', 'Genel Bakış']
+  ['/questions', 'Müşteri Soruları'], ['/reports', 'Raporlar'], ['/dashboard', 'Genel Bakış']
 ]
 /** The panel area an address belongs to ("/invoices/12" gives "Faturalar"). */
 export function notificationArea(path: string | null | undefined) {

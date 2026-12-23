@@ -140,7 +140,7 @@ describe('the link handler of the app', () => {
   })
   it.each([
     ['a new-tab document', `<a target="_blank" href="${documentPath}"><b>x</b></a>`, documentPath, 'content'],
-    ['a same-window file', '<a href="/api/v1/imports/7/errors.csv"><b>x</b></a>', '/api/v1/imports/7/errors.csv', 'errors.csv'],
+    ['a same-window file', '<a href="/api/v1/reports/7/lines.csv"><b>x</b></a>', '/api/v1/reports/7/lines.csv', 'lines.csv'],
     ['a download link with a query', '<a href="/api/v1/products/transfer/export.xlsx?missing=cost" download><b>x</b></a>', '/api/v1/products/transfer/export.xlsx?missing=cost', 'export.xlsx']
   ])('saves %s, named by its path when nothing else names it', async (_case, html, path, name) => {
     expect(click(html)).toBe(true)

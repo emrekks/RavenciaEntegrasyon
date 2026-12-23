@@ -125,7 +125,7 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
     // B14B review: deleting cards or variants for good is the owner's and administrators' (I01). Every other role that edits
     // the catalogue may delete a plain draft only: a draft card (ProductDraftPolicy) with no marketplace product or variant
     // link, no channel offer, no stock movement and no order line. A card imported FROM a marketplace with a required field
-    // missing is a draft and yet listed, stocked and selling there (ImportJobProcessor): not a plain draft. For a card the
+    // missing is a draft and yet listed, stocked and selling there: not a plain draft. For a card the
     // whole card counts; for variants deleted by a product save, the card's own links and those variants. Null: deletable.
     // Decided again under the delete's own lock (DeleteProductsAsync, the save's purge transaction), so a card put on sale
     // or linked meanwhile is not deleted on an earlier answer.
