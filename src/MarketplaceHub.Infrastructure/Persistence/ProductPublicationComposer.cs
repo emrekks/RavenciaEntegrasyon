@@ -46,8 +46,9 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     // which sends a price, VAT rate or stock only for the whole card of an unapproved product or a VAT pick; a variant
     // without a usable offer or stock row then goes without them and the update composer decides (SalesDataIssue). Live
     // 10.11.2026 (MZ052BOD, 7 colours): an images-only send refused two colours for variants without a price.
+    // vatRequired false: a Hepsiburada update that sends the dispatch time alone.
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, bool contentSplitAllowed = false, bool desiRequired = true, bool salesDataOptional = false,
-        PublicationDryRun? run = null)
+        PublicationDryRun? run = null, bool vatRequired = true)
     {
         readValueMappings.Clear(); // kept for one build only
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
@@ -61,7 +62,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage(ListingVerificationPolicy.PlatformName(platformCode)));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
         if (platformCode == PlatformCodes.Hepsiburada)
-            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run);
+            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, vatRequired);
         if (platformCode == PlatformCodes.N11)
             return await new N11ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         if (platformCode == PlatformCodes.Pazarama)

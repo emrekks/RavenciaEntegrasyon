@@ -21,7 +21,14 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // name goes in the optional Brand field as text.
 internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfiguration configuration)
 {
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
+    // vatRequired false: an update that sends neither the KDV nor the price (PttAvmProductUpdateComposer), which a model without a
+    // rate must not stop. The draft then holds 0 as its rate; the update leaves the field out, so that 0 never goes anywhere.
+    private static decimal? DraftRate(decimal? modelVatRate, bool vatRequired) => vatRequired ? modelVatRate : PttAvmPriceInventoryRules.VatRate(modelVatRate) ?? 0m;
+
+    private static async Task<Dictionary<Guid, CardPanelPrice>> CardPricesAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, bool vatRequired, CancellationToken cancellationToken) =>
+        (await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, productIds, cancellationToken)).ToDictionary(x => x.Key, x => x.Value with { VatRate = DraftRate(x.Value.VatRate, vatRequired) });
+
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null, bool vatRequired = true)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -83,7 +90,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             .OrderBy(x => memberIndex[x.ProductId]).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToList();
         if (familyVariants.Count > 1)
-            return await BuildFamilyAsync(tenantId, productId, connectionId, product, profile, categoryMapping?.ExternalId ?? "", members, familyVariants, run, cancellationToken);
+            return await BuildFamilyAsync(tenantId, productId, connectionId, product, profile, categoryMapping?.ExternalId ?? "", members, familyVariants, run, vatRequired, cancellationToken);
 
         var variant = variants[0];
         var barcode = variant.Barcode?.Trim();
@@ -112,15 +119,16 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
             if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", "Varyant için etkin PttAVM fiyat teklifi gerekir.")) is { } refusal) return refusal;
         if (inventory is null)
             if (run.Stops(Fail("INVENTORY_REQUIRED", "Varyant için MAIN stok kaydı gerekir.")) is { } refusal) return refusal;
+        var modelVatRate = DraftRate(product.VatRate, vatRequired);
         // The rate before the price: without it a price kept without VAT is unknown, not wrong.
-        if (offer is not null && product.VatRate is null)
+        if (offer is not null && modelVatRate is null)
             if (run.Stops(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku))) is { } unrated) return unrated;
         // The price in force, from the function the price-stock send uses (review of 18 Nov 2026).
-        var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, [variant.ProductId], cancellationToken));
-        if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1) && !OfferModelVat.PriceUnknown(offer, product.VatRate))
+        var salePrice = offer is null ? 0 : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, await CardPricesAsync(db, tenantId, [variant.ProductId], vatRequired, cancellationToken));
+        if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 1) && !OfferModelVat.PriceUnknown(offer, modelVatRate))
             if (run.Stops(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve 1'den büyük satış fiyatı gerekir.")) is { } refusal) return refusal;
-        var vatRate = PttAvmPriceInventoryRules.VatRate(product.VatRate);
-        if (offer is not null && product.VatRate is not null && vatRate is null)
+        var vatRate = PttAvmPriceInventoryRules.VatRate(modelVatRate);
+        if (offer is not null && modelVatRate is not null && vatRate is null)
             if (run.Stops(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı PttAVM'de 0, 1, 10 veya 20 olmalıdır.")) is { } refusal) return refusal;
         if (variant.Desi is not > 0)
             if (run.Stops(Fail("DESI_REQUIRED", $"'{variant.Sku}' için PttAVM'nin istediği desi değeri girilmemiş.")) is { } refusal) return refusal;
@@ -163,7 +171,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
     // The whole model family as one PTT AVM product. The lead card (the family's first) gives the name and the
     // description, as for Shopify; every colour's first image comes first, then the rest, up to eight per colour.
     private async Task<ServiceResult<ProductPublicationDraft>> BuildFamilyAsync(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, ChannelListingProfile profile, string externalCategoryId,
-        IReadOnlyList<CatalogCard> members, IReadOnlyList<CatalogVariant> familyVariants, PublicationDryRun? run, CancellationToken cancellationToken)
+        IReadOnlyList<CatalogCard> members, IReadOnlyList<CatalogVariant> familyVariants, PublicationDryRun? run, bool vatRequired, CancellationToken cancellationToken)
     {
         if (members.FirstOrDefault(member => member.CategoryId != product.CategoryId) is { } otherCategory)
             if (run.Stops(Fail("PTTAVM_FAMILY_CATEGORY_MISMATCH",
@@ -198,9 +206,9 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         if (await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, product.FamilyId, cancellationToken) is { ExternalCode: { } modelBarcode } && !string.IsNullOrWhiteSpace(modelBarcode))
             externalCodes.Add(modelBarcode);
         var titles = members.ToDictionary(x => x.Id, x => x.Title);
-        var modelVatRates = members.ToDictionary(x => x.Id, x => x.VatRate);
+        var modelVatRates = members.ToDictionary(x => x.Id, x => DraftRate(x.VatRate, vatRequired));
         // The product price and each variant's difference from the price in force, as the price-stock send computes them.
-        var cardPrices = await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, familyVariants.Select(x => x.ProductId), cancellationToken);
+        var cardPrices = await CardPricesAsync(db, tenantId, familyVariants.Select(x => x.ProductId), vatRequired, cancellationToken);
         var rows = familyVariants.Select(variant =>
         {
             var offer = offers.GetValueOrDefault(variant.Id);

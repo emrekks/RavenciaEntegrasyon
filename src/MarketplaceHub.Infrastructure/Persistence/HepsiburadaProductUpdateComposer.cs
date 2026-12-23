@@ -18,7 +18,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // Görseller alone: the card's pictures without the category, attributes, brand, price and stock the whole package needs.
         var create = sections.PicturesOnly
             ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildPicturesAsync(tenantId, productId, connectionId, cancellationToken)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, vatRequired: sections.Hepsiburada);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()

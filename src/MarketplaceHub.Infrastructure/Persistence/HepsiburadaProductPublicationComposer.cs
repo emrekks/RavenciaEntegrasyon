@@ -26,7 +26,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         "GarantiSuresi", "kg", "tax_vat_rate", "price", "stock", "Video1", "Image1", "Image2", "Image3", "Image4", "Image5"
     };
 
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null, bool vatRequired = true)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -41,7 +41,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         // The stages below run in this order; each goes on to the next or stops the build with its refusal.
-        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run);
+        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run, vatRequired);
         if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Answer;
         if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Answer;
         if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Answer;
@@ -59,7 +59,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // What the stages share. Each stage reads what the stages before it set; ImportAttributes and EmittedKeys are the
     // item being built, started again for each variant.
-    private sealed class HepsiburadaDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, PlatformConnection connection, ChannelListingProfile profile, bool onlyUnsentVariants, PublicationDryRun? run)
+    private sealed class HepsiburadaDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, PlatformConnection connection, ChannelListingProfile profile, bool onlyUnsentVariants, PublicationDryRun? run, bool vatRequired = true)
     {
         public Guid TenantId { get; } = tenantId;
         public Guid ProductId { get; } = productId;
@@ -69,6 +69,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         public ChannelListingProfile Profile { get; } = profile;
         public bool OnlyUnsentVariants { get; } = onlyUnsentVariants;
         public PublicationDryRun? Run { get; } = run;
+        // False: an update that sends the dispatch time alone; the package built here, KDV included, does not go.
+        public bool VatRequired { get; } = vatRequired;
         public CategoryMapping CategoryMapping { get; set; } = null!;
         public int RemoteCategoryId { get; set; }
         public List<ReferenceItem> RemoteAttributes { get; set; } = [];
@@ -293,9 +295,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         // The outbound price carries VAT for an offer kept without it and is rounded to the two
         // decimals Hepsiburada accepts, so a four-decimal panel price no longer blocks the import.
         var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
-        if (offer.VatRate is null && state.Run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return Stop(unrated);
+        if (state.VatRequired && offer.VatRate is null && state.Run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return Stop(unrated);
         var vatRate = offer.VatRate ?? 0m;
-        if (vatRate < 0 || vatRate > 100 || decimal.Truncate(vatRate) != vatRate)
+        if (state.VatRequired && (vatRate < 0 || vatRate > 100 || decimal.Truncate(vatRate) != vatRate))
             if (state.Run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır."), variant.Sku) is { } refusal) return Stop(refusal);
 
         var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken, makeCopies: state.Run is null);

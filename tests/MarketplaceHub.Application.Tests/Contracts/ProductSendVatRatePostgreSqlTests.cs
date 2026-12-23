@@ -61,6 +61,57 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Contains("VAT_RATE_REQUIRED", refused, StringComparison.Ordinal);
     }
 
+    // An update that carries no KDV is not stopped by an empty one: PttAVM takes the picked fields alone, Hepsiburada's dispatch time
+    // goes in a request of its own. The price kept without VAT, unknown without the rate, does not stop them either.
+    [PostgreSqlTheory]
+    [InlineData("PTTAVM", "INCLUDED")]
+    [InlineData("PTTAVM", "EXCLUDED")]
+    [InlineData("HEPSIBURADA", "INCLUDED")]
+    public async Task AnUpdateWithoutTheRate_GoesForAModelWithoutOne(string platform, string vatInclusion)
+    {
+        var seeded = await SeedAsync(platform);
+        var (tenantId, productId, connectionId) = (seeded.Tenant.Id, seeded.Cards[0].Id, seeded.Connections[0].Id);
+        await using var db = fixture.CreateContext();
+        await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        await db.ChannelOffers.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatInclusion, vatInclusion));
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        Task<ServiceResult<ProductUpdateDraft>> UpdateAsync(bool withVat) => platform == "PTTAVM"
+            ? new PttAvmProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, withVat ? [ProductUpdateFields.Description, ProductUpdateFields.VatRate] : [ProductUpdateFields.Description], CancellationToken.None)
+            : new HepsiburadaProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, CancellationToken.None, new ProductUpdateSections(false, false, Delivery: true, Hepsiburada: withVat));
+
+        var sent = await UpdateAsync(withVat: false);
+        Assert.True(sent.Succeeded, sent.Error?.Message);
+        Assert.DoesNotContain("vatRate", System.Text.Json.JsonSerializer.Serialize(sent.Value!.Publication), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("kdv", System.Text.Json.JsonSerializer.Serialize(sent.Value.Publication), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("VAT_RATE_REQUIRED", (await UpdateAsync(withVat: true)).Error?.Code);
+    }
+
+    // A price kept without VAT cannot be told without the rate: the refusal names the rate, not the price.
+    [PostgreSqlTheory]
+    [InlineData("N11", "INCLUDED")]
+    [InlineData("N11", "EXCLUDED")]
+    [InlineData("PAZARAMA", "EXCLUDED")]
+    [InlineData("PTTAVM", "EXCLUDED")]
+    public async Task APublicationWithoutTheRate_NamesTheRate(string platform, string vatInclusion)
+    {
+        var seeded = await SeedAsync(platform);
+        await using (var db = fixture.CreateContext())
+        {
+            // Not on the store yet: a variant linked there would stop the publication before its price is read.
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteDeleteAsync();
+            await db.ChannelListingVariants.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteDeleteAsync();
+            await db.ChannelOffers.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatInclusion, vatInclusion));
+        }
+        async Task<string> PublicationAsync() => (await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded)).First(x => x.StartsWith($"{platform} card0 publication: ", StringComparison.Ordinal));
+        var before = await PublicationAsync();
+        Assert.True(before.Contains("\"Succeeded\":true", StringComparison.Ordinal), before);
+
+        await using (var db = fixture.CreateContext())
+            await db.ProductModels.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+
+        Assert.Contains("\"VAT_RATE_REQUIRED\"", await PublicationAsync(), StringComparison.Ordinal);
+    }
+
     // PttAVM's price-stock request carries the KDV beside the price: the model's. A model without one leaves it out (PttAVM keeps
     // the rate it holds) and the stock still goes; a KDV change on the model alone sends nothing.
     [PostgreSqlFact]
