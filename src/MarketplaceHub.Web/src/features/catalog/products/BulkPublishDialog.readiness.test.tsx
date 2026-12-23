@@ -186,13 +186,13 @@ async function settle(rounds = 8) {
   await settleWhileBusy(busyClient, rounds, 5)
 }
 
-async function render(productIds: string[], connections = [connection], listRecords: unknown[] = []) {
+async function render(productIds: string[], connections = [connection], listRecords: unknown[] = [], window: { cardCount?: number; scope?: 'filter' } = {}) {
   // The cards and "Eksikleri Gider" are chunks of their own; here they are there at once.
   await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab')])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={listRecords as never} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={window.cardCount ?? productIds.length} scope={window.scope} connections={connections} products={listRecords as never} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
   })
 }
 
@@ -435,5 +435,31 @@ describe('BulkPublishDialog readiness', () => {
     expect(cardButton().disabled).toBe(true)
     act(() => pill()!.click())
     expect(panel().textContent).toContain('Kırmızı')
+  })
+})
+
+describe('BulkPublishDialog head and VAT texts', () => {
+  const headLine = () => document.querySelector('.bulk-publish-window header > small')?.textContent
+
+  it('counts models and colour cards apart, and says Filtredeki over a filter', async () => {
+    await render(['p6', 'p7'], [connection], [], { cardCount: 1 })
+    expect(headLine()).toBe('Seçili 1 model (2 renk kartı)')
+    act(() => root.unmount())
+    root = createRoot(container)
+    await render(['p6', 'p7'], [connection], [], { cardCount: 1, scope: 'filter' })
+    expect(headLine()).toBe('Filtredeki 1 model (2 renk kartı)')
+  })
+
+  it('says in the title hint that the picked models go to the picked marketplaces', async () => {
+    await render(['p7'])
+    const mark = document.querySelector<HTMLButtonElement>('button[aria-label="Platformlarda Yayınla hakkında"]')!
+    await act(async () => { mark.click() })
+    expect(document.querySelector('.title-hint-tip')?.textContent).toBe('Seçili modeller seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olanlar atlanır.')
+  })
+
+  it('counts the colour cards with no VAT rate', async () => {
+    const noVat = (id: string) => ({ ...(api.products[id] as object), vatRate: null })
+    await render(['p7', 'p8'], [connection], [noVat('p7'), noVat('p8')])
+    expect(document.querySelector('.bulk-publish-vat small')?.textContent).toBe('2 renk kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.')
   })
 })
