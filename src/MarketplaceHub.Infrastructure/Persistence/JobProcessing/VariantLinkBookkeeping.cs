@@ -203,11 +203,22 @@ internal sealed class VariantLinkBookkeeping(
                 .SetProperty(x => x.HealthReason, "Son tam ürün taramasında görülmedi.")
                 .SetProperty(x => x.HealthChangedAt, now), cancellationToken);
         if (missing > 0)
-            await RecordIssue(tenantId, $"variant-link-not-found:{connectionId}", "VARIANT_LINK_NOT_FOUND",
+            await RecordIssue(tenantId, NotFoundNoticeKey(connectionId), "VARIANT_LINK_NOT_FOUND",
                 $"{platform}: {missing.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} varyantın kodu art arda iki tam ürün taramasında pazaryerinde bulunamadı; "
                 + "kod pazaryerinde yeniden görülene kadar bu varyantlara fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden kontrol edin.", cancellationToken);
-        if (missing > 0) await db.SaveChangesAsync(cancellationToken);
+        else await CloseNotFoundNoticeAsync(tenantId, connectionId, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
     }
+
+    // The connection's notice of codes not found closes once no code it could name is broken any more: each was seen again,
+    // removed by the owner, or its variant archived. The caller saves.
+    internal async Task CloseNotFoundNoticeAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await listingRules.JudgeableVariantLinks(tenantId, connectionId).AnyAsync(x => x.HealthStatus == MarketplaceVariantLinkHealth.NotFound, cancellationToken)) return;
+        await new IssueRecorder(db).ResolveAsync(tenantId, NotFoundNoticeKey(connectionId), timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    private static string NotFoundNoticeKey(Guid connectionId) => $"variant-link-not-found:{connectionId}";
 
     internal static string MarketplacePlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode) ?? platformCode ?? "Pazaryeri";
 

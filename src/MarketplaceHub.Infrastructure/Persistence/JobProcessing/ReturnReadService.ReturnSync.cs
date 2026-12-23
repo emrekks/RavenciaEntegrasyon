@@ -477,9 +477,10 @@ internal sealed partial class ReturnReadService
                 if (raw.RootElement.TryGetProperty("productId", out var value) && value.ValueKind == JsonValueKind.String) productId = value.GetString()?.Trim();
             }
             catch (JsonException) { }
+        var issueKey = $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}";
         if (string.IsNullOrWhiteSpace(productId))
         {
-            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED", $"N11 iade talebi {claim.ExternalClaimId} için ürün numarası gelmedi; sipariş satırı eşlenemedi.", cancellationToken);
+            await RecordIssue(tenantId, issueKey, "N11_RETURN_LINE_UNMATCHED", $"N11 iade talebi {claim.ExternalClaimId} için ürün numarası gelmedi; sipariş satırı eşlenemedi.", cancellationToken);
             return claim;
         }
 
@@ -509,11 +510,12 @@ internal sealed partial class ReturnReadService
         var matches = matched.Select(line => line.ExternalLineId).ToList();
         if (matches.Count == 0)
         {
-            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED",
+            await RecordIssue(tenantId, issueKey, "N11_RETURN_LINE_UNMATCHED",
                 $"N11 iade talebi {claim.ExternalClaimId} (ürün {productId}) siparişteki hiçbir satırla eşleşmedi; iade satırı bağlanmadı.",
                 cancellationToken);
             return claim;
         }
+        await ResolveIssue(tenantId, issueKey, cancellationToken);
         // n11 sent no quantity: only an order line of one unit tells it (nothing else can come back); otherwise it stays
         // unknown (0) and UpsertReturn records "adet bilinmiyor" instead of writing 1.
         var singleUnit = matched.All(line => line.Quantity == 1);

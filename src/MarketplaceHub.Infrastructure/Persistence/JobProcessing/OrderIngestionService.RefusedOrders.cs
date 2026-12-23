@@ -116,7 +116,27 @@ internal sealed partial class OrderIngestionService
             await RecordIssue(tenantId, $"{issueKeyPrefix}:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
         NoteRefusedOrders(page.Issues);
         await UpsertOrders(tenantId, connectionId, page.Items, cancellationToken);
+        await ResolveWebhookContractIssuesAsync(tenantId, connectionId, page, cancellationToken);
         await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
+    }
+
+    internal const string WebhookContractIssuePrefix = "order-webhook-contract";
+
+    // What a Trendyol webhook could not read of a package closes once a page (a later webhook's or an order read's) brings the
+    // package without that same complaint. The key goes on after the connection with the package's id, then the line or the code.
+    internal async Task ResolveWebhookContractIssuesAsync(Guid tenantId, Guid connectionId, AdapterPageResult<RemoteOrder> page, CancellationToken cancellationToken)
+    {
+        var prefix = $"{WebhookContractIssuePrefix}:{connectionId}:";
+        var read = page.Items.SelectMany(order => order.Packages).Select(package => package.ExternalPackageId).ToHashSet(StringComparer.Ordinal);
+        if (read.Count == 0) return;
+        var open = await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(prefix))
+            .Select(x => x.DedupeKey)
+            .ToListAsync(cancellationToken);
+        if (open.Count == 0) return;
+        var still = (page.Issues ?? []).Select(issue => $"{prefix}{issue.Identity}:{issue.Code}").ToHashSet(StringComparer.Ordinal);
+        foreach (var key in open)
+            if (!still.Contains(key) && read.Contains(key[prefix.Length..].Split(':')[0])) await ResolveIssue(tenantId, key, cancellationToken);
     }
 
     internal void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? issues)
