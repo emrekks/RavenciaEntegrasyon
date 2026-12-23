@@ -214,10 +214,9 @@ function CategoryMappingWorkspace() {
   // A failed read is not "no mappings": the table says so and no backup is offered, which would carry none of them.
   const mappingsUnread = categoryMappings.isError && !categoryMappings.data
   // The backup is written from these three reads: it is offered only once each of them has answered.
-  const backupBlocked = mappingsUnread ? 'Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor'
-    : localCategories.isError && !localCategories.data ? 'Panel kategorileri okunamadığı için yedek alınamıyor'
-      : localAttributes.isError && !localAttributes.data ? 'Panel özellikleri okunamadığı için yedek alınamıyor'
-        : connectionId && (categoryMappings.isPending || localCategories.isPending || localAttributes.isPending) ? 'Yedeğe girecek kayıtlar yükleniyor' : ''
+  const backupUnread = mappingsUnread ? 'Kayıtlı eşleştirmeler' : localCategories.isError && !localCategories.data ? 'Panel kategorileri' : localAttributes.isError && !localAttributes.data ? 'Panel özellikleri' : ''
+  const backupBlocked = backupUnread ? `${backupUnread} okunamadığı için yedek alınamıyor`
+    : connectionId && (categoryMappings.isPending || localCategories.isPending || localAttributes.isPending) ? 'Yedeğe girecek kayıtlar yükleniyor' : ''
   const savedRows = savedMappings.map(item => ({ item, local: localLeaves.find(category => category.id === item.localId), external: references.data?.items.find(category => category.externalId === item.externalId) })).filter(row => !savedSearch.trim() || `${row.local?.path ?? row.item.localId} ${row.external?.path ?? row.item.externalId}`.toLocaleLowerCase('tr-TR').includes(savedSearch.trim().toLocaleLowerCase('tr-TR')))
   const sortedSavedRows = [...savedRows].sort((left, right) => {
     const leftName = (left.local?.path ?? left.item.localId).toLocaleLowerCase('tr-TR')
