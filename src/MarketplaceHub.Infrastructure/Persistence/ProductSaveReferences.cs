@@ -41,10 +41,15 @@ internal sealed class ProductSaveReferences(AppDbContext db)
         if (valueValidation is not null) return valueValidation;
         if (categoryId is Guid category && requireAll)
         {
-            var required = await db.CategoryAttributeRequirements.AsNoTracking().Where(x => x.TenantId == tenantId && x.CategoryId == category && x.IsPanelScoped && x.Role != "OPTION" && x.IsRequired)
-                .Select(x => x.AttributeId).ToListAsync(cancellationToken);
+            var required = await (from requirement in db.CategoryAttributeRequirements.AsNoTracking()
+                                  join attribute in db.AttributeDefinitions.AsNoTracking() on new { requirement.TenantId, requirement.AttributeId } equals new { attribute.TenantId, AttributeId = attribute.Id }
+                                  where requirement.TenantId == tenantId && requirement.CategoryId == category && requirement.IsPanelScoped && requirement.Role != "OPTION" && requirement.IsRequired
+                                  orderby attribute.Name, attribute.Id
+                                  select new { attribute.Id, attribute.Name }).ToListAsync(cancellationToken);
             var supplied = assignments.Select(x => x.AttributeId).ToHashSet();
-            if (required.Any(id => !supplied.Contains(id))) return new("REQUIRED_ATTRIBUTE_MISSING", "Kategori için zorunlu özellikler eksik.", 422, new Dictionary<string, string[]> { ["attributes"] = ["Tüm zorunlu kategori özelliklerini girin."] });
+            // The empty ones by name (L41-5): "zorunlu özellikler eksik" alone left the user looking for which.
+            var missing = string.Join(", ", required.Where(x => !supplied.Contains(x.Id)).Select(x => x.Name));
+            if (missing.Length > 0) return new("REQUIRED_ATTRIBUTE_MISSING", $"Kategori için zorunlu özellikler eksik: {missing}.", 422, new Dictionary<string, string[]> { ["attributes"] = [$"Kategori Özellikleri'nde doldurun: {missing}."] });
         }
         return null;
     }

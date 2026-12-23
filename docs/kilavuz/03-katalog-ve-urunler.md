@@ -913,6 +913,9 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 
+- Satıştaki kartta kategorinin zorunlu özelliklerinden biri boşsa ürün sayfasında Kaydet de Hızlı Güncelle de durur, yalnız fiyat ya da
+  stok değişmiş olsa bile; uyarı boş özelliği adıyla söyler (`ProductSaveReferences.cs` › `ValidateAttributesAsync`, `validate-editor.ts`
+  › `validateEditor`).
 - **Hızlı Güncelle**: pencere açmadan, ayar okundaki **Platformlarda Güncelle** penceresinde en son **Kaydet**lenen alan ve
   mağaza seçimini gönderir. Ayar yoksa yalnız **Fiyat + Stok** gider. **Seçim hesap başına sunucuda saklanır**
   (`GET/PUT /settings/platform-update`; doğrulanır, İşletme de kaydedebilir); her cihaz aynı seçimi gönderir. Tarayıcıda
