@@ -127,7 +127,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         [.. Enumerable.Range(0, world.AllVariants.Count()).Select(variant => new Cell(variant, stale?.Contains(variant) == true ? 7 : 1, 925m, 925m,
             [.. Enumerable.Range(0, world.Connections.Length).Select(c => (c, staleOffers?.Contains((variant, c)) == true ? 9L : 1L))]))];
 
-    private static object OfferBody(Guid variantId, decimal list, decimal sale) => new
+    private static object OfferBody(Guid variantId, decimal list, decimal sale, bool follows = true) => new
     {
         connectionId = "",
         variantId,
@@ -140,7 +140,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         safetyStock = 0m,
         status = "ACTIVE",
         reason = Reason,
-        followsPanelPrice = true
+        followsPanelPrice = follows
     };
 
     private sealed record StepOutcome(string Step, int Status);
@@ -307,7 +307,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         var world = await SeedWorldAsync(connections, "VB-P", 2, 3);
         var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
         signIn.Dispose();
-        object Offer(int variant, int connection, long version = 1, decimal sale = 925m) => new { offerId = world.Offers[(variant, connection)], expectedVersion = version, command = OfferBody(world.Variant(variant), 925m, sale) };
+        object Offer(int variant, int connection, long version = 1, decimal sale = 925m) => new { offerId = world.Offers[(variant, connection)], expectedVersion = version, command = OfferBody(world.Variant(variant), 925m, sale, follows: sale > 0m) };
         var body = new
         {
             reason = Reason,
@@ -328,6 +328,7 @@ public sealed partial class VariantBulkWritePostgreSqlTests(ApiEndToEndFixture f
         Assert.Empty(rows[1].GetProperty("offers").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, rows[2].GetProperty("panelPrice").ValueKind);
         Assert.Equal(["404:RESOURCE_NOT_FOUND", "200:", "422:VALIDATION_FAILED"], rows[2].GetProperty("offers").EnumerateArray().Select(Code));
+        // The refused one asked for Özel Fiyat without an amount (sale 0, followsPanelPrice false).
         Assert.Equal("428:PRECONDITION_REQUIRED", Code(rows[3].GetProperty("panelPrice")));
         Assert.Empty(rows[3].GetProperty("offers").EnumerateArray());
         Assert.Equal("200:", Code(rows[4].GetProperty("panelPrice")));
