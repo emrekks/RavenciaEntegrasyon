@@ -977,6 +977,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task B14A05_AReplacedRefusedInvoiceIsReadDailyAndANowValidDocumentAlertsTheOwner()
     {
         var seed = NewSeed("b14a05-watch");
+        var clock = new WatchClock(fixture.Now);
         seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress; seed.Order.Derived();
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
         invoice.InvoiceType = "TEMELFATURA";
@@ -1000,24 +1001,24 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
             // Day 1: the read fails (a 5xx that uses up its attempts): nothing known about the record changes and the watch
             // stays (third review).
-            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
             await using (var db = fixture.CreateContext())
             {
                 var afterFailure = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
                 Assert.Equal((InvoiceStatus.Rejected, "REMOTE_STATUS_405"), (afterFailure.Status, afterFailure.LastErrorCode));
             }
             // The same day queues no second read.
-            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("REJECTED", "405")));
+            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new StatusProvider("REJECTED", "405")));
 
             // Day 2: read again; the provider still refuses it, the watch goes on.
-            await NextWatchDayAsync(seed);
-            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("REJECTED", "405")));
+            clock.NextDay();
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new StatusProvider("REJECTED", "405")));
             await using (var db = fixture.CreateContext())
                 Assert.Equal(InvoiceStatus.Rejected, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id)).Status);
 
             // Day 3: the provider now shows the document as valid.
-            await NextWatchDayAsync(seed);
-            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("ACCEPTED", "205"), JobCompletionKind.ManualReview));
+            clock.NextDay();
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new StatusProvider("ACCEPTED", "205"), JobCompletionKind.ManualReview));
 
             await using var verification = fixture.CreateContext();
             var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
@@ -1028,7 +1029,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             // Never written to the provider; the stale record was never read.
             Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.PayloadJson.Contains(stale.Id.ToString())));
             // Once in review the watch stops.
-            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("ACCEPTED", "205")));
+            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new StatusProvider("ACCEPTED", "205")));
         }
         finally
         {
@@ -1038,7 +1039,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
 
     // The scheduler's pass, the tenant's invoice scan job it queued, then every status read job that scan queued, each run
     // by the invoice processor as the worker runs it. Returns the number of watch reads run.
-    private async Task<int> RunInvoiceScanAndWatchReadsAsync(Seed seed, IInvoiceProviderPort provider, JobCompletionKind expected = JobCompletionKind.Succeeded, JobStatus finalStatus = JobStatus.Succeeded)
+    private async Task<int> RunInvoiceScanAndWatchReadsAsync(Seed seed, WatchClock clock, IInvoiceProviderPort provider, JobCompletionKind expected = JobCompletionKind.Succeeded, JobStatus finalStatus = JobStatus.Succeeded)
     {
         await using (var db = fixture.CreateContext())
         {
@@ -1048,7 +1049,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         await using (var db = fixture.CreateContext())
         {
             var scan = await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDueScan);
-            Assert.True((await NewProcessor(db, provider).ProcessAsync(scan.TenantId, scan.ConnectionId, scan.JobType, scan.PayloadJson, scan.CorrelationId, CancellationToken.None)).Succeeded);
+            Assert.True((await NewProcessor(db, provider, clock: clock).ProcessAsync(scan.TenantId, scan.ConnectionId, scan.JobType, scan.PayloadJson, scan.CorrelationId, CancellationToken.None)).Succeeded);
         }
         var reads = 0;
         await using (var db = fixture.CreateContext())
@@ -1060,7 +1061,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             {
                 Assert.Equal(seed.Provider.Id, job.ConnectionId);
                 await using var run = fixture.CreateContext();
-                Assert.Equal(expected, (await NewProcessor(run, provider).ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None)).Kind);
+                Assert.Equal(expected, (await NewProcessor(run, provider, clock: clock).ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None)).Kind);
                 await run.IntegrationJobs.Where(item => item.Id == job.Id).ExecuteUpdateAsync(setter => setter.SetProperty(item => item.Status, finalStatus));
                 reads++;
             }
@@ -1068,14 +1069,15 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         return reads;
     }
 
-    // The next Istanbul day for the watch: the day's read keys are moved aside, as tomorrow's key would differ.
-    private async Task NextWatchDayAsync(Seed seed)
+    // The scan's and the reads' clock: it stands still, so "the same day" stays one Istanbul day when the test runs over
+    // midnight, and moves only by whole days.
+    private sealed class WatchClock(DateTimeOffset start) : TimeProvider
     {
-        // A suffix of its own each time: a key moved aside before is moved again without meeting another.
-        var suffix = $":past-{Guid.NewGuid():N}";
-        await using var db = fixture.CreateContext();
-        await db.IntegrationJobs.Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile && job.JobDedupKey.Contains(":rejected-watch:"))
-            .ExecuteUpdateAsync(setter => setter.SetProperty(job => job.JobDedupKey, job => job.JobDedupKey + suffix));
+        private DateTimeOffset now = start;
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void NextDay() => now = now.AddDays(1);
     }
 
     // B14A-05 (third review): a watch whose reads fail three days in a row tells the owner once (a notice; its operational
@@ -1084,6 +1086,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
     public async Task B14A05_AWatchThatCannotReadForThreeDaysTellsTheOwnerOnceAndGoesOn()
     {
         var seed = NewSeed("b14a05-unreadable-watch");
+        var clock = new WatchClock(fixture.Now);
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
         invoice.InvoiceType = "TEMELFATURA";
         invoice.LastErrorCode = "REMOTE_STATUS_405";
@@ -1096,16 +1099,16 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             var key = $"invoice-rejected-watch-unreadable:{invoice.Id:N}";
             for (var day = 1; day <= 3; day++)
             {
-                Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+                Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
                 await using (var db = fixture.CreateContext())
                     Assert.False(await db.OperationalIssues.AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key), $"day {day}");
-                await NextWatchDayAsync(seed);
+                clock.NextDay();
             }
             // Day 4: three failed days in a row: the owner is told, and the record is still read.
-            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
-            await NextWatchDayAsync(seed);
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+            clock.NextDay();
             // Day 5: not told twice.
-            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, clock, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
 
             await using var verification = fixture.CreateContext();
             Assert.Equal(1, await verification.OperationalIssues.CountAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key));
@@ -2116,8 +2119,8 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), fixture.TimeProvider, provider!);
     }
 
-    private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceProviderPort? provider, IDictionary<string, string?>? configuration = null, IInvoiceMarketplacePort? marketplace = null) =>
-        InvoicingJobProcessorGraph.Create(db, provider!, marketplace!, null!, fixture.TimeProvider,
+    private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceProviderPort? provider, IDictionary<string, string?>? configuration = null, IInvoiceMarketplacePort? marketplace = null, TimeProvider? clock = null) =>
+        InvoicingJobProcessorGraph.Create(db, provider!, marketplace!, null!, clock ?? fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), new EphemeralDataProtectionProvider());
 
     // Accepts every link it is sent; a read says nothing is there yet.
