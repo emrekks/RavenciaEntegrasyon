@@ -181,6 +181,12 @@ public static class JobFailureAlertPolicy
         ["INVOICE_DUE_SCAN"] = "Fatura Süre Takibi",
         ["PRODUCT_MEDIA_ARCHIVE"] = "Görsel Arşivi",
         ["PRODUCT_MEDIA_ARCHIVE_VERIFY"] = "Görsel Arşivi Denetimi",
+        ["MARKETPLACE_COMPARISON"] = "Pazaryeri Karşılaştırması",
+        ["CONNECTION_FULL_RESET"] = "Bağlantı Tam Sıfırlama",
+        ["PANEL_FACTORY_RESET"] = "Panel Verisi Sıfırlama",
+        ["TRENDYOL_CAPABILITY_PROBE"] = "Yetki Kontrolü",
+        ["EFATURAM_STAGE_CAPABILITY_PROBE"] = "Test Ortamı Yetki Kontrolü",
+        ["TRENDYOL_STAGE_TEST_ORDER"] = "Test Siparişi",
         ["IMPORT_PREVIEW"] = "Dosya Önizleme",
         ["IMPORT_APPLY"] = "Dosya İçe Aktarma"
     };

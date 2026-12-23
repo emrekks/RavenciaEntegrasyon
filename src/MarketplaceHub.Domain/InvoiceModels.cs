@@ -78,6 +78,7 @@ public sealed class InvoicePolicy : IConcurrencyVersioned
     public required string DueRule { get; set; }
     public required string RoundingRule { get; set; }
     public required string AdjustmentRule { get; set; }
+    // Always written false and read by nothing: the panel never issues an invoice by itself. The column stays.
     public bool AutoSubmit { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

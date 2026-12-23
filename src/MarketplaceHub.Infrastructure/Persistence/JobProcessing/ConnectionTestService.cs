@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Shopify;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -88,16 +89,25 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
         if (connection.PlatformCode == PlatformCodes.Shopify && discovery.Value is not null
             && !new[] { MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }.All(code => discovery.Value.Any(item => item.Code == code && item.SupportLevel == "SUPPORTED")))
         {
-            connection.LastErrorCode = "SHOPIFY_REQUIRED_READ_SCOPE";
+            var failed = discovery.Value
+                .Where(item => item.Code is MarketplaceCapabilities.ProductRead or MarketplaceCapabilities.OrderRead)
+                .Where(item => !string.Equals(item.SupportLevel, "SUPPORTED", StringComparison.Ordinal))
+                .ToArray();
+            // A read that failed for another reason (quota, timeout, server fault) is not a missing permission: it gets its own
+            // code and words. The class stays Authentication for both, so the test's outcome, the wait and the retest of a
+            // DRAFT connection are the same.
+            var readFailed = failed.Length > 0 && failed.All(item => string.Equals(item.SupportLevel, "UNKNOWN", StringComparison.Ordinal) && !ShopifyPermissionText.IsIn(item.EvidenceNote));
+            connection.LastErrorCode = readFailed ? "SHOPIFY_REQUIRED_READ_CAPABILITY" : "SHOPIFY_REQUIRED_READ_SCOPE";
             connection.LastErrorClass = nameof(AdapterErrorClass.Authentication);
             connection.BumpVersion();
             await db.SaveChangesAsync(cancellationToken);
-            var failedCapabilities = discovery.Value
-                .Where(item => item.Code is MarketplaceCapabilities.ProductRead or MarketplaceCapabilities.OrderRead)
-                .Where(item => !string.Equals(item.SupportLevel, "SUPPORTED", StringComparison.Ordinal))
+            var failedCapabilities = failed
                 .Select(item => item.EvidenceNote)
                 .Where(note => !string.IsNullOrWhiteSpace(note))
                 .ToArray();
+            if (readFailed)
+                throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.Authentication, connection.LastErrorCode,
+                    $"{(failedCapabilities.Length == 0 ? "Ürün ve sipariş okuması doğrulanamadı." : string.Join(" ", failedCapabilities))} Shopify izin eksikliği bildirmedi; biraz sonra Bağlantıyı Test Et'e basın.", null, null, null));
             var detail = failedCapabilities.Length == 0
                 ? "Ürün ve sipariş okuma izinleri doğrulanamadı."
                 : string.Join(" ", failedCapabilities);

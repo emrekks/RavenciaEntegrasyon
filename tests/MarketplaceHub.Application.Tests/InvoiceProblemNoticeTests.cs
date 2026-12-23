@@ -59,6 +59,10 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Contains("kesildi ama pazaryerine iletilemedi", notice, StringComparison.Ordinal);
         Assert.Contains(why[why.IndexOf("Neden: ", StringComparison.Ordinal)..], notice, StringComparison.Ordinal);
         Assert.StartsWith("Trendyol siparişinin faturası", notice, StringComparison.Ordinal);
+        // An invoice that needs its cancellation: the panel's own button for an e-Arşiv, the portal where the panel has none.
+        var adjustment = InvoiceReviewReasonTexts.Help("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false)!;
+        Assert.Contains("E-Arşiv İptal İsteği Gönder ile panelden iptal edin", adjustment, StringComparison.Ordinal);
+        Assert.Contains("E-Faturam portalında", adjustment, StringComparison.Ordinal);
         // Shopify "İncelenecek": unknown stays unknown, and the two ways out the row offers.
         var shopify = InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false)!;
         Assert.Contains("faturalanıp faturalanmadığını bilemiyor", shopify, StringComparison.Ordinal);
@@ -1220,10 +1224,10 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await using (var db = fixture.CreateContext())
                 seedPackage = await db.ShipmentPackages.Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).SingleAsync();
             Assert.Equal(("ShipmentPackage", (string?)seedPackage.ToString("D"), (Guid?)null), (problemExpiry.TargetType, problemExpiry.TargetId, problemExpiry.ActorUserId));
-            Assert.StartsWith("delivery-failed:REMOTE_INVOICE_REJECTED · işaretleyen: ", problemExpiry.Reason, StringComparison.Ordinal);
+            Assert.StartsWith("delivery-failed:REMOTE_INVOICE_REJECTED (işaretleyen: ", problemExpiry.Reason, StringComparison.Ordinal);
             Assert.EndsWith("Fatura yeniden bir sorun durumuna girdi; satır İncelenecekler'e döndü.", problemExpiry.Reason, StringComparison.Ordinal);
             var packageExpiry = Assert.Single(await Expired(shop.TenantId));
-            Assert.StartsWith("shopify-unconfirmed: · işaretleyen: ", packageExpiry.Reason, StringComparison.Ordinal);
+            Assert.StartsWith("shopify-unconfirmed: (işaretleyen: ", packageExpiry.Reason, StringComparison.Ordinal);
 
             // The invoice check writes the marketplace state past the change tracker (a guarded update): a changed state
             // ends the mark there too, audited alike; the same state written again keeps it.

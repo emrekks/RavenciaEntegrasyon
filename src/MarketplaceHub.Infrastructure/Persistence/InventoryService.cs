@@ -23,37 +23,9 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         return Page(rows, limit, x => x.Id);
     }
 
-    public async Task<ServiceResult<InventoryItemView>> AdjustAsync(Guid tenantId, Guid userId, Guid variantId, StockAdjustmentCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
-    {
-        if (command.QuantityDelta == 0) return Invalid<InventoryItemView>("quantityDelta", "Stok düzeltme miktarı sıfır olamaz.");
-        if (string.IsNullOrWhiteSpace(command.Reason) || string.IsNullOrWhiteSpace(command.SourceEventId)) return Invalid<InventoryItemView>("reason", "Reason ve sourceEventId zorunludur.");
-        if (await ReplayAsync(tenantId, idempotencyKey, cancellationToken) is { } replay) return replay;
-        return await SerializableWriteRetry.RunAsync(db, token => AdjustOnceAsync(tenantId, userId, variantId, command, idempotencyKey, correlationId, token), StockWriteCollided, cancellationToken);
-    }
-
     // K6: a stock write that kept colliding with the worker's order and reservation writes wrote nothing.
     private static ServiceResult<InventoryItemView> StockWriteCollided() =>
         ServiceResult<InventoryItemView>.Fail("STOCK_CHANGED", "Stok aynı anda başka bir işlemle (ör. yeni sipariş) değiştiği için kaydedilemedi. Sayfayı yenileyip tekrar deneyin.", 409);
-
-    private async Task<ServiceResult<InventoryItemView>> AdjustOnceAsync(Guid tenantId, Guid userId, Guid variantId, StockAdjustmentCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        var item = await db.InventoryItems.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
-        if (item is null) return NotFound<InventoryItemView>();
-        if (StockMovementWriter.NextOnHand(item.OnHand, command.QuantityDelta, StockMovementRounding.OnHandAndLedger) < 0) return Conflict<InventoryItemView>("NEGATIVE_STOCK_REJECTED", "MAIN stok miktarı negatif olamaz.");
-        item.Reserved = await db.StockReservations.Where(x => x.TenantId == tenantId && x.InventoryItemId == item.Id && x.Status == ReservationStatus.Active).SumAsync(x => (decimal?)x.Quantity, cancellationToken) ?? 0;
-        var now = timeProvider.GetUtcNow();
-        var change = StockMovementWriter.Move(db, item, command.QuantityDelta, StockMovementRounding.OnHandAndLedger,
-            ManualSource(userId, command.Reason, command.SourceEventId, idempotencyKey, correlationId, now),
-            $"manual:{command.SourceEventId.Trim()}");
-        await StockMovementWriter.CloseShortfallNoticesAsync(db, tenantId, [item.Id], now, cancellationToken);
-        // The new stock goes to every connection selling the variant, committed with the adjustment.
-        await StockProjectionOutbox.EnqueueAsync(db, tenantId, [change], now, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        var sku = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.Id == item.VariantId).Select(x => x.Sku).SingleAsync(cancellationToken);
-        return ServiceResult<InventoryItemView>.Ok(Map(item, sku));
-    }
 
     // A manual stock write sent again under its key answers with the item as it is now. A key another movement (a return
     // restock, an order row) already holds is refused: before, it was answered as done and the stock never changed

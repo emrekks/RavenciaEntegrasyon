@@ -331,7 +331,7 @@ public static class NightlyGatePolicy
 // one line on Genel Bakış and the problem record's summary all read these, so they never disagree.
 public static class NightlySummaryText
 {
-    private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    private static string Tr(int value) => TurkishNumber.Count(value);
 
     // "3.012 okundu, 41 fark (30 stok / 14 fiyat), 3.012 gönderildi, 39 kapandı, 2 kapanmadı, …". Unknown counts are
     // left out (never written as 0); a run that fell back says so with its reason.

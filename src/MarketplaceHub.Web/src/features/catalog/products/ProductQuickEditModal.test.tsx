@@ -596,6 +596,14 @@ describe('ProductQuickEditModal with the products list copies', () => {
     expect(tips.filter(tip => tip?.includes('.,'))).toEqual([])
   })
 
+  it('says of the following variant of a mixed marketplace that its Özel Fiyat is off', async () => {
+    const own = readCopy(false)
+    const mixed: Product = { ...own, variants: own.variants.map((item, index) => index === 0 ? readCopy(true).variants[0] : item) }
+    await renderInTurn([mixed])
+    const tips = Array.from(document.body.querySelectorAll('.rr-pc-row [title*="Özel Fiyatı kapalı"]')).map(item => item.getAttribute('title'))
+    expect(tips).toEqual(['Trendyol: bu varyantın Özel Fiyatı kapalı, panel fiyatıyla satılır. SKU-b-s'])
+  })
+
   it('keeps a marketplace ticked when its read offers keep their own price', async () => {
     await renderInTurn([listCopy], [readCopy(false)])
     expect(switches().every(item => item.checked)).toBe(true)

@@ -67,7 +67,7 @@ public sealed class ProductApprovalReconciliationPolicyTests
         // The job summary names barcodes Trendyol found in the store as found, not as unlisted.
         Assert.Equal("Trendyol 3 varyantın 3 tanesinin barkodunu mağazada zaten buldu; bu varyantların durumu onay kontrolünde barkodla sorgulanıp eşleştiriliyor.",
             ProductBatchResultPolicy.IncompleteSummary("Trendyol", 0, 3, 3));
-        Assert.Equal("Trendyol batch sonucu 4 varyantın 1 tanesini listelemedi; Trendyol 4 varyantın 2 tanesinin barkodunu mağazada zaten buldu; bu varyantların durumu onay kontrolünde barkodla sorgulanıp eşleştiriliyor.",
+        Assert.Equal("Trendyol gönderim sonucunda 4 varyantın 1 tanesini bildirmedi; Trendyol 4 varyantın 2 tanesinin barkodunu mağazada zaten buldu; bu varyantların durumu onay kontrolünde barkodla sorgulanıp eşleştiriliyor.",
             ProductBatchResultPolicy.IncompleteSummary("Trendyol", 1, 2, 4));
     }
 

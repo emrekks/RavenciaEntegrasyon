@@ -61,7 +61,8 @@ public static class HourlyBreakers
     public const string ReadDeadline = "READ_DEADLINE";
     public const string ListingsDrop = "LISTINGS_DROP";
     public const string LowMatch = "LOW_MATCH";
-    // Too many differences: the cycle waits for the owner ("Onay Bekliyor"; no approval screen yet, S6).
+    // Too many differences: the cycle ends without a send (FullStockReconcileHourly) and nothing waits for an approval (there is
+    // none to give). Its read stays trusted, and the next cycle reads and measures again.
     public const string DiffCap = "DIFF_CAP";
 
     public static bool AwaitingApproval(string? code) => code == DiffCap;
@@ -76,7 +77,7 @@ public static class HourlyBreakers
         ReadDeadline => "Okuma süresinde bitmedi; tur hiçbir şey göndermedi",
         ListingsDrop => "Okunan ilan sayısı son okumanın %90'ının altında; tur hiçbir şey göndermedi",
         LowMatch => "Eşleşme oranı düşük; tur hiçbir şey göndermedi",
-        DiffCap => "Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi",
+        DiffCap => "Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi",
         _ => code
     };
 }
@@ -253,7 +254,7 @@ public static class HourlyReconcilePolicy
 // left out (never written as 0).
 public static class HourlySummaryText
 {
-    private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+    private static string Tr(int value) => TurkishNumber.Count(value);
 
     public static string Line(string mode, int sent, FullStockReconcileNightlyView cycle)
     {

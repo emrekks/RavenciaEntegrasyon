@@ -304,7 +304,7 @@ public static partial class InvoicingEndpoints
         var tenant = Tenant(http); if (tenant is null) return Unauthorized(http);
         var missingKey = RequireIdempotency(http); if (missingKey is not null) return missingKey;
         var connection = await documents.ProviderConnectionOfInvoiceAsync(tenant.TenantId, invoiceId, http.RequestAborted);
-        if (connection is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Invoice not found.", 404));
+        if (connection is null) return Problem(http, new("RESOURCE_NOT_FOUND", "Fatura kaydı bulunamadı.", 404));
         if (!requireSensitiveConfirmation || !IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection))
         {
             long stageVersion = 0;

@@ -74,9 +74,11 @@ public static class OrderQuarantinePolicy
     };
 
     // The bell's text: number and reason (the store is on the card's own line); no customer data (the row holds none).
+    // A row that waits for the owner (InitialStatus) is not promised a re-read.
     public static string Message(string externalOrderId, string? reasonCode)
     {
-        var text = $"{externalOrderId} numaralı sipariş içeri alınamadı. Neden: {Reason(reasonCode)} Panel siparişi numarasıyla yeniden okuyacak.";
+        var next = InitialStatus(reasonCode) == NeedsReview ? "" : " Panel siparişi numarasıyla yeniden okuyacak.";
+        var text = $"{externalOrderId} numaralı sipariş içeri alınamadı. Neden: {Reason(reasonCode)}{next}";
         return text.Length > 600 ? text[..600] : text;
     }
 

@@ -321,8 +321,8 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
     // A version the single request would refuse before reading: none is the missing If-Match (428), below 1 the malformed one.
     private static VariantBulkWriteResult? VersionRefusal(Guid id, long expectedVersion) => expectedVersion switch
     {
-        0 => new(id, 428, "PRECONDITION_REQUIRED", "If-Match gereklidir.", null),
-        < 0 => new(id, 400, "INVALID_ETAG", "If-Match güçlü ETag biçiminde olmalıdır: \"v{version}\".", null),
+        0 => new(id, 428, "PRECONDITION_REQUIRED", "Kayıt, sürümü belirtilmeden değiştirilemez; sayfayı yenileyip yeniden deneyin.", null),
+        < 0 => new(id, 400, "INVALID_ETAG", "İstekteki kayıt sürümü okunamadı; sayfayı yenileyip yeniden deneyin.", null),
         _ => null
     };
 

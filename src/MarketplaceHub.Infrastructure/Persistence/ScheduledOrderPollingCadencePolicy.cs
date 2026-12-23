@@ -61,7 +61,8 @@ public static class ScheduledOrderPollingCadencePolicy
             && IsShopifyReadPolicy(resourceType))
         {
             // New and changed orders every two minutes (read by updated_at); the open-order scan
-            // half-hourly; recovery hourly and incremental; reconciliation daily.
+            // half-hourly; recovery hourly and incremental; the reconciliation passes at three times the
+            // configured interval (by default the 1-day pass every 45 minutes, the 90-day pass every three days).
             var interval = resourceType switch
             {
                 "ORDERS" => UnnotifiedOrderIntervalSeconds,

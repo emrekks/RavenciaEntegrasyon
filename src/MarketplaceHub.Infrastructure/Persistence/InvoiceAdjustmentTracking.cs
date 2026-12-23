@@ -96,6 +96,15 @@ internal static class InvoiceAdjustmentTracking
         return flagged;
     }
 
+    private const string DeliveryGoesOnWords = "pazaryerine iletilmeye devam ediyor";
+    private const string DeliveredWords = "pazaryerine iletildi";
+
+    // The note's words without the difference between "on its way" and "delivered": the delivery finishing is no new return, so a
+    // note the owner marked handled (InvoiceWorkspaceReader.ReturnDocumentKey) stays handled. The words are those of the notes
+    // written before "delivered" was said, so their marks hold too.
+    internal static string SameSituation(string summary) =>
+        summary.Replace($"faturası iptal edilmedi ve {DeliveredWords};", $"faturası iptal edilmedi ve {DeliveryGoesOnWords};", StringComparison.Ordinal);
+
     // The notes of an invoice whose order still sells (part of) it: what an earlier scan noted of more than that no longer holds, and the
     // returned part gets "İade Belgesi Gerekli". While a return cannot be read (InvoiceSaleMeasure.Clear) an earlier note stays as it is
     // and none is opened beside it; a return that is known opens the first one all the same. True when a note opened or changed.
@@ -118,13 +127,22 @@ internal static class InvoiceAdjustmentTracking
             : $"{sale.Titles.Count} ürünün iadesi kabul edildi";
         var summary = $"{orderNumber} siparişinde fatura kesildikten sonra {what}"
             + (sale.Titles.Count > 0 ? $" ({string.Join(", ", sale.Titles.Take(5))}{(sale.Titles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
-            + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status == InvoiceStatus.ManualReview ? "incelemede" : "pazaryerine iletilmeye devam ediyor")}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
+            + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status switch { InvoiceStatus.ManualReview => "incelemede", InvoiceStatus.Completed => DeliveredWords, _ => DeliveryGoesOnWords })}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
+        // An open note that differs only in whether the marketplace has the link yet gets the current words; it is the same situation,
+        // so it is not recorded as seen again.
+        if (await db.OperationalIssues.FirstOrDefaultAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey, cancellationToken) is { Status: IssueStatus.Open } open
+            && open.Code == InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode && SameSituation(open.Summary) == SameSituation(summary))
+        {
+            open.Summary = summary;
+            return false;
+        }
         // The owner marked this very note handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): it stays resolved while
         // it says the same; a new return changes the note, which is a new situation and opens it again.
         var markedKey = InvoiceWorkspaceReader.ReturnDocumentKey(summary);
         if (await db.InvoiceReviewMarks.AsNoTracking().AnyAsync(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id && mark.ReasonKey == markedKey, cancellationToken)
-            && await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey
-                && issue.Status == IssueStatus.Resolved && issue.Summary == summary, cancellationToken))
+            && await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey
+                && issue.Status == IssueStatus.Resolved).Select(issue => issue.Summary).FirstOrDefaultAsync(cancellationToken) is { } resolved
+            && SameSituation(resolved) == SameSituation(summary))
             return false;
         return await UpsertIssueIfChangedAsync(db, tenantId, returnKey, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode, summary, now, cancellationToken);
     }

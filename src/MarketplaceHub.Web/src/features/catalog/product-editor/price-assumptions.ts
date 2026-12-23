@@ -3,7 +3,7 @@
 // commission Ideasoft / Paraşüt (Oct 2026); cargo the marketplaces' contracted cargo lists (Oct 2026, 1–3 desi, KDV
 // included); fees docs/KARGO-TARIFELERI-2026.md. The measured endpoint (GET /reports/price-assumptions) stays unused.
 type HintRow = { store: string; value: string }
-export type HintContent = { rows: HintRow[]; notes: string[]; source: string }
+export type HintContent = { rows: HintRow[] }
 
 export const commissionHint: HintContent = {
   rows: [
@@ -13,9 +13,7 @@ export const commissionHint: HintContent = {
     { store: 'Pazarama', value: '%19' },
     { store: 'PttAVM', value: '%15' },
     { store: 'Shopify', value: '%6,29' }
-  ],
-  notes: [],
-  source: ''
+  ]
 }
 
 export const cargoHint: HintContent = {
@@ -26,9 +24,7 @@ export const cargoHint: HintContent = {
     { store: 'Pazarama', value: '112,33 ₺' },
     { store: 'PttAVM', value: '81,25 ₺' },
     { store: 'Shopify', value: '120 ₺' }
-  ],
-  notes: [],
-  source: ''
+  ]
 }
 
 export const serviceFeeHint: HintContent = {
@@ -39,7 +35,5 @@ export const serviceFeeHint: HintContent = {
     { store: 'Pazarama', value: '8,28 ₺' },
     { store: 'PttAVM', value: '%1,5' },
     { store: 'Shopify', value: '0 ₺' }
-  ],
-  notes: [],
-  source: ''
+  ]
 }

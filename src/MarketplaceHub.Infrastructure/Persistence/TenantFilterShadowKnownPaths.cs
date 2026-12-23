@@ -17,7 +17,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //     local functions and lambdas are reduced to their containing method and overloads share one key.
 //   - The architecture test only catches a dead entry whose method no longer exists; a method that stays but no longer queries that
 //     entity leaves its entry in the list.
-//   AllTenants   a worker loop, a sweep, a backfill or a monitor that serves every tenant (the F2 all-tenants scope will name these).
+//   AllTenants   a worker loop, a sweep, a backfill or a monitor that serves every tenant (it passes the F2 filter through TenantQueryFilter.AcrossTenants).
 //   IdBound      a row found by an id (or joined to rows) that a tenant-filtered query or the lease already gave.
 //   BeforeTenant a lookup that is what finds the tenant (a session token, a webhook address) or is filtered by the user.
 internal static class TenantFilterShadowKnownPaths

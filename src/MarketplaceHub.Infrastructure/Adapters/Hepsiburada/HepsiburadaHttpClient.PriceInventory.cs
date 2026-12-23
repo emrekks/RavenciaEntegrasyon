@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 public sealed partial class HepsiburadaHttpClient
 {
-    // C19: the known clients upload at most 1,000 items per inventory-upload; 4,000 was never confirmed.
+    // The panel's own cap per inventory-upload. Hepsiburada documents at most 4,000 SKUs in one request (marketplace-docs
+    // hepsiburada.md, "Inventory upload without an upload id"); the panel stays below it.
     internal const int MaxInventoryUploadItems = 1000;
     public async Task<AdapterResult<RemoteOperationRef>> PushPriceAndInventoryAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
     {

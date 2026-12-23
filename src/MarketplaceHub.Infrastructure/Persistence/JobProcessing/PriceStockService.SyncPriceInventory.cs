@@ -447,7 +447,7 @@ internal sealed partial class PriceStockService
         var isHepsiburada = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
         var isPttAvm = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
         var isTrendyol = string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase);
-        // Hepsiburada takes the adapter's inventory-upload cap (1000; 4000 was never confirmed). PTT AVM lines are the variants
+        // Hepsiburada takes the adapter's own inventory-upload cap (1000; Hepsiburada documents 4000). PTT AVM lines are the variants
         // sent: up to 1000 products of up to 100 variants each.
         var maximumLineCount = isHepsiburada ? HepsiburadaHttpClient.MaxInventoryUploadItems : isPttAvm ? PttAvmPriceInventoryRules.MaxItemsPerRequest * PttAvmPriceInventoryRules.MaxVariantsPerProduct : string.Equals(platformCode,
             PlatformCodes.Pazarama,

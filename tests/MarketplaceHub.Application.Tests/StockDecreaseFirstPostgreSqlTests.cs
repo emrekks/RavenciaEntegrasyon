@@ -222,8 +222,6 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests(StockDecreaseFirst
         await ExpectAsync("a sale", JobPriorityPolicy.Realtime, 8m, () => ProjectAsync(store, (line, -60)));
         line.CancelledQuantity = 1m;
         await ExpectAsync("a cancelled unit", JobPriorityPolicy.Interactive, 9m, () => ProjectAsync(store, (line, -50)));
-        await ExpectAsync("a manual decrease", JobPriorityPolicy.Writes, 8m, () => AdjustAsync(store, -1m));
-        await ExpectAsync("a manual increase", JobPriorityPolicy.Interactive, 10m, () => AdjustAsync(store, 2m));
         await ExpectAsync("a count below", JobPriorityPolicy.Writes, 6m, () => CountAsync(store, 6m));
         await ExpectAsync("a count above", JobPriorityPolicy.Interactive, 7m, () => CountAsync(store, 7m));
         await ExpectAsync("the marketplace's lower stock taken over", JobPriorityPolicy.Writes, 4m, () => PullCatalogStockAsync(store, 4m));

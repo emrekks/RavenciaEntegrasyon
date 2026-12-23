@@ -152,7 +152,7 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
     private static ServiceResult<OperationalIssueView> NotFound() => ServiceResult<OperationalIssueView>.Fail("ISSUE_NOT_FOUND", "Sorun kaydı bulunamadı.", 404);
 
     internal static OperationalIssueView View(OperationalIssue issue) => new(
-        issue.Id, issue.ConnectionId, issue.Kind ?? "", issue.Subject, issue.Code, VariantIssueText.Compact(issue.Summary)!, issue.Status.ToString(), issue.FirstSeenAt, issue.LastSeenAt,
+        issue.Id, issue.ConnectionId, issue.Kind ?? "", issue.Subject, issue.Code, VariantIssueText.Compact(OfferIssueNoProblem.Shown(issue.Summary))!, issue.Status.ToString(), issue.FirstSeenAt, issue.LastSeenAt,
         issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName, issue.LastJobId,
         OperationalIssueResolveRules.UserMayResolve(issue));
 }

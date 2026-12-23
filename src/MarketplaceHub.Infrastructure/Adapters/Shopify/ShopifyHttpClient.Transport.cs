@@ -95,7 +95,7 @@ public sealed partial class ShopifyHttpClient
 
     private static AdapterError MapHttpStatus(HttpStatusCode status, TimeSpan? retryAfter, string? remoteRequestId) => status switch
     {
-        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new(AdapterErrorClass.Authentication, "SHOPIFY_ACCESS_DENIED", "Shopify erişim izni reddedildi.", (int)status, null, remoteRequestId),
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new(AdapterErrorClass.Authentication, "SHOPIFY_ACCESS_DENIED", $"{ShopifyPermissionText.AccessDenied}.", (int)status, null, remoteRequestId),
         (HttpStatusCode)429 => new(AdapterErrorClass.RateLimit, "SHOPIFY_RATE_LIMITED", "Shopify API sınırına ulaşıldı.", (int)status, retryAfter ?? TimeSpan.FromSeconds(5), remoteRequestId),
         HttpStatusCode.NotFound => new(AdapterErrorClass.NotFound, "SHOPIFY_NOT_FOUND", "Shopify istenen kaynağı bulamadı (404).", (int)status, null, remoteRequestId),
         HttpStatusCode.RequestTimeout =>
@@ -143,7 +143,7 @@ public sealed partial class ShopifyHttpClient
                     .Where(value => !string.IsNullOrWhiteSpace(value)))
                 : null;
             return new(AdapterErrorClass.Authentication, "SHOPIFY_REQUIRED_READ_SCOPE",
-                $"Shopify API izni eksik{(string.IsNullOrWhiteSpace(deniedField) ? string.Empty : $" ({deniedField})")}. read_products, read_inventory, read_orders, read_customers, read_locations, write_products ve write_inventory izinlerini kontrol edin.",
+                $"{ShopifyPermissionText.MissingScope}{(string.IsNullOrWhiteSpace(deniedField) ? string.Empty : $" ({deniedField})")}. read_products, read_inventory, read_orders, read_customers, read_locations, write_products ve write_inventory izinlerini kontrol edin.",
                 httpStatus, null, remoteRequestId);
         }
         var message = entries.Select(entry => entry.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null)

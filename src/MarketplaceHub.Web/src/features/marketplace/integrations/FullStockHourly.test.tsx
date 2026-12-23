@@ -78,8 +78,8 @@ describe('hourly schedule text', () => {
   it('shows a stopped cycle on the flow row, and the last cycle in words', () => {
     const now = Date.parse('2030-01-02T11:30:00Z')
     const item = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Mağazam', automaticWritesOpen: true, schedule: schedule('HOURLY'), lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }
-    const capped = run('DIFF', { pauseReason: '150 teklifte fark bulundu; tavan 60.', nightly: nightly({ breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer.', awaitingApproval: true }) })
-    expect(fullStockFlow({ ...item, run: capped } as never, now)).toMatchObject({ label: 'Tur Durduruldu', issue: true, detail: 'Fark sayısı tavanın üstünde. Bu tur hiçbir şey göndermedi; sonraki tur yeniden ölçer. 150 teklifte fark bulundu; tavan 60.' })
+    const capped = run('DIFF', { pauseReason: '150 teklifte fark bulundu; tavan 60. Sonraki tur yeniden ölçer.', nightly: nightly({ breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi', awaitingApproval: true }) })
+    expect(fullStockFlow({ ...item, run: capped } as never, now)).toMatchObject({ label: 'Tur Durduruldu', issue: true, detail: 'Fark sayısı tavanın üstünde; tur hiçbir şey göndermedi: 150 teklifte fark bulundu; tavan 60. Sonraki tur yeniden ölçer.' })
     expect(fullStockFlow({ ...item, run: run() } as never, now)).toMatchObject({ label: 'Güncel', detail: `Son tur: ${nightly().line}` })
     // Hourly: four hours without a successful cycle is late.
     expect(fullStockFlow({ ...item, run: run(), lastCompletedAt: '2030-01-02T07:00:00Z' } as never, now)).toMatchObject({ label: 'Gecikiyor' })

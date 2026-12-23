@@ -6,7 +6,8 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Operations;
 
 // İadeler › Okunamayan İadeler (ReturnQuarantinePolicy): the return claims the return read could not take in, with
-// "Görüldü". The list, its count and the action are for the owner and administrators, as the order quarantine's.
+// "Görüldü". As with the order quarantine, the list and its count are readable by every signed-in role and the action is
+// for the owner and administrators; the panel shows its link and the action only to them.
 public static class ReturnQuarantineEndpoints
 {
     public static IEndpointRouteBuilder MapReturnQuarantineEndpoints(this IEndpointRouteBuilder endpoints)

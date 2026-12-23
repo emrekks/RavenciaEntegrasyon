@@ -436,7 +436,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using var db = fixture.CreateContext();
         var view = Assert.Single((await Service(db).OverviewAsync(many.Run.Tenant.Id, many.Run.Connection.Id, CancellationToken.None)).Value!);
         Assert.True(view.Run!.Nightly!.AwaitingApproval);
-        Assert.StartsWith("Onay Bekliyor", view.Run.Nightly.BreakerLabel, StringComparison.Ordinal);
+        Assert.StartsWith("Fark sayısı tavanın üstünde", view.Run.Nightly.BreakerLabel, StringComparison.Ordinal);
         // A stopped cycle is not a successful one.
         Assert.Null(view.LastCompletedAt);
     }

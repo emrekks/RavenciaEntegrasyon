@@ -34,8 +34,8 @@ public sealed class N11WriteGateTests
         Assert.Null(Client(true).WriteBlocked<bool>(Account(environment, status, true), "test"));
 
     [Theory]
-    [InlineData(false, "PRODUCTION", "VERIFIED", true)]
-    [InlineData(true, "PRODUCTION", "VERIFIED", false)]
+    [InlineData(false, "PRODUCTION", "ACTIVE", true)]
+    [InlineData(true, "PRODUCTION", "ACTIVE", false)]
     [InlineData(true, "PRODUCTION", "VERIFIED", true)]
     [InlineData(true, "STAGE", "ACTIVE", true)]
     [InlineData(true, "PRODUCTION", "DRAFT", true)]

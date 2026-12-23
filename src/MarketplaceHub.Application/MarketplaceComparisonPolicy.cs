@@ -112,7 +112,7 @@ public static class MarketplaceComparisonPolicy
 
     public static string? LowMatchWarning(int found, int linked) =>
         linked >= LowMatchMinimumLinked && found < linked * LowMatchShare
-            ? $"Sonuç güvenilir değil: bağlı {linked:N0} varyantın yalnız {Math.Max(found, 0):N0} tanesi okumada bulundu (%{Math.Round(100m * Math.Max(found, 0) / linked):0}). Eşleştirme ya da okuma hatası olabilir; \"Pazaryerinde Yok\" satırlarını bu yüzden düzeltmeyin."
+            ? $"Sonuç güvenilir değil: bağlı {TurkishNumber.Count(linked)} varyantın yalnız {TurkishNumber.Count(Math.Max(found, 0))} tanesi okumada bulundu (%{Math.Round(100m * Math.Max(found, 0) / linked):0}). Eşleştirme ya da okuma hatası olabilir; \"Pazaryerinde Yok\" satırlarını bu yüzden düzeltmeyin."
             : null;
 
     // A list read by position (offset or page number) with no stable order the marketplace documents: Hepsiburada's
