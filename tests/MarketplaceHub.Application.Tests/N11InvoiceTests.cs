@@ -45,7 +45,7 @@ public sealed class N11InvoiceTests
     }
 
     [Theory]
-    [InlineData("""{"invoiceLink":"http://panel.example.com/a.pdf","orderNumber":"1","invoiceNumber":"X","invoiceDateTime":1}""")]
+    [InlineData("""{"invoiceLink":"http://panel.example.com/a.pdf","orderNumber":"1","invoiceNumber":"RVN2026000000123","invoiceDateTime":1}""")]
     [InlineData("""{"invoiceLink":"https://provider.example.com/download?id=1","orderNumber":"1","invoiceNumber":"X","invoiceDateTime":1}""")]
     [InlineData("""{"invoiceLink":"https://panel.example.com/a.pdf","invoiceNumber":"X","invoiceDateTime":1}""")]
     public void LinksN11WouldRejectAreStoppedBeforeTheCall(string payload)
