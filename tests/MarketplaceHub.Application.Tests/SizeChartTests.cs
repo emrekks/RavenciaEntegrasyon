@@ -128,6 +128,14 @@ public sealed class SizeChartRulesTests
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"short","neckline":"round","hem":"straight","color":"#1F2A56"}"""), "Kadın Kısa Kollu Bluz", sizes));
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"short","neckline":"round"}"""), "Kadın Kısa Kollu Bluz", sizes));
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"cape","neckline":"round","hem":"straight"}"""), "Kadın Kısa Kollu Bluz", sizes));
+        // A note that is no text (a number, an object, null) is a changed note, not a crash.
+        var spec = Encoding.UTF8.GetString(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]"""));
+        foreach (var note in new[] { "5", "{}", "null", "[]" })
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(spec)!;
+            root["extra_notes"] = System.Text.Json.Nodes.JsonNode.Parse($"[{note}]");
+            Assert.Equal("alt notlar değiştirilmiş", SizeChartSpec.Check(Encoding.UTF8.GetBytes(root.ToJsonString()), "Kadın Kısa Kollu Bluz", sizes));
+        }
         Assert.NotNull(SizeChartSpec.Check(Encoding.UTF8.GetBytes("not json"), "Kadın Kısa Kollu Bluz", sizes));
     }
 

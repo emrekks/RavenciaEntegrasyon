@@ -90,7 +90,10 @@ public static class PublicNetwork
             using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             {
-                uri = location.IsAbsoluteUri ? location : new Uri(uri, location);
+                // A Location that does not make an address with the current one is a broken answer, not a crash.
+                if (location.IsAbsoluteUri) uri = location;
+                else if (!Uri.TryCreate(uri, location, out var next)) return null;
+                else uri = next;
                 continue;
             }
             if (!response.IsSuccessStatusCode) return null;
