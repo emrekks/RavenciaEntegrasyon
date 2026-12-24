@@ -342,7 +342,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `TRENDYOL_CAPABILITY_PROBE` / `EFATURAM_STAGE_CAPABILITY_PROBE` | Yetki Kontrolü / Test Ortamı Yetki Kontrolü | Okuma | Kullanıcı |
 | `TRENDYOL_STAGE_TEST_ORDER` | Test Siparişi Oluşturma | Yazma | Kullanıcı (yalnız test ortamı; Hepsiburada testi de bu tipte) |
 | `*_REFERENCE_SYNC` | Kategori ve Özellik Listesi Çekme | Okuma | Zamanlayıcı (Kategori ve Marka Listeleri), etkinleştirme, Kullanıcı |
-| `CATALOG_STRUCTURE_IMPORT` | Ürün Yapısı Çekme | Okuma | Yalnız API; Kategori Eşleme'ye "Yapıyı Pazaryerinden Çek" düğmesi **eklenmeyecek** (sahip kararı, 13 Kas: yapı ürün çekiminde zaten geliyor; `SalesJobService.Jobs.cs` › `EnqueueCatalogStructureAsync`) |
+| `CATALOG_STRUCTURE_IMPORT` | Ürün Yapısı Çekme | Okuma | Yalnız API; Kategori Eşleme'ye "Yapıyı Pazaryerinden Çek" düğmesi **eklenmeyecek** (sahip kararı, 13 Kas: yapı ürün çekiminde zaten geliyor; `SalesJobService.Jobs.cs` › `EnqueueCatalogStructureAsync`). İptal edilen ya da yarım kalan çekim yenisini engellemez |
 | `*_ORDER_SYNC` | Yeni Sipariş Çekme | Okuma | Zamanlayıcı (Sipariş Çekimi), Kullanıcı |
 | `*_ORDER_RECOVERY_SYNC` | Sipariş Geçmişi Taraması | Okuma | Zamanlayıcı (Sipariş Geçmişi Taraması) |
 | `ORDER_STATUS_SYNC`, `*_ORDER_STATUS_SYNC` | Açık Sipariş Durumu Kontrolü | Okuma | Zamanlayıcı; Pazarama, PttAVM ve Shopify taraması açık paket yoksa konmaz (Trendyol ve Hepsiburada taraması konur) |

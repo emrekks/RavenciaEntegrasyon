@@ -1,0 +1,103 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Platformdan Ürün Çek while other product work of the store is open: the import is queued as a job of its own (the lane lock
+// runs them in turn) instead of being answered with the other job's number and never running. Only a second import is refused.
+[Collection("postgres-integration")]
+public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceJobTypes.ProductUpdate, JobStatus.Pending)]
+    [InlineData(MarketplaceJobTypes.ProductApprovalReconcile, JobStatus.RetryScheduled)]
+    [InlineData(MarketplaceJobTypes.ListingVerify, JobStatus.Leased)]
+    [InlineData(MarketplaceJobTypes.MarketplaceComparison, JobStatus.Leased)]
+    public async Task An_import_waits_behind_other_product_work_as_its_own_job(string openType, JobStatus status)
+    {
+        var (tenantId, connectionId) = await SeedAsync();
+        var open = await AddJobAsync(tenantId, connectionId, openType, status);
+
+        var first = await ImportAsync(tenantId, connectionId, newOnly: true);
+
+        Assert.True(first.Succeeded, first.Error?.Message);
+        Assert.NotEqual(open, first.Value);
+        await using (var db = fixture.CreateContext())
+        {
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == first.Value);
+            Assert.Equal((MarketplaceJobTypes.ProductSync, JobStatus.Pending, "user"), (job.JobType, job.Status, job.TriggerType));
+            Assert.Contains("\"newOnly\":true", job.PayloadJson);
+        }
+
+        // The very same import again is the one already queued; a different one is refused, not swallowed.
+        Assert.Equal(first.Value, (await ImportAsync(tenantId, connectionId, newOnly: true)).Value);
+        var second = await ImportAsync(tenantId, connectionId, newOnly: false);
+        Assert.Equal((409, "PRODUCT_SYNC_ALREADY_RUNNING"), (second.Error!.Status, second.Error.Code));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_structure_import_waits_its_turn_and_a_cancelled_one_does_not_block_the_next()
+    {
+        var (tenantId, connectionId) = await SeedAsync();
+        var open = await AddJobAsync(tenantId, connectionId, MarketplaceJobTypes.ProductUpdate, JobStatus.Leased);
+
+        var run = (await StructureAsync(tenantId, connectionId)).Value!;
+        Assert.NotEqual(open, run.JobId);
+        Assert.Equal("CATALOG_STRUCTURE_ALREADY_RUNNING", (await StructureAsync(tenantId, connectionId)).Error!.Code);
+
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(MarketplaceJobTypes.CatalogStructureImport, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == run.JobId)).JobType);
+            await db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.Id == run.JobId).ExecuteUpdateAsync(x => x.SetProperty(job => job.Status, JobStatus.Cancelled));
+        }
+
+        var next = await StructureAsync(tenantId, connectionId);
+        Assert.True(next.Succeeded, next.Error?.Message);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal("FAILED", (await db.CatalogStructureRuns.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == run.Id)).Status);
+    }
+
+    private async Task<ServiceResult<Guid>> ImportAsync(Guid tenantId, Guid connectionId, bool newOnly)
+    {
+        await using var db = fixture.CreateContext();
+        return await Service(db).EnqueueProductSyncAsync(tenantId, connectionId, full: !newOnly, newOnly, existingOnly: false, mappingOnly: false, optionsOnly: false,
+            includeArchived: false, includeDrafts: false, includePendingApproval: false, updateExistingProducts: false, updatePrices: false, updateStock: false,
+            productLookup: null, "corr-import", CancellationToken.None);
+    }
+
+    private async Task<ServiceResult<CatalogStructureRunView>> StructureAsync(Guid tenantId, Guid connectionId)
+    {
+        await using var db = fixture.CreateContext();
+        return await Service(db).EnqueueCatalogStructureAsync(tenantId, connectionId, "PREVIEW", "corr-structure", CancellationToken.None);
+    }
+
+    private MarketplaceSalesService Service(AppDbContext db) => new(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider),
+        new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
+
+    private async Task<Guid> AddJobAsync(Guid tenantId, Guid connectionId, string type, JobStatus status)
+    {
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, "{}", $"open:{Guid.NewGuid():N}", "corr-open", fixture.Now));
+        job.Status = status;
+        await using var db = fixture.CreateContext();
+        db.IntegrationJobs.Add(job);
+        await db.SaveChangesAsync();
+        return job.Id;
+    }
+
+    private async Task<(Guid TenantId, Guid ConnectionId)> SeedAsync()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"piq-{Guid.NewGuid():N}", DisplayName = "piq", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        await db.SaveChangesAsync();
+        return (tenant.Id, connection.Id);
+    }
+}

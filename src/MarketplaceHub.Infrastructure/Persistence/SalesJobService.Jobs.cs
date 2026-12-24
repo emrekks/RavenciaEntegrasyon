@@ -108,6 +108,7 @@ internal sealed partial class SalesJobService
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (platform is not (PlatformCodes.Trendyol or PlatformCodes.Hepsiburada))
             return ServiceResult<CatalogStructureRunView>.Fail("CATALOG_STRUCTURE_UNSUPPORTED", "Platformdan yapı çekme şu anda yalnızca Trendyol ve Hepsiburada bağlantılarında kullanılabilir.", 422);
+        await CloseAbandonedStructureRuns(tenantId, connectionId, cancellationToken);
         if (await db.CatalogStructureRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.Status == "QUEUED" || x.Status == "RUNNING"), cancellationToken))
             return ServiceResult<CatalogStructureRunView>.Fail("CATALOG_STRUCTURE_ALREADY_RUNNING", "Bu bağlantıda yapı çekme işlemi zaten çalışıyor.", 409);
         if (normalizedMode == "APPLY")
@@ -134,6 +135,18 @@ internal sealed partial class SalesJobService
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<CatalogStructureRunView>.Ok(ToView(run, includeReport: false));
     }
+
+    // A run whose job ended without finishing it (cancelled, dead, cleaned up) would stay "running" and refuse every later start.
+    // A run without a job yet is being queued right now (EnqueueCatalogStructureAsync stores the job a moment later).
+    private Task<int> CloseAbandonedStructureRuns(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.CatalogStructureRuns
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != null && (x.Status == "QUEUED" || x.Status == "RUNNING")
+                && !db.IntegrationJobs.Any(job => job.TenantId == tenantId && job.Id == x.JobId
+                    && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, "FAILED")
+                .SetProperty(x => x.ErrorSummary, "Çekim bitmeden durduruldu.")
+                .SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
 
     public async Task<ServiceResult<CatalogStructureRunView>> CatalogStructureRunAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
     {
@@ -282,6 +295,14 @@ internal sealed partial class SalesJobService
         var fullScanRequest = IsFullOrderScanRequest(type, payload);
         var requestedExternalOrderId = TargetedExternalOrderId(payload);
         var conflictingJobs = activeJobs.Where(x => MarketplaceSyncExecutionLock.GroupFor(x.JobType) == executionGroup).ToList();
+        if (ProductImportConcurrencyPolicy.IsProductImportJob(type))
+        {
+            // One import at a time. Any other product work of the store (a send, an approval check, the link verification)
+            // does not do what the import was asked for, so the import is queued behind it: the lane lock runs them in turn.
+            if (conflictingJobs.Any(x => ProductImportConcurrencyPolicy.IsProductImportJob(x.JobType)))
+                return ServiceResult<Guid>.Fail("PRODUCT_SYNC_ALREADY_RUNNING", "Bu bağlantıda başka bir ürün çekimi sürüyor. Bitmesini bekleyin ya da onu durdurup yeniden başlatın.", 409);
+            conflictingJobs.Clear();
+        }
         var conflicting = fullScanRequest
             ? conflictingJobs.FirstOrDefault(x => FullOrderSyncConflictPolicy.Resolve(
                 type,
@@ -406,8 +427,6 @@ internal sealed partial class SalesJobService
             }
             if (conflictResolution == FullOrderSyncConflictResolution.Reject)
                 return ServiceResult<Guid>.Fail("ORDER_SYNC_ALREADY_RUNNING", "Tam sipariş taraması, bağlantıda başka bir sipariş işlemi çalıştığı için kuyruğa alınamadı. İşlem tamamlanınca yeniden deneyin.", 409);
-            if (ProductImportConcurrencyPolicy.RejectsModeCollision(type, conflicting.JobType))
-                return ServiceResult<Guid>.Fail("PRODUCT_SYNC_ALREADY_RUNNING", "Bu bağlantıda başka bir ürün çekimi çalışıyor. Önce mevcut işlemi durdurup eşlemeyi yeniden başlatın.", 409);
             return ServiceResult<Guid>.Ok(conflicting.Id);
         }
 

@@ -496,7 +496,7 @@ export function ProductsPage() {
         return
       }
       const scope = productImportMethod === 'SINGLE' ? 'single' as const : full ? 'full' as const : productImportMode === 'NEW_ONLY' ? 'new' as const : productImportMode === 'MAPPING_ONLY' ? 'mapping' as const : 'existing' as const
-      showProductToast('Ürün Çekimi Başladı', productImportStartedMessage({
+      showProductToast('Ürün Çekimi Kuyruğa Alındı', productImportStartedMessage({
         connectionCount: productImportConnectionIds.length,
         scope,
         includeArchived: productImportIncludeArchived,
