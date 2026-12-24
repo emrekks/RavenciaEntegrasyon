@@ -293,7 +293,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   **çıkış 2** ile reddedilir. Konu ve gövde sabit şablonlardır (Türkçe; tür, kısa/tam sha ve
   `https://github.com/emrekks/RavenciaEntegrasyon/actions/runs/<id>` bağlantısı); çalıştırıcıdan serbest metin gelmez.
   Alarm deploy kilidini beklemez (başarısız deploy onu hâlâ tutuyor olabilir), ayrı `~/deploy-logs/.alert-lock` kullanır.
-  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her deploy yenilenir), yoksa repodan
+  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her tam deploy yenilenir; yalnız-web yayını
+  yenilemez, `deploy/scripts` değişince yayın zaten tam olur), yoksa repodan
   çalışır.
 - **Tekrar yok:** tür+sha başına bir e-posta (`~/deploy-logs/alerts/<tür>-<sha>`, 30 günden eskiler silinir); aynı koşunun
   yeniden çalıştırılması "already sent; not sent again" der. Teslim edilemeyen alarm işaret bırakmaz, sonraki deneme gönderir.
@@ -972,6 +973,8 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   verilir (`--config <(…)`; `ps`'te görünmez, diske yazılmaz, dolu diskte de çalışır). Test: `tests/ops/test-send-alert.sh` (sahte curl).
   Her alıcıya ayrı ileti gider (To başlığı hepsini sayar): sunucunun reddettiği bir adres ötekilerin alarmını durdurmaz. Ulaşmayan
   adres günlüğe gizlenerek yazılır (`a***@alan.com`); en az bir alıcıya ulaştıysa çıkış 0, hiçbirine ulaşmadıysa 1'dir.
+  Posta sunucusuna ulaşılamaz, sunucu yanıt vermez ya da girişi reddederse (curl 6, 7, 28, 35, 67) öteki alıcılar denenmez;
+  e-postanın toplamı en çok 50 sn sürer (`email_budget`). Sohbet webhook'u e-postadan önce gönderilir, e-postanın sonucuna bağlı değildir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
   için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.

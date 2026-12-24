@@ -54,6 +54,8 @@ find "${TMPDIR:-/nonexistent}" -mindepth 1 > "$dir/temporary" 2>/dev/null || tru
 if printf '%s\n' "$@" | grep -qx -- '--upload-file'; then cat > "$dir/stdin"; fi
 # FAKE_CURL_REFUSED: the server refuses this recipient (curl's exit 55).
 if [[ -n "${FAKE_CURL_REFUSED:-}" ]] && printf '%s\n' "$@" | grep -qxF -- "$FAKE_CURL_REFUSED"; then exit 55; fi
+# FAKE_SMTP_EXIT: the mail server itself fails (no answer, refused sign-in); the webhook is not touched by it.
+if [[ -n "${FAKE_SMTP_EXIT:-}" ]] && printf '%s\n' "$@" | grep -qx -- '--mail-from'; then exit "$FAKE_SMTP_EXIT"; fi
 exit "${FAKE_CURL_EXIT:-0}"
 STUB
 chmod +x "$bin/curl"
@@ -234,6 +236,29 @@ printf 'sender@gmail.com\ngone@example.org\n%s\n' "$password" > "$smtp"
 run_alert "Disk dolu"
 assert_eq 1 "$exit_code" "every recipient refused: the channel failed (exit 1)"
 assert_contains "$output" "reached none of its 1 recipient(s)" "every recipient refused: said so"
+printf 'sender@gmail.com\ngone@example.org,third@example.com\n%s\n' "$password" > "$smtp"
+run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "a refused recipient before a good one: exit 0"
+assert_contains "$output" "could not be delivered to g***@example.org" "a refused recipient before a good one: named masked"
 unset FAKE_CURL_REFUSED
+
+# A mail server that does not answer is tried once, not once per recipient, and the webhook has gone out before it.
+printf 'sender@gmail.com\nowner@example.com,second@example.com,third@example.com\n%s\n' "$password" > "$smtp"
+printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+for smtp_exit in 28 7 67; do
+  export FAKE_SMTP_EXIT="$smtp_exit"
+  run_alert "Disk dolu"
+  assert_eq 1 "$exit_code" "mail server fails ($smtp_exit): the e-mail channel failed (exit 1)"
+  assert_eq 2 "$call_count" "mail server fails ($smtp_exit): the webhook and one e-mail attempt, not one per recipient"
+  assert_contains "$(cat "$calls/0/argv")" "https://hooks.slack.com/services/T000/B000/XXXX" "mail server fails ($smtp_exit): the webhook went first"
+  assert_contains "$(cat "$calls/1/argv")" "owner@example.com" "mail server fails ($smtp_exit): the first recipient was tried"
+  assert_contains "$output" "the other recipient(s) were not tried" "mail server fails ($smtp_exit): said so"
+done
+unset FAKE_SMTP_EXIT
+# The time for e-mail is one sum for all recipients: once it is used up nobody else is tried.
+RAVENCIA_ALERT_EMAIL_BUDGET_SECONDS=0 run_alert "Disk dolu"
+assert_eq 1 "$exit_code" "no time left for e-mail: the channel failed"
+assert_eq 1 "$call_count" "no time left for e-mail: only the webhook was called"
+rm -f -- "$webhook"
 
 finish "send-alert"

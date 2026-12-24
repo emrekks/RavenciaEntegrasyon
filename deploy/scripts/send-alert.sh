@@ -70,9 +70,12 @@ masked_address() {
   printf '%s***@%s' "${1:0:1}" "${1#*@}"
 }
 
-# One message per recipient, each naming all of them in To: an address the server refuses (or one failed delivery) must not
-# keep the alert from the others, and curl stops the whole message at the first refused RCPT. Delivered to at least one: the
-# alert is out (status 0) and the addresses it did not reach are named, masked; delivered to none: the channel failed.
+# One message per recipient, each naming all of them in To: an address the server refuses must not keep the alert from the
+# others, and curl stops the whole message at the first refused RCPT. Delivered to at least one: the alert is out (status 0)
+# and the addresses it did not reach are named, masked; delivered to none: the channel failed. All of it takes at most
+# email_budget seconds, whatever the number of recipients: the units that call this are stopped after two and four minutes
+# (ravencia-alert@.service, ravencia-healthwatch.service), and the webhook has gone out before.
+email_budget="${RAVENCIA_ALERT_EMAIL_BUDGET_SECONDS:-50}"
 send_email() {
   local from="$1" recipients_line="$2" password="$3" subject encoded_subject mail status recipient delivered=0
   local address_pattern='^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
@@ -103,15 +106,39 @@ send_email() {
     printf '%s\n' "$message"
     printf '\n-- \n%s, %s\n' "$host_name" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
   )"
+  local started="$SECONDS" remaining
   for recipient in "${recipients[@]}"; do
+    remaining=$((email_budget - (SECONDS - started)))
+    (( remaining > 0 )) || { echo "E-mail alert: its $email_budget s were used up; the remaining recipient(s) were not tried." >&2; break; }
     status=0
-    printf '%s\n' "$mail" | curl --silent --show-error --max-time 30 --retry 2 --retry-delay 5 --ssl-reqd --crlf \
+    printf '%s\n' "$mail" | timeout "$remaining" curl --silent --show-error --max-time 20 --retry 1 --retry-delay 5 --ssl-reqd --crlf \
       --config <(printf 'user = "%s"\n' "$user_value") --url "$smtp_url" --mail-from "$from" --mail-rcpt "$recipient" --upload-file - || status=$?
-    if (( status == 0 )); then delivered=$((delivered + 1))
-    else echo "E-mail alert could not be delivered to $(masked_address "$recipient") (curl exit $status)." >&2; fi
+    case "$status" in
+      0) delivered=$((delivered + 1)) ;;
+      # The server was not reached, did not answer in time or refused the sign-in (124: the time above ran out): the next
+      # recipient would meet the same, so none is tried, and a wrong password is not offered again and again.
+      6 | 7 | 28 | 35 | 67 | 124)
+        echo "E-mail alert: the mail server could not be used (curl exit $status); the other recipient(s) were not tried." >&2
+        break ;;
+      *) echo "E-mail alert could not be delivered to $(masked_address "$recipient") (curl exit $status)." >&2 ;;
+    esac
   done
   (( delivered > 0 )) || { echo "E-mail alert reached none of its ${#recipients[@]} recipient(s)." >&2; return 1; }
 }
+
+# The webhook first: it is one short request, and a mail server that does not answer must not use up the caller's time before it.
+url_read=0
+url="$(read_secret "$url_file")" || url_read=$?
+url="${url%%$'\n'*}"
+url="${url//[[:space:]]/}"
+if (( url_read != 0 )); then
+  channels=$((channels + 1))
+  failed=$((failed + 1))
+  echo "The alert webhook URL could not be read; webhook alert not sent." >&2
+elif [[ -n "$url" ]]; then
+  channels=$((channels + 1))
+  send_webhook "$url" || failed=$((failed + 1))
+fi
 
 # The panel's settings when the API answers (alert-settings-sync.sh also refreshes the host copies), else the cache,
 # else deploy/secrets/alert_smtp.txt. RAVENCIA_ALERT_SKIP_SYNC=true reads the file only (tests).
@@ -132,19 +159,6 @@ elif [[ -n "$smtp_settings" ]]; then
   send_email "${smtp_lines[0]//[[:space:]]/}" "${smtp_lines[1]//[[:space:]]/}" "${smtp_lines[2]//[[:space:]]/}" || failed=$((failed + 1))
 fi
 unset smtp_settings smtp_lines
-
-url_read=0
-url="$(read_secret "$url_file")" || url_read=$?
-url="${url%%$'\n'*}"
-url="${url//[[:space:]]/}"
-if (( url_read != 0 )); then
-  channels=$((channels + 1))
-  failed=$((failed + 1))
-  echo "The alert webhook URL could not be read; webhook alert not sent." >&2
-elif [[ -n "$url" ]]; then
-  channels=$((channels + 1))
-  send_webhook "$url" || failed=$((failed + 1))
-fi
 
 if (( channels == 0 )); then
   # Still exit 0 (the units must not fail for it), but leave a trace in the journal
