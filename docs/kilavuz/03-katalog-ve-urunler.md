@@ -1015,7 +1015,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
 | Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
-| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
+| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok; kuyrukta bekleyen yayın, gönderildiği andaki panel fiyatı ve stoğuyla gider (`ShopifyFreshOffer.cs` › `Apply`) |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |
 | PttAVM | Ad, Açıklama, Görseller, Garanti, Desi, Teslimat, KDV; Fiyat + Stok | özellik gitmez; **Manuel Dış Yazmalar** izni gerekir |
