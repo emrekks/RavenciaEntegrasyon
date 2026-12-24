@@ -75,7 +75,7 @@ public sealed class ShopifyAuthenticationHandler(
     private Task<ShopifyTokenCache.CachedToken?> AccessTokenAsync((Guid ConnectionId, Guid CredentialId) key, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken) =>
         tokens.GetAsync(key, token => RequestTokenAsync(key.ConnectionId, shop, payload, token), cancellationToken);
 
-    private async Task<ShopifyTokenCache.IssuedToken?> RequestTokenAsync(Guid connectionId, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken)
+    internal async Task<ShopifyTokenCache.IssuedToken?> RequestTokenAsync(Guid connectionId, string shop, ShopifyCredentialPayload payload, CancellationToken cancellationToken)
     {
         var endpoint = new Uri($"https://{shop}.myshopify.com/admin/oauth/access_token");
         using var client = clients.CreateBoundedClient("Shopify");
@@ -93,7 +93,7 @@ public sealed class ShopifyAuthenticationHandler(
         try
         {
             using var response = await client.SendAsync(request, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await response.Content.ReadBoundedStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogWarning("Shopify token alınamadı. ConnectionId: {ConnectionId}, Status: {Status}", connectionId, (int)response.StatusCode);
@@ -146,7 +146,7 @@ public sealed class ShopifyAuthenticationHandler(
 
     // Existing credential rows use the shared ApiKey/ApiSecret JSON shape;
     // accept both shapes while Shopify-specific credentials roll out.
-    private sealed record ShopifyCredentialPayload(string? AccessToken = null, string? ClientId = null, string? ClientSecret = null, string? ApiKey = null, string? ApiSecret = null)
+    internal sealed record ShopifyCredentialPayload(string? AccessToken = null, string? ClientId = null, string? ClientSecret = null, string? ApiKey = null, string? ApiSecret = null)
     {
         public string? ResolvedClientId => ClientId ?? ApiKey;
         public string? ResolvedClientSecret => ClientSecret ?? ApiSecret;

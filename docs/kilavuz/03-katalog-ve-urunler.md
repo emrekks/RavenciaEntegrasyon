@@ -244,6 +244,16 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
 
 - **Satır = model**: liste satırları modele göre gruplanır. Satırın küçük resmi aile galerisinin ilk görselidir (asla beden
   tablosu değil) (`product-group-image.ts` › `productGroupImage`).
+- **Satırın Varyant tablosu** ("N seçenek / M varyant"e basınca; `ProductVariantCell.tsx` › `ProductVariantCell`): renkler satır, bedenler sütun,
+  sonda **Toplam**. Üstte Model Kodu, **Kaydet** ve kapatma çarpısı; bunlar ve beden başlıkları yerinde durur, satırlar altında kayar
+  (geniş ekranda en çok 360 px, telefon ve tablette ekranın yarısı).
+  - **İşaretleme** yalnız renk adından: satırın tamamı renklenir, yeniden basınca kalkar. Sayılar ve Toplam işaretlemez; işaret yalnız ekrandadır.
+  - **Stok yazma**: sayı fareyle tıklanınca (klavyede Enter), dokunmatik ekranda **uzun basınca** kutu olur; eski adet soluk durur, üstüne yazılır.
+    Aynı renk ve bedende birden çok varyantı toplayan sayı buradan değişmez.
+  - **Kaydet** önce üstte sorar ("N stok kaydedilsin mi? Otomatik gönderimi açık pazaryerlerine de gider."); onaydan sonra yalnız değişen adetleri hızlı düzenlemenin yazma yoluyla gönderir (`variant-stock-set.ts` › `saveVariantStockSets`: ekrandaki adet
+    beklenen değerdir, stok arada değiştiyse o varyant reddedilir). Pencere açık kalır; reddedilen hücre yazılan sayıyı tutar ve nedenini söyler.
+    Kayıt sürerken hücre açılmaz ve pencere kapanmaz. Kaydedilmemiş hücrenin köşesinde kayıtlı eski adet soluk durur.
+  - Kaydedilmemiş sayı varken çarpı, dışarı basma, Esc ya da başka satırın tablosu önce sorar (**Düzenlemeye Dön** / **Sil ve Kapat**).
 - **Liste veritabanında sayfalanır** (9 Ara 2026): katalog bellekte hiç gruplanmaz. Satır, kayıtlı model bağıyla (`FamilyId`, yoksa kartın
   kendisi) bulunur, satırın kartı en yeni karttır ve yalnız o sayfanın kartları, varyantları ve stokları okunur; fiyat ve stoğa göre
   sıralanmış sayfalar da SQL'de sıralanır, kesilir ve sayılır. Bir kiracının bağları model kodu kuralıyla aynı gruplamayı vermiyorsa

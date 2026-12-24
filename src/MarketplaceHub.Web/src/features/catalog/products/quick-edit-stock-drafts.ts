@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useDraftEdits, type DraftEntry } from '../../../shared/draft-edits'
-import type { VariantStockFailure } from '../variant-stock-set'
+import { parseStockInput, saveVariantStockSets, type VariantStockFailure, type VariantStockSet } from '../variant-stock-set'
+import type { SavedStock } from './quick-edit-products'
 
 // The stock drafts of the quick edit window. A draft is a count typed (or set) by the person, or an amount added to or taken
 // from the stock (`by`). An amount stays an amount: it is always counted from the stock shown now, so an order that came in
@@ -9,7 +10,7 @@ import type { VariantStockFailure } from '../variant-stock-set'
 // `unsure`: a count made of an amount whose save got no answer: the amount may be in the stock already or not.
 export type StockDraftValue = { text: string; by?: number; refused?: true; unsure?: true }
 // Said on a cell whose unsure count was refused: neither the old nor the counted stock is there, so nobody knows if it was added.
-export const amountAskedAgain = 'Önceki kaydın sonucu gelmedi, stok da o arada değişti. Şu anki stoğa bakın; eksikse miktarı yeniden uygulayın.'
+const amountAskedAgain = 'Önceki kaydın sonucu gelmedi, stok da o arada değişti. Şu anki stoğa bakın; eksikse miktarı yeniden uygulayın.'
 const sameText = (left: StockDraftValue, right: StockDraftValue) => left.text === right.text
 
 // A draft as shown and sent: its text, and the stock it replaces (the expected on-hand of the write).
@@ -66,5 +67,24 @@ export function useStockDrafts(shownOf: (variantId: string) => number) {
     const isAmount = (id: string) => { const value = stored.get(id)?.value; return value?.by !== undefined || value?.unsure === true }
     return { set, add, keepFailed, isAmount }
   }, [stored, store, remove])
-  return { entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
+  // Kaydet, for the quick edit window and the variant table of a row: each count against the one it replaces. What was written leaves the
+  // drafts and is shown from savedStocks until the list is read again; a refused one stays (dropped: how many amounts were asked for again).
+  async function save(variantOf: (id: string) => { sku: string; onHand: number } | undefined, savedStocks: Map<string, SavedStock>) {
+    const updates: VariantStockSet[] = []; const same: string[] = []
+    for (const [id, entry] of entries) {
+      const variant = variantOf(id); const parsed = parseStockInput(entry.value)
+      if (!variant || parsed.kind !== 'value') continue
+      // "05" over 5 changes nothing: that draft leaves, so nothing asks about it afterwards.
+      if (parsed.value === Number(entry.original)) same.push(id)
+      else updates.push({ variantId: id, sku: variant.sku, onHand: parsed.value, expectedOnHand: Number(entry.original), ...(actions.isAmount(id) ? { relative: true } : {}) })
+    }
+    const result = await saveVariantStockSets(updates, 'Hızlı varyant stok düzenleme')
+    for (const saved of result.saved) savedStocks.set(saved.variantId, { value: saved.onHand, previousOnHand: variantOf(saved.variantId)?.onHand ?? saved.expectedOnHand })
+    edits.remove([...same, ...result.saved.map(saved => saved.variantId)])
+    const askedAgain = actions.keepFailed(result.failed, entries)
+    const failed = result.failed.map(item => askedAgain.has(item.variantId) ? { ...item, message: amountAskedAgain } : item)
+    for (const item of failed) if (item.stale) savedStocks.delete(item.variantId)
+    return { saved: result.saved, failed, dropped: askedAgain.size }
+  }
+  return { save, entries, count: edits.count, get: (id: string) => entries.get(id), revert: edits.revert, revertAll: edits.revertAll, remove, ...actions }
 }

@@ -237,7 +237,7 @@ public sealed partial class PazaramaHttpClient(
             // The token call waits for no quota token, so a cancellation the caller did not ask for is a timeout.
             CallerCancellation.Mark(request, cancellationToken);
             using var response = await clients.CreateBoundedClient(ClientName).SendAsync(request, timeout.Token);
-            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            var text = await response.Content.ReadBoundedStringAsync(timeout.Token);
             var token = TokenResponse(response.StatusCode, text);
             // The answer's outline (field names, the OAuth error code, its type and size; never a value that could be a
             // token) tells an empty answer from an unknown envelope or a refusal.

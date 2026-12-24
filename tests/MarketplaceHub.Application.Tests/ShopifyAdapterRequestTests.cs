@@ -42,6 +42,17 @@ public sealed class ShopifyAdapterRequestTests
         Assert.Null(ShopifyAuthenticationHandler.TokenServiceFailure(response));
     }
 
+    // L30-4: the token service's outage page in an older Turkish page set is still an outage.
+    [Fact]
+    public async Task AnOldTurkishPageFromTheTokenServiceIsAnOutage()
+    {
+        var http = new Contracts.CannedHttp(HttpStatusCode.ServiceUnavailable, "", configure: response => response.Content = Contracts.CannedHttp.OldTurkishPage("<html>Hizmet geçici olarak kapalı</html>"));
+        var handler = new ShopifyAuthenticationHandler(null!, new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), http, NullLogger<ShopifyAuthenticationHandler>.Instance, new ShopifyTokenCache(TimeProvider.System));
+
+        Assert.Null(await handler.RequestTokenAsync(ConnectionId, "fake-shop", new(null, "fake-id", "fake-secret"), CancellationToken.None));
+        Assert.Equal((AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode), (handler.TokenRequestFailure!.Class, handler.TokenRequestFailure.Code));
+    }
+
     [Fact]
     public async Task InventoryWriteSendsTheIdempotentInventorySetQuantitiesMutation()
     {

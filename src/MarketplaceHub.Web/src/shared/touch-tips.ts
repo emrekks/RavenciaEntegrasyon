@@ -46,11 +46,26 @@ export const touchTipFamilies: TipFamily[] = [
 ]
 
 export const OPEN_ATTR = 'data-touch-tip-open'
-// On an element tip that holds something a person put in it (the counted marks of a variant table): a scroll leaves it where it is and
-// a resize places it again, instead of closing it.
+// On an element tip that holds something a person put in it (a variant table's marked rows or stock being edited): a scroll leaves it
+// where it is and a resize does not close it (a new width places it again).
 export const HELD_ATTR = 'data-tip-held'
 // Sent to the host of an element tip when its tip closes.
 export const TIP_CLOSE_EVENT = 'rv-tip-close'
+// On an element tip with work not saved yet: a way out of it first asks its host (a cancelable TIP_GUARD_EVENT), which keeps the tip open
+// to ask the person. The press that tried to leave does nothing else (swallowClick), as a press on a window's backdrop does.
+export const GUARD_ATTR = 'data-tip-guard'
+export const TIP_GUARD_EVENT = 'rv-tip-guard'
+export const mayClose = (host: HTMLElement, tip: HTMLElement | null | undefined) =>
+  !tip?.hasAttribute(GUARD_ATTR) || host.dispatchEvent(new Event(TIP_GUARD_EVENT, { cancelable: true }))
+export function swallowClick() {
+  const off = () => { document.removeEventListener('click', stop, true); document.removeEventListener('pointerdown', off, true) }
+  const stop = (event: Event) => { event.preventDefault(); event.stopPropagation(); off() }
+  document.addEventListener('click', stop, true)
+  // A press that brings no click (a drag) must not eat the next one.
+  window.setTimeout(() => document.addEventListener('pointerdown', off, true), 0)
+}
+// A box inside a lifted tip is being typed in: taking the tip out of the top layer to place it again would drop the focus.
+export const typingInside = (tip: HTMLElement) => document.activeElement instanceof HTMLInputElement && tip.contains(document.activeElement)
 const isHeld = (tip: HTMLElement) => tip.hasAttribute(HELD_ATTR)
 const EDGE = 12
 const GAP = 6
@@ -134,6 +149,19 @@ export function placeBeside(anchor: Box, width: number, height: number, prefer: 
 // Moves an element tip, shown in place, into the window: sideways to keep EDGE px from each side, and to the other side
 // of its anchor (or cut in height) when it runs past the bottom of the window or under the sticky top bar.
 export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
+  if (typingInside(tip)) return
+  keepScroll(tip, () => fit(anchor, tip))
+}
+
+// Runs a placing of the tip without losing how far its scrolling list (.rr-vt-scroll) was scrolled.
+export function keepScroll(tip: HTMLElement, run: () => void) {
+  const list = tip.querySelector<HTMLElement>('.rr-vt-scroll')
+  const top = list?.scrollTop ?? 0, left = list?.scrollLeft ?? 0
+  run()
+  if (list) { list.scrollTop = top; list.scrollLeft = left }
+}
+
+function fit(anchor: HTMLElement, tip: HTMLElement) {
   unfitTip(tip)
   // Measured without transitions: with reduced motion every property has a .01ms one, so a place just written (or just taken back) read as
   // the old one and the tip was put there.
@@ -204,14 +232,17 @@ function showBubble(host: HTMLElement, text: string) {
   return bubble
 }
 
-export function closeTouchTip() {
-  if (!open) return
+// false: the tip holds unsaved work and stays (force skips that question: the page is left, or the person already answered it).
+export function closeTouchTip(force = false) {
+  if (!open) return true
   const { host, tip } = open
+  if (!force && !mayClose(host, tip)) return false
   host.removeAttribute(OPEN_ATTR)
   if (open.bubble) { tip.remove(); if (host.getAttribute('aria-describedby') === tip.id) host.removeAttribute('aria-describedby') }
   else unfitTip(tip)
   open = null
   host.dispatchEvent(new Event(TIP_CLOSE_EVENT))
+  return true
 }
 
 // Takes back what fitTip set on a tip.
@@ -230,11 +261,16 @@ export function keepTouchTip() {
   if (open && !open.bubble && open.tip.dataset.touchTipLifted !== undefined && !open.tip.matches(':popover-open')) fitTip(open.host, open.tip)
 }
 
+/** The host's open tip placed again after its own content changed height. */
+export function placeTouchTip(host: Element) {
+  if (open && !open.bubble && open.host === host) fitTip(open.host, open.tip)
+}
+
 function openTouchTip(found: NonNullable<ReturnType<typeof familyOf>>) {
-  closeTouchTip()
+  if (!closeTouchTip()) return
   found.host.setAttribute(OPEN_ATTR, '')
   if ('text' in found) open = { host: found.host, tip: showBubble(found.host, found.text!), bubble: true }
-  else { open = { host: found.host, tip: found.tip!, bubble: false }; fitTip(found.host, found.tip!) }
+  else { open = { host: found.host, tip: found.tip!, bubble: false }; width = window.innerWidth; fitTip(found.host, found.tip!) }
 }
 
 let start: { x: number; y: number; id: number } | null = null
@@ -251,6 +287,7 @@ function onPointerUp(event: PointerEvent) {
   const target = event.target
   // A tap inside the open tip (scrolling its table, reading it) leaves it open.
   if (open && open.tip.contains(target)) return
+  if (open && !open.bubble && !mayClose(open.host, open.tip)) { swallowClick(); return }
   const found = familyOf(target)
   if (found && open && open.host === found.host) { closeTouchTip(); return }
   if (found) { openTouchTip(found); return }
@@ -289,9 +326,13 @@ function onScroll(event: Event) {
   closeTouchTip()
 }
 
+// The window's width when the open tip was last placed: a held one keeps its place when only the height changes (the address bar).
+let width = 0
 function onResize() {
-  if (open && isHeld(open.tip)) fitTip(open.host, open.tip)
-  else closeTouchTip()
+  if (!open || !isHeld(open.tip)) { closeTouchTip(); return }
+  if (window.innerWidth === width) return
+  width = window.innerWidth
+  fitTip(open.host, open.tip)
 }
 const onPointerCancel = () => { start = null }
 
@@ -311,7 +352,7 @@ export function installTouchTips() {
   }
   return () => {
     if (--installed > 0) return
-    closeTouchTip()
+    closeTouchTip(true)
     document.removeEventListener('pointerdown', onPointerDown, true)
     document.removeEventListener('pointerup', onPointerUp, true)
     document.removeEventListener('pointercancel', onPointerCancel, true)
