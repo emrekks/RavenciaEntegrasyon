@@ -96,7 +96,8 @@ public sealed class OffsiteBackupCopier(
                 // alike (age encryption differs on every run, so only the recorded copy can be checked).
                 var (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
                 var extras = set.ExtrasFingerprint;
-                var present = PresentCopy(remote, objectName, state, extras);
+                var present = PresentCopy(remote, objectName, state, extras, context.AgeRecipient);
+                var otherKeyCopy = state.OtherKeyCopyId;
                 long size;
                 string? md5;
                 if (present is not null)
@@ -105,7 +106,10 @@ public sealed class OffsiteBackupCopier(
                 }
                 else
                 {
-                    var stale = remote.Where(item => item.Name == objectName).ToList();
+                    // The good copy of this set under the key used before is kept beside the new one: only that key opens it, and
+                    // the new key may be a wrong one.
+                    otherKeyCopy = (KeyChanged(state, context.AgeRecipient) ? PresentCopy(remote, objectName, state)?.Id : null) ?? otherKeyCopy;
+                    var stale = remote.Where(item => item.Name == objectName && item.Id != otherKeyCopy).ToList();
                     var uploaded = await google.UploadAsync(accessToken, folderId, objectName,
                         (output, token) => encryptor.EncryptAsync(context.AgeRecipient, (plain, inner) => set.WriteTarAsync(plain, inner), output, token), timeout.Token);
                     if (uploaded.Size <= 0) throw new GoogleDriveException("DRIVE_UPLOAD_EMPTY", "Drive'a yüklenen kopya boş görünüyor.");
@@ -142,7 +146,7 @@ public sealed class OffsiteBackupCopier(
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
                 // the set's copy count as failed (and be sent again).
-                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set), PartBytes(set));
+                await SucceededAsync(context, set.Name, size, md5, copies, extras, (present is null ? context.AgeRecipient : state.LastRecipient, otherKeyCopy), WalShippedAt(set), PartBytes(set));
                 try
                 {
                     await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
@@ -340,13 +344,17 @@ public sealed class OffsiteBackupCopier(
     }
 
     // The same-named Drive copy that is the one recorded as sent last (name, set, size and MD5 agree), or null. It is not
-    // present either when the host's extras changed since it was sent (a state from before the extras were recorded keeps
-    // its copy).
-    internal static DriveObject? PresentCopy(IEnumerable<DriveObject> remote, string objectName, OffsiteBackupSettingsService.State state, string? extras = null) =>
+    // present either when the host's extras or the owner's age key changed since it was sent (a state from before those were
+    // recorded keeps its copy).
+    internal static DriveObject? PresentCopy(IEnumerable<DriveObject> remote, string objectName, OffsiteBackupSettingsService.State state, string? extras = null, string? recipient = null) =>
         state.LastMd5 is not { Length: > 0 } md5 || state.LastSet is null || OffsiteBackupRules.ObjectName(state.LastSet) != objectName
+        || KeyChanged(state, recipient)
         || extras is not null && state.LastExtras is { } sentExtras && !string.Equals(sentExtras, extras, StringComparison.Ordinal)
             ? null
             : remote.FirstOrDefault(item => item.Name == objectName && item.Size > 0 && item.Size == state.LastSize && string.Equals(item.Md5, md5, StringComparison.OrdinalIgnoreCase));
+
+    private static bool KeyChanged(OffsiteBackupSettingsService.State state, string? recipient) =>
+        recipient is not null && state.LastRecipient is { } sentTo && !string.Equals(sentTo, recipient, StringComparison.Ordinal);
 
     // The write time of the WAL archive part the set carries (wal-archive.sh ship copies it into place after it encrypted the
     // archive, while it holds the WAL lock), or null without one.
@@ -394,7 +402,7 @@ public sealed class OffsiteBackupCopier(
         }
     }
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, (string? Recipient, string? OtherKeyCopy) key, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;
@@ -408,6 +416,7 @@ public sealed class OffsiteBackupCopier(
             OffsiteBackupSettingsService.RecordSetSize(state, setName, size, parts, now);
             state.LastMd5 = md5;
             state.LastExtras = extras;
+            (state.LastRecipient, state.OtherKeyCopyId) = key;
             state.LastError = null;
             state.LastErrorAt = null;
             state.ConsecutiveFailures = 0;

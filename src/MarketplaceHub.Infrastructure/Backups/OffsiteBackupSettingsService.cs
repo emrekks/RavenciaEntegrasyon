@@ -110,6 +110,10 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("lastMd5")] public string? LastMd5 { get; set; }
         // VerifiedBackupSet.ExtrasFingerprint of the last copy sent: changed extras send the same set again.
         [JsonPropertyName("lastExtras")] public string? LastExtras { get; set; }
+        // The age public key the last copy was encrypted to: under another key the same set is sent again, and the copy the old
+        // key opens stays. Null for a copy from before the key was recorded.
+        [JsonPropertyName("lastRecipient")] public string? LastRecipient { get; set; }
+        [JsonPropertyName("otherKeyCopyId")] public string? OtherKeyCopyId { get; set; }
         // The picture archive's Drive objects (OffsiteMediaArchive): what the last run found and did, and the objects no longer
         // in the newest set's manifest with the time they were first missing (they go once no kept set copy can list them).
         [JsonPropertyName("mediaListed")] public int? MediaListed { get; set; }

@@ -664,7 +664,8 @@ Nasıl çalışır:
   (`OffsiteBackupRules.AwaitsTonightsSet`: set adı 20:30 UTC ya da sonrası); bir saatin sonunda eldeki en yeni seti gönderir
   (düşen yedek kendi alarmını verir). Başarısız bir deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir
   (ertesi gecenin zamanını geçmeden); panelde
-  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez. Kaçan bir zaman worker açılınca yapılır.
+  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez; şifreleme anahtarı değiştiyse yeni anahtarla yeniden gönderilir,
+  eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →
   `/var/lib/marketplacehub/backups:ro`), dosyaları açıp sağlama toplamlarını doğrular, aynı açık dosyalardan tar →
   `age` (uygulama imajındaki dağıtım paketi, BSD-3) → Drive API'nin sürdürülebilir (resumable) yüklemesiyle akıtır;
