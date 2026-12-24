@@ -682,7 +682,9 @@ Nasıl çalışır:
   Protection anahtarlarıyla (`dp_keys`), kiracıya bağlı (`BoundSecret`); API yanıtında gizli anahtar ve token hiç yoktur.
   "Bağlantıyı Kes" token'ı Google'da iptal eder ve siler. Paneli sıfırlama bu ayarları tutar (Sistem ayarları).
 - **Klasör:** varsayılan "Uygulama Klasörü" (`Ravencia Yedek`): uygulama Drive kökünde klasörü bulur ya da oluşturur ve
-  ID'sini saklar. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
+  ID'sini saklar. Her gönderim ve **Bağlantıyı Test Et** klasörün hâlâ durduğuna bakar: silinmiş ya da Drive'ın çöp kutusuna
+  atılmışsa aynı adla yeni klasör açılır, kopyalar oraya gider ve denetim kaydına `OFFSITE_BACKUP_FOLDER_GONE` yazılır; silinen
+  klasördeki eski kopyalar geri gelmez (`OffsiteBackupSettingsService.cs` › `ResolveFolderAsync`). "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
   da elle açılan klasörü göremez.
 - **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;

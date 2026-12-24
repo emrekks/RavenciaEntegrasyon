@@ -515,10 +515,16 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     // ── shared with the worker ────────────────────────────────────────────────────────────────────────────────────
 
     // NAME: the app's own folder of that name, found or created (and its id kept); ID: the given folder, which must exist
-    // and be reachable with drive.file.
+    // and be reachable with drive.file. A kept id is asked for again every time: a folder the owner deleted or moved to Drive's
+    // trash is not the backup's folder any more, so the copies go to a new one (NAME) or the run says why (ID).
     public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken)
     {
-        if (context.FolderId is { Length: > 0 } known) return known;
+        if (context.FolderId is { Length: > 0 } known)
+        {
+            if (await google.FolderExistsAsync(accessToken, known, cancellationToken)) return known;
+            Audit(context.TenantId, null, $"offsite-folder:{context.TenantId:N}", "OFFSITE_BACKUP_FOLDER_GONE", "Kayıtlı Drive yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda); klasör yeniden aranıyor.");
+            await db.SaveChangesAsync(cancellationToken);
+        }
         string folderId;
         if (context.FolderMode == OffsiteBackupRules.FolderModeId)
         {
