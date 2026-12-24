@@ -18,15 +18,21 @@ internal static class ReconcileStalls
     // How far back a paused or ended run is looked for: an older one says nothing of the check today.
     private static readonly TimeSpan Lookback = TimeSpan.FromDays(14);
 
-    internal static async Task<IReadOnlyList<Judged>> JudgeAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, IConfiguration? configuration, CancellationToken cancellationToken)
+    // The active connections, and those of them whose check may send now (the start's own rule, FullStockReconcileRuns.SkipReason):
+    // a connection it refuses is expected to check nothing.
+    internal static async Task<(IReadOnlyList<Guid> Connections, IReadOnlySet<Guid> Eligible)> EligibleAsync(AppDbContext db, Guid tenantId, IConfiguration? configuration, CancellationToken cancellationToken)
     {
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified)).ToListAsync(cancellationToken);
         var connectionIds = connections.Select(x => x.Id).ToList();
-        // The start's own rule (FullStockReconcileRuns.SkipReason): a connection it refuses is expected to check nothing.
         var automatic = await AutomaticPriceStockWrites.OpenConnectionIdsAsync(db, tenantId, connectionIds, cancellationToken);
         var global = configuration is null || FullStockReconcileRuns.GlobalWritesEnabled(configuration);
-        var eligible = connections.Where(x => FullStockReconcileRuns.SkipReason(x, automatic.Contains(x.Id), global) is null).Select(x => x.Id).ToHashSet();
+        return (connectionIds, connections.Where(x => FullStockReconcileRuns.SkipReason(x, automatic.Contains(x.Id), global) is null).Select(x => x.Id).ToHashSet());
+    }
+
+    internal static async Task<IReadOnlyList<Judged>> JudgeAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, IConfiguration? configuration, CancellationToken cancellationToken)
+    {
+        var (connectionIds, eligible) = await EligibleAsync(db, tenantId, configuration, cancellationToken);
         var endsAfter = (int)FullStockReconcileRuns.HourlyStuck(configuration).TotalMinutes;
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, cancellationToken);

@@ -13,6 +13,7 @@ describe('readSubmitIntent', () => {
     expect(readSubmitIntent(button({ 'data-submit-intent': 'save' }), null)).toEqual({ draft: false, save: true, create: false })
     expect(readSubmitIntent(button({ name: 'intent', value: 'save' }), null)).toEqual({ draft: false, save: true, create: false })
     expect(readSubmitIntent(button({ name: 'intent', value: 'create' }), null)).toEqual({ draft: false, save: false, create: true })
+    expect(readSubmitIntent(button({ name: 'intent', value: 'draft' }), null)).toEqual({ draft: true, save: false, create: false })
     expect(readSubmitIntent(null, 'save')).toEqual({ draft: false, save: true, create: false })
     expect(readSubmitIntent(undefined, null)).toEqual({ draft: false, save: false, create: false })
   })

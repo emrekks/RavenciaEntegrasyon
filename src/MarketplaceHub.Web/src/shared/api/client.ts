@@ -116,9 +116,12 @@ export function fetchPanelShell(): Promise<Response> {
   return fetch('/', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
-/** The release notes of the build the server runs now (shared/release-notes.ts), past every cache and without the session, as the shell. */
-export function fetchReleaseNotes(): Promise<Response> {
-  return fetch('/release-notes.json', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+/**
+ * The release notes of the build the server runs now, past every cache and without the session, as the shell: the card's short list
+ * (shared/release-notes.ts), or every note with its details for the Sürüm Notları window.
+ */
+export function fetchReleaseNotes(list = ''): Promise<Response> {
+  return fetch(`/release-notes${list}.json`, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
 /** A data file the build emitted under /assets with a content hash (the sales map outlines): no session, the browser's cache kept. */

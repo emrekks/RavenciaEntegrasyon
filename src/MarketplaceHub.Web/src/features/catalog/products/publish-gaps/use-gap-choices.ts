@@ -118,9 +118,12 @@ export function useGapChoices(gaps: PublishGaps, readiness: Pick<BulkReadiness, 
     for (const gap of listed.values) add(gap.connectionId, gap.categoryIds)
     for (const gap of listed.fields) add(gap.connectionId, [gap.categoryId])
     for (const check of listed.checks) if (check.connectionId) add(check.connectionId, check.categories.map(category => category.id))
+    // A store with a gap of its own connection (or a brand, a row each) is checked whole, once, whatever else it lists.
+    const whole = new Set(listed.connections.map(gap => gap.connectionId))
+    for (const id of whole) targets.delete(id)
     if (products.size) await recheckProducts([...products])
     if (targets.size) await recheck([...targets].map(([connectionId, categoryIds]) => ({ connectionId, categoryIds: [...categoryIds] })))
-    for (const { connectionId } of listed.connections) await recheckStore(connectionId)
+    for (const id of whole) await recheckStore(id)
   }, [recheck, recheckProducts, recheckStore])
 
   // A product opened in its own tab is read again when the user comes back to this one.

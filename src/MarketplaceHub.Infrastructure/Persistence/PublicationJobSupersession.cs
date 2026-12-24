@@ -21,6 +21,18 @@ public static class PublicationJobSupersession
 
     internal static readonly string[] JobTypes = [MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductApprovalReconcile];
 
+    // Checks that finished without a yes: the marketplace holds the product nowhere, or a late re-read changed or learned nothing.
+    internal static readonly string[] NoAnswerCodes =
+    [
+        NotFoundCode, ProductJobService.LateReadUnchangedCode, ProductJobService.LateReadInReviewCode, ProductJobService.LateReadUnreadCode, ProductJobService.LateReadStoppedCode
+    ];
+
+    // An approval check that ended because the marketplace has the product on none of its lists.
+    internal const string NotFoundCode = "PRODUCT_NOT_FOUND_ON_MARKETPLACE";
+
+    // What such a check adds to the key of the jobs it answers (ProductJobService.ResetMissingPublication).
+    internal const string NotFoundKeyMark = ":not-found:";
+
     public static bool Supersedes(
         (Guid ConnectionId, string JobType, Guid ProfileId, JobStatus Status, DateTimeOffset CreatedAt) failed,
         (Guid ConnectionId, string JobType, Guid ProfileId, JobStatus Status, DateTimeOffset CreatedAt) later) =>
@@ -80,7 +92,8 @@ public static class PublicationJobSupersession
             // The payload names the profile; the text match narrows the rows, the parsed id decides.
             var successes = (await db.IntegrationJobs.AsNoTracking()
                     .Where(x => x.TenantId == profile.Key.TenantId && x.ConnectionId == profile.Key.ConnectionId && JobTypes.Contains(x.JobType)
-                        && x.Status == JobStatus.Succeeded && x.CreatedAt > earliest && x.PayloadJson.Contains(profileText))
+                        && x.Status == JobStatus.Succeeded && x.CreatedAt > earliest && x.PayloadJson.Contains(profileText)
+                        && !x.JobDedupKey.Contains(NotFoundKeyMark) && (x.LastErrorCode == null || !NoAnswerCodes.Contains(x.LastErrorCode)))
                     .OrderByDescending(x => x.CreatedAt)
                     .Select(x => new { x.JobType, x.CreatedAt, x.PayloadJson })
                     .Take(20)

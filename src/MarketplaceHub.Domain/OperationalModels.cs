@@ -275,6 +275,10 @@ public static class OperationalIssueKinds
     // waiting for the owner, or no completed check within its schedule's threshold. Closes on the next completed check.
     public const string ReconcileStalled = "RECONCILE_STALLED";
 
+    // A connection's hourly stock and price check that found more differences than its cap and sent nothing (ReconcileCaps):
+    // closes on the first hourly cycle under the cap.
+    public const string ReconcileCapped = "RECONCILE_CAPPED";
+
     // An offer the automatic price/stock send cannot take (the price-inventory offer issues, "stock-projection-offer-invalid:"
     // keys, written by their own writer): the issue sync only names the kind on the record; it closes by its own evidence or
     // the owner's "Sorun Yok" (which keeps its meaning: a marked offer rings and counts again only once its values change).
@@ -293,7 +297,7 @@ public static class OperationalIssueKinds
     public const string ReconcileOpenDiff = "RECONCILE_OPEN_DIFF";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
-    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled];
+    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled, ReconcileCapped];
 
     public const string ResolvedAuto = "AUTO";
     public const string ResolvedUser = "USER";

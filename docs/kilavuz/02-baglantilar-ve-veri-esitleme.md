@@ -430,7 +430,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 1. **Sunucu genel yazma bayrağı** (`FeatureFlags:ExternalWrites`; ekranda yok, kapalıysa kart "Salt-okunur" der,
    `MarketplaceConnectionService.cs` › `WritesEnabled`).
 2. **Dış Yazma Ana Anahtarı** (bağlantı başına). Kapatılınca bağlı otomatik akışlar da kapanır ve bekleyen fiyat-stok
-   işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`).
+   işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`). Pazaryerinin aldığı, yalnız sonucu
+   beklenen fiyat-stok işi iptal edilmez: sonucu okunur, reddedilen satırlar bildirilir (`SentPriceStockJobs.cs` › `AwaitsAnswer`).
+   PttAVM'nin yanıtı ürünün bütün olarak yeniden gönderilmesini gerektiriyorsa bu gönderim kuyruğa girmez; bildirim, gönderim açılınca
+   **Stok ve Fiyatı Yeniden Gönder** ile gönderilmesini söyler (`PttAvmWholeResend.cs` › `PttAvmWholeResend`).
 3. İşin türüne göre izin: otomatik fiyat/stok için **Fiyat Gönderimleri ve Stok Gönderimleri** birlikte
    (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
@@ -496,7 +499,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (`PRICE_INVENTORY_NOT_SENT`) açılır ve kesilen kısım otomatik gönderimde bir saat sonra yeniden gider (sahibin kendi gönderimi hemen);
   kayıt, sonraki bir yanıt o kodun stoğunu geçirince kapanır: fiyat reddedilip yalnız stok yazıldığında (`SHOPIFY_STOCK_ONLY_APPLIED`)
   ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır
-  (`PriceStockService.cs` › `ResolveNotSentIssuesAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
+  panel o kod için pazaryerinin en son onayladığı stoğa ve fiyata döndüyse gönderilecek bir şey kalmaz, kaydı 15 dakikalık tarama kapatır
+  (`PriceStockLineIssues.cs` › `CloseNotSentAsync`, `CloseEqualNotSentAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
+  Bütün pazaryerlerinde bir kodun fiyat-stok ret kaydı, sonraki bir gönderimi pazaryeri kabul edince kapanır; bekletilen bir kısmı olan
+  gönderim (fiyatsız giden stok gibi) ret kaydını kapatmaz (`PriceStockLineIssues.cs` › `CloseRefusalsAsync`).
   Gönderilmiş işaretleri kayıtlı teklif fiyatından hesaplanır: yalnız panel fiyatı değişince
   kendiliğinden gönderim olmaz, fiyat bir sonraki stok ya da fiyat gönderimiyle gider. Gönderim günlüğünde önceki
   değerler: aynı kod için onaylanan → yoksa günlükteki son kabul edilen → bilinmiyorsa boş (yanlış göstermek boş
@@ -575,28 +581,48 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.
 - **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
-  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da bütün teklifleri okuyup açık fark
-  bulmayan saatlik tur kaydı kapatır; farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
-  kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır (`MarketplaceComparisonRetention.cs` › `NightlyDefault`): satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
+  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da açık fark
+  bulmayan saatlik tur kaydı kapatır. Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
+  saydığı farklardansa açık tutar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
+  kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
+  (`MarketplaceComparisonRetention.cs` › `NightlyDefault`): satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
   kapansa bile hiç okunamayan başka varyant varken kayıt açık kalabilir (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur,
   gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
   (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
-  da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; PttAVM'de stoğu
+  da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; derin kontrol
+  saatinde başlayamazsa (worker kapalıysa) iki saat içinde yine başlar (`FullStockReconcileContracts.cs` › `DueSlot`). PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
   hattından gönderir, ayrı kanıt okuması yapmaz. Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
   yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
   `reopenedSchedule`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
-  sorun kaydı açar. Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
+  sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını
+  aşan tur gönderimsiz biter ve ilk duruşta zil ile telefon bir kez haber verir. Kayıt kaç teklifte fark bulunduğunu, tavanı ve yolu yazar: fark
+  gerçekse **Şimdi Çalıştır** ile **Yalnız Farkı Gönder** başlatılır (elle başlatılan çalışmada fark sınırı yoktur; ilk kez gidecek fiyat
+  ve fiyat koruması yine onay bekler). Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
+  kapatır. 24 saat içinde yeniden açılırsa kayıt açılır, zil çalmaz (`ReconcileCaps.cs` › `JudgeAsync`; `OperationalIssueSync.cs` ›
+  `SyncReconcileCapsAsync`; `OperationalIssueAlerts.cs` › `Cooldown`). Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
   kompakt kayıtta tutar (defter, `catalog.marketplace_comparison_same_pages`); ikinci ilan, Pazaryerinde Yok, sayımlar, farkların
   planı ve önceki turun yargısı iki kaynağı birlikte okur. Plan kaydedilip evre okumadan çıkınca defter silinir, yalnız sayısı okumada
   ve çalışmada kalır; Pazaryeri Karşılaştırması'nda o okumanın **Aynı** çipi "yalnız sayısı saklanır" der, satır listelemez. Derin
   (gece) okuma bütün satırları tutar. `MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows=true` eski davranışı (satır olarak
   tutma) geri getirir (`FullStockReconcileHourly.cs` › `DropSameRowsAsync`; `MarketplaceComparisonSameLedger.cs` › `MarketplaceComparisonSameLedger`;
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
+- **Günlük Stok ve Fiyat Özeti**: saatlik turun gönderip kapattığı farklar her sabah **08:30**'da (İstanbul; gece kontrolleri, 03:00-06:00 ilan
+  kontrolü ve 05:30 yedeği bitmiş olur) tek bildirimle anlatılır (zil ve telefon): "Dün (23 Aralık) 37 fark gönderildi ve kapandı, 2 fark kapanmadı."
+  Ayrıntı'da mağaza mağaza sayılar vardır. Sayı yoksa bildirim yok; worker öğlene (12:00) kadar kapalıysa o gün atlanır. Yalnız rapordur,
+  hiçbir şey göndermez. Günde bir tane olduğu için sorun ve iş uyarılarının günlük payından düşmez.
+  - **Gönderildi ve kapandı**: turun gönderdiği ve o gün (00:00-24:00) sonraki okumada kapandığı görülen fark (`CLOSED`, `CLOSED_PANEL_MOVED`).
+    Aynı beden günde iki kez farklı çıkıp kapandıysa iki fark sayılır.
+  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı için saatlik
+    gönderimi durdurulan ve günün son güvenilir okumasında hâlâ duran teklif.
+  - İki sayıya da girmeyen: doğrulama ya da fiyat onayı bekleyen, sonucu okunmayan (derin kontrolden hemen önceki turun gönderdikleri
+    dahil), yargılanan bir gönderim olmadan kaybolan fark, derin kontrolün kendi farkları ve fark sınırında duran turun beklettiği farklar
+    (`BREAKER_HELD`). O gün başka sayı yoksa özet gelmez; durumu **Fark Sınırında Duran Kontrol** kaydı anlatır.
+  (`ReconcileDigestPolicy.cs` › `DayDue`; `ReconcileDigestNotices.cs` › `StoresAsync`; `WorkerUpkeepLoops.cs` › `RunIssueSyncAsync`).
 - **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
   duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
   yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse
@@ -678,7 +704,8 @@ _Son doğrulama: 9 Aralık 2026._
 - Başka satıcıya ait teslimat 200 ile cevaplanır, kaydedilir, işlenmez (`WEBHOOK_MERCHANT_MISMATCH`). Aynı teslimat ikinci
   kez gelirse yeni iş açılmaz (`MarketplaceWebhookService.cs` › `ReceiveAsync`).
 - Trendyol başarısız teslimatlar yüzünden webhook'u pasif yapabilir; Worker açılıştan 1 dk sonra ve saatte bir pasif
-  webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`).
+  webhook'ları yeniden etkinleştirir (`WorkerUpkeepLoops.cs` › `RunWebhookUpkeepAsync`). Webhook Trendyol'un listesinde hiç yoksa panel
+  kendiliğinden yenisini açmaz; bağlantının sorunlarına "bulunamadı, kapatıp yeniden açın" yazar (`WebhookPendingNotes.cs` › `ListedAsync`).
 - **Webhook'u Kapat**: siparişler zamanlanmış okumayla gelmeye devam eder.
 - **Bağlantıyı Pasife Al** (sahip kararı, 13 Kas 2026): **Trendyol ve Shopify**'da dış yazma açıksa açık webhook'u pazaryerinde de kapatır
   (**Webhook'u Kapat**'ın çağrısıyla) ve kapatılan tanımı `PAUSED` olarak saklar; **Bağlantıyı Aktifleştir** webhook'u

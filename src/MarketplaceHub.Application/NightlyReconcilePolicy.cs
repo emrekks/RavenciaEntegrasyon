@@ -374,8 +374,10 @@ public static class NightlySummaryText
         : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı;")
             + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
 
-    // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time.
-    public static string ClosedByHourly(int count, DateTimeOffset localAt) =>
+    // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time;
+    // unread: the offers it could not read, none of them left open by a night.
+    public static string ClosedByHourly(int count, DateTimeOffset localAt, int unread = 0) =>
         $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({localAt.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}) "
-        + "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı.";
+        + (unread == 0 ? "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı."
+            : $"kapanmamış fark kalmadı; okunamayan {Tr(unread)} teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.");
 }

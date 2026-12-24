@@ -8,7 +8,7 @@ export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
 export type Problem = ProblemsPage['items'][number]
 export type ProblemTab = 'open' | 'seen' | 'history'
 
-export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED', 'RECONCILE_STALLED', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
+export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED', 'RECONCILE_STALLED', 'RECONCILE_CAPPED', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
 const KIND_NAMES: Record<string, string> = {
@@ -21,6 +21,8 @@ const KIND_NAMES: Record<string, string> = {
   READ_STALLED: 'Duran Sipariş Okuması',
   // A store's stock and price check that paused, was closed while waiting, or stopped completing.
   RECONCILE_STALLED: 'Duran Stok ve Fiyat Kontrolü',
+  // A store's hourly check that found more differences than its cap and sent nothing.
+  RECONCILE_CAPPED: 'Fark Sınırında Duran Kontrol',
   // The order invoice check's orders it keeps failing to read: one record per store (the orders' own records are "Diğer").
   INVOICE_READ_FAILING: 'Okunamayan Fatura Durumu',
   // The nightly stock and price check's lines that did not close or were not proven: one record per store.
@@ -48,7 +50,7 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
   if (problem.kind === 'READ_STALLED') return 'Sipariş Çekimi'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
-  if (problem.kind === 'RECONCILE_OPEN_DIFF' || problem.kind === 'RECONCILE_STALLED') return 'Stok ve Fiyat Kontrolü'
+  if (['RECONCILE_OPEN_DIFF', 'RECONCILE_STALLED', 'RECONCILE_CAPPED'].includes(problem.kind)) return 'Stok ve Fiyat Kontrolü'
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 
@@ -64,7 +66,7 @@ export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 
   const count =
     problem.kind === 'SYNC_FAILING'
     ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
-    : problem.kind === 'RECONCILE_OPEN_DIFF'
+    : problem.kind === 'RECONCILE_OPEN_DIFF' || problem.kind === 'RECONCILE_CAPPED'
     ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif`
     : problem.kind === 'LISTING_MISSING'
     || problem.kind === 'OFFER_UNSENDABLE'

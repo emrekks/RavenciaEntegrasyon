@@ -1043,6 +1043,79 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
     }
 
+    // 24-5: a read counts from when it began, not from when it ended: a send the marketplace confirmed while the whole list was
+    // still being read is newer than what the read saw before it. A send confirmed before the read began is older, as before.
+    [PostgreSqlTheory]
+    [InlineData(2, false, 6)]
+    [InlineData(-2, false, 8)]
+    [InlineData(2, true, 6)]
+    [InlineData(-2, true, 8)]
+    public async Task KnownValue_ASendConfirmedWhileTheReadRan_IsNewerThanTheRead(int confirmedMinutesAfterStart, bool nightly, int expected)
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        var connectionId = seed.Connections["TRENDYOL"];
+        var variantId = seed.Variants["B-M"];
+        var began = DateTimeOffset.Parse("2026-12-14T10:00:00Z");
+        var ended = began.AddMinutes(12);
+        await using (var db = fixture.CreateContext())
+        {
+            var read = new MarketplaceComparisonRun
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.TenantId,
+                ConnectionId = connectionId,
+                BatchId = Guid.CreateVersion7(),
+                Scope = "ALL",
+                Fields = "STOCK",
+                Status = MarketplaceComparisonStatuses.Completed,
+                Purpose = nightly ? MarketplaceComparisonPurposes.NightlyRead : MarketplaceComparisonPurposes.Manual,
+                CreatedAt = began.AddMinutes(-1),
+                StartedAt = began,
+                CompletedAt = ended
+            };
+            var state = new OfferWriteState
+            {
+                OfferId = await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.VariantId == variantId).Select(x => x.Id).SingleAsync(),
+                TenantId = seed.TenantId,
+                ConnectionId = connectionId,
+                VariantId = variantId,
+                StockMode = OfferLaneModes.Send,
+                StockConfirmed = 6m,
+                StockConfirmedState = OfferConfirmedStates.Confirmed,
+                StockConfirmedAt = began.AddMinutes(confirmedMinutesAfterStart),
+                PriceConfirmedState = OfferConfirmedStates.None,
+                CreatedAt = began,
+                UpdatedAt = began
+            };
+            db.MarketplaceComparisonRuns.Add(read);
+            if (nightly)
+            {
+                var run = new FullStockReconcileRun
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.TenantId,
+                    ConnectionId = connectionId,
+                    Status = FullStockReconcilePolicy.Completed,
+                    Trigger = FullStockReconcilePolicy.ScheduledTrigger,
+                    Mode = FullStockReconcileModes.Diff,
+                    RequestKey = "known-value",
+                    PlannedJson = "[]",
+                    ReadComparisonRunId = read.Id,
+                    CreatedAt = began.AddMinutes(-1)
+                };
+                db.FullStockReconcileRuns.Add(run);
+                (state.ObservedStock, state.ObservedAt, state.ObservedRunId) = (8m, ended, run.Id);
+            }
+            else db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, RunId = read.Id, Outcome = MarketplaceComparisonOutcomes.Different, Field = MarketplaceComparisonFields.Stock, VariantId = variantId, MarketplaceValue = "8" });
+            db.OfferWriteStates.Add(state);
+            await db.SaveChangesAsync();
+        }
+
+        await using var check = fixture.CreateContext();
+        var known = (await StockResendKnownValues.ReadAsync(check, seed.TenantId, connectionId, [variantId], CancellationToken.None)).Values[variantId].Stock!;
+        Assert.Equal(((decimal)expected, expected == 6 ? began.AddMinutes(confirmedMinutesAfterStart) : began), (known.Value, known.At));
+    }
+
     // Review of 18 Dec 2026 (F3): Hepsiburada's inventory-uploads requires availableStock beside price and the adapter has no
     // price-only upload, so "Platformlarda Güncelle" with the price alone sends the panel stock with it there (one full job,
     // no held stock), while Trendyol still gets the price alone; a held stock on Hepsiburada is refused by the composer, so no

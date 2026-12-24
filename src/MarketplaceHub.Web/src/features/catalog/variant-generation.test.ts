@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyGeneratedVariantCodes, applyVariantCodesByKey, buildSequentialVariantCode, buildSequentialVariantCodes, buildVariantGenerationDefaults, planVariantCodes, variantCodeCandidates, variantCodeChangeConfirmText } from './variant-generation'
+import { applyVariantCodesByKey, buildSequentialVariantCode, buildSequentialVariantCodes, buildVariantGenerationDefaults, planVariantCodes, variantCodeCandidates, variantCodeChangeConfirmText } from './variant-generation'
 
 describe('variant generation defaults', () => {
   it('leaves the stock code and the barcode of a new variant empty when automatic barcodes are off: no code is made up', () => {
@@ -46,30 +46,6 @@ describe('variant generation defaults', () => {
 
   it('generates model-based codes independently for a selected identifier column', () => {
     expect(buildSequentialVariantCodes('MZ051BYC', 3)).toEqual(['MZ051BYC-01', 'MZ051BYC-02', 'MZ051BYC-03'])
-  })
-
-  it('updates only the barcode field when barcodes are generated', () => {
-    expect(applyGeneratedVariantCodes([{ barcode: 'old-barcode', sku: 'keep-sku' }], 'barcode', ['MZ051BYC-01'])).toEqual([
-      { barcode: 'MZ051BYC-01', sku: 'keep-sku' },
-    ])
-  })
-
-  it('replaces copied variant barcodes with the edited model-code range before save and preserves their SKUs', () => {
-    const rows = Array.from({ length: 35 }, (_, index) => ({ barcode: `MZ051BYC-${String(index + 1).padStart(2, '0')}`, sku: `SKU-${index + 1}` }))
-    const codes = buildSequentialVariantCodes('MZ052BOD', rows.length)
-    const updated = applyGeneratedVariantCodes(rows, 'barcode', codes)
-
-    expect(codes).toHaveLength(35)
-    expect(updated).toHaveLength(35)
-    expect(updated.map(row => row.barcode)).toEqual(codes)
-    expect(updated[0]).toEqual({ barcode: 'MZ052BOD-01', sku: 'SKU-1' })
-    expect(updated.at(-1)).toEqual({ barcode: 'MZ052BOD-35', sku: 'SKU-35' })
-  })
-
-  it('updates only the SKU field when stock codes are generated', () => {
-    expect(applyGeneratedVariantCodes([{ barcode: 'keep-barcode', sku: 'old-sku' }], 'sku', ['MZ051BYC-01'])).toEqual([
-      { barcode: 'keep-barcode', sku: 'MZ051BYC-01' },
-    ])
   })
 
   it('normalizes model codes, expands past two digits, and rejects invalid generation requests', () => {

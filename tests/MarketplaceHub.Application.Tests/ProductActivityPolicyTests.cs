@@ -135,6 +135,17 @@ public sealed class ProductActivityPolicyTests
         Assert.Equal(ProductActivityKinds.Info, ProductActivityPolicy.KindOfType(entry.Kind));
     }
 
+    // An emoji is two chars: a cut between them leaves text the database refuses, and the whole save fails with it.
+    [Fact]
+    public void ACutNeverSplitsAnEmoji()
+    {
+        var start = new string('x', ProductChangeFields.DescriptionExcerptLength - 1);
+        Assert.Equal($"{start}…", ProductChangeFields.DescriptionExcerpt($"<p>{start}🎀 devamı</p>"));
+        var value = new string('b', ProductChangeFields.MaxValueLength - 1);
+        var entry = ProductChangeLog.Field(Guid.NewGuid(), Guid.NewGuid(), null, ProductChangeFields.Title, "a", $"{value}🎀", ProductChangeSources.Editor, null, "corr", DateTimeOffset.UtcNow)!;
+        Assert.Equal(value, entry.NewValue);
+    }
+
     [Fact]
     public void Field_values_read_as_the_page_shows_them()
     {

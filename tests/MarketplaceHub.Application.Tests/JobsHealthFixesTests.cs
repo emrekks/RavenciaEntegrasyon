@@ -67,7 +67,8 @@ public sealed class JobsHealthFixesTests
         Assert.True(JobLeaseService.CancelsWhenSuperseded("PRODUCT_ARCHIVE_SUPERSEDED"));
         Assert.True(JobLeaseService.CancelsWhenSuperseded("PRODUCT_APPROVAL_SUPERSEDED"));
         Assert.False(JobLeaseService.CancelsWhenSuperseded("PRODUCT_PUBLICATION_SUPERSEDED"));
-        Assert.False(JobLeaseService.CancelsWhenSuperseded("PRICE_INVENTORY_SUPERSEDED"));
+        // A price/stock send whose values moved before its request: the send of the new values is the variant's (07-3).
+        Assert.True(JobLeaseService.CancelsWhenSuperseded("PRICE_INVENTORY_SUPERSEDED"));
         Assert.False(JobLeaseService.CancelsWhenSuperseded(null));
     }
 

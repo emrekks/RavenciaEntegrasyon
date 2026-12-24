@@ -12,7 +12,7 @@ import phoneSheetsStylesheet from './styles/phone-sheets.css?url'
 import tabletOpsStylesheet from './styles/tablet-ops.css?url'
 import tabletCatalogStylesheet from './styles/tablet-catalog.css?url'
 import { installScrollbarVisibility } from './shared/scrollbar-visibility'
-import { reloadForNewBuild } from './shared/lazy-page'
+import { listenForPreloadErrors } from './shared/lazy-page'
 import { ApiRequestError } from './shared/api'
 import { installSheetSwipeClose } from './shared/sheet-swipe'
 import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snapshot'
@@ -48,8 +48,7 @@ if (!document.querySelector('link[data-screen-stylesheet]')) {
   }
 }
 
-// A preload of the next screen's code failed (an older build is running after a deploy): load the new build.
-window.addEventListener('vite:preloadError', event => { if (reloadForNewBuild()) event.preventDefault() })
+listenForPreloadErrors()
 
 installScrollbarVisibility()
 installSheetSwipeClose()

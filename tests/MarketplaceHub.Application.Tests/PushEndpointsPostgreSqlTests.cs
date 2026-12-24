@@ -32,11 +32,11 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         var start = await Json(await client.GetAsync(Push), HttpStatusCode.OK);
         Assert.Equal(0, start.GetProperty("deviceCount").GetInt32());
         Assert.False(start.GetProperty("configured").GetBoolean());
-        Assert.Equal([("NEW_ORDERS", true), ("CANCELLED_ORDERS", true), ("JOB_ERRORS", true), ("INVOICE_ERRORS", true)], Kinds(start));
+        Assert.Equal([("NEW_ORDERS", true), ("CANCELLED_ORDERS", true), ("JOB_ERRORS", true), ("INVOICE_ERRORS", true), ("STOCK_CHECK_DIGEST", true)], Kinds(start));
 
         await Json(await Send(client, HttpMethod.Put, "/kinds", csrf, new { kinds = new Dictionary<string, bool> { ["NEW_ORDERS"] = false } }), HttpStatusCode.OK);
         var changed = await Json(await Send(client, HttpMethod.Put, "/kinds", csrf, new { kinds = new Dictionary<string, bool> { ["JOB_ERRORS"] = false, ["NEW_ORDERS"] = false } }), HttpStatusCode.OK);
-        Assert.Equal([("NEW_ORDERS", false), ("CANCELLED_ORDERS", true), ("JOB_ERRORS", false), ("INVOICE_ERRORS", true)], Kinds(changed));
+        Assert.Equal([("NEW_ORDERS", false), ("CANCELLED_ORDERS", true), ("JOB_ERRORS", false), ("INVOICE_ERRORS", true), ("STOCK_CHECK_DIGEST", true)], Kinds(changed));
         Assert.Equal(Kinds(changed), Kinds(await Json(await client.GetAsync(Push), HttpStatusCode.OK)));
     }
 

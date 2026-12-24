@@ -249,6 +249,25 @@ describe('Eksikleri Gider, step by step', () => {
     await saveStep('Beden Değerleri')
     expect(api.calls.filter(call => call.startsWith('PUT'))).toEqual(['PUT /mappings/attribute-values/beden-XL'])
   })
+
+  it('drops the note of "Aynı Adlıları Seç" with the choices a Vazgeç gives up (L44-7)', async () => {
+    await open()
+    await act(async () => { buttonIn(step('Beden Değerleri'), 'Aynı Adlıları Seç').click() })
+    await settle()
+    expect(step('Beden Değerleri').querySelector('.pg-note')).not.toBeNull()
+    act(() => buttonIn(step('Beden Değerleri'), 'Vazgeç').click())
+    expect(picker(xlTy)!.textContent).toBe('Seçin')
+    expect(step('Beden Değerleri').querySelector('.pg-note')).toBeNull()
+  })
+
+  it('does not call a store ready while a record of it could not be read (L44-1)', async () => {
+    resetWorld({ mapped: new Map([['ty:bluz', '10'], ['ty:gomlek', '20'], ['hb:bluz', '10'], ['hb:gomlek', '20']]), values: new Set(['ty', 'hb']), unreadable: new Set(['c1']) })
+    await open()
+    expect(sideLabels()).toEqual(['Trendyol: Okunamayan kayıt var', 'Hepsiburada: Okunamayan kayıt var', 'Ürün Bilgileri: 1 kayıt okunamadı'])
+    selectSide('Trendyol')
+    expect(panel().querySelector('.pg-ready-line')).toBeNull()
+    expect(panel().querySelector('.pg-waiting')!.textContent).toContain('Yeniden Dene')
+  })
 })
 
 // Owner, 22 Dec 2026: a store whose send refuses the brand cannot be chosen, and the brand is mapped over the window.

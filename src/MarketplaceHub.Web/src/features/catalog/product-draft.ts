@@ -1,3 +1,4 @@
+import { variantCodeMatchKey } from './platform-code-rules'
 import { cardPrices } from './product-editor/card-prices'
 // Taslak Olarak Kaydet: a card kept before it is complete. Only a new card (a copy too) or a card that is still a draft
 // is saved as one: a card on sale or closed may be live on a marketplace, and a draft is left out of every send and
@@ -47,13 +48,14 @@ export function draftBlockingIssues(rows: ReadonlyArray<{ sku: string; barcode: 
   const cardPriceIssue = cardPrices(prices.listPrice, prices.salePrice).issue
   if (cardPriceIssue) issues.push(cardPriceIssue)
   if (rows.some(row => row.salePrice < 0 || row.listPrice < row.salePrice)) issues.push('Her varyantta liste fiyatı satış fiyatından küçük olamaz.')
-  const skus = rows.map(row => row.sku.trim().toLocaleUpperCase('tr-TR'))
+  // Compared as the server compares them (variantCodeMatchKey), so a doubled code is told here and not after the save.
+  const skus = rows.map(row => row.sku.trim())
   const missingSkus = skus.filter(sku => !sku).length
   if (missingSkus) issues.push(`Stok kodu boş ${missingSkus} varyant satırı var. Her varyant stok koduyla saklanır ve panel stok kodu üretmez; bu satırlara stok kodu girin veya satırları silin. Diğer alanlar taslakta boş kalabilir.`)
   const filledSkus = skus.filter(Boolean)
-  if (new Set(filledSkus).size !== filledSkus.length) issues.push('Stok kodları benzersiz olmalıdır.')
-  const barcodes = rows.map(row => row.barcode.trim().toLocaleUpperCase('tr-TR')).filter(Boolean)
-  if (new Set(barcodes).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
+  if (new Set(filledSkus.map(variantCodeMatchKey)).size !== filledSkus.length) issues.push('Stok kodları benzersiz olmalıdır.')
+  const barcodes = rows.map(row => row.barcode.trim()).filter(Boolean)
+  if (new Set(barcodes.map(variantCodeMatchKey)).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
   const signatures = rows.map(row => row.optionSignature)
   if (new Set(signatures).size !== signatures.length) issues.push('Aynı varyant kombinasyonu iki kez oluşturulamaz.')
   return issues

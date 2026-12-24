@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isProductUpdateInFlight, productPlatformBreakdownLines, productPlatformBreakdownTip, productPlatformDisplayLabel } from './product-platform-status'
-import { productPlatformDisplayState, productPlatformMarkTip, productPlatformMarkTone, productPlatformWaits, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
+import { isProductUpdateInFlight, productPlatformDisplayLabel } from './product-platform-status'
+import { productPlatformDisplayState, productPlatformMarkTone, productPlatformWaits, withProductPlatformSaleState, withProductPlatformWork } from './product-platform-status'
 
 describe('product platform list status', () => {
   // Owner, 14 Nov 2026: products Trendyol rejected or still reviews are imported and say so, with Trendyol's reasons.
@@ -176,35 +176,6 @@ describe('product platform list status', () => {
   })
 })
 
-// Owner, 14 Nov 2026: "kaçı aktif kaçı pasifte": the mark's tooltip breaks the group's variants down by state.
-describe('product platform mark breakdown', () => {
-  const base = { variantCount: 0, matched: 0, missing: 0, onSale: 0, offSale: 0, offSaleStockZero: 0, rejected: 0, pending: 0 }
-
-  it('lists MZ056 on Trendyol: 27 active, 6 rejected with the reason', () => {
-    expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 20, offSale: 7, offSaleStockZero: 7, rejected: 6 }, 'Hatalı Görsel Linki'))
-      .toBe('Trendyol, 27/33 varyant aktif\n6 Reddedildi, Hatalı Görsel Linki')
-  })
-
-  it('names only the states that hold variants, keeps an unknown sale state unknown and counts the rest as Pasif', () => {
-    expect(productPlatformBreakdownLines({ ...base, variantCount: 20, matched: 10, onSale: 4, offSale: 3, offSaleStockZero: 1, missing: 2, pending: 3 }))
-      .toEqual(['5 Aktif', '3 Eşleşti, Satış Durumu Bilinmiyor', '2 Satışa Kapalı', '3 Onay Bekliyor', '2 Bulunamadı', '5 Pasif, Eşleşme Yok'])
-    expect(productPlatformBreakdownTip('Hepsiburada', { ...base, variantCount: 6 })).toBe('Hepsiburada, 0/6 varyant aktif\n6 Pasif, Eşleşme Yok')
-    expect(productPlatformBreakdownTip('N11', base)).toBeNull()
-  })
-
-  // Owner, 14 Nov 2026 ("burdaki durum yanlış"): n11 had not given a sale state for any matched variant, and the head
-  // read "0/24 varyant aktif" as if none were. With any sale state unknown the head counts the matched variants.
-  it('heads with the matched count while a sale state is unknown (n11 MZ059YNC, MZ050YNC)', () => {
-    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 23 }))
-      .toBe('N11, 23/24 varyant eşleşti\n23 Eşleşti, Satış Durumu Bilinmiyor\n1 Pasif, Eşleşme Yok')
-    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24 }))
-      .toBe('N11, 24/24 varyant eşleşti\n24 Eşleşti, Satış Durumu Bilinmiyor')
-    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24, onSale: 20 }))
-      .toBe('N11, 24/24 varyant eşleşti\n20 Aktif\n4 Eşleşti, Satış Durumu Bilinmiyor')
-    expect(productPlatformBreakdownTip('N11', { ...base, variantCount: 24, matched: 24, onSale: 24 })).toBe('N11, 24/24 varyant aktif')
-  })
-})
-
 // Owner, 15 Nov 2026 (MZ056 on Trendyol, green dot): 6 refused variants sent again and the other cards being updated.
 // Owner, 15 Dec 2026: "yayında ve eşleşmişse yeşil olmalıydı", "mavi, onay bekleyen var demek içinde".
 describe('product platform mark colour', () => {
@@ -257,25 +228,7 @@ describe('product platform mark colour', () => {
   })
 })
 
-describe('product platform mark hover card', () => {
-  it('names the state on its first line, then the breakdown', () => {
-    const counts = { variantCount: 33, matched: 30, missing: 0, onSale: 8, offSale: 22, offSaleStockZero: 22, rejected: 0, pending: 0 }
-    const tip = productPlatformMarkTip('Trendyol: Kısmen Yayında (30/33)', productPlatformBreakdownTip('Trendyol', counts))
-    expect(tip.split('\n')).toEqual(['Trendyol: Kısmen Yayında (30/33)', 'Trendyol, 30/33 varyant aktif', '3 Pasif, Eşleşme Yok'])
-    expect(productPlatformMarkTip('N11: Ürün Eşleşmesi Bulunamadı', null)).toBe('N11: Ürün Eşleşmesi Bulunamadı')
-  })
-})
-
 describe('product platform mark while an update is on its way', () => {
-  const base = { variantCount: 0, matched: 0, missing: 0, onSale: 0, offSale: 0, offSaleStockZero: 0, rejected: 0, pending: 0 }
-
-  it('names the refused variants sent again and the live ones being updated, never as refused', () => {
-    expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 27, resubmitted: 6, updating: 24 }))
-      .toBe('Trendyol, 27/33 varyant aktif\n24 Yayında, Güncelleniyor\n6 Onaya Gönderildi (Yeniden)')
-    expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 21, onSale: 21, pending: 12, updating: 18 }))
-      .toBe('Trendyol, 21/33 varyant aktif\n18 Yayında, Güncelleniyor\n12 Onay Bekliyor')
-  })
-
   it('reads every UPDATE_* phase the update job writes as on its way', () => {
     for (const status of ['UPDATE_QUEUED', 'UPDATE_UNAPPROVED_SUBMITTED', 'UPDATE_CONTENT_SUBMITTED', 'UPDATE_VARIANTS_SUBMITTED', 'UPDATE_DELIVERY_SUBMITTED', 'UPDATE_IN_PROGRESS'])
       expect(isProductUpdateInFlight(status)).toBe(true)
@@ -291,11 +244,5 @@ describe('product platform mark while an update is on its way', () => {
     expect(withProductPlatformWork('processing', { rejected: 6, resubmitted: 0, updating: 24 })).toBe('error')
     expect(withProductPlatformWork('missing', { rejected: 0, resubmitted: 0, updating: 3 })).toBe('missing')
     expect(withProductPlatformWork('partial', { rejected: 0, review: 6 })).toBe('error')
-  })
-
-  // Live 15 Nov 2026: Trendyol's approval check of MZ056 Mürdüm found another product id (MANUAL_REVIEW).
-  it('counts variants waiting for a person apart, never as active', () => {
-    expect(productPlatformBreakdownTip('Trendyol', { ...base, variantCount: 33, matched: 27, onSale: 27, review: 6 }))
-      .toBe('Trendyol, 27/33 varyant aktif\n6 İncelemede, Sonuç Kesinleşmedi')
   })
 })

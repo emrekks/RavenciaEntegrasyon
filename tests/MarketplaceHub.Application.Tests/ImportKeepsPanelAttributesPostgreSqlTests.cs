@@ -7,8 +7,9 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// What an observe-only pull (n11, Pazarama) may not take from the panel: an existing card's shared attributes and the category's
-// required-attribute rule stay as they are.
+// What a marketplace import may not take from the panel's attributes: an observe-only pull (n11, Pazarama) leaves an existing card's
+// shared attributes, the category's required-attribute rule and an attribute's name and kind as they are, and no import puts another
+// marketplace value beside the one a panel value is mapped to, or takes a size for another one (36 and 36").
 [Collection("postgres-integration")]
 public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -65,6 +66,174 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.True((await check.CategoryAttributeRequirements.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.CategoryId == opened.LocalId)).IsRequired);
     }
 
+    // n11 and Pazarama do not say whether a field takes several values: a multiple choice of the panel stays one, a text attribute stays
+    // text (the listing's value is written as text), and neither is renamed as the marketplace writes it.
+    [PostgreSqlTheory]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public async Task AnObservedPull_KeepsTheNameAndTheKindOfAPanelAttribute(string platform)
+    {
+        var seed = await SeedAsync(platform);
+        var fit = Attribute(seed, "PANEL_FIT", "KALIP");
+        var fabric = Attribute(seed, "PANEL_FABRIC", "KUMAŞ");
+        (fit.DataType, fit.SelectionMode, fabric.DataType, fabric.SelectionMode) = (AttributeDataType.MultiSelect, "MULTI", AttributeDataType.Text, null);
+        await using (var db = fixture.CreateContext())
+        {
+            db.AttributeDefinitions.AddRange(fit, fabric);
+            AddField(db, seed, "2", "Kalıp", required: false, ("21", "Regular"));
+            AddField(db, seed, "3", "Kumaş", required: true, ("31", "Pamuk"));
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, new() { ["Beden"] = "M", ["Kalıp"] = "Regular", ["Kumaş"] = "Pamuk" });
+
+        await using var check = fixture.CreateContext();
+        var attributes = await check.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.Id);
+        Assert.Equal(("KALIP", AttributeDataType.MultiSelect, "MULTI"), (attributes[fit.Id].Name, attributes[fit.Id].DataType, attributes[fit.Id].SelectionMode));
+        Assert.Equal(("KUMAŞ", AttributeDataType.Text, null), (attributes[fabric.Id].Name, attributes[fabric.Id].DataType, attributes[fabric.Id].SelectionMode));
+        var written = await check.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.AttributeId);
+        Assert.Equal((null, "Pamuk"), (written[fabric.Id].ValueId, written[fabric.Id].TextValue));
+        Assert.NotNull(written[fit.Id].ValueId);
+    }
+
+    // Trendyol lists "36" and "36"" (inches) for one size field, and the panel's key holds both as one value: the panel's 36 goes as 36,
+    // whichever the list names last.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoSizesUnderOneKey_MapThePanelValueToItsOwnSizeAlone(bool inchLast)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        List<ReferenceItem> listed;
+        await using (var db = fixture.CreateContext())
+        {
+            listed = AddField(db, seed, "5", "Beden", required: true, inchLast ? [("501", "36"), ("502", "36\"")] : [("502", "36\""), ("501", "36")]);
+            await db.SaveChangesAsync();
+        }
+
+        for (var run = 0; run < 2; run++) await MapAsync(seed, "5", listed);
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal("36", (await check.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Value);
+        Assert.Equal("501", (await check.AttributeValueMappings.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).ExternalId);
+    }
+
+    // The variant of a listing takes its own size, whichever of the two the list names first.
+    [PostgreSqlTheory]
+    [InlineData("36", true)]
+    [InlineData("36", false)]
+    [InlineData("36\"", true)]
+    [InlineData("36\"", false)]
+    public async Task TwoSizesUnderOneKey_GiveTheVariantTheListingsOwnSize(string size, bool inchLast)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            AddField(db, seed, "5", "Beden", required: true, inchLast ? [("501", "36"), ("502", "36\"")] : [("502", "36\""), ("501", "36")]);
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, new() { ["Beden"] = size });
+
+        await using var check = fixture.CreateContext();
+        var chosen = await check.VariantOptionValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+        Assert.Equal(size, (await check.ProductOptionValues.AsNoTracking().SingleAsync(x => x.Id == chosen.OptionValueId)).Label);
+    }
+
+    // The list holds "90+" alone: the panel's 90 is not renamed and not mapped to it. A mapping the owner made stays.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALargerSize_IsNotTakenForThePanelsOwn(bool mappedByTheOwner)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        List<ReferenceItem> listed;
+        await using (var db = fixture.CreateContext())
+        {
+            var size = Attribute(seed, "PANEL_SIZE", "Beden");
+            var ninety = Value(seed, size.Id, "90");
+            db.AttributeDefinitions.Add(size);
+            db.AttributeValues.Add(ninety);
+            listed = AddField(db, seed, "5", "Beden", required: true, ("590", "90+"));
+            if (mappedByTheOwner) db.AttributeValueMappings.Add(Mapping(seed, listed[0], ninety.Id, fixture.Now));
+            await db.SaveChangesAsync();
+        }
+
+        await MapAsync(seed, "5", listed);
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal("90", (await check.AttributeValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Value);
+        Assert.Equal(mappedByTheOwner ? 1 : 0, await check.AttributeValueMappings.CountAsync(x => x.TenantId == seed.TenantId));
+    }
+
+    // The owner mapped the panel's Lacivert to the marketplace's Navy on purpose; the list holds a Lacivert too.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnImport_LeavesTheOwnersValueChoiceTheOneSent(bool namesakeMappedBefore)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        List<ReferenceItem> listed;
+        await using (var db = fixture.CreateContext())
+        {
+            var pattern = Attribute(seed, "PANEL_PATTERN", "Desen");
+            var navy = Value(seed, pattern.Id, "Lacivert");
+            db.AttributeDefinitions.Add(pattern);
+            db.AttributeValues.Add(navy);
+            listed = AddField(db, seed, "6", "Desen", required: false, ("601", "Navy"), ("602", "Lacivert"));
+            if (namesakeMappedBefore) db.AttributeValueMappings.Add(Mapping(seed, listed[1], navy.Id, fixture.Now.AddDays(-5)));
+            db.AttributeValueMappings.Add(Mapping(seed, listed[0], navy.Id, fixture.Now.AddDays(-3)));
+            await db.SaveChangesAsync();
+        }
+
+        await MapAsync(seed, "6", listed);
+
+        await using var check = fixture.CreateContext();
+        var mappings = await check.AttributeValueMappings.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync();
+        Assert.Equal(namesakeMappedBefore ? 2 : 1, mappings.Count);
+        Assert.Equal(601, ProductPublicationComposer.ChooseExternalValue(mappings));
+    }
+
+    [Theory]
+    [InlineData("36", "36\"", false)]
+    [InlineData("36", "36''", false)]
+    [InlineData("36″", "36\"", true)]
+    [InlineData("90", "90+", false)]
+    [InlineData("XL+", "XL", false)]
+    [InlineData("36½", "36", false)]
+    [InlineData("S/M", "S-M", true)]
+    [InlineData("%100 Pamuk", "100 Pamuk", true)]
+    [InlineData("Pamuk + Keten", "Pamuk Keten", true)]
+    [InlineData("65+35 Pamuk", "65/35 Pamuk", true)]
+    [InlineData("Düğme + Fermuar", "Düğme - Fermuar", true)]
+    [InlineData("Recycle+Organik", "Recycle - Organik", true)]
+    public void SizeMarks_TellTwoSizesApart_AndNothingElse(string left, string right, bool same) => Assert.Equal(same, SizeMarks.Same(left, right));
+
+    [Theory]
+    [InlineData("36\"", "36\"")]
+    [InlineData(" 36” ", "36”")]
+    [InlineData("\"36\"", "36")]
+    [InlineData("“Mavi”", "Mavi")]
+    [InlineData("Mavi\"", "Mavi")]
+    [InlineData(" \" ", "")]
+    [InlineData(null, "")]
+    public void AListingsValue_LosesTheQuotesAroundIt_AndKeepsItsInchMark(string? listed, string expected) => Assert.Equal(expected, SizeMarks.Unquoted(listed));
+
+    private static AttributeValueMapping Mapping(Seed seed, ReferenceItem remote, Guid valueId, DateTimeOffset verifiedAt) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, SnapshotId = remote.SnapshotId, LocalId = valueId, ScopeExternalId = remote.ParentExternalId!, ExternalId = remote.ExternalId, Status = "VERIFIED", VerifiedAt = verifiedAt, Version = 1 };
+
+    private async Task MapAsync(Seed seed, string fieldId, IReadOnlyList<ReferenceItem> values)
+    {
+        await using var db = fixture.CreateContext();
+        var category = await db.Categories.SingleAsync(x => x.Id == seed.CategoryId);
+        var snapshot = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.Id == seed.AttributeSnapshotId);
+        var remoteCategory = await db.ReferenceItems.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ResourceType == "CATEGORIES");
+        var field = await db.ReferenceItems.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ExternalId == fieldId);
+        await new CatalogAttributeService(db, fixture.TimeProvider, null!, null!).EnsureMappedAttribute(seed.TenantId, seed.ConnectionId, category, remoteCategory, snapshot, field, values,
+            new Dictionary<string, AttributeDefinition>(StringComparer.Ordinal), CancellationToken.None);
+        await db.SaveChangesAsync();
+    }
+
     private sealed record Pulled(Seed Seed, Guid ProductId, Guid SharedId, Guid RequiredId, Guid OptionalId, Guid UnlistedId);
 
     private async Task<Pulled> PullOntoAPanelCardAsync(string platform)
@@ -101,10 +270,10 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         return new(seed, productId, sharedId, requiredId, optionalId, unlistedId);
     }
 
-    private async Task PullAsync(Seed seed)
+    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null)
     {
         var listing = new RemoteCatalogProduct("L-1", "GRP-1", "Pazaryeri adı", "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
-            [new("L-1-M", "KEEP-M", "KEEPB1", null, new Dictionary<string, string> { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
+            [new("L-1-M", "KEEP-M", "KEEPB1", null, options ?? new() { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
 
         await using (var db = fixture.CreateContext())
         {

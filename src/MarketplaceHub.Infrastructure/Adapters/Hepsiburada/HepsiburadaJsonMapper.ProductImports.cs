@@ -127,7 +127,7 @@ internal static partial class HepsiburadaJsonMapper
                 // the file's other lines keep theirs.
                 if (!succeeded && !rejected) { lines.Add(new(merchantSku.Trim(), false, Text(item, "hbSku", "HBSku"), null, true, normalizedProductStatus)); continue; }
                 var errorCode = succeeded ? null : ProductImportErrorCode(item);
-                lines.Add(new(merchantSku.Trim(), succeeded, Text(item, "hbSku", "HBSku"), errorCode, false, normalizedProductStatus, ApprovedFields: ApprovedUpdateFields(item)));
+                lines.Add(new(merchantSku.Trim(), succeeded, Text(item, "hbSku", "HBSku"), errorCode, false, normalizedProductStatus, HepsiburadaWaitingLine.Reasons(item, productStatus, normalizedProductStatus), ApprovedUpdateFields(item)));
             }
         }
         else if (items.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))

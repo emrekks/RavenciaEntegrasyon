@@ -688,7 +688,8 @@ internal sealed partial class PriceStockService
         var (tenantId, connectionId, correlationId) = (sync.TenantId, sync.ConnectionId, sync.CorrelationId);
         var (payload, job, platformCode) = (sync.Payload, sync.Job, sync.PlatformCode);
         var (isPttAvm, pttAvmAfter) = (sync.IsPttAvm, sync.PttAvmAfter);
-        await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, payload.Lines, cancellationToken);
+        await PriceStockLineIssues.CloseNotSentAsync(db, timeProvider, tenantId, connectionId, stockThrough, payload.Lines, cancellationToken);
+        await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => succeededVariants.Contains(line.VariantId)), payload.SubmittedAt, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, job.Id, null, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);

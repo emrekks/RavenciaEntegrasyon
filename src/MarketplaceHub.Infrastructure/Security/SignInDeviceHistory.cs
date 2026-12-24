@@ -9,14 +9,16 @@ namespace MarketplaceHub.Infrastructure.Security;
 public sealed class SignInDeviceHistory(AppDbContext db)
 {
     // True when the account has a keyed sign-in history since `since` (other than this session) and none of it carries
-    // `devicePart` ("device=<key>;"). A completed sign-in is a successful second factor, or a successful password step
+    // `devicePart` ("device=<key>;"). An account nobody signed into since then is asked over its whole history: the first
+    // sign-in after a long silence is not quieter than any other. A completed sign-in is a successful second factor, or a successful password step
     // that did not stop at the second factor; the audit action names are the API's (AuthAudit).
     public async Task<bool> IsNewDeviceAsync(Guid userId, Guid sessionId, string devicePart, DateTimeOffset since, string loginSucceededAction, string mfaSucceededAction, CancellationToken cancellationToken)
     {
         var session = sessionId.ToString("D");
-        var completed = db.AuditLogs.AcrossTenants("AuditLog@SignInDeviceHistory.IsNewDeviceAsync").AsNoTracking().Where(x => x.ActorUserId == userId && x.CreatedAt >= since && x.TargetId != session && x.Reason.Contains("device=")
+        var completed = db.AuditLogs.AcrossTenants("AuditLog@SignInDeviceHistory.IsNewDeviceAsync").AsNoTracking().Where(x => x.ActorUserId == userId && x.TargetId != session && x.Reason.Contains("device=")
             && (x.Action == mfaSucceededAction || x.Action == loginSucceededAction && !x.Reason.StartsWith("state=MFA_CHALLENGE")));
-        if (!await completed.AnyAsync(cancellationToken)) return false;
+        if (await completed.AnyAsync(x => x.CreatedAt >= since, cancellationToken)) completed = completed.Where(x => x.CreatedAt >= since);
+        else if (!await completed.AnyAsync(cancellationToken)) return false;
         return !await completed.AnyAsync(x => x.Reason.Contains(devicePart), cancellationToken);
     }
 

@@ -596,6 +596,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         var cardSkus = (await db.ChannelListingVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.ExternalSku).ToListAsync(cancellationToken))
             .Where(sku => !string.IsNullOrWhiteSpace(sku)).Select(sku => sku!.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         lines = lines.Where(line => expectedSkus.Contains(line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase) || !cardSkus.Contains(line.ExternalKey.Trim())).ToList();
+        lines = HepsiburadaMissingLines.AsWaiting(lines, expectedSkus);
         if (listings.Count == 0
             || expectedSkus.Any(string.IsNullOrWhiteSpace)
             || expectedSkus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expectedSkus.Length
@@ -711,7 +712,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             : "PARTIAL_REJECTED";
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
-            listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
+            listings.ToDictionary(x => x.VariantId, x => WaitingReason(x, byMerchantSku[x.ExternalSku!])
+                ?? (pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!]))), cancellationToken, payload.PayloadHash, states);
         // Settled by the trackingId alone, no listing read: the price its create carried is not recorded here. The next listing verification
         // that shows the variant at that price records it, LIVE by then or not (VariantLinkBookkeeping.MarkVariantLinksSeen, CreatedOfferPrices).
         await db.SaveChangesAsync(cancellationToken);
@@ -730,6 +732,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         if (partlyApproved > 0) return JobExecutionResult.SuccessWithNote("HEPSIBURADA_UPDATE_PARTIALLY_APPROVED", $"{partlyApproved} varyantın güncellemesi Hepsiburada'da kısmen onaylandı; yalnız onaylanan alanlar uygulandı.");
         return JobExecutionResult.Success();
     }
+
+    // What Hepsiburada said on an accepted line that still waits ("Görev açılmış" and what its task asks for); null when nothing.
+    private static string? WaitingReason(ChannelListingVariant listing, RemoteOperationLine line) =>
+        listing.ActualStatus == "APPROVAL_PENDING" && line.Succeeded ? JobVariantResultPolicy.Reason(line.Reasons ?? []) : null;
 
     internal const string ShopifyHiddenCode = "SHOPIFY_PRODUCT_HIDDEN";
 

@@ -77,7 +77,19 @@ internal static class ProductImportRetryPolicy
         return rest;
     }
 
-    // One job per try of a model: a try is queued once, whatever happens to its job.
-    public static string JobDedupKey(Guid connectionId, string lookupKey, int attempt) =>
-        $"product-import-retry:{connectionId:N}:{TextValues.Sha256Hex(lookupKey)[..24]}:{attempt}";
+    // The code the marketplace looks the model up by: its productMainId. A snapshot without one cannot be retried alone.
+    public static string? LookupKeyOf(string snapshotJson) => Read(snapshotJson)?.ProductMainId?.Trim() is { Length: > 0 } key ? key : null;
+
+    public static RemoteCatalogProduct? Read(string snapshotJson)
+    {
+        try { return JsonSerializer.Deserialize<RemoteCatalogProduct>(snapshotJson); }
+        catch (JsonException) { return null; }
+    }
+
+    // One job per try of a failure: a try is queued once, whatever happens to its job. The failure is named by what started it, the
+    // moment the model's PRODUCT_IMPORT_FAILED issue opened for the first try and the job that failed for the next ones, so a model that
+    // recovered and fails again is tried again (a finished product import job is never removed: JobRetentionService.KeptJobTypes), while one
+    // that goes on failing is not.
+    public static string JobDedupKey(Guid connectionId, string lookupKey, int attempt, string failure) =>
+        $"product-import-retry:{connectionId:N}:{TextValues.Sha256Hex(lookupKey)[..24]}:{attempt}:{failure}";
 }

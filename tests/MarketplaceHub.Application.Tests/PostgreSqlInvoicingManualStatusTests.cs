@@ -212,6 +212,47 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
         }
     }
 
+    // "Eski Faturayı Kullan" closes the newer record. The order's own invoice stands before it whichever package each is on:
+    // the row, the detail and the filters all follow the own one.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReplacedRecordOnAPackageDoesNotHideTheOrdersOwnInvoiceElsewhere(bool ownOnAnotherPackage)
+    {
+        var seed = NewSeed("replaced-package", "TRENDYOL", null);
+        var other = NewSeed("replaced-other", "TRENDYOL", null).Package;
+        (other.TenantId, other.ConnectionId, other.OrderId, other.StatusOccurredAt) = (seed.Tenant.Id, seed.Marketplace.Id, seed.Order.Id, seed.Package.StatusOccurredAt.AddHours(-1));
+        var own = NewInvoice(seed, InvoiceStatus.Completed);
+        own.PackageId = ownOnAnotherPackage ? other.Id : null;
+        var closed = NewInvoice(seed, InvoiceStatus.CancelledLocal);
+        (closed.SequencePurpose, closed.OrderFiscalGuarded, closed.InvoiceNumber, closed.CreatedAt) = ("REPLACED", false, null, own.CreatedAt.AddHours(1));
+        await SeedAsync(seed, db =>
+        {
+            if (ownOnAnotherPackage) db.ShipmentPackages.Add(other);
+            db.Invoices.AddRange(own, closed);
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var sales = NewSalesService(db);
+            async Task<OrderListView[]> ListedAsync(string? filter) =>
+                [.. (await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items];
+
+            Assert.Empty(await ListedAsync("FATURA_IPTAL"));
+            var row = Assert.Single(await ListedAsync(null));
+            Assert.Equal(("FATURA_KONTROLDE", own.Id), (row.InvoiceStatus, row.InvoiceId));
+            Assert.Equal("FATURA_KONTROLDE", (await sales.OrderAsync(seed.Tenant.Id, seed.Order.Id, CancellationToken.None)).Value!.InvoiceStatus);
+
+            // Without an invoice of its own the closed record is what the row shows, and the filter finds it.
+            await db.Invoices.Where(x => x.Id == own.Id).ExecuteDeleteAsync();
+            Assert.Equal("FATURA_IPTAL", Assert.Single(await ListedAsync("FATURA_IPTAL")).InvoiceStatus);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private async Task AssertSameLabelAsync(string platformCode, string? manualStatus, string expected)
     {
         var seed = NewSeed("s2-label", platformCode, manualStatus);

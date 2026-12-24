@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: Record<string, unknown> }>, overwriteModels: 2, previewFails: false, leftFilled: 0 }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: Record<string, unknown> }>, overwriteModels: 2, previewFails: false, leftFilled: 0, listFails: false }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -20,6 +20,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       throw new Error(`Test API fixture does not handle ${path}`)
     }),
     loadAllPages: vi.fn(async (path: string) => {
+      if (apiState.listFails) throw new Error('Sunucu yanıt vermedi.')
       if (path === '/catalog/brands') return { items: [{ id: 'b1', version: 1, name: 'Ravencia', isActive: true }, { id: 'b2', version: 1, name: 'Eski Marka', isActive: false }] }
       if (path === '/catalog/categories') return { items: [{ id: 'c1', version: 1, name: 'Bluz', path: 'Giyim > Bluz', depth: 1, isLeaf: true, isActive: true }] }
       throw new Error(`Test API fixture does not handle ${path}`)
@@ -72,6 +73,7 @@ beforeEach(() => {
   apiState.overwriteModels = 2
   apiState.previewFails = false
   apiState.leftFilled = 0
+  apiState.listFails = false
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -224,4 +226,18 @@ describe('BulkFieldDialog', () => {
       expect(onDone.mock.calls[0][0].message).toContain('3 ürün kartı güncellendi (6 varyant); 1 model dolu olduğu için değişmedi.')
     })
   })
+})
+
+// L43-12: the box stayed empty and nothing said why.
+it.each([['Marka', 'Ravencia'], ['Kategori', 'Giyim > Bluz']])('says that the %s list could not be read, and reads it again', async (label, first) => {
+  apiState.listFails = true
+  await renderDialog()
+  await pick('Atanacak Alan', label)
+  const problem = () => document.body.querySelector('.bf-body .rr-error')
+  expect(problem()!.textContent).toContain('Sunucu yanıt vermedi.')
+  apiState.listFails = false
+  await act(async () => { [...problem()!.querySelectorAll('button')].find(button => button.textContent?.includes('Şimdi'))!.click() })
+  await settle()
+  expect(problem()).toBeNull()
+  await pick(label, first)
 })

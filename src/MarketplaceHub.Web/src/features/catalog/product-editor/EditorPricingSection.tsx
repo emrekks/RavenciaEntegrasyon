@@ -22,6 +22,7 @@ const pricingHint = (variantCount: number) => variantCount === 1 ? 'Tek varyantl
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   const {
     editProductId,
+    editorHydrating,
     form,
     variantRows,
     setVariantRows,
@@ -42,6 +43,8 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
     updateVariantRow,
     applySizeChart
   } = editor
+  // A saved card without a rate opens with the box empty and marked (owner, 24 Dec 2026); its save goes on without it.
+  const vatError = fieldErrors.vatRate ?? (!editorHydrating && !form.vatRate ? 'KDV Oranı zorunlu ve boş.' : undefined)
   const manyVariants = variantRows.length > 1
   // On a one-variant product the row's price is what is sold and saved: typed here, it goes to the row as well (L40-1).
   const updatePrice = (field: 'listPrice' | 'salePrice', text: string) => { updateField(field, text); if (variantRows.length === 1) updateVariantRow(variantRows[0].key, field, text) }
@@ -117,7 +120,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
                 ariaLabel="KDV Oranı"
                 placeholder="Seçin"
                 className={
-                fieldErrors.vatRate ? 'is-invalid' : undefined
+                vatError ? 'is-invalid' : undefined
               }
                 value={
                 form.vatRate
@@ -128,7 +131,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
                 options={
                 [...(form.vatRate !== '' && !TURKISH_VAT_RATES.includes(form.vatRate) ? [{ value: form.vatRate, label: `%${form.vatRate}` }] : []), ...TURKISH_VAT_RATES.map(rate => ({ value: rate, label: `%${rate}` }))]
               } />
-              <EditorFieldError message={fieldErrors.vatRate} />
+              <EditorFieldError message={vatError} />
             </label>
             <label htmlFor="product-editor-vat-included">KDV Dahil mi<PanelSelect id="product-editor-vat-included"
                 ariaLabel="KDV Dahil mi"

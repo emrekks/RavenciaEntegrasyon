@@ -38,6 +38,8 @@ jobs:
       # web-only change.
       docs_hash: ${{ steps.hash.outputs.docs }}
       docs_needed: ${{ steps.prior-run.outputs.validated != 'true' && (steps.backend-marker.outputs.cache-hit == 'true' || steps.scope.outputs.backend == 'false') && steps.docs-marker.outputs.cache-hit != 'true' }}
+      # backup-chain and postgres-boot run for every commit, whatever it changed, but not twice for the same one.
+      chain_needed: ${{ steps.prior-run.outputs.validated != 'true' }}
       prior_validated: ${{ steps.prior-run.outputs.validated == 'true' }}
     steps:
       - name: Checkout
@@ -89,24 +91,16 @@ jobs:
           key: validated-docs-${{ steps.hash.outputs.docs }}
           lookup-only: true
 
-      # The same-sha-to-main rule means a main push usually carries a commit that
-      # already passed Validate on its codex/** branch; the heavy jobs then skip
-      # (gate counts a job the plan left out as passed) and Deploy still follows a green run. A
-      # failed lookup counts as "not validated", so the checks run.
+      # The same-sha-to-main rule means a main push usually carries a commit that already passed Validate on its codex/** branch.
+      # Its checks are not run again: the jobs skip (gate counts a job the plan left out as passed) and ops keeps only its
+      # instant steps, so this run ends green in about a minute and Deploy follows it as always. Which earlier run counts
+      # (same sha, a push of this repository, green) and why nothing else does: .github/scripts/prior-validate.sh.
       - name: Look up an earlier green run of this commit
         id: prior-run
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -Eeuo pipefail
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count')" || n=0
-          if [[ "$n" =~ ^[0-9]+$ ]] && ((n > 0)); then
-            echo "Commit $GITHUB_SHA already passed Validate in $n run(s); the heavy jobs skip."
-            echo "validated=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "validated=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: bash .github/scripts/prior-validate.sh "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       # The base: on a codex/** push the merge base with main, on a main push the previous main. It counts only when that exact
       # commit passed Validate on a push (a pull_request run tests a merge commit, not the commit itself); then the paths
@@ -145,7 +139,11 @@ jobs:
           sed -n '1,40p' "$RUNNER_TEMP/changed-paths.txt"
           grep -E '^(backend|frontend)=(true|false)$' <<<"$decision" >> "$GITHUB_OUTPUT"
 
+  # On a main push of a commit that already passed (plan's prior_validated) the steps that read nothing but the commit's own files
+  # are left out: they passed on this very commit. The steps that compare with a base stay (on main the base is the previous
+  # main), and so do the instant ones.
   ops:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -155,6 +153,7 @@ jobs:
           fetch-depth: 0   # the move-purity gate reads the pushed commits and their parents
 
       - name: Validate deployment shell scripts
+        if: needs.plan.outputs.prior_validated != 'true'
         run: |
           for script in deploy/backup/*.sh deploy/scripts/*.sh .github/ship/*.sh .claude/skills/ship/ship.sh .github/scripts/*.sh tests/ops/*.sh; do bash -n "$script"; done
           shellcheck deploy/backup/*.sh deploy/scripts/*.sh
@@ -163,6 +162,7 @@ jobs:
       # Plain bash tests (no framework to install): backup retention,
       # ci-entrypoint decisions and the shutdown guard's lock wait.
       - name: Test deployment shell scripts
+        if: needs.plan.outputs.prior_validated != 'true'
         run: bash tests/ops/run.sh
 
       # The week between a measurement family's review date and the hard failure of ShadowCodeRegistryArchitectureTests: a passing
@@ -206,6 +206,7 @@ jobs:
       # (live finding 11 Dec 2026: RestrictSUIDSGID=yes made tar fail). Where systemd-run cannot start a unit the step says
       # SKIPPED and annotates the run; it never passes silently (docs/CI-CD-DEPLOY.md).
       - name: Systemd sandbox smoke test
+        if: needs.plan.outputs.prior_validated != 'true'
         run: sudo bash tests/ops/systemd-sandbox-smoke.sh
 
       # The previous API and Worker run while a deploy migrates: new migrations stay additive and lock-free
@@ -227,6 +228,7 @@ jobs:
 
       # Production requires exactly the Compose release install-marketplacehub.sh pins.
       - name: Install pinned Docker Compose 5.3.1
+        if: needs.plan.outputs.prior_validated != 'true'
         run: |
           set -Eeuo pipefail
           plugin_dir="$HOME/.docker/cli-plugins"
@@ -240,6 +242,7 @@ jobs:
           [[ "$version" == "5.3.1" ]] || { echo "Docker CLI selected Compose $version, not the pinned 5.3.1." >&2; exit 1; }
 
       - name: Validate merged Compose manifests
+        if: needs.plan.outputs.prior_validated != 'true'
         env:
           MARKETPLACEHUB_APP_IMAGE: marketplacehub-app:ci-validation
           MARKETPLACEHUB_EDGE_IMAGE: marketplacehub-edge:ci-validation
@@ -751,12 +754,14 @@ jobs:
   # The backup chain end to end (BackupChainEndToEndTests): the real backup.sh (pg_dump), the worker's set check and tar, the
   # real age binary, the upload to a fake Drive, offsite-drill.sh restore (download side: age decryption, checks) and pg_restore,
   # then the restored database is compared with the source. A broken link, a wrong key or a damaged copy must fail loudly.
-  # Not tied to the backend hash (plan): deploy/backup/ is not a backend input, and a change there must run this too.
+  # Not tied to the backend hash (plan): deploy/backup/ is not a backend input, and a change there must run this too. Only the
+  # very same commit that already passed does not run it again (chain_needed).
   # Tools: age is the Ubuntu package, as in the application image (Dockerfile); pg_dump/pg_restore are the ones of the
   # postgres image pinned in deploy/compose/compose.yaml, run with "docker exec" through shims, so the dump tools and the
   # server are exactly production's 18.x and a version mismatch cannot pass unnoticed.
   backup-chain:
-    needs: image-mirror
+    needs: [plan, image-mirror]
+    if: needs.plan.outputs.chain_needed == 'true'
     permissions:
       contents: read
       packages: read
@@ -856,7 +861,8 @@ jobs:
   # recovery path with the repository's own scripts (tests/ops/postgres-boot.sh). Not tied to the backend hash, like
   # backup-chain: a change to the compose file or the backup scripts must run it.
   postgres-boot:
-    needs: image-mirror
+    needs: [plan, image-mirror]
+    if: needs.plan.outputs.chain_needed == 'true'
     permissions:
       contents: read
       packages: read
@@ -1206,8 +1212,8 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:size
 
-      # Every release-notes/*.md follows its rules (name, one to three lines, at most 90 characters, no middle dot; the build only reads
-      # the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
+      # Every release-notes/*.md follows its rules (name, one to three lines, at most 90 characters, no middle dot; from 26 Dec 2026
+      # on also Kategori, Tür, Başlık and Ayrıntı; the build only reads the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
       # "Release note: none" in one of its commit messages (internal refactors only); off a codex/* branch that part passes.
       - name: Check the branch has a release note
         working-directory: src/MarketplaceHub.Web
@@ -1549,7 +1555,8 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -Eeuo pipefail
-          required="plan ops backup-chain postgres-boot"
+          required="plan ops"
+          [[ "$(jq -r '.plan.outputs.chain_needed' <<<"$NEEDS")" == false ]] || required+=" backup-chain postgres-boot"
           [[ "$(jq -r '.plan.outputs.backend_needed' <<<"$NEEDS")" != true ]] || required+=" backend-format backend-build backend backend-postgres image-app"
           [[ "$(jq -r '.plan.outputs.frontend_needed' <<<"$NEEDS")" != true ]] || required+=" image-edge frontend ui-layout ui-design"
           [[ "$(jq -r '.plan.outputs.docs_needed' <<<"$NEEDS")" != true ]] || required+=" doc-tests"
