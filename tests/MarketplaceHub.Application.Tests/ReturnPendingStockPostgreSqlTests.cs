@@ -465,6 +465,7 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         await db.ReturnDecisions.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ExternalEffectRecords.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.OperationalIssues.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.PanelNotifications.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ReturnLines.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ReturnClaims.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.InventoryItems.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
