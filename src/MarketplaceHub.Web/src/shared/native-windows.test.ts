@@ -218,10 +218,14 @@ describe('the link handler of the app', () => {
     removers.pop()!()
     expect(click('<a target="_blank" href="/orders"><b>x</b></a>')).toBe(false)
   })
-  it('tells when a document could not be saved', async () => {
+  it('tells when a document could not be saved, and stays quiet when its share sheet is closed (F2-2)', async () => {
     const told = vi.fn()
     removers.push(subscribeNativeFailures(told))
-    share.mockRejectedValueOnce(new Error('Share canceled'))
+    share.mockRejectedValueOnce(new Error('Share canceled')).mockRejectedValueOnce(new Error('disk full'))
+    click(`<a href="${documentPath}"><b>x</b></a>`)
+    await vi.waitFor(() => expect(share).toHaveBeenCalledOnce())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(told).not.toHaveBeenCalled()
     click(`<a href="${documentPath}"><b>x</b></a>`)
     await vi.waitFor(() => expect(told).toHaveBeenCalledExactlyOnceWith(saveFailedMessage))
   })

@@ -20,6 +20,11 @@ it('saves what the content gives at the click, and says so each time the file co
     await flush()
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Dosya Kaydedilemedi')
   }
+  // The iPhone share sheet closed without choosing (F2-2).
+  vi.mocked(downloadCsv).mockRejectedValue(new Error('x', { cause: new Error('Share canceled') }))
+  click(button)
+  await flush()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
 })
 
 it('names the file by the period it covers, and a column of the file by what it holds (L53-14)', async () => {

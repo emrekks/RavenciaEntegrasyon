@@ -4,7 +4,7 @@ import { useTipSlotPlace } from '../../../shared/ui/tip-slot'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
 import { MessageToast } from '../../../shared/components/NoticeToast'
-import { saveFailedMessage } from '../../../shared/save-file'
+import { saveCancelled, saveFailedMessage } from '../../../shared/save-file'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
 import {
   noValue,
@@ -84,7 +84,7 @@ export function CsvButton({ name, content, disabled }: { name: string; content: 
   const [failed, setFailed] = useState(false)
   const period = useContext(ReportPeriodContext)
   const fileName = period ? name.replace(/\.csv$/u, `-${period.from}-${period.to}.csv`) : name
-  const save = () => { setFailed(false); downloadCsv(fileName, content()).catch(() => setFailed(true)) }
+  const save = () => { setFailed(false); downloadCsv(fileName, content()).catch((reason: unknown) => setFailed(!saveCancelled(reason))) }
   return <>
     <button type="button" className="secondary reports-csv" onClick={save} disabled={disabled}><UiIcon name="download" size={16} />CSV</button>
     {failed && <MessageToast kind="error" message={saveFailedMessage} onClose={() => setFailed(false)} />}
