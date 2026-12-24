@@ -145,7 +145,9 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
     {data && <div className="reports-order-summary"><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
     {result.isLoading && <Busy />}
     {result.isError && <ErrorBox error={result.error} onRetry={() => void result.refetch()} />}
-    {data && data.items.length === 0 && <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>}
+    {data && data.items.length === 0 && (applied.trim()
+      ? <EmptyState icon="search" title="Sonuç Yok">Bu dönemde aramanıza uyan sipariş yok.</EmptyState>
+      : <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>)}
     {data && data.items.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-order-table">
       <thead>
         <tr>

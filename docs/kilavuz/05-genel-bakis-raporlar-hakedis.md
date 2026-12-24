@@ -161,6 +161,9 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
   stopaj, reklam, ceza düşülmez ve açıklamada yazılır.
 - Masraf Kalemleri (halka) ile Kâr Köprüsü aynı rakamları kullanır; her kategori bir kez sayılır.
 - İki dönemden biri Trendyol cari hesabını okumuş, diğeri okumamışsa kârlar karşılaştırılmaz ("—").
+- Önceki dönem seçili mağazaların ilk siparişinden önce başlıyorsa hiçbir kart karşılaştırma yapmaz, "—" yazar; Satış Haritası'nın dört
+  rakamı, il listesi ve il ayrıntısı da aynı kurala uyar (`SalesMap.tsx` › `useChange`). Harita çizimi inmezse "Harita Yüklenemedi", Sipariş
+  Kârlılığı'nda aranan bulunamazsa "Sonuç Yok" yazar; ikisi "Sipariş Yok" ile karışmaz.
 - **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026):
   kesintiler tüm satışlardan düşüldüğü için maliyetin küçük bir kısmıyla hesaplanan kâr olduğundan yüksek çıkardı. Müşteride kalan
   adetlerin **en az %95'inin maliyeti girili** ise kâr hesaplanır; **eksik adetlerin maliyeti satış payına göre tahmin edilir**
