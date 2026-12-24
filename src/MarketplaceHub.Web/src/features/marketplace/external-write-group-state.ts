@@ -61,6 +61,8 @@ export function externalWriteGroupState(
   const activePolicies = policies.filter(policy => policy.enabled)
   const blocked = (!externalWritesEnabled && policies.some(policy => policy.requiresExternalWrites === true)) || evidenceBlocked
   const partiallyEnabled = activePolicies.length > 0 && !configuredEnabled
+  // A half open group can always be closed (its switch then closes it); opening stays blocked.
+  const closable = configuredEnabled || partiallyEnabled && !capabilitiesLoading
   const blockedLabel = evidenceBlocked
     ? capabilitiesLoading ? 'Yetenekler kontrol ediliyor' : evidenceBlockedLabel
     : 'Dış yazma kapalı'
@@ -70,8 +72,8 @@ export function externalWriteGroupState(
     enabled: configuredEnabled && !blocked,
     partiallyEnabled,
     blocked,
-    disabled: (blocked && !configuredEnabled) || policies.length === 0,
-    label: blocked && !configuredEnabled
+    disabled: (blocked && !closable) || policies.length === 0,
+    label: blocked && !closable
       ? blockedLabel
       : partiallyEnabled
         ? 'Kısmen açık'

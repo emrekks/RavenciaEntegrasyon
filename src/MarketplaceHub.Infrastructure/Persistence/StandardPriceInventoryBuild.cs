@@ -20,7 +20,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
     private sealed record StandardRows(List<GenericPriceInventoryRow> Rows, List<string> MissingInventory);
 
     // What every row of a Trendyol, Hepsiburada or Shopify build is judged with, and the lines and settled offers it gathers.
-    private sealed record StandardRowContext(StandardScope Scope, bool IsHepsiburada, bool IsTrendyol, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards,
+    private sealed record StandardRowContext(StandardScope Scope, bool IsHepsiburada, bool IsTrendyol, IReadOnlyDictionary<Guid, CardPanelPrice> Cards,
         Dictionary<Guid, string> RefusedPrices, OfferWriteModelDecider Model, List<PriceInventoryPushLine> Lines, List<SettledOffer> Settled);
 
     // Trendyol, Hepsiburada and Shopify: the rows to send (ReadStandardRowsAsync), each judged by StandardLine in the order read,
@@ -249,7 +249,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion,
             row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(),
             quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
-            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+            quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
         return BuildStep.Continue;
     }
 

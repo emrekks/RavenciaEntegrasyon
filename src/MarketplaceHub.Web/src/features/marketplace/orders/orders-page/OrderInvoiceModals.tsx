@@ -7,12 +7,13 @@ import { invoiceSendDeniedReason, useCanSendInvoices } from '../../../../shared/
 import { statusLabel } from '../../../../shared/status-labels'
 import { RrBadge, RrError, RrIcon, RrImagePreview, RrLoading, RrModal, titleTr } from '../../../../shared/ui/rr-components'
 import { visibleOrderLineVariantOptions } from '../../order-line-variant-options'
+import { uncertainManualDeliveryNote } from '../../../invoicing/invoice-copy'
 import { invoiceProviderForEnvironment } from '../../../invoicing/invoice-creation-availability'
 import { InvoiceWorkspacePreviewModal, type InvoicePreviewTarget } from '../../../invoicing/InvoiceWorkspacePreviewModal'
 import { fromDateTimeLocal } from '../../../../shared/format-date'
 import { formatMoney } from '../../../../shared/format-money'
 import { orderDetailQueryKey } from '../order-query-keys'
-import { Connection, Order, displayOrderNumber, orderDisplayShipment } from '../../shared'
+import { Connection, Order, displayOrderNumber } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { printPage } from '../../../../shared/native-windows'
 import { usePrint } from '../../use-print'
@@ -89,13 +90,14 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
     </>}
   </RrModal>
 }
-export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { item: Order; providers: Connection[]; onClose: () => void; onFeedback: IntegrationFeedbackHandler }) {
+export function InvoiceDraftModal({ item, connections, onClose, onFeedback }: { item: Order; connections: Connection[]; onClose: () => void; onFeedback: IntegrationFeedbackHandler }) {
   const client = useQueryClient()
   const detail = useQuery({ queryKey: orderDetailQueryKey(item.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${item.id}`, { signal }) })
   const order = detail.data
-  const marketplace = providers.find(connection => connection.id === order?.connectionId)
-  const provider = invoiceProviderForEnvironment(providers, marketplace?.environment)
-  const packageId = order ? orderDisplayShipment(order)?.id : undefined
+  // The order's own marketplace connection gives the environment the E-Faturam connection must share (as on Faturalar).
+  const provider = invoiceProviderForEnvironment(connections, connections.find(connection => connection.id === item.connectionId)?.environment)
+  // The server refuses a cancelled package (INVOICE_PACKAGE_NOT_ELIGIBLE), and the first one may be cancelled.
+  const packageId = (order?.packages?.find(item => item.status !== 'CANCELLED') ?? order?.packages?.[0])?.id
   // The window's states before the preview: reading the order, a failed read, and an order the preview cannot open yet.
   const closeFoot = <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>
   if (detail.isLoading) return <RrModal title="Fatura Önizlemesi" size="xl" onClose={onClose}><RrLoading text="Sipariş, paket ve fatura verileri okunuyor…" /></RrModal>
@@ -115,7 +117,7 @@ export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { it
   }>
     <p className="rr-callout rr-warn"
       role="status">
-      {!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : `Sipariş ortamında (${marketplace?.environment ?? 'bilinmiyor'}) etkin ve credential’ı olan E-Faturam bağlantısı bulunamadı.`}
+      {!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : 'Bu sipariş için etkin bir E-Faturam bağlantısı bulunamadı. Entegrasyonlar sayfasından kontrol edin.'}
     </p>
   </RrModal>
   const target: InvoicePreviewTarget = { orderId: order.id, packageId, providerConnectionId: provider.id }
@@ -258,7 +260,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
     onSuccess: async result => {
       // 200: every package had already confirmed the document, nothing was queued (the answer says so).
       const notice = !('queuedPackageCount' in result) ? result.message : result.inspectionOnlyPackageCount > 0
-        ? 'Önceki iletim sonucu belirsiz. Yalnızca pazaryeri durumu okunacak; belge tekrar gönderilmeyecek.'
+        ? uncertainManualDeliveryNote(item.platformCode)
         : `${result.queuedPackageCount} paket için manuel fatura iletimi kuyruğa alındı.`
       setMessage(notice)
       onFeedback(notice, 'info')

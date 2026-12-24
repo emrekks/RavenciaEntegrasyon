@@ -244,6 +244,9 @@ public sealed class UnifyStage5ReturnInvoiceBuyerTests
     [InlineData("Bank Deposit", "EFT")]
     [InlineData("iyzico", "CREDIT_CARD")]
     [InlineData("manual", "OTHER")]
+    [InlineData("gift_card", "OTHER")]
+    [InlineData("shopify_store_credit", "OTHER")]
+    [InlineData("Credit card", "CREDIT_CARD")]
     public void Shopify_payment_gateways_name_the_payment_means(string gateway, string means) =>
         Assert.Equal(means, TrendyolEFaturamCanonicalPayload.ShopifyPaymentMeans([gateway]));
 

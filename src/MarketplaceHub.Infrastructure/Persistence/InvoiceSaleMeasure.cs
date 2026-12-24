@@ -47,7 +47,9 @@ internal sealed record InvoiceSaleMeasure(bool Cancelled, InvoiceReturnScope Sco
         var prefixes = accepted.SelectMany(claim => Keys(claim.ConnectionId, claim.ExternalClaimId, "")).ToArray();
         // The notice of a line that is stored (its quantity read earlier or since) is not a missing line.
         var stored = accepted.SelectMany(claim => lines[claim.Id].SelectMany(line => Keys(claim.ConnectionId, claim.ExternalClaimId, line.ExternalLineId))).ToArray();
-        return await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == invoice.TenantId && issue.Status != IssueStatus.Resolved
+        // A notice closed only for its age (STALE) says nothing was learned of the line: it still counts, and retention keeps its row.
+        return await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == invoice.TenantId
+            && (issue.Status != IssueStatus.Resolved || issue.ResolutionKind == OperationalIssueKinds.ResolvedStale)
             && prefixes.Any(prefix => issue.DedupeKey.StartsWith(prefix)) && !stored.Contains(issue.DedupeKey), cancellationToken);
     }
 

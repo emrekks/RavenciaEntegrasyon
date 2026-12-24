@@ -72,6 +72,12 @@
 ~          "DisplayName": "PTTAVM",
 =7  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
-=129  Tables[SyncCursor].Rows[0].LastError
+=32  Tables[Product].Rows[0].VatInclusion
+~          "VatInclusion": "INCLUDED",
+~          "VatRate": 20.0000,
+=24  Tables[ProductModel].Rows[0].VatInclusion
+~          "VatInclusion": "INCLUDED",
+~          "VatRate": 20.0000,
+=69  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "PTTAVM_REPEAT_REQUEST_WAIT",
 =30

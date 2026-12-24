@@ -9655,77 +9655,6 @@
         }
       }
     },
-    "/api/v1/invoice-workspace/hidden": {
-      "put": {
-        "tags": [
-          "invoice-workspace"
-        ],
-        "operationId": "putInvoiceWorkspaceHidden",
-        "parameters": [
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceWorkspaceHiddenCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvoiceWorkspaceHiddenView"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableContent"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
     "/api/v1/invoice-workspace/manual-documents": {
       "post": {
         "tags": [
@@ -13355,89 +13284,6 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
-    "/api/v1/jobs/{id}/invoice-delivery-once": {
-      "post": {
-        "tags": [
-          "jobs"
-        ],
-        "operationId": "postJobsByIdInvoiceDeliveryOnce",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OneTimeInvoiceDeliveryAction"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobDetailView"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableContent"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -31976,7 +31822,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -32010,7 +31855,10 @@
             "type": "string"
           },
           "vatRate": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "vatInclusion": {
@@ -36509,46 +36357,6 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceWorkspaceConfirmItemResult"
             }
-          }
-        }
-      },
-      "InvoiceWorkspaceHiddenCommand": {
-        "required": [
-          "packageIds",
-          "hidden"
-        ],
-        "type": "object",
-        "properties": {
-          "packageIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          "hidden": {
-            "type": "boolean"
-          }
-        }
-      },
-      "InvoiceWorkspaceHiddenView": {
-        "required": [
-          "hidden",
-          "updatedCount",
-          "hiddenCount"
-        ],
-        "type": "object",
-        "properties": {
-          "hidden": {
-            "type": "boolean"
-          },
-          "updatedCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hiddenCount": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -42093,21 +41901,6 @@
             "type": "boolean"
           },
           "message": {
-            "type": "string"
-          }
-        }
-      },
-      "OneTimeInvoiceDeliveryAction": {
-        "required": [
-          "confirmed",
-          "orderNumber"
-        ],
-        "type": "object",
-        "properties": {
-          "confirmed": {
-            "type": "boolean"
-          },
-          "orderNumber": {
             "type": "string"
           }
         }
@@ -57863,7 +57656,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -57894,6 +57686,7 @@
           "vatRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -58450,7 +58243,6 @@
           "listPrice",
           "salePrice",
           "currency",
-          "vatRate",
           "vatInclusion",
           "roundingMode",
           "safetyStock",
@@ -58489,6 +58281,7 @@
           "vatRate": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],

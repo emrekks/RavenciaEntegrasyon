@@ -303,8 +303,9 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             AgeRecipient = recipient,
             FolderMode = folderMode,
             FolderValue = folderValue,
-            KeepDays = OffsiteBackupRules.ClampKeepDays(input.KeepDays),
-            KeepMonths = OffsiteBackupRules.ClampKeepMonths(input.KeepMonths),
+            // Left out of the request, the saved retention stays: a default here could delete older copies on Drive.
+            KeepDays = OffsiteBackupRules.ClampKeepDays(input.KeepDays ?? previous.KeepDays),
+            KeepMonths = OffsiteBackupRules.ClampKeepMonths(input.KeepMonths ?? previous.KeepMonths),
             ClientId = clientId.Length > 0 ? clientId : null,
             ClientSecretProtected = clientId.Length > 0 ? protectedSecret : null
         };

@@ -32,7 +32,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   }
 })
 
-import { importMappingBundle, mappingImportStep, mappingImportSummary, type MappingTransferBundle } from './mapping-bundle-import'
+import { backupFitsPlatform, importMappingBundle, mappingImportStep, mappingImportSummary, type MappingTransferBundle } from './mapping-bundle-import'
 import type { LocalAttribute, LocalCategory } from './mapping-pages/mapping-shared'
 
 const category = (id: string, name: string) => ({ id, name, path: name, depth: 0, parentId: null, isLeaf: true, isActive: true, version: 1 }) as unknown as LocalCategory
@@ -77,9 +77,10 @@ describe('mapping backup import (A-7)', () => {
     expect(mappingImportStep(mapping('l', 'x', { status: 'SUGGESTED', version: 7 }), 'x', 's1')).toEqual({ write: true, ifMatch: '"v7"' })
   })
 
-  it('is red only when nothing was written and something failed, green when all went', () => {
+  it('is red only when nothing was written and something failed, amber when some had no place to go, green when all went', () => {
     expect(mappingImportSummary({ written: 0, unchanged: 0, unplaced: 0, conflicts: [], failures: ['A: x'] }).kind).toBe('error')
-    expect(mappingImportSummary({ written: 2, unchanged: 1, unplaced: 3, conflicts: [], failures: [] })).toEqual({ kind: 'success', message: '2 eşleme yazıldı, 1 aynı olduğu için atlandı, 3 yerleştirilemedi (hedef yok), 0 çakışma.' })
+    expect(mappingImportSummary({ written: 2, unchanged: 1, unplaced: 3, conflicts: [], failures: [] })).toEqual({ kind: 'warning', message: '2 eşleme yazıldı, 1 aynı olduğu için atlandı, 3 yerleştirilemedi (hedef yok), 0 çakışma.' })
+    expect(mappingImportSummary({ written: 2, unchanged: 1, unplaced: 0, conflicts: [], failures: [] }).kind).toBe('success')
   })
 
   // Review of A-7: the server keys a value mapping by its marketplace value too, so a panel value already mapped to
@@ -95,6 +96,20 @@ describe('mapping backup import (A-7)', () => {
     const same = await importMappingBundle({ bundle: valueOnly, selection, connectionId: 'c1', referenceSnapshotId: 's1', categories, attributes: [renk] })
     expect(api.calls.filter(call => call.method === 'PUT')).toEqual([])
     expect(same).toMatchObject({ written: 0, unchanged: 1, conflicts: [] })
+  })
+
+  // L48-06: the value ids were known only when the attributes were imported too.
+  it('writes the value mappings with only Eşleşmeler chosen, on the panel values that carry the same id', async () => {
+    const result = await importMappingBundle({
+      bundle: { ...bundle, categoryMappings: [], attributeValueMappings: ['v-siyah', 'v-yok'].map(id => mapping(id, 'r-siyah', { scopeExternalId: 'cat-1/remote-renk' })) as never },
+      selection: { categories: false, options: false, attributes: false, mappings: true },
+      connectionId: 'c1',
+      referenceSnapshotId: 's1',
+      categories,
+      attributes: [renk]
+    })
+    expect(api.calls.filter(call => call.method === 'PUT').map(call => call.path)).toEqual(['/mappings/attribute-values/v-siyah'])
+    expect(result).toMatchObject({ written: 1, unplaced: 1, failures: [] })
   })
 
   it('counts a mapping with no panel item or marketplace record to put it on apart from an unchanged one', async () => {
@@ -129,5 +144,33 @@ describe('mapping backup import of an attribute on several fields', () => {
     const result = await importMappingBundle({ bundle: attributeBundle, selection: attributesOnly, connectionId: 'c1', referenceSnapshotId: 's1', categories, attributes: [renk] })
     expect(api.calls.filter(call => call.method === 'PUT')).toEqual([])
     expect(result).toMatchObject({ written: 0, unchanged: 1, conflicts: ['Renk'] })
+  })
+})
+
+// L48-18: a Trendyol backup loaded on the PttAVM tab tied categories to whatever carried the same number there.
+describe('the marketplace of a mapping backup', () => {
+  const connections = [{ id: 'ty', platformCode: 'TRENDYOL' }, { id: 'ptt', platformCode: 'PTTAVM' }]
+  const check = (platformCode: unknown, connectionId: string, answer = false) => {
+    const confirm = vi.fn(async () => answer)
+    return { confirm, fits: backupFitsPlatform({ platformCode, mappings: [{ connectionId }], connections, target: 'PTTAVM', confirm }) }
+  }
+
+  it('refuses another marketplace, named in the file or by the connection of its mappings', async () => {
+    await expect(check('TRENDYOL', 'silinmis').fits).rejects.toThrow('Bu yedekteki eşleşmeler Trendyol için; PttAVM sekmesine yüklenemez.')
+    await expect(check(undefined, 'ty').fits).rejects.toThrow('Trendyol')
+  })
+
+  it('goes on for the same marketplace, and for a file without mappings', async () => {
+    expect(await check('PTTAVM', 'silinmis').fits).toBe(true)
+    expect(await check(undefined, 'ptt').fits).toBe(true)
+    expect(await backupFitsPlatform({ mappings: [], connections, target: 'PTTAVM', confirm: async () => false })).toBe(true)
+  })
+
+  it('asks when neither the file nor a known connection tells', async () => {
+    for (const answer of [true, false]) {
+      const { confirm, fits } = check(undefined, 'silinmis', answer)
+      expect(await fits).toBe(answer)
+      expect(confirm).toHaveBeenCalledOnce()
+    }
   })
 })

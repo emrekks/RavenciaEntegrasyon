@@ -137,12 +137,13 @@ internal static class InvoiceAdjustmentTracking
             return false;
         }
         // The owner marked this very note handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): it stays resolved while
-        // it says the same; a new return changes the note, which is a new situation and opens it again.
+        // it says the same; a new return changes the note, which is a new situation and opens it again. The mark outlives the
+        // note: retention deletes a resolved note after a month, and the same situation is still the one he handled.
         var markedKey = InvoiceWorkspaceReader.ReturnDocumentKey(summary);
         if (await db.InvoiceReviewMarks.AsNoTracking().AnyAsync(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id && mark.ReasonKey == markedKey, cancellationToken)
-            && await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey
-                && issue.Status == IssueStatus.Resolved).Select(issue => issue.Summary).FirstOrDefaultAsync(cancellationToken) is { } resolved
-            && SameSituation(resolved) == SameSituation(summary))
+            && (await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == returnKey)
+                    .Select(issue => new { issue.Status, issue.Summary }).FirstOrDefaultAsync(cancellationToken) is not { } note
+                || note.Status == IssueStatus.Resolved && SameSituation(note.Summary) == SameSituation(summary)))
             return false;
         return await UpsertIssueIfChangedAsync(db, tenantId, returnKey, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode, summary, now, cancellationToken);
     }

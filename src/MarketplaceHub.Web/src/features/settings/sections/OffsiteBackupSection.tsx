@@ -12,7 +12,7 @@ import { backupKeyFileName, decryptBackup, decryptedFileName, downloadText, gene
 import { reauthBody } from '../user-management'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
-import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsSwitch, mfaErrorMessage, ReauthFields } from '../settings-ui'
+import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsLeaveGuard, SettingsSwitch, mfaErrorMessage, ReauthFields } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
 import { isNativeApp } from '../../../shared/native-app'
 
@@ -243,13 +243,13 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     {openRows.includes(id) && <div className="ss-ob-row-body">{body}</div>}
   </div>
  const ready = !!saved && saved.connected && !saved.authorizationInvalid && !!saved.ageRecipient
-  const bar = <SettingsBar title="Google Drive Yedeği" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
+  const bar = <SettingsBar own title="Google Drive Yedeği" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
     <button type="button" className="ss-btn is-primary" disabled={!dirty || !!draftError || busy !== null} title={draftError ?? undefined} onClick={() => openConfirm('save')}><SettingsIcon name="save" />Ayarları Kaydet</button>
   </SettingsBar>
   const copy = confirm ? offsiteConfirmCopy[confirm] : null
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="offsite" description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip her gece 00:00’da bir kez Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
     <div className="ss-body">
       {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved || !draft || !state ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Yedek ayarları alınamadı.</span></div> : <>
@@ -306,7 +306,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
         </>}
       </>}
     </div>
-    {saved && !forbidden && dirty && setupDone ? bar : null}
+    {saved && !forbidden && dirty ? setupDone ? bar : <SettingsLeaveGuard own title="Google Drive Yedeği" dirty /> : null}
     <Modal open={confirm !== null} title={copy?.title ?? ''} hint={copy?.hint} className="ss-modal is-sm" onClose={() => { if (busy === null) { setConfirm(null); setSetupKey(null) } }} footer={<><button type="button" className="ss-btn" disabled={busy !== null} onClick={() => { setConfirm(null); setSetupKey(null) }}>Vazgeç</button><button type="submit" form="ss-offsite-confirm" className={`ss-btn ${copy?.danger ? 'is-danger is-solid' : 'is-primary'}`} disabled={busy !== null || !password || (confirm === 'setup' && !!setupKey && !keyStored)}>{busy === confirm ? copy?.busy : copy?.action}</button></>}>
       <form id="ss-offsite-confirm" className="ss-stack" onSubmit={submitConfirm}>
         {confirm === 'setup' && setupKey && <>

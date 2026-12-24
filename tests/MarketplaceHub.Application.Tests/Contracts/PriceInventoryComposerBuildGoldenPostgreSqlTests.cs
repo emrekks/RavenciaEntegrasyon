@@ -429,7 +429,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
                     Guid? familyId = null;
                     if (spec.ModelLinkCode is { } modelLinkCode)
                     {
-                        var model = new ProductModel { Id = w.Run.NewId(), TenantId = w.TenantId, ModelCode = $"{story}-{spec.Key}", ModelCodeKey = $"{story}-{spec.Key}", Title = "Model", Description = "golden", CreatedAt = Start, UpdatedAt = Start };
+                        var model = new ProductModel { Id = w.Run.NewId(), TenantId = w.TenantId, ModelCode = $"{story}-{spec.Key}", ModelCodeKey = $"{story}-{spec.Key}", Title = "Model", Description = "golden", VatRate = 20m, VatInclusion = "INCLUDED", CreatedAt = Start, UpdatedAt = Start };
                         db.ProductModels.Add(model);
                         w.Run.Known[model.Id] = $"model-{spec.Key}";
                         var modelLink = new MarketplaceModelLink { Id = w.Run.NewId(), TenantId = w.TenantId, ConnectionId = w.ConnectionId, ModelId = model.Id, ExternalId = $"ptt-model-{spec.Key}", ExternalCode = modelLinkCode, CreatedAt = Start };
@@ -437,7 +437,7 @@ public sealed partial class PriceInventoryComposerBuildGoldenPostgreSqlTests(Pos
                         w.Run.Known[modelLink.Id] = $"model-link-{spec.Key}";
                         familyId = model.Id;
                     }
-                    var product = new Product { Id = w.Run.NewId(), TenantId = w.TenantId, Title = $"Kart {spec.Key}", Description = "golden", Status = spec.Status, FamilyId = familyId, CreatedAt = Start, UpdatedAt = Start };
+                    var product = new Product { Id = w.Run.NewId(), TenantId = w.TenantId, Title = $"Kart {spec.Key}", Description = "golden", Status = spec.Status, VatRate = 20m, VatInclusion = "INCLUDED", FamilyId = familyId, CreatedAt = Start, UpdatedAt = Start };
                     db.Products.Add(product);
                     w.cards[spec.Key] = product.Id;
                     w.Run.Known[product.Id] = $"card-{spec.Key}";

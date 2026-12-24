@@ -8,7 +8,7 @@ import { notificationError, notificationLinks, type NotificationContext } from '
 import { type InvoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 import { adjustmentRequiredCode, invoiceFailureReasonFor } from './invoice-failure-reasons'
 import { formatDate, fromDateTimeLocal } from '../../shared/format-date'
-import { adjustmentRequiredStatus, type SaleReturnScope } from './invoice-copy'
+import { adjustmentRequiredStatus, manualDeliveryResendsLink, type SaleReturnScope } from './invoice-copy'
 import { personName } from '../../shared/person-name'
 
 // Platforms whose invoice state is kept by hand (the API server's ManualInvoiceStatusPlatforms): Shopify has no invoice
@@ -55,7 +55,8 @@ export function manualInvoiceDeliveryLabel(status: string | null) {
     default: return 'Henüz iletilmedi'
   }
 }
-export function manualInvoiceDeliveryActionLabel(status: string | null) {
+export function manualInvoiceDeliveryActionLabel(status: string | null, platformCode?: string | null) {
+  if (status && manualDeliveryResendsLink(platformCode)) return 'Kontrol Et ve Tekrar İlet'
   if (status === 'UNKNOWN' || status === 'STARTED') return 'Sonucu Denetle'
   if (status === 'MANUAL_REVIEW') return 'Pazaryeri Durumunu Denetle'
   if (status) return 'Kontrol Et ve Tekrar İlet'

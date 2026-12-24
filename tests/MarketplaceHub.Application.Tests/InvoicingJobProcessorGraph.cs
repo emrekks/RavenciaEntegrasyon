@@ -28,7 +28,7 @@ internal static class InvoicingJobProcessorGraph
     private static MarketplaceInvoiceDelivery MarketplaceDelivery(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider, IConfiguration configuration, IDataProtectionProvider dataProtection)
     {
         var confirmation = new InvoiceDeliveryConfirmation(db, marketplace, timeProvider);
-        return new(db, marketplace, timeProvider, configuration, dataProtection, confirmation, new InvoiceDeliverySend(db, marketplace, timeProvider, confirmation), new OneTimeInvoiceDeliveryAuthority(db));
+        return new(db, marketplace, timeProvider, configuration, dataProtection, confirmation, new InvoiceDeliverySend(db, marketplace, timeProvider, confirmation));
     }
 
     public static InvoiceDueScan DueScan(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration) =>

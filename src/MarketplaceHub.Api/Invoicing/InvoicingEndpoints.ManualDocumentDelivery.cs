@@ -29,7 +29,7 @@ public static partial class InvoicingEndpoints
         if (row is null) return Results.NotFound();
         // An invoice PDF carries the buyer's personal data: no browser or proxy keeps a copy (as Stream() and the public link).
         http.Response.Headers.CacheControl = "private, no-store";
-        return Results.File(await storage.OpenReadAsync(tenant.TenantId, row.RelativePath, http.RequestAborted), row.MimeType, row.OriginalNameSafe ?? $"invoice-{id:N}.pdf", enableRangeProcessing: false);
+        return await PdfFileAsync(storage, tenant.TenantId, row.RelativePath, row.MimeType, row.OriginalNameSafe ?? $"invoice-{id:N}.pdf", http);
     }
 
     private static async Task<IResult> OpenPublicManualOrderInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, ManualOrderInvoiceDocumentService documents, IPrivateFileStorage storage)
@@ -44,7 +44,14 @@ public static partial class InvoicingEndpoints
         LogPublicInvoiceDocumentOpened(http, "manual", tenantId, documentId);
         // Invoices carry personal data: not kept by shared caches or the browser (A17).
         http.Response.Headers.CacheControl = "private, no-store";
-        return Results.File(await storage.OpenReadAsync(tenantId, row.RelativePath, http.RequestAborted), row.MimeType, row.OriginalNameSafe ?? $"invoice-{documentId:N}.pdf", enableRangeProcessing: false);
+        return await PdfFileAsync(storage, tenantId, row.RelativePath, row.MimeType, row.OriginalNameSafe ?? $"invoice-{documentId:N}.pdf", http);
+    }
+
+    // The stored PDF; "not found" when its file is gone, as the provider documents' links answer.
+    private static async Task<IResult> PdfFileAsync(IPrivateFileStorage storage, Guid tenantId, string path, string mimeType, string name, HttpContext http)
+    {
+        try { return Results.File(await storage.OpenReadAsync(tenantId, path, http.RequestAborted), mimeType, name, enableRangeProcessing: false); }
+        catch (FileNotFoundException) { return Results.NotFound(); }
     }
 
     // G10: the public invoice links have no expiry on purpose. The marketplaces keep the link they were given (Trendyol's

@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // WEB-SAYFALAR-11 characterization: what the Alarm Bildirimleri, Yapay Zekâ and Google Drive Yedeği sections do with their
@@ -122,6 +122,19 @@ describe('Alarm Bildirimleri form copy', () => {
     expect(leave()).toBe(true)
     input(sender(), 'ravencia.alarm@gmail.com')
     expect(leave()).toBe(false)
+  })
+
+  // L54-11: another tab of the settings page drops this form, so it asks like leaving the page does.
+  it('asks before another settings tab drops an unsaved edit', async () => {
+    const router = createMemoryRouter([{ path: '/settings', element: <AlertEmailSettingsSection /> }], { initialEntries: ['/settings?tab=alerts'] })
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>) })
+    await settle()
+    input(sender(), 'yeni@gmail.com')
+    await act(async () => { await router.navigate('/settings?tab=ai') })
+    expect(router.state.location.search).toBe('?tab=alerts')
+    await click(button('Değişiklikleri Bırak'))
+    expect(router.state.location.search).toBe('?tab=ai')
   })
 
   it('keeps an edit across a refetch of the same version, and drops it for a newer version', async () => {
