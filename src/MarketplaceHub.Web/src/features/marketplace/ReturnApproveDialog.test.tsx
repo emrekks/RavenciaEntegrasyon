@@ -154,7 +154,7 @@ describe('ReturnApproveDialog', () => {
   describe('sending the decision', () => {
     const keys: string[] = []
     // What the next requests meet, in order: a server error (an HTTP answer), no answer at all, or the approval.
-    const answers: Array<'ok' | 'network' | 'server-error' | 'verifying' | 'refused'> = []
+    const answers: Array<'ok' | 'network' | 'server-error' | 'verifying' | 'refused' | ApiRequestError> = []
     const onDone = vi.fn()
     const renderClaim = (claimId: string) => act(() => root.render(<QueryClientProvider client={client}>
       <ReturnApproveDialog open claimId={claimId} version={3} marketplaceName="Trendyol" order={order} rows={rows} loading={false} error={null} onClose={() => {}} onDone={onDone} />
@@ -168,6 +168,7 @@ describe('ReturnApproveDialog', () => {
       vi.mocked(hubApi).mockImplementation(async (_path: string, init?: RequestInit) => {
         keys.push(new Headers(init?.headers).get('Idempotency-Key')!)
         const next = answers.shift() ?? 'ok'
+        if (next instanceof ApiRequestError) throw next
         if (next === 'network') throw new TypeError('Failed to fetch')
         if (next === 'server-error') throw new ApiRequestError('Beklenmeyen bir hata oluştu; yeniden deneyin.', 500, 'INTERNAL_ERROR')
         if (next === 'verifying') throw new ApiRequestError('Pazaryerinin yanıtı kesinleşmedi.', 409, 'EXTERNAL_EFFECT_VERIFYING')
@@ -197,6 +198,19 @@ describe('ReturnApproveDialog', () => {
       expect(keys[1]).not.toBe(keys[0])
       expect(keys[2]).toBe(keys[1])
       expect(onDone.mock.calls.map(call => call[1])).toEqual(['info', 'info', 'success'])
+      expect(onDone.mock.calls[0][4]).toBe('İade Kabul Kararının Sonucu Bilinmiyor')
+    })
+
+    // L47-1: both may follow a decision the marketplace already has, so neither is a refusal.
+    it.each([
+      ['a decision still open', new ApiRequestError('Bu iade kararının sonucu henüz kesinleşmedi.', 409, 'RETURN_DECISION_IN_PROGRESS')],
+      ['the server\'s time limit', new ApiRequestError('İşlem sunucunun süre sınırında tamamlanamadı.', 503, 'INLINE_BUDGET_EXHAUSTED')]
+    ])('says the result is not known after %s', async (_, reason) => {
+      renderClaim('left-open')
+      answers.push(reason)
+      await act(async () => { approveButton().click() })
+      await settle()
+      expect(onDone.mock.calls[0].slice(0, 2)).toEqual([`1001 siparişinin iade kabul kararının sonucu bilinmiyor: ${reason.message}`, 'info'])
       expect(onDone.mock.calls[0][4]).toBe('İade Kabul Kararının Sonucu Bilinmiyor')
     })
 
