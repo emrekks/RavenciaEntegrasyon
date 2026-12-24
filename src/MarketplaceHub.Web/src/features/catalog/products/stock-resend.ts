@@ -243,7 +243,7 @@ export function previewSummary(preview: Pick<StockResendPreview, 'modelCount' | 
   return `${count(preview.modelCount)} model, ${count(preview.cardCount)} renk kartı, ${count(preview.variantCount)} varyant`
 }
 
-export type StockResendJobCounts = { applied?: number | null; unchanged?: number | null; rejected?: number | null; uncertain?: number | null; pending?: number | null }
+export type StockResendJobCounts = { applied?: number | null; unchanged?: number | null; rejected?: number | null; uncertain?: number | null; pending?: number | null; superseded?: number | null }
 
 export type StockResendJobResult = {
   state: 'running' | 'waiting' | 'done' | 'partial' | 'failed' | 'review'
@@ -256,16 +256,18 @@ export type StockResendJobResult = {
 
 /**
  * One marketplace's job as the window shows it once Gönder was pressed: its state and how many lines the marketplace
- * applied (a value it already held counts as applied), refused, or left unknown (no answer for the line).
+ * applied (a value it already held counts as applied), refused, or left unknown (no answer for the line). A line the
+ * marketplace took while its stock or price changed again in the panel is applied too; the newer value goes by itself and the label says so.
  */
 export function stockResendJobResult(status: string, errorCode: string | null | undefined, errorSummary: string | null | undefined, counts: StockResendJobCounts | null | undefined): StockResendJobResult {
-  const applied = (counts?.applied ?? 0) + (counts?.unchanged ?? 0)
+  const applied = (counts?.applied ?? 0) + (counts?.unchanged ?? 0) + (counts?.superseded ?? 0)
   const rejected = counts?.rejected ?? 0
   const unknown = counts?.uncertain ?? 0
   const base = { applied, rejected, unknown }
   const normalized = status.trim().toUpperCase()
   const why = errorSummary?.trim().replace(/\.$/u, '')
-  if (normalized === 'SUCCEEDED') return { ...base, state: rejected || unknown ? 'partial' : 'done', label: rejected || unknown ? 'Kısmen uygulandı' : 'Uygulandı', settled: true }
+  const newer = counts?.superseded ? `; ${count(counts.superseded)} satırda stok ya da fiyat yeniden değişti, yeni değer ayrıca gönderilir` : ''
+  if (normalized === 'SUCCEEDED') return { ...base, state: rejected || unknown ? 'partial' : 'done', label: `${rejected || unknown ? 'Kısmen uygulandı' : 'Uygulandı'}${newer}`, settled: true }
   if (normalized === 'MANUAL_REVIEW') return { ...base, state: 'review', label: why ? `İnceleme bekliyor — ${why}` : 'İnceleme bekliyor', settled: true }
   if (normalized === 'BLOCKED' || normalized === 'DEAD') return { ...base, state: 'failed', label: why ? `Gönderilemedi — ${why}` : 'Gönderilemedi', settled: true }
   if (normalized === 'CANCELLED') return { ...base, state: 'failed', label: 'Durduruldu; gönderilmedi', settled: true }
