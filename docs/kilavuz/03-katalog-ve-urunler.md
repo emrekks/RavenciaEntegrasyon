@@ -775,9 +775,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
   (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
-  kodları yazıyor ya da bir rengin kodunu siliyorsa modelin arşivde olmayan bütün renkleri dosyada kendi model koduyla yer almalıdır
-  (birden çok yeni kod varsa her renge yeni kod yazılır); eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla
-  reddedilir. Aynı dosyada o modelin bu beş alanından hiçbiri de değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
+  kodları yazıyorsa (ya da birine yeni kod yazıp ötekinin kodunu siliyorsa) modelin arşivde olmayan her rengine yeni kod yazılmalıdır;
+  eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla reddedilir. Yalnız bir taslak rengin kodunu silmek öteki
+  renkleri taşımaz, onlar dosyada istenmez. Kodları ayıran ya da silen dosyada o modelin bu beş alanından hiçbiri değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
   alanların adıyla reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`,
   `ProductTransferModelSplit.cs`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
 - **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Tablo

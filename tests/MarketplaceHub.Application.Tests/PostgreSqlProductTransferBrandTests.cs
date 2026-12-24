@@ -375,26 +375,27 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         Assert.Equal(("N1", "N2"), (await CodesOfAsync(db, seed.A1.Id), await CodesOfAsync(db, seed.A2.Id)));
     }
 
-    // 21-4: a draft colour's code removed: every other colour of the model carries its code in the file. The apply cannot see a row
-    // that changes nothing; the colour left out only keeps its code there.
+    // 21-4: a draft colour's code removed moves no other colour: the colours the file leaves out, or whose code cell is empty, are
+    // not asked for and keep their code. Beside a new code they are, since the new one would move them.
     [PostgreSqlFact]
-    public async Task AFileRemovingAColoursCode_MustNameTheOtherColours()
+    public async Task AFileRemovingAColoursCode_AsksForTheOtherColoursOnlyBesideANewCode()
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
+        var green = await AddGreenAsync(db, seed);
         (await db.Products.SingleAsync(x => x.Id == seed.A2.Id)).Status = ProductStatus.Draft;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var blue = await RowsAsync(db, seed.A2.Id, "sil");
 
-        var refused = await PreviewFileAsync(db, seed, "Model Kodu", ProductTransferFields.ModelCode, blue);
-        Assert.Empty(refused.Changes);
-        Assert.Equal("Aynı modelin (KENE77) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş (satır 2, 3); ama şu renklere dosyada model kodu yazılmamış: Siyah. "
-            + "Bu modelin bütün renklerini dosyaya ekleyin ve her birine model kodunu yazın.", refused.Rows[0].Message);
+        var both = await PreviewFileAsync(db, seed, "Model Kodu", ProductTransferFields.ModelCode, blue + await RowsAsync(db, seed.A1.Id, "N1"));
+        Assert.Empty(both.Changes);
+        Assert.Contains("yeni model kodu yazılmamış: Yeşil. ", both.Rows[0].Message, StringComparison.Ordinal);
 
-        var whole = await PreviewFileAsync(db, seed, "Model Kodu", ProductTransferFields.ModelCode, blue + await RowsAsync(db, seed.A1.Id, ModelCode));
-        Assert.True((await ApplyPreviewAsync(db, seed, whole.Changes)).Succeeded);
-        Assert.Equal((ModelCode, ""), (await CodesOfAsync(db, seed.A1.Id), await CodesOfAsync(db, seed.A2.Id)));
+        var alone = await PreviewFileAsync(db, seed, "Model Kodu", ProductTransferFields.ModelCode, blue + await RowsAsync(db, seed.A1.Id, ""));
+        Assert.Equal((2, 0), (alone.ModelCodeClears, alone.Errors));
+        Assert.True((await ApplyPreviewAsync(db, seed, alone.Changes)).Succeeded);
+        Assert.Equal((ModelCode, "", ModelCode), (await CodesOfAsync(db, seed.A1.Id), await CodesOfAsync(db, seed.A2.Id), await CodesOfAsync(db, green.Id)));
     }
 
     // One new code moves the whole model, the colours the file leaves out too (Bölüm 3.3); a code written in two spellings is one

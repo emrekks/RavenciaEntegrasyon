@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // 21-4: a products file that parts a model's colours, i.e. gives them more than one new model code or removes a colour's code
-// (one new code moves the whole model, the colours the file leaves out too). Such a file must give every colour of the model its
-// code, else a colour left out would follow whichever code is written first; and it may not change a field of the model, since the
+// (one new code moves the whole model, the colours the file leaves out too). One giving a new code beside another, or beside a removed
+// one, must give every colour of the model its own, else a colour left out would follow the first one written; and no such file may change a field of the model, since the
 // value would also be written to the colours leaving it. The preview (ProductTransferImportPlanner) and the apply refuse it alike.
 internal static class ProductTransferModelSplit
 {
@@ -17,13 +17,10 @@ internal static class ProductTransferModelSplit
         $"{Start(model, lines)}; böyle bir dosyada şunlar değiştirilemez: {string.Join(", ", FieldLabels.Where(fields.Contains))}. "
         + "Önce yalnız model kodlarını yükleyin, öteki değişiklikleri ayrı bir dosyayla yapın.";
 
-    // The colours without a code of their own in the file: a new one when the file gives more than one, else at least the present one.
-    internal static string ColoursMessage(string model, IEnumerable<string> colours, bool newCodeNeeded, string lines = "")
-    {
-        var code = newCodeNeeded ? "yeni model kodu" : "model kodu";
-        return $"{Start(model, lines)}; ama şu renklere dosyada {code} yazılmamış: {string.Join(", ", colours.Order(StringComparer.Ordinal))}. "
-            + $"Bu modelin bütün renklerini dosyaya ekleyin ve her birine {code}nu yazın.";
-    }
+    // The colours without a new code of their own in the file.
+    internal static string ColoursMessage(string model, IEnumerable<string> colours, string lines = "") =>
+        $"{Start(model, lines)}; ama şu renklere dosyada yeni model kodu yazılmamış: {string.Join(", ", colours.Order(StringComparer.Ordinal))}. "
+        + "Bu modelin bütün renklerini dosyaya ekleyin ve her birine yeni model kodunu yazın.";
 
     private static string Start(string model, string lines) => $"Aynı modelin ({model}) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş{lines}";
 
@@ -31,8 +28,7 @@ internal static class ProductTransferModelSplit
     internal static string ColourName(string? options, string title) => ProductFamilyColorOrder.ColorOf(options) is { } colour && !string.IsNullOrWhiteSpace(colour) ? colour.Trim() : title.Trim();
 
     // The apply's check: recoded holds the cards the upload gives another model-code key (null: the code removed), desiCards those
-    // given a desi, modelCards each such card with the colours of its model. The change list does not carry the rows that change
-    // nothing, so a removed code beside colours that keep theirs is not questioned here; it moves no other colour.
+    // given a desi, modelCards each such card with the colours of its model.
     internal static async Task<string?> RefusalAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, string?> recoded, IReadOnlyList<ProductTransferProductChange> productChanges,
         IEnumerable<Guid> desiCards, Func<Guid[], Task<Dictionary<Guid, HashSet<Guid>>>> modelCards, CancellationToken cancellationToken)
     {
@@ -57,7 +53,7 @@ internal static class ProductTransferModelSplit
                                    Options = db.ProductVariants.Where(variant => variant.TenantId == tenantId && variant.ProductId == product.Id)
                                        .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.OptionSignature).FirstOrDefault()
                                }).ToListAsync(cancellationToken);
-            return ColoursMessage(model!, names.Select(name => ColourName(name.Options, name.Title)), newCodeNeeded: true);
+            return ColoursMessage(model!, names.Select(name => ColourName(name.Options, name.Title)));
         }
         return null;
     }
