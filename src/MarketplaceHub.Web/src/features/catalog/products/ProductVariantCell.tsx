@@ -150,7 +150,8 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
       const places = new Map(groups.flatMap(group => group.values.flatMap(value => value.ids.map(id => [id, { color: group.label, size: value.label }] as const))))
       if (result.failed.length) {
         const reasons = result.failed.slice(0, 3).map(failed => `${places.get(failed.variantId)?.color} ${places.get(failed.variantId)?.size}: ${failed.message}`).join('; ')
-        setMessage({ text: `${result.failed.length} stok kaydedilemedi. ${reasons}`, bad: true })
+        const more = result.failed.length > 3 ? ` (ve ${result.failed.length - 3} beden daha)` : ''
+        setMessage({ text: `${result.failed.length} stok kaydedilemedi. ${reasons}${more}`, bad: true })
       } else if (result.saved.length) {
         setMessage({ text: `${result.saved.length} varyantın stoğu kaydedildi.` })
         const report = (await import('./quick-edit-report')).quickEditSaveReport({ product: { id: productId, modelCode: modelCode === '—' ? '' : modelCode, title },

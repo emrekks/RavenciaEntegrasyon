@@ -30,7 +30,7 @@ let uninstall = () => {}
 // Bordo in L (3) and XL (0), Gri in L (12) only.
 const stock = { 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 }
 const variants = (onHand: Record<string, number> = stock) => Object.entries(onHand).map(([id, quantity]) => {
-  const [color, size] = id === 'gri-l' ? ['Gri', 'L'] : ['Bordo', id.startsWith('bordo-l') ? 'L' : 'XL']
+  const [color, size] = id.startsWith('gri-') ? ['Gri', id.slice(4).toUpperCase()] : ['Bordo', id.startsWith('bordo-l') ? 'L' : 'XL']
   return testVariant({ id, sku: id, modelCode: 'MZ1', optionSignature: `Renk: ${color} | Beden: ${size}`, options: { Renk: color, Beden: size }, onHand: quantity })
 })
 const draw = (onHand?: Record<string, number>) => act(async () => {
@@ -246,6 +246,17 @@ describe('saving from the variant stock window', () => {
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
     await wait(0)
     expect(number('Bordo L').textContent).toBe('3')
+  })
+
+  it('more than three refused counts say how many are not named', async () => {
+    api.refuse = true
+    await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12, 'gri-xl': 1 })
+    await press(cell())
+    for (const label of ['Bordo L', 'Bordo XL', 'Gri L', 'Gri XL']) await change(label, '9')
+    await saveNow()
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+    await wait(0)
+    expect(tip().querySelector('[role="status"]')!.textContent).toMatch(/^4 stok kaydedilemedi\. .* \(ve 1 beden daha\)$/)
   })
 
   it('a list that could not be read keeps the saved number until it is read', async () => {
