@@ -131,12 +131,6 @@
     "classRepeats": 0,
     "legacy": true
   },
-  "src/features/catalog/publication-status-tooltip.css": {
-    "important": 0,
-    "rootBumps": 0,
-    "classRepeats": 0,
-    "legacy": true
-  },
   "src/features/catalog/publish-platform-issues.css": {
     "important": 2,
     "rootBumps": 0,
