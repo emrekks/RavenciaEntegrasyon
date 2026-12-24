@@ -160,7 +160,8 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
         onResult?.('Stok Kaydedildi', report.message, 'success', { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey })
       }
     } finally {
-      await onSaved().catch(() => undefined)
+      // The list was read again after the save: its numbers are newer than the ones kept here. A failed read keeps them.
+      await onSaved().then(() => savedStocks.current.clear(), () => undefined)
       saveOnce.release(); setSaving(false)
     }
   }

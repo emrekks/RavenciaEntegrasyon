@@ -211,6 +211,7 @@ describe('saving from the variant stock window', () => {
     await press(cell())
     await change('Bordo L', '7')
     expect(number('Bordo L').getAttribute('aria-label')).toBe('Bordo L, 7 adet, kaydedilmedi')
+    saved.mockImplementationOnce(async () => { await draw({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 }) })
     await saveNow()
     expect(api.calls).toEqual([{ path: '/variants/bulk-writes', method: 'POST', rows: [{ variantId: 'bordo-l', stock: { onHand: 7, expectedOnHand: 3 } }] }])
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
@@ -237,11 +238,24 @@ describe('saving from the variant stock window', () => {
     expect(isOpen()).toBe(true)
   })
 
-  it('after a save the list\'s own number is shown again, also when it goes back to the old one', async () => {
+  it('the list read after a save wins, also when a sale already took it back to the old number', async () => {
+    saved.mockImplementationOnce(async () => { await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 }) })
     await press(cell())
     await change('Bordo L', '7')
     await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+    await wait(0)
+    expect(number('Bordo L').textContent).toBe('3')
+  })
+
+  it('a list that could not be read keeps the saved number until it is read', async () => {
+    saved.mockRejectedValueOnce(new Error('offline'))
+    await press(cell())
+    await change('Bordo L', '7')
+    await saveNow()
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+    await wait(0)
+    expect(number('Bordo L').textContent).toBe('7')
     await draw({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 })
     await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 })
     expect(number('Bordo L').textContent).toBe('3')
