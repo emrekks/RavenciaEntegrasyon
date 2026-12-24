@@ -31,10 +31,12 @@ needs_line="$(awk '/^  gate:/ { on = 1 } on && /^    needs: \[/ { print; exit }'
 while read -r job _; do assert_contains "${needs_line//[\[\],]/ } " " $job " "$job is in the needs of the gate"; done <<<"$jobs"
 
 # <backend> <frontend> <docs> [<job>=<result>]...: the jobs the plan leaves out are skipped, the others succeed, then the overrides.
+# CHAIN (default true) is the plan's chain_needed: false only for a main push of a commit that already passed.
 gate() {
   local needs job kind status=0
-  declare -A asked=([always]=true [backend]="$1" [frontend]="$2" [docs]="$3")
-  needs="$(jq -n --arg b "$1" --arg f "$2" --arg d "$3" '{plan: {outputs: {backend_needed: $b, frontend_needed: $f, docs_needed: $d}}}')"
+  declare -A asked=([always]=true [backend]="$1" [frontend]="$2" [docs]="$3" [chain]="${CHAIN-true}")
+  needs="$(jq -n --arg b "$1" --arg f "$2" --arg d "$3" --arg c "${CHAIN-true}" \
+    '{plan: {outputs: {backend_needed: $b, frontend_needed: $f, docs_needed: $d, chain_needed: $c}}}')"
   while read -r job kind; do
     needs="$(jq --arg job "$job" --arg result "$([[ "${asked[$kind]}" == true ]] && echo success || echo skipped)" '.[$job].result = $result' <<<"$needs")"
   done <<<"$jobs"
@@ -46,7 +48,10 @@ gate() {
 assert_eq "0 " "$(gate true true false)" "everything asked for and passed"
 assert_eq "0 " "$(gate false true true)" "a web-only change: the skipped backend jobs pass"
 assert_eq "0 " "$(gate true false false)" "a C#-only change: the skipped frontend jobs pass"
-assert_eq "0 " "$(gate false false false)" "a commit that already passed: the heavy jobs skip"
+assert_eq "0 " "$(CHAIN=false gate false false false)" "a commit that already passed: every job but plan and ops skips"
+assert_eq "1 Jobs this change needs did not run to success: ops=skipped" "$(CHAIN=false gate false false false ops=skipped)" "but ops still has to run"
+assert_eq "1 Jobs this change needs did not run to success: backup-chain=skipped postgres-boot=skipped" \
+  "$(CHAIN="" gate false false false)" "a plan that did not say whether the commit passed: skipped chain jobs are red"
 assert_eq "1 Jobs this change needs did not run to success: backup-chain=skipped postgres-boot=skipped backend-postgres=skipped" \
   "$(gate true true false backend-postgres=skipped backup-chain=skipped postgres-boot=skipped)" "jobs skipped behind image-mirror are red"
 while read -r job kind; do

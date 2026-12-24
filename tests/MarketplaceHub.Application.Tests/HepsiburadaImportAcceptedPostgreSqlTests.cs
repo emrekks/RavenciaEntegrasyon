@@ -183,9 +183,26 @@ public sealed class HepsiburadaImportAcceptedPostgreSqlTests(PostgreSqlTenantIso
     [Fact]
     public void EveryWaitingStatus_IsInThePass()
     {
-        string[] endedByTheirOwnJob = ["QUEUED", "UPDATE_QUEUED", "MANUAL_REVIEW", "ARCHIVE_QUEUED", "ARCHIVE_BATCH_SUBMITTED", "ARCHIVE_RECONCILING", "UNARCHIVE_QUEUED", "UNARCHIVE_BATCH_SUBMITTED", "UNARCHIVE_RECONCILING"];
+        string[] endedByTheirOwnJob = ["QUEUED", "UPDATE_QUEUED", "MANUAL_REVIEW", "ARCHIVE_QUEUED", "ARCHIVE_BATCH_SUBMITTED", "ARCHIVE_RECONCILING", "UNARCHIVE_QUEUED", "UNARCHIVE_BATCH_SUBMITTED", "UNARCHIVE_RECONCILING",
+            "ARCHIVE_ACCEPTED", "UNARCHIVE_ACCEPTED", "ARCHIVE_PARTIAL_PENDING"];
         var pass = ApprovalCheckQueue.SentCardStatuses.Concat(ApprovalCheckQueue.WaitingRowStatuses).Concat(ProductListingHealth.WaitingStatuses).ToHashSet();
         Assert.Empty(MarketplaceVariantLinkHealth.PublicationInFlightStatuses.Except(endedByTheirOwnJob).Except(pass));
+    }
+
+    // L01-6: a card whose archive or publication stands half way (some sizes answered, others still asked for) is not on the lists a
+    // scan reads, so the nightly check judges none of its links. Accepted sends (IMPORT_ACCEPTED, CREATE_ACCEPTED) stay judged: the
+    // listing read is what ends them (ApprovalCheckQueue.SettleByListingReadsAsync).
+    [PostgreSqlTheory]
+    [InlineData("ARCHIVE_PARTIAL_PENDING", "ARCHIVED,ARCHIVE_ACCEPTED,ARCHIVE_ACCEPTED", 0)]
+    [InlineData("LIVE", "LIVE,ARCHIVE_ACCEPTED,UNARCHIVE_ACCEPTED", 1)]
+    [InlineData("SHOPIFY_IN_PROGRESS", "LIVE,LIVE,LIVE", 0)]
+    [InlineData("LIVE", "LIVE,LIVE,CREATE_RESULT_UNKNOWN", 2)]
+    [InlineData("IMPORT_ACCEPTED", "IMPORT_ACCEPTED,CREATE_ACCEPTED,LIVE", 3)]
+    public async Task AHalfDoneArchiveOrPublication_IsNotJudgedByAScan(string card, string rows, int judged)
+    {
+        var seed = await SeedAsync("ia-half", DateTimeOffset.UtcNow.AddDays(-2), rows.Split(','), card, PlatformCodes.Trendyol);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(judged, await new ListingVerificationRules(db).VerifiableVariantLinks(seed.TenantId, seed.ConnectionId).CountAsync());
     }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid ProfileId, Guid ProductId, string[] Codes);

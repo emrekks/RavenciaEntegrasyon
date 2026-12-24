@@ -217,6 +217,53 @@ public sealed class ProductImportGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal((panel, panel), (reopened.SalePrice, reopened.LastSentSalePrice));
     }
 
+    // An offer an older import opened with 0 % while its model holds 10: only a pull that takes prices rewrites the row, with the model's
+    // rate; the price stays the one the marketplace holds, so neither a new price version nor a send comes of it.
+    [PostgreSqlFact]
+    public async Task AnOfferLeftAtZeroVat_TakesTheModelsRateFromAPricePull_AndNothingIsSent()
+    {
+        var (platform, products) = MappedPage("Trendyol");
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"vatheal-{Guid.NewGuid():N}"[..30], DisplayName = "offer vat", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            await seed.SaveChangesAsync();
+        }
+        async Task ImportAsync(string payload)
+        {
+            await using var db = fixture.CreateContext();
+            var processor = new MarketplaceJobProcessor(db, null!, new RefusingReferences(), new CatalogPage(products), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ProductSync, payload, $"offer-vat-{Guid.NewGuid():N}", CancellationToken.None);
+            Assert.True(result.Kind is JobCompletionKind.Succeeded or JobCompletionKind.ManualReview, $"{result.Kind} {result.ErrorCode} {result.ErrorSummary}");
+        }
+        async Task<List<(Guid Id, decimal? VatRate, long PriceVersion, decimal SalePrice, bool MarkCurrent)>> OffersAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return [.. (await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenant.Id).OrderBy(x => x.Id).ToListAsync())
+                .Select(x => (x.Id, x.VatRate, x.PriceVersion, x.SalePrice, x.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platform, x)))];
+        }
+        await ImportAsync("""{"full":true,"includeArchived":true,"includeDrafts":true}""");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 10m));
+            await db.ChannelOffers.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 0m));
+            await db.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+        var zero = await OffersAsync();
+        Assert.NotEmpty(zero);
+
+        await ImportAsync("""{"existingOnly":true,"includeArchived":true,"includeDrafts":true,"updateExistingProducts":true,"updatePrices":false,"updateStock":false}""");
+        Assert.Equal(zero, await OffersAsync());
+
+        await ImportAsync("""{"existingOnly":true,"includeArchived":true,"includeDrafts":true,"updateExistingProducts":false,"updatePrices":true,"updateStock":false}""");
+        Assert.Equal(zero.Select(x => x with { VatRate = 10m }), await OffersAsync());
+        await using var read = fixture.CreateContext();
+        Assert.False(await read.IntegrationJobs.AnyAsync(x => x.TenantId == tenant.Id));
+    }
+
     // Owner decision of 18 Nov 2026: "Fiyat ve Stokları Güncelle" (updatePrices, confirmed in the panel) takes the marketplace
     // price as the panel price of an existing variant too; the offers without Özel Fiyat on other marketplaces follow it,
     // keeping their previous price as the known one, with no job queued; an offer with Özel Fiyat on takes the price itself

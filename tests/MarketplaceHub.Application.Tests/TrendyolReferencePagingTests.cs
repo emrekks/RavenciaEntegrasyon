@@ -208,11 +208,11 @@ public sealed class TrendyolReferencePagingTests
     [Fact]
     public void ShrinkRetrySummary_TellsTheOwnerNothingWasDeletedAndWhenTheListIsReadAgain()
     {
-        var summary = BrandListShrinkRetry.Summary(824_078, 200);
+        var summary = ReferenceListShrinkRetry.Summary(ReferenceListShrink.BrandLabel, 824_078, 200);
         Assert.Contains("824.078 kayıt yerine 200 kayıt", summary);
         Assert.Contains("hiçbir marka silinmedi", summary);
         Assert.Contains("45 dakika sonra yeniden okunacak", summary);
-        Assert.Equal(3, BrandListShrinkRetry.Attempts);
+        Assert.Equal(3, ReferenceListShrinkRetry.Attempts);
     }
 
     private sealed class ListLogger : ILogger

@@ -78,6 +78,9 @@ internal sealed partial class ReferenceSyncService
         var canonical = JsonSerializer.Serialize(ordered.Select(x => new { x.ExternalId, x.ParentExternalId, x.Name, x.Path, x.Depth, x.IsLeaf, x.IsActive, x.IsRequired, x.AllowsCustomValue, x.AllowsMultipleValues }));
         var contentHash = Hash(canonical);
         var now = timeProvider.GetUtcNow();
+        var scope = parentExternalId ?? "";
+        // 28-2: a list far below the one it would replace is not taken (the brand list's rule); Shopify's types are the store's own.
+        var toStore = shopifyProductTypes || await Shrink.HoldAsync(tenantId, connectionId, resourceType, scope, ordered.Count, now, cancellationToken);
         var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction.
@@ -85,7 +88,6 @@ internal sealed partial class ReferenceSyncService
         await using var transaction = db.Database.CurrentTransaction is null
             ? await db.Database.BeginTransactionAsync(cancellationToken)
             : null;
-        var scope = parentExternalId ?? "";
         // D6: a shared list goes into the store only (SharedReferenceWriter; null: the connection's rows as before).
         var shared = await SharedReferenceWriter.ForAsync(db, sharedStore, tenantId, connectionId, resourceType, scope, cancellationToken);
         var snapshots = await db.ReferenceSnapshots.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == resourceType && x.ScopeExternalId == scope).ToListAsync(cancellationToken);
@@ -122,7 +124,7 @@ internal sealed partial class ReferenceSyncService
         // D6: a shared list goes into the store. The connection keeps rows of it only when another connection still reads the store's
         // other version (SharedReferenceHolders: WriteAsync false) or the read keeps the connection's rows (shared null: the rollback
         // setting, the store off, Shopify); a snapshot without rows then gets them, a list read again unchanged included.
-        if (shared is not null && await shared.WriteAsync(ordered, contentHash, sourceVersion, now, cancellationToken))
+        if (shared is not null && toStore && await shared.WriteAsync(ordered, contentHash, sourceVersion, now, cancellationToken))
         {
             // The store holds exactly this list now: rows the snapshot still keeps (read before D6) are the same entries; they go.
             if (ownRows) await shared.DropConnectionRowsAsync(snapshot.Id, cancellationToken);
@@ -138,9 +140,10 @@ internal sealed partial class ReferenceSyncService
             await MappingTemplateFiller.FillCategoryAsync(db, tenantId, connectionId, scope, now, cancellationToken);
         else if (resourceType == "ATTRIBUTE_VALUES")
             await MappingTemplateFiller.FillValuesAsync(db, tenantId, connectionId, scope, now, cancellationToken);
+        await Shrink.ResolveAsync(tenantId, connectionId, resourceType, scope, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ReferenceMappingArchive.RetireFromRowlessSnapshotsAsync(db, tenantId, connectionId, resourceType, scope, previous, snapshot.Id, now, cancellationToken);
-        if (sharedStore is not null && shared is null) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
+        if (sharedStore is not null && shared is null && toStore) await sharedStore.CopyAsync(tenantId, snapshot.Id, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
     }
@@ -406,10 +409,10 @@ internal sealed partial class ReferenceSyncService
             // Scan 4 Dec 2026, B9: a list much shorter than the stored one is not taken here either (the diff path's rule);
             // the staging rows are removed below and the stored list stays current. D6: held against the connection's rows, its current
             // snapshot's count (one that keeps no rows reads the store's list) or, with no list of its own yet, the store's list it would replace
-            // (ConnectionReferenceRows.BrandShrinkBaselineAsync); the store takes the read only when it holds against the store too.
-            var heldAgainst = Math.Max(stored?.Digests.Length ?? 0, await ConnectionReferenceRows.BrandShrinkBaselineAsync(db, sharedStore, tenantId, connectionId, now, cancellationToken));
+            // (ConnectionReferenceRows.ShrinkBaselineAsync); the store takes the read only when it holds against the store too.
+            var heldAgainst = Math.Max(stored?.Digests.Length ?? 0, await ConnectionReferenceRows.ShrinkBaselineAsync(db, sharedStore, tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken));
             if (heldAgainst > 0) await RefuseUntrustedBrandListAsync(tenantId, connectionId, heldAgainst, itemCount, now, cancellationToken);
-            var toStore = await StoreTakesBrandListAsync(tenantId, connectionId, itemCount, now, cancellationToken);
+            var toStore = await Shrink.StoreTakesAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", itemCount, now, cancellationToken);
             // Fewer items than the current snapshot holds: the list changed after all.
             if (staging is null && itemCount != stored!.Digests.Length) await OpenStagingAsync(itemCount);
             // Every item agreed with the current snapshot: its hash is the read's hash.
@@ -440,7 +443,7 @@ internal sealed partial class ReferenceSyncService
                 && !await ConnectionReferenceRows.AnyAsync(db, tenantId, existing.Id, cancellationToken))
                 await ConnectionReferenceRows.MoveAsync(db, tenantId, moving, existing.Id, cancellationToken);
             // A taken list ends an earlier refused shrink (and uses up an approval of it), as on the diff path.
-            if (issues is not null) await issues.ResolveAsync(tenantId, BrandListShrankIssueKey(connectionId), now, cancellationToken);
+            await Shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             if (copied) await shared!.DropConnectionRowsAsync(current.Id, cancellationToken);
             await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", current, now, cancellationToken, previous);
@@ -481,7 +484,7 @@ internal sealed partial class ReferenceSyncService
         (stored, read, now, token) => RefuseUntrustedBrandListAsync(tenantId, connectionId, stored, read, now, token),
         token => SourceVersionAsync(tenantId, connectionId, token),
         (snapshot, now, token) => RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", snapshot, now, token),
-        (now, token) => issues is null ? Task.CompletedTask : issues.ResolveAsync(tenantId, BrandListShrankIssueKey(connectionId), now, token));
+        (now, token) => Shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, token));
 
     private async Task<string> SourceVersionAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
         await db.PlatformCapabilities.AsNoTracking()

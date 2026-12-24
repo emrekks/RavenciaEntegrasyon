@@ -116,9 +116,16 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         ports.FailReturnPolls = false;
         ports.ReturnWindows.Clear();
         Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
-        // After a failure the tier reads its usual day: the missed day is the daily tier's to read.
+        // After a failure the tier reads its usual day; the missed day was not read, so it is not covered yet (L91-2).
         Assert.All(ports.ReturnWindows, window => Assert.Equal(Start.AddDays(1), window.ModifiedAfter));
-        Assert.Equal(Start.AddDays(2), await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+        Assert.Equal(Start, await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+
+        // That success ended the streak: the next pass reads the missed day too, and only then is it covered.
+        clock.Advance(TimeSpan.FromHours(1));
+        ports.ReturnWindows.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+        Assert.All(ports.ReturnWindows, window => Assert.Equal(Start - ReconciliationTierPolicy.Overlap, window.ModifiedAfter));
+        Assert.Equal(Start.AddDays(2).AddHours(1), await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
     }
 
     [PostgreSqlFact]

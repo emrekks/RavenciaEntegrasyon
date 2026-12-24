@@ -688,7 +688,11 @@ public static class MarketplaceVariantLinkHealth
         "UPDATE_SUBMITTED", "UPDATE_UNAPPROVED_SUBMITTED", "UPDATE_CONTENT_SUBMITTED", "UPDATE_VARIANTS_SUBMITTED", "UPDATE_DELIVERY_SUBMITTED",
         "UPDATE_IN_PROGRESS", "SHOPIFY_SUBMITTED", "APPROVAL_PENDING", "APPROVAL_PARTIAL_PENDING",
         "MANUAL_REVIEW", "ARCHIVE_QUEUED", "ARCHIVE_BATCH_SUBMITTED", "ARCHIVE_RECONCILING", "UNARCHIVE_QUEUED",
-        "UNARCHIVE_BATCH_SUBMITTED", "UNARCHIVE_RECONCILING"
+        "UNARCHIVE_BATCH_SUBMITTED", "UNARCHIVE_RECONCILING",
+        // L01-6: half way: the marketplace took the archive (or its undo) and is read back, some sizes of the card first; a
+        // Shopify publication between its steps; a create whose answer is not known yet. IMPORT_ACCEPTED and CREATE_ACCEPTED are
+        // left out on purpose: the listing read is what ends them (ApprovalCheckQueue).
+        "ARCHIVE_ACCEPTED", "UNARCHIVE_ACCEPTED", "ARCHIVE_PARTIAL_PENDING", "SHOPIFY_IN_PROGRESS", "CREATE_RESULT_UNKNOWN"
     ];
 
     // A link written for a panel publication whose marketplace variant id is not known yet (Shopify answers the id

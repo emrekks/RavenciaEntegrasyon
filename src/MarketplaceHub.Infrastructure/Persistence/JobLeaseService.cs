@@ -655,10 +655,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     // A product update, archive or approval check that stopped before any call because a newer job of the same product
     // carries a newer payload ends cancelled, not blocked: the newer job is the product's work and its result, nothing is
     // left for anyone to settle (scan 23 Nov 2026: seven PRODUCT_UPDATE jobs of 14 Nov stayed BLOCKED). The code stays on
-    // the job, so the panel still says the newer update replaced it.
+    // the job, so the panel still says the newer update replaced it. The same goes for a price/stock send whose values moved
+    // before its request (07-3): the send of the new values is the variant's.
     internal static readonly IReadOnlySet<string> SupersededStopCodes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "PRODUCT_UPDATE_SUPERSEDED", "PRODUCT_ARCHIVE_SUPERSEDED", "PRODUCT_APPROVAL_SUPERSEDED"
+        "PRODUCT_UPDATE_SUPERSEDED", "PRODUCT_ARCHIVE_SUPERSEDED", "PRODUCT_APPROVAL_SUPERSEDED", "PRICE_INVENTORY_SUPERSEDED"
     };
 
     internal static bool CancelsWhenSuperseded(string? errorCode) => errorCode is not null && SupersededStopCodes.Contains(errorCode);

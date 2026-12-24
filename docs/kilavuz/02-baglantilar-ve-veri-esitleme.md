@@ -494,7 +494,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (`PRICE_INVENTORY_NOT_SENT`) açılır ve kesilen kısım otomatik gönderimde bir saat sonra yeniden gider (sahibin kendi gönderimi hemen);
   kayıt, sonraki bir yanıt o kodun stoğunu geçirince kapanır: fiyat reddedilip yalnız stok yazıldığında (`SHOPIFY_STOCK_ONLY_APPLIED`)
   ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır
-  (`PriceStockService.cs` › `ResolveNotSentIssuesAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
+  panel o kod için pazaryerinin en son onayladığı stoğa ve fiyata döndüyse gönderilecek bir şey kalmaz, kaydı 15 dakikalık tarama kapatır
+  (`PriceStockLineIssues.cs` › `CloseNotSentAsync`, `CloseEqualNotSentAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
+  Bütün pazaryerlerinde bir kodun fiyat-stok ret kaydı, sonraki bir gönderimi pazaryeri kabul edince kapanır; bekletilen bir kısmı olan
+  gönderim (fiyatsız giden stok gibi) ret kaydını kapatmaz (`PriceStockLineIssues.cs` › `CloseRefusalsAsync`).
   Gönderilmiş işaretleri kayıtlı teklif fiyatından hesaplanır: yalnız panel fiyatı değişince
   kendiliğinden gönderim olmaz, fiyat bir sonraki stok ya da fiyat gönderimiyle gider. Gönderim günlüğünde önceki
   değerler: aynı kod için onaylanan → yoksa günlükteki son kabul edilen → bilinmiyorsa boş (yanlış göstermek boş
