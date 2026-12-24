@@ -31,7 +31,7 @@ function AppLockCard() {
       <span className="ss-tile is-lg"><SettingsIcon name="lock" /></span>
       <div className="ss-auth-main">
         <h3>Uygulama Kilidi</h3>
-        <p className="ss-auth-copy">Uygulama açıldığında ve arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur.</p>
+        <p className="ss-auth-copy">Uygulama açıldığında ve arka planda en az bir dakika kaldıktan sonra dönüldüğünde Face ID ya da telefon parolası sorulur.</p>
         {known?.available === false && <p className="ss-auth-copy">Bu telefonda Face ID ya da parola ayarlı değil.</p>}
         {lock === 'unknown' && <p className="ss-auth-copy" role="alert">Kilit durumu alınamadı.</p>}
       </div>
