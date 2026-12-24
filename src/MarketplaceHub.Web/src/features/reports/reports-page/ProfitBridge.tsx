@@ -18,6 +18,7 @@ import {
   vatMore,
   unlinkedMeaning,
   unlinkedTitle,
+  profitLabel,
   lossSentence,
   orderlessLines,
   kurus,
@@ -81,7 +82,7 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
   // end, "Maliyet Öncesi Kalan": never "Masraflar Sonrası", the ledger's figure before the VAT (one label, one value).
   const result = money.profit ?? money.left - (money.tax ?? 0) - money.unlinked
   // What the account could not take off is listed under the bridge (EstimateGaps), so the result's note stays short.
-  rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : result < 0 ? 'Tahmini Zarar' : 'Tahmini Net Kâr', from: 0, to: result, kind: 'end',
+  rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : profitLabel(money), from: 0, to: result, kind: 'end',
     note: money.profit === null
       ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
       : `${resultSentence(result)}\nNet marj ${formatPercent(money.margin)}` })
@@ -312,7 +313,7 @@ export function ProfitLedger({ data, money, notes = {} }: { data: ReportSales; m
     {money.cost !== null && money.profit !== null && row('cost', 'is-minus', 'Ürün Maliyeti', `− ${formatTl(money.cost)}`, `${costMeaning.cost}\n${share(money.cost)}${money.estimate ? ` ${money.estimate}` : notes.cost ? ` ${notes.cost}` : ''}`)}
     {money.unlinked !== 0 && row('unlinked', money.unlinked < 0 ? undefined : 'is-minus', unlinkedTitle, money.unlinked < 0 ? `+ ${formatTl(-money.unlinked)}` : `− ${formatTl(money.unlinked)}`,
       `${unlinkedNote}\n${share(money.unlinked)}`)}
-    {money.profit !== null && row('profit', `is-result is-${money.profit < 0 ? 'bad' : 'good'}`, money.profit < 0 ? 'Tahmini Zarar' : 'Tahmini Net Kâr', amount(money.profit),
+    {money.profit !== null && row('profit', `is-result is-${money.profit < 0 ? 'bad' : 'good'}`, profitLabel(money), amount(money.profit),
       `${resultSentence(money.profit)}\nNet Ciro'nun ${formatPercent(money.margin === null ? null : Math.abs(money.margin))} kadarı; bu oran net marjdır.`, <small>Net marj {formatPercent(money.margin)}</small>)}
   </dl>
 }

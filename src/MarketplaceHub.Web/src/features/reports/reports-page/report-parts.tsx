@@ -296,8 +296,16 @@ export const missingCostTip = (money: Money | null) => (money?.uncosted ?? 0) > 
   ? `Satılan ${formatNumber(money?.uncosted ?? 0)} adedin ürün maliyeti girilmemiş (${formatPercent(money?.costCoverage === null || money?.costCoverage === undefined ? null : 1 - money.costCoverage)}). Kesintiler bütün satışlardan düşüldüğü için eksik maliyetle hesaplanan kâr olduğundan yüksek çıkardı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.`
   : noCostTip
 
-// The profit's title: "Tahmini" when part of its cost is estimated (Money.estimate), as a loss always is.
-export const profitLabel = (money: Money | null) => (money?.profit ?? 0) < 0 ? 'Tahmini Zarar' : money?.estimate ? 'Tahmini Net Kâr' : 'Net Kâr'
+// The deductions the profit could not take off (Money.gaps, and the net VAT not read), in words.
+const missingDeductions = ({ gaps, tax }: Money) => [
+  gaps.commission && 'Komisyon', gaps.platforms.length > 0 && `Kargo ve Hizmet Bedeli (${gaps.platforms.map(platformName).join(', ')})`, ...gaps.lines, tax === null && 'Net KDV'
+].filter(Boolean)
+// The profit's title on every card, bridge and account (owner, 24 Dec 2026): "Net Kâr" when every cost and deduction is known,
+// "Tahmini Net Kâr" when a product's cost or a deduction is missing; a loss is always "Tahmini Zarar".
+export const profitLabel = (money: Money | null) => (money?.profit ?? 0) < 0 ? 'Tahmini Zarar'
+  : money && money.profit !== null && (money.estimate || missingDeductions(money).length) ? 'Tahmini Net Kâr' : 'Net Kâr'
+// Which deductions are missing, after the profit card's tip on a new line ('' when none is).
+export const missingLine = (money: Money | null) => money && money.profit !== null && missingDeductions(money).length ? `\nDüşülemeyen: ${missingDeductions(money).join(', ')}.` : ''
 // The estimate's sentence after a profit figure's tip, on a new line ('' when nothing is estimated).
 export const estimateLine = (money: Money | null) => money?.estimate ? `\n${money.estimate}` : ''
 

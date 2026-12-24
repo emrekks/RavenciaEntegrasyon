@@ -262,7 +262,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">Sipariş başına ₺213</span>
 </span>
-<span class="reports-sr">Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı'nda. 40 adedin maliyeti eksik (%4,1); kâr, eksik adetlerin maliyeti satış payına göre tahmin edilerek hesaplandı (₺35.742,89). Önceki dönem: ₺182.151,42</span>
+<span class="reports-sr">Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı'nda. 40 adedin maliyeti eksik (%4,1); kâr, eksik adetlerin maliyeti satış payına göre tahmin edilerek hesaplandı (₺35.742,89). Düşülemeyen: Net KDV. Önceki dönem: ₺182.151,42</span>
 </div>
 <div>
 <i class="rv-card-bg" aria-hidden="true">
@@ -9687,7 +9687,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <em class="rv-change is-bad reports-delta" title="Önceki döneme göre değişim">▼ −%8,9</em>
 </button>
 </span>
-<span class="reports-sr">Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı'nda. 40 adedin maliyeti eksik (%4,1); kâr, eksik adetlerin maliyeti satış payına göre tahmin edilerek hesaplandı (₺35.742,89).</span>
+<span class="reports-sr">Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı'nda. 40 adedin maliyeti eksik (%4,1); kâr, eksik adetlerin maliyeti satış payına göre tahmin edilerek hesaplandı (₺35.742,89). Düşülemeyen: Net KDV.</span>
 </div>
 <div>
 <i class="rv-card-bg" aria-hidden="true">

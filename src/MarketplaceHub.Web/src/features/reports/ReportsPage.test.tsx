@@ -684,7 +684,7 @@ describe('ReportsPage', () => {
     expect(strip.classList.contains('is-5')).toBe(true)
     expect(strip.getAttribute('aria-label')).toBe('Kârlılığın göstergeleri')
     expect([...strip.querySelectorAll('.reports-kpi-label')].map(label => label.textContent)).toEqual([
-      'Net Ciro', 'Maliyeti Olan Ciro', 'Net Kâr', 'Net Kâr / Satış Fiyatı Oranı', 'Net Kâr / Ürün Maliyeti Oranı'])
+      'Net Ciro', 'Maliyeti Olan Ciro', 'Tahmini Net Kâr', 'Net Kâr / Satış Fiyatı Oranı', 'Net Kâr / Ürün Maliyeti Oranı'])
     // 350 of sales less 100 back: 250 of Net Ciro; 200 of it carries a cost; the same 127 of net profit as the overview and
     // Kâr Hesabı, 50,8 % of Net Ciro and 158,8 % of the cost of 80. Each against the previous period: 200 of Net Ciro, 150
     // costed, 160 net.
@@ -730,11 +730,11 @@ describe('ReportsPage', () => {
     expect(texts(page, '.reports-card-bridge .reports-bridge-gaps > div')).toContain('Maliyeti Girili1 adet eksik, maliyeti tahmini%95,0')
   })
 
-  it('shows the profit without an estimate when every kept unit has a cost (100 %)', async () => {
+  it('marks a profit whose deductions were not read Tahmini, and names them, though every kept unit has a cost', async () => {
     const page = await open('', { ...report, cost: { ...report.cost, keptRevenue: 200 } })
     const figures = page.querySelectorAll('.reports-kpis > div')
-    expect(figures[1].querySelector('.reports-kpi-label')?.textContent).toBe('Net Kâr')
-    expect(figures[1].textContent).toContain('₺127')
+    expect(figures[1].querySelector('.reports-kpi-label')?.textContent).toBe('Tahmini Net Kâr')
+    for (const text of ['₺127', 'Düşülemeyen: Kargo Faturası, Hizmet Bedeli, Stopaj, Reklam, Ceza, Net KDV.']) expect(figures[1].textContent).toContain(text)
     expect(figures[1].textContent).not.toContain('tahmin edilerek')
   })
 
