@@ -1212,8 +1212,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
    kuru çalıştırma hangisinin eksik olduğunu yazıp sürer. `-f 'inputs[train]=false'` (`SHIP_TRAIN=0 ship.sh`) yayını trensiz
    gönderir (`(no train)`).
-2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın her dakika
-   (`SHIP_TRAIN_CHECK_SECONDS`) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
+2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın sıra beklerken her
+   turda (iki dakikada bir, adım 3) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
    beklemez: treni süren yayın onu trenle birlikte doğrular, tek başına giden yayın kilidi aldıktan sonra bekler (adım 5). Kuru
    çalıştırma kuyruğa girmez, dalın Validate'ini bekler.
 3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
@@ -1232,7 +1232,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
-   kaybolurdu.
+   kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
+   Bekleyen bir yayın GitHub'a saatte yaklaşık 135, kilidi tutup iki yayını trene alan yaklaşık 365 istek gönderir (üçü birlikte
+   yaklaşık 635): depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını paylaşır. İstek sayısını
+   `tests/ops/test-ship-actions-queue.sh` sabitler.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da

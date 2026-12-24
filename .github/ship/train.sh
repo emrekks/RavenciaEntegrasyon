@@ -8,9 +8,9 @@
 #   train.sh drop                  after `queue.sh leave`: a wait that was cut short (a cancelled run) leaves its train branch and
 #                                  Validate behind; removes and cancels them. Nothing to do after a wait that ended itself.
 # While it waits a ship offers itself (the mark ship-train/<ticket>/want/<sha>/<topic>) and watches two things every
-# SHIP_TRAIN_CHECK_SECONDS (60): its own branch Validate (red: it stops, so it never rides in a train; it does not wait for a
-# green one, the train validates it) and its marks (pushed/<sha>: a train took it to main; solo/<reason>: a train disbanded,
-# it ships alone and is never taken along again).
+# SHIP_TRAIN_CHECK_SECONDS (60), at most once per look at the queue (queue.sh, 120): its own branch Validate (red: it stops,
+# so it never rides in a train; it does not wait for a green one, the train validates it) and its marks
+# (pushed/<sha>: a train took it to main; solo/<reason>: a train disbanded, it ships alone and is never taken along again).
 # The ship that gets the lock takes the other waiting ships along (oldest first, at most SHIP_TRAIN_MAX, 10): those that
 # offer themselves, are not alone (solo) and whose branch Validate is green, running or not found yet (red ones are left
 # behind). One commit with origin/main and every ship's commit as parents (the tree of merging them in turn, git merge-tree:
