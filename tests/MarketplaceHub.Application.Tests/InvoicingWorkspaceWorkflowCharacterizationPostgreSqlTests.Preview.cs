@@ -601,6 +601,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         {
             var first = await RowAsync(world);
             Assert.Equal(first.PreviewDigest, (await RowAsync(world)).PreviewDigest);
+            // L16-4: the panel looking at the marketplace again and finding the same is no change.
+            await SetPackageAsync(world, x => x.SetProperty(p => p.MarketplaceInvoiceObservedAt, DateTimeOffset.UtcNow));
+            Assert.Equal(first.PreviewDigest, (await RowAsync(world)).PreviewDigest);
             await using (var db = fixture.CreateContext())
                 await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.ShipmentAddressSnapshotJson, """{"city":"Ankara"}"""));
             Assert.NotEqual(first.PreviewDigest, (await RowAsync(world)).PreviewDigest);

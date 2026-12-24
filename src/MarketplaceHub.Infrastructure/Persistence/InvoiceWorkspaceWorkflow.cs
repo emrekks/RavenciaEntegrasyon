@@ -607,8 +607,8 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                     item.MarketplaceInvoiceStatus,
                     item.MarketplaceInvoiceNumber,
                     item.MarketplaceInvoiceUrl,
-                    item.MarketplaceInvoiceSourceUpdatedAt,
-                    item.MarketplaceInvoiceObservedAt
+                    // Not when the panel last looked (MarketplaceInvoiceObservedAt): a check that found the same changes nothing the owner approved.
+                    item.MarketplaceInvoiceSourceUpdatedAt
                 }),
             Marketplace = new { marketplace.PlatformCode, marketplace.Environment, marketplace.SettingsJson },
             Provider = new { provider.PlatformCode, provider.Environment },
