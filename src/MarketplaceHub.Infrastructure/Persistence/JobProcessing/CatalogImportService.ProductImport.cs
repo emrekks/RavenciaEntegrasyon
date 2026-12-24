@@ -228,7 +228,7 @@ internal sealed partial class CatalogImportService
         (sync.IncludePendingApproval, sync.UpdateExistingProducts, sync.UpdateExistingProductsRequested) = (includePendingApproval, updateExistingProducts, updateExistingProductsRequested);
         (sync.UpdatePrices, sync.UpdateStock, sync.IncludeDrafts, sync.EffectiveFullScan, sync.ProductLookup) = (updatePrices, updateStock, includeDrafts, effectiveFullScan, productLookup);
         (sync.SingleLookup, sync.ScanLabel, sync.LifecycleLabel, sync.ContentLabel, sync.FocusedPriceStock) = (singleLookup, scanLabel, lifecycleLabel, contentLabel, focusedPriceStock);
-        sync.CompletesListingProfiles = completesListingProfiles;
+        (sync.CompletesListingProfiles, run.RewriteUnchangedListings) = (completesListingProfiles, ReadBoolean(payloadJson, "rewriteUnchanged"));
     }
 
     private async Task OpenProductImportSession(ProductSync sync, CancellationToken cancellationToken)

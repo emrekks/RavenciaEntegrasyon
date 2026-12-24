@@ -59,7 +59,9 @@ public sealed class ProductImportRetryPolicyTests
         Assert.NotEqual(ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0, "a"), ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0, "b"));
         Assert.True(ProductImportRetryPolicy.JobDedupKey(connection, new string('x', 400), 2, Guid.CreateVersion7().ToString("N")).Length <= 256);
 
-        using var payload = JsonDocument.Parse(CatalogImportService.ProductImportRetryPayload("""{"full":true,"updateExistingProducts":false}""", connection, "MZ1"));
+        using var payload = JsonDocument.Parse(CatalogImportService.ProductImportRetryPayload("""{"full":true,"updateExistingProducts":false,"rewriteUnchanged":true}""", connection, "MZ1"));
+        // The retry comes hours later: a panel edit made meanwhile is not written over by a listing that did not change.
+        Assert.False(payload.RootElement.GetProperty("rewriteUnchanged").GetBoolean());
         Assert.False(payload.RootElement.GetProperty("full").GetBoolean());
         Assert.False(payload.RootElement.GetProperty("updateExistingProducts").GetBoolean());
         Assert.Equal("MZ1", payload.RootElement.GetProperty("productLookup").GetString());

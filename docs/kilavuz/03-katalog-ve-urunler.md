@@ -685,7 +685,7 @@ yok · Çakışma.
 
 | Etiket | Varsayılan | Etki |
 |---|---|---|
-| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). İlan son çekimden beri değişmemiş olsa da yazılır (`CatalogImportService.ProductImportUpsert.cs` › `SkipUnchangedListing`). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları ve sıralaması korunur. Satış durumu hiç yazılmaz. |
+| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). Kutu işaretliyse ilan son çekimden beri değişmemiş olsa da yazılır (`CatalogImportService.ProductImportUpsert.cs` › `SkipUnchangedListing`). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları ve sıralaması korunur. Satış durumu hiç yazılmaz. |
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |
@@ -702,7 +702,9 @@ yok · Çakışma.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
-  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
+  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; ama ilan son çekimden beri
+  değişmediyse gönderilmemiş panel düzenlemesi kalır (onu yalnız sahibin işaretlediği kutu ezer; alınamayan modelin kendiliğinden yeniden
+  denemesi de ezmez; `SalesJobService.Jobs.cs` › `EnqueueProductSyncAsync`); öteki
   pazaryerlerinde ürün bilgisi değişmez (`status-lookup-message.ts` › `statusLookupMessage`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve

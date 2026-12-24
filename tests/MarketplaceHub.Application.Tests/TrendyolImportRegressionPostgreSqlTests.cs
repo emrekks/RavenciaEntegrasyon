@@ -454,12 +454,15 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
 
     // "Mevcut Ürün Bilgilerini Güncelle" writes what the marketplace holds also when the listing itself did not change since
     // the last pull: over a panel edit (edited), and over a card a plain pull had left as it was while it noted the listing's
-    // new payload (the card's own version never moved, so nothing but the ticked option says it is behind).
+    // new payload (the card's own version never moved, so nothing but the ticked option says it is behind). Only the option the
+    // owner ticked (rewriteUnchanged) does: the publish card's Durumu Yenile and a failed model's own retry read one product with
+    // updateExistingProducts true as well, and leave a panel edit not sent yet as it is while the listing did not change.
     [PostgreSqlTheory]
-    [InlineData(true, "{\"full\":true,\"updateExistingProducts\":true}")]
-    [InlineData(false, "{\"full\":true,\"updateExistingProducts\":true}")]
-    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true}")]
-    public async Task UpdateExisting_WritesAnUnchangedListingToo(bool edited, string payload)
+    [InlineData(true, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(false, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true}", false)]
+    public async Task UpdateExisting_WritesAnUnchangedListingTooWhenTheOwnerTickedIt(bool edited, string payload, bool written)
     {
         var seed = await SeedAsync();
         await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Siyah")])), "{\"full\":true}");
@@ -486,7 +489,25 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
 
         await RunAsync(seed, new TrendyolCatalogPort(Read([latest])), payload);
 
-        Assert.Equal(edited ? StockCode(ColourIndex("Siyah"), 1) : $"YENI-{ColourIndex("Siyah") * 10 + 1:00}", await SkuAsync());
+        Assert.Equal(!written ? "PANEL-M" : edited ? StockCode(ColourIndex("Siyah"), 1) : $"YENI-{ColourIndex("Siyah") * 10 + 1:00}", await SkuAsync());
+    }
+
+    // Only a request that names the option as ticked carries it as the owner's: Durumu Yenile names none and still updates.
+    [PostgreSqlTheory]
+    [InlineData(null, false, true, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    public async Task AQueuedPull_NamesTheOptionTheOwnerTicked(bool? ticked, bool mappingOnly, bool updates, bool rewrites)
+    {
+        var seed = await SeedAsync();
+        await using var db = fixture.CreateContext();
+        var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
+        var queued = await service.EnqueueProductSyncAsync(seed.TenantId, seed.ConnectionId, false, false, false, mappingOnly, false, true, false, false, ticked, false, false, mappingOnly ? null : ModelCode, "pull", CancellationToken.None);
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+
+        using var payload = JsonDocument.Parse((await db.IntegrationJobs.AsNoTracking().SingleAsync(row => row.Id == queued.Value)).PayloadJson);
+        Assert.Equal((updates, rewrites), (payload.RootElement.GetProperty("updateExistingProducts").GetBoolean(), payload.RootElement.GetProperty("rewriteUnchanged").GetBoolean()));
     }
 
     [PostgreSqlFact]

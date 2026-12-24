@@ -88,7 +88,8 @@ internal sealed partial class CatalogImportService
         try { payload = JsonNode.Parse(payloadJson) as JsonObject ?? []; }
         catch (JsonException) { payload = []; }
         payload["connectionId"] = connectionId;
-        payload["full"] = false;
+        // Not the owner's tick any more: a panel edit made since then stays unless the listing changed.
+        (payload["full"], payload["rewriteUnchanged"]) = (false, false);
         payload["productLookup"] = lookupKey;
         payload[ProductImportRetryPolicy.PayloadFlag] = true;
         return payload.ToJsonString();

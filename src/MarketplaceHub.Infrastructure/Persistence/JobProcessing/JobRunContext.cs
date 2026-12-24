@@ -48,6 +48,9 @@ internal sealed class JobRunContext
     // count for the progress line, the last product's for its read record.
     public int UnaddedSizeCount;
     public int ProductUnaddedSizeCount;
+    // The owner ticked "Mevcut Ürün Bilgilerini Güncelle" for this pull (rewriteUnchanged): a listing that did not change since its
+    // last import is written over the panel's edits too.
+    public bool RewriteUnchangedListings;
     // The result line of a product pull, by mode (owner, 12 Nov 2026): what the focused price/stock path changed, what
     // "Yeni Ürünleri Aktar" added, what "Ürün Eşleme" linked.
     public MarketplaceJobProcessor.ImportSummaryMode ImportSummaryMode;
