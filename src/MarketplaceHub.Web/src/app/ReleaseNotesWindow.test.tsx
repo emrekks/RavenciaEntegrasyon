@@ -44,6 +44,13 @@ const texts = (selector: string) => [...dialog()!.querySelectorAll(selector)].ma
 const press = async (target: HTMLElement) => { await act(async () => { target.focus(); target.click() }); await settle() }
 const button = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent?.startsWith(text))!
 const release = (day: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('.rn-releases button')].find(element => element.textContent?.includes(day))!
+const row = (title: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('.rn-note h4 > button')].find(element => element.textContent?.includes(title))!
+/** Opens the named filter; its rows are what the menu offers. */
+const menu = async (name: string) => {
+  await press(dialog()!.querySelector<HTMLButtonElement>(`button[aria-label^="${name}:"]`)!)
+  return [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+}
+const choose = async (name: string, text: string) => press((await menu(name)).find(element => element.textContent?.includes(text))!)
 async function type(text: string) {
   const field = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })) })
@@ -61,20 +68,74 @@ describe('the Sürüm Notları window', () => {
     expect(dialog()!.textContent).not.toContain('·')
   })
 
-  it('shows the newest release by category in the fixed order, each note with its kind, title and details', async () => {
+  it('shows the newest release by category in the fixed order, each note a closed row with its kind, title and short line', async () => {
     await open()
     expect([...dialog()!.querySelectorAll('.rn-category')].map(section => section.getAttribute('aria-label'))).toEqual(['Faturalar', 'Genel'])
-    const card = [...dialog()!.querySelectorAll('.rn-note')].find(element => element.textContent?.includes('Sürüm Penceresi'))!
-    expect(card.querySelector('.rn-kind')!.textContent).toBe('Yeni')
+    expect(texts('.rn-day')).toEqual(['24 Aralık 20262 değişiklik'])
+    expect(row('Sürüm Penceresi').querySelector('.rn-kind')!.textContent).toBe('Yeni')
+    expect(row('Sürüm Penceresi').querySelector('em')!.textContent).toBe('Sürüm Penceresi özeti')
+    expect(row('Sürüm Penceresi').getAttribute('aria-expanded')).toBe('false')
+    expect(texts('.rn-note-text')).toEqual([])
+    expect(categoryOrder).toEqual(releaseNoteCategories)
+  })
+
+  it('a pressed row opens its details in place and closes again; several stay open at once', async () => {
+    await open()
+    await press(row('Sürüm Penceresi'))
+    await press(row('Yurt Dışı Fatura'))
+    expect(texts('.rn-note-text')).toHaveLength(2)
+    const card = row('Sürüm Penceresi').closest('.rn-note')!
+    expect(row('Sürüm Penceresi').getAttribute('aria-expanded')).toBe('true')
+    expect(document.getElementById(row('Sürüm Penceresi').getAttribute('aria-controls')!)).toBe(card.querySelector('.rn-note-text'))
     expect([...card.querySelectorAll('p')].map(element => element.textContent)).toEqual(['Paragraf bir.', 'Paragraf iki.'])
     expect([...card.querySelectorAll('ul')].map(list => [...list.children].map(item => item.textContent))).toEqual([['Madde bir', 'Madde iki']])
-    expect(categoryOrder).toEqual(releaseNoteCategories)
+    await press(row('Sürüm Penceresi'))
+    expect(row('Sürüm Penceresi').getAttribute('aria-expanded')).toBe('false')
+    expect(texts('.rn-note-text')).toEqual(['Ülke doğru yazılır.'])
   })
 
   it('a pressed release shows its notes', async () => {
     await open()
     await press(release('22 Aralık'))
-    expect(texts('.rn-note h4')).toEqual(['Eski Faturayı Kullan'])
+    expect(texts('.rn-title')).toEqual(['Eski Faturayı Kullan'])
+  })
+
+  it('does not repeat the title of a note titled with its own first line', async () => {
+    const plain = { ...history[0]!, title: 'Tek satır.', lines: ['Tek satır.'] }
+    const longer = { ...history[1]!, title: 'İlk satır.', lines: ['İlk satır.', 'İkinci satır.'] }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([plain, longer]))))
+    await open()
+    expect(row('Tek satır.').querySelector('em')).toBeNull()
+    expect(row('İlk satır.').querySelector('em')!.textContent).toBe('İkinci satır.')
+  })
+
+  it('a title cut in its row stands whole in the opened part, seen but not read out twice; one that fits is not repeated', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.textContent === 'Yurt Dışı Fatura' ? 300 : 0 })
+    try {
+      await open()
+      await press(row('Yurt Dışı Fatura'))
+      await press(row('Sürüm Penceresi'))
+      expect(texts('.rn-full-title')).toEqual(['Yurt Dışı Fatura'])
+      expect(dialog()!.querySelector('.rn-full-title')!.getAttribute('aria-hidden')).toBe('true')
+      expect(row('Yurt Dışı Fatura').querySelector('.rn-title')!.textContent).toBe('Yurt Dışı Fatura')
+    } finally { width.mockRestore() }
+  })
+
+  it('a search opens the rows that match only in their details, and clearing it brings back the rows as they were', async () => {
+    const expanded = () => texts('.rn-note h4 > button[aria-expanded="true"] .rn-title')
+    await open()
+    await press(row('Yurt Dışı Fatura'))
+    await type('madde iki')
+    expect(expanded()).toEqual(['Sürüm Penceresi'])
+    await press(row('Sürüm Penceresi'))
+    expect(expanded()).toEqual([])
+    await type('madde')
+    expect(expanded()).toEqual(['Sürüm Penceresi'])
+    await type('sürüm penceresi')
+    expect(texts('.rn-title')).toEqual(['Sürüm Penceresi'])
+    expect(expanded()).toEqual([])
+    await type('')
+    expect(expanded()).toEqual(['Yurt Dışı Fatura'])
   })
 
   it('marks the release of the build this page runs', async () => {
@@ -87,32 +148,41 @@ describe('the Sürüm Notları window', () => {
     await open()
     await type('ptt TOPLANIR')
     expect(texts('.rn-release-day b')).toEqual(['23 Aralık 2026'])
-    expect(texts('.rn-note h4')).toEqual(['Kargo Süzgeci'])
+    expect(texts('.rn-title')).toEqual(['Kargo Süzgeci'])
     await type('ulke dogru')
-    expect(texts('.rn-note h4')).toEqual(['Yurt Dışı Fatura'])
+    expect(texts('.rn-title')).toEqual(['Yurt Dışı Fatura'])
   })
 
   it('narrows to a category over every release, and says so when nothing matches', async () => {
     await open()
-    await press(button('Faturalar'))
-    expect(button('Faturalar').getAttribute('aria-pressed')).toBe('true')
+    expect((await menu('Kategori')).map(option => option.textContent)).toEqual(['Tüm Kategoriler (4)', 'Siparişler (1)', 'Faturalar (2)', 'Genel (1)'])
+    await press([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')][2]!)
+    expect(dialog()!.querySelector('button[aria-label="Kategori: Faturalar (2)"]')).not.toBeNull()
+    expect(dialog()!.querySelector('[aria-pressed]')).toBeNull()
     expect(texts('.rn-release-day b')).toEqual(['24 Aralık 2026', '22 Aralık 2026'])
-    expect(texts('.rn-note h4')).toEqual(['Yurt Dışı Fatura'])
+    expect(texts('.rn-title')).toEqual(['Yurt Dışı Fatura'])
     await type('böyle bir şey yok')
     expect(dialog()!.textContent).toContain('Değişiklik Bulunamadı')
     await press(button('Temizle'))
     expect(texts('.rn-release-day b')).toHaveLength(3)
   })
 
-  it('on a phone offers the releases and the categories as two menus', async () => {
+  it('narrows to a kind over every release, and the two filters count what the other leaves', async () => {
+    await open()
+    expect((await menu('Tür')).map(option => option.textContent)).toEqual(['Tüm Türler (4)', 'Yeni (2)', 'İyileştirme (1)', 'Düzeltme (1)'])
+    await press([...document.querySelectorAll<HTMLButtonElement>('[role="option"]')][1]!)
+    expect(texts('.rn-release-day b')).toEqual(['24 Aralık 2026', '22 Aralık 2026'])
+    expect(texts('.rn-title')).toEqual(['Sürüm Penceresi'])
+    expect((await menu('Kategori')).map(option => option.textContent)).toEqual(['Tüm Kategoriler (2)', 'Faturalar (1)', 'Genel (1)'])
+  })
+
+  it('on a phone offers the releases as a menu beside the search', async () => {
     phone = true
     await open()
     expect(dialog()!.querySelector('.rn-releases')).toBeNull()
-    await press(dialog()!.querySelector<HTMLButtonElement>('button[aria-label^="Sürüm:"]')!)
-    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(element => element.textContent?.includes('22 Aralık'))!
-    await press(option)
-    expect(texts('.rn-note h4')).toEqual(['Eski Faturayı Kullan'])
-    expect(dialog()!.querySelector('button[aria-label="Kategori: Tüm Kategoriler"]')).not.toBeNull()
+    await choose('Sürüm', '22 Aralık')
+    expect(texts('.rn-title')).toEqual(['Eski Faturayı Kullan'])
+    expect(dialog()!.querySelector('button[aria-label="Kategori: Tüm Kategoriler (4)"]')).not.toBeNull()
   })
 
   it('says when the notes could not be read, and reads them again', async () => {
